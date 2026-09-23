@@ -2684,6 +2684,11 @@ register(
 )
 register("hybridcloud.integrationproxy.retries", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
 register(
+    "hybridcloud.integration_proxy.raise_on_stream_interrupt",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
     "hybridcloud.integrationproxy.retry_max_sleep",
     default=60,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
