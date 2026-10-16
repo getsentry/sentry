@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import logging
 import time
 import uuid
@@ -38,6 +39,10 @@ BACKOFF_MAX = 5
 # Symbolicator runs up to 3 tries with 5 minute timeouts
 TOKEN_VALIDITY = timedelta(minutes=15)
 
+# `invoke_tool` blocks in Symbolicator until the underlying symbolication is
+# done, so it needs a much more generous timeout than a polled task.
+INVOKE_TOOL_TIMEOUT = 60
+
 logger = logging.getLogger(__name__)
 
 
@@ -50,6 +55,7 @@ class SymbolicatorFunction(Enum):
     native = "native"
     minidump = "minidump"
     applecrashreport = "applecrashreport"
+    tool = "tool"
 
     def __call__(self, symbolicator: Symbolicator, data: Any) -> Any:
         return self.function()(symbolicator, data)
@@ -74,6 +80,9 @@ class SymbolicatorFunction(Enum):
                 return process_minidump
             case SymbolicatorFunction.applecrashreport:
                 return process_applecrashreport
+            case SymbolicatorFunction.tool:
+                logger.exception("Tool cannot be called via symbolication pipeline.")
+                return None
 
 
 class FrameOrder(Enum):
@@ -105,6 +114,7 @@ class SymbolicatorPools(Enum):
     default = "default"
     js = "js"
     jvm = "jvm"
+    tool = "tool"
 
 
 def pool_for_function(function: SymbolicatorFunction) -> SymbolicatorPools:
@@ -122,6 +132,8 @@ def pool_for_function(function: SymbolicatorFunction) -> SymbolicatorPools:
             return SymbolicatorPools.default
         case SymbolicatorFunction.applecrashreport:
             return SymbolicatorPools.default
+        case SymbolicatorFunction.tool:
+            return SymbolicatorPools.tool
 
 
 class Symbolicator:
@@ -131,9 +143,13 @@ class Symbolicator:
         on_request: Callable[[], None],
         project: Project,
         event_id: str,
+        require_pool: bool = False,
     ):
         URLS = settings.SYMBOLICATOR_POOL_URLS
         pool = pool_for_function(task_kind.function)
+
+        if require_pool and URLS.get(pool.value) is None:
+            raise RuntimeError("Required symbolicator pool not found.")
 
         base_url = (
             URLS.get(pool.value)
@@ -234,6 +250,66 @@ class Symbolicator:
 
                 # Otherwise, we are done processing, yay
                 return json_response
+
+    def _build_worker_id(self, parts: dict[str, str]) -> str:
+        """
+        Constructs a worker id string from the supplied map.  The map is traversed
+        in an ordered way, so that the same keys and values result in the same worker id.
+        """
+
+        key = "".join(f"{k}{v}" for k, v in sorted(parts.items()))
+        return hashlib.sha256(key.encode()).hexdigest()[:32]
+
+    def _invoke_tool(self, tool_name: str, json: dict[str, Any], worker_id: str) -> Any:
+        """
+        Invokes a Symbolicator tool via the `invoke_tool` endpoint.
+
+        Unlike `_process`, this does not poll: `invoke_tool` blocks until it has a
+        result, and its response is the tool's payload rather than a task envelope.
+        """
+        session = SymbolicatorSession(
+            url=self.base_url,
+            project_id=str(self.project.id),
+            event_id=str(self.event_id),
+            timeout=INVOKE_TOOL_TIMEOUT,
+            worker_id=worker_id,
+        )
+
+        with session, metrics.timer("events.symbolicator.invoke_tool", tags={"tool": tool_name}):
+            return session.create_task("invoke_tool", json=json)
+
+    def get_minidump_metadata(self, stored_id: str) -> Any:
+        """
+        Returns the system info of the minidump stored at `stored_id` in Objectstore.
+        """
+        (sources, _) = sources_for_symbolication(self.project, self.event_id)
+        session = get_session(UsecaseId.ATTACHMENTS, self.project)
+
+        json: dict[str, Any] = {
+            "request_kind": {
+                "type": "get_metadata",
+                "minidump_or_report": {
+                    "type": "minidump",
+                    # A pre-signed URL; unlike `_process`, we submit exactly once, so
+                    # there is no need to re-mint this on a retry.
+                    "storage_url": get_internal_download_url(
+                        session, stored_id, token_validity=TOKEN_VALIDITY
+                    ),
+                    "rewrite_first_module": [],
+                },
+                "storage_id": stored_id,
+            }
+        }
+
+        # Key this request on minidump id, so that like requests get routed to the same
+        # worker.
+        worker_id = self._build_worker_id(
+            {
+                "minidump": stored_id,
+            }
+        )
+
+        return self._invoke_tool("get_metadata", json, worker_id)
 
     def process_minidump(
         self, platform: str | None, minidump: CachedAttachment, rewrite_first_module: list[Any]
@@ -496,13 +572,17 @@ class SymbolicatorSession:
         project_id: str | None = None,
         event_id: str | None = None,
         timeout: float | None = None,
+        worker_id: str | None = None,
     ) -> None:
         self.url = url
         self.project_id = project_id
         self.event_id = event_id
         self.timeout = timeout
         self.session: Session | None = None
-        self.reset_worker_id()
+        if worker_id is not None:
+            self.worker_id = worker_id
+        else:
+            self.reset_worker_id()
 
     def __enter__(self) -> SymbolicatorSession:
         self.open()
@@ -566,7 +646,7 @@ class SymbolicatorSession:
                     payload = response.json()
                     json = payload
 
-                    if json["status"] != "pending":
+                    if json.get("status") != "pending":
                         metrics.distribution(
                             "events.symbolicator.response.completed.size",
                             len(response.content),
