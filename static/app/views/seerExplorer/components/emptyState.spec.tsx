@@ -38,8 +38,6 @@ describe('draft focus', () => {
   it('removes suggestions from navigation while drafting and restores them when cleared', async () => {
     render(<DraftPreview />);
     const editor = screen.getByRole('combobox', {name: 'Seer question'});
-    // user-event does not yet recognize contenteditable="plaintext-only".
-    editor.setAttribute('contenteditable', 'true');
     expect(screen.getByRole('group', {name: 'Suggested questions'})).toBeInTheDocument();
     await userEvent.type(editor, 'Investigate this');
     expect(editor).toHaveFocus();

@@ -57,6 +57,9 @@ const ESM_NODE_MODULES = [
   'marked',
   '@sentry\\+sqlish',
   '@tanstack\\+(?:react-)?hotkeys@',
+  'lexical@',
+  '@lexical\\+',
+  '@preact\\+signals-core',
   // Lets svgTransform turn platformicons' SVGs into data URLs.
   'platformicons@',
 ];

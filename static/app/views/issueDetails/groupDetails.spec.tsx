@@ -544,8 +544,6 @@ describe('groupDetails', () => {
       },
     });
     const editor = screen.getByRole('combobox', {name: 'Add a comment'});
-    // user-event does not yet recognize contenteditable="plaintext-only".
-    editor.setAttribute('contenteditable', 'true');
     await userEvent.type(editor, text);
     await userEvent.click(screen.getByRole('button', {name: 'Submit comment'}));
 
