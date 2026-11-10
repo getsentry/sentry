@@ -440,12 +440,6 @@ importers:
       '@js-temporal/polyfill':
         specifier: 0.5.1
         version: 0.5.1
-      '@lexical/history':
-        specifier: 0.52.0
-        version: 0.52.0(@typescript/typescript6@6.0.2)
-      '@lexical/plain-text':
-        specifier: 0.52.0
-        version: 0.52.0(@typescript/typescript6@6.0.2)
       '@r4ai/remark-callout':
         specifier: ^0.6.2
         version: 0.6.2
@@ -653,9 +647,6 @@ importers:
       jsonrepair:
         specifier: ^3.15.0
         version: 3.15.0
-      lexical:
-        specifier: 0.52.0
-        version: 0.52.0(@typescript/typescript6@6.0.2)
       lodash:
         specifier: ^4.18.1
         version: 4.18.1
@@ -1140,6 +1131,12 @@ importers:
       '@js-temporal/polyfill':
         specifier: 0.5.1
         version: 0.5.1
+      '@lexical/history':
+        specifier: 0.52.0
+        version: 0.52.0(@typescript/typescript6@6.0.2)
+      '@lexical/plain-text':
+        specifier: 0.52.0
+        version: 0.52.0(@typescript/typescript6@6.0.2)
       '@react-aria/button':
         specifier: 3.15.1
         version: 3.15.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1242,6 +1239,9 @@ importers:
       input-otp:
         specifier: ^1.5.0
         version: 1.5.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      lexical:
+        specifier: 0.52.0
+        version: 0.52.0(@typescript/typescript6@6.0.2)
       motion:
         specifier: 12.38.0
         version: 12.38.0(@emotion/is-prop-valid@1.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
