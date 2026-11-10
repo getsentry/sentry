@@ -35,7 +35,7 @@ preprod: 0032_add_artifact_date_expires_index
 
 releases: 0004_cleanup_failed_safe_deletes
 
-replays: 0001_squashed_0007_organizationmember_replay_access
+replays: 0008_team_replay_access
 
 seer: 0053_drop_seer_workflow_trigger_binding
 
