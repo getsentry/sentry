@@ -392,6 +392,7 @@
     "@js-temporal/polyfill": "0.5.1",
     "@lexical/clipboard": "0.52.0",
     "@lexical/code": "0.52.0",
+    "@lexical/code-prism": "0.52.0",
     "@lexical/history": "0.52.0",
     "@lexical/markdown": "0.52.0",
     "@lexical/plain-text": "0.52.0",
