@@ -153,23 +153,29 @@ export function useDocumentSuggestions({
 
   const options =
     match?.trigger === '@'
-      ? mentionSource?.getSuggestions(match.query).map(node => ({
-          node,
-          label: mentionSource.renderSuggestion?.(node) ?? node.label,
-        }))
-      : match?.trigger === '#'
-        ? referenceSource?.getSuggestions(match.query).map(node => ({
+      ? mentionSource
+          ?.getSuggestions(match.query)
+          .map(node => ({
             node,
-            label: referenceSource.renderSuggestion?.(node) ?? node.label,
+            label: mentionSource.renderSuggestion?.(node) ?? node.label,
           }))
+      : match?.trigger === '#'
+        ? referenceSource
+            ?.getSuggestions(match.query)
+            .map(node => ({
+              node,
+              label: referenceSource.renderSuggestion?.(node) ?? node.label,
+            }))
         : [];
-  const items = (options ?? []).slice(0, 50).map(({node, label}) => ({
-    node,
-    label,
-    key: `${node.type}:${node.type === 'mention' ? node.actorType : node.kind}:${node.id}`,
-    textValue: node.label,
-    hideCheck: true,
-  }));
+  const items = (options ?? [])
+    .slice(0, 50)
+    .map(({node, label}) => ({
+      node,
+      label,
+      key: `${node.type}:${node.type === 'mention' ? node.actorType : node.kind}:${node.id}`,
+      textValue: node.label,
+      hideCheck: true,
+    }));
   const listState = useListState({
     items,
     selectionMode: 'none',

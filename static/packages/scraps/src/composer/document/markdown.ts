@@ -212,8 +212,8 @@ function blockToMarkdown(block: DocumentBlock): string {
   }
 }
 
-export function documentToMarkdown(document: ComposerDocument): string {
-  const normalized = parseComposerDocument(document);
+export function documentToMarkdown(composerDocument: ComposerDocument): string {
+  const normalized = parseComposerDocument(composerDocument);
   const source = normalized.blocks.map(blockToMarkdown).join('\n\n');
   const restored = documentFromMarkdown(source);
   if (JSON.stringify(restored) !== JSON.stringify(normalized)) {
@@ -224,8 +224,8 @@ export function documentToMarkdown(document: ComposerDocument): string {
   return source;
 }
 
-export function documentToPlainText(document: ComposerDocument): string {
-  return document.blocks
+export function documentToPlainText(composerDocument: ComposerDocument): string {
+  return composerDocument.blocks
     .map(block => {
       switch (block.type) {
         case 'paragraph':

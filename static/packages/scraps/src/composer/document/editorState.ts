@@ -43,8 +43,8 @@ function $createInline(node: DocumentInline): LexicalNode[] {
   });
 }
 
-export function $createDocumentNodes(document: ComposerDocument): LexicalNode[] {
-  return document.blocks.map(block => {
+export function $createDocumentNodes(composerDocument: ComposerDocument): LexicalNode[] {
+  return composerDocument.blocks.map(block => {
     switch (block.type) {
       case 'paragraph':
         return $createParagraphNode().append(...block.children.flatMap($createInline));
@@ -130,10 +130,10 @@ export function $readDocument(
   return parseComposerDocument({version: 1, blocks});
 }
 
-export function $writeDocument(document: ComposerDocument): void {
+export function $writeDocument(composerDocument: ComposerDocument): void {
   const root = $getRoot();
   root.clear();
-  const nodes = $createDocumentNodes(document);
+  const nodes = $createDocumentNodes(composerDocument);
   root.append(...(nodes.length ? nodes : [$createParagraphNode()]));
 }
 

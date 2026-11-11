@@ -37,7 +37,7 @@ export interface DocumentComposerProps extends Omit<
   | 'onCopy'
   | 'onPaste'
 > {
-  onChange(document: ComposerDocument): void;
+  onChange(composerDocument: ComposerDocument): void;
   value: ComposerDocument;
   mentionSource?: DocumentSuggestionSource<DocumentMention>;
   onFilesDrop?(files: readonly File[]): void;

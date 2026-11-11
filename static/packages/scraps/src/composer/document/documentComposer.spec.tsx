@@ -159,10 +159,7 @@ it('keeps text following a selected query without adding a second space', async 
       initialValue={{
         version: 1,
         blocks: [
-          {
-            type: 'paragraph',
-            children: [{type: 'text', text: 'Hi @A after', marks: []}],
-          },
+          {type: 'paragraph', children: [{type: 'text', text: 'Hi @A after', marks: []}]},
         ],
       }}
     />,
@@ -330,11 +327,11 @@ it('prepends completed attachments when the caret is in code', async () => {
     mediaType: 'text/plain',
   } as const;
   act(() => commands.current?.insertAttachment(attachment));
-  const document = parseComposerDocument(JSON.parse(output().textContent ?? ''));
-  expect(document.blocks).toContainEqual(attachment);
-  expect(document.blocks[0]).toEqual(attachment);
+  const composerDocument = parseComposerDocument(JSON.parse(output().textContent ?? ''));
+  expect(composerDocument.blocks).toContainEqual(attachment);
+  expect(composerDocument.blocks[0]).toEqual(attachment);
   expect(
-    document.blocks
+    composerDocument.blocks
       .filter(block => block.type === 'codeBlock')
       .map(block => block.text)
       .join('')
@@ -356,8 +353,11 @@ it('inserts an atomic mention after code without flattening its identity', async
   await userEvent.click(editor());
   placeCaret(editor(), 6);
   act(() => commands.current?.insertMention(MENTION));
-  const document = parseComposerDocument(JSON.parse(output().textContent ?? ''));
-  expect(document.blocks).toEqual([code, {type: 'paragraph', children: [MENTION]}]);
+  const composerDocument = parseComposerDocument(JSON.parse(output().textContent ?? ''));
+  expect(composerDocument.blocks).toEqual([
+    code,
+    {type: 'paragraph', children: [MENTION]},
+  ]);
   expect(screen.getByText('Alice')).toBeVisible();
 });
 
@@ -369,16 +369,18 @@ it('preserves rich clipboard identities when pasting from inside a code block', 
   const clipboard = await user.copy();
   placeCaret(screen.getByRole('code'), 6);
   await user.paste(clipboard);
-  const document = parseComposerDocument(JSON.parse(output().textContent ?? ''));
-  expect(document.blocks.filter(block => block.type === 'attachment')).toHaveLength(2);
-  const mentions = document.blocks.flatMap(block =>
+  const composerDocument = parseComposerDocument(JSON.parse(output().textContent ?? ''));
+  expect(
+    composerDocument.blocks.filter(block => block.type === 'attachment')
+  ).toHaveLength(2);
+  const mentions = composerDocument.blocks.flatMap(block =>
     block.type === 'paragraph' || block.type === 'quote'
       ? block.children.filter(child => child.type === 'mention')
       : []
   );
   expect(mentions).toEqual([MENTION, MENTION]);
   expect(
-    document.blocks
+    composerDocument.blocks
       .filter(block => block.type === 'codeBlock')
       .every(block => !block.text.includes('example.txt'))
   ).toBe(true);
