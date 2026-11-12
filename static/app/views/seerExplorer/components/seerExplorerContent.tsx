@@ -60,6 +60,7 @@ import type {
   Block,
   ChatSuggestion,
   PendingUserInput,
+  SeerExplorerChatReferrer,
   SeerExplorerRunId,
   SeerExplorerSidebarPosition,
 } from 'sentry/views/seerExplorer/types';
@@ -135,6 +136,7 @@ function SidebarHeaderShell({
 export function SeerExplorerContent({
   getPageReferrer,
   initialQuery,
+  initialQueryReferrer,
   appendInitialQuery,
   autoFocusComposer = true,
   onClose,
@@ -152,6 +154,8 @@ export function SeerExplorerContent({
   /** Focus the composer on mount. Off when Seer opened without a user action. */
   autoFocusComposer?: boolean;
   initialQuery?: string;
+  /** Where `initialQuery` came from, recorded on the run it starts. */
+  initialQueryReferrer?: SeerExplorerChatReferrer;
   /**
    * Hides the current surface once its content moves to the popped-out window.
    * Defaults to `onClose`.
@@ -506,12 +510,13 @@ export function SeerExplorerContent({
     if (showLoadError) {
       // The open run failed to load, so appending to it would post into a dead run.
       // A forwarded query still deserves an answer: start it in a fresh one.
-      sendMessage(query, undefined, null);
+      sendMessage(query, undefined, null, undefined, initialQueryReferrer);
       return;
     }
-    sendMessage(query);
+    sendMessage(query, undefined, undefined, undefined, initialQueryReferrer);
   }, [
     initialQuery,
+    initialQueryReferrer,
     appendInitialQuery,
     isEmptyState,
     hasCheckedSinceMount,

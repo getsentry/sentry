@@ -141,6 +141,7 @@ describe('SeerDrawerNextStep', () => {
         sidebarAppendInitialQuery: false,
         sidebarAutoFocus: true,
         sidebarInitialQuery: undefined,
+        sidebarInitialQueryReferrer: undefined,
         sidebarKey: 0,
         sidebarPosition: 'auto',
         toggleSeerExplorer: jest.fn(),
