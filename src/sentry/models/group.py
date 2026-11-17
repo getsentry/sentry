@@ -531,6 +531,12 @@ def _select_event_with_existing_replay(
 class GroupManager(BaseManager["Group"]):
     use_for_related_fields = True
 
+    def post_delete(self, instance: Group, **kwargs: Any) -> None:
+        # Deletion tasks depend on Group, so import after model initialization.
+        from sentry.seer.supergroups.deletion import schedule_seer_embedding_deletion
+
+        schedule_seer_embedding_deletion(instance, using=kwargs["using"])
+
     def get_queryset(self) -> BaseQuerySet[Group, Group]:
         return super().get_queryset().with_post_update_signal(True)
 
