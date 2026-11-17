@@ -47,8 +47,8 @@ import {
 } from 'sentry/components/seer/autofixChatContext';
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
 import {
+  getRefusedRetryTooltip,
   getStoppedPRsMessage,
-  OUT_OF_CREDITS_RETRY_TOOLTIP,
   getStoppedStepMessage,
 } from 'sentry/components/seer/outOfCredits/messages';
 import {SeerOutOfCreditsCta} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
@@ -402,7 +402,7 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
                 tooltipProps={{
                   title:
                     prFailedForCredits && !creditCheck.hasEnoughCredits
-                      ? OUT_OF_CREDITS_RETRY_TOOLTIP
+                      ? getRefusedRetryTooltip(creditCheck.denialReason)
                       : undefined,
                 }}
               >
