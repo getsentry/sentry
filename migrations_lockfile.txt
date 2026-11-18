@@ -41,7 +41,7 @@ seer: 0051_remove_seerworkflowconfig_schedule
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1273_remove_group_inbox_state
+sentry: 1274_drop_group_inbox_table
 
 service_accounts: 0008_add_owner_kind
 
