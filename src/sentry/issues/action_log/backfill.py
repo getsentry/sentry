@@ -10,23 +10,27 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from typing import NamedTuple
 
 from django.db import connections, router, transaction
 from django.utils import timezone
 
+from sentry.issues.action_log.backfill_utils import (
+    BACKFILL_ACTIVITY_SOURCE,
+    BACKFILL_FIRST_SEEN_SOURCE,
+    ActionLogRow,
+    BackfillEntry,
+    first_seen_entry,
+    insert_action_log_rows,
+)
 from sentry.issues.action_log.types import (
     SYSTEM_ACTOR,
-    FirstSeenAction,
-    GroupAction,
     GroupActionActor,
     GroupActionType,
     PullRequestClosedAction,
     PullRequestMergedAction,
     PullRequestReopenedAction,
-    first_seen_idempotency_key,
 )
 from sentry.issues.derived.processing import invalidate_group_derived_data
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
@@ -38,14 +42,24 @@ from sentry.models.pullrequest import (
     PullRequestLifecycleState,
     is_open_pull_request_state,
 )
-from sentry.utils import json, metrics
+from sentry.utils import metrics
 from sentry.utils.action_log.activity_translator import activity_to_action
+
+__all__ = [
+    "BACKFILL_ACTIVITY_SOURCE",
+    "BACKFILL_FIRST_SEEN_SOURCE",
+    "BACKFILL_PR_LIFECYCLE_SOURCE",
+    "BackfillEntry",
+    "backfill_actions",
+    "backfill_first_seen_actions",
+    "backfill_group_activities",
+    "backfill_group_pr_lifecycle",
+    "bulk_insert_action_log_entries",
+]
 
 logger = logging.getLogger(__name__)
 
-BACKFILL_ACTIVITY_SOURCE = "backfill:activity"
 BACKFILL_PR_LIFECYCLE_SOURCE = "backfill:pr-lifecycle"
-BACKFILL_FIRST_SEEN_SOURCE = "backfill:first-seen"
 
 _PR_LIFECYCLE_ACTION_TYPES = (
     GroupActionType.PULL_REQUEST_CLOSED,
@@ -55,17 +69,6 @@ _PR_LIFECYCLE_ACTION_TYPES = (
 )
 
 
-@dataclass(frozen=True)
-class BackfillEntry:
-    """A single action to backfill into a group's log."""
-
-    action: GroupAction
-    actor: GroupActionActor
-    source: str
-    date_added: datetime
-    idempotency_key: str
-
-
 class _PullRequestLifecycleDetails(NamedTuple):
     id: int
     state: str | None
@@ -73,34 +76,11 @@ class _PullRequestLifecycleDetails(NamedTuple):
     merged_at: datetime | None
 
 
-def bulk_insert_action_log_entries(params: list[int | str | datetime], num_rows: int) -> int:
-    """Low-level INSERT into GroupActionLogEntry with ON CONFLICT DO NOTHING.
-
-    *params* is a flat list of values for *num_rows* rows, each with 10 columns:
-    (group_id, project_id, type, actor_type, actor_id, source, data,
-     date_added, date_updated, idempotency_key).
-
-    Returns the number of rows actually inserted (via RETURNING).
-    """
-    if num_rows == 0:
+def bulk_insert_action_log_entries(rows: Sequence[ActionLogRow]) -> int:
+    if not rows:
         return 0
-
-    sql = """
-        INSERT INTO sentry_groupactionlogentry
-            (group_id, project_id, type, actor_type, actor_id, source, data,
-             date_added, date_updated, idempotency_key)
-        VALUES %s
-        ON CONFLICT (group_id, idempotency_key)
-            WHERE idempotency_key IS NOT NULL
-        DO NOTHING
-        RETURNING id
-    """
-    values_template = "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
-    values_clause = ", ".join(values_template for _ in range(num_rows))
     using = router.db_for_write(GroupActionLogEntry)
-    with connections[using].cursor() as cursor:
-        cursor.execute(sql % values_clause, params)
-        return len(cursor.fetchall())
+    return len(insert_action_log_rows(connections[using], rows))
 
 
 def backfill_actions(
@@ -128,25 +108,9 @@ def backfill_actions(
         if entries[i].date_added < entries[i - 1].date_added:
             raise ValueError("entries must be sorted by date_added ascending")
 
-    params: list[int | str | datetime] = []
-    for entry in entries:
-        params.extend(
-            [
-                group_id,
-                project_id,
-                entry.action.get_type().value,
-                entry.actor.actor_type.value,
-                entry.actor.actor_id,
-                entry.source,
-                json.dumps(entry.action.json_dict()),
-                entry.date_added,
-                timezone.now(),  # date_updated
-                entry.idempotency_key,
-            ]
-        )
-
+    rows = [entry.as_row(group_id, project_id) for entry in entries]
     with transaction.atomic(using=router.db_for_write(GroupActionLogEntry)):
-        inserted = bulk_insert_action_log_entries(params, len(entries))
+        inserted = bulk_insert_action_log_entries(rows)
 
     metrics.incr("issues.action_log.backfill", amount=inserted, sample_rate=1.0)
 
@@ -173,26 +137,12 @@ def backfill_first_seen_actions(group_ids: Sequence[int]) -> int:
         return 0
 
     now = timezone.now()
-    params: list[int | str | datetime] = []
-    for group_id, project_id, first_seen in groups:
-        action = FirstSeenAction(first_seen=first_seen)
-        params.extend(
-            [
-                group_id,
-                project_id,
-                action.get_type().value,
-                SYSTEM_ACTOR.actor_type.value,
-                SYSTEM_ACTOR.actor_id,
-                BACKFILL_FIRST_SEEN_SOURCE,
-                json.dumps(action.json_dict()),
-                first_seen,
-                now,  # date_updated
-                first_seen_idempotency_key(group_id),
-            ]
-        )
-
+    rows = [
+        first_seen_entry(group_id, first_seen).as_row(group_id, project_id, date_updated=now)
+        for group_id, project_id, first_seen in groups
+    ]
     with transaction.atomic(using=router.db_for_write(GroupActionLogEntry)):
-        inserted = bulk_insert_action_log_entries(params, len(groups))
+        inserted = bulk_insert_action_log_entries(rows)
 
     metrics.incr("issues.action_log.backfill_first_seen", amount=inserted, sample_rate=1.0)
     return inserted
@@ -206,13 +156,11 @@ def backfill_group_activities(
 ) -> int:
     """Backfill translatable Activity records into the action log for a group.
 
-    Processes activities from newest to oldest in chunks of *batch_size*.
     Idempotent: safe to call multiple times for the same group.
 
     Returns the total number of new entries created.
     """
     total_created = 0
-    total_skipped = 0
     batch_num = 0
     cursor: int | None = None
 
@@ -258,7 +206,6 @@ def backfill_group_activities(
                 entries=entries, group_id=group_id, project_id=project_id
             )
 
-        total_skipped += skipped
         cursor = batch[-1].id
 
         logger.info(

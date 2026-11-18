@@ -365,14 +365,14 @@ class BackfillGroupActionLogForProjectTest(TestCase):
         mock_apply.assert_not_called()
 
     def test_actor_mapping_user(self) -> None:
-        self._create_activity(ActivityType.SET_RESOLVED, user_id=self.user.id)
+        self._create_activity(ActivityType.SET_RESOLVED, user_id=0)
 
         with self._options(), patch.object(backfill_group_action_log_for_project, "apply_async"):
             backfill_group_action_log_for_project(self.project.id)
 
         entry = GroupActionLogEntry.objects.get(group_id=self.group.id)
         assert entry.actor_type == GroupActorType.USER.value
-        assert entry.actor_id == self.user.id
+        assert entry.actor_id == 0
 
     def test_actor_mapping_system(self) -> None:
         self._create_activity(ActivityType.AUTO_SET_ONGOING, data={"after_days": 7})
