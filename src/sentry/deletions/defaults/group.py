@@ -77,7 +77,6 @@ DIRECT_GROUP_RELATED_MODELS = (
     models.GroupSeen,
     models.GroupShare,
     models.GroupSnooze,
-    models.GroupInbox,
     models.GroupOwner,
     models.GroupEmailThread,
     models.GroupSubscription,
