@@ -74,6 +74,25 @@ describe('ConnectScmModal after the install', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Check again'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
+
+  it('with no repo, closes once Seer can re-list the repos', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/repo-access/`,
+      body: {status: 'found', connectedAccounts: []},
+    });
+    renderGlobalModal({organization});
+    act(() => openConnectScmModal({repoName: null}));
+
+    expect(
+      await screen.findByText(
+        "Seer can't see this organization's repos. Connect the source control account they're on."
+      )
+    ).toBeInTheDocument();
+
+    await finishInstall();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
 });
 
 describe('useConnectScmModalFromUrl', () => {
