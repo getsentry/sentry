@@ -30,7 +30,7 @@ const SEER_SCM_PROVIDERS = new Set(['github', 'github_enterprise', 'gitlab']);
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
 interface ConnectScmModalProps extends ModalRenderProps {
-  repoName: string;
+  repoName: string | null;
   inputId?: string;
 }
 
@@ -143,10 +143,14 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
       <Body>
         <Stack gap="xl">
           <Text>
-            {tct(
-              'Seer needs access to [repoName]. Connect the source control account it belongs to.',
-              {repoName: <Text bold>{repoName}</Text>}
-            )}
+            {repoName
+              ? tct(
+                  'Seer needs access to [repoName]. Connect the source control account it belongs to.',
+                  {repoName: <Text bold>{repoName}</Text>}
+                )
+              : t(
+                  "Seer can't see this organization's repos. Connect the source control account they're on."
+                )}
           </Text>
           {isPending ? (
             <Placeholder height="36px" width="240px" />
@@ -172,7 +176,7 @@ interface ReposStepProps extends ModalRenderProps {
   integration: Pick<Integration, 'id' | 'name'> & {
     provider: Pick<Integration['provider'], 'name'>;
   };
-  repoName: string;
+  repoName: string | null;
   inputId?: string;
 }
 
@@ -225,10 +229,15 @@ function ReposStep({
     </Stack>
   ) : (
     <Alert variant="warning">
-      {tct(
-        "Seer still can't access [repo]. On [provider], check that Sentry has access to it.",
-        {repo: <Text bold>{repoName}</Text>, provider}
-      )}
+      {repoName
+        ? tct(
+            "Seer still can't access [repo]. On [provider], check that Sentry has access to it.",
+            {repo: <Text bold>{repoName}</Text>, provider}
+          )
+        : tct(
+            "Seer still can't see this organization's repos. On [provider], check that Sentry has access to them.",
+            {provider}
+          )}
     </Alert>
   );
 
