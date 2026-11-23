@@ -70,6 +70,24 @@ export function ThemeAndStyleProvider({children}: Props) {
     }
   }, [hasThemeVariants]);
 
+  const themeVariantDark = useStore(
+    ConfigStore,
+    state => state.user?.options.themeVariantDark
+  );
+  // theme.css only reads `ash` and `midnight`; without the attribute it uses the default dark theme.
+  const themeDark =
+    hasThemeVariants && themeVariantDark && themeVariantDark !== 'default'
+      ? themeVariantDark
+      : undefined;
+
+  useLayoutEffect(() => {
+    if (themeDark) {
+      document.documentElement.dataset.themeDark = themeDark;
+    } else {
+      delete document.documentElement.dataset.themeDark;
+    }
+  }, [themeDark]);
+
   const theme = colorMode === 'dark' ? darkTheme : lightTheme;
 
   const didPrintBanner = useRef(false);

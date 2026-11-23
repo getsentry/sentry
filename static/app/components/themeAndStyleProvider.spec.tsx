@@ -5,6 +5,7 @@ import {act, render} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
+import type {User} from 'sentry/types/user';
 import {loadThemeCss} from 'sentry/utils/loadThemeCss';
 
 import {ThemeAndStyleProvider} from './themeAndStyleProvider';
@@ -43,6 +44,7 @@ describe('ThemeAndStyleProvider', () => {
 
   afterEach(() => {
     delete document.documentElement.dataset.colorScheme;
+    delete document.documentElement.dataset.themeDark;
     document.body.className = '';
   });
 
@@ -155,6 +157,42 @@ describe('ThemeAndStyleProvider', () => {
 
       expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
       expect(loadThemeCss).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('data-theme-dark', () => {
+    function userWithDarkTheme(themeVariantDark: User['options']['themeVariantDark']) {
+      const user = UserFixture();
+      return {...user, options: {...user.options, themeVariantDark}};
+    }
+
+    it('sets the saved dark theme with theme-variants', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: ['theme-variants']}));
+      ConfigStore.set('user', userWithDarkTheme('midnight'));
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(document.documentElement).toHaveAttribute('data-theme-dark', 'midnight');
+    });
+
+    it('removes the attribute when the dark theme goes back to default', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: ['theme-variants']}));
+      ConfigStore.set('user', userWithDarkTheme('ash'));
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+      expect(document.documentElement).toHaveAttribute('data-theme-dark', 'ash');
+
+      act(() => ConfigStore.set('user', userWithDarkTheme('default')));
+      expect(document.documentElement).not.toHaveAttribute('data-theme-dark');
+    });
+
+    it('does not set the attribute without theme-variants', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: []}));
+      ConfigStore.set('user', userWithDarkTheme('ash'));
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(document.documentElement).not.toHaveAttribute('data-theme-dark');
     });
   });
 });
