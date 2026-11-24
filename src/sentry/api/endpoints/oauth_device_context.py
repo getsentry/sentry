@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
 from django.utils.decorators import method_decorator
@@ -9,6 +9,11 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from sentry.agent_signup.service import (
+    get_registration_for_claim_device,
+    get_sandbox_slug,
+    is_agent_application,
+)
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, control_silo_endpoint
@@ -34,8 +39,13 @@ class OAuthDeviceEntryResponse(TypedDict):
     stage: Literal["codeEntry"]
 
 
+class AgentClaimContext(TypedDict):
+    organizationSlug: str | None
+
+
 class OAuthDeviceContextResponse(OAuthRequestContextResponse):
     userCode: str
+    agentClaim: NotRequired[AgentClaimContext]
 
 
 @dataclass(frozen=True, eq=False)
@@ -56,10 +66,18 @@ class OAuthDeviceContextSerializer(
         if obj.device is None:
             return {"stage": "codeEntry"}
 
-        return {
-            **serialize_request_context(obj.device.application, obj.device.get_scopes()),
-            "userCode": obj.device.user_code,
-        }
+        response = cast(
+            OAuthDeviceContextResponse,
+            {
+                **serialize_request_context(obj.device.application, obj.device.get_scopes()),
+                "userCode": obj.device.user_code,
+            },
+        )
+        if is_agent_application(obj.device.application):
+            registration = get_registration_for_claim_device(obj.device)
+            if registration is not None:
+                response["agentClaim"] = {"organizationSlug": get_sandbox_slug(registration)}
+        return response
 
 
 @extend_schema(tags=["Users"])
@@ -94,7 +112,13 @@ class OAuthDeviceContextEndpoint(Endpoint):
         serializer.is_valid(raise_exception=True)
         user_code = serializer.validated_data["user_code"]
         device = (
-            get_device_request(user_code, request.META.get("REMOTE_ADDR")) if user_code else None
+            get_device_request(
+                user_code,
+                request.META.get("REMOTE_ADDR"),
+                serializer.validated_data["claim"] or None,
+            )
+            if user_code
+            else None
         )
         return Response(
             serialize(OAuthDeviceContext(device), serializer=OAuthDeviceContextSerializer())

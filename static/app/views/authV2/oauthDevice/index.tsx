@@ -5,7 +5,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {OTPInput} from '@sentry/scraps/input';
 import {Container, Stack} from '@sentry/scraps/layout';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
@@ -35,10 +35,19 @@ export default function OAuthDevice() {
       <OAuthFlowTransition
         step={state.status === 'code-entry' ? 'code-entry' : 'authorization'}
       >
+        {state.context?.agentClaim && (
+          <Heading as="h1" align="left">
+            {t('Claim sandbox %s', state.context.agentClaim.organizationSlug ?? '')}
+          </Heading>
+        )}
         {state.context && (
           <Stack gap="sm">
             <Text as="p" size="sm" variant="muted" align="left">
-              {t("You're authorizing…")}
+              {state.context.agentClaim
+                ? t(
+                    'An AI agent created this organization without an account. Approving makes you its owner and gives the agent a token that acts as you, limited to this organization:'
+                  )
+                : t("You're authorizing…")}
             </Text>
             <ApplicationSummary
               context={state.context}

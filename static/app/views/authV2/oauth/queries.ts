@@ -74,10 +74,10 @@ export function authorizationConsentQueryOptions(
 }
 
 /** Validate the entered device code and identify its application before login. */
-export function deviceContextQueryOptions(userCode: string) {
+export function deviceContextQueryOptions(userCode: string, claim?: string) {
   return {
     ...apiOptions.as<DeviceContext>()('/auth/oauth/device/context/', {
-      query: {user_code: userCode},
+      query: claim ? {user_code: userCode, claim} : {user_code: userCode},
       staleTime: 0,
       allowAuthError: true,
     }),
@@ -89,9 +89,13 @@ export function deviceContextQueryOptions(userCode: string) {
  * Prepare eligible organizations for the signed-in account's device approval.
  * Session isolation prevents reusing another account's prepared consent.
  */
-export function deviceConsentQueryOptions(userCode: string, sessionKey: string) {
+export function deviceConsentQueryOptions(
+  userCode: string,
+  sessionKey: string,
+  claim?: string
+) {
   const options = apiOptions.as<DeviceConsent>()('/auth/oauth/device/', {
-    query: {user_code: userCode},
+    query: claim ? {user_code: userCode, claim} : {user_code: userCode},
     staleTime: 0,
     allowAuthError: true,
   });

@@ -251,6 +251,15 @@ register(
 )
 
 # Public CLI application used for private onboarding handoffs. Empty disables minting.
+# POC: anonymous agent signup (auth.md "user claimed" flow)
+register("agent-signup.enabled", default=False, flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("agent-signup.global-hourly-limit", default=100, flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("agent-signup.ip-hourly-limit", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("agent-signup.pow-iterations", default=2**22, flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("agent-signup.pow-segments", default=16, flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("agent-signup.pow-sampled-segments", default=3, flags=FLAG_AUTOMATOR_MODIFIABLE)
+register("agent-signup.sandbox-event-limit", default=1000, flags=FLAG_AUTOMATOR_MODIFIABLE)
+
 register(
     "onboarding.agent-handoff.client-id",
     default="",

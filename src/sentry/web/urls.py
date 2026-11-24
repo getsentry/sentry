@@ -10,6 +10,7 @@ from django.views.decorators.http import require_safe
 from django.views.generic import RedirectView
 
 from sentry.agent_handoff.views import AgentHandoffView
+from sentry.agent_signup import views as agent_signup_views
 from sentry.api.endpoints.oauth_userinfo import OAuthUserInfoEndpoint
 from sentry.api.endpoints.warmup import WarmupEndpoint
 from sentry.auth.providers.saml2.provider import SAML2AcceptACSView, SAML2MetadataView, SAML2SLSView
@@ -173,6 +174,23 @@ urlpatterns += [
         name="sentry-js-sdk-loader",
     ),
     re_path(r"^agent-handoff\.md$", AgentHandoffView.as_view(), name="sentry-agent-handoff"),
+    # POC: anonymous agent signup (auth.md)
+    re_path(r"^auth\.md$", agent_signup_views.auth_md, name="sentry-agent-auth-md"),
+    re_path(
+        r"^agent/identity/?$",
+        agent_signup_views.AgentIdentityView.as_view(),
+        name="sentry-agent-identity",
+    ),
+    re_path(
+        r"^agent/identity/claim/?$",
+        agent_signup_views.AgentIdentityClaimView.as_view(),
+        name="sentry-agent-identity-claim",
+    ),
+    re_path(
+        r"^agent/claim/(?P<claim_token>clm_[A-Za-z0-9_-]+)/$",
+        agent_signup_views.AgentClaimLinkView.as_view(),
+        name="sentry-agent-claim-link",
+    ),
     # docs reference this for acquiring the sentry cli
     re_path(r"^get-cli/$", get_cli, name="get_cli_script"),
     re_path(

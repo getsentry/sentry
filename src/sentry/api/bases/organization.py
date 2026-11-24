@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from sentry_sdk import traces
 
 from sentry import features, options
+from sentry.agent_signup.sandbox import enforce_sandbox_api_restrictions
 from sentry.api.authentication import UserAuthTokenAuthentication
 from sentry.api.base import Endpoint
 from sentry.api.exceptions import (
@@ -860,6 +861,8 @@ class OrganizationEndpoint(Endpoint):
             attributes={"sentry.op": "check_object_permissions_on_organization"},
         ):
             self.check_object_permissions(request, organization)
+
+        enforce_sandbox_api_restrictions(request, organization.id)
 
         bind_organization_context(organization)
 

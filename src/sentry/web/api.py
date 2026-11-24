@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.utils.cache import patch_cache_control
@@ -5,6 +7,8 @@ from django.views.decorators.cache import cache_control
 from django.views.generic.base import View as BaseView
 from rest_framework.request import Request
 
+from sentry import options
+from sentry.agent_signup.constants import CLAIM_GRANT_TYPES
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.utils import json
 from sentry.web.client_config import get_client_config
@@ -115,7 +119,7 @@ API_CATALOG = {
     ]
 }
 
-OAUTH_AUTHORIZATION_SERVER = {
+OAUTH_AUTHORIZATION_SERVER: dict[str, Any] = {
     "issuer": "https://sentry.io",
     "authorization_endpoint": "https://sentry.io/oauth/authorize/",
     "token_endpoint": "https://sentry.io/oauth/token/",
@@ -170,10 +174,26 @@ def api_catalog(request: HttpRequest) -> HttpResponse:
 @control_silo_view
 @ai_machine_readable
 def oauth_authorization_server(request: HttpRequest) -> HttpResponse:
-    payload = {
+    payload: dict[str, object] = {
         **OAUTH_AUTHORIZATION_SERVER,
         "scopes_supported": sorted(settings.SENTRY_SCOPES),
     }
+    if options.get("agent-signup.enabled"):
+        # POC: auth.md agent signup. URLs follow the request host so a local
+        # agent can follow them; production would use the canonical issuer.
+        base = request.build_absolute_uri("/").rstrip("/")
+        payload["grant_types_supported"] = [
+            *OAUTH_AUTHORIZATION_SERVER["grant_types_supported"],
+            *CLAIM_GRANT_TYPES,
+        ]
+        payload["agent_auth"] = {
+            "skill": f"{base}/auth.md",
+            "identity_endpoint": f"{base}/agent/identity",
+            "claim_endpoint": f"{base}/agent/identity/claim",
+            "challenge_endpoint": f"{base}/api/0/agent/challenge/",
+            "token_endpoint": f"{base}/oauth/token/",
+            "identity_types_supported": ["anonymous"],
+        }
     return _saas_only_json_response(request, payload)
 
 

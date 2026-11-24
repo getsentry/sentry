@@ -637,7 +637,10 @@ class UserAuthTokenAuthentication(StandardAuthentication):
                         raise AuthenticationFailed("Unauthorized organization access.")
                 # We want to limit org scoped tokens access to org level endpoints only
                 # Except some none-org level endpoints that we added special treatments for
-                elif resolved_url.url_name not in ["sentry-api-0-organizations"]:
+                elif resolved_url.url_name not in [
+                    "sentry-api-0-organizations",
+                    "sentry-api-0-agent-sandbox",
+                ]:
                     raise AuthenticationFailed(
                         "This token access is limited to organization endpoints."
                     )

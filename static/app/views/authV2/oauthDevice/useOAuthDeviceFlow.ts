@@ -22,16 +22,26 @@ export function useOAuthDeviceFlow() {
   // the input stay mounted while context, authentication, and consent settle.
   const [initialUserCode] = useQueryState('user_code', parseAsString.withDefault(''));
   const [userCode, setUserCode] = useState(initialUserCode);
+  // Agent sandbox claims bind the code to the claim link the agent handed out.
+  const [claim] = useQueryState('claim', parseAsString.withDefault(''));
 
   // External authentication must return to the entered code, even if it was not
   // present in the initial URL.
-  const returnTo = userCode
-    ? `${location.pathname}?user_code=${encodeURIComponent(userCode)}`
+  const returnParams = new URLSearchParams();
+  if (userCode) {
+    returnParams.set('user_code', userCode);
+  }
+  if (claim) {
+    returnParams.set('claim', claim);
+  }
+  const returnQuery = returnParams.toString();
+  const returnTo = returnQuery
+    ? `${location.pathname}?${returnQuery}`
     : location.pathname;
 
   const session = useOAuthSession(returnTo);
   const contextQuery = useQuery({
-    ...deviceContextQueryOptions(userCode),
+    ...deviceContextQueryOptions(userCode, claim || undefined),
     enabled: Boolean(userCode),
   });
   const contextData = contextQuery.data;
@@ -41,7 +51,11 @@ export function useOAuthDeviceFlow() {
   // Use the validated code so consent refers to the same device grant. Session
   // scoping keeps its preparation isolated when the account changes.
   const consentQuery = useQuery({
-    ...deviceConsentQueryOptions(context?.userCode ?? userCode, session.sessionKey),
+    ...deviceConsentQueryOptions(
+      context?.userCode ?? userCode,
+      session.sessionKey,
+      claim || undefined
+    ),
     enabled: Boolean(context) && !session.needsAuthentication,
   });
 

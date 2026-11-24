@@ -46,7 +46,13 @@ export interface DeviceConsent {
   userCode: string;
 }
 
-export type DeviceContext = (OAuthContext & {userCode: string}) | {stage: 'codeEntry'};
+export type DeviceContext =
+  | (OAuthContext & {
+      userCode: string;
+      /** Present when the code claims an anonymous agent's sandbox organization. */
+      agentClaim?: {organizationSlug: string | null};
+    })
+  | {stage: 'codeEntry'};
 export type OAuthDecision = 'approve' | 'deny';
 export type AuthorizationParameters = Record<string, string>;
 

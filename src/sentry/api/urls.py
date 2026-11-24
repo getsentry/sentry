@@ -7,6 +7,7 @@ from sentry.agent_handoff.endpoints.claim_agent_handoff import ClaimAgentHandoff
 from sentry.agent_handoff.endpoints.organization_agent_handoff import (
     OrganizationAgentHandoffEndpoint,
 )
+from sentry.agent_signup.endpoints import AgentChallengeEndpoint, AgentSandboxEndpoint
 from sentry.ai_monitoring.endpoints.organization_ai_conversation_details import (
     OrganizationAIConversationDetailsEndpoint,
 )
@@ -3858,6 +3859,17 @@ INTERNAL_URLS = [
 ]
 
 urlpatterns = [
+    # POC: anonymous agent signup (auth.md)
+    re_path(
+        r"^agent/challenge/$",
+        AgentChallengeEndpoint.as_view(),
+        name="sentry-api-0-agent-challenge",
+    ),
+    re_path(
+        r"^agent/sandbox/$",
+        AgentSandboxEndpoint.as_view(),
+        name="sentry-api-0-agent-sandbox",
+    ),
     re_path(
         r"^agent-handoff/$",
         ClaimAgentHandoffEndpoint.as_view(),

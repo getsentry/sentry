@@ -1,0 +1,209 @@
+from __future__ import annotations
+
+from sentry.agent_signup.constants import POST_CLAIM_SCOPES, PRE_CLAIM_SCOPES
+
+_TEMPLATE = """\
+# Sentry: sign up as an agent
+
+Sentry captures errors from applications. This file tells an AI agent how to get
+a working Sentry DSN **without a Sentry account, a CLI, or a browser**, using plain
+HTTP. A human claims the organization later.
+
+- Service: Sentry ({base})
+- Registration types: `anonymous` only. (`identity_assertion` and `service_auth`
+  return `*_not_enabled`.)
+- Protected resource metadata: {base}/.well-known/oauth-protected-resource
+- Authorization server metadata: {base}/.well-known/oauth-authorization-server
+  (see its `agent_auth` block)
+- Identity endpoint: `POST {base}/agent/identity`
+- Limits: 5 registrations per hour per network. A sandbox accepts 1000 events per
+  day. Unclaimed sandboxes are deleted after 7 days.
+
+All request and response bodies are JSON unless noted. Errors look like
+`{{"error": "<code>", "error_description": "..."}}`.
+
+## Step 1: Get a proof-of-work challenge
+
+```
+POST {base}/api/0/agent/challenge/
+```
+
+Response:
+
+```json
+{{"challenge": "<opaque string>", "algorithm": "sha256-chain-v1",
+ "iterations": 4194304, "segments": 16, "expires_at": "..."}}
+```
+
+The challenge is bound to your IP address, can be used once, and expires in 10
+minutes.
+
+## Step 2: Solve it
+
+Compute a sequential SHA-256 hash chain over the raw 32-byte digests, and record
+the hex value at the end of each of `segments` equal parts:
+
+```
+h_0 = sha256(utf8(challenge))
+h_i = sha256(h_{{i-1}})          # i = 1 .. iterations, hash the 32 raw bytes
+checkpoints[j] = hex(h_{{(j+1) * iterations / segments}})   # j = 0 .. segments-1
+```
+
+Reference solver (Python 3, standard library only, a few seconds of CPU):
+
+```python
+import hashlib, json, sys
+c = json.load(sys.stdin)            # the Step 1 response
+h = hashlib.sha256(c["challenge"].encode()).digest()
+step = c["iterations"] // c["segments"]
+checkpoints = []
+for _ in range(c["segments"]):
+    for _ in range(step):
+        h = hashlib.sha256(h).digest()
+    checkpoints.append(h.hex())
+print(json.dumps({{"challenge": c["challenge"], "checkpoints": checkpoints}}))
+```
+
+The printed object is your `pow` value.
+
+## Step 3: Register
+
+```
+POST {base}/agent/identity
+Content-Type: application/json
+
+{{"type": "anonymous", "pow": {{"challenge": "...", "checkpoints": ["...", "..."]}}}}
+```
+
+Response (201):
+
+```json
+{{
+  "registration_id": "reg_...",
+  "registration_type": "anonymous",
+  "access_token": "<bearer token>",
+  "token_type": "Bearer",
+  "pre_claim_scopes": {pre_scopes},
+  "organization": "agent-sandbox-...",
+  "sandbox_endpoint": "{base}/api/0/agent/sandbox/",
+  "claim_token": "clm_...",
+  "claim_token_expires": "...",
+  "claim_url": "{base}/agent/claim/clm_.../",
+  "claim_endpoint": "{base}/agent/identity/claim",
+  "post_claim_scopes": {post_scopes},
+  "expires_at": "..."
+}}
+```
+
+Store `access_token` and `claim_token` as secrets. They are shown once. You get a
+sandbox organization that only you can reach until a human claims it. In the
+sandbox you cannot invite members, create alerts, or install integrations, and
+Sentry sends no notifications.
+
+Errors: `pow_required`, `pow_invalid`, `pow_expired`, `pow_reused`, `pow_wrong_ip`
+(get a new challenge), `rate_limited` (HTTP 429, retry later).
+
+## Step 4: Create the project and get a DSN
+
+```
+POST {base}/api/0/agent/sandbox/
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{{"platform": "python"}}
+```
+
+`platform` is a Sentry platform id such as `python`, `node`, `javascript-react`,
+`go`, `ruby`, `java`, or `other`. Response:
+
+```json
+{{"organization": "agent-sandbox-...", "project": "agent-sandbox",
+ "projectId": "...", "dsn": "https://...@.../...", "rateLimit": {{"count": 1000, "window": 86400}}}}
+```
+
+Calling it again returns the same project. Configure the Sentry SDK with `dsn`.
+To check that events arrive, list issues with the same token:
+
+```
+GET {base}/api/0/projects/<organization>/<project>/issues/
+Authorization: Bearer <access_token>
+```
+
+## Step 5: Have a human claim the organization
+
+Give the human one of two options. Ask which works for them.
+
+### Option A: code, while the human is talking to you
+
+```
+POST {base}/agent/identity/claim
+Content-Type: application/json
+
+{{"claim_token": "clm_..."}}
+```
+
+Response:
+
+```json
+{{"registration_id": "reg_...", "claim_attempt_id": "cla_...", "status": "initiated",
+ "expires_at": "...",
+ "claim_attempt": {{"user_code": "ABCD-EFGH", "verification_uri": "{base}/oauth/device/?claim=...",
+                   "expires_in": 600, "interval": 5}}}}
+```
+
+Tell the human: open `verification_uri`, sign in or create a Sentry account, and
+type the code `user_code`. The page says "Claim sandbox <organization>". The code
+expires in 10 minutes and locks after 5 wrong tries; call this endpoint again for
+a new one (the old link stops working).
+
+Then poll the token endpoint every `interval` seconds:
+
+```
+POST {base}/oauth/token/
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn:workos:agent-auth:grant-type:claim&claim_token=clm_...
+```
+
+- `{{"error": "authorization_pending"}}`: keep polling.
+- `{{"error": "slow_down"}}`: add 5 seconds to your interval.
+- `{{"error": "expired_token"}}`: the code expired or locked. Start Option A again.
+- `{{"error": "access_denied"}}`: the human declined, or claimed by link (Option B).
+- Success: `{{"access_token": "...", "token_type": "Bearer", "scope": "...",
+  "organization_id": "..."}}`. This token acts as the human, limited to this
+  organization and to `post_claim_scopes`. Your pre-claim token stops working,
+  so switch to the new one. The claim grant succeeds once.
+
+`urn:sentry:params:oauth:grant-type:agent-claim` is an alias for the same grant.
+
+### Option B: link, when you can't wait for the human
+
+Send the human `claim_url`. They open it, sign in, and confirm. Claiming by link
+revokes every credential you hold; polling returns `access_denied`. The DSN keeps
+working. Use this when you run unattended or in the cloud.
+
+## Expiry
+
+If nobody claims the sandbox within 7 days (`expires_at`), Sentry deletes the
+organization and its data, and your tokens stop working.
+
+## Scopes
+
+- Before claim: {pre_list}
+- After claim: {post_list}
+
+## Contact
+
+security@sentry.io for abuse reports. Terms: https://sentry.io/terms/ (the
+claiming human accepts them).
+"""
+
+
+def render_auth_md(base_url: str) -> str:
+    return _TEMPLATE.format(
+        base=base_url,
+        pre_scopes=str(PRE_CLAIM_SCOPES).replace("'", '"'),
+        post_scopes=str(POST_CLAIM_SCOPES).replace("'", '"'),
+        pre_list=", ".join(f"`{s}`" for s in PRE_CLAIM_SCOPES),
+        post_list=", ".join(f"`{s}`" for s in POST_CLAIM_SCOPES),
+    )

@@ -16,6 +16,8 @@ from django.views.generic.base import View
 from rest_framework.request import Request
 
 from sentry import analytics, options
+from sentry.agent_signup.constants import CLAIM_GRANT_TYPES
+from sentry.agent_signup.service import exchange_claim_grant
 from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.locks import locks
@@ -148,6 +150,9 @@ class OAuthTokenView(View):
         # Validate grant_type first (needed to determine auth requirements)
         if not grant_type:
             return self.error(request=request, name="invalid_request", reason="missing grant_type")
+        # POC: auth.md agent claim grant. Public, authenticated by the claim token.
+        if grant_type in CLAIM_GRANT_TYPES and options.get("agent-signup.enabled"):
+            return self.handle_agent_claim_grant(request)
         if grant_type not in [
             GrantTypes.AUTHORIZATION,
             GrantTypes.REFRESH,
@@ -673,6 +678,14 @@ class OAuthTokenView(View):
             name="invalid_grant",
             reason="device code in invalid state",
         )
+
+    def handle_agent_claim_grant(self, request: Request) -> HttpResponse:
+        result = exchange_claim_grant(request.POST.get("claim_token"))
+        if result.token is None:
+            return self.error(
+                request=request, name=result.error or "invalid_grant", reason="agent claim grant"
+            )
+        return self.process_token_details(token=result.token)
 
     def handle_setup_code_grant(
         self, request: Request, application: ApiApplication

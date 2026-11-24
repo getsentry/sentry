@@ -13,7 +13,29 @@ from .backend import get_mail_backend
 logger = logging.getLogger("sentry.mail")
 
 
+# POC: agent sandbox placeholder owners use this undeliverable domain.
+AGENT_PLACEHOLDER_EMAIL_DOMAIN = "@agents.invalid"
+
+
+def _is_agent_placeholder_only(message: EmailMultiAlternatives) -> bool:
+    recipients = message.recipients()
+    return bool(recipients) and all(
+        r.lower().endswith(AGENT_PLACEHOLDER_EMAIL_DOMAIN) for r in recipients
+    )
+
+
 def send_messages(messages: Sequence[EmailMultiAlternatives], fail_silently: bool = False) -> int:
+    # Unclaimed agent sandboxes never send mail; their only member is a placeholder.
+    dropped = [m for m in messages if _is_agent_placeholder_only(m)]
+    if dropped:
+        metrics.incr("email.agent_sandbox_dropped", len(dropped), skip_internal=False)
+        logger.info(
+            "mail.agent_sandbox_dropped",
+            extra={"subjects": [m.subject for m in dropped]},
+        )
+        messages = [m for m in messages if not _is_agent_placeholder_only(m)]
+        if not messages:
+            return 0
     try:
         connection = get_connection(fail_silently=fail_silently)
         sent = connection.send_messages(messages)

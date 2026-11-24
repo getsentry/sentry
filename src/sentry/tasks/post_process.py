@@ -1077,6 +1077,12 @@ def process_workflow_engine(job: PostProcessJob) -> None:
     if not job["event"].group.is_unresolved():
         return
 
+    # Unclaimed agent sandboxes never fire alert actions or notifications.
+    from sentry.agent_signup.sandbox import is_agent_sandbox
+
+    if is_agent_sandbox(job["event"].project.organization_id):
+        return
+
     try:
         process_workflows_event.apply_async(
             kwargs=dict(
@@ -1307,6 +1313,11 @@ def process_data_forwarding(job: PostProcessJob) -> None:
     event = job["event"]
 
     if not features.has("organizations:data-forwarding", event.project.organization):
+        return
+
+    from sentry.agent_signup.sandbox import is_agent_sandbox
+
+    if is_agent_sandbox(event.project.organization_id):
         return
 
     from sentry.integrations.data_forwarding import FORWARDER_REGISTRY
@@ -1636,6 +1647,11 @@ def check_if_flags_sent(job: PostProcessJob) -> None:
 def kick_off_seer_automation(job: PostProcessJob) -> None:
     # Only run for new issues.
     if not job["group_state"]["is_new"]:
+        return
+
+    from sentry.agent_signup.sandbox import is_agent_sandbox
+
+    if is_agent_sandbox(job["event"].project.organization_id):
         return
 
     from sentry.seer.autofix.issue_summary import (

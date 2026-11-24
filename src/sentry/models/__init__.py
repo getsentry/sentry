@@ -1,4 +1,5 @@
 from .activity import *  # NOQA
+from .agentregistration import *  # NOQA
 from .apiapplication import *  # NOQA
 from .apiauthorization import *  # NOQA
 from .apidevicecode import *  # NOQA

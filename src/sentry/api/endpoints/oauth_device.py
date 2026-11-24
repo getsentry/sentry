@@ -149,7 +149,9 @@ class OAuthDeviceEndpoint(Endpoint):
         serializer = OAuthDeviceQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         device = get_device_request(
-            serializer.validated_data["user_code"], request.META.get("REMOTE_ADDR")
+            serializer.validated_data["user_code"],
+            request.META.get("REMOTE_ADDR"),
+            serializer.validated_data["claim"] or None,
         )
         ensure_expected_account(device, request.user)
         organizations = get_organization_options(device.application, request.user.id)

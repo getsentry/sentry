@@ -10,6 +10,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from sentry.agent_signup.sandbox import enforce_sandbox_api_restrictions
 from sentry.api.base import Endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.environments import get_environments
@@ -210,6 +211,7 @@ class ProjectEndpoint(Endpoint):
             raise ProjectDoesNotExist
 
         self.check_object_permissions(request, project)
+        enforce_sandbox_api_restrictions(request, project.organization_id)
 
         sentry_sdk.set_tag("project", project.id)
         sentry_sdk.set_attribute("project", project.id)

@@ -5,6 +5,13 @@ from typing import Literal, TypedDict
 from django.contrib.sessions.backends.base import SessionBase
 from django.db import router, transaction
 
+from sentry.agent_signup.service import (
+    AgentSignupError,
+    ClaimCodeRejected,
+    complete_code_claim,
+    is_agent_application,
+    resolve_claim_device,
+)
 from sentry.api.helpers.oauth_consent import (
     OAuthDecision,
     persist_authorization,
@@ -71,7 +78,9 @@ def validate_device_request(device: ApiDeviceCode) -> None:
         raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
 
 
-def get_device_request(user_code: str, client_ip: str | None) -> ApiDeviceCode:
+def get_device_request(
+    user_code: str, client_ip: str | None, claim_attempt: str | None = None
+) -> ApiDeviceCode:
     # Public context and authenticated verification share the brute-force budget.
     if ratelimiter.is_limited(
         f"oauth:device_verify:{client_ip}",
@@ -81,11 +90,29 @@ def get_device_request(user_code: str, client_ip: str | None) -> ApiDeviceCode:
         logger.warning("oauth.device-verification-rate-limited", extra={"ip": client_ip})
         raise InvalidDeviceRequest(DeviceRequestErrorCode.RATE_LIMITED)
 
+    if claim_attempt:
+        # POC: agent sandbox claims bind the code to the link the agent handed out,
+        # which counts wrong codes and locks the attempt.
+        try:
+            device = resolve_claim_device(claim_attempt, normalize_user_code(user_code))
+        except ClaimCodeRejected as exc:
+            raise InvalidDeviceRequest(
+                DeviceRequestErrorCode.EXPIRED
+                if exc.reason == "expired"
+                else DeviceRequestErrorCode.INVALID_CODE
+            )
+        validate_device_request(device)
+        return device
+
     try:
         device = ApiDeviceCode.objects.select_related("application").get(
             user_code=normalize_user_code(user_code)
         )
     except ApiDeviceCode.DoesNotExist:
+        raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
+
+    # Agent sandbox claim codes only work through their claim link.
+    if is_agent_application(device.application):
         raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
 
     validate_device_request(device)
@@ -98,6 +125,14 @@ def complete_device_request(
     decision: OAuthDecision,
     selected_organization_id: str | None = None,
 ) -> Literal["approved", "denied"]:
+    claim_device = ApiDeviceCode.objects.get_or_none(id=device_id)
+    if claim_device is not None and is_agent_application(claim_device.application):
+        # POC: approving an agent sandbox claim transfers the organization.
+        try:
+            return complete_code_claim(device_id, user_id, approve=decision == "approve")
+        except AgentSignupError:
+            raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
+
     # Hold the pending request until both its decision and authorization commit.
     with transaction.atomic(router.db_for_write(ApiDeviceCode)):
         try:
