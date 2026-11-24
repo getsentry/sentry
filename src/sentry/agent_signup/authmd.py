@@ -20,7 +20,7 @@ HTTP. A human claims the organization later.
   day. Unclaimed sandboxes are deleted after 7 days.
 
 All request and response bodies are JSON unless noted. Errors look like
-`{{"error": "<code>", "error_description": "..."}}`.
+`{{"error": "<code>", "error_description": "..."}}` with a 4xx status.
 
 ## Step 1: Get a proof-of-work challenge
 
@@ -28,7 +28,7 @@ All request and response bodies are JSON unless noted. Errors look like
 POST {base}/api/0/agent/challenge/
 ```
 
-Response:
+Response (200):
 
 ```json
 {{"challenge": "<opaque string>", "algorithm": "sha256-chain-v1",
@@ -114,15 +114,16 @@ Content-Type: application/json
 ```
 
 `platform` is a Sentry platform id such as `python`, `node`, `javascript-react`,
-`go`, `ruby`, `java`, or `other`. Response:
+`go`, `ruby`, `java`, or `other`. Response (201, or 200 when the project exists):
 
 ```json
 {{"organization": "agent-sandbox-...", "project": "agent-sandbox",
- "projectId": "...", "dsn": "https://...@.../...", "rateLimit": {{"count": 1000, "window": 86400}}}}
+ "projectId": "...", "dsn": "<scheme>://<key>@<host>/<project id>", "rateLimit": {{"count": 1000, "window": 86400}}}}
 ```
 
 Calling it again returns the same project. Configure the Sentry SDK with `dsn`.
-To check that events arrive, list issues with the same token:
+To check that events arrive, list issues with the same token. Events usually
+show up within a few seconds; poll for up to two minutes:
 
 ```
 GET {base}/api/0/projects/<organization>/<project>/issues/
@@ -152,11 +153,14 @@ Response:
 ```
 
 Tell the human: open `verification_uri`, sign in or create a Sentry account, and
-type the code `user_code`. The page says "Claim sandbox <organization>". The code
+type the code `user_code`. The `claim` parameter in that link identifies this
+claim attempt; it is meant for the human, but the link is useless without the code. The page says "Claim sandbox <organization>". The code
 expires in 10 minutes and locks after 5 wrong tries; call this endpoint again for
 a new one (the old link stops working).
 
-Then poll the token endpoint every `interval` seconds:
+Then poll the token endpoint every `interval` seconds with the same `claim_token`
+(keep polling across new attempts). Pending states come back as HTTP 400 with an
+`error` field, as in OAuth device flow; they are not fatal:
 
 ```
 POST {base}/oauth/token/
@@ -178,7 +182,9 @@ grant_type=urn:workos:agent-auth:grant-type:claim&claim_token=clm_...
 
 ### Option B: link, when you can't wait for the human
 
-Send the human `claim_url`. They open it, sign in, and confirm. Claiming by link
+Send the human `claim_url`. They open it, sign in, and confirm. You can offer
+Option B at any time, even after starting Option A; whichever the human finishes
+first wins. Claiming by link
 revokes every credential you hold; polling returns `access_denied`. The DSN keeps
 working. Use this when you run unattended or in the cloud.
 

@@ -503,7 +503,7 @@ def expiry_flow(ctx: Ctx) -> None:
         "getsentry django shell -c "
         + shlex.quote(
             "from sentry.models.organization import Organization; "
-            f"out(Organization.objects.get(slug='{reg['organization']}').status)"
+            f"print(Organization.objects.get(slug='{reg['organization']}').status)"
         )
     )
     check(
