@@ -6,6 +6,7 @@ from sentry.anomaly_detection.contracts import ChangeType, Episode, Metric, Seri
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.rate_shifts import ChangePointConfig, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import Series
+from sentry.anomaly_detection.inputs.shapes import compute, day_of
 
 START = datetime(2024, 1, 8, 12, tzinfo=UTC)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
@@ -19,6 +20,10 @@ def minute(i: int) -> datetime:
 
 def points(start: int, end: int, value: float | None) -> Series:
     return dict.fromkeys((minute(i) for i in range(start, end)), value)
+
+
+def shaped(key: SeriesKey, hourly: Series, at: datetime = START) -> Baseline:
+    return Baseline(compute({key: hourly}, day_of(at), [key.project_id]).series)
 
 
 def test_change_point_ignores_known_spikes_in_the_pooled_gate() -> None:
@@ -87,7 +92,7 @@ def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
     )
     detector = RateShiftTracker(
         {REQUESTS: points(-180, 240, 10_000.0), ERRORS: errors, ERROR_RATE: dict.fromkeys(errors)},
-        Baseline({ERROR_RATE: hourly}),
+        shaped(ERROR_RATE, hourly),
     )
     [(opened, episode)] = [action for i in range(-180, 200) for action in detector.step(minute(i))]
     assert opened == "open"
