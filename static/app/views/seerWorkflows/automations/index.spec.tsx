@@ -6,6 +6,7 @@ import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {
+  cleanup,
   render,
   screen,
   userEvent,
@@ -65,7 +66,7 @@ describe('AutomationsList', () => {
       await screen.findByRole('heading', {name: 'custom_strategy'})
     ).toBeInTheDocument();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('heading', {name: 'Agentic triage'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Agentic Triage'})).toBeInTheDocument();
     expect(
       screen.getByText('Automatically triage and fix the most fixable Issues.')
     ).toBeInTheDocument();
@@ -84,12 +85,14 @@ describe('AutomationsList', () => {
           {
             id: '17',
             configId: '42',
+            configName: null,
             strategy: 'breached_metric_investigation',
             dateAdded: '2025-04-20T00:00:00Z',
             dateUpdated: '2025-04-20T00:01:00Z',
             dateCompleted: '2025-04-20T00:01:00Z',
             executions: [],
             status: 'complete',
+            trigger: null,
           },
         ],
       },
@@ -110,7 +113,7 @@ describe('AutomationsList', () => {
       },
     });
 
-    await userEvent.click(await screen.findByRole('link', {name: /Breached metrics/}));
+    await userEvent.click(await screen.findByRole('link', {name: /Breached Metrics/}));
     await userEvent.click(await screen.findByRole('tab', {name: 'Runs'}));
 
     expect(router.location.pathname).toBe(
@@ -210,7 +213,7 @@ describe('AutomationsList', () => {
 
     render(<AutomationsList />, {organization});
 
-    const heading = await screen.findByRole('heading', {name: 'Agentic triage'});
+    const heading = await screen.findByRole('heading', {name: 'Agentic Triage'});
     expect(screen.queryByTestId('letter_avatar-avatar')).not.toBeInTheDocument();
     await userEvent.hover(heading.nextElementSibling!.lastElementChild!);
     expect(await screen.findByText('Built and maintained by Sentry')).toBeInTheDocument();
@@ -327,6 +330,7 @@ describe('AutomationsList', () => {
 describe('getNextUpdate', () => {
   afterEach(() => {
     try {
+      cleanup();
       jest.runOnlyPendingTimers();
     } finally {
       jest.useRealTimers();
