@@ -16,8 +16,8 @@ from django.views.generic.base import View
 from rest_framework.request import Request
 
 from sentry import analytics, options
-from sentry.agent_signup.constants import CLAIM_GRANT_TYPES
-from sentry.agent_signup.service import exchange_claim_grant
+from sentry.agent_signup.constants import CLAIM_GRANT_TYPES, JWT_BEARER_GRANT_TYPE
+from sentry.agent_signup.service import exchange_claim_grant, exchange_identity_assertion
 from sentry.analytics.events.oauth_setup_code import OAuthSetupCodeRedeemedEvent
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
 from sentry.locks import locks
@@ -153,6 +153,10 @@ class OAuthTokenView(View):
         # POC: auth.md agent claim grant. Public, authenticated by the claim token.
         if grant_type in CLAIM_GRANT_TYPES and options.get("agent-signup.enabled"):
             return self.handle_agent_claim_grant(request)
+        # POC: auth.md identity assertion exchange (jwt-bearer). Sentry has no other
+        # jwt-bearer grant here; without the option this stays unsupported_grant_type.
+        if grant_type == JWT_BEARER_GRANT_TYPE and options.get("agent-signup.enabled"):
+            return self.handle_agent_assertion_grant(request)
         if grant_type not in [
             GrantTypes.AUTHORIZATION,
             GrantTypes.REFRESH,
@@ -684,6 +688,16 @@ class OAuthTokenView(View):
         if result.token is None:
             return self.error(
                 request=request, name=result.error or "invalid_grant", reason="agent claim grant"
+            )
+        return self.process_token_details(token=result.token)
+
+    def handle_agent_assertion_grant(self, request: Request) -> HttpResponse:
+        result = exchange_identity_assertion(request.POST.get("assertion"))
+        if result.token is None:
+            return self.error(
+                request=request,
+                name=result.error or "invalid_grant",
+                reason="agent assertion grant",
             )
         return self.process_token_details(token=result.token)
 

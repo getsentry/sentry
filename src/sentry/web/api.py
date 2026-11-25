@@ -8,7 +8,7 @@ from django.views.generic.base import View as BaseView
 from rest_framework.request import Request
 
 from sentry import options
-from sentry.agent_signup.constants import CLAIM_GRANT_TYPES
+from sentry.agent_signup.constants import CLAIM_GRANT_TYPES, JWT_BEARER_GRANT_TYPE
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.utils import json
 from sentry.web.client_config import get_client_config
@@ -184,6 +184,7 @@ def oauth_authorization_server(request: HttpRequest) -> HttpResponse:
         base = request.build_absolute_uri("/").rstrip("/")
         payload["grant_types_supported"] = [
             *OAUTH_AUTHORIZATION_SERVER["grant_types_supported"],
+            JWT_BEARER_GRANT_TYPE,
             *CLAIM_GRANT_TYPES,
         ]
         payload["agent_auth"] = {

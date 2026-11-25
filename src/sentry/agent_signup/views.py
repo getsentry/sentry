@@ -124,10 +124,10 @@ class AgentIdentityView(View):
             {
                 "registration_id": registration.registration_id,
                 "registration_type": "anonymous",
-                # POC deviation: a bearer token instead of a signed
-                # identity_assertion exchanged through jwt-bearer.
-                "access_token": issued.access_token,
-                "token_type": "Bearer",
+                # Exchange at token_endpoint (jwt-bearer) for 1-hour access tokens.
+                "identity_assertion": issued.identity_assertion,
+                "assertion_expires": issued.assertion_expires.isoformat(),
+                "token_endpoint": f"{request_base_url(request)}/oauth/token/",
                 "pre_claim_scopes": PRE_CLAIM_SCOPES,
                 "organization": issued.organization_slug,
                 "sandbox_endpoint": f"{request_base_url(request)}/api/0/agent/sandbox/",
@@ -170,6 +170,10 @@ class AgentIdentityClaimView(View):
                 "claim_attempt_id": attempt.attempt_id,
                 "status": "initiated",
                 "expires_at": attempt.expires_at.isoformat(),
+                # Rotated on every attempt: the old claim_token and claim_url stop working.
+                "claim_token": attempt.claim_token,
+                "claim_token_expires": attempt.registration.expires_at.isoformat(),
+                "claim_url": claim_link_url(attempt.claim_token, request_base_url(request)),
                 "claim_attempt": {
                     "user_code": attempt.user_code,
                     "verification_uri": attempt.verification_uri,

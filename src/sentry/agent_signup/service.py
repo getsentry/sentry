@@ -23,6 +23,7 @@ from django.db import router, transaction
 from django.utils import timezone
 
 from sentry import options
+from sentry.agent_signup.assertion import InvalidAssertion, issue_assertion, verify_assertion
 from sentry.agent_signup.constants import POST_CLAIM_SCOPES, PRE_CLAIM_SCOPES
 from sentry.agent_signup.sandbox import SANDBOX_OPTION
 from sentry.hybridcloud.models.outbox import outbox_context
@@ -55,6 +56,8 @@ logger = logging.getLogger("sentry.agent_signup")
 AGENT_APPLICATION_NAME = "Sentry Agent Signup"
 
 CLAIM_INIT_HOURLY_LIMIT = 10
+ASSERTION_EXCHANGE_HOURLY_LIMIT = 30
+ACCESS_TOKEN_LIFETIME = timedelta(hours=1)
 
 
 class AgentSignupError(Exception):
@@ -131,7 +134,8 @@ def check_registration_rate_limits(ip_address: str | None) -> None:
 class IssuedRegistration:
     registration: AgentRegistration
     organization_slug: str
-    access_token: str = field(repr=False)
+    identity_assertion: str = field(repr=False)
+    assertion_expires: datetime
     claim_token: str = field(repr=False)
 
 
@@ -193,13 +197,7 @@ def register_anonymous_agent(ip_address: str | None) -> IssuedRegistration:
             claim_token_hash=hash_secret(claim_token),
             ip_bucket=ip_bucket_hash(ip_address),
         )
-        token = ApiToken.objects.create(
-            user_id=placeholder.id,
-            application=get_agent_application(),
-            scope_list=PRE_CLAIM_SCOPES,
-            scoping_organization_id=rpc_org.id,
-            expires_at=registration.expires_at,
-        )
+    assertion, assertion_expires = issue_assertion(registration)
 
     metrics.incr("agent_signup.registered", sample_rate=1.0)
     logger.info(
@@ -209,7 +207,8 @@ def register_anonymous_agent(ip_address: str | None) -> IssuedRegistration:
     return IssuedRegistration(
         registration=registration,
         organization_slug=rpc_org.slug,
-        access_token=token.plaintext_token,
+        identity_assertion=assertion,
+        assertion_expires=assertion_expires,
         claim_token=claim_token,
     )
 
@@ -248,6 +247,14 @@ class ClaimAttempt:
     verification_uri: str
     expires_at: datetime
     attempt_id: str
+    # The claim token is rotated on every attempt; the old one stops working.
+    claim_token: str = field(repr=False)
+
+
+def claim_attempt_id(attempt_token: str) -> str:
+    # Derived from the secret attempt token, so ids are not guessable and leak
+    # nothing about how many claims exist.
+    return f"cla_{hash_secret(f'claim-attempt-id:{attempt_token}')[:24]}"
 
 
 def start_code_claim(claim_token: str, base_url: str) -> ClaimAttempt:
@@ -260,9 +267,13 @@ def start_code_claim(claim_token: str, base_url: str) -> ClaimAttempt:
         raise AgentSignupError("rate_limited", "Too many claim attempts. Retry later.", 429)
 
     attempt_token = secrets.token_urlsafe(32)
+    new_claim_token = generate_claim_token()
     with transaction.atomic(router.db_for_write(AgentRegistration)):
         registration = AgentRegistration.objects.select_for_update().get(id=registration.id)
         _assert_claimable(registration)
+        if not hmac.compare_digest(registration.claim_token_hash, hash_secret(claim_token)):
+            # Another request rotated the token first.
+            raise AgentSignupError("invalid_claim_token", "Unknown claim token.", 400)
         if registration.claim_device_code_id is not None:
             # A new attempt replaces the old one; its link and code stop working.
             ApiDeviceCode.objects.filter(id=registration.claim_device_code_id).delete()
@@ -273,14 +284,21 @@ def start_code_claim(claim_token: str, base_url: str) -> ClaimAttempt:
             claim_device_code=device,
             claim_attempt_token_hash=hash_secret(attempt_token),
             claim_attempt_tries=0,
+            claim_token_hash=hash_secret(new_claim_token),
         )
 
+    attempt_id = claim_attempt_id(attempt_token)
+    logger.info(
+        "agent_signup.claim_started",
+        extra={"registration_id": registration.id, "claim_attempt_id": attempt_id},
+    )
     return ClaimAttempt(
         registration=registration,
         user_code=device.user_code,
         verification_uri=f"{base_url}/oauth/device/?claim={attempt_token}",
         expires_at=device.expires_at,
-        attempt_id=f"cla_{device.id}",
+        attempt_id=attempt_id,
+        claim_token=new_claim_token,
     )
 
 
@@ -506,12 +524,61 @@ def exchange_claim_grant(claim_token: str | None) -> ClaimGrantResult:
             application=get_agent_application(),
             scope_list=POST_CLAIM_SCOPES,
             scoping_organization_id=registration.organization_id,
+            refresh_token=None,
         )
         registration.update(post_claim_token_issued=True)
         if registration.claim_device_code_id is not None:
             ApiDeviceCode.objects.filter(id=registration.claim_device_code_id).delete()
 
     metrics.incr("agent_signup.claim_token_issued", sample_rate=1.0)
+    return ClaimGrantResult(token=token)
+
+
+# ---------------------------------------------------------------------------
+# Token endpoint: jwt-bearer exchange of the identity assertion
+# ---------------------------------------------------------------------------
+
+
+def exchange_identity_assertion(assertion: str | None) -> ClaimGrantResult:
+    """Mint a short-lived pre-claim access token from a pending registration's assertion."""
+    if not assertion:
+        return ClaimGrantResult(error="invalid_request")
+    try:
+        registration_id = verify_assertion(assertion)
+    except InvalidAssertion:
+        return ClaimGrantResult(error="invalid_grant")
+    registration = AgentRegistration.objects.get_or_none(registration_id=registration_id)
+    # Claimed or expired registrations no longer accept their assertion.
+    if (
+        registration is None
+        or not registration.is_pending()
+        or registration.placeholder_user_id is None
+        or registration.organization_id is None
+    ):
+        return ClaimGrantResult(error="invalid_grant")
+    if ratelimiter.is_limited(
+        f"agent-signup:assertion-exchange:{registration.id}",
+        limit=ASSERTION_EXCHANGE_HOURLY_LIMIT,
+        window=3600,
+    ):
+        return ClaimGrantResult(error="slow_down")
+
+    now = timezone.now()
+    with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+        for expired in ApiToken.objects.filter(
+            user_id=registration.placeholder_user_id, expires_at__lte=now
+        ):
+            expired.delete()
+        token = ApiToken.objects.create(
+            user_id=registration.placeholder_user_id,
+            application=get_agent_application(),
+            scope_list=PRE_CLAIM_SCOPES,
+            scoping_organization_id=registration.organization_id,
+            expires_at=min(now + ACCESS_TOKEN_LIFETIME, registration.expires_at),
+            # auth.md: no refresh tokens; the agent re-exchanges its assertion.
+            refresh_token=None,
+        )
+    metrics.incr("agent_signup.assertion_exchanged", sample_rate=1.0)
     return ClaimGrantResult(token=token)
 
 

@@ -1,6 +1,7 @@
 import pytest
 
 from sentry.agent_signup.service import (
+    AgentSignupError,
     ClaimCodeRejected,
     exchange_claim_grant,
     resolve_claim_device,
@@ -41,8 +42,24 @@ class ClaimAttemptTest(TestCase):
         assert device.user_code == attempt.user_code
 
     def test_poll_pending(self) -> None:
-        start_code_claim(self.claim_token, "http://testserver")
-        assert exchange_claim_grant(self.claim_token).error == "authorization_pending"
+        attempt = start_code_claim(self.claim_token, "http://testserver")
+        assert exchange_claim_grant(attempt.claim_token).error == "authorization_pending"
+
+    def test_attempt_rotates_claim_token(self) -> None:
+        attempt = start_code_claim(self.claim_token, "http://testserver")
+        assert attempt.claim_token != self.claim_token
+        assert exchange_claim_grant(self.claim_token).error == "invalid_grant"
+        with pytest.raises(AgentSignupError, match="Unknown claim token"):
+            start_code_claim(self.claim_token, "http://testserver")
+        second = start_code_claim(attempt.claim_token, "http://testserver")
+        assert second.claim_token not in (self.claim_token, attempt.claim_token)
+
+    def test_attempt_ids_are_random(self) -> None:
+        first = start_code_claim(self.claim_token, "http://testserver")
+        second = start_code_claim(first.claim_token, "http://testserver")
+        assert first.attempt_id.startswith("cla_")
+        assert len(first.attempt_id) == len("cla_") + 24
+        assert first.attempt_id != second.attempt_id
 
     def test_poll_unknown_token(self) -> None:
         assert exchange_claim_grant("clm_nope").error == "invalid_grant"

@@ -8,11 +8,13 @@ from rest_framework.response import Response
 
 from sentry import options
 from sentry.agent_signup import pow
+from sentry.agent_signup.sdk_setup import sdk_setup
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.models.agentregistration import AgentRegistration, AgentRegistrationStatus
+from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectkey import ProjectKey
@@ -22,6 +24,7 @@ from sentry.signals import project_created
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 SANDBOX_KEY_WINDOW = 60 * 60 * 24
+RECENT_ISSUE_LIMIT = 5
 
 
 def _sandbox_dsn(request: Request, key: ProjectKey) -> str:
@@ -73,14 +76,17 @@ class AgentSandboxEndpoint(Endpoint):
     """Create the registration's single project and return its DSN."""
 
     owner = ApiOwner.VALUE_DISCOVERY
-    publish_status = {"POST": ApiPublishStatus.PRIVATE}
+    publish_status = {"GET": ApiPublishStatus.PRIVATE, "POST": ApiPublishStatus.PRIVATE}
     permission_classes = ()
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
-        limit_overrides={"POST": {RateLimitCategory.USER: RateLimit(limit=10, window=60)}}
+        limit_overrides={
+            "GET": {RateLimitCategory.USER: RateLimit(limit=30, window=60)},
+            "POST": {RateLimitCategory.USER: RateLimit(limit=10, window=60)},
+        }
     )
 
-    def post(self, request: Request) -> Response:
+    def _registration(self, request: Request) -> AgentRegistration | Response:
         if not options.get("agent-signup.enabled"):
             return _disabled()
         token = request.auth
@@ -98,6 +104,69 @@ class AgentSandboxEndpoint(Endpoint):
         )
         if registration is None or registration.is_expired():
             return Response({"detail": "A pre-claim agent token is required."}, status=403)
+        return registration
+
+    def _sandbox_body(
+        self, request: Request, project: Project, key: ProjectKey
+    ) -> dict[str, object]:
+        dsn = _sandbox_dsn(request, key)
+        return {
+            "organization": project.organization.slug,
+            "project": project.slug,
+            "projectId": str(project.id),
+            "platform": project.platform,
+            "dsn": dsn,
+            "rateLimit": {"count": key.rate_limit_count, "window": key.rate_limit_window},
+            "setup": sdk_setup(project.platform, dsn),
+        }
+
+    def get(self, request: Request) -> Response:
+        """Report whether events have arrived, with the most recent issues."""
+        registration = self._registration(request)
+        if isinstance(registration, Response):
+            return registration
+        if registration.organization_id is None:
+            return Response({"detail": "A pre-claim agent token is required."}, status=403)
+        project = (
+            Project.objects.filter(organization_id=registration.organization_id)
+            .select_related("organization")
+            .order_by("id")
+            .first()
+        )
+        key = ProjectKey.objects.filter(project=project).order_by("id").first() if project else None
+        if project is None or key is None:
+            return Response({"detail": "No project yet. Create it with POST first."}, status=404)
+        issues = list(
+            Group.objects.filter(project=project).order_by("-last_seen")[:RECENT_ISSUE_LIMIT]
+        )
+        first_event_at = project.first_event or (
+            min(issue.first_seen for issue in issues) if issues else None
+        )
+        return Response(
+            {
+                **self._sandbox_body(request, project, key),
+                "firstEventReceived": first_event_at is not None,
+                "firstEventAt": first_event_at.isoformat() if first_event_at else None,
+                "recentIssues": [
+                    {
+                        "id": str(issue.id),
+                        "shortId": issue.qualified_short_id,
+                        "title": issue.title,
+                        "count": issue.times_seen,
+                        "firstSeen": issue.first_seen.isoformat(),
+                        "lastSeen": issue.last_seen.isoformat(),
+                    }
+                    for issue in issues
+                ],
+            }
+        )
+
+    def post(self, request: Request) -> Response:
+        registration = self._registration(request)
+        if isinstance(registration, Response):
+            return registration
+        token = request.auth
+        assert isinstance(token, AuthenticatedToken)
 
         platform = request.data.get("platform") or "other"
         if not isinstance(platform, str) or not Project.is_valid_platform(platform):
@@ -130,14 +199,4 @@ class AgentSandboxEndpoint(Endpoint):
         if key.rate_limit_count != limit or key.rate_limit_window != SANDBOX_KEY_WINDOW:
             key.update(rate_limit_count=limit, rate_limit_window=SANDBOX_KEY_WINDOW)
 
-        return Response(
-            {
-                "organization": organization.slug,
-                "project": project.slug,
-                "projectId": str(project.id),
-                "platform": project.platform,
-                "dsn": _sandbox_dsn(request, key),
-                "rateLimit": {"count": limit, "window": SANDBOX_KEY_WINDOW},
-            },
-            status=201 if created else 200,
-        )
+        return Response(self._sandbox_body(request, project, key), status=201 if created else 200)

@@ -30,6 +30,7 @@ from typing import Any
 import requests
 
 CLAIM_GRANT = "urn:workos:agent-auth:grant-type:claim"
+JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 RESULTS: list[tuple[str, bool, str]] = []
 
 
@@ -93,6 +94,24 @@ def register(ctx: Ctx, pow_solution: Any) -> requests.Response:
     if pow_solution is not None:
         body["pow"] = pow_solution
     return requests.post(ctx.url("/agent/identity"), json=body, timeout=60)
+
+
+def exchange(ctx: Ctx, assertion: str) -> requests.Response:
+    return requests.post(
+        ctx.url("/oauth/token/"),
+        data={"grant_type": JWT_BEARER, "assertion": assertion},
+        timeout=30,
+    )
+
+
+def access_token(ctx: Ctx, reg: dict[str, Any]) -> str:
+    r = exchange(ctx, reg["identity_assertion"])
+    r.raise_for_status()
+    return r.json()["access_token"]
+
+
+def sandbox_status(ctx: Ctx, token: str) -> requests.Response:
+    return requests.get(ctx.url("/api/0/agent/sandbox/"), headers=bearer(token), timeout=30)
 
 
 def bearer(token: str) -> dict[str, str]:
@@ -223,6 +242,7 @@ def discovery(ctx: Ctx) -> None:
         str(agent_auth),
     )
     check("metadata lists claim grant", CLAIM_GRANT in meta.get("grant_types_supported", []))
+    check("metadata lists jwt-bearer grant", JWT_BEARER in meta.get("grant_types_supported", []))
 
 
 def pow_negatives(ctx: Ctx) -> None:
@@ -244,12 +264,43 @@ def code_claim_flow(ctx: Ctx) -> None:
     if not check("register with PoW", r.status_code == 201, r.text[:200]):
         return
     reg = r.json()
-    for key in ("registration_id", "access_token", "claim_token", "claim_url", "expires_at"):
+    for key in (
+        "registration_id",
+        "identity_assertion",
+        "assertion_expires",
+        "claim_token",
+        "claim_url",
+        "expires_at",
+    ):
         check(f"registration returns {key}", bool(reg.get(key)))
+    check("registration returns no bare access_token", "access_token" not in reg)
     r = register(ctx, solution)
     check("reused PoW is rejected", r.status_code == 400 and r.json()["error"] == "pow_reused")
 
-    token, org = reg["access_token"], reg["organization"]
+    r = exchange(ctx, reg["identity_assertion"])
+    body = r.json()
+    check(
+        "assertion exchanges for a 1-hour token",
+        r.status_code == 200
+        and bool(body.get("access_token"))
+        and 0 < body.get("expires_in", 0) <= 3600
+        and not body.get("refresh_token"),
+        r.text[:200],
+    )
+    token, org = body.get("access_token", ""), reg["organization"]
+    r = exchange(ctx, reg["identity_assertion"])
+    check("assertion can be exchanged again", r.status_code == 200, r.text[:200])
+    r = exchange(ctx, reg["identity_assertion"][:-4] + "AAAA")
+    check(
+        "tampered assertion is rejected",
+        r.status_code == 400 and r.json().get("error") == "invalid_grant",
+        r.text[:200],
+    )
+    r = sandbox_status(ctx, token)
+    check(
+        "sandbox status is 404 before the project exists", r.status_code == 404, str(r.status_code)
+    )
+
     r = requests.post(
         ctx.url("/api/0/agent/sandbox/"),
         json={"platform": "python"},
@@ -261,6 +312,19 @@ def code_claim_flow(ctx: Ctx) -> None:
     sandbox = r.json()
     project = sandbox["project"]
     check("sandbox key is rate limited to 1000", sandbox["rateLimit"]["count"] == 1000)
+    setup = sandbox.get("setup") or {}
+    check(
+        "sandbox returns a Python setup snippet with the DSN",
+        setup.get("install") == "pip install sentry-sdk"
+        and sandbox["dsn"] in (setup.get("code") or ""),
+        str(setup)[:200],
+    )
+    r = sandbox_status(ctx, token)
+    check(
+        "sandbox status reports no events yet",
+        r.status_code == 200 and r.json().get("firstEventReceived") is False,
+        r.text[:200],
+    )
     r2 = requests.post(
         ctx.url("/api/0/agent/sandbox/"),
         json={"platform": "python"},
@@ -285,18 +349,28 @@ def code_claim_flow(ctx: Ctx) -> None:
                 sentry_sdk.capture_exception(exc)
             sentry_sdk.flush(timeout=10)
             sends += 1
-        issues = requests.get(
-            ctx.url(f"/api/0/projects/{org}/{project}/issues/"),
-            params={"statsPeriod": "24h", "query": ""},
-            headers=bearer(token),
-            timeout=30,
-        )
-        if issues.status_code == 200 and any(marker in i.get("title", "") for i in issues.json()):
+        status = sandbox_status(ctx, token)
+        if (
+            status.status_code == 200
+            and status.json().get("firstEventReceived")
+            and any(marker in i.get("title", "") for i in status.json().get("recentIssues", []))
+        ):
             arrived = True
             break
         time.sleep(3)
-    check("SDK error arrives in the sandbox", arrived, f"last status {issues.status_code}")
+    check("SDK error shows up in sandbox status", arrived, f"last status {status.status_code}")
     out(f"       event arrived after {sends} send(s)")
+    issues = requests.get(
+        ctx.url(f"/api/0/projects/{org}/{project}/issues/"),
+        params={"statsPeriod": "24h", "query": ""},
+        headers=bearer(token),
+        timeout=30,
+    )
+    check(
+        "issues API lists the error too",
+        issues.status_code == 200 and any(marker in i.get("title", "") for i in issues.json()),
+        str(issues.status_code),
+    )
 
     # The pre-claim token is boxed in.
     r = requests.get(ctx.url("/api/0/organizations/sentry/"), headers=bearer(token), timeout=30)
@@ -358,10 +432,26 @@ def code_claim_flow(ctx: Ctx) -> None:
     r = start_claim(ctx, reg["claim_token"])
     if not check("start code claim", r.status_code == 200, r.text[:200]):
         return
-    attempt = r.json()["claim_attempt"]
+    started = r.json()
+    attempt = started["claim_attempt"]
     claim = split_claim_uri(attempt["verification_uri"])
     check("user code is device-style XXXX-XXXX", len(attempt["user_code"]) == 9)
+    attempt_id = started.get("claim_attempt_id", "")
+    check(
+        "claim attempt id is random, not sequential",
+        attempt_id.startswith("cla_") and len(attempt_id) == 28,
+        attempt_id,
+    )
+    claim_token = started.get("claim_token", "")
+    check(
+        "claim start rotates the claim token",
+        claim_token.startswith("clm_") and claim_token != reg["claim_token"],
+    )
     r = poll_claim(ctx, reg["claim_token"])
+    check("old claim token no longer polls", r.json().get("error") == "invalid_grant", r.text)
+    r = start_claim(ctx, reg["claim_token"])
+    check("old claim token can't start a claim", r.status_code == 400, str(r.status_code))
+    r = poll_claim(ctx, claim_token)
     check(
         "poll is pending before approval", r.json().get("error") == "authorization_pending", r.text
     )
@@ -383,7 +473,7 @@ def code_claim_flow(ctx: Ctx) -> None:
     )
 
     time.sleep(5)
-    r = poll_until_done(ctx, reg["claim_token"])
+    r = poll_until_done(ctx, claim_token)
     upgraded = r.json().get("access_token")
     check("agent receives upgraded token", r.status_code == 200 and bool(upgraded), r.text[:200])
     if upgraded:
@@ -409,13 +499,19 @@ def code_claim_flow(ctx: Ctx) -> None:
         check("human is the only owner", owners == [human.email], str(owners))
     r = requests.get(ctx.url(f"/api/0/organizations/{org}/"), headers=bearer(token), timeout=30)
     check("pre-claim token is dead after claim", r.status_code == 401, str(r.status_code))
+    r = exchange(ctx, reg["identity_assertion"])
+    check(
+        "assertion stops working after claim",
+        r.status_code == 400 and r.json().get("error") == "invalid_grant",
+        r.text[:200],
+    )
 
     time.sleep(5)
-    r = poll_claim(ctx, reg["claim_token"])
+    r = poll_claim(ctx, claim_token)
     check("claim grant can't be redeemed twice", r.json().get("error") == "invalid_grant", r.text)
-    r = start_claim(ctx, reg["claim_token"])
+    r = start_claim(ctx, claim_token)
     check("claimed claim_token can't start a new claim", r.status_code == 409, str(r.status_code))
-    r = human.claim_link(reg["claim_url"])
+    r = human.claim_link(started["claim_url"])
     check("claimed claim_token can't be used as a link", r.status_code == 410, str(r.status_code))
 
 
@@ -424,13 +520,14 @@ def lock_expiry_and_link_flow(ctx: Ctx) -> None:
     if not check("register second agent", r.status_code == 201, r.text[:200]):
         return
     reg = r.json()
-    token, org = reg["access_token"], reg["organization"]
+    token, org = access_token(ctx, reg), reg["organization"]
     human = make_human(ctx, "link")
 
     # Wrong codes lock the attempt after 5 tries. Reset the per-IP device lookup
     # budget (10/min) so it doesn't trip first.
     ctx.admin("getsentry django agent_signup reset-ratelimits")
-    attempt = start_claim(ctx, reg["claim_token"]).json()["claim_attempt"]
+    started = start_claim(ctx, reg["claim_token"]).json()
+    claim_token, attempt = started["claim_token"], started["claim_attempt"]
     claim = split_claim_uri(attempt["verification_uri"])
     wrong = "BBBB-BBBB" if attempt["user_code"] != "BBBB-BBBB" else "CCCC-CCCC"
     statuses = [human.device_context(wrong, claim).status_code for _ in range(5)]
@@ -442,7 +539,7 @@ def lock_expiry_and_link_flow(ctx: Ctx) -> None:
         f"{r.status_code} {r.text[:120]}",
     )
     time.sleep(5)
-    r = poll_claim(ctx, reg["claim_token"])
+    r = poll_claim(ctx, claim_token)
     check(
         "poll reports the locked attempt as expired",
         r.json().get("error") == "expired_token",
@@ -451,7 +548,9 @@ def lock_expiry_and_link_flow(ctx: Ctx) -> None:
 
     # Expired code.
     ctx.admin("getsentry django agent_signup reset-ratelimits")
-    attempt = start_claim(ctx, reg["claim_token"]).json()["claim_attempt"]
+    previous_url = started["claim_url"]
+    started = start_claim(ctx, claim_token).json()
+    claim_token, attempt = started["claim_token"], started["claim_attempt"]
     claim = split_claim_uri(attempt["verification_uri"])
     ctx.admin(
         f"getsentry django agent_signup expire-claim-code {shlex.quote(reg['registration_id'])}"
@@ -463,22 +562,30 @@ def lock_expiry_and_link_flow(ctx: Ctx) -> None:
         f"{r.status_code} {r.text[:120]}",
     )
     time.sleep(5)
-    r = poll_claim(ctx, reg["claim_token"])
+    r = poll_claim(ctx, claim_token)
     check("poll reports expired code", r.json().get("error") == "expired_token", r.text)
 
-    # Link claim revokes the agent.
+    # Rotation retires earlier links; the latest one works.
     r = human.claim_link(reg["claim_url"])
+    check("first claim link is dead after rotation", r.status_code == 410, str(r.status_code))
+    r = human.claim_link(previous_url)
+    check("previous claim link is dead after rotation", r.status_code == 410, str(r.status_code))
+
+    # Link claim revokes the agent.
+    r = human.claim_link(started["claim_url"])
     check("human claims by link", r.status_code == 200 and "Claimed" in r.text, f"{r.status_code}")
     r = requests.get(ctx.url(f"/api/0/organizations/{org}/"), headers=bearer(token), timeout=30)
     check("agent's token is dead after link claim", r.status_code == 401, str(r.status_code))
     time.sleep(5)
-    r = poll_claim(ctx, reg["claim_token"])
+    r = poll_claim(ctx, claim_token)
     check(
         "agent polling after link claim gets access_denied",
         r.json().get("error") == "access_denied",
         r.text,
     )
-    r = human.claim_link(reg["claim_url"])
+    r = exchange(ctx, reg["identity_assertion"])
+    check("assertion is dead after link claim", r.status_code == 400, str(r.status_code))
+    r = human.claim_link(started["claim_url"])
     check("claim link can't be reused", r.status_code == 410, str(r.status_code))
 
 
@@ -487,16 +594,19 @@ def expiry_flow(ctx: Ctx) -> None:
     if not check("register third agent", r.status_code == 201, r.text[:200]):
         return
     reg = r.json()
+    token = access_token(ctx, reg)
     out = ctx.admin(
         f"getsentry django agent_signup expire --force {shlex.quote(reg['registration_id'])}"
     )
     check("expiry command expires the registration", "expired 1" in out, out.strip())
     r = requests.get(
         ctx.url(f"/api/0/organizations/{reg['organization']}/"),
-        headers=bearer(reg["access_token"]),
+        headers=bearer(token),
         timeout=30,
     )
     check("expired registration's token is dead", r.status_code == 401, str(r.status_code))
+    r = exchange(ctx, reg["identity_assertion"])
+    check("expired registration's assertion is dead", r.status_code == 400, str(r.status_code))
     r = start_claim(ctx, reg["claim_token"])
     check("expired registration can't be claimed", r.status_code == 410, str(r.status_code))
     status = ctx.admin(
