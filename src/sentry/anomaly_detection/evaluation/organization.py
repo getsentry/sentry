@@ -15,7 +15,6 @@ from sentry.anomaly_detection.contracts import (
     EpisodeAction,
     EpisodeKey,
     Metric,
-    NoveltyEvidence,
     SeriesKey,
     SeriesRow,
     Service,
@@ -56,7 +55,7 @@ class AnomalyEvidence(TypedDict):
 
     signal: str  # The root's Signal, or "other" for signals without a public description.
     change_type: ChangeType
-    started_at: str  # ISO 8601, naive UTC.
+    started_at: str  # ISO 8601, UTC.
     actual: NotRequired[float]
     expected: NotRequired[float]
     confidence: NotRequired[float]
@@ -139,7 +138,7 @@ def evaluate_org(
     projects: Iterable[int],
     new_issues: Sequence[Episode] = (),
 ) -> Sequence[AnomalyDecision]:
-    """Evaluate [start, end), using earlier minute rows to warm the model (naive UTC)."""
+    """Evaluate [start, end), using earlier minute rows to warm the model (UTC)."""
     return OrgEvaluator(footprints, projects=projects).advance(
         rows=rows, hourly_rows=hourly_rows, start=start, end=end, new_issues=new_issues
     )
@@ -172,14 +171,10 @@ class Admission:
             key = episode_key(episode)
             if action_kind == "open":
                 verdict = self.novelty.judge(episode, size_of(episode.open_ratio), minute)
-                episode.novelty = verdict.as_evidence()
-                if not verdict.unusual:
-                    service_harm = state.harm.get(service_of(episode.key), ())
-                    if _harm_for(episode, minute, service_harm):
-                        episode.novelty["harm"] = True
-                    else:
-                        state.routine[key] = episode
-                        action_kind = "routine"
+                service_harm = state.harm.get(service_of(episode.key), ())
+                if not verdict.unusual and not _harm_for(episode, minute, service_harm):
+                    state.routine[key] = episode
+                    action_kind = "routine"
             elif action_kind in ("close", "expire"):
                 self.forget([key])
             elif key in state.routine:
@@ -188,10 +183,8 @@ class Admission:
                     verdict = self.novelty.judge(episode, size_of(escalated_ratio), minute)
                     if verdict.unusual:
                         episode.open_ratio = escalated_ratio
-                        evidence = verdict.as_evidence()
-                        evidence["opened_on_escalation"] = True
-                        evidence["unusual_since"] = escalated_at
-                        actions.append(self._promote(episode, minute, evidence))
+                        episode.unusual_since = escalated_at
+                        actions.append(self._promote(episode, minute))
                 continue
             actions.append((action_kind, episode))
         return actions
@@ -218,14 +211,8 @@ class Admission:
         for episode in list(self.state.routine.values()):
             if episode.ended_at is not None:
                 continue
-            if _harm_for(episode, minute, new_harm):
-                actions.append(
-                    self._promote(episode, minute, (episode.novelty or {}) | {"harm": True})
-                )
-                continue
-            duration_verdict = self._check_duration(episode, minute)
-            if duration_verdict is not None:
-                actions.append(self._promote(episode, minute, duration_verdict))
+            if _harm_for(episode, minute, new_harm) or self._lasted_unusually(episode, minute):
+                actions.append(self._promote(episode, minute))
                 continue
             if (
                 episode.key.signal in _VOUCH_SIGNALS
@@ -235,9 +222,7 @@ class Admission:
                     for issue in vouches.get(service_of(episode.key), ())
                 )
             ):
-                actions.append(
-                    self._promote(episode, minute, (episode.novelty or {}) | {"vouched": True})
-                )
+                actions.append(self._promote(episode, minute))
         return actions
 
     def prune(self, context_start: datetime) -> None:
@@ -270,15 +255,12 @@ class Admission:
         for service in [service for service in state.harm if service.project_id not in keep]:
             del state.harm[service]
 
-    def _promote(
-        self, episode: Episode, minute: datetime, novelty: NoveltyEvidence
-    ) -> EpisodeAction:
+    def _promote(self, episode: Episode, minute: datetime) -> EpisodeAction:
         self.forget([episode_key(episode)])
-        episode.novelty = novelty
         episode.detected_at = minute
         return "open", episode
 
-    def _check_duration(self, episode: Episode, minute: datetime) -> NoveltyEvidence | None:
+    def _lasted_unusually(self, episode: Episode, minute: datetime) -> bool:
         key = episode_key(episode)
         next_duration_check = self.state.next_look.get(key, _FIRST_DURATION_LOOK)
         if (
@@ -286,18 +268,13 @@ class Admission:
             or minute - episode.start < next_duration_check * _MINUTE
             or not self.series_history.has_anomalous_observation(episode, minute)
         ):
-            return None
+            return False
         observed_minutes = self.novelty.observed_duration(episode, minute)
         if observed_minutes < next_duration_check:
-            return None
+            return False
         # Rejudge after 60, 120, 240, ... observed minutes, not wall-clock gaps.
         self.state.next_look[key] = 2 * observed_minutes
-        verdict = self.novelty.judge_duration(episode, observed_minutes, minute)
-        if not verdict.unusual:
-            return None
-        evidence = verdict.as_evidence()
-        evidence["opened_on_duration"] = True
-        return evidence
+        return self.novelty.judge_duration(episode, observed_minutes, minute).unusual
 
 
 class DecisionLog:
@@ -407,8 +384,8 @@ class OrgEvaluator:
         end: datetime,
         new_issues: Sequence[Episode] = (),
     ) -> Sequence[AnomalyDecision]:
-        if start.tzinfo is not None or end.tzinfo is not None:
-            raise ValueError("Evaluation bounds must be naive UTC datetimes")
+        if start.utcoffset() != timedelta(0) or end.utcoffset() != timedelta(0):
+            raise ValueError("Evaluation bounds must be UTC datetimes")
         if start >= end:
             return []
 
@@ -537,9 +514,7 @@ class OrgEvaluator:
             if state.next_minute and _available_at(episode) < state.next_minute - CONTEXT_HORIZON:
                 continue
             seen.add(key)
-            state.pending_issues.append(
-                episode.replace(evidence=list(episode.evidence), ended_at=None, escalations=[])
-            )
+            state.pending_issues.append(episode.replace(ended_at=None, escalations=[]))
         state.pending_issues.sort(
             key=lambda episode: (_available_at(episode), episode_key(episode))
         )
@@ -633,11 +608,10 @@ class OrgEvaluator:
         return actions
 
     def _disable_rate_shifts(self, minute: datetime) -> list[EpisodeAction]:
-        reason = "expired: rate shift detection disabled"
         expired: list[EpisodeAction] = [
             ("expire", episode)
             for key in sorted(self.rate_shifts.open_keys())
-            if (episode := self.rate_shifts.expire(key, minute, reason)) is not None
+            if (episode := self.rate_shifts.expire(key, minute)) is not None
         ]
         self.rate_shifts.forget(list(self.rate_shifts.state))
         return expired
