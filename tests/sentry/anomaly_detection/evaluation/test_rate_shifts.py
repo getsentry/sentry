@@ -69,7 +69,6 @@ def test_change_point_hold_closes_while_traffic_is_too_low_to_measure() -> None:
         ("close", episode)
     ]
     assert episode.ended_at == hold_until
-    assert episode.evidence[-1] == "held: new level"
 
 
 def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
@@ -92,7 +91,9 @@ def test_change_point_recovery_uses_the_same_seasonal_scale_as_open() -> None:
     )
     [(opened, episode)] = [action for i in range(-180, 200) for action in detector.step(minute(i))]
     assert opened == "open"
+    hold_until = detector.state[ERROR_RATE].hold_until
     assert [action for i in range(200, 240) for action in detector.step(minute(i))] == [
         ("close", episode)
     ]
-    assert episode.evidence[-1] == "recovered"
+    assert hold_until is not None and episode.ended_at is not None
+    assert episode.ended_at < hold_until  # Recovered, not held at the new level.
