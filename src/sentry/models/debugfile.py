@@ -111,6 +111,8 @@ def _dif_file_extension(file_format: str, file_type: str | None) -> str:
         return ".json"
     if file_format == "dxil":
         return ".dxil"
+    if file_format == "wasmsourcemap":
+        return ".wasm.map"
 
     return ""
 
@@ -528,6 +530,7 @@ def _get_dif_object_name(meta: DifMeta) -> str:
         "il2cpp",
         "dartsymbolmap",
         "dxil",
+        "wasmsourcemap",
     ):
         return meta.name
     if meta.file_format == "breakpad":

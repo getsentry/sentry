@@ -376,6 +376,7 @@ KNOWN_DIF_FORMATS: dict[str, str] = {
     "application/x-portable-pdb": "portablepdb",
     "application/x-dartsymbolmap+json": "dartsymbolmap",
     "application/x-dxil": "dxil",
+    "application/x-wasm-sourcemap+json": "wasmsourcemap",
 }
 
 NATIVE_UNKNOWN_STRING = "<unknown>"
