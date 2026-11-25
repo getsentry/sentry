@@ -299,6 +299,14 @@ describe('SlowestFunctionsWidget', () => {
             'platform.name': 'android',
             'sum()': 50,
           },
+          {
+            'project.id': 1,
+            fingerprint: 1011,
+            package: 'app.bundle',
+            function: 'render',
+            'platform.name': 'javascript',
+            'sum()': 25,
+          },
         ],
       },
       match: [
@@ -342,5 +350,7 @@ describe('SlowestFunctionsWidget', () => {
     expect(screen.getByText('com.example.legacy.Baz.qux()')).toBeInTheDocument();
     // native frames are left untouched
     expect(screen.getByText('memcpy')).toBeInTheDocument();
+    expect(screen.getByText('render')).toBeInTheDocument();
+    expect(screen.queryByText('app.bundle.render')).not.toBeInTheDocument();
   });
 });

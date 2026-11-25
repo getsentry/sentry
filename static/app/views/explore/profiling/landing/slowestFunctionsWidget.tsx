@@ -589,7 +589,7 @@ function qualifiedJavaFrameModule(
   func: EventsResultsDataRow<FunctionsField>
 ): string | undefined {
   const platform = String(func['platform.name'] ?? '');
-  if (platform !== 'android' && !platform.startsWith('java')) {
+  if (platform !== 'android' && platform !== 'java' && !platform.startsWith('java-')) {
     return undefined;
   }
 
