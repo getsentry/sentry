@@ -361,8 +361,7 @@ def _error_path(source: SeriesKey, target: SeriesKey, footprint: Footprint) -> b
 
 
 def onset(episode: Episode) -> datetime:
-    unusual_since = (episode.novelty or {}).get("unusual_since")
-    return unusual_since if isinstance(unusual_since, datetime) else episode.start
+    return episode.unusual_since or episode.start
 
 
 def worse_near(

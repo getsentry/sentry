@@ -6,7 +6,7 @@ import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
 from sentry.anomaly_detection.contracts import (
@@ -186,9 +186,7 @@ class Correlator:
                 self.state.routine.pop(key, None)
                 opened.append(
                     MemberState(
-                        episode,
-                        episode.open_ratio,
-                        escalated=bool((episode.novelty or {}).get("opened_on_escalation")),
+                        episode, episode.open_ratio, escalated=episode.unusual_since is not None
                     )
                 )
             elif owner is not None and action in ("open", "escalate") and owner.closed_at is None:
@@ -204,7 +202,7 @@ class Correlator:
                     member.escalated = True
                 else:
                     member.ratio = episode.open_ratio
-                    member.escalated = bool((episode.novelty or {}).get("opened_on_escalation"))
+                    member.escalated = episode.unusual_since is not None
                 owner.last_activity = t
                 emit(owner, "update", episode)
                 self._update_anomaly(t, owner, emit)
@@ -807,9 +805,6 @@ def urgency(members: Sequence[tuple[Episode, float, bool]], high_users: float = 
 
 def _anomaly_id(episode: Episode) -> AnomalyKey:
     key = episode.key
-    start = (
-        episode.start.astimezone(UTC) if episode.start.tzinfo else episode.start.replace(tzinfo=UTC)
-    )
     # Hash the project as a string: group keys predate integer project IDs, and
     # detector state of active anomalies must survive checkpoint format changes.
     identity = (
@@ -819,7 +814,7 @@ def _anomaly_id(episode: Episode) -> AnomalyKey:
         key.metric,
         key.dim_value,
         episode.change_type,
-        start.isoformat(),
+        episode.start.isoformat(),
     )
     return AnomalyKey(hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:32])
 
