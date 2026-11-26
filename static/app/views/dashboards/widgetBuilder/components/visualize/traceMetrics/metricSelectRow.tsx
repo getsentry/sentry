@@ -243,7 +243,7 @@ export function MetricSelectRow({
           virtualMetrics={virtualMetrics}
           usePortal
           skipDefaultOption={excludeDefaultAggregates ? skipDefaultOption : undefined}
-          allowFreeformMetric
+          allowFreeformMetric={organization.features.includes('attribute-management')}
           getDisabledOptionReason={
             state.displayType === DisplayType.HEATMAP
               ? getDisabledOptionReason
