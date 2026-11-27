@@ -7,12 +7,13 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import features
+from sentry import analytics, features
+from sentry.analytics.events.seer_scm_connect_events import SeerScmConnectRequestedEvent
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization_request_change import OrganizationRequestChangeEndpoint
-from sentry.auth.principal import is_acting_user
+from sentry.auth.principal import acting_user_id, is_acting_user
 from sentry.integrations.manager import default_manager as integrations
 from sentry.notifications.notifications.organization_request.integration_request import (
     CATEGORY_PROVIDER_TYPE,
@@ -88,6 +89,15 @@ class OrganizationIntegrationRequestSerializer(serializers.Serializer[dict[str, 
             "category."
         ),
     )
+    seerInputId = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            "When a Seer chat's source control popup sends the request, the popup's id, for "
+            "analytics."
+        ),
+    )
 
 
 @cell_silo_endpoint
@@ -118,6 +128,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         provider_slug = serializer.validated_data.get("providerSlug")
         message_option = serializer.validated_data.get("message") or ""
         repo_name = serializer.validated_data.get("repoName")
+        seer_input_id = serializer.validated_data.get("seerInputId")
 
         provider_name = None
         if provider_slug is not None or provider_type is not None:
@@ -148,5 +159,14 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
             message_option,
             **({"repo_name": repo_name} if repo_name is not None else {}),
         )
+
+        if seer_input_id:
+            analytics.record(
+                SeerScmConnectRequestedEvent(
+                    organization_id=organization.id,
+                    user_id=acting_user_id(requester),
+                    input_id=seer_input_id,
+                )
+            )
 
         return Response(status=201)
