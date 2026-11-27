@@ -949,6 +949,7 @@ class Factories:
         data_type: str = DataType.ERROR,
         conditions: list[dict[str, object]] | None = None,
         legacy_filter: str | None = None,
+        **kwargs: Any,
     ) -> CustomInboundFilter:
         if conditions is None:
             conditions = [{"type": "release", "value": ["1.*"]}]
@@ -960,6 +961,7 @@ class Factories:
             data_type=data_type,
             conditions=conditions,
             legacy_filter=legacy_filter,
+            **kwargs,
         )
 
     @staticmethod
