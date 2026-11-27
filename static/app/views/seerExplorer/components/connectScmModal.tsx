@@ -38,6 +38,8 @@ const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 interface ConnectScmModalProps extends ModalRenderProps {
   repoName: string | null;
   inputId?: string;
+  /** Whether a link opened the modal, rather than the chat. Its installs are recorded apart. */
+  isFromLink?: boolean;
   /** When the modal closes after an install because Seer can access the repo now. */
   onAccess?: () => void;
 }
@@ -45,14 +47,16 @@ interface ConnectScmModalProps extends ModalRenderProps {
 export function openConnectScmModal({
   repoName,
   inputId,
+  isFromLink,
   onAccess,
-}: Pick<ConnectScmModalProps, 'repoName' | 'inputId' | 'onAccess'>) {
+}: Pick<ConnectScmModalProps, 'repoName' | 'inputId' | 'isFromLink' | 'onAccess'>) {
   openModal(
     modalProps => (
       <ConnectScmModal
         {...modalProps}
         repoName={repoName}
         inputId={inputId}
+        isFromLink={isFromLink}
         onAccess={onAccess}
       />
     ),
@@ -98,6 +102,7 @@ export function useConnectScmModalFromUrl() {
         }
         openConnectScmModal({
           repoName,
+          isFromLink: true,
           // In the chat, the chat going on is the sign it worked. Here, nothing else says so.
           onAccess: () =>
             toast.success(
@@ -113,6 +118,7 @@ export function useConnectScmModalFromUrl() {
 function ConnectScmModal({
   repoName,
   inputId,
+  isFromLink,
   onAccess,
   ...modalProps
 }: ConnectScmModalProps) {
@@ -208,7 +214,7 @@ function ConnectScmModal({
             </Alert>
           ) : (
             <ScmProviderPills
-              analyticsFlow="seer-explorer"
+              analyticsFlow={isFromLink ? 'seer-explorer-link' : 'seer-explorer'}
               providers={providers}
               onInstall={handleInstall}
               openInstallPipeline={setInstallPipeline}
