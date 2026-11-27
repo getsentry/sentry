@@ -38,15 +38,23 @@ const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 interface ConnectScmModalProps extends ModalRenderProps {
   repoName: string | null;
   inputId?: string;
+  /** When the modal closes after an install because Seer can access the repo now. */
+  onAccess?: () => void;
 }
 
 export function openConnectScmModal({
   repoName,
   inputId,
-}: Pick<ConnectScmModalProps, 'repoName' | 'inputId'>) {
+  onAccess,
+}: Pick<ConnectScmModalProps, 'repoName' | 'inputId' | 'onAccess'>) {
   openModal(
     modalProps => (
-      <ConnectScmModal {...modalProps} repoName={repoName} inputId={inputId} />
+      <ConnectScmModal
+        {...modalProps}
+        repoName={repoName}
+        inputId={inputId}
+        onAccess={onAccess}
+      />
     ),
     {closeEvents: 'escape-key'}
   );
@@ -88,12 +96,26 @@ export function useConnectScmModalFromUrl() {
           );
           return;
         }
-        openConnectScmModal({repoName});
+        openConnectScmModal({
+          repoName,
+          // In the chat, the chat going on is the sign it worked. Here, nothing else says so.
+          onAccess: () =>
+            toast.success(
+              repoName
+                ? t('Seer can access %s now.', repoName)
+                : t('Source control is connected.')
+            ),
+        });
       });
   }, [repoParam, setRepoParam, canInstall, hasPrompt, queryClient, organization.slug]);
 }
 
-function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProps) {
+function ConnectScmModal({
+  repoName,
+  inputId,
+  onAccess,
+  ...modalProps
+}: ConnectScmModalProps) {
   const {Header, Body} = modalProps;
   const organization = useOrganization();
   const queryClient = useQueryClient();
@@ -139,6 +161,7 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
         integration={installed}
         repoName={repoName}
         inputId={inputId}
+        onAccess={onAccess}
       />
     );
   }
@@ -203,12 +226,14 @@ interface ReposStepProps extends ModalRenderProps {
   };
   repoName: string | null;
   inputId?: string;
+  onAccess?: () => void;
 }
 
 function ReposStep({
   integration,
   repoName,
   inputId,
+  onAccess,
   Header,
   Body,
   closeModal,
@@ -247,9 +272,10 @@ function ReposStep({
   const canAccess = access?.status === 'found';
   useEffect(() => {
     if (canAccess) {
+      onAccess?.();
       closeModal();
     }
-  }, [canAccess, closeModal]);
+  }, [canAccess, onAccess, closeModal]);
 
   const isWaiting =
     !isError &&
