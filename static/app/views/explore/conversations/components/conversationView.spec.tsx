@@ -1,5 +1,3 @@
-import {OrganizationFixture} from 'sentry-fixture/organization';
-
 import {
   act,
   cleanup,
@@ -99,19 +97,6 @@ function mockConversation(
   return request;
 }
 
-function renderView(
-  props: Partial<React.ComponentProps<typeof ConversationViewContent>> = {}
-) {
-  return render(
-    <ConversationViewContent
-      conversation={{conversationId: CONVERSATION_ID}}
-      activeTab="transcript"
-      {...props}
-    />,
-    {organization: OrganizationFixture()}
-  );
-}
-
 // The detail pane's Close button is the stable signal that a span is open.
 function detailPane() {
   return screen.queryByRole('button', {name: 'Close'});
@@ -140,7 +125,12 @@ describe('ConversationViewContent', () => {
   });
 
   it('opens no span by default on the transcript', async () => {
-    renderView({activeTab: 'transcript'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+      />
+    );
 
     expect(await screen.findByText('First answer')).toBeInTheDocument();
     expect(detailPane()).not.toBeInTheDocument();
@@ -201,7 +191,12 @@ describe('ConversationViewContent', () => {
       nextCursor: 'last',
     });
 
-    renderView({activeTab: 'timeline'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+      />
+    );
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
     expect(nextRequest).not.toHaveBeenCalled();
 
@@ -243,7 +238,12 @@ describe('ConversationViewContent', () => {
         statusCode: 500,
       });
 
-      renderView();
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+        />
+      );
       expect(await screen.findByText('First answer')).toBeInTheDocument();
 
       await load();
@@ -259,7 +259,13 @@ describe('ConversationViewContent', () => {
 
   it('does not write the timeline default into the URL selection', async () => {
     const onSelectSpan = jest.fn();
-    renderView({activeTab: 'timeline', onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+        onSelectSpan={onSelectSpan}
+      />
+    );
 
     // Wait until the default detail pane has opened.
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
@@ -273,7 +279,13 @@ describe('ConversationViewContent', () => {
     mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
     const nextRequest = mockConversation([CONVERSATION_BODY[1]!], {cursor: 'next'});
 
-    renderView({activeTab: 'transcript', selectedSpanId: 'span-b'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        selectedSpanId="span-b"
+      />
+    );
 
     expect(await screen.findByText('ID: span-b')).toBeInTheDocument();
     expect(nextRequest).toHaveBeenCalledTimes(1);
@@ -281,7 +293,13 @@ describe('ConversationViewContent', () => {
 
   it('searches the transcript and selects the span with the match', async () => {
     const onSelectSpan = jest.fn();
-    renderView({onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
     await screen.findByText('Second answer');
 
     await userEvent.type(
@@ -308,7 +326,13 @@ describe('ConversationViewContent', () => {
       CONVERSATION_BODY[1]!,
     ]);
     const onSelectSpan = jest.fn();
-    renderView({onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
     await screen.findByText('First answer');
 
     await userEvent.type(
@@ -325,7 +349,13 @@ describe('ConversationViewContent', () => {
     mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
     const nextRequest = mockConversation([CONVERSATION_BODY[1]!], {cursor: 'next'});
     const onSelectSpan = jest.fn();
-    renderView({onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
     await screen.findByText('First answer');
 
     await userEvent.type(
@@ -343,7 +373,13 @@ describe('ConversationViewContent', () => {
     mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
     const nextRequest = mockConversation([CONVERSATION_BODY[1]!], {cursor: 'next'});
     const onSelectSpan = jest.fn();
-    renderView({onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
     await screen.findByText('First answer');
 
     await userEvent.type(
@@ -371,7 +407,12 @@ describe('ConversationViewContent', () => {
       mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'page-2'});
       mockConversation([CONVERSATION_BODY[1]!], {cursor: 'page-2', nextCursor: 'page-3'});
       const lastPage = mockConversation([], {cursor: 'page-3', asyncDelay: 50});
-      const {rerender} = renderView();
+      const {rerender} = render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+        />
+      );
       await screen.findByText('First answer');
 
       await userEvent.click(screen.getByRole('button', {name: 'Jump to end'}));
@@ -410,7 +451,12 @@ describe('ConversationViewContent', () => {
         match: [MockApiClient.matchQuery({cursor: 'page-2'}), () => failures++ === 0],
         statusCode: 500,
       });
-      renderView();
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+        />
+      );
       await screen.findByText('First answer');
 
       await userEvent.click(screen.getByRole('button', {name: 'Jump to end'}));
@@ -429,7 +475,12 @@ describe('ConversationViewContent', () => {
         asyncDelay: 200,
       });
       const thirdPage = mockConversation([], {cursor: 'page-3'});
-      renderView();
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+        />
+      );
       await screen.findByText('First answer');
 
       await userEvent.click(screen.getByRole('button', {name: 'Jump to end'}));
@@ -474,7 +525,13 @@ describe('ConversationViewContent', () => {
         },
       });
       jest.useFakeTimers();
-      renderView({onSelectSpan: jest.fn()});
+      render(
+        <ConversationViewContent
+          conversation={{conversationId: CONVERSATION_ID}}
+          activeTab="transcript"
+          onSelectSpan={jest.fn()}
+        />
+      );
       await screen.findByText('First answer');
 
       await userEvent.type(
@@ -504,7 +561,13 @@ describe('ConversationViewContent', () => {
       statusCode: 500,
     });
 
-    renderView({activeTab: 'timeline', selectedSpanId: 'span-b'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+        selectedSpanId="span-b"
+      />
+    );
 
     expect(await screen.findByRole('button', {name: 'Retry'})).toBeInTheDocument();
     expect(screen.queryByText('ID: span-a')).not.toBeInTheDocument();
@@ -512,7 +575,13 @@ describe('ConversationViewContent', () => {
   });
 
   it('shows the span ID of the open span', async () => {
-    renderView({activeTab: 'transcript', selectedSpanId: 'span-a'});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        selectedSpanId="span-a"
+      />
+    );
 
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
 
@@ -522,7 +591,13 @@ describe('ConversationViewContent', () => {
 
   it('writes a sticky selection when the user picks a span', async () => {
     const onSelectSpan = jest.fn();
-    renderView({activeTab: 'transcript', onSelectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        onSelectSpan={onSelectSpan}
+      />
+    );
 
     await userEvent.click(await screen.findByText('First answer'));
 
@@ -530,7 +605,13 @@ describe('ConversationViewContent', () => {
   });
 
   it('scrolls the selected span into view when switching tabs', async () => {
-    const {rerender} = renderView({activeTab: 'transcript', selectedSpanId: 'span-a'});
+    const {rerender} = render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+        selectedSpanId="span-a"
+      />
+    );
 
     // Wait for the deep-linked selection to render before asserting the switch.
     expect(await screen.findByRole('button', {name: 'Close'})).toBeInTheDocument();
@@ -554,7 +635,12 @@ describe('ConversationViewContent', () => {
     // The timeline opens on a default span, but that view-local default is not a
     // real selection: entering the timeline must restore its saved offset rather
     // than scroll the default span into view.
-    const {rerender} = renderView({activeTab: 'transcript'});
+    const {rerender} = render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+      />
+    );
     expect(await screen.findByText('First answer')).toBeInTheDocument();
 
     jest.mocked(Element.prototype.scrollIntoView).mockClear();
@@ -573,7 +659,12 @@ describe('ConversationViewContent', () => {
   });
 
   it('does not scroll into view when returning to a tab with no selection', async () => {
-    const {rerender} = renderView({activeTab: 'transcript'});
+    const {rerender} = render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="transcript"
+      />
+    );
     expect(await screen.findByText('First answer')).toBeInTheDocument();
 
     // Neither switch has a sticky selection, so both restore the saved offset
@@ -601,7 +692,13 @@ describe('ConversationViewContent', () => {
 
   it('closes the timeline default and does not reopen it', async () => {
     const onDeselectSpan = jest.fn();
-    renderView({activeTab: 'timeline', onDeselectSpan});
+    render(
+      <ConversationViewContent
+        conversation={{conversationId: CONVERSATION_ID}}
+        activeTab="timeline"
+        onDeselectSpan={onDeselectSpan}
+      />
+    );
 
     await userEvent.click(await screen.findByRole('button', {name: 'Close'}));
 
