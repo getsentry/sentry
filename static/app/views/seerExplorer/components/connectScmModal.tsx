@@ -7,6 +7,7 @@ import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ScmProviderPills} from 'sentry/components/onboarding/scm/scmProviderPills';
@@ -48,7 +49,8 @@ export function openConnectScmModal({
 
 export function useConnectScmModalFromUrl() {
   const organization = useOrganization();
-  const [repoName, setRepoName] = useQueryState(
+  const queryClient = useQueryClient();
+  const [repoParam, setRepoParam] = useQueryState(
     CONNECT_SCM_REPO_PARAM,
     parseAsString.withOptions({history: 'replace'})
   );
@@ -56,15 +58,44 @@ export function useConnectScmModalFromUrl() {
   const hasPrompt = organization.features.includes('ask-seer-scm-connect-prompt');
 
   useEffect(() => {
-    if (repoName === null) {
+    if (repoParam === null) {
       return;
     }
-    setRepoName(null);
+    setRepoParam(null);
     if (!canInstall || !hasPrompt) {
       return;
     }
-    openConnectScmModal({repoName: repoName.trim() || null});
-  }, [repoName, setRepoName, canInstall, hasPrompt]);
+    const repoName = repoParam.trim() || null;
+    // Another owner may have fixed it already, or this is a second click on the same link, so
+    // check first. If the check fails, open the modal anyway.
+    queryClient
+      .fetchQuery(repoAccessQueryOptions({orgSlug: organization.slug, repoName}))
+      .then(
+        response => response.json.status,
+        () => null
+      )
+      .then(status => {
+        if (status === 'found') {
+          toast.success(
+            repoName
+              ? t('Seer can already access %s.', repoName)
+              : t('Source control is already connected.')
+          );
+          return;
+        }
+        if (status === 'repos_syncing') {
+          // Connected already, and Sentry is still importing the repos: connecting again would
+          // install a second copy.
+          toast.success(
+            t(
+              'Source control is already connected. Sentry is still importing repositories.'
+            )
+          );
+          return;
+        }
+        openConnectScmModal({repoName});
+      });
+  }, [repoParam, setRepoParam, canInstall, hasPrompt, queryClient, organization.slug]);
 }
 
 function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProps) {
