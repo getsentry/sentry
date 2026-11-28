@@ -5,6 +5,7 @@ from typing import Any
 
 from sentry.issue_detection.base import DetectorType, PerformanceDetector
 from sentry.issue_detection.detectors.utils import (
+    get_db_span_fingerprint_hash,
     get_notification_attachment_body,
     get_span_description,
     get_span_evidence_value,
@@ -191,8 +192,8 @@ class NPlusOneDBSpanDetector(PerformanceDetector):
         fingerprint = self._fingerprint(
             parent_op=parent_span.get("op", ""),
             parent_hash=parent_span.get("hash", ""),
-            source_hash=self.source_span.get("hash", ""),
-            n_hash=self.n_spans[0].get("hash", ""),
+            source_hash=get_db_span_fingerprint_hash(self.source_span),
+            n_hash=get_db_span_fingerprint_hash(self.n_spans[0]),
         )
         if fingerprint not in self.stored_problems:
             self._metrics_for_extra_matching_spans()
