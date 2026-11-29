@@ -256,7 +256,7 @@ function ToggleConsolePlatformsModal({
             Toggle consoles to allow users in this organization to create console projects
             and view private setup instructions.
           </Text>
-          <Stack gap="lg">
+          <form.FieldGroup>
             <form.AppField name={ConsolePlatform.PLAYSTATION}>
               {field => (
                 <field.Layout.Row
@@ -310,7 +310,7 @@ function ToggleConsolePlatformsModal({
                 </field.Layout.Row>
               )}
             </form.AppField>
-          </Stack>
+          </form.FieldGroup>
 
           <SimpleTable
             columns={INVITE_COLUMNS}
