@@ -95,6 +95,35 @@ describe('ToggleConsolePlatformsModal', () => {
     expect(screen.getByText(/invite quota is set to 0/)).toBeInTheDocument();
   });
 
+  it('validates an empty quota without disabling Save', async () => {
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/`,
+      method: 'PUT',
+      body: organization,
+    });
+
+    openToggleConsolePlatformsModal({organization, onSuccess: jest.fn()});
+    renderGlobalModal();
+
+    const quota = await screen.findByRole('spinbutton', {
+      name: 'GitHub Repo Invite Quota',
+    });
+    await userEvent.clear(quota);
+    const save = screen.getByRole('button', {name: 'Save'});
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+
+    expect(quota).toHaveAttribute('aria-invalid', 'true');
+    expect(save).toBeEnabled();
+    expect(updateMock).not.toHaveBeenCalled();
+
+    await userEvent.type(quota, '0');
+    await userEvent.click(save);
+    expect(
+      await screen.findByText('Console SDK settings updated successfully')
+    ).toBeInTheDocument();
+  });
+
   it('keeps the modal open when saving fails', async () => {
     const onSuccess = jest.fn();
     const updateMock = MockApiClient.addMockResponse({

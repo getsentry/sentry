@@ -47,10 +47,8 @@ const schema = z.object({
   [ConsolePlatform.NINTENDO_SWITCH]: z.boolean(),
   [ConsolePlatform.XBOX]: z.boolean(),
   newConsoleSdkInviteQuota: z
-    .number()
-    .min(0, INVITE_QUOTA_ERROR)
-    .nullable()
-    .refine(value => value !== null, INVITE_QUOTA_ERROR),
+    .number({error: INVITE_QUOTA_ERROR})
+    .min(0, INVITE_QUOTA_ERROR),
 });
 
 interface InviteRowProps {
@@ -161,8 +159,7 @@ function ToggleConsolePlatformsModal({
     })
     .filter(invite => invite.platforms.length > 0);
 
-  const {isPending: isRevokePending, mutateAsync: revokeConsoleInvites} =
-    useRevokeConsoleSdkPlatformInvite();
+  const {mutateAsync: revokeConsoleInvites} = useRevokeConsoleSdkPlatformInvite();
 
   const queryClient = useQueryClient();
 
@@ -190,7 +187,9 @@ function ToggleConsolePlatformsModal({
     setPendingRevocations(prev => [...prev, {memberId, platform}]);
   };
 
-  const defaultValues: z.input<typeof schema> = {
+  const defaultValues: Omit<z.input<typeof schema>, 'newConsoleSdkInviteQuota'> & {
+    newConsoleSdkInviteQuota: number | null;
+  } = {
     [ConsolePlatform.PLAYSTATION]: enabledConsolePlatforms.includes(
       ConsolePlatform.PLAYSTATION
     ),
@@ -352,7 +351,7 @@ function ToggleConsolePlatformsModal({
       <Footer>
         <Flex gap="md" justify="end">
           <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton disabled={isRevokePending}>Save</form.SubmitButton>
+          <form.SubmitButton>Save</form.SubmitButton>
         </Flex>
       </Footer>
     </form.AppForm>
