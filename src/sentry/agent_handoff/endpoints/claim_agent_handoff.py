@@ -51,7 +51,7 @@ class AgentHandoffMalformedError(SentryAPIException):
     )
 
 
-# Every claim failure keeps the 410 status because the code is spent or unusable either way;
+# Every claim failure keeps the 410 status because the agent needs a new code either way;
 # the error code and message tell the agent what the user has to do next.
 class AgentHandoffUnavailableError(SentryAPIException):
     status_code = 410
