@@ -256,79 +256,81 @@ function ToggleConsolePlatformsModal({
             Toggle consoles to allow users in this organization to create console projects
             and view private setup instructions.
           </Text>
-          <form.FieldGroup>
-            <form.AppField name={ConsolePlatform.PLAYSTATION}>
-              {field => (
-                <field.Layout.Row
-                  label="PlayStation"
-                  hintText="Toggle the PlayStation console platform for this organization."
-                >
-                  <field.Switch
-                    checked={field.state.value}
-                    onChange={field.handleChange}
-                  />
-                </field.Layout.Row>
-              )}
-            </form.AppField>
-            <form.AppField name={ConsolePlatform.NINTENDO_SWITCH}>
-              {field => (
-                <field.Layout.Row
-                  label="Nintendo Switch"
-                  hintText="Toggle Nintendo Switch console platform for this organization."
-                >
-                  <field.Switch
-                    checked={field.state.value}
-                    onChange={field.handleChange}
-                  />
-                </field.Layout.Row>
-              )}
-            </form.AppField>
-            <form.AppField name={ConsolePlatform.XBOX}>
-              {field => (
-                <field.Layout.Row
-                  label="Xbox"
-                  hintText="Toggle the Xbox console platform for this organization."
-                >
-                  <field.Switch
-                    checked={field.state.value}
-                    onChange={field.handleChange}
-                  />
-                </field.Layout.Row>
-              )}
-            </form.AppField>
-            <form.AppField name="newConsoleSdkInviteQuota">
-              {field => (
-                <field.Layout.Row
-                  label="GitHub Repo Invite Quota"
-                  hintText={`Set the maximum number of GitHub users that can be invited to our console SDK repositories. Currently ${userInvites.length} of ${consoleSdkInviteQuota} invites used.`}
-                >
-                  <field.Number
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    min={0}
-                  />
-                </field.Layout.Row>
-              )}
-            </form.AppField>
-          </form.FieldGroup>
+          <Stack>
+            <form.FieldGroup>
+              <form.AppField name={ConsolePlatform.PLAYSTATION}>
+                {field => (
+                  <field.Layout.Row
+                    label="PlayStation"
+                    hintText="Toggle the PlayStation console platform for this organization."
+                  >
+                    <field.Switch
+                      checked={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Row>
+                )}
+              </form.AppField>
+              <form.AppField name={ConsolePlatform.NINTENDO_SWITCH}>
+                {field => (
+                  <field.Layout.Row
+                    label="Nintendo Switch"
+                    hintText="Toggle Nintendo Switch console platform for this organization."
+                  >
+                    <field.Switch
+                      checked={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Row>
+                )}
+              </form.AppField>
+              <form.AppField name={ConsolePlatform.XBOX}>
+                {field => (
+                  <field.Layout.Row
+                    label="Xbox"
+                    hintText="Toggle the Xbox console platform for this organization."
+                  >
+                    <field.Switch
+                      checked={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Row>
+                )}
+              </form.AppField>
+              <form.AppField name="newConsoleSdkInviteQuota">
+                {field => (
+                  <field.Layout.Row
+                    label="GitHub Repo Invite Quota"
+                    hintText={`Set the maximum number of GitHub users that can be invited to our console SDK repositories. Currently ${userInvites.length} of ${consoleSdkInviteQuota} invites used.`}
+                  >
+                    <field.Number
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      min={0}
+                    />
+                  </field.Layout.Row>
+                )}
+              </form.AppField>
+            </form.FieldGroup>
 
-          <SimpleTable
-            columns={INVITE_COLUMNS}
-            header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>User</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Platforms</SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
-            }
-          >
-            <InvitesTableContent
-              invites={displayedInvites}
-              isPending={isInvitesFetchPending}
-              isError={isInvitesFetchError}
-              onRefetch={refetchInvites}
-              onRevoke={handleRevoke}
-            />
-          </SimpleTable>
+            <SimpleTable
+              columns={INVITE_COLUMNS}
+              header={
+                <SimpleTable.HeaderRow>
+                  <SimpleTable.HeaderCell>User</SimpleTable.HeaderCell>
+                  <SimpleTable.HeaderCell>Platforms</SimpleTable.HeaderCell>
+                </SimpleTable.HeaderRow>
+              }
+            >
+              <InvitesTableContent
+                invites={displayedInvites}
+                isPending={isInvitesFetchPending}
+                isError={isInvitesFetchError}
+                onRefetch={refetchInvites}
+                onRevoke={handleRevoke}
+              />
+            </SimpleTable>
+          </Stack>
 
           <form.Subscribe
             selector={state =>
