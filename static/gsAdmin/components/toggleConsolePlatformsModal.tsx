@@ -200,7 +200,7 @@ function ToggleConsolePlatformsModal({
       setPendingRevocations([]);
     },
     onSettled: () => {
-      void queryClient.invalidateQueries(
+      queryClient.invalidateQueries(
         apiOptions.queryFilter(
           '/organizations/$organizationIdOrSlug/console-sdk-invites/',
           {path: {organizationIdOrSlug: organization.slug}}
