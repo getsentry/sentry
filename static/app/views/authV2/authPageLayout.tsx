@@ -11,6 +11,7 @@ import {InitialLoadingIndicator} from 'sentry/components/initialLoadingIndicator
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 
 import {AuthPageLoadingProvider} from './useAuthPageLoading';
+import {usePreventIosFocusZoom} from './usePreventIosFocusZoom';
 
 interface AuthPageLayoutProps {
   children: (slots: {
@@ -30,6 +31,7 @@ export function AuthPageLayout({
   const location = useLocation();
   const outlet = useOutlet();
   const pageKey = location.pathname.split('/').slice(0, 3).join('/');
+  usePreventIosFocusZoom();
 
   return (
     <AuthPageLoadingProvider>
@@ -85,20 +87,8 @@ export function AuthPageLayout({
   );
 }
 
-/* oxlint-disable @sentry/scraps/no-dom-coupling -- Auth pages render fields from several components (InputGroup, OTPInput, scraps form fields), so the touch-device font size targets them all at the layout. */
 const AuthContent = styled(Stack)`
   padding-top: 18vh;
-
-  /* iOS Safari zooms the page when focusing a field with text smaller than
-     16px and leaves it zoomed in on the form. */
-  @media (hover: none) and (pointer: coarse) {
-    input,
-    textarea,
-    select {
-      font-size: ${p => p.theme.font.size.lg};
-    }
-  }
 `;
-/* oxlint-enable @sentry/scraps/no-dom-coupling */
 
 const MotionAuthContent = motion.create(AuthContent);
