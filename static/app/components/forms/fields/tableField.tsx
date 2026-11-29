@@ -31,7 +31,7 @@ interface DefaultProps {
   allowEmpty?: boolean;
 }
 
-export interface TableFieldProps extends Omit<InputFieldProps, 'type'> {}
+interface TableFieldProps extends Omit<InputFieldProps, 'type'> {}
 
 interface RenderProps extends TableFieldProps, DefaultProps, Omit<TableType, 'type'> {}
 
