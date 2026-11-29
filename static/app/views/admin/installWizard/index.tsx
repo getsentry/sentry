@@ -33,7 +33,12 @@ export type InstallWizardOptions = Record<
   {field: OptionFieldMeta; value?: unknown}
 >;
 
-type WizardField = {definition: OptionDefinition; name: string; required: boolean};
+type WizardField = {
+  definition: OptionDefinition;
+  name: string;
+  option: InstallWizardOptions[string];
+  required: boolean;
+};
 
 type WizardSection = {fields: WizardField[]; key: string; heading?: string};
 
@@ -63,7 +68,9 @@ function WizardFieldLayout({
 
 function getWizardSections(options: InstallWizardOptions): WizardSection[] {
   const optionKeys = Object.keys(options);
-  const missingKeys = optionKeys.filter(key => !options[key]!.field.isSet);
+  const missingKeys = Object.entries(options)
+    .filter(([, option]) => !option.field.isSet)
+    .map(([key]) => key);
   // On a fresh install the backend reports every required option as set, so
   // prompt for all of them to have the admin confirm the values.
   const shownKeys = new Set(missingKeys.length > 0 ? missingKeys : optionKeys);
@@ -72,19 +79,21 @@ function getWizardSections(options: InstallWizardOptions): WizardSection[] {
     .map(section => ({
       key: section.key,
       heading: section.heading,
-      fields: optionsForSection(section)
-        .filter(
-          definition =>
-            shownKeys.has(definition.key) && !options[definition.key]!.field.disabled
-        )
-        .map(definition => {
-          const {required, allowEmpty} = options[definition.key]!.field;
-          return {
+      fields: optionsForSection(section).flatMap(definition => {
+        const option = options[definition.key];
+        if (!option || !shownKeys.has(definition.key) || option.field.disabled) {
+          return [];
+        }
+        const {required, allowEmpty} = option.field;
+        return [
+          {
             definition,
             name: definition.key.replaceAll('.', '_'),
+            option,
             required: required && !allowEmpty,
-          };
-        }),
+          },
+        ];
+      }),
     }))
     .filter(section => section.fields.length > 0);
 }
@@ -146,9 +155,9 @@ function InstallWizardForm({
   const fields = wizardSections.flatMap(section => section.fields);
 
   const defaultValues: Record<string, OptionValue | undefined> = Object.fromEntries(
-    fields.map(({definition, name}) => [
+    fields.map(({definition, name, option}) => [
       name,
-      getInitialValue(definition, options[definition.key]!),
+      getInitialValue(definition, option),
     ])
   );
 
