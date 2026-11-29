@@ -163,18 +163,50 @@ function ToggleConsolePlatformsModal({
 
   const queryClient = useQueryClient();
 
-  const updateMutation = useMutation({
+  const saveMutation = useMutation({
     mutationFn: (data: {
       consoleSdkInviteQuota: number;
       enabledConsolePlatforms: string[];
-    }) =>
-      fetchMutation<Organization>({
-        method: 'PUT',
-        url: getApiUrl('/organizations/$organizationIdOrSlug/', {
-          path: {organizationIdOrSlug: organization.slug},
-        }),
-        data,
-      }),
+    }) => {
+      const promises: Array<Promise<unknown>> = [];
+
+      if (pendingRevocations.length > 0) {
+        promises.push(
+          revokeConsoleInvites({orgSlug: organization.slug, items: pendingRevocations})
+        );
+      }
+      promises.push(
+        fetchMutation<Organization>({
+          method: 'PUT',
+          url: getApiUrl('/organizations/$organizationIdOrSlug/', {
+            path: {organizationIdOrSlug: organization.slug},
+          }),
+          data,
+        })
+      );
+
+      return Promise.all(promises);
+    },
+    onMutate: () => {
+      toast.loading('Saving changes...');
+    },
+    onSuccess: () => {
+      toast.success('Console SDK settings updated successfully');
+      closeModal();
+      onSuccess();
+    },
+    onError: () => {
+      toast.error('Failed to update console SDK settings');
+      setPendingRevocations([]);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries(
+        apiOptions.queryFilter(
+          '/organizations/$organizationIdOrSlug/console-sdk-invites/',
+          {path: {organizationIdOrSlug: organization.slug}}
+        )
+      );
+    },
   });
 
   const handleRevoke = ({
@@ -206,40 +238,12 @@ function ToggleConsolePlatformsModal({
     validators: {onDynamic: schema},
     onSubmit: ({value}) => {
       const {newConsoleSdkInviteQuota, ...platforms} = schema.parse(value);
-      toast.loading('Saving changes...');
-
-      const promises: Array<Promise<unknown>> = [];
-
-      if (pendingRevocations.length > 0) {
-        promises.push(
-          revokeConsoleInvites({orgSlug: organization.slug, items: pendingRevocations})
-        );
-      }
-      promises.push(
-        updateMutation.mutateAsync({
+      return saveMutation
+        .mutateAsync({
           enabledConsolePlatforms: PLATFORMS.filter(platform => platforms[platform]),
           consoleSdkInviteQuota: newConsoleSdkInviteQuota,
         })
-      );
-
-      return Promise.all(promises)
-        .then(() => {
-          toast.success('Console SDK settings updated successfully');
-          closeModal();
-          onSuccess();
-        })
-        .catch(() => {
-          toast.error('Failed to update console SDK settings');
-          setPendingRevocations([]);
-        })
-        .finally(() => {
-          queryClient.invalidateQueries(
-            apiOptions.queryFilter(
-              '/organizations/$organizationIdOrSlug/console-sdk-invites/',
-              {path: {organizationIdOrSlug: organization.slug}}
-            )
-          );
-        });
+        .catch(() => {});
     },
   });
 
