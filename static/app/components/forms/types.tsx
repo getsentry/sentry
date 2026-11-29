@@ -1,9 +1,13 @@
+import type {DistributedOmit} from 'type-fest';
+
 import type {AlertProps} from '@sentry/scraps/alert';
-import type {SelectValue, createFilter} from '@sentry/scraps/select';
+import type {SelectOption, SingleSelectProps} from '@sentry/scraps/compactSelect';
+import type {ControlProps, SelectValue, createFilter} from '@sentry/scraps/select';
 
 import type {SliderProps} from 'sentry/components/slider';
+import type {Choices} from 'sentry/types/core';
 
-import type {ChoiceMapperProps} from './fields/choiceMapperField';
+import type {InputFieldProps} from './fields/inputField';
 import type {FormModel} from './model';
 
 type FieldType =
@@ -129,7 +133,7 @@ type FileType = {type: 'file'} & {accept?: string[]};
 
 type DateTimeType = {type: 'datetime'};
 
-export interface TableType {
+interface TableType {
   /**
    * A list of column keys for the table, in the order that you want
    * the columns to appear - order doesn't matter in columnLabels
@@ -145,6 +149,94 @@ export interface TableType {
    */
   confirmDeleteMessage?: string;
   // TODO(TS): Should we have addButtonText and allowEmpty here as well?
+}
+
+interface ChoiceMapperDefaultProps {
+  /**
+   * Text used for the 'add row' button.
+   */
+  addButtonText?: NonNullable<React.ReactNode>;
+  /**
+   * Automatically save even if fields are empty
+   */
+  allowEmpty?: boolean;
+  /**
+   * If using mappedSelectors to specifically map different choice selectors
+   * per item specify this as true.
+   */
+  perItemMapping?: boolean;
+}
+
+type MappedSelector = DistributedOmit<
+  ControlProps<string | number>,
+  'options' | 'value' | 'onChange'
+> & {choices?: Choices; options?: ControlProps<string | number>['options']};
+type MappedSelectors = Record<string, MappedSelector>;
+
+interface ChoiceMapperProps extends ChoiceMapperDefaultProps {
+  /**
+   * Props forwarded to the add mapping dropdown.
+   */
+  addDropdown: DistributedOmit<SingleSelectProps<string>, 'options' | 'clearable'> & {
+    items: Array<SelectOption<string>>;
+    noResultsMessage?: string;
+    /**
+     * Optional URL for async search. When provided, the dropdown will fetch
+     * results from this endpoint instead of using the prepopulated items.
+     */
+    searchField?: string;
+    url?: string;
+  };
+  /**
+   * A list of column labels (headers) for the multichoice table. This should
+   * have the same mapping keys as the mappedSelectors prop.
+   */
+  columnLabels: Record<string, React.ReactNode>;
+  /**
+   * Since we're saving an object, there isn't a great way to render the
+   * change within the toast. Just turn off displaying the from/to portion of
+   * the message.
+   */
+  formatMessageValue: boolean;
+  /**
+   * mappedSelectors controls how the Select control should render for each
+   * column. This can be generalised so that each column renders the same set
+   * of choices for each mapped item by providing an object with column
+   * label keys mapping to the select descriptor, OR you may specify the set
+   * of select descriptors *specific* to a mapped item, where the item value
+   * maps to the object of column label keys to select descriptor.
+   *
+   * Example - All selects are the same per column:
+   *
+   * {
+   *   'column_key1: {...select1},
+   *   'column_key2: {...select2},
+   * }
+   *
+   * Example - Selects differ for each of the items available:
+   *
+   * {
+   *   'my_object_value':  {'column_key1': {...select1}, 'column_key2': {...select2}},
+   *   'other_object_val': {'column_key1': {...select3}, 'column_key2': {...select4}},
+   * }
+   */
+  mappedSelectors: MappedSelectors;
+  onChange: InputFieldProps['onChange'];
+  // TODO(ts) tighten this up.
+  value: Record<string, any>;
+
+  /**
+   * Field controls get a boolean.
+   */
+  disabled?: boolean;
+
+  /**
+   * The label to show above the row name selected from the dropdown.
+   */
+  mappedColumnLabel?: React.ReactNode;
+
+  // TODO(ts) This isn't aligned with InputField but that's what the runtime code had.
+  onBlur?: () => void;
 }
 
 type ChoiceMapperType = {type: 'choice_mapper'} & ChoiceMapperProps;
