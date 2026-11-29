@@ -1,18 +1,18 @@
-import { useEffect } from "react";
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import {useEffect} from 'react';
+import {queryOptions, useQuery} from '@tanstack/react-query';
 
-import { Alert } from "@sentry/scraps/alert";
-import { ExternalLink } from "@sentry/scraps/link";
-import { toast } from "@sentry/scraps/toast";
+import {Alert} from '@sentry/scraps/alert';
+import {ExternalLink} from '@sentry/scraps/link';
+import {toast} from '@sentry/scraps/toast';
 
-import { Client } from "sentry/api";
-import { t, tct } from "sentry/locale";
-import type { ApiResponse } from "sentry/utils/api/apiFetch";
-import { selectJson } from "sentry/utils/api/apiOptions";
+import {Client} from 'sentry/api';
+import {t, tct} from 'sentry/locale';
+import type {ApiResponse} from 'sentry/utils/api/apiFetch';
+import {selectJson} from 'sentry/utils/api/apiOptions';
 
 interface GitHubIntegrationInstallation {
-  account: { login: string; type: string };
-  sender: { id: number; login: string };
+  account: {login: string; type: string};
+  sender: {id: number; login: string};
 }
 
 // XXX: The GitHub installation info endpoint is the odd one out. Unlike the
@@ -31,34 +31,33 @@ interface GitHubIntegrationInstallation {
 //  - a `queryFn` that returns the `ApiResponse<T>` `{json, headers}` shape so
 //    the React-Query cache stores the same value our other queries do,
 //  - `select: selectJson` so consumers see the unwrapped JSON.
-const NO_PREFIX_API_CLIENT = new Client({ baseUrl: "" });
+const NO_PREFIX_API_CLIENT = new Client({baseUrl: ''});
 
 function isValidInstallationId(installationId: string) {
   return /^\d+$/.test(installationId);
 }
 
 function isGitHubIntegrationInstallation(
-  data: unknown,
+  data: unknown
 ): data is GitHubIntegrationInstallation {
-  const installation = data as
-    Partial<GitHubIntegrationInstallation> | null | undefined;
+  const installation = data as Partial<GitHubIntegrationInstallation> | null | undefined;
   return (
-    typeof installation?.sender?.login === "string" &&
-    typeof installation?.account?.login === "string"
+    typeof installation?.sender?.login === 'string' &&
+    typeof installation?.account?.login === 'string'
   );
 }
 
 function gitHubInstallationOptions(installationId: string) {
   return queryOptions({
-    queryKey: ["github-installation", installationId] as const,
+    queryKey: ['github-installation', installationId] as const,
     queryFn: async (): Promise<ApiResponse<GitHubIntegrationInstallation>> => {
       const [json, , response] = await NO_PREFIX_API_CLIENT.requestPromise(
         `/extensions/github/installation/${encodeURIComponent(installationId)}/`,
-        { includeAllArgs: true },
+        {includeAllArgs: true}
       );
       return {
         json: json as GitHubIntegrationInstallation,
-        headers: { Link: response?.getResponseHeader("Link") ?? undefined },
+        headers: {Link: response?.getResponseHeader('Link') ?? undefined},
         status: response?.status,
       };
     },
@@ -82,14 +81,12 @@ interface Props {
  * If the lookup fails we render a warning instead — the install can still
  * proceed but the sender couldn't be verified.
  */
-export function GitHubInstallationCallout({ installationId }: Props) {
-  const { data, error, isPending } = useQuery(
-    gitHubInstallationOptions(installationId),
-  );
+export function GitHubInstallationCallout({installationId}: Props) {
+  const {data, error, isPending} = useQuery(gitHubInstallationOptions(installationId));
 
   useEffect(() => {
     if (error) {
-      toast.error(t("Failed to retrieve GitHub installation details"));
+      toast.error(t('Failed to retrieve GitHub installation details'));
     }
   }, [error]);
 
@@ -104,7 +101,7 @@ export function GitHubInstallationCallout({ installationId }: Props) {
       <Alert.Container>
         <Alert variant="warning">
           {t(
-            "We could not verify the authenticity of the installation request. We recommend restarting the installation process.",
+            'We could not verify the authenticity of the installation request. We recommend restarting the installation process.'
           )}
         </Alert>
       </Alert.Container>
@@ -118,24 +115,20 @@ export function GitHubInstallationCallout({ installationId }: Props) {
     <Alert.Container>
       <Alert variant="info">
         {tct(
-          "GitHub user [senderLogin] has installed GitHub app to [accountType] [accountLogin]. Proceed if you want to attach this installation to your Sentry account.",
+          'GitHub user [senderLogin] has installed GitHub app to [accountType] [accountLogin]. Proceed if you want to attach this installation to your Sentry account.',
           {
             accountType: <strong>{data.account.type}</strong>,
             accountLogin: (
               <strong>
-                <ExternalLink href={targetUrl}>
-                  {data.account.login}
-                </ExternalLink>
+                <ExternalLink href={targetUrl}>{data.account.login}</ExternalLink>
               </strong>
             ),
             senderLogin: (
               <strong>
-                <ExternalLink href={senderUrl}>
-                  {data.sender.login}
-                </ExternalLink>
+                <ExternalLink href={senderUrl}>{data.sender.login}</ExternalLink>
               </strong>
             ),
-          },
+          }
         )}
       </Alert>
     </Alert.Container>
