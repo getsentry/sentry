@@ -88,14 +88,13 @@ def claim_handoff_context(code: str, *, ip_address: str | None) -> ClaimedHandof
 
     issued_ip = normalize_handoff_ip(handoff.ip_address)
     same_ip = issued_ip is not None and issued_ip == normalize_handoff_ip(ip_address)
-    # Only a claim that succeeds spends the code, so the agent can retry a failed one.
     try:
         claim = _claim(handoff, same_ip=same_ip)
     except HandoffClaimFailed:
-        restore_handoff(code, handoff)
         _record_claim(ClaimOutcome.INVALID, handoff)
         raise
     except Exception:
+        # An unexpected error says nothing about the code, so the agent can retry it.
         restore_handoff(code, handoff)
         raise
     _record_claim(ClaimOutcome.ACCEPTED if same_ip else ClaimOutcome.DEVICE_AUTH_REQUIRED, handoff)

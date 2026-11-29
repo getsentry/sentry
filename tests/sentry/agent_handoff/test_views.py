@@ -378,16 +378,13 @@ class AgentHandoffViewTest(TestCase):
             }
         }
 
-    def test_claim_that_fails_revalidation_preserves_the_code(self) -> None:
+    def test_claim_that_fails_revalidation_spends_the_code(self) -> None:
         code = self.issue()
         self.user.update(is_active=False)
         self.assert_access_changed(code)
 
         self.user.update(is_active=True)
-        response = self.claim_api(code)
-
-        assert response.status_code == 200
-        assert json.loads(response.content)["setupCode"]
+        self.assert_unavailable(code)
 
     def test_claim_interrupted_by_an_error_preserves_the_code(self) -> None:
         code = self.issue()
