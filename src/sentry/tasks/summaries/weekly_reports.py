@@ -444,10 +444,12 @@ class _DuplicateDeliveryCheck:
     def __init__(self, batch: OrganizationReportBatch, user_id: int, timestamp: float):
         self.batch = batch
         self.user_id = user_id
-        # note that if the timestamps between batches cross a UTC day boundary,
-        # this will not work correctly. but we always start reports at midnight UTC,
-        # so that is unlikely to be an issue.
-        self.report_date = datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d")
+        # A schedule_organizations retry that runs after midnight UTC derives the
+        # next day's timestamp, so deliveries recorded under the previous day's
+        # report date also count as duplicates.
+        report_datetime = datetime.fromtimestamp(timestamp)
+        self.report_date = report_datetime.strftime("%Y-%m-%d")
+        self.previous_report_date = (report_datetime - timedelta(days=1)).strftime("%Y-%m-%d")
 
         # Tracks state from `check_for_duplicate_delivery` to `record_delivery`
         self.count: int | None = None
@@ -455,14 +457,17 @@ class _DuplicateDeliveryCheck:
     def _get_redis_cluster(self) -> RedisCluster[str] | StrictRedis[str]:
         return redis.redis_clusters.get(settings.SENTRY_WEEKLY_REPORTS_REDIS_CLUSTER)
 
-    @property
-    def _redis_name(self) -> str:
+    def _redis_name_for(self, report_date: str) -> str:
         name_parts = (
-            self.report_date,
+            report_date,
             self.batch.ctx.organization.id,
             self.user_id,
         )
         return ":".join(str(part) for part in name_parts)
+
+    @property
+    def _redis_name(self) -> str:
+        return self._redis_name_for(self.report_date)
 
     def _get_log_extras(self) -> dict[str, Any]:
         return {
@@ -479,8 +484,9 @@ class _DuplicateDeliveryCheck:
             raise ValueError("This object has already checked a delivery")
         cluster = self._get_redis_cluster()
         self.count = int(cluster.get(self._redis_name) or 0)
+        previous_day_count = int(cluster.get(self._redis_name_for(self.previous_report_date)) or 0)
 
-        is_duplicate_detected = self.count > 0
+        is_duplicate_detected = self.count > 0 or previous_day_count > 0
         if is_duplicate_detected:
             logger.error(
                 "weekly_report.delivery_record.duplicate_detected", extra=self._get_log_extras()
