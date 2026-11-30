@@ -325,6 +325,12 @@ class DebugFilesTest(DebugFilesTestCases):
         response = self.client.get(f"{self.url}?id={source_map_dif['id']}")
         self._assert_successful_download(response, source_map, filename=f"{debug_id}.wasm.map")
 
+        # Events from SDKs with the old WASM build id bug send the legacy id (INGEST-1282).
+        # The map must be found by it too, not only the module.
+        response = self.client.get(f"{self.url}?debug_id=10da03eb-5d63-d750-faab-0fb8e7cc12a1")
+        assert response.status_code == 200, response.content
+        assert sorted(dif["symbolType"] for dif in response.data) == ["wasm", "wasmsourcemap"]
+
     def _do_test_dsyms_by_debugid_and_codeid(
         self, query: tuple[str, ...], files: list[tuple[bool, str, str]]
     ) -> None:

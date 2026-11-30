@@ -951,6 +951,7 @@ def _detect_wasm_source_map(
             file_format="wasmsourcemap",
             arch="any",
             debug_id=debug_id,
+            legacy_debug_id=wasm_legacy_debug_id(debug_id),
             name=name,
             path=path,
             data={"features": []},
