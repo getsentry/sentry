@@ -23,12 +23,14 @@ import {getCells} from 'sentry/utils/cells';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 
-type RowStatus = 'match' | 'mismatch' | 'legacy_only' | 'platform_only';
+type RowStatus =
+  | 'match'
+  | 'mismatch'
+  | 'expected_mismatch'
+  | 'legacy_only'
+  | 'platform_only';
 
-type InvoiceRef = {
-  date_added: string;
-  guid: string;
-};
+type InvoiceRef = {date_added: string; guid: string};
 
 type Row = {
   delta_cents: number;
@@ -40,6 +42,8 @@ type Row = {
   platform_amount: number | null;
   platform_invoice_count: number;
   status: RowStatus;
+  // Why the backend considers the mismatch expected. Absent from older backends.
+  expected_mismatch_reason?: string | null;
   // Oldest first. Absent from backends that don't list invoices yet.
   legacy_invoices?: InvoiceRef[];
   platform_invoices?: InvoiceRef[];
@@ -63,14 +67,12 @@ type Summary = {
   min_listed_mismatch_cents?: number;
 };
 
-type ComparisonResponse = {
-  rows: Row[];
-  summary: Summary;
-};
+type ComparisonResponse = {rows: Row[]; summary: Summary};
 
 const STATUS_VARIANT: Record<RowStatus, TagProps['variant']> = {
   match: 'success',
   mismatch: 'warning',
+  expected_mismatch: 'muted',
   legacy_only: 'danger',
   platform_only: 'danger',
 };
@@ -375,9 +377,9 @@ export function InvoiceComparison() {
     pinnedWindow,
   ]);
 
-  // The endpoint returns rows pre-sorted by |delta_pct| desc; this component
-  // does not re-sort. See AdminInvoiceComparisonEndpoint and its test_sort_*
-  // tests for the contract.
+  // The endpoint returns rows pre-sorted (mismatches first, then |delta_pct|
+  // desc); this component does not re-sort. See AdminInvoiceComparisonEndpoint
+  // and its test_*sort* tests for the contract.
   const rows = data?.rows ?? [];
 
   const setRowsPage = (page: number) => {
@@ -436,8 +438,8 @@ export function InvoiceComparison() {
         the window; in production milestone-1 those are equivalent to both-sided since{' '}
         <code>InvoicerService</code> only generates platform invoices for orgs with a{' '}
         <code>Contract</code> (which already have a legacy counterpart). The table
-        compares the migrated orgs, sorted by absolute % delta (relative to legacy),
-        largest first.
+        compares the migrated orgs. Mismatches come first, then rows are sorted by
+        absolute % delta (relative to legacy), largest first.
       </p>
 
       <Panel>
@@ -566,7 +568,8 @@ export function InvoiceComparison() {
 
           <Panel>
             <PanelHeader>
-              Rows (sorted by |delta|, biggest first) — queried {data.summary.queried_at}
+              Rows (mismatches first, then by |delta|, biggest first) — queried{' '}
+              {data.summary.queried_at}
             </PanelHeader>
             <PanelBody>
               <Paginator
@@ -642,7 +645,12 @@ export function InvoiceComparison() {
                       <RightCell>{formatPercent(row.delta_pct)}</RightCell>
                       <RightCell>{formatDollars(row.delta_cents)}</RightCell>
                       <td>
-                        <Tag variant={STATUS_VARIANT[row.status]}>{row.status}</Tag>
+                        <Tooltip
+                          disabled={!row.expected_mismatch_reason}
+                          title={row.expected_mismatch_reason}
+                        >
+                          <Tag variant={STATUS_VARIANT[row.status]}>{row.status}</Tag>
+                        </Tooltip>
                       </td>
                     </tr>
                   ))}

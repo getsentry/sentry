@@ -91,7 +91,16 @@
       "crumbs": "Issues → Inbox",
       "path": "/issues/inbox/",
       "when": {
-        "flag": "issue-inbox"
+        "all": [
+          {
+            "flag": "issue-inbox"
+          },
+          {
+            "not": {
+              "flag": "universal-inbox"
+            }
+          }
+        ]
       }
     },
     {
@@ -102,48 +111,16 @@
       "crumbs": "Issues → Autofix → Overview",
       "path": "/issues/autofix/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "flag": "seer-night-shift-ui"
-          }
-        ]
+        "flag": "seer-night-shift-ui"
       }
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
       "path": "/issues/autofix/recent/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "not": {
-              "flag": "issue-inbox"
-            }
-          }
-        ]
+        "not": {
+          "flag": "issue-inbox"
+        }
       }
     },
     {
@@ -231,6 +208,13 @@
       }
     },
     {
+      "crumbs": "Settings → Account → Appearance",
+      "path": "/settings/account/appearance/",
+      "when": {
+        "flag": "theme-variants"
+      }
+    },
+    {
       "crumbs": "Settings → Account → Security",
       "path": "/settings/account/security/"
     },
@@ -289,6 +273,13 @@
     {
       "crumbs": "Settings → Organization → Members",
       "path": "/settings/members/"
+    },
+    {
+      "crumbs": "Settings → Organization → Service Accounts",
+      "path": "/settings/service-accounts/",
+      "when": {
+        "flag": "service-accounts"
+      }
     },
     {
       "crumbs": "Settings → Organization → Security & Privacy",
@@ -593,6 +584,13 @@
       "path": "/settings/projects/{project_slug}/source-maps/"
     },
     {
+      "crumbs": "Settings → Organization → Projects → <project> → Processing → Symbolication Errors",
+      "path": "/settings/projects/{project_slug}/symbolication-errors/",
+      "when": {
+        "flag": "symbolication-errors-page"
+      }
+    },
+    {
       "crumbs": "Settings → Organization → Projects → <project> → Processing → Performance",
       "path": "/settings/projects/{project_slug}/performance/",
       "when": {
@@ -855,13 +853,16 @@
   ],
   "summary": {
     "sections": {
-      "dashboards": ["Dashboards", "All Dashboards", "Starred Dashboards"],
+      "dashboards": [
+        "Dashboards",
+        "All Dashboards",
+        "Starred Dashboards"
+      ],
       "explore": [
         "Explore",
         "Traces",
         "Logs",
         "Metrics",
-        "Errors",
         "Errors",
         "Profiles",
         "Replays",
@@ -873,7 +874,16 @@
         "Saved Formulas",
         "Starred Queries"
       ],
-      "insights": ["Insights", "AI", "Moved", "Crons", "Moved", "Uptime"],
+      "insights": [
+        "Insights",
+        "Domains",
+        "AI",
+        "Monitors",
+        "Moved",
+        "Crons",
+        "Uptime",
+        "Projects"
+      ],
       "issues": [
         "Issues",
         "Feed",
@@ -882,6 +892,7 @@
         "Autofix",
         "Overview",
         "Recently Run",
+        "Views",
         "All Views"
       ],
       "monitors": [
@@ -896,8 +907,15 @@
         "Mobile Build",
         "Alerts"
       ],
-      "projects": ["Projects"],
-      "seer": ["Seer", "Automations", "Investigations", "Classifiers"]
+      "projects": [
+        "Projects"
+      ],
+      "seer": [
+        "Seer",
+        "Automations",
+        "Investigations",
+        "Classifiers"
+      ]
     },
     "prebuilt_dashboards": [
       "AI Agents Model Details",
@@ -906,6 +924,7 @@
       "Backend Overview",
       "Caches",
       "Domain Details",
+      "Elixir Runtime Metrics",
       "Frontend Assets",
       "Frontend Assets Summary",
       "Frontend Overview",
@@ -942,7 +961,6 @@
       "discover-basic",
       "explore-errors",
       "explore-saved-formulas",
-      "gen-ai-conversations",
       "insights-to-dashboards-ui-rollout",
       "issue-inbox",
       "ourlogs-enabled",

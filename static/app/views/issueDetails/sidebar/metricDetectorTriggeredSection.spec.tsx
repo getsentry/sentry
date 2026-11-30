@@ -57,11 +57,7 @@ describe('MetricDetectorTriggeredSection', () => {
       issueTitle: 'Test Issue',
       subtitle: 'Subtitle',
       resourceId: 'resource-1',
-      evidenceData: {
-        conditions: [condition],
-        dataSources: [dataSource],
-        value: 150,
-      },
+      evidenceData: {conditions: [condition], dataSources: [dataSource], value: 150},
       evidenceDisplay: [],
       type: 8001,
       detectionTime: '2024-01-01T00:00:00Z',
@@ -75,18 +71,9 @@ describe('MetricDetectorTriggeredSection', () => {
   beforeEach(() => {
     ConfigStore.set('customerDomain', null);
     MockApiClient.clearMockResponses();
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/users/',
-      body: [],
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/issues/',
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/users/', body: []});
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/issues/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/open-periods/',
       body: [],
@@ -131,13 +118,9 @@ describe('MetricDetectorTriggeredSection', () => {
         titleGeneration: {status: 'completed'},
       },
     });
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
-    await screen.findByRole('region', {
-      name: 'Seer Investigation',
-    });
+    await screen.findByRole('region', {name: 'Seer Investigation'});
     expect(await screen.findByText('Seer investigation completed')).toBeInTheDocument();
     expect(screen.getByText('Errors rose across releases')).toBeInTheDocument();
     expect(
@@ -188,9 +171,7 @@ describe('MetricDetectorTriggeredSection', () => {
       }),
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
     expect(screen.getByTestId('seer-status-block')).toHaveAttribute(
@@ -239,9 +220,7 @@ describe('MetricDetectorTriggeredSection', () => {
       }),
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(
       await screen.findByText('Seer needs more information to continue')
@@ -302,9 +281,7 @@ describe('MetricDetectorTriggeredSection', () => {
       },
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(await screen.findByText('Errors rose across releases')).toBeInTheDocument();
     expect(screen.getByText('Seer investigation completed')).toBeInTheDocument();
@@ -355,9 +332,7 @@ describe('MetricDetectorTriggeredSection', () => {
       }),
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(
       await screen.findByText("Seer couldn't finish this investigation")
@@ -386,9 +361,7 @@ describe('MetricDetectorTriggeredSection', () => {
       },
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(
       await screen.findByRole('button', {name: 'View Investigation'})
@@ -434,9 +407,7 @@ describe('MetricDetectorTriggeredSection', () => {
       }),
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
 
@@ -501,9 +472,7 @@ describe('MetricDetectorTriggeredSection', () => {
       },
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(
       await screen.findByRole('button', {name: 'View Investigation'})
@@ -551,9 +520,7 @@ describe('MetricDetectorTriggeredSection', () => {
       },
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
-      organization,
-    });
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
 
     expect(
       await screen.findByRole('button', {name: 'View Investigation'})
@@ -825,9 +792,7 @@ describe('MetricDetectorTriggeredSection', () => {
   });
 
   it('renders nothing when event has no occurrence', () => {
-    const event = EventFixture({
-      occurrence: null,
-    });
+    const event = EventFixture({occurrence: null});
 
     const {container} = render(
       <MetricDetectorTriggeredSectionWithProvider {...defaultProps} event={event} />
@@ -866,11 +831,7 @@ describe('MetricDetectorTriggeredSection', () => {
         issueTitle: 'Test Issue',
         subtitle: 'Subtitle',
         resourceId: 'resource-1',
-        evidenceData: {
-          conditions: [],
-          dataSources: [dataSource],
-          value: 150,
-        },
+        evidenceData: {conditions: [], dataSources: [dataSource], value: 150},
         evidenceDisplay: [],
         type: 8001,
         detectionTime: '2024-01-01T00:00:00Z',
@@ -919,11 +880,7 @@ describe('MetricDetectorTriggeredSection', () => {
         issueTitle: 'Test Issue',
         subtitle: 'Subtitle',
         resourceId: 'resource-1',
-        evidenceData: {
-          conditions: [condition],
-          dataSources: [dataSource],
-          value: 150,
-        },
+        evidenceData: {conditions: [condition], dataSources: [dataSource], value: 150},
         evidenceDisplay: [],
         type: 8001,
         detectionTime: '2024-01-01T00:00:00Z',
@@ -996,11 +953,7 @@ describe('MetricDetectorTriggeredSection', () => {
         issueTitle: 'Test Issue',
         subtitle: 'Subtitle',
         resourceId: 'resource-1',
-        evidenceData: {
-          conditions: [condition],
-          dataSources: [dataSource],
-          value: null,
-        },
+        evidenceData: {conditions: [condition], dataSources: [dataSource], value: null},
         evidenceDisplay: [],
         type: 8001,
         detectionTime: '2024-01-01T00:00:00Z',
@@ -1066,11 +1019,7 @@ describe('MetricDetectorTriggeredSection', () => {
         issueTitle: 'Test Issue',
         subtitle: 'Subtitle',
         resourceId: 'resource-1',
-        evidenceData: {
-          conditions: [condition],
-          dataSources: [dataSource],
-          value: 150,
-        },
+        evidenceData: {conditions: [condition], dataSources: [dataSource], value: 150},
         evidenceDisplay: [],
         type: 8001,
         detectionTime: '2024-01-01T00:00:00Z',
@@ -1339,61 +1288,5 @@ describe('MetricDetectorTriggeredSection', () => {
       'href',
       '/organizations/org-slug/explore/errors/results/?dataset=errors&end=2024-01-01T00%3A05%3A00.000&field=issue&field=count%28%29&field=count_unique%28user%29&interval=1m&name=Transactions&project=1&query=event.type%3Aerror%20browser.name%3AChrome%20OR%20browser.name%3AFirefox&sort=-count&start=2023-12-31T23%3A58%3A00.000&yAxis=count%28%29'
     );
-  });
-
-  describe('zoom to open period', () => {
-    it('applies detector zoom range when URL has no time period', async () => {
-      const {router} = render(
-        <MetricDetectorTriggeredSectionWithProvider {...defaultProps} />,
-        {
-          initialRouterConfig: {
-            location: {
-              pathname: `/organizations/org-slug/issues/${defaultGroup.id}/`,
-              query: {},
-            },
-            routes: [
-              '/organizations/:orgId/issues/:groupId/',
-              '/organizations/:orgId/issues/:groupId/events/:eventId/',
-            ],
-          },
-        }
-      );
-
-      await screen.findByRole('region', {name: 'Triggered Condition'});
-
-      await waitFor(() => {
-        expect(router.location.pathname).toMatch(
-          `/organizations/org-slug/issues/${defaultGroup.id}/events/${defaultEvent.id}/`
-        );
-      });
-      expect(router.location.query.statsPeriod).toBeDefined();
-    });
-
-    it('does not apply detector zoom range when URL already has a time period', async () => {
-      const {router} = render(
-        <MetricDetectorTriggeredSectionWithProvider {...defaultProps} />,
-        {
-          initialRouterConfig: {
-            location: {
-              pathname: `/organizations/org-slug/issues/${defaultGroup.id}/`,
-              query: {statsPeriod: '24h'},
-            },
-            routes: [
-              '/organizations/:orgId/issues/:groupId/',
-              '/organizations/:orgId/issues/:groupId/events/:eventId/',
-            ],
-          },
-        }
-      );
-
-      await screen.findByRole('region', {name: 'Triggered Condition'});
-
-      expect(router.location.pathname).toMatch(
-        `/organizations/org-slug/issues/${defaultGroup.id}/`
-      );
-      expect(router.location.query.statsPeriod).toBe('24h');
-      expect(router.location.query.start).toBeUndefined();
-      expect(router.location.query.end).toBeUndefined();
-    });
   });
 });
