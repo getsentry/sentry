@@ -15,6 +15,7 @@ from typing import (
     TypeAlias,
     TypedDict,
     TypeVar,
+    final,
 )
 from uuid import UUID
 
@@ -80,6 +81,17 @@ class DetectorType(StrEnum):
     PERFORMANCE_SLOW_DB_QUERY = "performance_slow_db_query"
     PERFORMANCE_LARGE_HTTP_PAYLOAD = "performance_large_http_payload"
     QUERY_INJECTION_VULNERABILITY = "query_injection_vulnerability"
+
+
+class WorkflowType(StrEnum):
+    # A user-configured alert
+    ALERT = "alert"
+
+    # A hidden workflow to support inbox notifications
+    INBOX = "inbox"
+
+    # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
+    SEER_INVESTIGATION = "seer_investigation"
 
 
 class DetectorPriorityLevel(IntEnum):
@@ -234,10 +246,17 @@ class ConfigTransformer(ABC):
         raise NotImplementedError
 
 
+class UnsupportedActionEvent(ValueError):
+    """The action handler cannot execute with the supplied event context."""
+
+
 class ActionHandler:
     config_schema: ClassVar[dict[str, Any]]
     data_schema: ClassVar[dict[str, Any]]
     required_features: ClassVar[tuple[FeatureGate, ...]] = ()
+    # Subclasses adding checks should extend their parent's validator tuples.
+    event_validators: ClassVar[tuple[Callable[[WorkflowEventData], None], ...]] = ()
+    invocation_validators: ClassVar[tuple[Callable[[ActionInvocation], None], ...]] = ()
 
     class Group(StrEnum):
         NOTIFICATION = "notification"
@@ -278,6 +297,20 @@ class ActionHandler:
         )
 
         return convert_dict_key_case(data, snake_to_camel_case)
+
+    @final
+    @classmethod
+    def validate_event_data(cls, event_data: WorkflowEventData) -> None:
+        """Raise UnsupportedActionEvent for missing context, before dispatch or execution."""
+        for validate in cls.event_validators:
+            validate(event_data)
+
+    @final
+    @classmethod
+    def validate_invocation(cls, invocation: ActionInvocation) -> None:
+        """Validate context available only after detector resolution, before execution."""
+        for validate in cls.invocation_validators:
+            validate(invocation)
 
     @staticmethod
     def execute(invocation: ActionInvocation) -> None:
@@ -380,11 +413,14 @@ class DataConditionHandler(Generic[T]):
 
 class WorkflowTriggerDataConditionHandler(DataConditionHandler[WorkflowEventData]):
     group = DataConditionHandler.Group.WORKFLOW_TRIGGER
+    # DataCondition.get_condition_result() only evaluates booleans for workflow conditions.
+    condition_result_schema = {"type": "boolean"}
     preview_behavior: ClassVar[WorkflowTriggerPreviewBehavior | UnsupportedPreviewBehavior]
 
 
 class ActionFilterDataConditionHandler(DataConditionHandler[T]):
     group = DataConditionHandler.Group.ACTION_FILTER
+    condition_result_schema = {"type": "boolean"}
     preview_behavior: ClassVar[ActionFilterPreviewBehavior | UnsupportedPreviewBehavior]
 
 
@@ -409,7 +445,7 @@ class SnubaQueryDataSourceType(TypedDict, total=False):
     event_types: list[SnubaQueryEventType.EventType]
 
 
-class DetectorAPIOperation(StrEnum):
+class WorkflowEngineAPIOperation(StrEnum):
     LIST = "list"
     DISCOVER = "discover"
     GET = "GET"
@@ -426,17 +462,35 @@ class FeatureGate:
 APIGate: TypeAlias = bool | FeatureGate
 
 
-class DetectorSettings:
-    DEFAULT_API_AVAILABILITY: ClassVar[Mapping[DetectorAPIOperation, APIGate]] = MappingProxyType(
-        {operation: True for operation in DetectorAPIOperation}
+ALL_API_OPERATIONS_AVAILABLE: Mapping[WorkflowEngineAPIOperation, APIGate] = MappingProxyType(
+    {operation: True for operation in WorkflowEngineAPIOperation}
+)
+
+NO_API_OPERATIONS_AVAILABLE: Mapping[WorkflowEngineAPIOperation, APIGate] = MappingProxyType(
+    {operation: False for operation in WorkflowEngineAPIOperation}
+)
+
+
+class BaseWorkflowEngineSettings:
+    DEFAULT_API_AVAILABILITY: ClassVar[Mapping[WorkflowEngineAPIOperation, APIGate]] = (
+        ALL_API_OPERATIONS_AVAILABLE
     )
 
-    api_availability: ClassVar[Mapping[DetectorAPIOperation, APIGate]] = DEFAULT_API_AVAILABILITY
+    api_availability: ClassVar[Mapping[WorkflowEngineAPIOperation, APIGate]] = (
+        DEFAULT_API_AVAILABILITY
+    )
+
+
+class DetectorSettings(BaseWorkflowEngineSettings):
     handler: ClassVar[type[BaseDetectorHandler[Any, Any]] | None] = None
     validator: ClassVar[type[BaseDetectorTypeValidator] | None] = None
     # None preserves legacy detectors whose configuration is validated outside this model.
     config_schema: ClassVar[dict[str, Any] | None] = {}
     filter: ClassVar[Q | None] = None
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    pass
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]
