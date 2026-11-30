@@ -186,6 +186,8 @@ function getDashboardLocation({
   return normalizeUrl({pathname: dashboardUrl, query: filterParams});
 }
 
+const EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES = new Set([401, 403, 429]);
+
 class DashboardDetail extends Component<Props, State> {
   state: State = {
     dashboardState: this.props.initialState,
@@ -899,13 +901,12 @@ class DashboardDetail extends Component<Props, State> {
               if (seerRunIdParam === null) {
                 return;
               }
-              // 4xx responses are expected (invalid generated widgets, missing
-              // permissions), so log them instead of reporting an error.
+              // Auth, permission, and rate-limit failures are expected, so log
+              // them instead of reporting an error.
               if (
                 error instanceof RequestError &&
                 error.status !== undefined &&
-                error.status >= 400 &&
-                error.status < 500
+                EXPECTED_GENERATED_DASHBOARD_SAVE_STATUSES.has(error.status)
               ) {
                 Sentry.logger.warn('Generated dashboard failed to save', {
                   seer_run_id: seerRunIdParam,
@@ -922,6 +923,10 @@ class DashboardDetail extends Component<Props, State> {
                   extra: {
                     dashboard_title: newModifiedDashboard.title,
                     error_message: error instanceof Error ? error.message : undefined,
+                    response:
+                      error instanceof RequestError
+                        ? JSON.stringify(error.responseJSON)
+                        : undefined,
                   },
                 });
               });

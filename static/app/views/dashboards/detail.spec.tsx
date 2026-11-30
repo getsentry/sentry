@@ -1302,12 +1302,12 @@ describe('Dashboards > Detail', () => {
       setTagSpy.mockRestore();
     });
 
-    it('logs instead of reporting an error when a generated dashboard save returns a 4xx', async () => {
+    it('logs instead of reporting an error when a generated dashboard save returns a 403', async () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/',
         method: 'POST',
-        statusCode: 400,
-        body: {detail: 'Invalid dashboard'},
+        statusCode: 403,
+        body: {detail: 'You do not have permission'},
       });
       render(<CreateDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1325,12 +1325,46 @@ describe('Dashboards > Detail', () => {
           'Generated dashboard failed to save',
           {
             seer_run_id: 123,
-            status: 400,
-            response: JSON.stringify({detail: 'Invalid dashboard'}),
+            status: 403,
+            response: JSON.stringify({detail: 'You do not have permission'}),
           }
         );
       });
       expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
+    });
+
+    it('reports an error with the response body when a generated dashboard save returns a 400', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 400,
+        body: {widgets: ['Invalid widget']},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.captureMessage).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            extra: expect.objectContaining({
+              response: JSON.stringify({widgets: ['Invalid widget']}),
+            }),
+          }
+        );
+      });
+      expect(Sentry.logger.warn).not.toHaveBeenCalledWith(
         'Generated dashboard failed to save',
         expect.anything()
       );
