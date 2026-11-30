@@ -133,9 +133,9 @@ export const useSeerExplorer = () => {
   const [lastSentMessage, setLastSentMessage] = useState<{
     /** The "Ask Seer" question this message answers, if any. */
     chatPrompt: ChatPrompt | null;
-    insertIndex: number;
+    insertIndex: number | undefined;
+    knownBlockIds: Set<string>;
     loadingPlaceholderContent: string;
-    prevInsertIndexBlockId: string | undefined;
     query: string;
     /** Identifies the send, so a failed request only clears its own optimistic blocks. */
     requestId: string;
@@ -249,7 +249,7 @@ export const useSeerExplorer = () => {
     RequestError,
     {
       chatPrompt: ChatPrompt | null;
-      insertIndex: number;
+      insertIndex: number | undefined;
       orgSlug: string;
       overrideBashModeEnabled: boolean;
       pageLocation: LLMContextLocation | undefined;
@@ -258,6 +258,7 @@ export const useSeerExplorer = () => {
       pendingChatPrompt: ChatPrompt | null;
       query: string;
       requestId: string;
+      retryBlockId: string | undefined;
       runId: SeerExplorerRunId | null;
       screenshot: string | undefined;
       sentAt: string[];
@@ -277,6 +278,7 @@ export const useSeerExplorer = () => {
         data: {
           query: params.query,
           insert_index: params.insertIndex,
+          retry_block_id: params.retryBlockId,
           on_page_context: params.screenshot,
           page_name: params.pageName,
           page_location: params.pageLocation,
@@ -315,6 +317,15 @@ export const useSeerExplorer = () => {
       // Keep the existing conversation: roll back the optimistic status and drop the
       // optimistic user/loading blocks. The UI surfaces the failure and restores the draft.
       restoreSessionData(params.orgSlug, params.runId, context);
+      if (error.status === 409) {
+        queryClient.invalidateQueries({
+          queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
+        });
+        if (params.retryBlockId) {
+          toast.error(t("This message can't be retried. Check the latest messages."));
+          return;
+        }
+      }
       if (isCurrentRun(params.runId)) {
         const denialReason = error.responseJSON?.denialReason;
         setRequestError({
@@ -491,7 +502,7 @@ export const useSeerExplorer = () => {
   const sendMessage = useCallback(
     (
       query: string,
-      explicitInsertIndex?: number,
+      retry?: {blockId: string; insertIndex: number},
       explicitRunId?: SeerExplorerRunId | null,
       explicitChatPrompt?: ChatPrompt | null
     ) => {
@@ -537,12 +548,7 @@ export const useSeerExplorer = () => {
         });
       }
 
-      // Calculate new insert index
       const blocks = apiData?.session?.blocks || [];
-      const newInsertIndex =
-        explicitInsertIndex === undefined
-          ? blocks.length
-          : Math.min(Math.max(explicitInsertIndex, 0), blocks.length);
 
       // Pick a random placeholder for the next loading block, so it's deterministic per user message
       const texts = getOptimisticAssistantTexts();
@@ -554,8 +560,8 @@ export const useSeerExplorer = () => {
         requestId,
         query,
         chatPrompt,
-        insertIndex: newInsertIndex,
-        prevInsertIndexBlockId: blocks[newInsertIndex]?.id,
+        insertIndex: effectiveRunId === null ? 0 : retry?.insertIndex,
+        knownBlockIds: new Set(blocks.map(block => block.id)),
         loadingPlaceholderContent: placeholderContent,
         sentAt: new Date().toISOString(),
       });
@@ -566,7 +572,8 @@ export const useSeerExplorer = () => {
         chatPrompt,
         pendingChatPrompt: usesPendingChatPrompt ? pendingChatPrompt : null,
         requestId,
-        insertIndex: newInsertIndex,
+        insertIndex: retry?.insertIndex,
+        retryBlockId: retry?.blockId,
         runId: effectiveRunId,
         orgSlug,
         pageName,
@@ -702,30 +709,35 @@ export const useSeerExplorer = () => {
       insertIndex,
       query: userQuery,
       chatPrompt,
-      prevInsertIndexBlockId,
+      knownBlockIds,
       loadingPlaceholderContent,
       sentAt,
     } = lastSentMessage;
 
     // Hydrated state - don't apply optimistic blocks once the server has persisted
     // the last user query and at least one assistant response.
-    const blockAtInsert = serverBlocks[insertIndex];
-    const serverHasUserBlock =
-      blockAtInsert?.message.role === 'user' &&
-      blockAtInsert.message.content === userQuery &&
-      blockAtInsert.id !== prevInsertIndexBlockId; // block ID has changed (should be unique for each query)
+    const savedIndex = serverBlocks.findLastIndex(
+      b =>
+        b.message.role === 'user' &&
+        b.message.content === userQuery.trim() &&
+        !knownBlockIds.has(b.id)
+    );
+    const serverHasResponse =
+      savedIndex !== -1 &&
+      serverBlocks
+        .slice(savedIndex + 1)
+        .some(b => b.message.role === 'assistant' || b.message.role === 'tool_use');
 
-    const serverHasResponse = serverBlocks
-      .slice(insertIndex + 1)
-      .some(b => b.message.role === 'assistant' || b.message.role === 'tool_use');
-
-    if (serverHasUserBlock && serverHasResponse) {
+    if (serverHasResponse) {
       return rawSessionData;
     }
 
-    // Apply optimistic blocks with insertIndex truncation
+    const optimisticIndex =
+      savedIndex === -1 ? (insertIndex ?? serverBlocks.length) : savedIndex;
+
+    // Apply optimistic blocks with optimisticIndex truncation
     const optimisticUserBlock: Block = {
-      id: `user-${insertIndex}-optimistic`,
+      id: `user-${optimisticIndex}-optimistic`,
       message: {
         role: 'user',
         content: userQuery,
@@ -736,16 +748,14 @@ export const useSeerExplorer = () => {
     };
 
     const optimisticThinkingBlock: Block = {
-      id: `loading-${insertIndex + 1}-optimistic`,
+      id: `loading-${optimisticIndex + 1}-optimistic`,
       message: {role: 'assistant', content: loadingPlaceholderContent},
       timestamp: sentAt,
       loading: true,
     };
 
-    // insertIndex should be in-bounds but clamp it here just in case.
-    const validInsertIndex = Math.min(Math.max(insertIndex, 0), serverBlocks.length);
     const visibleBlocks = [
-      ...serverBlocks.slice(0, validInsertIndex),
+      ...serverBlocks.slice(0, optimisticIndex).filter(b => !b.loading),
       optimisticUserBlock,
       optimisticThinkingBlock,
     ];
