@@ -10,6 +10,9 @@ import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAna
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
+import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
 import type {AnnotationItem, AnnotationKind} from './annotations/types';
 import {useAnnotationItems} from './annotations/useAnnotationItems';
@@ -19,6 +22,8 @@ const RELEASES_LAYER = 'releases';
 const FLAGS_LAYER = 'flags';
 const CONFIDENCE_LAYER = 'confidence';
 const CHANGES_LAYER = 'changes';
+
+const CONFIDENCE_LAYER_STORAGE_KEY = 'chart-layers:confidence';
 
 // Logs and Metrics charts don't offer releases, flags, or changes yet.
 const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
@@ -33,6 +38,10 @@ const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
 interface UseChartLayersParams {
   dataset: DiscoverDatasets;
   interval: string;
+  /**
+   * The chart's plotted data. The Confidence layer can only be selected when some of it is low confidence.
+   */
+  plottables: Plottable[];
   source: DroppedDataAnalyticsSource;
   enabled?: boolean;
   hidden?: boolean;
@@ -46,6 +55,7 @@ interface UseChartLayersParams {
 export function useChartLayers({
   dataset,
   interval,
+  plottables,
   source,
   enabled = true,
   hidden = false,
@@ -89,7 +99,12 @@ export function useChartLayers({
     enabled &&
     CONFIDENCE_DATASETS.has(dataset) &&
     organization.features.includes('data-browsing-time-series-confidence');
-  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
+  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useSyncedLocalStorageState(
+    CONFIDENCE_LAYER_STORAGE_KEY,
+    true
+  );
+  const hasLowConfidence = hasLowConfidencePlottables(plottables);
+  const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
@@ -135,7 +150,13 @@ export function useChartLayers({
       : undefined;
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
-    ? {value: CONFIDENCE_LAYER, label: t('Confidence'), selected: isConfidenceLayerOn}
+    ? {
+        value: CONFIDENCE_LAYER,
+        label: t('Confidence'),
+        selected: isConfidenceLayerSelected,
+        disabled: !hasLowConfidence,
+        tooltip: hasLowConfidence ? undefined : t('No low-confidence data in this chart'),
+      }
     : undefined;
 
   const changesLayer: ChartLayer | undefined =
@@ -199,6 +220,6 @@ export function useChartLayers({
     annotations,
     layerControl,
     onAnnotationClick,
-    showConfidence: isConfidenceEnabled && isConfidenceLayerOn,
+    showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
   };
 }
