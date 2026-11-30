@@ -80,6 +80,7 @@ export function useWidgetChartLayers({
         setIsConfidenceLayerOn(selected);
         trackAnalytics('explore.confidence.layer_toggled', {
           organization,
+          dataset,
           source: 'dashboards',
           selected,
         });
