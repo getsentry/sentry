@@ -83,6 +83,7 @@ import {InputSection} from './inputSection';
 import {getPendingUserInputPrompt, isReauthEnabled} from './pendingUserInputDock';
 import {SeerExplorerHeader} from './seerExplorerHeader';
 import {SeerExplorerSettingsMenu} from './seerExplorerSettingsMenu';
+import {SeerSelectionToggle} from './seerSelectionToggle';
 
 export const INPUT_STORAGE_KEY_PREFIX = 'seer-explorer-draft';
 
@@ -988,6 +989,7 @@ export function SeerExplorerContent({
                 onOverrideBashModeToggle={() => setOverrideBashModeEnabled(v => !v)}
                 conversationsUrl={conversationsUrl}
               />
+              <SeerSelectionToggle />
             </Flex>
           }
           interruptState={interruptState}
