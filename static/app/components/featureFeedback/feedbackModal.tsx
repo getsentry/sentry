@@ -17,6 +17,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
@@ -41,10 +42,7 @@ const defaultFeedbackTypes = [
 ];
 
 const schema = z.object({
-  subject: z
-    .number()
-    .nullable()
-    .refine(value => value !== null, t('Required fields must be filled out')),
+  subject: z.string().min(1, t('Required fields must be filled out')),
   additionalInfo: z.string(),
 });
 
@@ -85,7 +83,7 @@ export function FeedbackModal({
     return;
   }, [projectsLoaded, projects, projectIds]);
 
-  const defaultValues: z.input<typeof schema> = {subject: null, additionalInfo: ''};
+  const defaultValues: z.input<typeof schema> = {subject: '', additionalInfo: ''};
 
   const form = useScrapsForm({
     ...defaultFormOptions,
@@ -96,8 +94,8 @@ export function FeedbackModal({
       const message = `${featureName} feedback by ${user.email}`;
       const hasAdditionalInfo = additionalInfo.trim() !== '';
       const fullMessage = hasAdditionalInfo
-        ? `${message} - ${feedbackTypes[subject]} - ${additionalInfo}`
-        : `${message} - ${feedbackTypes[subject]}`;
+        ? `${message} - ${subject} - ${additionalInfo}`
+        : `${message} - ${subject}`;
 
       if (useNewUserFeedback) {
         captureFeedback({
@@ -133,7 +131,7 @@ export function FeedbackModal({
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <h3>{t('Submit Feedback')}</h3>
+        <Heading as="h3">{t('Submit Feedback')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -143,8 +141,8 @@ export function FeedbackModal({
                 <field.Select
                   value={field.state.value}
                   onChange={field.handleChange}
-                  options={feedbackTypes.map((feedbackType, index) => ({
-                    value: index,
+                  options={feedbackTypes.map(feedbackType => ({
+                    value: feedbackType,
                     label: feedbackType,
                   }))}
                   placeholder={t('Select type of feedback')}
@@ -183,7 +181,7 @@ export function FeedbackModal({
         )}
         <Grid flow="column" align="center" gap="md">
           <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.Subscribe selector={state => state.values.subject === null}>
+          <form.Subscribe selector={state => state.values.subject === ''}>
             {isMissingSubject => (
               <form.SubmitButton
                 disabled={isMissingSubject}
