@@ -75,17 +75,28 @@ describe('OrganizationDataForwardingSetup', () => {
       expect(await screen.findByRole('textbox', {name: field})).toBeEnabled();
     }
   );
-  it('waits for existing forwarders before showing a form', async () => {
+  it('waits for existing forwarders before showing tabs and a form', async () => {
+    const forwarders = Promise.withResolvers<DataForwarder[]>();
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/forwarding/`,
-      body: [dataForwarder(DataForwarderProviderSlug.SPLUNK)],
+      body: () => forwarders.promise,
     });
     render(<OrganizationDataForwardingSetup />, {organization});
 
     expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    forwarders.resolve([dataForwarder(DataForwarderProviderSlug.SPLUNK)]);
 
     expect(await screen.findByRole('textbox', {name: 'Write Key'})).toBeEnabled();
+    expect(screen.getByRole('tab', {name: 'Segment'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tab', {name: 'Splunk'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
   });
@@ -108,30 +119,6 @@ describe('OrganizationDataForwardingSetup', () => {
     expect(await screen.findByRole('textbox', {name: 'Instance URL'})).toBeEnabled();
   });
 
-  it('falls back when a provider selected during loading is already configured', async () => {
-    const forwarders = Promise.withResolvers<DataForwarder[]>();
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/forwarding/`,
-      body: () => forwarders.promise,
-    });
-    render(<OrganizationDataForwardingSetup />, {organization});
-
-    await userEvent.click(screen.getByRole('tab', {name: 'Segment'}));
-    await userEvent.click(screen.getByRole('tab', {name: 'Splunk'}));
-    forwarders.resolve([dataForwarder(DataForwarderProviderSlug.SPLUNK)]);
-
-    expect(await screen.findByRole('textbox', {name: 'Write Key'})).toBeEnabled();
-    expect(screen.getByRole('tab', {name: 'Segment'})).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    expect(screen.getByRole('tab', {name: 'Splunk'})).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-    expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
-  });
-
   it('shows an error without a form and retries loading existing forwarders', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/forwarding/`,
@@ -140,6 +127,7 @@ describe('OrganizationDataForwardingSetup', () => {
     render(<OrganizationDataForwardingSetup />, {organization});
 
     expect(await screen.findByText('Failed to load data forwarders')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
     MockApiClient.addMockResponse({

@@ -55,9 +55,7 @@ export default function OrganizationDataForwardingSetup() {
     DataForwarderProviderSlug | undefined
   >(undefined);
   const provider =
-    selectedProvider && !disabledProviders.has(selectedProvider)
-      ? selectedProvider
-      : PROVIDER_TAB_ORDER.find(key => !disabledProviders.has(key));
+    selectedProvider ?? PROVIDER_TAB_ORDER.find(key => !disabledProviders.has(key));
   const {mutate: createDataForwarder} = useMutateDataForwarder({
     params: {orgSlug: organization.slug},
     onSuccess: df => {
@@ -100,64 +98,68 @@ export default function OrganizationDataForwardingSetup() {
           features={DATA_FORWARDING_FEATURES}
           overrideName="feature-disabled:data-forwarding"
         >
-          {({hasFeature, features}) => (
-            <Fragment>
-              {!canCreateForwarder && (
-                <AlertLink
-                  variant="warning"
-                  to={`/settings/${organization.slug}/data-forwarding/`}
-                >
-                  {t(
-                    'Cannot create any more forwarders, manage your existing ones instead.'
-                  )}
-                </AlertLink>
-              )}
-              {!hasFeature && (
-                <FeatureDisabled
-                  alert
-                  featureName={t('Data Forwarding')}
-                  features={features}
-                />
-              )}
-              <Tabs
-                value={provider ?? PROVIDER_TAB_ORDER[0]}
-                onChange={setSelectedProvider}
-              >
-                {({TabList}) => (
-                  <TabList variant="floating">
-                    {PROVIDER_TAB_ORDER.map(key => (
-                      <TabList.Item
-                        key={key}
-                        textValue={ProviderLabels[key]}
-                        disabled={disabledProviders.has(key) || !hasFeature}
-                        tooltip={
-                          disabledProviders.has(key)
-                            ? {
-                                title: t(
-                                  'Only one configuration is allowed per provider.'
-                                ),
-                              }
-                            : undefined
-                        }
-                      >
-                        <Flex align="center" gap="sm">
-                          <PluginIcon pluginId={key} />
-                          <b>{ProviderLabels[key]}</b>
-                        </Flex>
-                      </TabList.Item>
-                    ))}
-                  </TabList>
-                )}
-              </Tabs>
-              {isPending ? (
-                <LoadingIndicator />
-              ) : isError ? (
+          {({hasFeature, features}) => {
+            if (isPending) {
+              return <LoadingIndicator />;
+            }
+            if (isError) {
+              return (
                 <LoadingError
                   message={t('Failed to load data forwarders')}
                   onRetry={() => refetch()}
                 />
-              ) : (
-                provider && (
+              );
+            }
+            return (
+              <Fragment>
+                {!canCreateForwarder && (
+                  <AlertLink
+                    variant="warning"
+                    to={`/settings/${organization.slug}/data-forwarding/`}
+                  >
+                    {t(
+                      'Cannot create any more forwarders, manage your existing ones instead.'
+                    )}
+                  </AlertLink>
+                )}
+                {!hasFeature && (
+                  <FeatureDisabled
+                    alert
+                    featureName={t('Data Forwarding')}
+                    features={features}
+                  />
+                )}
+                <Tabs
+                  value={provider ?? PROVIDER_TAB_ORDER[0]}
+                  onChange={setSelectedProvider}
+                >
+                  {({TabList}) => (
+                    <TabList variant="floating">
+                      {PROVIDER_TAB_ORDER.map(key => (
+                        <TabList.Item
+                          key={key}
+                          textValue={ProviderLabels[key]}
+                          disabled={disabledProviders.has(key) || !hasFeature}
+                          tooltip={
+                            disabledProviders.has(key)
+                              ? {
+                                  title: t(
+                                    'Only one configuration is allowed per provider.'
+                                  ),
+                                }
+                              : undefined
+                          }
+                        >
+                          <Flex align="center" gap="sm">
+                            <PluginIcon pluginId={key} />
+                            <b>{ProviderLabels[key]}</b>
+                          </Flex>
+                        </TabList.Item>
+                      ))}
+                    </TabList>
+                  )}
+                </Tabs>
+                {provider && (
                   <ProviderSetupForm
                     key={provider}
                     provider={provider}
@@ -165,10 +167,10 @@ export default function OrganizationDataForwardingSetup() {
                     disabled={!canCreateForwarder || !hasFeature}
                     onCreate={createDataForwarder}
                   />
-                )
-              )}
-            </Fragment>
-          )}
+                )}
+              </Fragment>
+            );
+          }}
         </Feature>
       </Stack>
     </Fragment>
