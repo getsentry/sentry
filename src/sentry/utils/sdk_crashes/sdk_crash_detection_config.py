@@ -523,6 +523,8 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                     function_pattern="post",
                 ),
                 # Our content providers only call super.attachInfo after validating the authority.
+                # The exception they throw for a missing applicationId is a manifest
+                # misconfiguration of the app, not an SDK crash.
                 FunctionAndModulePattern(
                     module_pattern="io.sentry.android.core.SentryInitProvider",
                     function_pattern="attachInfo",
@@ -531,8 +533,9 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                     module_pattern="io.sentry.android.core.SentryPerformanceProvider",
                     function_pattern="attachInfo",
                 ),
-                # Our window callbacks record the touch event in a try/catch and then forward it
-                # to the next callback in the chain.
+                # Our window callbacks record a copy of the touch event and then forward it to the
+                # next callback in the chain. A crash while copying or recycling the event would
+                # also be ignored, but that is extremely unlikely.
                 FunctionAndModulePattern(
                     module_pattern="io.sentry.android.core.internal.gestures.SentryWindowCallback",
                     function_pattern="dispatchTouchEvent",
