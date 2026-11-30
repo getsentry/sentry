@@ -17,6 +17,7 @@ from sentry_sdk.types import Log
 
 from sentry.models.organization import Organization
 from sentry.testutils.cases import TestCase
+from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.utils import sdk
 from sentry.utils.sdk import (
     bind_ambiguous_org_context,
@@ -80,6 +81,14 @@ def test_before_send_log_keeps_other_messages() -> None:
     log = cast(Log, {"attributes": {"sentry.message.template": "Request processed"}})
     with patch("sentry.utils.sdk.in_random_rollout", return_value=True):
         assert sdk.before_send_log(log, {}) is log
+
+
+@django_db_all
+def test_metrics_target_per_second() -> None:
+    sdk_options, _ = sdk._get_sdk_options()
+    assert sdk_options["_experiments"]["metrics_target_per_second"] == {
+        "viewer_context.observation": 0.2
+    }
 
 
 @pytest.mark.parametrize(

@@ -268,6 +268,11 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
     return None
 
 
+# Metric name -> metrics per second each process keeps, passed to the SDK as
+# `metrics_target_per_second`. 0.2 is the SDK's floor: one per 5s window.
+METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 0.2}
+
+
 class Dsns(NamedTuple):
     backend: str | None
 
@@ -286,6 +291,7 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
+        metrics_target_per_second=METRICS_TARGET_PER_SECOND,
     )
 
     # Remove legacy keys to avoid cross-deploy problems.
