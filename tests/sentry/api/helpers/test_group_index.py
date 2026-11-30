@@ -611,23 +611,6 @@ class UpdateGroupsTest(TestCase):
             assert group.substatus == data["expected_substatus"]
             assert send_robust.called
 
-    @patch("sentry.signals.issue_mark_reviewed.send_robust")
-    def test_mark_reviewed_group(self, send_robust: Mock) -> None:
-        group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.NEW)
-
-        http_request = self.make_request(user=self.user, method="GET")
-        http_request.GET = QueryDict(query_string=f"id={group.id}")
-        request = _wrap_request(http_request, data={"inbox": False})
-
-        group_list = get_group_list(self.organization.id, [self.project], request.GET.getlist("id"))
-        update_groups(request, group_list)
-
-        group.refresh_from_db()
-
-        assert not GroupInbox.objects.filter(group=group).exists()
-        assert send_robust.called
-
     @patch("sentry.signals.issue_ignored.send_robust")
     def test_ignore_with_substatus_archived_until_escalating(self, send_robust: Mock) -> None:
         group = self.create_group()

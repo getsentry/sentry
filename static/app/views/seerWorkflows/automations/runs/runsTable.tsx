@@ -2,6 +2,7 @@ import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {IconClock} from '@sentry/icons/clock';
 import {IconIssues} from '@sentry/icons/issues';
+import {IconPlay} from '@sentry/icons/play';
 import {IconSiren} from '@sentry/icons/siren';
 import upperFirst from 'lodash/upperFirst';
 import {useQueryState} from 'nuqs';
@@ -18,6 +19,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {Hovercard} from 'sentry/components/hovercard';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
+import {UserBadge} from 'sentry/components/idBadge/userBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
@@ -26,6 +28,7 @@ import {t, tct, tn} from 'sentry/locale';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
+import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {useAutomationRuns} from 'sentry/views/seerWorkflows/automations/hooks/useAutomationRuns';
@@ -34,7 +37,10 @@ import type {
   SeerAutomationRun,
   WorkflowDisplayStatus,
 } from 'sentry/views/seerWorkflows/types';
-import {getAutomationDetailPath} from 'sentry/views/seerWorkflows/utils';
+import {
+  AUTO_REFRESH_INTERVAL,
+  getAutomationDetailPath,
+} from 'sentry/views/seerWorkflows/utils';
 
 import {getRunDisplayStatus, getStatusLabel, StatusIcon} from './statusIcon';
 
@@ -44,6 +50,8 @@ type MonitorTrigger = Extract<
   NonNullable<SeerAutomationRun['trigger']>,
   {type: 'monitor'}
 >;
+
+type ManualTrigger = Extract<NonNullable<SeerAutomationRun['trigger']>, {type: 'manual'}>;
 
 function getColumns(showAutomation: boolean): TableColumnConfig[] {
   return [
@@ -70,10 +78,10 @@ export function RunsTable({
   showStrategy?: boolean;
 }) {
   const [cursor] = useQueryState('cursor');
-  const {runs, pageLinks, isPending, isLoadingError, refetch} = useAutomationRuns({
-    configId,
-    cursor: cursor || undefined,
-  });
+  const {runs, pageLinks, isPending, isLoadingError, refetch} = useAutomationRuns(
+    {configId, cursor: cursor || undefined},
+    {refetchInterval: AUTO_REFRESH_INTERVAL}
+  );
 
   if (isLoadingError) {
     return <LoadingError onRetry={refetch} />;
@@ -212,6 +220,8 @@ function RunRow({
             <IconClock size="xs" variant="muted" />
             <Text>{t('Schedule')}</Text>
           </Flex>
+        ) : run.trigger?.type === 'manual' ? (
+          <ManualTriggerCell trigger={run.trigger} />
         ) : run.trigger ? (
           <Text variant="muted">{fallbackTriggerText(run.trigger)}</Text>
         ) : (
@@ -226,8 +236,8 @@ function RunRow({
 }
 
 const RunTableRow = styled(SimpleTable.Row)`
-  > [role='cell']:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.active};
+  &:hover {
+    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 `;
 
@@ -326,6 +336,30 @@ function MonitorTriggerCell({trigger}: {trigger: MonitorTrigger}) {
         {trigger.environment && <Tag variant="muted">{trigger.environment}</Tag>}
       </Flex>
     </Stack>
+  );
+}
+
+function ManualTriggerCell({trigger}: {trigger: ManualTrigger}) {
+  const {data: user} = useUserFromId({
+    id: trigger.userId ? Number(trigger.userId) : undefined,
+  });
+
+  return (
+    <Flex gap="sm" align="center" wrap="wrap">
+      <Flex gap="xs" align="center">
+        <IconPlay size="xs" variant="muted" />
+        <Text>{user ? t('Manually triggered by') : t('Manually triggered')}</Text>
+      </Flex>
+      {user && (
+        <UserBadge
+          user={user}
+          hideEmail
+          avatarSize={16}
+          avatarProps={{hasTooltip: true}}
+          displayName={<Text>{user.name || user.email}</Text>}
+        />
+      )}
+    </Flex>
   );
 }
 
