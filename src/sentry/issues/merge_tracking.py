@@ -14,7 +14,7 @@ from sentry.issues.models.issuemergeoperation import (
     OperationStatus,
     OperationStep,
 )
-from sentry.models.group import Group, bulk_get_latest_event_ids
+from sentry.models.group import Group, bulk_get_latest_event_samples
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
 
@@ -118,7 +118,7 @@ def record_merge_samples(operation_id: int) -> None:
         Group.objects.filter(project_id=project_id, id__in=source_ids).select_related("project")
     )
     try:
-        samples = bulk_get_latest_event_ids(sources)
+        samples = bulk_get_latest_event_samples(sources)
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",
@@ -129,9 +129,6 @@ def record_merge_samples(operation_id: int) -> None:
     # Null means Snuba found no event. Omit sources that no longer exist in Postgres
     # because we could not sample them.
     unsampled.update(
-        sample_event_ids_by_source={
-            str(group.id): samples[group.id][1].replace("-", "") if group.id in samples else None
-            for group in sources
-        },
+        sample_event_ids_by_source={str(group.id): samples.get(group.id) for group in sources},
         date_updated=Now(),
     )

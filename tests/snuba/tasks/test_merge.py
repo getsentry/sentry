@@ -16,17 +16,23 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
         # The survivor already has an event. Only events from the original sources
         # can serve as evidence that their history later reached the survivor.
         original = self.store_event(
-            data={"message": "survivor", "timestamp": before_now(days=2).isoformat()},
+            data={"message": "survivor", "timestamp": before_now(days=3).isoformat()},
             project_id=self.project.id,
         )
         survivor = original.group
         assert survivor is not None
-        first = self.store_event(
-            data={"message": "first source", "timestamp": before_now(hours=1).isoformat()},
+        midnight = before_now(days=1).replace(hour=0, minute=0, second=0, microsecond=0)
+        self.store_event(
+            data={"message": "first source", "timestamp": before_now(days=2).isoformat()},
             project_id=self.project.id,
         )
+        first = self.store_event(
+            data={"message": "first source", "timestamp": midnight.isoformat()},
+            project_id=self.project.id,
+        )
+        second_time = before_now(seconds=1)
         second = self.store_event(
-            data={"message": "second source", "timestamp": before_now(hours=1).isoformat()},
+            data={"message": "second source", "timestamp": second_time.isoformat()},
             project_id=self.project.id,
         )
         assert first.group is not None and second.group is not None
@@ -54,8 +60,14 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
         assert set(operation.source_hashes_at_acceptance) == hashes
         assert operation.batch_cursor == {"completed_source_id": operation.source_group_ids[-1]}
         assert operation.sample_event_ids_by_source == {
-            str(first.group_id): first.event_id,
-            str(second.group_id): second.event_id,
+            str(first.group_id): {
+                "event_id": first.event_id,
+                "event_day": midnight.date().isoformat(),
+            },
+            str(second.group_id): {
+                "event_id": second.event_id,
+                "event_day": second_time.date().isoformat(),
+            },
             str(empty.id): None,
         }
         assert operation.status == OperationStatus.RUNNING
