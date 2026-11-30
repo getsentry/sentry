@@ -14,7 +14,7 @@ import {useStore} from 'zustand';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
@@ -179,23 +179,10 @@ export function FeedbackModal({
             {secondaryAction}
           </Container>
         )}
-        <Grid flow="column" align="center" gap="md">
+        <Flex align="center" gap="md">
           <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.Subscribe selector={state => state.values.subject === ''}>
-            {isMissingSubject => (
-              <form.SubmitButton
-                disabled={isMissingSubject}
-                tooltipProps={{
-                  title: isMissingSubject
-                    ? t('Required fields must be filled out')
-                    : undefined,
-                }}
-              >
-                {t('Submit')}
-              </form.SubmitButton>
-            )}
-          </form.Subscribe>
-        </Grid>
+          <form.SubmitButton>{t('Submit')}</form.SubmitButton>
+        </Flex>
       </Footer>
     </form.AppForm>
   );

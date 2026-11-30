@@ -36,21 +36,16 @@ describe('FeatureFeedback', () => {
 
       // Form actions
       expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Submit'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
+      await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
+      expect(
+        await screen.findByText('Required fields must be filled out')
+      ).toBeInTheDocument();
+      expect(feedbackClient.captureEvent).not.toHaveBeenCalled();
 
       // User enters additional feedback message
       await userEvent.click(screen.getByPlaceholderText(/what did you expect/i));
       await userEvent.paste('this is a feedback message');
       await userEvent.keyboard('{enter}');
-
-      // Submit button is still disabled
-      expect(screen.getByRole('button', {name: 'Submit'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
 
       await userEvent.click(screen.getByText('Select type of feedback'));
 
@@ -62,12 +57,11 @@ describe('FeatureFeedback', () => {
       // Select feedback type
       await userEvent.click(screen.getByText('I like this feature'));
 
-      // Submit button is now enabled because the required field was selected
-      expect(screen.getByRole('button', {name: 'Submit'})).not.toHaveAttribute(
-        'aria-disabled',
-        'true'
+      await waitFor(() =>
+        expect(
+          screen.queryByText('Required fields must be filled out')
+        ).not.toBeInTheDocument()
       );
-
       await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 
       await waitFor(() =>
