@@ -30,13 +30,15 @@ export interface Conversation {
   lastOutput: string | null;
   llmCalls: number;
   outputTokens: number;
-  // Project the conversation's first span belongs to (null when unknown).
+  // A conversation can span several projects, but the API exposes only one of
+  // them (null when unknown).
   projectId: number | null;
   startTimestamp: number;
+  // Elapsed time (ms) between the conversation's first and last AI span.
+  timeSpan: number;
   // AI-generated summary of the conversation. Not always available (title
   // generation is gated and asynchronous), so consumers must fall back to the
   // first input message.
-  timeSpan: number;
   title: string | null;
   toolCalls: number;
   toolErrors: number;
@@ -127,7 +129,10 @@ const CONVERSATION_SORTS = CONVERSATION_SORT_FIELDS.flatMap(field => [
   `-${field}`,
 ]);
 
-export function useConversations({enabled = true}: {enabled?: boolean} = {}) {
+export function useConversations({
+  enabled = true,
+  perPage = CONVERSATION_LIST_PER_PAGE,
+}: {enabled?: boolean; perPage?: number} = {}) {
   const organization = useOrganization();
   const {cursor, setCursor, unsetCursor} = useTableCursor();
   const pageFilters = usePageFilters();
@@ -144,6 +149,7 @@ export function useConversations({enabled = true}: {enabled?: boolean} = {}) {
     data: response,
     isFetching,
     error,
+    refetch,
   } = useQuery({
     ...apiOptions.as<Conversation[]>()(
       '/organizations/$organizationIdOrSlug/agents/conversations/',
@@ -154,7 +160,7 @@ export function useConversations({enabled = true}: {enabled?: boolean} = {}) {
           query: combinedQuery,
           project: pageFilters.selection.projects,
           environment: pageFilters.selection.environments,
-          per_page: CONVERSATION_LIST_PER_PAGE,
+          per_page: perPage,
           sort: [sort],
           ...normalizeDateTimeParams(pageFilters.selection.datetime),
         },
@@ -174,6 +180,7 @@ export function useConversations({enabled = true}: {enabled?: boolean} = {}) {
     data,
     isFetching,
     error,
+    refetch,
     pageLinks,
     setCursor,
     unsetCursor,
