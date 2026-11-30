@@ -19,7 +19,6 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint, ProjectSettingPermission
 from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.api.helpers.creator import get_actor_reference
 from sentry.api.paginator import OffsetPaginator
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
 from sentry.apidocs.descriptions import ApiDescription
@@ -32,6 +31,7 @@ from sentry.apidocs.response_types import (
     as_validation_errors,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import resolve_actor
 from sentry.constants import SEMVER_FAKE_PACKAGE
 from sentry.ingest import legacy_filter_lists
 from sentry.ingest.inbound_filters import (
@@ -55,6 +55,7 @@ from sentry.timeseries_annotations.producers.inbound_filter_change import (
 )
 from sentry.users.api.serializers.user import SerializedAvatarFields
 from sentry.users.services.user.service import user_service
+from sentry.viewer_context import ActorId, ActorType
 
 MAX_CONDITIONS_PER_FILTER = 10
 # Relay matches every condition value as a glob against each item, so the size of a
@@ -605,6 +606,18 @@ def serialize_custom_inbound_filter(
     return serialize_custom_inbound_filters([custom_filter])[0]
 
 
+def editing_actor(request: Request) -> ActorId | None:
+    """The user or service account editing a filter, as a stored-editor reference."""
+    actor = resolve_actor(request.user, request.auth)
+    if actor is None:
+        return None
+    if actor.type in (ActorType.USER, ActorType.AGENT):
+        return ActorId(ActorType.USER, actor.user_id)
+    if actor.type == ActorType.SERVICE_ACCOUNT:
+        return ActorId(ActorType.SERVICE_ACCOUNT, actor.actor_id)
+    return None
+
+
 def _user_filters(project: Project) -> QuerySet[CustomInboundFilter]:
     """
     The filters a user made here, which the per-project cap counts. A row with
@@ -758,9 +771,7 @@ class CustomInboundFiltersEndpoint(ProjectCustomInboundFilterEndpoint):
         if not serializer.is_valid():
             return Response(as_validation_errors(serializer), status=400)
 
-        custom_filter = serializer.save(
-            project=project, **editor_columns(get_actor_reference(request))
-        )
+        custom_filter = serializer.save(project=project, **editor_columns(editing_actor(request)))
 
         if custom_filter.active:
             record_custom_filter_change_as_annotation(
@@ -888,8 +899,7 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                 setattr(custom_filter, field, new_value)
 
         if changes:
-            actor = get_actor_reference(request)
-            editor = editor_columns(actor)
+            editor = editor_columns(editing_actor(request))
             for column, value in editor.items():
                 setattr(custom_filter, column, value)
             update_fields = [*changes.keys(), "date_updated", *editor.keys()]
