@@ -8,11 +8,12 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {Spinner} from '@sentry/scraps/spinner';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {AvatarChooser} from 'sentry/components/avatarChooser';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {DocIntegration, IntegrationFeature} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -129,7 +130,7 @@ export function DocIntegrationModal(props: Props) {
   });
 
   if (isPending) {
-    return <LoadingIndicator />;
+    return <Spinner />;
   }
 
   if (isError) {
@@ -146,7 +147,7 @@ export function DocIntegrationModal(props: Props) {
       <Header closeButton>
         {docIntegration ? (
           <Fragment>
-            Edit <b>{docIntegration.name}</b>
+            Edit <Text bold>{docIntegration.name}</Text>
           </Fragment>
         ) : (
           'Add New Doc Integration'
