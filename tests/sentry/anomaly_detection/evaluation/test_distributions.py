@@ -117,6 +117,19 @@ def test_beta_binomial_sf_edges(successes: float, trials: float, expected: float
 
 
 @pytest.mark.parametrize(
+    ("successes", "trials", "integer_successes", "integer_trials"),
+    [(10 / 3, 10 / 3, 3, 3), (2.3, 2.4, 2, 2), (2.5, 2.5, 2, 2), (99.4, 99.4, 99, 99)],
+)
+def test_beta_binomial_sf_fractional_successes_capped_at_trials(
+    successes: float, trials: float, integer_successes: int, integer_trials: int
+) -> None:
+    # Rounding successes up must not push them past rounded trials and zero the tail.
+    assert beta_binomial_sf(successes, trials, 0.5, 0.5) == beta_binomial_sf(
+        integer_successes, integer_trials, 0.5, 0.5
+    )
+
+
+@pytest.mark.parametrize(
     ("a", "x", "expected"),
     [
         (0.3, 0.1, 0.4540871504082035),  # Series branch, shape below one.
