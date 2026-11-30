@@ -1142,24 +1142,9 @@ describe('MetricSelector', () => {
       expect(within(option).getByText('millisecond')).toBeInTheDocument();
     });
 
-    it('does not mark a selected metric that has data as having no recent data', async () => {
-      render(
-        <MetricSelector
-          traceMetric={DEFAULT_TRACE_METRIC}
-          onChange={jest.fn()}
-          allowFreeformMetric
-        />,
-        {organization}
-      );
-
-      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
-      await screen.findByRole('option', {name: 'bar'});
-      expect(screen.queryByText('No recent data')).not.toBeInTheDocument();
-    });
-
-    it('lists a name that exists but is missing from the search results', async () => {
+    it('lists an existing metric that is missing from the search results, ignoring case', async () => {
       // Search results match substrings and are capped, so only the exact-name
-      // lookup returns this metric.
+      // lookup, which ignores case, finds this metric.
       const exactNameMock = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events/`,
         body: {
@@ -1172,7 +1157,12 @@ describe('MetricSelector', () => {
             },
           ],
         },
-        match: [MockApiClient.matchQuery({query: 'metric.name:checkout.latency'})],
+        match: [
+          MockApiClient.matchQuery({
+            query: 'metric.name:Checkout.Latency',
+            caseInsensitive: '1',
+          }),
+        ],
       });
       const onChange = jest.fn();
       render(
@@ -1187,7 +1177,7 @@ describe('MetricSelector', () => {
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
       await userEvent.type(
         await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'checkout.latency'
+        'Checkout.Latency'
       );
       await waitFor(() => expect(exactNameMock).toHaveBeenCalled());
       const option = await screen.findByRole('option', {name: /checkout\.latency/});

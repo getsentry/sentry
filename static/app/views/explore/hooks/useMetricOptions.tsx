@@ -19,6 +19,10 @@ interface UseMetricOptionsProps {
   enabled?: boolean;
   environments?: PageFilters['environments'];
   exactName?: string;
+  /**
+   * Searching should be case-insensitive, but selected metrics should be case-sensitive
+   */
+  exactNameIgnoresCase?: boolean;
   orgSlug?: string;
   projectIds?: PageFilters['projects'];
   search?: string;
@@ -30,6 +34,7 @@ function metricOptionsQueryKey({
   datetime,
   search,
   exactName,
+  exactNameIgnoresCase,
   environments,
 }: UseMetricOptionsProps = {}) {
   const queryFields = [
@@ -54,7 +59,8 @@ function metricOptionsQueryKey({
     field: queryFields,
     referrer: 'api.explore.metric-options',
     query: defined(searchValue) ? searchValue.formatString() : undefined,
-    caseInsensitive: !exactName && defined(searchValue) ? '1' : undefined,
+    caseInsensitive:
+      defined(searchValue) && (!exactName || exactNameIgnoresCase) ? '1' : undefined,
     project: projectIds?.length ? projectIds?.map(String) : undefined,
     environment: environments?.length ? environments : undefined,
   };
@@ -80,6 +86,7 @@ function metricOptionsQueryKey({
 export function useMetricOptions({
   search,
   exactName,
+  exactNameIgnoresCase,
   projectIds,
   datetime,
   environments,
@@ -96,6 +103,7 @@ export function useMetricOptions({
     ...metricOptionsQueryKey({
       search,
       exactName,
+      exactNameIgnoresCase,
       orgSlug: organization.slug,
       projectIds: projectIds ?? selection.projects,
       datetime: datetime ?? selection.datetime,

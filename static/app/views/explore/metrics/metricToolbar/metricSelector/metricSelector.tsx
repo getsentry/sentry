@@ -216,6 +216,7 @@ export function MetricSelector({
   );
   const {data: exactNameData, isFetching: isFetchingExactName} = useMetricOptions({
     exactName: freeformCandidate,
+    exactNameIgnoresCase: true,
     projectIds,
     environments,
     datetime: METRIC_EXISTS_LOOKBACK,
@@ -231,7 +232,9 @@ export function MetricSelector({
     exactNameData === undefined ||
     Boolean(
       exactNameData.data?.some(
-        row => row[TraceMetricKnownFieldKey.METRIC_NAME] === freeformCandidate
+        row =>
+          row[TraceMetricKnownFieldKey.METRIC_NAME].toLowerCase() ===
+          freeformCandidate.toLowerCase()
       )
     );
 
