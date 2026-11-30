@@ -1021,6 +1021,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.organization_contributors",
     "sentry.tasks.options",
     "sentry.tasks.ping",
+    "sentry.tasks.poll_issue_merge_operations",
     "sentry.tasks.post_process",
     "sentry.tasks.process_buffer",
     "sentry.tasks.relay",
@@ -1112,6 +1113,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "clear-expired-snoozes": {
         "task": "issues:sentry.tasks.clear_expired_snoozes",
         "schedule": crontab("*/5", "*", "*", "*", "*"),
+    },
+    "poll-issue-merge-operations": {
+        "task": "issues.merge:sentry.tasks.schedule_issue_merge_polls",
+        "schedule": timedelta(minutes=5),
     },
     "collect-project-platforms": {
         "task": "issues:sentry.tasks.collect_project_platforms",

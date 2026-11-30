@@ -1,0 +1,69 @@
+from unittest.mock import call, patch
+
+from sentry.issues.models.issuemergeoperation import (
+    IssueMergeOperation,
+    OperationStatus,
+    OperationStep,
+)
+from sentry.tasks.poll_issue_merge_operations import (
+    poll_issue_merge_operation,
+    schedule_issue_merge_polls,
+)
+from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import before_now
+
+
+class ScheduleIssueMergePollsTest(TestCase):
+    def create_merge_at_poll_step(
+        self, status: OperationStatus = OperationStatus.RUNNING
+    ) -> IssueMergeOperation:
+        return self.create_issue_merge_operation(
+            [1], 2, status=status, step=OperationStep.WAIT_FOR_SNUBA, historical_cutoff=before_now()
+        )
+
+    def test_pages_each_table_and_revisits_pending_rows(self) -> None:
+        older = self.create_merge_at_poll_step()
+        newer = self.create_merge_at_poll_step()
+        unmerge = self.create_issue_unmerge_operation(
+            5,
+            ["a" * 32],
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=before_now(),
+        )
+        self.create_issue_merge_operation([6], 7)
+        self.create_issue_unmerge_operation(8, ["b" * 32], status=OperationStatus.RUNNING)
+        for status in (OperationStatus.COMPLETE, OperationStatus.NEEDS_ATTENTION):
+            self.create_merge_at_poll_step(status)
+
+        with (
+            self.options({"issues.merge-completion.poll-batch-size": 1}),
+            patch.object(poll_issue_merge_operation, "delay") as dispatch,
+        ):
+            schedule_issue_merge_polls()
+            assert dispatch.call_args_list == [
+                call("merge", newer.id, newer.project_id),
+                call("unmerge", unmerge.id, unmerge.project_id),
+            ]
+            dispatch.reset_mock()
+            newest = self.create_merge_at_poll_step()
+            schedule_issue_merge_polls()
+            assert dispatch.call_args_list == [
+                call("merge", older.id, older.project_id),
+                call("unmerge", unmerge.id, unmerge.project_id),
+            ]
+            dispatch.reset_mock()
+            schedule_issue_merge_polls()
+            assert dispatch.call_args_list == [
+                call("merge", newest.id, newest.project_id),
+                call("unmerge", unmerge.id, unmerge.project_id),
+            ]
+
+    def test_disabled_schedule_dispatches_nothing(self) -> None:
+        self.create_merge_at_poll_step()
+        with (
+            self.options({"issues.merge-completion.poll-batch-size": 0}),
+            patch.object(poll_issue_merge_operation, "delay") as dispatch,
+        ):
+            schedule_issue_merge_polls()
+        dispatch.assert_not_called()

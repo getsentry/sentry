@@ -8,12 +8,56 @@ from snuba_sdk import Column, Condition, Function, Op
 from sentry.issues.merge_completion import complete_if_events_moved
 from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
 from sentry.models.grouphash import GroupHash
+from sentry.tasks.poll_issue_merge_operations import (
+    poll_issue_merge_operation,
+    schedule_issue_merge_polls,
+)
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.utils.snuba import SnubaError, raw_snql_query
 
 
 class MergeCompletionTest(TestCase, SnubaTestCase):
+    def test_background_polls_revisit_failed_check_and_complete_both_kinds(self) -> None:
+        moved = self.store_event(data={"message": "on destination"}, project_id=self.project.id)
+        assert moved.group_id
+        source = self.create_group()
+        moved_hash = GroupHash.objects.get(project=self.project, group_id=moved.group_id)
+        merge = self.create_issue_merge_operation(
+            [source.id],
+            moved.group_id,
+            sample_event_ids_by_source={str(source.id): moved.event_id},
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=before_now(),
+        )
+        unmerge = self.create_issue_unmerge_operation(
+            source.id,
+            [moved_hash.hash],
+            destination_group_id=moved.group_id,
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=before_now(),
+        )
+        with (
+            patch("sentry.issues.merge_completion.raw_snql_query", side_effect=SnubaError),
+            pytest.raises(SnubaError),
+        ):
+            poll_issue_merge_operation("merge", merge.id, merge.project_id)
+        merge.refresh_from_db()
+        assert merge.status == OperationStatus.RUNNING
+        poll_issue_merge_operation("unmerge", unmerge.id, unmerge.project_id)
+        unmerge.refresh_from_db()
+        assert unmerge.status == OperationStatus.COMPLETE
+
+        with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
+            schedule_issue_merge_polls()
+        merge.refresh_from_db()
+        assert merge.status == OperationStatus.COMPLETE
+        with patch("sentry.issues.merge_completion.raw_snql_query") as query:
+            poll_issue_merge_operation("merge", merge.id, merge.project_id)
+        query.assert_not_called()
+
     def test_waits_for_sample_from_every_nonempty_source(self) -> None:
         first_source = self.create_group()
         second_source = self.create_group()
