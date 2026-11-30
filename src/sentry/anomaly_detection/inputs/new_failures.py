@@ -7,6 +7,12 @@ than backdated into an interval that was already published. As long as Snuba
 holds every event received before a run's end (the scheduler waits out an
 ingest delay before closing a minute), runs over adjacent intervals agree on
 every past observation and report each crossing exactly once.
+
+Issues are anchored the same way. A group's onset is when Sentry received its
+first event and its title is that event's title. Later events cannot change
+either, unlike Group.first_seen, which moves back for a late event, or
+Group.title, which follows the latest event. So every run agrees on each
+group's title lifetime, lead, and episode key.
 """
 
 from __future__ import annotations
@@ -61,13 +67,21 @@ if TYPE_CHECKING:
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _ISSUE_LIFETIME = timedelta(hours=1)
 # A group starts a title's lifetime only if no group with that title was first
-# seen in the lifetime before it. Lifetimes that can still cross start after
+# received in the lifetime before it. Lifetimes that can still cross start after
 # (start - lifetime), so deciding them needs one more lifetime of history.
 _GROUP_LOOKBACK = 2 * _ISSUE_LIFETIME
+# How long before its group's onset an error may have happened and still count.
+# Errors reported later, such as a crash sent on a much later app launch or one
+# from a device with a wrong clock, are not counted, and a group whose own first
+# error is that late is not new. Every run applies the same bound, so runs agree.
+_MAX_REPORT_DELAY = timedelta(hours=1)
 # Relay replaces event timestamps further than this ahead of receive time.
 _MAX_FUTURE_SKEW = timedelta(minutes=1)
 _MINUTE = timedelta(minutes=1)
 _MAX_NEW_GROUPS = 500  # Highest-volume candidate groups per project.
+# Snuba alone cannot tell an old group that was quiet before the scan from a new
+# one, so discovery keeps headroom for the groups the onset check then drops.
+_MAX_DISCOVERED_GROUPS = 4 * _MAX_NEW_GROUPS
 # Crossing query pages per run, spent on the titles with the most estimated
 # users first. A title that does not fit is not evaluated for this interval,
 # and a crossing it made in the interval is not reported: later runs only
@@ -140,25 +154,38 @@ class _FailureScope:
             start = stop
 
 
+class _NewGroup(NamedTuple):
+    """An error group, described by its first received event."""
+
+    id: int
+    title: str
+    onset: datetime  # When Sentry received the group's first event.
+
+
 class _TitleWindow(NamedTuple):
-    """One lifetime of an issue title: its groups ordered by first seen."""
+    """One lifetime of an issue title: its groups ordered by onset."""
 
     title: str
-    groups: tuple[Group, ...]
+    groups: tuple[_NewGroup, ...]
 
     @property
-    def lead(self) -> Group:
+    def lead(self) -> _NewGroup:
         return self.groups[0]
 
     @property
     def onset(self) -> datetime:
-        return utc(self.lead.first_seen)
+        return self.lead.onset
+
+    @property
+    def earliest_event(self) -> datetime:
+        """Errors that happened before this are not counted, see _MAX_REPORT_DELAY."""
+        return _minute_floor(self.onset - _MAX_REPORT_DELAY)
 
 
 class _TitleCandidate(NamedTuple):
     scope: _FailureScope
     window: _TitleWindow
-    members: tuple[Group, ...]  # Window groups with errors in the scope's environment.
+    members: tuple[_NewGroup, ...]  # Window groups with errors in the scope's environment.
     estimated_users: float
     event_count: float
     # Distinct users first received before the scope's start, from the member
@@ -197,7 +224,7 @@ def collect_new_failure_modes(
     for project_id, project in projects_by_id.items():
         windows = [
             window
-            for window in _title_windows(_recent_error_groups(project, start, end))
+            for window in _title_windows(_new_groups(organization, project, start, end))
             if window.onset + _ISSUE_LIFETIME > start
         ]
         if not windows:
@@ -249,11 +276,11 @@ def _window_conditions(
 ) -> list[Condition]:
     """Scope errors to the windows' groups, as received before end."""
     return [
-        # Every member event follows its group's first seen, and Relay
+        # Counted errors happen no earlier than their window allows, and Relay
         # bounds how far an event's timestamp can lead its receipt.
         *error_where(
             project,
-            _minute_floor(min(window.onset for window in windows)),
+            min(window.earliest_event for window in windows),
             end + _MAX_FUTURE_SKEW,
         ),
         Condition(Column("received"), Op.LT, end),
@@ -296,55 +323,90 @@ def _received_environments(
     return [row["env"] for row in rows]
 
 
-def _recent_error_groups(project: Project, start: datetime, end: datetime) -> list[Group]:
-    groups = list(
+def _new_groups(
+    organization: Organization, project: Project, start: datetime, end: datetime
+) -> list[_NewGroup]:
+    """Find error groups first received in [start - lookback, end), busiest first."""
+    lookback_start = start - _GROUP_LOOKBACK
+    onset = Function("min", [Column("received")], "onset")
+    events = Function("count", [], "events")
+    rows = run_errors(
+        organization,
+        Query(
+            match=Entity("events"),
+            select=[
+                onset,
+                events,
+                Function(
+                    "argMin",
+                    [Column("title"), Function("tuple", [Column("received"), Column("event_id")])],
+                    "first_title",
+                ),
+            ],
+            groupby=[Column("group_id")],
+            where=[
+                *error_where(project, lookback_start - _MAX_REPORT_DELAY, end + _MAX_FUTURE_SKEW),
+                Condition(Column("received"), Op.LT, end),
+            ],
+            # A group with an error received before the lookback is not new.
+            having=[Condition(onset, Op.GTE, lookback_start)],
+            orderby=[OrderBy(events, Direction.DESC), OrderBy(Column("group_id"), Direction.ASC)],
+            limit=Limit(_MAX_DISCOVERED_GROUPS),
+        ),
+        _REFERRER,
+    )
+    if not rows:
+        return []
+    # The scan holds a group's first event only if it happened within the report
+    # delay of its receipt. active_at keeps that event's time, and late events do
+    # not move it as they move first_seen, so it also rules out old groups that
+    # were quiet before the scan. A regression resets it: a resolved issue that
+    # comes back starts a new onset.
+    active_at = dict(
         Group.objects.filter(
             project_id=project.id,
+            id__in=[row["group_id"] for row in rows],
             type=ErrorGroupType.type_id,
-            first_seen__gte=start - _GROUP_LOOKBACK,
-            first_seen__lt=end,
-        ).order_by("-times_seen", "id")[: _MAX_NEW_GROUPS + 1]
+        ).values_list("id", "active_at")
     )
-    if len(groups) > _MAX_NEW_GROUPS:
+    groups = []
+    for row in rows:
+        group_onset = utc(row["onset"])
+        first_event = active_at.get(row["group_id"])
+        if first_event is not None and utc(first_event) >= group_onset - _MAX_REPORT_DELAY:
+            groups.append(_NewGroup(row["group_id"], row["first_title"], group_onset))
+    if len(rows) == _MAX_DISCOVERED_GROUPS or len(groups) > _MAX_NEW_GROUPS:
         # Prefer volume, so a burst of one-event groups cannot crowd out an incident.
         metrics.incr("anomaly_detection.new_failures.group_limit")
         del groups[_MAX_NEW_GROUPS:]
     return groups
 
 
-def _issue_title(group: Group) -> str:
-    has_structured_title = group.data and ("title" in group.data or "metadata" in group.data)
-    return group.title if has_structured_title else group.message
-
-
-def _title_windows(groups: Iterable[Group]) -> list[_TitleWindow]:
+def _title_windows(groups: Iterable[_NewGroup]) -> list[_TitleWindow]:
     """Partition groups into title lifetimes that every overlapping run agrees on.
 
-    A group starts a lifetime unless its title had a group first seen within a
-    lifetime before it, and groups first seen during a lifetime join it. Both
+    A group starts a lifetime unless its title had a group with an onset within a
+    lifetime before it, and groups with an onset during a lifetime join it. Both
     rules look back at most one lifetime, so the onset and members of a lifetime
     that can still cross never depend on which older groups a run can see.
     """
-    groups_by_title: dict[str, list[Group]] = defaultdict(list)
+    groups_by_title: dict[str, list[_NewGroup]] = defaultdict(list)
     for group in groups:
-        groups_by_title[_issue_title(group)].append(group)
+        groups_by_title[group.title].append(group)
 
     windows: list[_TitleWindow] = []
     for title, title_groups in groups_by_title.items():
-        title_groups.sort(key=lambda group: (group.first_seen, group.id))
-        current: list[Group] = []
-        previous: Group | None = None
+        title_groups.sort(key=lambda group: (group.onset, group.id))
+        current: list[_NewGroup] = []
+        previous: _NewGroup | None = None
         for group in title_groups:
-            if current and group.first_seen < current[0].first_seen + _ISSUE_LIFETIME:
+            if current and group.onset < current[0].onset + _ISSUE_LIFETIME:
                 current.append(group)
             else:
                 if current:
                     windows.append(_TitleWindow(title, tuple(current)))
                 # A title that kept recurring is not a new failure.
-                recurring = (
-                    previous is not None
-                    and group.first_seen < previous.first_seen + _ISSUE_LIFETIME
-                )
+                recurring = previous is not None and group.onset < previous.onset + _ISSUE_LIFETIME
                 current = [] if recurring else [group]
             previous = group
         if current:
@@ -367,6 +429,12 @@ def _title_candidates(
         "and",
         [
             Function("less", [Column("received"), start]),
+            # Count prior users within every window's bound, so this stays a lower
+            # bound on what a replay of any window sees.
+            Function(
+                "greaterOrEquals",
+                [Column("timestamp"), max(window.earliest_event for window in windows)],
+            ),
             Function("notEquals", [user, ""]),
         ],
     )
@@ -459,7 +527,7 @@ def _collect_title_crossings(
     first_user_times = _first_user_times(
         organization,
         [
-            *error_where(scope.project, first_minute, window_end + _MAX_FUTURE_SKEW),
+            *error_where(scope.project, window.earliest_event, window_end + _MAX_FUTURE_SKEW),
             Condition(Column("received"), Op.LT, window_end),
             Condition(error_env(), Op.EQ, scope.environment),
             Condition(Column("group_id"), Op.IN, list(issue_ids)),

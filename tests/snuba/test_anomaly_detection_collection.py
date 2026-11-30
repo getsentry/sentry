@@ -307,6 +307,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
         user: str | None,
         timestamp: datetime,
         received: datetime | None = None,
+        title: str | None = None,
     ) -> None:
         # Insert directly: ingestion would stamp the wall clock as receive time.
         tags = [["environment", "prod"]]
@@ -325,7 +326,11 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
                     "message": group.message,
                     "platform": "python",
                     "datetime": timestamp.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
-                    "data": {"received": received.timestamp(), "tags": tags},
+                    "data": {
+                        "received": received.timestamp(),
+                        "tags": tags,
+                        "title": group.message if title is None else title,
+                    },
                 },
                 {},
             )
@@ -463,3 +468,69 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
         assert episode.key.env == "prod"
         assert episode.detected_at == end
         assert episode.actual == 10
+
+    def test_late_errors_do_not_move_the_episode(self) -> None:
+        start = before_now(minutes=20).replace(second=0, microsecond=0)
+        onset = start - timedelta(minutes=5)
+        group = self._group(onset)
+        for i in range(10):
+            self._error(group, f"user-{i}", onset)
+        thresholds = {Service(self.project.id, "prod"): 12.0}
+        (weak,) = self._collect(thresholds, onset, start)
+
+        # A crash sent on a later app launch, and an error from a device whose
+        # clock is days behind. Ingestion moves first_seen back for each.
+        self._error(
+            group, "user-late", onset - timedelta(minutes=30), received=start + timedelta(seconds=5)
+        )
+        self._error(
+            group, "user-skewed", onset - timedelta(days=2), received=start + timedelta(seconds=5)
+        )
+        self._error(group, "user-11", start + timedelta(seconds=5))
+        group.update(first_seen=onset - timedelta(days=2))
+        (strong,) = self._collect(thresholds, start, start + timedelta(minutes=1))
+
+        assert weak.key == strong.key
+        assert weak.start == strong.start == onset
+        # The skewed error happened before the report delay allows, so it does not count.
+        assert (strong.detected_at, strong.actual, strong.confidence) == (
+            start + timedelta(minutes=1),
+            12,
+            0.9,
+        )
+
+    def test_title_comes_from_each_groups_first_error(self) -> None:
+        start = before_now(minutes=20).replace(second=0, microsecond=0)
+        first = self._group(start)
+        second = self._group(start + timedelta(minutes=1))
+        for i in range(5):
+            self._error(first, f"user-{i}", start)
+        for i in range(5, 10):
+            self._error(second, f"user-{i}", start + timedelta(minutes=1))
+        # The latest error's title carries variable data; the issue's first title does not.
+        self._error(
+            first, "user-0", start + timedelta(minutes=2), title="Checkout failed for user-0"
+        )
+        # Ingestion makes the latest error's title the issue's title.
+        first.update(message="Checkout failed for user-0", data={})
+
+        (episode,) = self._collect(
+            {Service(self.project.id, "prod"): 11.0}, start, start + timedelta(minutes=3)
+        )
+
+        assert episode.key.dim_value == str(first.id)
+        assert episode.issue_ids == (first.id, second.id)
+        assert (episode.detected_at, episode.actual) == (start + timedelta(minutes=2), 10)
+
+    def test_errors_stamped_after_the_interval_cross_by_receive_time(self) -> None:
+        start = before_now(minutes=20).replace(second=0, microsecond=0)
+        end = start + timedelta(minutes=1)
+        # The device clock runs ahead: errors are stamped after the interval ends.
+        stamped = end + timedelta(seconds=30)
+        group = self._group(stamped)
+        for i in range(10):
+            self._error(group, f"user-{i}", stamped, received=start + timedelta(seconds=20))
+
+        (episode,) = self._collect({Service(self.project.id, "prod"): 10.0}, start, end)
+
+        assert (episode.start, episode.detected_at, episode.actual) == (start, end, 10)
