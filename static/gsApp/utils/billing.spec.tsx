@@ -1058,12 +1058,13 @@ describe('getBestActionToIncreaseEventLimits', () => {
 
   it('ignores exhausted Seer credits', () => {
     const organization = OrganizationFixture();
+    const seerCreditsUid = '8ee96181-c10a-4fe1-8e00-08af59522463' as DataCategory;
     const subscription = SubscriptionFixture({
       organization,
       plan: 'am3_business',
       categories: {
         errors: MetricHistoryFixture({usageExceeded: false}),
-        seerCredits: MetricHistoryFixture({
+        [seerCreditsUid]: MetricHistoryFixture({
           usageExceeded: true,
           tags: [LineItemTag.GEN_AI_USAGE],
         }),
