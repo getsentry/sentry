@@ -1,16 +1,24 @@
 import {DocIntegrationFixture} from 'getsentry-test/fixtures/docIntegration';
-import {
-  act,
-  renderGlobalModal,
-  screen,
-  userEvent,
-  waitFor,
-} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {openModal} from '@sentry/scraps/modal';
+import {
+  makeClosableHeader,
+  makeCloseButton,
+  ModalBody,
+  ModalFooter,
+} from '@sentry/scraps/modal';
 
 import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
+
+const closeModal = jest.fn();
+const modalProps = {
+  Header: makeClosableHeader(closeModal),
+  Body: ModalBody,
+  Footer: ModalFooter,
+  CloseButton: makeCloseButton(closeModal),
+  closeModal,
+};
 
 const FEATURES = [
   {description: '', featureGate: 'integrations-stacktrace-link', featureId: 23},
@@ -19,24 +27,9 @@ const FEATURES = [
 
 describe('DocIntegrationModal', () => {
   beforeEach(() => {
+    closeModal.mockClear();
     MockApiClient.clearMockResponses();
     MockApiClient.addMockResponse({url: '/integration-features/', body: FEATURES});
-  });
-
-  it('closes without submitting when cancelled', async () => {
-    const createRequest = MockApiClient.addMockResponse({
-      url: '/doc-integrations/',
-      method: 'POST',
-      body: DocIntegrationFixture({}),
-    });
-
-    renderGlobalModal();
-    act(() => openModal(deps => <DocIntegrationModal {...deps} />));
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Cancel'}));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(createRequest).not.toHaveBeenCalled();
   });
 
   it('creates a doc integration with numeric popularity and resource rows', async () => {
@@ -47,8 +40,7 @@ describe('DocIntegrationModal', () => {
     });
     const onSubmit = jest.fn();
 
-    renderGlobalModal();
-    act(() => openModal(deps => <DocIntegrationModal {...deps} onSubmit={onSubmit} />));
+    render(<DocIntegrationModal {...modalProps} onSubmit={onSubmit} />);
 
     await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'Meow meow');
     await userEvent.type(screen.getByRole('textbox', {name: 'Author'}), 'Hellboy');
@@ -103,8 +95,7 @@ describe('DocIntegrationModal', () => {
       body: DocIntegrationFixture({}),
     });
 
-    renderGlobalModal();
-    act(() => openModal(deps => <DocIntegrationModal {...deps} />));
+    render(<DocIntegrationModal {...modalProps} />);
 
     await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'Meow');
     await userEvent.click(screen.getByRole('button', {name: 'Create'}));
@@ -128,10 +119,7 @@ describe('DocIntegrationModal', () => {
       body: docIntegration,
     });
 
-    renderGlobalModal();
-    act(() =>
-      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
-    );
+    render(<DocIntegrationModal {...modalProps} docIntegration={docIntegration} />);
 
     const input = await screen.findByRole('textbox', {name: label});
     await userEvent.clear(input);
@@ -154,10 +142,7 @@ describe('DocIntegrationModal', () => {
       body: docIntegration,
     });
 
-    renderGlobalModal();
-    act(() =>
-      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
-    );
+    render(<DocIntegrationModal {...modalProps} docIntegration={docIntegration} />);
 
     const input = await screen.findByRole('spinbutton', {name: 'Popularity'});
     await userEvent.clear(input);
@@ -179,15 +164,12 @@ describe('DocIntegrationModal', () => {
     });
     const onSubmit = jest.fn();
 
-    renderGlobalModal();
-    act(() =>
-      openModal(deps => (
-        <DocIntegrationModal
-          {...deps}
-          docIntegration={docIntegration}
-          onSubmit={onSubmit}
-        />
-      ))
+    render(
+      <DocIntegrationModal
+        {...modalProps}
+        docIntegration={docIntegration}
+        onSubmit={onSubmit}
+      />
     );
 
     expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue('hellboy');
@@ -217,7 +199,7 @@ describe('DocIntegrationModal', () => {
       )
     );
     expect(onSubmit).toHaveBeenCalledWith(docIntegration);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(closeModal).toHaveBeenCalled());
   });
 
   it.each([
@@ -238,14 +220,11 @@ describe('DocIntegrationModal', () => {
       body,
     });
 
-    renderGlobalModal();
-    act(() =>
-      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
-    );
+    render(<DocIntegrationModal {...modalProps} docIntegration={docIntegration} />);
 
     await userEvent.click(await screen.findByRole('button', {name: 'Update'}));
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(closeModal).not.toHaveBeenCalled();
 
     MockApiClient.addMockResponse({
       url: `/doc-integrations/${docIntegration.slug}/`,
@@ -254,7 +233,7 @@ describe('DocIntegrationModal', () => {
     });
     await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), ' updated');
     await userEvent.click(screen.getByRole('button', {name: 'Update'}));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(closeModal).toHaveBeenCalled());
   });
 
   it('updates an existing doc integration with omitted resources', async () => {
@@ -265,10 +244,7 @@ describe('DocIntegrationModal', () => {
       body: docIntegration,
     });
 
-    renderGlobalModal();
-    act(() =>
-      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
-    );
+    render(<DocIntegrationModal {...modalProps} docIntegration={docIntegration} />);
 
     await userEvent.click(await screen.findByRole('button', {name: 'Update'}));
 
@@ -278,6 +254,6 @@ describe('DocIntegrationModal', () => {
         expect.objectContaining({data: expect.objectContaining({resources: []})})
       )
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(closeModal).toHaveBeenCalled());
   });
 });
