@@ -3112,15 +3112,9 @@ describe('out of credits', () => {
 
   // Seer adds a user block for every message it takes, starting with the
   // request that began the run.
-  function makeUserBlock(id: string, content: string, step: string) {
-    return {
-      id,
-      timestamp: '2026-01-01T00:00:00Z',
-      message: {role: 'user' as const, content, metadata: {step}},
-    };
-  }
-
-  const singleRunRequest = makeUserBlock('request', 'Fix issue', 'single_run');
+  const singleRunRequest = makeUserBlock('request', 'Fix issue', '2026-01-01T00:00:00Z', {
+    step: 'single_run',
+  });
 
   it.each([
     ['RootCauseCard', RootCauseCard, rootCauseSection],
@@ -3163,7 +3157,9 @@ describe('out of credits', () => {
     const blocks = [
       singleRunRequest,
       makeBlock('block-1', 'Guarded the handler.', {step: 'single_run'}),
-      makeUserBlock('reply', 'Also cover an empty cart', 'single_run'),
+      makeUserBlock('reply', 'Also cover an empty cart', '2026-01-01T00:00:00Z', {
+        step: 'single_run',
+      }),
       seerErrorBlock,
     ];
 
@@ -3172,7 +3168,7 @@ describe('out of credits', () => {
         'RootCauseCard',
         RootCauseCard,
         makeOutOfCreditsSection('root_cause', blocks),
-        'Seer stopped before finishing the root cause because your organization ran out of credits.',
+        'Seer stopped before finishing the root cause because your organization does not have enough credits.',
       ],
       [
         'CodeChangesCard',
@@ -3180,7 +3176,7 @@ describe('out of credits', () => {
         makeOutOfCreditsSection('code_changes', blocks, [
           [makePatch('org/repo', 'src/cart.py')],
         ]),
-        'Seer stopped before finishing the code changes because your organization ran out of credits.',
+        'Seer stopped before finishing the code changes because your organization does not have enough credits.',
       ],
     ])(
       '%s offers no Re-run, since the chat resends the reply',

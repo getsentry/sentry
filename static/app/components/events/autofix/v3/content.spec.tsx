@@ -749,7 +749,7 @@ describe('SeerDrawerContent', () => {
 
         expect(
           await screen.findByText(
-            'Seer stopped before finishing the code changes because your organization ran out of credits.'
+            'Seer stopped before finishing the code changes because your organization does not have enough credits.'
           )
         ).toBeInTheDocument();
         expect(screen.queryByTestId('seer-out-of-credits-cta')).not.toBeInTheDocument();
