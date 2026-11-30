@@ -47,6 +47,7 @@ import {UptimeCheckNode} from './traceTreeNode/uptimeCheckNode';
 import {traceChronologicalSort} from './traceTreeNode/utils';
 import {
   applyClockDriftCorrection,
+  getRecordedSubtreeSpace,
   removeClockDriftCorrection,
 } from './clockDriftCorrection';
 import {makeExampleTraceData} from './makeExampleTraceData';
@@ -354,6 +355,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
    */
   replay_bounds: [start: number, end: number] | null = null;
 
+  /**
+   * The range the spans of the trace were recorded in. Clock drift correction can move spans out
+   * of it, so the root space no longer covers them. Query data stored with the spans by this range.
+   */
+  recorded_space: [start: number, duration: number] = [0, 0];
+
   static MISSING_INSTRUMENTATION_THRESHOLD_MS = 100;
 
   static Empty() {
@@ -606,6 +613,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
     for (const traceNode of this.root.children) {
       traceNode.space = [start, end - start];
     }
+    this.recorded_space =
+      this.clock_drift_correction_count > 0
+        ? getRecordedSubtreeSpace(this.root)
+        : [start, end - start];
 
     if (changed) {
       this.dispatch('trace timeline change', this.root.space);
@@ -720,6 +731,13 @@ export class TraceTree extends TraceTreeEventDispatcher {
     if (previousStart !== this.root.space[0] || previousDuration !== this.root.space[1]) {
       this.dispatch('trace timeline change', this.root.space);
     }
+
+    const recordedStart = Math.min(this.recorded_space[0], tree.recorded_space[0]);
+    const recordedEnd = Math.max(
+      this.recorded_space[0] + this.recorded_space[1],
+      tree.recorded_space[0] + tree.recorded_space[1]
+    );
+    this.recorded_space = [recordedStart, recordedEnd - recordedStart];
 
     for (const child of tree.root.children) {
       this.list = this.list.concat(child.visibleChildren);

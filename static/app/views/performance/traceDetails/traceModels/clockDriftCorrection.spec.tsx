@@ -786,4 +786,44 @@ describe('clock drift correction', () => {
       expect(start + duration).toBeCloseTo(trace.space[0] + trace.space[1]);
     });
   });
+
+  describe('recorded space', () => {
+    const drifted = (id: string) =>
+      makeRequest({
+        id,
+        clientStart: 0,
+        clientDuration: 480.8,
+        serverStartGap: -121_056.4,
+        serverDuration: 121.4,
+      });
+
+    it('covers the recorded time of moved spans', () => {
+      const tree = build(makePageload([drifted('1')]));
+
+      expect(tree.root.space[0]).toBeCloseTo((T - 10) * 1e3);
+      expect(tree.recorded_space[0]).toBeCloseTo((T - 121.0564) * 1e3);
+      expect(tree.recorded_space[0] + tree.recorded_space[1]).toBeCloseTo(
+        tree.root.space[0] + tree.root.space[1]
+      );
+    });
+
+    it('matches the trace space without correction', () => {
+      const tree = build(makePageload([drifted('1')]));
+
+      tree.setClockDriftCorrection(false, {organization, preferences});
+
+      expect(tree.recorded_space).toEqual(tree.root.space);
+      expect(tree.recorded_space[0]).toBeCloseTo((T - 121.0564) * 1e3);
+    });
+
+    it('covers the recorded time of moved spans in appended trees', () => {
+      const tree = build(makePageload([]));
+      tree.appendTree(build(makePageload([drifted('1')])));
+
+      expect(tree.recorded_space[0]).toBeCloseTo((T - 121.0564) * 1e3);
+      expect(tree.recorded_space[0] + tree.recorded_space[1]).toBeCloseTo(
+        (T + 300) * 1e3
+      );
+    });
+  });
 });
