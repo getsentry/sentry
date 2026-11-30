@@ -47,7 +47,7 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         with (
             self.tasks(),
             patch(
-                "sentry.issues.merge_tracking.bulk_get_latest_event_ids",
+                "sentry.issues.merge_tracking.bulk_get_latest_event_samples",
                 side_effect=RuntimeError("unavailable"),
             ) as sample,
             patch.object(eventstream.backend, "end_merge", return_value=cutoff) as send,
@@ -375,12 +375,12 @@ class StartMergeGroupsTest(TestCase):
         survivor = self.create_group()
         operation = self.create_issue_merge_operation([source.id], survivor.id)
         state = {"previous_group_ids": [source.id]}
-        event_id = "a" * 32
+        event_sample = {"event_id": "a" * 32, "event_day": before_now().date().isoformat()}
         with (
             patch.object(merge_groups, "delay") as dispatch,
             patch(
-                "sentry.issues.merge_tracking.bulk_get_latest_event_ids",
-                return_value={source.id: (source.project_id, event_id)},
+                "sentry.issues.merge_tracking.bulk_get_latest_event_samples",
+                return_value={source.id: event_sample},
             ) as sample,
         ):
             start_merge_groups(
@@ -388,7 +388,7 @@ class StartMergeGroupsTest(TestCase):
             )
             dispatch.assert_called_once()
             operation.refresh_from_db()
-            assert operation.sample_event_ids_by_source == {str(source.id): event_id}
+            assert operation.sample_event_ids_by_source == {str(source.id): event_sample}
 
             start_merge_groups(
                 [source.id], survivor.id, eventstream_state=state, operation_id=operation.id
