@@ -263,7 +263,7 @@ describe('ConnectScmBlock', () => {
 
     expect(
       await screen.findByText(
-        "This repo isn't in Sentry. Check its name, and that Sentry has access to it."
+        "This repo isn't in Sentry. Check its name. If it's right, add it with Manage repositories on the Repositories page."
       )
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Go to repositories'})).toHaveAttribute(
