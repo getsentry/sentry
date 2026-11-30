@@ -142,6 +142,32 @@ describe('DocIntegrationModal', () => {
     expect(updateRequest).not.toHaveBeenCalled();
   });
 
+  it.each([
+    {value: '-1', message: 'Popularity must be at least 0'},
+    {value: '32768', message: 'Popularity must be at most 32767'},
+    {value: '1.5', message: 'Popularity must be a whole number'},
+  ])('rejects invalid popularity $value', async ({value, message}) => {
+    const docIntegration = DocIntegrationFixture({resources: []});
+    const updateRequest = MockApiClient.addMockResponse({
+      url: `/doc-integrations/${docIntegration.slug}/`,
+      method: 'PUT',
+      body: docIntegration,
+    });
+
+    renderGlobalModal();
+    act(() =>
+      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
+    );
+
+    const input = await screen.findByRole('spinbutton', {name: 'Popularity'});
+    await userEvent.clear(input);
+    await userEvent.type(input, value);
+    await userEvent.click(screen.getByRole('button', {name: 'Update'}));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(updateRequest).not.toHaveBeenCalled();
+  });
+
   it('updates an existing doc integration and removes a resource row', async () => {
     const docIntegration = DocIntegrationFixture({
       resources: [{title: 'Docs', url: 'https://www.meow.com/docs/'}],

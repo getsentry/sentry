@@ -36,6 +36,9 @@ const schema = z.object({
   ),
   popularity: z
     .number()
+    .int('Popularity must be a whole number')
+    .min(0, 'Popularity must be at least 0')
+    .max(32767, 'Popularity must be at most 32767')
     .nullable()
     .refine(value => value !== null, 'Popularity is required'),
   features: z.array(z.number()).min(1, 'Select at least one feature'),
@@ -287,6 +290,8 @@ export function DocIntegrationModal(props: Props) {
                 <field.Number
                   value={field.state.value}
                   onChange={field.handleChange}
+                  min={0}
+                  max={32767}
                   placeholder={docIntegration ? String(docIntegration.popularity) : '8'}
                 />
               </field.Layout.Stack>
