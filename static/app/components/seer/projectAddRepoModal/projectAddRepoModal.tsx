@@ -24,6 +24,7 @@ import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {useFetchAllPages, type ApiResponse} from 'sentry/utils/api/apiFetch';
@@ -38,7 +39,11 @@ import {
   orgDefaultAgentQueryOptions,
   seerAgentIntegrationsSelectQueryOptions,
 } from 'sentry/utils/seer/preferredAgent';
-import {isGitHubProvider} from 'sentry/utils/seer/seerProjectRepos';
+import {NON_GITHUB_PR_ITERATION_WARNING} from 'sentry/utils/seer/prIteration';
+import {
+  isGitHubDotComProvider,
+  isGitHubProvider,
+} from 'sentry/utils/seer/seerProjectRepos';
 import {getInfiniteSeerProjectsSettingsQueryOptions} from 'sentry/utils/seer/seerProjectSettings';
 import {
   PROJECT_STOPPING_POINT_OPTIONS,
@@ -165,9 +170,17 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
     }
   }, [isOnlyGithubRepos, form]);
 
-  const manageRepositoriesLink = (
-    <ExternalLink href={`/settings/${organization.slug}/repos/`} />
-  );
+  // Auto-Iterate only runs on github.com PRs. Once repos are added and none of
+  // them is on github.com, show it as off and disabled. Unlike the agent, the
+  // form value is left alone, like on the project page: it does nothing without
+  // a github.com repo, and comes back into effect if one is linked later.
+  // Unresolved repos (still loading) might be on github.com, so they don't count.
+  const hasNoGitHubDotComRepo =
+    repoEntries.length > 0 &&
+    repoEntries.every(entry => {
+      const providerId = repositoriesById.get(entry.repoId)?.provider.id;
+      return providerId !== undefined && !isGitHubDotComProvider(providerId);
+    });
 
   return (
     <Fragment>
@@ -177,17 +190,16 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
       <form.AppForm form={form}>
         <Body>
           <Stack gap="xl">
-            <Text size="md">
-              {isTokenBilledSeerEnabled(organization)
-                ? tct(
-                    "Seer uses the repositories linked to your project. If you don't see the repositories you expect, [manage_repositories_link:manage your repository connections].",
-                    {manage_repositories_link: manageRepositoriesLink}
-                  )
-                : tct(
-                    "Autofix requires you to attach one or more repositories to your project in order to run. If you don't see the repositories you expect, [manage_repositories_link:manage your repository connections].",
-                    {manage_repositories_link: manageRepositoriesLink}
-                  )}
-            </Text>
+            <Stack gap="xs">
+              <Text size="md">
+                {isTokenBilledSeerEnabled(organization)
+                  ? t('Seer uses the repositories linked to your project.')
+                  : t(
+                      'Autofix requires you to attach one or more repositories to your project in order to run.'
+                    )}
+              </Text>
+              <RepoAccessHint />
+            </Stack>
 
             <Separator orientation="horizontal" />
 
@@ -400,8 +412,9 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
                   )}
                 >
                   <field.Switch
-                    checked={field.state.value}
+                    checked={hasNoGitHubDotComRepo ? false : field.state.value}
                     onChange={field.handleChange}
+                    disabled={hasNoGitHubDotComRepo && NON_GITHUB_PR_ITERATION_WARNING}
                   />
                 </field.Layout.Row>
               )}

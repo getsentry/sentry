@@ -12,17 +12,6 @@ export interface PreloadRequestResult {
   status?: number;
 }
 
-export enum SentryInitRenderReactComponent {
-  SETUP_WIZARD = 'SetupWizard',
-}
-
-export type OnSentryInitConfiguration = {
-  component: SentryInitRenderReactComponent;
-  container: string;
-  name: 'renderReact';
-  props?: Record<string, any>;
-};
-
 declare global {
   interface Window {
     /**
@@ -36,14 +25,6 @@ declare global {
     __initialData: Config;
 
     /**
-     * This allows our server-rendered templates to push configuration that should be
-     * run after we render our main application.
-     */
-    __onSentryInit:
-      | OnSentryInitConfiguration[]
-      | {push: (config: OnSentryInitConfiguration) => void};
-
-    /**
      * Used to open tooltips for testing purposes.
      */
     __openAllTooltips: () => void;
@@ -51,6 +32,9 @@ declare global {
      * Assets public location
      */
     __sentryGlobalStaticPrefix: string;
+
+    /** Query parameters supplied by the demo sandbox. */
+    SandboxData?: {extraQueryString?: string};
 
     /**
      * Is the UI running as dev-ui proxy.
