@@ -76,7 +76,7 @@ export const AdminAuditFields = withFieldGroup({
 });
 
 export type AdminActionModalProps = ModalRenderProps & {
-  onConfirm: (params: AdminConfirmParams) => void;
+  onConfirm: (params: AdminConfirmParams) => Promise<unknown>;
 };
 
 export type AdminConfirmRenderProps = Omit<

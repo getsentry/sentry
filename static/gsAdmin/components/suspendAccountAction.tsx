@@ -48,12 +48,13 @@ export function SuspendAccountAction({
     ...defaultFormOptions,
     defaultValues,
     validators: {onDynamic: schema},
-    onSubmit: ({value}) => {
+    onSubmit: ({value}) =>
       onConfirm({
         suspensionReason: value.suspensionReason,
         ...adminAuditParams(value.audit),
-      });
-    },
+      })
+        .then(closeModal)
+        .catch(() => {}),
   });
 
   return (

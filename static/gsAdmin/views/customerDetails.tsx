@@ -673,10 +673,7 @@ export function CustomerDetails() {
                 <SuspendAccountAction
                   {...deps}
                   onConfirm={params =>
-                    onUpdateMutation.mutate(
-                      {...params, suspended: true},
-                      {onSuccess: deps.closeModal}
-                    )
+                    onUpdateMutation.mutateAsync({...params, suspended: true})
                   }
                 />
               )),
