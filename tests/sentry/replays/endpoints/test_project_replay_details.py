@@ -273,7 +273,7 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
 
     @patch("sentry.replays.usecases.delete.make_replay_delete_request")
     def test_delete_replay_from_seer(self, mock_seer_api_request: MagicMock) -> None:
-        """Test delete method deletes from Seer if summaries are enabled."""
+        """Test delete method deletes from Seer."""
         kept_replay_id = uuid4().hex
 
         t1 = datetime.datetime.now() - datetime.timedelta(seconds=10)
@@ -286,7 +286,7 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
         mock_response.status = 204
         mock_seer_api_request.return_value = mock_response
 
-        with self.feature({**REPLAYS_FEATURES, "organizations:replay-ai-summaries": True}):
+        with self.feature(REPLAYS_FEATURES):
             with TaskRunner():
                 response = self.client.delete(self.url)
                 assert response.status_code == 204
