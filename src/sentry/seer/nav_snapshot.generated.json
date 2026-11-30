@@ -846,18 +846,14 @@
     "sections": {
       "dashboards": [
         "Dashboards",
-        "Dashboards",
         "All Dashboards",
-        "Starred Dashboards",
         "Starred Dashboards"
       ],
       "explore": [
         "Explore",
-        "Explore",
         "Traces",
         "Logs",
         "Metrics",
-        "Errors",
         "Errors",
         "Profiles",
         "Replays",
@@ -866,7 +862,6 @@
         "Automations",
         "Investigations",
         "Saved Queries",
-        "Saved Queries",
         "Saved Formulas",
         "Starred Queries"
       ],
@@ -874,21 +869,17 @@
         "Insights",
         "Domains",
         "AI",
-        "AI",
         "Monitors",
         "Moved",
         "Crons",
-        "Moved",
         "Uptime",
         "Projects"
       ],
       "issues": [
         "Issues",
         "Feed",
-        "Feed",
         "Inbox",
         "User Feedback",
-        "Autofix",
         "Autofix",
         "Overview",
         "Recently Run",
@@ -896,7 +887,6 @@
         "All Views"
       ],
       "monitors": [
-        "Monitors",
         "Monitors",
         "All Monitors",
         "My Monitors",
@@ -906,7 +896,6 @@
         "Cron",
         "Uptime",
         "Mobile Build",
-        "Alerts",
         "Alerts"
       ],
       "projects": [
