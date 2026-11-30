@@ -420,12 +420,12 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
       return (
         <Fragment>
           {onDemandPeriod}
-          <Text as="div" size="sm" trim={false} italic>
+          <Text as="div" size="sm" italic>
             Per-category budget strategy
           </Text>
           {customer.planDetails.onDemandCategories.map(category => {
             return (
-              <Text as="div" size="sm" trim={false} key={category}>
+              <Text as="div" size="sm" key={category}>
                 {`${getPlanCategoryName({plan: customer.planDetails, category})}: `}
                 {`${displayPriceWithCents({
                   cents: onDemandBudgets.usedSpends[category] ?? 0,
@@ -435,7 +435,7 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
               </Text>
             );
           })}
-          <Text as="div" size="sm" trim={false}>
+          <Text as="div" size="sm">
             Total:{' '}
             {customer.onDemandMaxSpend > 0
               ? `${displayPriceWithCents({
@@ -450,10 +450,10 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
     return (
       <Fragment>
         {onDemandPeriod}
-        <Text as="div" size="sm" trim={false} italic>
+        <Text as="div" size="sm" italic>
           Shared budget strategy
         </Text>
-        <Text as="div" size="sm" trim={false}>
+        <Text as="div" size="sm">
           Total:{' '}
           {customer.onDemandMaxSpend > 0
             ? `${displayPriceWithCents({
@@ -468,7 +468,7 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
   return (
     <Fragment>
       {onDemandPeriod}
-      <Text as="div" size="sm" trim={false} italic>
+      <Text as="div" size="sm" italic>
         Disabled
       </Text>
     </Fragment>
@@ -938,11 +938,11 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                     )}
                   </Fragment>
                 )}
-                <Text as="div" size="sm" trim={false}>
+                <Text as="div" size="sm">
                   ID: {customer.partner.externalId}
                 </Text>
                 {customer.partner.partnership.id === 'HK' && (
-                  <Text as="div" size="sm" trim={false}>
+                  <Text as="div" size="sm">
                     Heroku ID: {customer.partner.name}
                   </Text>
                 )}
