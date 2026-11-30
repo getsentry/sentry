@@ -195,6 +195,9 @@ describe('getGroupMetadataItems', () => {
       value: '7',
       to: {pathname: '/organizations/org-slug/issues/1/replays/'},
     });
+    expect(getGroupMetadataItems({...args, replayCount: 50})[5]).toMatchObject({
+      value: '50',
+    });
     expect(getGroupMetadataItems({...args, replayCount: 51})[5]).toMatchObject({
       value: '50+',
     });
@@ -281,6 +284,29 @@ describe('useGroupMetadataItems', () => {
     expect(result.current[3]).toMatchObject({
       to: {pathname: expect.stringContaining('/attachments/')},
     });
+  });
+
+  it('shows Seer quick fix only when AI features are allowed', async () => {
+    const fixableGroup = GroupFixture({project, seerFixabilityScore: 0.9});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${fixableGroup.id}/attachments/`,
+      body: [],
+    });
+
+    const {result: allowed} = renderHookWithProviders(
+      () => useGroupMetadataItems({group: fixableGroup, project}),
+      {organization, additionalWrapper: Providers}
+    );
+    await waitFor(() => expect(allowed.current[6]).toMatchObject({value: 'Quick Fix'}));
+
+    const {result: hidden} = renderHookWithProviders(
+      () => useGroupMetadataItems({group: fixableGroup, project}),
+      {
+        organization: OrganizationFixture({hideAiFeatures: true}),
+        additionalWrapper: Providers,
+      }
+    );
+    expect(hidden.current[6]).toBeNull();
   });
 
   it('links to replays and reports them to route analytics', async () => {
