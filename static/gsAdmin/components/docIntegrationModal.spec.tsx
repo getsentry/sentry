@@ -151,6 +151,43 @@ describe('DocIntegrationModal', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it.each([
+    {
+      body: {name: ['This name is already taken.']},
+      message: 'This name is already taken.',
+    },
+    {
+      body: {detail: 'Unable to save integration.'},
+      message: 'Unable to save integration.',
+    },
+  ])('shows API errors and allows retrying ($message)', async ({body, message}) => {
+    const docIntegration = DocIntegrationFixture({resources: []});
+    MockApiClient.addMockResponse({
+      url: `/doc-integrations/${docIntegration.slug}/`,
+      method: 'PUT',
+      statusCode: 400,
+      body,
+    });
+
+    renderGlobalModal();
+    act(() =>
+      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Update'}));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url: `/doc-integrations/${docIntegration.slug}/`,
+      method: 'PUT',
+      body: docIntegration,
+    });
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), ' updated');
+    await userEvent.click(screen.getByRole('button', {name: 'Update'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('updates an existing doc integration with omitted resources', async () => {
     const docIntegration = DocIntegrationFixture({resources: undefined});
     const updateRequest = MockApiClient.addMockResponse({

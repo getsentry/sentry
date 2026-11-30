@@ -99,6 +99,15 @@ export function DocIntegrationModal(props: Props) {
         navigate(`/_admin/doc-integrations/${newDocIntegration.slug}/`);
       }
     },
+    onError: error => {
+      if (
+        error instanceof RequestError &&
+        setFieldErrors(form, requestErrorToFieldErrors(error, form.state.values))
+      ) {
+        return;
+      }
+      toast.error(getRequestErrorUserMessage(error, 'Unknown error while saving'));
+    },
   });
 
   const defaultValues: z.input<typeof schema> = {
@@ -115,18 +124,7 @@ export function DocIntegrationModal(props: Props) {
     ...defaultFormOptions,
     defaultValues,
     validators: {onDynamic: schema},
-    onSubmit: async ({value, formApi}) => {
-      try {
-        await mutation.mutateAsync(schema.parse(value));
-      } catch (error) {
-        const handled =
-          error instanceof RequestError &&
-          setFieldErrors(formApi, requestErrorToFieldErrors(error, formApi.state.values));
-        if (!handled) {
-          toast.error(getRequestErrorUserMessage(error, 'Unknown error while saving'));
-        }
-      }
-    },
+    onSubmit: ({value}) => mutation.mutateAsync(schema.parse(value)).catch(() => {}),
   });
 
   if (isPending) {
