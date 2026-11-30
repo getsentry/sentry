@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useState} from 'react';
+import {Fragment, useEffect, useId, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
@@ -7,6 +7,7 @@ import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ScmProviderPills} from 'sentry/components/onboarding/scm/scmProviderPills';
 import {
   PipelineModal,
@@ -19,9 +20,15 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useTimeout} from 'sentry/utils/useTimeout';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
-import {repoAccessInstallScope} from './repoAccessQuery';
+import {
+  REPO_ACCESS_POLL_INTERVAL_MS,
+  REPO_ACCESS_WAIT_MS,
+  repoAccessInstallScope,
+  repoAccessQueryOptions,
+} from './repoAccessQuery';
 
 const SEER_SCM_PROVIDERS = new Set(['github', 'github_enterprise', 'gitlab']);
 
@@ -67,7 +74,7 @@ export function useConnectScmModalFromUrl() {
 }
 
 function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProps) {
-  const {Header, Body, closeModal} = modalProps;
+  const {Header, Body} = modalProps;
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const {data, isPending, isLoadingError} = useQuery(
@@ -78,6 +85,7 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
   );
   const [installPipeline, setInstallPipeline] =
     useState<OpenPipelineModalOptions<'integration'>>();
+  const [installed, setInstalled] = useState<Integration>();
 
   useEffect(() => () => installPipeline?.onClose?.(), [installPipeline]);
 
@@ -88,7 +96,7 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
         integration.id
       );
     }
-    closeModal();
+    setInstalled(integration);
 
     void queryClient.invalidateQueries({
       ...apiOptions.queryFilter('/organizations/$organizationIdOrSlug/integrations/', {
@@ -102,6 +110,17 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
         );
       },
     });
+  }
+
+  if (installed) {
+    return (
+      <ReposStep
+        {...modalProps}
+        integration={installed}
+        repoName={repoName}
+        inputId={inputId}
+      />
+    );
   }
 
   if (installPipeline) {
@@ -148,6 +167,103 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
               openInstallPipeline={setInstallPipeline}
             />
           )}
+        </Stack>
+      </Body>
+    </Fragment>
+  );
+}
+
+interface ReposStepProps extends ModalRenderProps {
+  integration: Pick<Integration, 'id' | 'name'> & {
+    provider: Pick<Integration['provider'], 'name'>;
+  };
+  repoName: string;
+  inputId?: string;
+}
+
+function ReposStep({
+  integration,
+  repoName,
+  inputId,
+  Header,
+  Body,
+  closeModal,
+}: ReposStepProps) {
+  const organization = useOrganization();
+  const standaloneCheckId = useId();
+  const provider = integration.provider.name;
+  const [timedOut, setTimedOut] = useState(false);
+  const {start: startWaiting} = useTimeout({
+    timeMs: REPO_ACCESS_WAIT_MS,
+    onTimeout: () => setTimedOut(true),
+  });
+  useEffect(() => {
+    startWaiting();
+  }, [startWaiting]);
+
+  const {
+    data: access,
+    isError,
+    refetch,
+  } = useQuery({
+    ...repoAccessQueryOptions({
+      orgSlug: organization.slug,
+      repoName,
+      integrationId: integration.id,
+      checkId: inputId ?? standaloneCheckId,
+    }),
+    enabled: !inputId,
+    refetchIntervalInBackground: true,
+    refetchInterval: query =>
+      !timedOut && query.state.data?.json.status === 'repos_syncing'
+        ? REPO_ACCESS_POLL_INTERVAL_MS
+        : false,
+  });
+
+  const canAccess = access?.status === 'found';
+  useEffect(() => {
+    if (canAccess) {
+      closeModal();
+    }
+  }, [canAccess, closeModal]);
+
+  const isWaiting =
+    !isError &&
+    (!access || canAccess || (access.status === 'repos_syncing' && !timedOut));
+  const message = isWaiting ? (
+    <LoadingIndicator>
+      {t('Getting your repos from %s. This usually takes a few seconds.', provider)}
+    </LoadingIndicator>
+  ) : (
+    <Alert
+      variant="warning"
+      trailingItems={
+        <Alert.Button onClick={() => refetch({cancelRefetch: false})}>
+          {t('Check again')}
+        </Alert.Button>
+      }
+    >
+      {tct(
+        "Seer still can't access [repo]. On [provider], check that Sentry has access to it.",
+        {repo: <Text bold>{repoName}</Text>, provider}
+      )}
+    </Alert>
+  );
+
+  return (
+    <Fragment>
+      <Header closeButton>
+        <Text size="lg">{t('Connect source control')}</Text>
+      </Header>
+      <Body>
+        <Stack gap="lg">
+          <Text>
+            {tct('[provider] connected: [account]', {
+              provider,
+              account: <Text bold>{integration.name}</Text>,
+            })}
+          </Text>
+          {message}
         </Stack>
       </Body>
     </Fragment>
