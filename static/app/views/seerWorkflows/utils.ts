@@ -206,7 +206,7 @@ export function getNextCronFiring(
  * there are no schedules or none will fire.
  */
 export function getNextCronFiringBulk(
-  cronSchedules?: WorkflowCronSchedule[] | null
+  cronSchedules: WorkflowCronSchedule[] | null
 ): Date | undefined {
   const now = new Date();
   const firings = (cronSchedules ?? [])

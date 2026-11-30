@@ -107,7 +107,7 @@ const DEFAULT_TIMEZONE = 'UTC';
  * timezone for every crontab, so it uses the first schedule's. Returns undefined
  * when there are no saved schedules.
  */
-function getSavedSchedule(cronSchedules?: WorkflowCronSchedule[] | null) {
+function getSavedSchedule(cronSchedules: WorkflowCronSchedule[] | null) {
   const [first] = cronSchedules ?? [];
   if (!cronSchedules || !first) {
     return;
@@ -148,7 +148,7 @@ export function ScheduledInvestigationForm(
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
         };
 
-  // Missing when creating, and until the API returns the schedules
+  // Nothing is saved yet when creating
   const savedSchedule =
     props.mode === 'edit' ? getSavedSchedule(props.config.cronSchedules) : undefined;
 
@@ -236,7 +236,7 @@ export function ScheduledInvestigationForm(
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
-            // Shows what was saved once the API returns the schedules
+            // Shows the schedules as they were saved
             crontabs: getSavedSchedule(config.cronSchedules)?.crontabs ?? value.crontabs,
             timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),

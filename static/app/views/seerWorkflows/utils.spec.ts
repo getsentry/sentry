@@ -115,7 +115,7 @@ describe('getNextCronFiringBulk', () => {
   it('returns undefined without a schedule that can fire', () => {
     jest.useFakeTimers({now: new Date('2026-10-23T09:00:00Z')});
 
-    expect(getNextCronFiringBulk(undefined)).toBeUndefined();
+    expect(getNextCronFiringBulk(null)).toBeUndefined();
     expect(getNextCronFiringBulk([])).toBeUndefined();
     expect(
       getNextCronFiringBulk([

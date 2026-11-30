@@ -128,6 +128,10 @@ export type SeerServiceAccountResponse = {
 };
 
 export type SeerWorkflowConfigResponse = {
+  /**
+   * When a scheduled automation runs. Null when it has no saved schedules
+   */
+  cronSchedules: WorkflowCronSchedule[] | null;
   dateAdded: string;
   dateUpdated: string;
   enabled: boolean;
@@ -151,11 +155,6 @@ export type SeerWorkflowConfigResponse = {
    * ID of the user who created the config. Omitted if unset
    */
   createdBy?: string;
-  /**
-   * When a scheduled automation runs. Null when it has no saved schedules. Not
-   * returned by the API yet
-   */
-  cronSchedules?: WorkflowCronSchedule[] | null;
   /**
    * When the latest visible run started. Omitted if there are none
    */

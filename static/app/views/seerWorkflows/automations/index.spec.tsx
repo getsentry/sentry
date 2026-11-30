@@ -172,8 +172,8 @@ describe('AutomationsList', () => {
       }),
       SeerWorkflowConfigFixture({
         id: '3',
-        strategy: 'missing_schedule_strategy',
-        cronSchedules: undefined,
+        strategy: 'null_schedule_strategy',
+        cronSchedules: null,
       }),
     ]);
 
@@ -185,7 +185,7 @@ describe('AutomationsList', () => {
       getCard('unscheduled_strategy').queryByText(/Next run/)
     ).not.toBeInTheDocument();
     expect(
-      getCard('missing_schedule_strategy').queryByText(/Next run/)
+      getCard('null_schedule_strategy').queryByText(/Next run/)
     ).not.toBeInTheDocument();
   });
 

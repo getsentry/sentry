@@ -99,7 +99,7 @@ describe('AutomationDetail', () => {
       SeerWorkflowConfigFixture({
         id: '42',
         strategy: 'unscheduled_strategy',
-        cronSchedules: [],
+        cronSchedules: null,
       })
     );
     renderDetail();
