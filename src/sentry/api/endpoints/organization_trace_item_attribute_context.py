@@ -34,6 +34,7 @@ from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
+    RESPONSE_NO_CONTENT,
     RESPONSE_NOT_FOUND,
     RESPONSE_UNAUTHORIZED,
 )
@@ -209,6 +210,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 "TraceItemAttributeContextPutResponse",
                 TraceItemAttributeContextResponse | TraceItemAttributeContextListResponse,
             ),
+            204: RESPONSE_NO_CONTENT,
             400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
@@ -220,6 +222,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         self, request: Request, organization: Organization, key: str
     ) -> (
         Response[TraceItemAttributeContextResponse | TraceItemAttributeContextListResponse]
+        | Response[None]
         | Response[DetailResponse]
         | Response[ValidationErrorResponse]
     ):
@@ -230,8 +233,10 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         attributes cannot be given custom context, and the attribute must have been seen
         in stored data. Send `datasets` to save the same context for several datasets at
         once; it returns them all as `contexts`, and saves none if any dataset is rejected.
-        Returns `201` when any new context is created and `200` when only existing context
-        is updated.
+        Context left with no description, notes, or examples is deleted, so a project goes
+        back to any organization-wide context. Deleted context is left out of `contexts`;
+        with `dataset`, the response is an empty `204`. Otherwise, returns `201` when any
+        new context is created and `200` when none is.
         """
         if not self.has_feature(organization, request):
             return Response(status=404)
@@ -295,7 +300,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
             for dataset in sorted(internal_names):
                 # Race-safe: the lookup kwargs match the unique constraints, so a losing
                 # concurrent INSERT is caught by update_or_create rather than 500ing.
-                saved[dataset] = TraceItemAttributeContext.objects.update_or_create(
+                context, created = TraceItemAttributeContext.objects.update_or_create(
                     organization=organization,
                     project=scope_project,
                     item_type=TraceItemTypes.get_id_for_type_name(dataset),
@@ -309,8 +314,15 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                         "created_by_id": acting_user_id(request.user),
                     },
                 )
+                if context.brief or context.additional_context or context.examples:
+                    saved[dataset] = (context, created)
+                else:
+                    context.delete()
 
-        contexts = [saved[dataset][0] for dataset in datasets]
+        if "dataset" in data and not saved:
+            return Response(status=204)
+
+        contexts = [saved[dataset][0] for dataset in datasets if dataset in saved]
         status = 201 if any(created for _, created in saved.values()) else 200
         response_serializer = TraceItemAttributeContextSerializer()
         body: TraceItemAttributeContextResponse | TraceItemAttributeContextListResponse
