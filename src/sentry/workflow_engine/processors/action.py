@@ -47,8 +47,10 @@ class StatusUpdateResult(NamedTuple):
 
 
 def get_workflow_action_group_statuses(
-    action_to_workflows_ids: dict[int, set[int]], group: Group, workflow_ids: set[int]
-) -> dict[int, list[WorkflowActionGroupStatus]]:
+    action_to_workflows_ids: dict[ActionId, set[WorkflowId]],
+    group: Group,
+    workflow_ids: set[WorkflowId],
+) -> dict[ActionId, list[WorkflowActionGroupStatus]]:
     """
     Returns a mapping of action IDs to their corresponding WorkflowActionGroupStatus objects
     given the provided action_to_workflows_ids and group.
@@ -58,7 +60,7 @@ def get_workflow_action_group_statuses(
         group=group, action_id__in=action_to_workflows_ids.keys(), workflow_id__in=workflow_ids
     )
 
-    actions_with_statuses: dict[int, list[WorkflowActionGroupStatus]] = defaultdict(list)
+    actions_with_statuses: dict[ActionId, list[WorkflowActionGroupStatus]] = defaultdict(list)
 
     for status in all_statuses:
         workflow_id = status.workflow_id
@@ -74,18 +76,18 @@ def get_workflow_action_group_statuses(
 
 
 def process_workflow_action_group_statuses(
-    action_to_workflows_ids: dict[int, set[int]],
-    action_to_statuses: dict[int, list[WorkflowActionGroupStatus]],
-    workflow_frequencies: dict[int, timedelta],
+    action_to_workflows_ids: dict[ActionId, set[WorkflowId]],
+    action_to_statuses: dict[ActionId, list[WorkflowActionGroupStatus]],
+    workflow_frequencies: dict[WorkflowId, timedelta],
     group: Group,
     now: datetime,
-) -> tuple[dict[int, set[int]], set[int], list[WorkflowActionGroupStatus]]:
+) -> tuple[dict[ActionId, set[WorkflowId]], set[int], list[WorkflowActionGroupStatus]]:
     """
     Determine which workflow actions should be fired based on their statuses.
     Prepare the statuses to update and create.
     """
 
-    updated_action_to_workflows_ids: dict[int, set[int]] = defaultdict(set)
+    updated_action_to_workflows_ids: dict[ActionId, set[WorkflowId]] = defaultdict(set)
     statuses_to_update: set[int] = set()
 
     for action_id, statuses in action_to_statuses.items():
@@ -227,13 +229,13 @@ def get_unique_active_actions(
     actions_queryset: BaseQuerySet[Action],
     event_data: WorkflowEventData,
 ) -> BaseQuerySet[Action]:
-    """Return one active action per handler deduplication key."""
+    """Return one active, supported action per handler deduplication key."""
     dedup_key_to_action_id: dict[str, int] = {}
 
     dropped = defaultdict[str, set[int]](set)
 
     active_actions = (action for action in actions_queryset if action.status == ObjectStatus.ACTIVE)
-    for action in active_actions:
+    for action in get_supported_actions(active_actions, event_data):
         dedup_key = action.get_dedup_key()
         previous_action_id = dedup_key_to_action_id.get(dedup_key)
         if previous_action_id is not None:
@@ -279,10 +281,10 @@ def fire_actions(
 
 
 def _filter_by_group_frequency(
-    action_to_workflows_ids: dict[int, set[int]],
-    workflow_frequencies: dict[int, timedelta],
+    action_to_workflows_ids: dict[ActionId, set[WorkflowId]],
+    workflow_frequencies: dict[WorkflowId, timedelta],
     group: Group,
-) -> dict[int, set[int]]:
+) -> dict[ActionId, set[WorkflowId]]:
     action_to_statuses = get_workflow_action_group_statuses(
         action_to_workflows_ids=action_to_workflows_ids,
         group=group,
@@ -314,6 +316,9 @@ def get_eligible_action_workflows(
 ) -> dict[ActionId, set[WorkflowId]]:
     """Return eligible workflow IDs per action, applying per-group frequency where configured."""
     organization = event_data.get_organization()
+    if not filtered_action_groups:
+        return {}
+
     associations = DataConditionGroupAction.objects.filter(
         condition_group__in=filtered_action_groups,
         condition_group__workflowdataconditiongroup__workflow__organization_id=organization.id,
@@ -322,21 +327,21 @@ def get_eligible_action_workflows(
         "condition_group__workflowdataconditiongroup__workflow_id",
         "condition_group__workflowdataconditiongroup__workflow__config",
     )
-    supported_actions = get_supported_actions(
-        Action.objects.filter(
-            id__in={action_id for action_id, _, _ in associations}, status=ObjectStatus.ACTIVE
-        ),
-        event_data,
+    active_actions = Action.objects.filter(
+        id__in={action_id for action_id, _, _ in associations}, status=ObjectStatus.ACTIVE
     )
-    supported_action_ids = {action.id for action in supported_actions}
-    eligible_actions: dict[int, set[int]] = defaultdict(set)
-    actions_with_frequency: dict[int, set[int]] = defaultdict(set)
-    workflow_frequencies: dict[int, timedelta] = {}
+    # Inactive actions count towards frequency and history, but may have retired handler types.
+    unsupported_action_ids = {action.id for action in active_actions} - {
+        action.id for action in get_supported_actions(active_actions, event_data)
+    }
+    eligible_actions: dict[ActionId, set[WorkflowId]] = defaultdict(set)
+    actions_with_frequency: dict[ActionId, set[WorkflowId]] = defaultdict(set)
+    workflow_frequencies: dict[WorkflowId, timedelta] = {}
     group = event_data.group
     for action_id, workflow_id, config in associations:
-        if action_id not in supported_action_ids:
+        if action_id in unsupported_action_ids:
             continue
-        frequency = config.get("frequency", 0)
+        frequency = config.get("frequency") or 0
         if group is None or frequency == 0:
             eligible_actions[action_id].add(workflow_id)
         else:
@@ -349,7 +354,7 @@ def get_eligible_action_workflows(
         ).items():
             eligible_actions[action_id].update(workflow_ids)
 
-    return eligible_actions
+    return dict(eligible_actions)
 
 
 def filter_recently_fired_workflow_actions(

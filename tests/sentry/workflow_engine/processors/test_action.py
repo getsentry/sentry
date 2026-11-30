@@ -5,6 +5,7 @@ from uuid import uuid4
 from django.db import connection
 from django.utils import timezone
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.base import IntegrationFeatures
 from sentry.models.activity import Activity
 from sentry.notifications.models.notificationaction import ActionTarget
@@ -440,18 +441,18 @@ class TestIsActionPermitted(BaseWorkflowTest):
 
 
 @freeze_time("2024-01-09")
-class TestInboxActionFrequency(BaseWorkflowTest):
+class TestActionFrequencyEligibility(BaseWorkflowTest):
     def setUp(self) -> None:
-        self.inbox = self.create_workflow(type=Workflow.Type.INBOX, config={"frequency": 0})
-        self.inbox_group, self.inbox_action = self.create_workflow_action(
-            self.inbox,
+        self.unthrottled = self.create_workflow(config={"frequency": 0})
+        self.unthrottled_group, self.action = self.create_workflow_action(
+            self.unthrottled,
             action=self.create_action(
                 type=Action.Type.EMAIL,
                 config={"target_type": ActionTarget.USER, "target_identifier": str(self.user.id)},
             ),
         )
-        self.alert = self.create_workflow(config={"frequency": 30})
-        self.alert_group, _ = self.create_workflow_action(self.alert)
+        self.throttled = self.create_workflow(config={"frequency": 30})
+        self.throttled_group, self.throttled_action = self.create_workflow_action(self.throttled)
         self.activity = Activity(
             project=self.project,
             group=self.group,
@@ -462,70 +463,62 @@ class TestInboxActionFrequency(BaseWorkflowTest):
         self.event_data = WorkflowEventData(event=self.activity, group=self.group)
 
     def test_group_less_event_skips_frequency_and_rejects_unsupported_actions(self) -> None:
-        self.inbox.update(config={"frequency": 30})
+        supported_group, _ = self.create_workflow_action(self.throttled, action=self.action)
         event_data = WorkflowEventData(
             event=OrganizationEvent(organization_id=self.organization.id, event_id=uuid4()),
             organization=self.organization,
         )
-        unsupported_group, _ = self.create_workflow_action(self.inbox)
         with (
             patch.dict(action_handler_registry.registrations, {Action.Type.EMAIL: ActionHandler}),
             self.assertNumQueries(2),  # Read associations and candidate actions once each.
         ):
             eligible = get_eligible_action_workflows(
-                {self.inbox_group, unsupported_group}, event_data
+                {supported_group, self.throttled_group}, event_data
             )
-        assert eligible == {self.inbox_action.id: {self.inbox.id}}
+        assert eligible == {self.action.id: {self.throttled.id}}
         assert not WorkflowActionGroupStatus.objects.exists()
 
-    def test_omitted_frequency_bypasses_status_for_alerts(self) -> None:
-        self.alert.update(config={})
-        for _ in range(2):
-            assert get_eligible_action_workflows({self.alert_group}, self.event_data)
+    def test_unset_frequency_bypasses_status(self) -> None:
+        for config in ({}, {"frequency": None}):
+            Workflow.objects.filter(pk=self.throttled.pk).update(config=config)
+            assert get_eligible_action_workflows({self.throttled_group}, self.event_data) == {
+                self.throttled_action.id: {self.throttled.id}
+            }
         assert not WorkflowActionGroupStatus.objects.exists()
 
     def test_shared_action_keeps_only_eligible_workflows(self) -> None:
-        self._assert_shared_action_keeps_only_eligible_workflows(Workflow.Type.ALERT)
-
-    def test_shared_action_keeps_only_eligible_seer_workflows(self) -> None:
-        self._assert_shared_action_keeps_only_eligible_workflows(Workflow.Type.SEER_INVESTIGATION)
-
-    def _assert_shared_action_keeps_only_eligible_workflows(
-        self, workflow_type: Workflow.Type
-    ) -> None:
-        self.alert.update(type=workflow_type)
-        shared_group, _ = self.create_workflow_action(self.alert, action=self.inbox_action)
-        groups = {self.inbox_group, shared_group}
+        shared_group, _ = self.create_workflow_action(self.throttled, action=self.action)
+        groups = {self.unthrottled_group, shared_group}
         assert get_eligible_action_workflows(groups, self.event_data) == {
-            self.inbox_action.id: {self.inbox.id, self.alert.id}
+            self.action.id: {self.unthrottled.id, self.throttled.id}
         }
         assert get_eligible_action_workflows(groups, self.event_data) == {
-            self.inbox_action.id: {self.inbox.id}
+            self.action.id: {self.unthrottled.id}
         }
 
-    def test_alert_insert_conflict_does_not_drop_shared_inbox_action(self) -> None:
-        shared_group, _ = self.create_workflow_action(self.alert, action=self.inbox_action)
+    def test_insert_conflict_does_not_drop_unthrottled_workflow(self) -> None:
+        shared_group, _ = self.create_workflow_action(self.throttled, action=self.action)
         with patch(
             "sentry.workflow_engine.processors.action.update_workflow_action_group_statuses",
             return_value=StatusUpdateResult(
                 updated=0,
                 created=0,
-                not_created=[(self.alert.id, self.inbox_action.id)],
+                not_created=[(self.throttled.id, self.action.id)],
             ),
         ):
             eligible = get_eligible_action_workflows(
-                {self.inbox_group, shared_group}, self.event_data
+                {self.unthrottled_group, shared_group}, self.event_data
             )
-        assert eligible == {self.inbox_action.id: {self.inbox.id}}
+        assert eligible == {self.action.id: {self.unthrottled.id}}
 
-    def test_equivalent_inbox_actions_dispatch_once_per_evaluation(self) -> None:
-        duplicate = self.create_action(type=Action.Type.EMAIL, config=self.inbox_action.config)
-        self.create_workflow_action(self.inbox, action=duplicate)
+    def test_equivalent_unthrottled_actions_dispatch_once_per_evaluation(self) -> None:
+        duplicate = self.create_action(type=Action.Type.EMAIL, config=self.action.config)
+        self.create_workflow_action(self.unthrottled, action=duplicate)
         detector = self.create_detector(project=self.project)
         with (
             patch(
                 "sentry.workflow_engine.processors.workflow.get_workflows_by_detectors",
-                return_value={self.inbox},
+                return_value={self.unthrottled},
             ),
             patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
         ):
@@ -537,17 +530,16 @@ class TestInboxActionFrequency(BaseWorkflowTest):
         assert not WorkflowActionGroupStatus.objects.exists()
 
     def test_excludes_other_organizations(self) -> None:
-        foreign = self.create_workflow(
-            type=Workflow.Type.INBOX, organization=self.create_organization()
-        )
+        foreign = self.create_workflow(organization=self.create_organization())
         foreign_group, _ = self.create_workflow_action(foreign)
         eligible = get_eligible_action_workflows({foreign_group}, self.event_data)
         assert eligible == {}
         assert not WorkflowActionGroupStatus.objects.exists()
 
     def test_mixed_activity_processing_preserves_throttle_and_notification_uuid(self) -> None:
+        self.unthrottled.update(type=Workflow.Type.INBOX)
         # Prime only the alert's throttle, then evaluate both workflows normally.
-        filter_recently_fired_workflow_actions({self.alert_group}, self.event_data)
+        filter_recently_fired_workflow_actions({self.throttled_group}, self.event_data)
         status = WorkflowActionGroupStatus.objects.get()
         status.update(date_updated=timezone.now() - timedelta(minutes=1))
         previous_date = status.date_updated
@@ -555,7 +547,7 @@ class TestInboxActionFrequency(BaseWorkflowTest):
         with (
             patch(
                 "sentry.workflow_engine.processors.workflow.get_workflows_by_detectors",
-                return_value={self.inbox, self.alert},
+                return_value={self.unthrottled, self.throttled},
             ),
             patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
         ):
@@ -565,12 +557,31 @@ class TestInboxActionFrequency(BaseWorkflowTest):
         assert result.has_triggered_actions()
         enqueue.assert_called_once()
         params = enqueue.call_args.kwargs["kwargs"]
-        assert params["action_id"] == self.inbox_action.id
-        assert params["workflow_id"] == self.inbox.id
+        assert params["action_id"] == self.action.id
+        assert params["workflow_id"] == self.unthrottled.id
         assert params["activity_id"] == self.activity.id
         history = WorkflowFireHistory.objects.get()
-        assert history.workflow_id == self.inbox.id
+        assert history.workflow_id == self.unthrottled.id
         assert params["notification_uuid"] == str(history.notification_uuid)
         status.refresh_from_db()
         assert status.date_updated == previous_date
         assert WorkflowActionGroupStatus.objects.count() == 1
+
+    def test_inactive_action_records_frequency_and_history_without_dispatch(self) -> None:
+        Action.objects.filter(pk=self.throttled_action.pk).update(
+            status=ObjectStatus.DISABLED, type="seer_workflow"
+        )
+        detector = self.create_detector(project=self.project)
+        with (
+            patch(
+                "sentry.workflow_engine.processors.workflow.get_workflows_by_detectors",
+                return_value={self.throttled},
+            ),
+            patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
+        ):
+            process_workflows(
+                DelayedWorkflowClient(), self.event_data, timezone.now(), detector=detector
+            )
+        assert WorkflowActionGroupStatus.objects.get().action_id == self.throttled_action.id
+        assert WorkflowFireHistory.objects.get().workflow_id == self.throttled.id
+        enqueue.assert_not_called()
