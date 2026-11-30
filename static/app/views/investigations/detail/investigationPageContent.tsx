@@ -319,8 +319,10 @@ export function InvestigationPageContent({
   const askSeerAboutHypothesis = askSeer
     ? (hypothesis: InvestigationHypothesis) =>
         askSeer({
-          prompt: t('What would you like to know about this hypothesis?'),
-          context: {
+          type: 'hypothesis',
+          id: hypothesis.id,
+          title: hypothesis.statement,
+          data: {
             investigation: getInvestigationReference(investigation),
             hypothesis: getHypothesisLLMContext(
               hypothesis,
@@ -332,8 +334,11 @@ export function InvestigationPageContent({
   const askSeerAboutHypotheses = askSeer
     ? (hypotheses: InvestigationHypothesis[]) =>
         askSeer({
-          prompt: t('What would you like to know about these hypotheses?'),
-          context: {
+          type: 'hypothesis',
+          // The whole panel, a separate chip from any single hypothesis attached.
+          id: `${investigation.id}:all`,
+          count: hypotheses.length,
+          data: {
             investigation: getInvestigationReference(investigation),
             hypotheses: hypotheses.map(hypothesis =>
               getHypothesisLLMContext(

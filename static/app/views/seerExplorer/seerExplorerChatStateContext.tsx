@@ -13,6 +13,7 @@ import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 import {useRefreshPageOnSeerWrite} from './hooks/useRefreshPageOnSeerWrite';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import type {ChatPrompt} from './chatPrompt';
+import {getContextChipKey, type ContextChip} from './contextChips';
 import type {SeerExplorerRunId} from './types';
 import {SeerExplorerDeepLinkParamProvider} from './utils';
 
@@ -30,6 +31,10 @@ type SeerExplorerChatState = {
   /** An "Ask Seer" question waiting for the user's reply. Never persisted. */
   chatPrompt: ChatPrompt | null;
   chatStates: Record<SeerExplorerRunId, ChatState>;
+  /** What "Ask Seer" entry points attached to the next message. Never persisted. */
+  contextChips: ContextChip[];
+  /** Bumped on each attach, so the composer takes focus even for a chip it already has. */
+  contextChipsFocusKey: number;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
 };
@@ -42,7 +47,12 @@ type ChatStateAction =
   | {payload: ChatPrompt | null; type: 'set chat prompt'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
   /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
-  | {payload: ChatPrompt; type: 'restore chat prompt'};
+  | {payload: ChatPrompt; type: 'restore chat prompt'}
+  | {payload: ContextChip; type: 'add context chip'}
+  | {payload: string; type: 'remove context chip'}
+  | {payload: ContextChip[]; type: 'set context chips'}
+  /** Puts back the chips of a failed send, ahead of any attached since. */
+  | {payload: ContextChip[]; type: 'restore context chips'};
 
 const RUN_ID_STORAGE_KEY = 'seer-explorer-run-id';
 
@@ -64,8 +74,28 @@ function initState(): SeerExplorerChatState {
     runId: readRunIdFromStorage(),
     chatPrompt: null,
     chatStates: {},
+    contextChips: [],
+    contextChipsFocusKey: 0,
     pendingRestart: null,
   };
+}
+
+/** Adds chips, replacing one with the same key in place so it isn't listed twice. */
+function mergeContextChips(
+  chips: ContextChip[],
+  added: readonly ContextChip[]
+): ContextChip[] {
+  const merged = [...chips];
+  for (const chip of added) {
+    const key = getContextChipKey(chip);
+    const index = merged.findIndex(existing => getContextChipKey(existing) === key);
+    if (index === -1) {
+      merged.push(chip);
+    } else {
+      merged[index] = chip;
+    }
+  }
+  return merged;
 }
 
 function chatStateReducer(
@@ -119,6 +149,33 @@ function chatStateReducer(
       }
       return {...state, chatPrompt: action.payload};
     }
+    case 'add context chip': {
+      return {
+        ...state,
+        contextChips: mergeContextChips(state.contextChips, [action.payload]),
+        contextChipsFocusKey: state.contextChipsFocusKey + 1,
+      };
+    }
+    case 'remove context chip': {
+      return {
+        ...state,
+        contextChips: state.contextChips.filter(
+          chip => getContextChipKey(chip) !== action.payload
+        ),
+      };
+    }
+    case 'set context chips': {
+      if (state.contextChips.length === 0 && action.payload.length === 0) {
+        return state;
+      }
+      return {...state, contextChips: action.payload};
+    }
+    case 'restore context chips': {
+      return {
+        ...state,
+        contextChips: mergeContextChips(action.payload, state.contextChips),
+      };
+    }
     default:
       return state;
   }
@@ -129,6 +186,8 @@ export const SeerExplorerChatStateContext = createContext<SeerExplorerChatState>
   runId: null,
   chatPrompt: null,
   chatStates: {},
+  contextChips: [],
+  contextChipsFocusKey: 0,
   pendingRestart: null,
 });
 export const SeerExplorerChatDispatchContext = createContext<Dispatch<ChatStateAction>>(

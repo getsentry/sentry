@@ -155,10 +155,10 @@ function InvestigationNotebookBlockInner({
   const handleAskSeer = askSeer
     ? () =>
         askSeer({
-          prompt: block.title
-            ? t('How do you want to steer the investigation: "%s"?', block.title)
-            : t('How do you want to steer this block?'),
-          context: {
+          type: 'investigation-block',
+          id: block.id,
+          title: block.title || undefined,
+          data: {
             investigation: getInvestigationReference(investigation),
             block: blockLLMContext,
           },

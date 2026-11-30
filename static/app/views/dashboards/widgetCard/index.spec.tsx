@@ -27,6 +27,10 @@ import {
 import WidgetCard from 'sentry/views/dashboards/widgetCard';
 import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 import {TableWidgetVisualization} from 'sentry/views/dashboards/widgets/tableWidget/tableWidgetVisualization';
+import {
+  SeerExplorerContext,
+  useSeerExplorerContext,
+} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
 import {ReleaseWidgetQueries} from './releaseWidgetQueries';
 
@@ -187,6 +191,62 @@ describe('Dashboards > WidgetCard', () => {
       'href',
       '/organizations/org-slug/explore/errors/results/?environment=prod&field=count%28%29&field=failure_count%28%29&name=Errors&project=1&query=event.type%3Aerror&queryDataset=error-events&statsPeriod=14d&yAxis=count%28%29&yAxis=failure_count%28%29'
     );
+  });
+
+  it('attaches the widget to Seer Agent from Ask Seer', async () => {
+    const addContextChip = jest.fn();
+    function AddContextChipProvider({children}: {children: React.ReactNode}) {
+      const seerExplorer = useSeerExplorerContext();
+      return (
+        <SeerExplorerContext.Provider value={{...seerExplorer, addContextChip}}>
+          {children}
+        </SeerExplorerContext.Provider>
+      );
+    }
+    render(
+      <WidgetCard
+        widget={{...multipleQueryWidget, id: '7'}}
+        selection={selection}
+        onDelete={() => {}}
+        onEdit={() => {}}
+        onDuplicate={() => {}}
+        showContextMenu
+        widgetLimitReached={false}
+        widgetLegendState={widgetLegendState}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['discover-basic', 'seer-explorer', 'seer-explorer-chat-prompts'],
+          openMembership: true,
+          hideAiFeatures: false,
+        }),
+        additionalWrapper: AddContextChipProvider,
+        initialRouterConfig: {
+          route: '/organizations/:orgId/dashboard/:dashboardId/',
+          location: {pathname: '/organizations/org-slug/dashboard/42/'},
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByLabelText('Widget actions'));
+    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
+
+    expect(addContextChip).toHaveBeenCalledWith({
+      type: 'widget',
+      id: '7',
+      title: 'Errors',
+      data: expect.objectContaining({
+        title: 'Errors',
+        widgetType: WidgetType.ERRORS,
+        queries: [
+          expect.objectContaining({
+            name: 'errors',
+            aggregates: ['count()', 'failure_count()'],
+          }),
+          expect.objectContaining({name: 'default'}),
+        ],
+      }),
+    });
   });
 
   it('renders widget description in dashboard', async () => {

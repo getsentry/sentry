@@ -27,6 +27,7 @@ import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
+import {toContextChipData, type ContextChip} from './contextChips';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -173,8 +174,10 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
     if (wasVisible && !isVisible && !isRedocking) {
       removeRunIdParam();
-      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in.
+      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in,
+      // and neither do the chips attached for the next message.
       dispatch({type: 'set chat prompt', payload: null});
+      dispatch({type: 'set context chips', payload: []});
       dispatch({type: 'set pending restart', payload: null});
     }
   }, [isOpen, isPoppedOut, removeRunIdParam, dispatch]);
@@ -236,6 +239,26 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       });
     },
     [openSeerExplorer]
+  );
+
+  const addContextChip = useCallback(
+    (chip: ContextChip) => {
+      // Like a question, a chip joins the conversation on screen, or a new chat.
+      if (!isOpen && !isPoppedOut) {
+        dispatch({type: 'set run id', payload: null});
+      }
+      dispatch({
+        type: 'add context chip',
+        payload: {...chip, data: toContextChipData(chip.data)},
+      });
+      openSeerExplorer();
+    },
+    [dispatch, isOpen, isPoppedOut, openSeerExplorer]
+  );
+
+  const removeContextChip = useCallback(
+    (key: string) => dispatch({type: 'remove context chip', payload: key}),
+    [dispatch]
   );
 
   // Outside the chat, "post a message" means opening the Explorer on it;
@@ -397,9 +420,11 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
+      addContextChip,
       isOpen,
       openChatPrompt,
       openSeerExplorer,
+      removeContextChip,
       closeSeerExplorer,
       toggleSeerExplorer,
       sessionState,
@@ -412,9 +437,11 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       unreadCount,
     }),
     [
+      addContextChip,
       isOpen,
       openChatPrompt,
       openSeerExplorer,
+      removeContextChip,
       closeSeerExplorer,
       toggleSeerExplorer,
       sessionState,

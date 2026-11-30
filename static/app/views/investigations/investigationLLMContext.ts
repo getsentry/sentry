@@ -14,13 +14,11 @@ import type {
   InvestigationOrchestration,
 } from './types';
 
-type InvestigationChatPrompt = Parameters<SeerExplorerContextValue['openChatPrompt']>[0];
-
 /**
  * "Ask Seer" about an investigation, one of its hypotheses, or one of its
- * blocks: Seer Agent opens on a question from Seer, and the user's reply carries
- * what that question is about as context, the way a dashboard widget's "Ask
- * Seer" does. Refining a block or steering the investigation happens in that
+ * blocks: Seer Agent opens with that thing attached to the composer draft, the
+ * way a dashboard widget's "Ask Seer" does, and it goes out with the user's
+ * next message. Refining a block or steering the investigation happens in that
  * chat.
  *
  * The context is what that thing reports to the LLM context tree: the
@@ -31,17 +29,16 @@ type InvestigationChatPrompt = Parameters<SeerExplorerContextValue['openChatProm
  * "Ask Seer" entry point.
  */
 export function useInvestigationAskSeer():
-  | ((prompt: InvestigationChatPrompt) => void)
+  | SeerExplorerContextValue['addContextChip']
   | undefined {
   const organization = useOrganization();
-  const {openChatPrompt} = useSeerExplorerContext();
+  const {addContextChip} = useSeerExplorerContext();
 
   const isAvailable =
-    // The chat endpoint drops the question and its context without this flag.
     organization.features.includes('seer-explorer-chat-prompts') &&
     isSeerExplorerEnabled(organization);
 
-  return isAvailable ? openChatPrompt : undefined;
+  return isAvailable ? addContextChip : undefined;
 }
 
 /**

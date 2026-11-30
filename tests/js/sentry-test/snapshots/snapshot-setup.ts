@@ -29,7 +29,14 @@ if (globalThis.window === undefined) {
     navigator: {userAgent: ''},
     addEventListener: () => {},
     removeEventListener: () => {},
-    matchMedia: () => ({matches: false, addListener: () => {}, removeListener: () => {}}),
+    // framer-motion's reduced-motion check (e.g. IconSeer) listens with addEventListener.
+    matchMedia: () => ({
+      matches: false,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
     getComputedStyle: () => ({}),
     requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0),
   } as any;

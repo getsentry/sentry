@@ -63,17 +63,17 @@ const titleGenerationUrl =
 const orchestrationUrl =
   '/organizations/org-slug/investigations/investigation-1/orchestration/';
 
-/** Stands in for Seer Agent, which is what takes an "Ask Seer" question. */
-function ChatPromptProvider({
+/** Stands in for Seer Agent, which is what takes an "Ask Seer" chip. */
+function ContextChipProvider({
   children,
-  openChatPrompt,
+  addContextChip,
 }: {
+  addContextChip: SeerExplorerContextValue['addContextChip'];
   children: ReactNode;
-  openChatPrompt: SeerExplorerContextValue['openChatPrompt'];
 }) {
   const seerExplorer = useSeerExplorerContext();
   return (
-    <SeerExplorerContext.Provider value={{...seerExplorer, openChatPrompt}}>
+    <SeerExplorerContext.Provider value={{...seerExplorer, addContextChip}}>
       {children}
     </SeerExplorerContext.Provider>
   );
@@ -82,16 +82,16 @@ function ChatPromptProvider({
 function renderView(
   renderOrganization = organization,
   queryClient = makeTestQueryClient(),
-  openChatPrompt?: SeerExplorerContextValue['openChatPrompt']
+  addContextChip?: SeerExplorerContextValue['addContextChip']
 ) {
   const result = render(<InvestigationDetailView />, {
     additionalWrapper: ({children}) => {
       return (
         <QueryClientProvider client={queryClient}>
-          {openChatPrompt ? (
-            <ChatPromptProvider openChatPrompt={openChatPrompt}>
+          {addContextChip ? (
+            <ContextChipProvider addContextChip={addContextChip}>
               {children}
-            </ChatPromptProvider>
+            </ContextChipProvider>
           ) : (
             children
           )}
@@ -2401,15 +2401,17 @@ describe('Investigation detail', () => {
   it('asks Seer about a block with its result as context', async () => {
     const investigation = investigationWithQueryResult();
     MockApiClient.addMockResponse({url: detailUrl, body: investigation});
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
+    renderView(askSeerOrganization, makeTestQueryClient(), addContextChip);
     await chooseBlockAction('Latency query', 'Ask Seer');
 
-    expect(openChatPrompt).toHaveBeenCalledTimes(1);
-    expect(openChatPrompt).toHaveBeenCalledWith({
-      prompt: 'How do you want to steer the investigation: "Latency query"?',
-      context: {
+    expect(addContextChip).toHaveBeenCalledTimes(1);
+    expect(addContextChip).toHaveBeenCalledWith({
+      type: 'investigation-block',
+      id: 'block-2',
+      title: 'Latency query',
+      data: {
         investigation: {
           id: 'investigation-1',
           title: 'Investigate database latency',
@@ -2426,7 +2428,7 @@ describe('Investigation detail', () => {
         },
       },
     });
-    // The question goes to Seer Agent; nothing opens or runs in the block.
+    // The block goes to Seer Agent; nothing opens or runs in the block.
     expect(screen.queryByTestId('investigation-transcript')).not.toBeInTheDocument();
   });
 
@@ -2438,12 +2440,12 @@ describe('Investigation detail', () => {
       output: InvestigationQueryOutputFixture({tableMarkdown: row.repeat(1000)}),
     };
     MockApiClient.addMockResponse({url: detailUrl, body: investigation});
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
+    renderView(askSeerOrganization, makeTestQueryClient(), addContextChip);
     await chooseBlockAction('Latency query', 'Ask Seer');
 
-    const {block} = openChatPrompt.mock.calls[0][0].context;
+    const {block} = addContextChip.mock.calls[0][0].data;
     expect(block.output).toHaveLength(4000);
     expect(row.repeat(1000).startsWith(block.output)).toBe(true);
     expect(block.outputTruncated).toBe(true);
@@ -2451,14 +2453,16 @@ describe('Investigation detail', () => {
 
   it('asks Seer about a text block that has only content', async () => {
     MockApiClient.addMockResponse({url: detailUrl, body: investigationWithQueryResult()});
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
+    renderView(askSeerOrganization, makeTestQueryClient(), addContextChip);
     await chooseBlockAction('Summary', 'Ask Seer');
 
-    expect(openChatPrompt).toHaveBeenCalledWith({
-      prompt: 'How do you want to steer the investigation: "Summary"?',
-      context: {
+    expect(addContextChip).toHaveBeenCalledWith({
+      type: 'investigation-block',
+      id: 'block-1',
+      title: 'Summary',
+      data: {
         investigation: {
           id: 'investigation-1',
           title: 'Investigate database latency',
@@ -2901,9 +2905,9 @@ describe('Investigation detail', () => {
         error: null,
       },
     });
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, queryClient, openChatPrompt);
+    renderView(askSeerOrganization, queryClient, addContextChip);
     expect(await screen.findByText('Previous successful result')).toBeInTheDocument();
     expect(await screen.findByText('Working on this analysis…')).toBeInTheDocument();
 
@@ -3033,10 +3037,8 @@ describe('Investigation detail', () => {
 
     // A finished run hands follow-ups to Seer Agent.
     await userEvent.click(screen.getByRole('button', {name: 'Ask Seer'}));
-    expect(openChatPrompt).toHaveBeenCalledWith(
-      expect.objectContaining({
-        prompt: 'How do you want to steer the investigation: "Summary"?',
-      })
+    expect(addContextChip).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'investigation-block', id: 'block-1'})
     );
   });
 
@@ -3768,16 +3770,17 @@ describe('Investigation detail', () => {
       url: orchestrationUrl,
       body: InvestigationOrchestrationFixture(),
     });
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
+    renderView(askSeerOrganization, makeTestQueryClient(), addContextChip);
     expect(await screen.findAllByTestId('investigation-hypothesis')).toHaveLength(3);
     await userEvent.click(screen.getByLabelText('Investigation actions'));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
 
-    expect(openChatPrompt).toHaveBeenCalledTimes(1);
-    const {prompt, context} = openChatPrompt.mock.calls[0][0];
-    expect(prompt).toBe('What would you like to know about this investigation?');
+    expect(addContextChip).toHaveBeenCalledTimes(1);
+    const {type, id, data: context} = addContextChip.mock.calls[0][0];
+    expect(type).toBe('investigation');
+    expect(id).toBe('investigation-1');
     // The investigation's node, with its hypotheses and blocks beneath it.
     expect(context.nodeType).toBe('investigation');
     expect(context.data).toEqual(
@@ -3833,13 +3836,13 @@ describe('Investigation detail', () => {
         finishOrchestration = resolve;
       }),
     });
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
+    renderView(askSeerOrganization, makeTestQueryClient(), addContextChip);
     await userEvent.click(await screen.findByLabelText('Investigation actions'));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
 
-    const {context} = openChatPrompt.mock.calls[0][0];
+    const {data: context} = addContextChip.mock.calls[0][0];
     expect(context.data).toEqual(
       expect.objectContaining({runStatus: 'processing', runPhase: 'investigating'})
     );
@@ -3856,9 +3859,9 @@ describe('Investigation detail', () => {
       url: orchestrationUrl,
       body: InvestigationOrchestrationFixture(),
     });
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
+    renderView(askSeerOrganization, makeTestQueryClient(), addContextChip);
     await screen.findAllByTestId('investigation-hypothesis');
     // A run past verification opens with its hypotheses folded away.
     await userEvent.click(screen.getByRole('button', {name: /Hypotheses/}));
@@ -3869,9 +3872,10 @@ describe('Investigation detail', () => {
     );
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
 
-    expect(openChatPrompt).toHaveBeenCalledTimes(1);
-    const {prompt, context} = openChatPrompt.mock.calls[0][0];
-    expect(prompt).toBe('What would you like to know about this hypothesis?');
+    expect(addContextChip).toHaveBeenCalledTimes(1);
+    const {type, id, data: context} = addContextChip.mock.calls[0][0];
+    expect(type).toBe('hypothesis');
+    expect(id).toBe('hypothesis-1');
     expect(context.investigation).toEqual({
       id: 'investigation-1',
       title: 'Investigate database latency',
@@ -3909,16 +3913,18 @@ describe('Investigation detail', () => {
       url: orchestrationUrl,
       body: InvestigationOrchestrationFixture(),
     });
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
 
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
+    renderView(askSeerOrganization, makeTestQueryClient(), addContextChip);
     await screen.findAllByTestId('investigation-hypothesis');
     await userEvent.click(screen.getByRole('button', {name: 'Actions for hypotheses'}));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
 
-    expect(openChatPrompt).toHaveBeenCalledTimes(1);
-    const {prompt, context} = openChatPrompt.mock.calls[0][0];
-    expect(prompt).toBe('What would you like to know about these hypotheses?');
+    expect(addContextChip).toHaveBeenCalledTimes(1);
+    const {type, id, count, data: context} = addContextChip.mock.calls[0][0];
+    expect(type).toBe('hypothesis');
+    expect(id).toBe('investigation-1:all');
+    expect(count).toBe(3);
     expect(context.investigation).toEqual({
       id: 'investigation-1',
       title: 'Investigate database latency',

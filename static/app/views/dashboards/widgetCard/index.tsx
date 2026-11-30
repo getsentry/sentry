@@ -166,7 +166,7 @@ function WidgetCard(props: Props) {
   const widgetQueryError = getWidgetConfigError(props.widget);
 
   // Push widget metadata into the LLM context tree for Seer Explorer. The same
-  // object is the context when "Ask Seer" asks about this widget.
+  // object is the context "Ask Seer" attaches for this widget.
   const widgetLLMContext = {
     title: props.widget.title,
     displayType: resolvedDisplayType,
@@ -182,13 +182,13 @@ function WidgetCard(props: Props) {
   };
   useLLMContext(widgetLLMContext);
 
-  const {openChatPrompt} = useSeerExplorerContext();
+  const {addContextChip} = useSeerExplorerContext();
   const askSeer = () =>
-    openChatPrompt({
-      prompt: props.widget.title
-        ? t('What would you like to know about the "%s" widget?', props.widget.title)
-        : t('What would you like to know about this widget?'),
-      context: widgetLLMContext,
+    addContextChip({
+      type: 'widget',
+      id: props.widget.id ?? props.widget.tempId ?? props.index ?? props.widget.title,
+      title: props.widget.title || undefined,
+      data: widgetLLMContext,
     });
   const canAskSeer =
     organization.features.includes('seer-explorer-chat-prompts') &&

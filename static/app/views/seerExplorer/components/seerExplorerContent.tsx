@@ -88,6 +88,7 @@ import {
   PendingUserInputDock,
   PendingUserInputPicker,
 } from './pendingUserInputDock';
+import {SeerContextChips} from './seerContextChips';
 import {SeerExplorerHeader} from './seerExplorerHeader';
 import {SeerExplorerSettingsMenu} from './seerExplorerSettingsMenu';
 import {SeerSelectionToggle} from './seerSelectionToggle';
@@ -270,7 +271,7 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart} = useSeerExplorerChatState();
+  const {chatPrompt, contextChipsFocusKey, pendingRestart} = useSeerExplorerChatState();
   const chatDispatch = useSeerExplorerChatDispatch();
 
   // Put back the question a failed reply answered, on every failure. The error only exists
@@ -278,6 +279,9 @@ export function SeerExplorerContent({
   useEffect(() => {
     if (requestError?.chatPrompt) {
       chatDispatch({type: 'restore chat prompt', payload: requestError.chatPrompt});
+    }
+    if (requestError?.contextChips?.length) {
+      chatDispatch({type: 'restore context chips', payload: requestError.contextChips});
     }
   }, [requestError, chatDispatch]);
 
@@ -819,6 +823,14 @@ export function SeerExplorerContent({
     revealChatPrompt();
   }, [chatPrompt, pendingRestart, revealChatPrompt]);
 
+  // Each "Ask Seer" chip attached, even one already there, hands the composer focus.
+  useEffect(() => {
+    if (contextChipsFocusKey === 0) {
+      return;
+    }
+    revealChatPrompt();
+  }, [contextChipsFocusKey, revealChatPrompt]);
+
   // Auto-scroll to bottom when blocks are added or the transcript resizes, unless scrolled up
   const {height: transcriptHeight} = useDimensions({elementRef: scrollContainerRef});
   useEffect(() => {
@@ -1030,7 +1042,10 @@ export function SeerExplorerContent({
                 onOverrideBashModeToggle={() => setOverrideBashModeEnabled(v => !v)}
                 conversationsUrl={conversationsUrl}
               />
-              <SeerSelectionToggle />
+              <Flex align="center" gap="xs" wrap="wrap" minWidth="0">
+                <SeerSelectionToggle />
+                <SeerContextChips onRemove={focusInput} />
+              </Flex>
             </Flex>
           }
           interruptState={interruptState}

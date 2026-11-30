@@ -1,11 +1,17 @@
 import {createContext, useContext, type RefObject} from 'react';
 
 import type {OpenSeerExplorerDrawerOptions} from './components/drawer/useSeerExplorerDrawer';
+import type {ContextChip} from './contextChips';
 import type {SeerExplorerSidebarPosition} from './types';
 
 type SeerExplorerSessionState = 'inactive' | 'thinking' | 'done-thinking';
 
 export type SeerExplorerContextValue = {
+  /**
+   * Opens Explorer with `chip` attached to the composer draft, then focuses the
+   * composer. Sends nothing: the chip goes out with the user's next message.
+   */
+  addContextChip: (chip: ContextChip) => void;
   closeSeerExplorer: () => void;
   isOpen: boolean;
   /**
@@ -14,6 +20,8 @@ export type SeerExplorerContextValue = {
    */
   openChatPrompt: (options: {prompt: string; context?: unknown}) => void;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
+  /** Detaches the chip with this key, from `getContextChipKey`. */
+  removeContextChip: (key: string) => void;
   sessionState: SeerExplorerSessionState;
   /**
    * Persisted sidebar dock preference. Only meaningful in sidebar mode.
@@ -43,10 +51,12 @@ export type SeerExplorerContextValue = {
 };
 
 export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
+  addContextChip: () => {},
   closeSeerExplorer: () => {},
   isOpen: false,
   openChatPrompt: () => {},
   openSeerExplorer: () => {},
+  removeContextChip: () => {},
   sessionState: 'inactive',
   sidebarContainerRef: {current: null},
   setSidebarPosition: () => {},

@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
@@ -9,10 +10,12 @@ import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {SeerExplorerSidebarLayout} from './components/sidebar/seerExplorerSidebarLayout';
+import type {ContextChip} from './contextChips';
 import {SeerExplorerChatStateProvider} from './seerExplorerChatStateContext';
 import {SeerExplorerContextProvider} from './seerExplorerContextProvider';
 import {SeerExplorerSessionsProvider} from './seerExplorerSessionContext';
 import {useSeerExplorerContext} from './useSeerExplorerContext';
+import * as seerExplorerUtils from './utils';
 
 async function getSeerExplorerInput() {
   const editor = await screen.findByRole('combobox', {name: 'Ask Seer a question'});
@@ -34,6 +37,16 @@ function AskSeerEntryPoint({label, prompt}: {label: string; prompt: string}) {
   );
 }
 
+/** An "Ask Seer" entry point that attaches what it's about to the next message. */
+function AttachEntryPoint({chip, label}: {chip: ContextChip; label: string}) {
+  const {addContextChip} = useSeerExplorerContext();
+  return (
+    <button type="button" onClick={() => addContextChip(chip)}>
+      {label}
+    </button>
+  );
+}
+
 /** Stands in for the top-bar toggle. */
 function OpenExplorer() {
   const {openSeerExplorer} = useSeerExplorerContext();
@@ -44,7 +57,7 @@ function OpenExplorer() {
   );
 }
 
-function tree() {
+function tree(entryPoints?: React.ReactNode) {
   return (
     <SeerExplorerSessionsProvider>
       <SeerExplorerChatStateProvider>
@@ -58,6 +71,7 @@ function tree() {
                   label="ask-dashboard"
                   prompt="What about this dashboard?"
                 />
+                {entryPoints}
               </SeerExplorerSidebarLayout>
             </SeerExplorerContextProvider>
           </GlobalDrawer>
@@ -415,5 +429,233 @@ describe('openChatPrompt', () => {
     await userEvent.click(screen.getByRole('button', {name: 'ask-dashboard'}));
     expect(await screen.findByText('What about this dashboard?')).toBeInTheDocument();
     expect(screen.queryByText('What about this widget?')).not.toBeInTheDocument();
+  });
+});
+
+describe('addContextChip', () => {
+  const organization = OrganizationFixture({
+    openMembership: true,
+    hideAiFeatures: false,
+    features: ['seer-explorer'],
+  });
+  const chatUrl = `/organizations/${organization.slug}/seer/explorer-chat/`;
+
+  let postChat!: jest.Mock;
+
+  beforeEach(() => {
+    MockApiClient.clearMockResponses();
+    sessionStorage.clear();
+    localStorage.clear();
+
+    MockApiClient.addMockResponse({url: chatUrl, method: 'GET', body: {session: null}});
+    postChat = MockApiClient.addMockResponse({
+      url: chatUrl,
+      method: 'POST',
+      body: {run_id: 1},
+    });
+    MockApiClient.addMockResponse({
+      url: `${chatUrl}1/`,
+      method: 'GET',
+      body: {session: {run_id: 1, blocks: [], status: 'completed', updated_at: ''}},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/runs/`,
+      method: 'GET',
+      body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      method: 'GET',
+      body: [],
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  /** The attached items in a message's page context, from either format. */
+  function getAttachedItems(onPageContext: string) {
+    const section = onPageContext.match(
+      /## Attached context\n.*\n```json\n([\s\S]*)\n```$/
+    );
+    if (section) {
+      return {format: 'ascii', items: JSON.parse(section[1]!)};
+    }
+    const [node] = JSON.parse(onPageContext).nodes;
+    expect(node.nodeType).toBe('context_items');
+    return {
+      format: 'structured',
+      items: node.children.map(
+        ({nodeType, data}: {data: Record<string, unknown>; nodeType: string}) => ({
+          type: nodeType,
+          ...data,
+        })
+      ),
+    };
+  }
+
+  // One per "Ask Seer" entry point, shaped as that entry point builds it.
+  const entryPointChips: Array<[string, ContextChip, string]> = [
+    [
+      'dashboard widget',
+      {type: 'widget', id: '7', title: 'p95 latency', data: {title: 'p95 latency'}},
+      '1 widget',
+    ],
+    [
+      'investigation header',
+      {
+        type: 'investigation',
+        id: 'investigation-1',
+        title: 'Database latency',
+        data: {nodeType: 'investigation', data: {id: 'investigation-1'}},
+      },
+      '1 investigation',
+    ],
+    [
+      'hypothesis',
+      {
+        type: 'hypothesis',
+        id: 'hypothesis-1',
+        title: 'The cache is cold',
+        data: {hypothesis: {id: 'hypothesis-1'}},
+      },
+      '1 hypothesis',
+    ],
+    [
+      'hypotheses panel',
+      {
+        type: 'hypothesis',
+        id: 'investigation-1:all',
+        count: 4,
+        data: {hypotheses: [{id: 'a'}, {id: 'b'}, {id: 'c'}, {id: 'd'}]},
+      },
+      '4 hypotheses',
+    ],
+    [
+      'investigation block',
+      {
+        type: 'investigation-block',
+        id: 'block-2',
+        title: 'Latency query',
+        data: {block: {id: 'block-2'}},
+      },
+      '1 block',
+    ],
+    [
+      'autofix rethink',
+      {
+        type: 'autofix-step',
+        id: 'root_cause',
+        step: 'root_cause',
+        title: 'Root Cause',
+        data: {autofixStep: 'root_cause'},
+      },
+      '1 autofix step',
+    ],
+  ];
+
+  describe.each(entryPointChips)('from the %s', (_name, chip, label) => {
+    const expectedItem = {type: chip.type, title: chip.title, data: chip.data};
+
+    it('attaches a chip and focuses the composer without sending', async () => {
+      render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+
+      await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+
+      expect(await screen.findByRole('group', {name: label})).toBeInTheDocument();
+      const editor = await getSeerExplorerInput();
+      await waitFor(() => expect(editor).toHaveFocus());
+      expect(postChat).not.toHaveBeenCalled();
+    });
+
+    it('removes the chip, and nothing is attached to the next message', async () => {
+      render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+
+      await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+      await userEvent.click(
+        await screen.findByRole('button', {name: `Remove ${label} from context`})
+      );
+
+      expect(screen.queryByRole('group', {name: label})).not.toBeInTheDocument();
+      const editor = await getSeerExplorerInput();
+      expect(editor).toHaveFocus();
+
+      await userEvent.type(editor, 'why?');
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(postChat).toHaveBeenCalled());
+      expect(postChat.mock.calls[0][1].data.on_page_context ?? '').not.toContain(
+        'Attached context'
+      );
+    });
+
+    it.each([
+      ['an ASCII', 'ascii', '/explore/discover/homepage/'],
+      ['a structured', 'structured', '/issues/'],
+    ])(
+      'sends it with the next message on %s route, then clears it',
+      async (_route, format, route) => {
+        jest
+          .spyOn(seerExplorerUtils, 'usePageReferrer')
+          .mockReturnValue({getPageReferrer: () => route});
+        render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+
+        await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+        await userEvent.type(await getSeerExplorerInput(), 'why did it jump?');
+        await userEvent.keyboard('{Enter}');
+
+        await waitFor(() => expect(postChat).toHaveBeenCalled());
+        const {query, on_page_context, chat_prompt} = postChat.mock.calls[0][1].data;
+        expect(query).toBe('why did it jump?');
+        // A chip is the user's own context, not a question from Seer.
+        expect(chat_prompt).toBeUndefined();
+        expect(getAttachedItems(on_page_context)).toEqual({
+          format,
+          items: [expectedItem],
+        });
+        await waitFor(() =>
+          expect(screen.queryByRole('group', {name: label})).not.toBeInTheDocument()
+        );
+      }
+    );
+  });
+
+  it('shows the same item once, and different items side by side', async () => {
+    const [, widget] = entryPointChips[0]!;
+    const [, block] = entryPointChips[4]!;
+    render(
+      tree(
+        <Fragment>
+          <AttachEntryPoint chip={widget} label="attach-widget" />
+          <AttachEntryPoint chip={block} label="attach-block" />
+        </Fragment>
+      ),
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach-widget'}));
+    await userEvent.click(screen.getByRole('button', {name: 'attach-widget'}));
+    await userEvent.click(screen.getByRole('button', {name: 'attach-block'}));
+
+    expect(await screen.findAllByRole('group', {name: '1 widget'})).toHaveLength(1);
+    expect(screen.getByRole('group', {name: '1 block'})).toBeInTheDocument();
+  });
+
+  it('puts the chips back when the message fails to send', async () => {
+    const [, chip] = entryPointChips[0]!;
+    const postFailing = MockApiClient.addMockResponse({
+      url: chatUrl,
+      method: 'POST',
+      statusCode: 500,
+      body: {detail: 'Failed to start or continue chat session'},
+    });
+    render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+    await userEvent.type(await getSeerExplorerInput(), 'why?');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(postFailing).toHaveBeenCalled());
+
+    expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
   });
 });
