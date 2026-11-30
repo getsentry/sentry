@@ -93,6 +93,7 @@ class AgentChatRequest(TypedDict):
     query: str
     run_id: int | None
     insert_index: int | None
+    retry_block_id: NotRequired[str]
     on_page_context: str | None
     external_idempotency_key: NotRequired[str]
     page_name: NotRequired[str | None]

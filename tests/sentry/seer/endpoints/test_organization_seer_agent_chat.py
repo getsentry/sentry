@@ -640,7 +640,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             run_id=789,
             prompt="Follow up question",
             prompt_metadata=None,
-            insert_index=2,
+            insert_index=None,
+            retry_block_id=None,
             on_page_context=None,
             page_name=None,
             page_location=None,
@@ -869,6 +870,24 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 404
         assert response.data == {"session": None}
         mock_client.get_run.assert_not_called()
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_post_stale_retry_returns_409(self, mock_client_class: MagicMock) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=555, user_id=self.user.id
+        )
+        mock_continue = mock_client_class.return_value.continue_run
+        mock_continue.side_effect = SeerApiError("Seer request failed", 409)
+
+        response = self.client.post(
+            f"{self.url}{run.uuid}/",
+            {"query": "again", "insert_index": 0, "retry_block_id": "user-1"},
+            format="json",
+        )
+
+        assert response.status_code == 409
+        assert mock_continue.call_args.kwargs["insert_index"] == 0
+        assert mock_continue.call_args.kwargs["retry_block_id"] == "user-1"
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_post_continue_with_uuid_resolves(self, mock_client_class: MagicMock) -> None:

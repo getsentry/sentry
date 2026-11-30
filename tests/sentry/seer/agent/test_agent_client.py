@@ -842,10 +842,17 @@ class TestSeerAgentClient(TestCase):
 
         client = SeerAgentClient(self.organization, self.user)
         with self.feature("organizations:seer-agent-source-code-search"):
-            run = client.continue_run(789, "Follow up", insert_index=2, on_page_context="context")
+            run = client.continue_run(
+                789,
+                "Follow up",
+                insert_index=2,
+                retry_block_id="user-1",
+                on_page_context="context",
+            )
 
         assert run.seer_run_state_id == 789
         body = mock_post.call_args[0][0]
+        assert body["retry_block_id"] == "user-1"
         assert body["agent_run_options"]["enable_frontend_code_search"] is True
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
