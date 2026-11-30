@@ -1,4 +1,3 @@
-import pickle
 from datetime import timedelta
 from unittest import mock
 
@@ -17,22 +16,27 @@ class TestDjangoNodeStorage:
     def setup_method(self) -> None:
         self.ns = DjangoNodeStorage()
 
+    def test_get(self) -> None:
+        node = Node.objects.create(
+            id="d2502ebbd7df41ceba8d3275595cac33", data=compress(b'{"foo": "bar"}')
+        )
+
+        result = self.ns.get(node.id)
+        assert result == {"foo": "bar"}
+
     @pytest.mark.parametrize(
         "node_data",
         [
-            compress(b'{"foo": "bar"}'),
-            compress(pickle.dumps({"foo": "bar"})),
             # hardcoded pickle value from python 3.6
             compress(b"\x80\x03}q\x00X\x03\x00\x00\x00fooq\x01X\x03\x00\x00\x00barq\x02s."),
             # hardcoded pickle value from python 2.7
             compress(b"(dp0\nS'foo'\np1\nS'bar'\np2\ns."),
         ],
     )
-    def test_get(self, node_data: str) -> None:
+    def test_get_legacy_pickle_returns_none(self, node_data: str) -> None:
         node = Node.objects.create(id="d2502ebbd7df41ceba8d3275595cac33", data=node_data)
 
-        result = self.ns.get(node.id)
-        assert result == {"foo": "bar"}
+        assert self.ns.get(node.id) is None
 
     def test_get_multi(self) -> None:
         Node.objects.create(id="d2502ebbd7df41ceba8d3275595cac33", data=compress(b'{"foo": "bar"}'))
