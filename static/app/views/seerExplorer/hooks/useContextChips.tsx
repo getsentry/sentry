@@ -9,13 +9,14 @@ import {
   LLMNodeContext,
   useLLMContextRegistry,
 } from 'sentry/views/seerExplorer/contexts/llmContext';
-import {hasStructuredPageContext} from 'sentry/views/seerExplorer/hooks/usePageContextCapture';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
 } from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 import {usePageRouteString} from 'sentry/views/seerExplorer/utils';
+
+import {hasStructuredPageContext} from './usePageContextCapture';
 
 /**
  * For an "Ask Seer" entry point: attaches a chip whose node goes under the
@@ -86,7 +87,14 @@ export function useContextChipNodes() {
         payload: contextChips.filter(chip => !orphans.includes(chip)),
       });
     }
-  }, [contextChips, dispatch, getOverlayNodes, registerNode, unregisterNode, updateNodeData]);
+  }, [
+    contextChips,
+    dispatch,
+    getOverlayNodes,
+    registerNode,
+    unregisterNode,
+    updateNodeData,
+  ]);
 
   // The registry removes a node with its parent, so drop the chip with it.
   useEffect(
