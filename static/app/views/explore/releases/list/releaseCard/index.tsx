@@ -10,12 +10,7 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {
-  Table,
-  COL_WIDTH_MINIMUM,
-  TableCore,
-  type TableColumnConfig,
-} from '@sentry/scraps/table';
+import {Table, COL_WIDTH_MINIMUM, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -245,7 +240,7 @@ export function ReleaseCard({
               {showReleaseAdoptionStages && (
                 <Table.HeaderCell>{t('Adoption Stage')}</Table.HeaderCell>
               )}
-              <AdoptionHeaderCell scope="col" aria-label={t('Adoption')}>
+              <AdoptionHeaderCell aria-label={t('Adoption')}>
                 {t('Adoption')}
                 <ReleaseCardStatsPeriod location={location} />
               </AdoptionHeaderCell>
@@ -390,7 +385,7 @@ const ProjectsTable = styled(Table)`
   border: 0;
 `;
 
-const AdoptionHeaderCell = styled(TableCore.HeadCell)`
+const AdoptionHeaderCell = styled(Table.CustomHeaderCell)`
   padding: 0 ${p => p.theme.space.xl};
   font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.theme.tokens.content.secondary};

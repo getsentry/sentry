@@ -25,7 +25,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {RevealOnHover} from '@sentry/scraps/revealOnHover';
 import {StatusIndicator} from '@sentry/scraps/statusIndicator';
-import {Table, TableCore, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -813,7 +813,7 @@ function EmptyRow({installation, repoMatches, ...rowProps}: EmptyRowProps) {
   );
 }
 
-const ProviderHeaderCell = styled(TableCore.HeadCell)`
+const ProviderHeaderCell = styled(Table.CustomHeaderCell)`
   grid-column: 1 / -1;
   align-items: center;
   justify-content: space-between;

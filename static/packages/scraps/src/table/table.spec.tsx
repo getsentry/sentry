@@ -278,4 +278,23 @@ describe('Table', () => {
 
     expect(ref).toHaveBeenCalledWith(screen.getByRole('row'));
   });
+
+  it('passes the header element to a ref when given a custom header cell', () => {
+    const ref = jest.fn();
+
+    render(
+      <Table
+        header={
+          <Table.HeaderRow>
+            <Table.CustomHeaderCell ref={ref}>Timeline</Table.CustomHeaderCell>
+          </Table.HeaderRow>
+        }
+      />
+    );
+
+    const header = screen.getByRole('columnheader', {name: 'Timeline'});
+
+    expect(header).toHaveAttribute('scope', 'col');
+    expect(ref).toHaveBeenCalledWith(header);
+  });
 });

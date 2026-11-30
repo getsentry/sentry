@@ -9,7 +9,7 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Table, TableCore, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {
@@ -165,7 +165,7 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
           <Table.HeaderCell>
             <Text bold>{t('Check-Ins')}</Text>
           </Table.HeaderCell>
-          <TimelineHeaderCell ref={elementRef} scope="col" aria-label={t('Timeline')}>
+          <TimelineHeaderCell ref={elementRef} aria-label={t('Timeline')}>
             <GridLineLabels timeWindowConfig={timeWindowConfig} />
             <TimelineOverlay
               allowZoom
@@ -274,7 +274,7 @@ const TimelineHeaderRow = styled(Table.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(TableCore.HeadCell)`
+const TimelineHeaderCell = styled(Table.CustomHeaderCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};

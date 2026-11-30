@@ -2,7 +2,7 @@ import {useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
-import {Table, TableCore, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {CheckInPlaceholder} from 'sentry/components/checkInTimeline/checkInPlaceholder';
 import {CheckInTimeline} from 'sentry/components/checkInTimeline/checkInTimeline';
@@ -63,7 +63,7 @@ export function DetailsTimeline({uptimeDetector, onStatsLoaded}: Props) {
       columns={COLUMNS}
       header={
         <TimelineHeaderRow>
-          <TimelineHeaderCell ref={elementRef} scope="col" aria-label={t('Timeline')}>
+          <TimelineHeaderCell ref={elementRef} aria-label={t('Timeline')}>
             <GridLineLabels timeWindowConfig={timeWindowConfig} />
             <TimelineOverlay
               allowZoom
@@ -103,7 +103,7 @@ const TimelineHeaderRow = styled(Table.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(TableCore.HeadCell)`
+const TimelineHeaderCell = styled(Table.CustomHeaderCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};
