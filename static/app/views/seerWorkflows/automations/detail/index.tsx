@@ -46,7 +46,6 @@ import {
   AUTO_REFRESH_INTERVAL,
   getAutomationDetailPath,
   getAutomationsPath,
-  getNextCronFiringBulk,
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 
@@ -106,10 +105,6 @@ export default function AutomationDetail() {
   const {data: displayUser} = useUserFromId({
     id: displayUserId ? Number(displayUserId) : undefined,
   });
-  const nextFiring =
-    config?.enabled && config.strategy !== 'breached_metric_investigation'
-      ? getNextCronFiringBulk(config.cronSchedules)
-      : undefined;
 
   if (!automationsEnabled) {
     return <NotFound />;
@@ -145,11 +140,11 @@ export default function AutomationDetail() {
             })}
       </Text>
       <Stack.Separator />
-      {nextFiring && (
+      {config.nextFireAt && (
         <Fragment>
           <Text size="sm" variant="muted">
             {tct('Next run [time]', {
-              time: <TimeSince date={nextFiring} tooltipPrefix={t('Next run')} />,
+              time: <TimeSince date={config.nextFireAt} tooltipPrefix={t('Next run')} />,
             })}
           </Text>
           <Stack.Separator />

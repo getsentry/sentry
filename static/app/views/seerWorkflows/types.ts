@@ -142,6 +142,11 @@ export type SeerWorkflowConfigResponse = {
   filters: Record<string, unknown>;
   id: string;
   monitorIds: number[];
+  /**
+   * When the automation next starts on its schedule. Null when it is paused or has
+   * nothing scheduled
+   */
+  nextFireAt: string | null;
   outputPolicy: Record<string, unknown>;
   /**
    * [-1] for all projects, [] for none, otherwise selected project IDs

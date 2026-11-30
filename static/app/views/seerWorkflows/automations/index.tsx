@@ -36,7 +36,6 @@ import type {
 import {
   AUTO_REFRESH_INTERVAL,
   getAutomationDetailPath,
-  getNextCronFiringBulk,
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 
@@ -141,7 +140,6 @@ function AutomationCard({
     : config.projects
         .map(id => projects.find(p => p.id === String(id))?.slug)
         .filter((slug): slug is string => slug !== undefined);
-  const nextFiring = getNextCronFiringBulk(config.cronSchedules);
 
   return (
     <Container as="li" display="grid">
@@ -168,11 +166,14 @@ function AutomationCard({
                     {trigger}
                   </Tag>
                 ) : (
-                  nextFiring && (
+                  config.nextFireAt && (
                     <Tag variant="muted" icon={<IconClock />}>
                       {tct('Next run [time]', {
                         time: (
-                          <TimeSince date={nextFiring} tooltipPrefix={t('Next run')} />
+                          <TimeSince
+                            date={config.nextFireAt}
+                            tooltipPrefix={t('Next run')}
+                          />
                         ),
                       })}
                     </Tag>

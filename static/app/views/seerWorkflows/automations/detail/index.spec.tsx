@@ -82,24 +82,24 @@ describe('AutomationDetail', () => {
     expect(await screen.findByText('All projects')).toBeInTheDocument();
   });
 
-  it('shows the next run for configs with cron schedules', async () => {
+  it('shows the next run for configs with one', async () => {
     mockConfig(
       SeerWorkflowConfigFixture({
         id: '42',
         strategy: 'scheduled_strategy',
-        cronSchedules: [{crontab: '0 10 * * *', timezone: 'UTC'}],
+        nextFireAt: '2026-10-23T10:00:00Z',
       })
     );
     renderDetail();
     expect(await screen.findByText(/Next run/)).toBeInTheDocument();
   });
 
-  it('hides the next run for configs without cron schedules', async () => {
+  it('hides the next run for configs without one', async () => {
     mockConfig(
       SeerWorkflowConfigFixture({
         id: '42',
         strategy: 'unscheduled_strategy',
-        cronSchedules: null,
+        nextFireAt: null,
       })
     );
     renderDetail();

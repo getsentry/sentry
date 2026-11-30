@@ -158,22 +158,17 @@ describe('AutomationsList', () => {
     expect(getCard('some_strategy').getByText('backend, frontend')).toBeInTheDocument();
   });
 
-  it('shows a next run tag only for configs with cron schedules', async () => {
+  it('shows a next run tag only for configs with a next run', async () => {
     mockConfigs([
       SeerWorkflowConfigFixture({
         id: '1',
         strategy: 'scheduled_strategy',
-        cronSchedules: [{crontab: '0 10 * * *', timezone: 'UTC'}],
+        nextFireAt: '2026-10-23T10:00:00Z',
       }),
       SeerWorkflowConfigFixture({
         id: '2',
         strategy: 'unscheduled_strategy',
-        cronSchedules: [],
-      }),
-      SeerWorkflowConfigFixture({
-        id: '3',
-        strategy: 'null_schedule_strategy',
-        cronSchedules: null,
+        nextFireAt: null,
       }),
     ]);
 
@@ -184,9 +179,6 @@ describe('AutomationsList', () => {
     expect(
       getCard('unscheduled_strategy').queryByText(/Next run/)
     ).not.toBeInTheDocument();
-    expect(
-      getCard('null_schedule_strategy').queryByText(/Next run/)
-    ).not.toBeInTheDocument();
   });
 
   it('shows a paused tag in place of the schedule for disabled configs', async () => {
@@ -194,7 +186,7 @@ describe('AutomationsList', () => {
       SeerWorkflowConfigFixture({
         id: '1',
         strategy: 'paused_strategy',
-        cronSchedules: [{crontab: '0 10 * * *', timezone: 'UTC'}],
+        nextFireAt: '2026-10-23T10:00:00Z',
         enabled: false,
       }),
     ]);
