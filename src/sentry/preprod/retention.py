@@ -64,10 +64,6 @@ def get_artifact_expiry(organization: Organization, date_added: datetime) -> Art
     """
     The expiry of a build created at `date_added` under the organization's current
     retention. Snapshots use `get_snapshot_expiry`.
-
-    Call this once, when the artifact is created, and store the result on it with the same
-    `date_added`. The retention of an artifact is the one of the plan at the time it was
-    ingested.
     """
     return ArtifactExpiry(
         date_expires=date_added + timedelta(days=get_artifact_retention_days(organization)),
