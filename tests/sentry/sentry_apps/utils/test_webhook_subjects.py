@@ -215,12 +215,12 @@ def test_extracts_subject_per_event_type() -> None:
     assert extract_webhook_subject(
         SentryAppResourceType.COMMENT, SentryAppEventType.COMMENT_CREATED, COMMENT_CREATED_PAYLOAD
     ) == ("3405", "comment")
-    # Keyed on the alert rule (still the source of truth), not the transient incident id.
+    # The payload only has the legacy alert rule id; send_metric_alert_webhook passes the detector.
     assert extract_webhook_subject(
         SentryAppResourceType.METRIC_ALERT,
         SentryAppEventType.METRIC_ALERT_CRITICAL,
         METRIC_ALERT_CRITICAL_PAYLOAD,
-    ) == ("7", "alert_rule")
+    ) == (None, None)
     assert extract_webhook_subject(
         SentryAppResourceType.INSTALLATION,
         SentryAppEventType.INSTALLATION_CREATED,

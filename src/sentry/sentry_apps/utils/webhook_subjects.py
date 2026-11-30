@@ -35,10 +35,7 @@ _SUBJECT_BY_RESOURCE: Mapping[SentryAppResourceType, SubjectSpec] = {
     SentryAppResourceType.ISSUE: SubjectSpec("group", [("issue", "id")]),
     SentryAppResourceType.ACTIVITY_ALERT: SubjectSpec("group", [("issue", "id")]),
     SentryAppResourceType.COMMENT: SubjectSpec("comment", [("comment_id",)]),
-    # TODO: AlertRule is a legacy model and should be migrated to Detector when we phase out the legacy payload
-    SentryAppResourceType.METRIC_ALERT: SubjectSpec(
-        "alert_rule", [("metric_alert", "alert_rule", "id")]
-    ),
+    # METRIC_ALERT is absent: send_metric_alert_webhook passes the detector as the subject.
     SentryAppResourceType.INSTALLATION: SubjectSpec("installation", [("installation", "uuid")]),
     SentryAppResourceType.SEER: SubjectSpec("autofix_run", [("run_id",), ("sentry_run_id",)]),
     SentryAppResourceType.PREPROD_ARTIFACT: SubjectSpec("preprod_artifact", [("buildId",)]),
