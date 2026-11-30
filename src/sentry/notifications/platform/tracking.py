@@ -38,6 +38,8 @@ class NotificationLink(StrEnum):
     ISSUE_WITH_SEER = "issue_with_seer"
     """An issue opened with the Seer drawer."""
     ISSUE_LIST = "issue_list"
+    FEEDBACK = "feedback"
+    """A user feedback issue, which opens on the feedback page instead of issue details."""
     ALERT = "alert"
     RELEASE = "release"
     DATA_EXPORT = "data_export"
@@ -214,6 +216,8 @@ def classify_link(url: str) -> NotificationLink:
         return NotificationLink.ALERT
     if path.startswith("/issues/"):
         return NotificationLink.ISSUE if "preview" in query else NotificationLink.ISSUE_LIST
+    if path.startswith("/feedback/"):
+        return NotificationLink.FEEDBACK
     if path.startswith("/releases/"):
         return NotificationLink.RELEASE
     if path.startswith("/data-export/"):
