@@ -220,7 +220,7 @@ describe('VisualizationWidget breakdown series labels', () => {
   });
 });
 
-describe('VisualizationWidget breakdown sort column', () => {
+describe('VisualizationWidget breakdown sort indicator', () => {
   const multiAggregateWidget = {
     ...spansBreakdownWidget,
     queries: [
@@ -233,7 +233,7 @@ describe('VisualizationWidget breakdown sort column', () => {
     ],
   };
 
-  it('shows the sort aggregate next to every series', () => {
+  it('shows what every series is sorted by', () => {
     jest
       .mocked(WidgetCardDataLoader)
       .mockImplementation(({children}: any) =>
@@ -270,13 +270,13 @@ describe('VisualizationWidget breakdown sort column', () => {
       organization: OrganizationFixture({features: []}),
     });
 
-    expect(screen.getByText('count()')).toBeInTheDocument();
+    expect(screen.getByText(/Sorted by count\(\)/)).toBeInTheDocument();
     expect(screen.getByRole('img', {name: 'High to low'})).toBeInTheDocument();
-    // The count() value, plus the count() sort value of both series
-    expect(screen.getAllByText('42')).toHaveLength(3);
+    // No extra column: count() appears once, in the count() series value
+    expect(screen.getAllByText('42')).toHaveLength(1);
   });
 
-  it('does not show a sort column when the sort is the only aggregate', () => {
+  it('does not show the sort when it is the only aggregate', () => {
     render(
       <VisualizationWidget
         widget={{

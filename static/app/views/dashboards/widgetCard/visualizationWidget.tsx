@@ -344,45 +344,9 @@ function VisualizationWidgetContent({
     tableResults.length > 0;
 
   const breakdownSort = showBreakdownData ? getBreakdownSort(widget) : null;
-  const breakdownSortMeta = tableResults?.[0]?.meta;
 
   const footerTable = showBreakdownData ? (
-    <WidgetFooterTable columns={breakdownSort ? 4 : 3}>
-      {breakdownSort && (
-        <Fragment>
-          <Container />
-          <Container>
-            <Text bold variant="muted">
-              {widget.queries[0]?.columns.join(', ')}
-            </Text>
-          </Container>
-          <Container>
-            <Text bold variant="muted">
-              {t('Value')}
-            </Text>
-          </Container>
-          <Container>
-            <InfoText
-              bold
-              variant="muted"
-              title={t(
-                'Every series shows the same top groups, ranked by %s',
-                breakdownSort.field
-              )}
-            >
-              {breakdownSort.field}{' '}
-              <IconArrow
-                aria-label={
-                  breakdownSort.kind === 'desc' ? t('High to low') : t('Low to high')
-                }
-                direction={breakdownSort.kind === 'desc' ? 'down' : 'up'}
-                size="xs"
-                variant="muted"
-              />
-            </InfoText>
-          </Container>
-        </Fragment>
-      )}
+    <WidgetFooterTable>
       {timeSeriesWithPlottable.map((series, index) => {
         const [timeSeries, plottable, tableDataRows, widgetQuery] = series;
         if (timeSeries.meta.isOther) {
@@ -405,14 +369,6 @@ function VisualizationWidgetContent({
         const label = plottable?.label ?? timeSeries.yAxis;
 
         const labelDisplay = renderBreakdownLabel(timeSeries, firstColumn, label);
-
-        const sortValue =
-          breakdownSort && tableDataRows
-            ? matchTimeSeriesToTableRowValue({
-                tableDataRows,
-                timeSeries: {groupBy: timeSeries.groupBy, yAxis: breakdownSort.field},
-              })
-            : null;
 
         let labelContent = <Text>{labelDisplay}</Text>;
 
@@ -488,15 +444,6 @@ function VisualizationWidgetContent({
                 formatBreakdownLegendValue(value, dataType, dataUnit)
               )}
             </TextAlignRight>
-            {breakdownSort && (
-              <TextAlignRight>
-                {formatBreakdownLegendValue(
-                  sortValue,
-                  breakdownSortMeta?.fields?.[breakdownSort.field] ?? 'number',
-                  breakdownSortMeta?.units?.[breakdownSort.field]
-                )}
-              </TextAlignRight>
-            )}
           </Fragment>
         );
       })}
@@ -604,6 +551,28 @@ function VisualizationWidgetContent({
         {footer}
         <Stack flex={1} borderTop="primary" overflowY="auto">
           <Container flex={1} width="100%">
+            {breakdownSort && (
+              <Container padding="sm xl" borderBottom="primary">
+                <InfoText
+                  size="sm"
+                  variant="muted"
+                  title={t(
+                    'Every series shows the same top groups, ranked by %s',
+                    breakdownSort.field
+                  )}
+                >
+                  {t('Sorted by %s', breakdownSort.field)}{' '}
+                  <IconArrow
+                    aria-label={
+                      breakdownSort.kind === 'desc' ? t('High to low') : t('Low to high')
+                    }
+                    direction={breakdownSort.kind === 'desc' ? 'down' : 'up'}
+                    size="xs"
+                    variant="muted"
+                  />
+                </InfoText>
+              </Container>
+            )}
             {footerTable}
           </Container>
         </Stack>
@@ -634,23 +603,20 @@ function VisualizationWidgetContent({
 }
 
 /**
- * Returns the aggregate that picks the top groups of a grouped time series
- * widget, when the breakdown legend needs a column for it. The same top groups
- * are shown for every aggregate, so without this column it looks like each
- * aggregate has its own ranking.
+ * Returns the sort that picks the top groups of a grouped time series widget,
+ * when the breakdown legend should say what it is. The same top groups are
+ * shown for every aggregate, so without it it looks like each aggregate has
+ * its own ranking.
  */
 function getBreakdownSort(widget: TWidget): {field: string; kind: 'asc' | 'desc'} | null {
-  // Each query has its own sort, so a single sort column only fits one query.
-  if (widget.queries.length !== 1) {
-    return null;
-  }
-  const query = widget.queries[0]!;
-  if (!query.orderby || query.columns.length === 0) {
+  // Each query has its own sort, so one sort only describes a single query.
+  const query = widget.queries[0];
+  if (widget.queries.length !== 1 || !query?.orderby || query.columns.length === 0) {
     return null;
   }
 
   const field = trimStart(query.orderby, '-');
-  // A sort on the only plotted aggregate is already the value column.
+  // A sort on the only plotted aggregate needs no explanation.
   if (
     !isAggregateField(field) ||
     query.aggregates.every(aggregate => aggregate === field)
