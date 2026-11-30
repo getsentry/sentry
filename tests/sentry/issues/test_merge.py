@@ -6,6 +6,7 @@ import rest_framework
 from django.db import router, transaction
 from django.utils import timezone
 
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.issues.grouptype import PerformanceNPlusOneGroupType
 from sentry.issues.merge import handle_merge
 from sentry.issues.models.issuemergeoperation import (
@@ -21,6 +22,7 @@ from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupinbox import GroupInboxReason, add_group_to_inbox
 from sentry.testutils.cases import TestCase
+from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
@@ -30,6 +32,9 @@ from sentry.utils import json
 @requires_snuba
 class HandleIssueMergeTest(TestCase):
     def setUp(self) -> None:
+        self.creator = get_creator_reference(
+            drf_request_from_request(self.make_request(user=self.user))
+        )
         self.groups = []
         self.project_lookup = {self.project.id: self.project}
         for _ in range(5):
@@ -42,7 +47,7 @@ class HandleIssueMergeTest(TestCase):
     @patch("sentry.tasks.merge.start_merge_groups.delay")
     def test_handle_merge(self, merge_groups: MagicMock) -> None:
         Activity.objects.all().delete()
-        merge = handle_merge(self.groups, self.project_lookup, self.user)
+        merge = handle_merge(self.groups, self.project_lookup, self.user, creator=self.creator)
 
         groups = Group.objects.filter(id__in=[g.id for g in self.groups])
 
@@ -71,7 +76,7 @@ class HandleIssueMergeTest(TestCase):
             patch("sentry.tasks.merge.start_merge_groups.delay") as dispatch,
             pytest.raises(RuntimeError, match="unavailable"),
         ):
-            handle_merge(self.groups, self.project_lookup, self.user)
+            handle_merge(self.groups, self.project_lookup, self.user, creator=self.creator)
         dispatch.assert_not_called()
         assert not Group.objects.filter(
             project=self.project, status=GroupStatus.PENDING_MERGE
@@ -85,7 +90,7 @@ class HandleIssueMergeTest(TestCase):
         self.groups.append(group)
 
         with pytest.raises(rest_framework.exceptions.ValidationError) as e:
-            handle_merge(self.groups, self.project_lookup, self.user)
+            handle_merge(self.groups, self.project_lookup, self.user, creator=self.creator)
         assert e.match("Only error issues can be merged.")
 
 

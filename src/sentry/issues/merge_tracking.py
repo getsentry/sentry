@@ -8,6 +8,7 @@ from django.db.models.functions import Now
 from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
 from sentry import features
+from sentry.api.helpers.creator import CreatorReference
 from sentry.constants import ALLOWED_FUTURE_DELTA
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.models.issuemergeoperation import (
@@ -41,9 +42,7 @@ def record_merge_request(
     project: Project,
     source_ids: list[int],
     destination_id: int,
-    actor_id: int | None,
-    *,
-    service_account_id: int | None,
+    creator: CreatorReference,
 ) -> int | None:
     if not features.has("organizations:issue-merge-operation-tracking", project.organization):
         return None
@@ -53,14 +52,14 @@ def record_merge_request(
         project=project,
         source_group_ids=source_ids,
         destination_group_id=destination_id,
-        actor_id=actor_id,
-        service_account_id=service_account_id,
+        actor_id=creator["created_by_id"],
+        service_account_id=creator["created_by_service_account_id"],
         source_hashes_at_acceptance=list(hashes.values_list("hash", flat=True)),
     ).id
 
 
 def record_unmerge_request(
-    source: Group, hashes: Sequence[str], actor_id: int | None, *, service_account_id: int | None
+    source: Group, hashes: Sequence[str], creator: CreatorReference
 ) -> int | None:
     if source.issue_category != GroupCategory.ERROR or not features.has(
         "organizations:issue-merge-operation-tracking", source.project.organization
@@ -71,8 +70,8 @@ def record_unmerge_request(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
-        actor_id=actor_id,
-        service_account_id=service_account_id,
+        actor_id=creator["created_by_id"],
+        service_account_id=creator["created_by_service_account_id"],
     ).id
 
 

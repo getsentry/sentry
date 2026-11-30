@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.serializers import EventSerializer, SimpleEventSerializer, serialize
@@ -28,7 +29,7 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.event_examples import EventExamples
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, IssueParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import acting_service_account_id, acting_user_id
+from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
 from sentry.issues.merge_tracking import operation_kwargs, record_unmerge_request
@@ -174,19 +175,13 @@ class GroupHashesEndpoint(GroupEndpoint):
             tags={"platform": group.platform or "unknown", "sdk": group.sdk or "unknown"},
         )
 
-        actor_id = acting_user_id(request.user)
-        operation_id = record_unmerge_request(
-            group,
-            grouphashes,
-            actor_id,
-            service_account_id=acting_service_account_id(request.user),
-        )
+        operation_id = record_unmerge_request(group, grouphashes, get_creator_reference(request))
         start_unmerge.delay(
             group.project_id,
             group.id,
             None,
             grouphashes,
-            actor_id,
+            acting_user_id(request.user),
             **operation_kwargs(operation_id),
         )
 

@@ -5,6 +5,7 @@ from django.test import RequestFactory, override_settings
 from rest_framework.request import Request
 
 from sentry.api.serializers.models.event import FULL_PAYLOAD_MAX_PER_PAGE
+from sentry.auth.services.auth import AuthenticatedToken
 from sentry.eventstream.snuba import SnubaEventStream
 from sentry.issues.endpoints.group_hashes import GroupHashesEndpoint
 from sentry.issues.models.issuemergeoperation import (
@@ -337,6 +338,49 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         )
         assert operation.actor_id is None
         assert operation.service_account_id == service_account.id
+
+    @with_feature(
+        ["organizations:service-accounts", "organizations:issue-merge-operation-tracking"]
+    )
+    def test_unmerge_with_service_account_credential_keeps_task_user(self) -> None:
+        event = self.store_event(
+            data={"message": "selected", "timestamp": before_now(minutes=5).isoformat()},
+            project_id=self.project.id,
+        )
+        assert event.group_id is not None
+        account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["event:write"],
+            project_ids=[self.project.id],
+        )
+        self.client.force_authenticate(
+            user=self.user,
+            token=AuthenticatedToken(
+                kind="service_account",
+                entity_id=account.id,
+                organization_id=self.organization.id,
+                scopes=["event:write"],
+            ),
+        )
+        fingerprint = event.get_primary_hash()
+        url = f"/api/0/organizations/{self.organization.slug}/issues/{event.group_id}/hashes/?id={fingerprint}"
+        with patch.object(start_unmerge, "delay") as dispatch:
+            response = self.client.put(url)
+
+        assert response.status_code == 202, response.content
+        operation = IssueUnmergeOperation.objects.get(
+            project=self.project, source_group_id=event.group_id
+        )
+        assert operation.actor_id is None
+        assert operation.service_account_id == account.id
+        dispatch.assert_called_once_with(
+            self.project.id,
+            event.group_id,
+            None,
+            [fingerprint],
+            self.user.id,
+            operation_id=operation.id,
+        )
 
     def test_unmerge_conflict(self) -> None:
         self.login_as(user=self.user)
