@@ -17,8 +17,6 @@ import {toast} from '@sentry/scraps/toast';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -31,12 +29,13 @@ import type {
 } from 'sentry/views/seerExplorer/types';
 
 import {openConnectScmModal} from './connectScmModal';
-
-// The fix usually lands a few seconds after the user makes it (a webhook, then a sync job), and
-// the slowest normal path (a sync retrying) takes about 6 minutes. After that it stops, and only
-// coming back to the tab or pressing Check again checks again.
-const POLL_INTERVAL_MS = 5_000;
-const POLL_FOR_MS = 10 * 60_000;
+import {
+  REPO_ACCESS_POLL_INTERVAL_MS,
+  REPO_ACCESS_WAIT_MS,
+  repoAccessInstallScope,
+  repoAccessQueryOptions,
+  type RepoAccess,
+} from './repoAccessQuery';
 
 // Source control's category in the integrations directory. A member's request sends the owners
 // there, and so does the popup when Seer couldn't open the repo for a reason it can't name.
@@ -53,15 +52,6 @@ function getRequestInstallKey(pauseId: string) {
 
 function getAutoResumeKey(pauseId: string) {
   return ['seer-explorer-scm-auto-resume', {pauseId}] as const;
-}
-
-interface RepoAccess {
-  connectedAccounts: string[];
-  /**
-   * `found` when Seer can open the repo, `unknown` when Sentry can't say why it can't, or the
-   * reason it can't.
-   */
-  status: string;
 }
 
 /**
@@ -99,6 +89,13 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
 
   if (isFound(access.status)) {
     return null;
+  }
+  if (access.syncFailure) {
+    return {
+      body: t("Sentry couldn't finish importing repositories."),
+      fix: {label: t('Go to repositories'), to: `/settings/${orgSlug}/repos/`},
+      needsInstall: false,
+    };
   }
   switch (access.status) {
     case 'unknown':
@@ -326,6 +323,15 @@ function getPrompt({
       actions: [],
     };
   }
+  if (access.status === 'repos_syncing') {
+    return {
+      title: t('Checking whether Seer can access %s', repoName),
+      variant: 'muted',
+      body: t('Sentry is importing repositories.'),
+      note: isWatching ? undefined : t('Stopped checking every few seconds.'),
+      actions: isWatching ? [] : [checkAgain],
+    };
+  }
 
   const problem = getProblem(access, orgSlug);
   if (!problem) {
@@ -409,47 +415,42 @@ export function ConnectScmBlock({
     filters: {mutationKey: getRequestInstallKey(pendingInput.id), status: 'success'},
     select: mutation => mutation.state.variables as string,
   });
-  // Whether to keep checking: for POLL_FOR_MS after the popup opens.
-  const [isWatching, setIsWatching] = useState(true);
-  const {start: startWatching} = useTimeout({
-    timeMs: POLL_FOR_MS,
-    onTimeout: () => setIsWatching(false),
-  });
-  const repoAccessOptions = apiOptions.as<RepoAccess>()(
-    '/organizations/$organizationIdOrSlug/seer/repo-access/',
-    {
-      path: {organizationIdOrSlug: organization.slug},
-      query: {repoName: data.repo_name},
-      staleTime: 0,
-    }
+  const {data: integrationId} = useQuery(
+    repoAccessInstallScope(organization.slug, pendingInput.id)
   );
-  const repoAccessKey: ApiQueryKey = repoAccessOptions.queryKey;
+  const [stoppedWatchingFor, setStoppedWatchingFor] = useState<string | null>();
+  const isWatching = stoppedWatchingFor !== integrationId;
+  const {start: startWatching} = useTimeout({
+    timeMs: REPO_ACCESS_WAIT_MS,
+    onTimeout: () => setStoppedWatchingFor(integrationId),
+  });
   // A failed check keeps the last answer, so this is this pause's latest answer.
   const {data: access, refetch} = useQuery({
-    ...repoAccessOptions,
-    // Each pause gets its own answers. Seer just failed to open the repo, so an earlier pause's
-    // answer, or one from a check it started, says nothing about this one. Moving the chat in or
-    // out of its popped-out window remounts the popup but keeps this pause's answers.
-    queryKey: [...repoAccessKey, {pauseId: pendingInput.id}] as const,
+    ...repoAccessQueryOptions({
+      orgSlug: organization.slug,
+      repoName: data.repo_name,
+      integrationId: integrationId ?? undefined,
+      checkId: pendingInput.id,
+    }),
     // The fix happens in another tab, so coming back to this one is when to check again.
     refetchOnWindowFocus: true,
     // That other tab hides this one, and a popped-out chat stays on screen while it does, so keep
     // checking while it's hidden.
     refetchIntervalInBackground: true,
-    // The next poll checks again anyway.
-    retry: false,
     refetchInterval: query => {
       const status = query.state.data?.json.status;
       if (!isWatching || (status && isSettled(status))) {
         return false;
       }
-      return POLL_INTERVAL_MS;
+      return REPO_ACCESS_POLL_INTERVAL_MS;
     },
   });
 
   useEffect(() => {
-    startWatching();
-  }, [startWatching]);
+    if (stoppedWatchingFor !== integrationId) {
+      startWatching();
+    }
+  }, [integrationId, stoppedWatchingFor, startWatching]);
 
   const canAccess = !!access && isFound(access.status);
   const queryClient = useQueryClient();
@@ -467,15 +468,13 @@ export function ConnectScmBlock({
   }, [canAccess, pendingInput.id, queryClient, respondToUserInput]);
 
   function checkAgain() {
-    setIsWatching(true);
-    startWatching();
-    refetch();
+    refetch({cancelRefetch: false});
   }
 
   const {pipWindow, closePipWindow} = usePictureInPicture();
 
   function openConnectModal() {
-    openConnectScmModal({repoName: data.repo_name, onInstall: checkAgain});
+    openConnectScmModal({inputId: pendingInput.id, repoName: data.repo_name});
   }
 
   const prompt: Prompt = pipWindow

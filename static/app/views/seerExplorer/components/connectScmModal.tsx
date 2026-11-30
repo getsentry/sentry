@@ -16,26 +16,29 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
+
+import {repoAccessInstallScope} from './repoAccessQuery';
 
 const SEER_SCM_PROVIDERS = new Set(['github', 'github_enterprise', 'gitlab']);
 
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
 interface ConnectScmModalProps extends ModalRenderProps {
-  onInstall: (integration: Integration) => void;
   repoName: string;
+  inputId?: string;
 }
 
 export function openConnectScmModal({
   repoName,
-  onInstall,
-}: Pick<ConnectScmModalProps, 'repoName' | 'onInstall'>) {
+  inputId,
+}: Pick<ConnectScmModalProps, 'repoName' | 'inputId'>) {
   openModal(
     modalProps => (
-      <ConnectScmModal {...modalProps} repoName={repoName} onInstall={onInstall} />
+      <ConnectScmModal {...modalProps} repoName={repoName} inputId={inputId} />
     ),
     {closeEvents: 'escape-key'}
   );
@@ -43,7 +46,6 @@ export function openConnectScmModal({
 
 export function useConnectScmModalFromUrl() {
   const organization = useOrganization();
-  const queryClient = useQueryClient();
   const [repoName, setRepoName] = useQueryState(
     CONNECT_SCM_REPO_PARAM,
     parseAsString.withOptions({history: 'replace'})
@@ -60,21 +62,14 @@ export function useConnectScmModalFromUrl() {
     if (!name || !canInstall || !hasPrompt) {
       return;
     }
-    openConnectScmModal({
-      repoName: name,
-      onInstall: () =>
-        queryClient.invalidateQueries(
-          apiOptions.queryFilter('/organizations/$organizationIdOrSlug/integrations/', {
-            path: {organizationIdOrSlug: organization.slug},
-          })
-        ),
-    });
-  }, [repoName, setRepoName, canInstall, hasPrompt, queryClient, organization.slug]);
+    openConnectScmModal({repoName: name});
+  }, [repoName, setRepoName, canInstall, hasPrompt]);
 }
 
-function ConnectScmModal({repoName, onInstall, ...modalProps}: ConnectScmModalProps) {
+function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProps) {
   const {Header, Body, closeModal} = modalProps;
   const organization = useOrganization();
+  const queryClient = useQueryClient();
   const {data, isPending, isLoadingError} = useQuery(
     organizationConfigIntegrationsQueryOptions({organization})
   );
@@ -87,8 +82,26 @@ function ConnectScmModal({repoName, onInstall, ...modalProps}: ConnectScmModalPr
   useEffect(() => () => installPipeline?.onClose?.(), [installPipeline]);
 
   function handleInstall(integration: Integration) {
-    onInstall(integration);
+    if (inputId) {
+      queryClient.setQueryData(
+        repoAccessInstallScope(organization.slug, inputId).queryKey,
+        integration.id
+      );
+    }
     closeModal();
+
+    void queryClient.invalidateQueries({
+      ...apiOptions.queryFilter('/organizations/$organizationIdOrSlug/integrations/', {
+        path: {organizationIdOrSlug: organization.slug},
+      }),
+      predicate: ({queryKey}) => {
+        const query = safeParseQueryKey(queryKey)?.options.query;
+        return (
+          (!query?.providerKey || query.providerKey === integration.provider.key) &&
+          (!query?.integrationType || query.integrationType === 'source_code_management')
+        );
+      },
+    });
   }
 
   if (installPipeline) {

@@ -546,7 +546,7 @@ describe('ConnectScmBlock', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('keeps checking after Check again', async () => {
+    it('checks once without restarting polling after Check again', async () => {
       const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
       const check = mockRepoAccess('repo_not_in_sentry');
       renderBlock({failureReason: 'repo_not_in_sentry'});
@@ -558,8 +558,8 @@ describe('ConnectScmBlock', () => {
       const checks = check.mock.calls.length;
       await act(() => jest.advanceTimersByTimeAsync(5_000));
 
-      expect(check).toHaveBeenCalledTimes(checks + 1);
-      expect(screen.queryByRole('button', {name: 'Check again'})).not.toBeInTheDocument();
+      expect(check).toHaveBeenCalledTimes(checks);
+      expect(screen.getByRole('button', {name: 'Check again'})).toBeInTheDocument();
     });
 
     it("lets a member request again when what's wrong changes", async () => {
