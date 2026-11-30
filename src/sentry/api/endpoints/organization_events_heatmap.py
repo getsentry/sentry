@@ -1,5 +1,5 @@
 import math
-from typing import Any, NamedTuple, NotRequired, TypedDict
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ParseError
@@ -57,6 +57,7 @@ class HeatMap(TypedDict):
     xAxis: float
     yAxis: float
     zAxis: float
+    confidence: Literal["low", "high"] | None
 
 
 class HeatmapResponse(TypedDict):
@@ -241,12 +242,23 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
                 sampling_mode=snuba_params.sampling_mode,
             )
 
+            confidences = {}
+            if "processed_timeseries" in result.data:
+                processed_timeseries = result.data["processed_timeseries"]
+                for confidence in processed_timeseries.confidence:
+                    confidences[confidence["time"]] = confidence
+
             heatmap = []
             for row in result.data["data"]:
                 for y, axis in yAxes.items():
                     # just like with timeseries, multiply times by 1000 so they're in ms
                     heatmap.append(
-                        HeatMap(xAxis=row["time"] * 1000, yAxis=y, zAxis=row.get(axis, 0))
+                        HeatMap(
+                            xAxis=row["time"] * 1000,
+                            yAxis=y,
+                            zAxis=row.get(axis, 0),
+                            confidence=confidences.get(row["time"], {}).get(axis, None),
+                        )
                     )
 
             # Calculate the min&max z Value

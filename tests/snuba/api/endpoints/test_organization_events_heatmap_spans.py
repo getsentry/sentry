@@ -58,6 +58,7 @@ class OrganizationEventsHeatmapSpansEndpointTest(OrganizationEventsEndpointTestB
                         "xAxis": (self.start.timestamp() + (3600 * time)) * 1000,
                         "yAxis": 100 + 500 / 6 * yAxis,
                         "zAxis": 1 if time == yAxis else 0,
+                        "confidence": "high" if time == yAxis else None,
                     }
                 )
         assert response.data["values"] == expected_response
@@ -110,6 +111,62 @@ class OrganizationEventsHeatmapSpansEndpointTest(OrganizationEventsEndpointTestB
         assert response.data["meta"]["yAxis"]["start"] == 100
         assert response.data["meta"]["yAxis"]["end"] == 200
         assert sum(row["zAxis"] for row in response.data["values"]) == 2
+
+    def test_mixed_confidence(self) -> None:
+        unsampled_hours = [0, 2, 4]
+        sampled_hours = [1, 3, 5]
+        self.store_spans(
+            [
+                self.create_span(
+                    {"description": "foo"},
+                    duration=100 * (hour + 1),
+                    start_ts=self.start + timedelta(hours=hour, minutes=1),
+                )
+                for hour in unsampled_hours
+            ]
+            + [
+                self.create_span(
+                    {
+                        "description": "foo",
+                        "measurements": {"client_sample_rate": {"value": 0.1}},
+                    },
+                    duration=100 * (hour + 1),
+                    start_ts=self.start + timedelta(hours=hour, minutes=1),
+                )
+                for hour in sampled_hours
+            ],
+        )
+
+        response = self._do_request(data={**self.base_data, "yAxis": "span.duration"})
+        assert response.status_code == 200, response.content
+
+        expected_response: list[dict[str, Any]] = [
+            {
+                "xAxis": (self.start.timestamp() + (3600 * time)) * 1000,
+                "yAxis": 100 + 500 / 6 * yAxis,
+                "zAxis": 0,
+                "confidence": None,
+            }
+            for time in range(6)
+            for yAxis in range(6)
+        ]
+        for hour, (z_value, confidence) in enumerate(
+            [
+                (1, "high"),
+                (10, "low"),
+                (1, "high"),
+                (10, "low"),
+                (1, "high"),
+                (10, "low"),
+            ]
+        ):
+            expected_response[hour * 6 + hour].update(zAxis=z_value, confidence=confidence)
+        assert response.data["values"] == expected_response
+        assert response.data["meta"]["zAxis"] == {
+            "name": "count()",
+            "start": 0,
+            "end": 10,
+        }
 
     def test_defaults_to_span_duration(self) -> None:
         self.store_spans(
