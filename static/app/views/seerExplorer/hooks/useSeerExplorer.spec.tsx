@@ -13,10 +13,8 @@ import {toast} from '@sentry/scraps/toast';
 
 import * as llmContextModule from 'sentry/views/seerExplorer/contexts/llmContext';
 import {
-  type SeerSelection,
-  SeerSelectionProvider,
-  usePublishSeerSelection,
   useSeerSelection,
+  useSeerSelectionContext,
 } from 'sentry/views/seerExplorer/contexts/seerSelection';
 import {
   SeerExplorerChatStateProvider,
@@ -1033,17 +1031,21 @@ describe('useSeerExplorer', () => {
   });
 
   describe('table selection', () => {
-    const selection: SeerSelection = {
-      itemType: 'issue',
-      count: 2,
-      items: [
-        {shortId: 'PROJ-1', title: 'TypeError'},
-        {shortId: 'PROJ-2', title: 'KeyError'},
-      ],
-    };
+    const rows = [
+      {id: '1', shortId: 'PROJ-1', title: 'TypeError'},
+      {id: '2', shortId: 'PROJ-2', title: 'KeyError'},
+      {id: '3', shortId: 'PROJ-3', title: 'ValueError'},
+    ];
+    const selectedIds = ['1', '2'];
+    const toSummary = ({shortId, title}: (typeof rows)[number]) => ({shortId, title});
+
+    beforeEach(() => {
+      // The selection reaches the page context through the real LLM context registry.
+      jest.mocked(llmContextModule.useLLMContext).mockRestore();
+    });
 
     function useExplorerWithSelection() {
-      usePublishSeerSelection(selection);
+      useSeerSelectionContext({itemType: 'issue', rows, selectedIds, toSummary});
       return {explorer: useSeerExplorer(), selection: useSeerSelection()};
     }
 
@@ -1067,10 +1069,7 @@ describe('useSeerExplorer', () => {
 
     it('sends the selected rows with the page context', async () => {
       const postMock = mockChat();
-      const {result} = renderHookWithProviders(useExplorerWithSelection, {
-        organization,
-        additionalWrapper: SeerSelectionProvider,
-      });
+      const {result} = renderHookWithProviders(useExplorerWithSelection, {organization});
       await waitFor(() => expect(result.current.selection.selection).not.toBeNull());
 
       act(() => {
@@ -1087,7 +1086,10 @@ describe('useSeerExplorer', () => {
             itemType: 'issue',
             selectedCount: 2,
             allSelected: false,
-            selectedItems: selection.items,
+            selectedItems: [
+              {shortId: 'PROJ-1', title: 'TypeError'},
+              {shortId: 'PROJ-2', title: 'KeyError'},
+            ],
           }),
         })
       );
@@ -1098,10 +1100,7 @@ describe('useSeerExplorer', () => {
         .spyOn(seerExplorerUtils, 'usePageReferrer')
         .mockReturnValue({getPageReferrer: () => '/settings/account/details/'});
       const postMock = mockChat();
-      const {result} = renderHookWithProviders(useExplorerWithSelection, {
-        organization,
-        additionalWrapper: SeerSelectionProvider,
-      });
+      const {result} = renderHookWithProviders(useExplorerWithSelection, {organization});
       await waitFor(() => expect(result.current.selection.selection).not.toBeNull());
 
       act(() => {
@@ -1116,10 +1115,7 @@ describe('useSeerExplorer', () => {
 
     it('leaves the selection out when it is turned off', async () => {
       const postMock = mockChat();
-      const {result} = renderHookWithProviders(useExplorerWithSelection, {
-        organization,
-        additionalWrapper: SeerSelectionProvider,
-      });
+      const {result} = renderHookWithProviders(useExplorerWithSelection, {organization});
       await waitFor(() => expect(result.current.selection.selection).not.toBeNull());
 
       act(() => {

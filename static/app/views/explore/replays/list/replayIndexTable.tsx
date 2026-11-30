@@ -13,7 +13,10 @@ import {usePlaylistQuery} from 'sentry/components/replays/usePlaylistQuery';
 import {t, tct} from 'sentry/locale';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
-import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
+import {
+  ListItemCheckboxProvider,
+  useListItemCheckboxContext,
+} from 'sentry/utils/list/useListItemCheckboxState';
 import {MIN_REPLAY_CLICK_SDK} from 'sentry/utils/replays/sdkVersions';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useDimensions} from 'sentry/utils/useDimensions';
@@ -24,6 +27,7 @@ import {
   DeadRageSelectorCardsPlaceholder,
 } from 'sentry/views/explore/replays/selectors/deadRageSelectorCards';
 import type {ReplayListRecord} from 'sentry/views/explore/replays/types';
+import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 
 import {BulkDeleteAlert} from './bulkDeleteAlert';
 import {useReplayIndexTableColumns} from './useReplayIndexTableColumns';
@@ -94,8 +98,8 @@ export function ReplayIndexTable({
         hits={hasMoreResults ? replays.length + 1 : replays.length}
         knownIds={replays.map(replay => replay.id)}
         endpointOptions={endpointOptions}
-        seerContext={{itemType: 'replay', rows: replays, toSummary: replayToSeerSummary}}
       >
+        <ReplaySeerSelectionContext replays={replays} />
         {needsSDKUpdateForClickSearch ? (
           <Fragment>
             {t('Unindexed search field')}
@@ -122,6 +126,17 @@ export function ReplayIndexTable({
       </ListItemCheckboxProvider>
     </Fragment>
   );
+}
+
+function ReplaySeerSelectionContext({replays}: {replays: ReplayListRecord[]}) {
+  const {selectedIds} = useListItemCheckboxContext();
+  useSeerSelectionContext({
+    itemType: 'replay',
+    rows: replays,
+    selectedIds,
+    toSummary: replayToSeerSummary,
+  });
+  return null;
 }
 
 function replayToSeerSummary(replay: ReplayListRecord) {

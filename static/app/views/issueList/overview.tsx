@@ -56,6 +56,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 import {
   toLLMContextProjectFields,
   useSelectedProjectsForLLMContext,
@@ -67,7 +68,7 @@ import {IssueListFilters} from './filters';
 import {IssueListCommandPaletteActions} from './issueListCommandPaletteActions';
 import {IssueListTable} from './issueListTable';
 import {IssuesDataConsentBanner} from './issuesDataConsentBanner';
-import {IssueSelectionProvider} from './issueSelectionContext';
+import {IssueSelectionProvider, useIssueSelectionSummary} from './issueSelectionContext';
 import {IssueViewsHeader} from './issueViewsHeader';
 import type {IssueUpdateData} from './types';
 import {
@@ -85,6 +86,25 @@ const DYNAMIC_COUNTS_STATS_PERIODS = new Set(['14d', '24h', 'auto']);
 // when no explicit period is chosen, follow the global time range selector
 const DEFAULT_GRAPH_STATS_PERIOD = 'auto';
 const MAX_ISSUES_COUNT = 100;
+
+function IssueSeerSelectionContext({
+  groups,
+  total,
+}: {
+  groups: readonly BaseGroup[];
+  total: number;
+}) {
+  const {selectedIdsSet, allInQuerySelected} = useIssueSelectionSummary();
+  useSeerSelectionContext({
+    itemType: 'issue',
+    rows: groups,
+    selectedIds: selectedIdsSet,
+    allSelected: allInQuerySelected,
+    toSummary: issueToSeerSummary,
+    total,
+  });
+  return null;
+}
 
 function issueToSeerSummary(group: BaseGroup) {
   return {
@@ -925,15 +945,8 @@ function IssueListOverviewInner({
   });
 
   return (
-    <IssueSelectionProvider
-      visibleGroupIds={groupIds}
-      seerContext={{
-        itemType: 'issue',
-        rows: groups,
-        toSummary: issueToSeerSummary,
-        total: modifiedQueryCount,
-      }}
-    >
+    <IssueSelectionProvider visibleGroupIds={groupIds}>
+      <IssueSeerSelectionContext groups={groups} total={modifiedQueryCount} />
       <Stack flex={1}>
         <IssueListCommandPaletteActions
           groupIds={groupIds}

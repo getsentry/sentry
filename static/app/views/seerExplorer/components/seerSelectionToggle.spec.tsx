@@ -1,4 +1,4 @@
-import type {ComponentType} from 'react';
+import {Fragment, type ComponentType} from 'react';
 import {IconHide} from '@sentry/icons/hide';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
@@ -6,16 +6,28 @@ import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {
-  type SeerSelection,
-  SeerSelectionProvider,
-  usePublishSeerSelection,
+  type SeerSelectionItemType,
+  useSeerSelectionContext,
 } from 'sentry/views/seerExplorer/contexts/seerSelection';
 import * as seerExplorerUtils from 'sentry/views/seerExplorer/utils';
 
 import {SeerSelectionToggle} from './seerSelectionToggle';
 
-function Publisher({selection}: {selection: SeerSelection | null}) {
-  usePublishSeerSelection(selection);
+interface Selection {
+  count: number;
+  itemType: SeerSelectionItemType;
+}
+
+const toSummary = (row: {id: string}) => row;
+
+/** Stands in for a table that registers its selection. */
+function Publisher({selection}: {selection: Selection | null}) {
+  useSeerSelectionContext({
+    itemType: selection?.itemType ?? 'issue',
+    rows: Array.from({length: selection?.count ?? 0}, (_, i) => ({id: String(i)})),
+    selectedIds: 'all',
+    toSummary,
+  });
   return null;
 }
 
@@ -38,20 +50,12 @@ function shownIconPath(toggle: HTMLElement) {
   return toggle.querySelector('path')?.getAttribute('d');
 }
 
-const ONE_ISSUE: SeerSelection = {itemType: 'issue', count: 1, items: [{shortId: 'A-1'}]};
-const THREE_ISSUES: SeerSelection = {
-  itemType: 'issue',
-  count: 3,
-  items: [{shortId: 'A-1'}, {shortId: 'A-2'}, {shortId: 'A-3'}],
-};
-const ONE_REPLAY: SeerSelection = {itemType: 'replay', count: 1, items: [{id: 'r1'}]};
-const TWO_REPLAYS: SeerSelection = {
-  itemType: 'replay',
-  count: 2,
-  items: [{id: 'r1'}, {id: 'r2'}],
-};
-const ONE_MONITOR: SeerSelection = {itemType: 'monitor', count: 1, items: [{id: 'm1'}]};
-const FOUR_ALERTS: SeerSelection = {itemType: 'alert', count: 4, items: [{id: 'a1'}]};
+const ONE_ISSUE: Selection = {itemType: 'issue', count: 1};
+const THREE_ISSUES: Selection = {itemType: 'issue', count: 3};
+const ONE_REPLAY: Selection = {itemType: 'replay', count: 1};
+const TWO_REPLAYS: Selection = {itemType: 'replay', count: 2};
+const ONE_MONITOR: Selection = {itemType: 'monitor', count: 1};
+const FOUR_ALERTS: Selection = {itemType: 'alert', count: 4};
 
 describe('SeerSelectionToggle', () => {
   beforeEach(() => {
@@ -67,10 +71,10 @@ describe('SeerSelectionToggle', () => {
       .spyOn(seerExplorerUtils, 'usePageRouteString')
       .mockReturnValue('/settings/account/details/');
     render(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={THREE_ISSUES} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -78,10 +82,10 @@ describe('SeerSelectionToggle', () => {
 
   it('renders nothing without a selection', () => {
     render(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={null} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -96,10 +100,10 @@ describe('SeerSelectionToggle', () => {
     [FOUR_ALERTS, '4 alerts'],
   ])('labels the selection with its count and type', async (selection, label) => {
     render(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={selection} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
 
     const toggle = await screen.findByRole('button', {
@@ -111,10 +115,10 @@ describe('SeerSelectionToggle', () => {
 
   it('shows the hidden icon when turned off, and the item icon again when turned on', async () => {
     render(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={THREE_ISSUES} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
 
     const toggle = await screen.findByRole('button', {
@@ -135,10 +139,10 @@ describe('SeerSelectionToggle', () => {
 
   it('is a single focusable toggle that the keyboard can press', async () => {
     render(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={TWO_REPLAYS} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
 
     const toggle = await screen.findByRole('button', {
@@ -158,10 +162,10 @@ describe('SeerSelectionToggle', () => {
 
   it('turns on again for the next selection', async () => {
     const {rerender} = render(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={THREE_ISSUES} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
 
     await userEvent.click(
@@ -169,18 +173,18 @@ describe('SeerSelectionToggle', () => {
     );
 
     rerender(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={null} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
 
     rerender(
-      <SeerSelectionProvider>
+      <Fragment>
         <Publisher selection={ONE_ISSUE} />
         <SeerSelectionToggle />
-      </SeerSelectionProvider>
+      </Fragment>
     );
     expect(
       await screen.findByRole('button', {name: 'Include 1 issue in context'})
