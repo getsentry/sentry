@@ -67,6 +67,14 @@ describe('getNextCronFiring', () => {
     ).toBe('2026-10-26T00:00:00.000Z');
   });
 
+  it('fires only on days matching both when a day field starts with a wildcard', () => {
+    // Every third day of the month, and a Monday. Sunday the 25th and Monday the
+    // 26th each match only one, so the next firing is Monday November 16th
+    expect(
+      getNextCronFiring({crontab: '0 0 */3 * 1', timezone: 'UTC'}, now)?.toISOString()
+    ).toBe('2026-11-16T00:00:00.000Z');
+  });
+
   it('evaluates the crontab in its timezone', () => {
     // New York is UTC-4 during daylight saving
     expect(
