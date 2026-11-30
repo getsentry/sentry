@@ -1,6 +1,6 @@
 import {Fragment} from 'react';
 import {IconAdd} from '@sentry/icons/add';
-import {IconClose} from '@sentry/icons/close';
+import {IconDelete} from '@sentry/icons/delete';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -216,7 +216,7 @@ export function DocIntegrationModal(props: Props) {
           </form.AppField>
           <form.AppField name="resources" mode="array">
             {resourcesField => (
-              <Stack gap="xl" align="start">
+              <Stack gap="0" align="start">
                 {resourcesField.state.value.map((_, i) => (
                   <Container key={i} width="100%">
                     <form.FieldGroup
@@ -226,10 +226,10 @@ export function DocIntegrationModal(props: Props) {
                           Resource link
                           <Button
                             variant="transparent"
-                            icon={<IconClose />}
+                            icon={<IconDelete />}
                             size="zero"
                             onClick={() => resourcesField.removeValue(i)}
-                            aria-label="Close"
+                            aria-label="Remove resource link"
                           />
                         </Fragment>
                       }

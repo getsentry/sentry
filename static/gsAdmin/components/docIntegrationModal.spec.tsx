@@ -138,7 +138,7 @@ describe('DocIntegrationModal', () => {
     );
 
     expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue('hellboy');
-    await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Remove resource link'}));
     expect(
       screen.queryByRole('textbox', {name: 'Resource Title'})
     ).not.toBeInTheDocument();
