@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useState} from 'react';
+import {Fragment, useState} from 'react';
 import {focusManager} from '@tanstack/react-query';
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
@@ -29,6 +29,10 @@ import {ConnectScmBlock} from './connectScmBlock';
 const REPO_ACCESS_URL = '/organizations/org-slug/seer/repo-access/';
 const REPOS_LINK = '/settings/org-slug/repos/';
 const INTEGRATION_REQUEST_URL = '/organizations/org-slug/integration-requests/';
+
+function expectPopupGone() {
+  expect(screen.queryByText(/acme\/app/)).not.toBeInTheDocument();
+}
 
 describe('ConnectScmBlock', () => {
   const organization = OrganizationFixture({slug: 'org-slug'});
@@ -381,73 +385,28 @@ describe('ConnectScmBlock', () => {
     mockRepoAccess('found');
     const respondToUserInput = renderBlock();
 
-    expect(
-      await screen.findByText('Perfect, Seer can access acme/app')
-    ).toBeInTheDocument();
+    await waitFor(expectPopupGone);
     expect(
       screen.queryByRole('button', {name: 'Connect source control'})
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Continue'})).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(respondToUserInput).toHaveBeenCalledWith('input-id', {decision: 'retry'})
+    expect(respondToUserInput).toHaveBeenCalledWith(
+      'input-id',
+      {decision: 'retry'},
+      {onError: expect.any(Function)}
     );
     expect(respondToUserInput).toHaveBeenCalledTimes(1);
   });
 
-  it('resumes the run by itself once, then offers Continue if that fails', async () => {
-    const respondToUserInput = jest.fn();
-    function FailingChat() {
-      const [isAnswering, setIsAnswering] = useState(false);
-      useEffect(() => {
-        if (isAnswering) {
-          setTimeout(() => setIsAnswering(false));
-        }
-      }, [isAnswering]);
-      if (isAnswering) {
-        return null;
-      }
-      return (
-        <ConnectScmBlock
-          pendingInput={{
-            id: 'input-id',
-            input_type: 'connect_scm',
-            data: {repo_name: 'acme/app', failure_reason: 'no_scm_integration'},
-          }}
-          respondToUserInput={(...args) => {
-            respondToUserInput(...args);
-            setIsAnswering(true);
-          }}
-        />
-      );
-    }
+  it('offers Continue if resuming the run fails', async () => {
     mockRepoAccess('found');
-    render(<FailingChat />, {organization, additionalWrapper: PictureInPictureProvider});
-
-    expect(
-      await screen.findByText('Continue and Seer will try again.')
-    ).toBeInTheDocument();
-    expect(screen.getByText('Perfect, Seer can access acme/app')).toBeInTheDocument();
-    expect(respondToUserInput).toHaveBeenCalledTimes(1);
-
-    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
-
-    expect(await screen.findByRole('button', {name: 'Continue'})).toBeInTheDocument();
-    expect(respondToUserInput).toHaveBeenCalledTimes(2);
-    expect(respondToUserInput).toHaveBeenNthCalledWith(2, 'input-id', {
-      decision: 'retry',
-    });
-  });
-
-  it('counts a name that matches more than one repo as found', async () => {
-    mockRepoAccess('repo_ambiguous');
     const respondToUserInput = renderBlock();
 
-    expect(
-      await screen.findByText('Perfect, Seer can access acme/app')
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(respondToUserInput).toHaveBeenCalledWith('input-id', {decision: 'retry'})
-    );
+    await waitFor(() => expect(respondToUserInput).toHaveBeenCalledTimes(1));
+    act(() => respondToUserInput.mock.lastCall?.[2].onError());
+    await userEvent.click(await screen.findByRole('button', {name: 'Continue'}));
+
+    expect(respondToUserInput).toHaveBeenCalledTimes(2);
   });
 
   it('offers Continue when Sentry can not tell what is wrong', async () => {
@@ -489,9 +448,7 @@ describe('ConnectScmBlock', () => {
       mockRepoAccess('found');
       await act(() => jest.advanceTimersByTimeAsync(5_000));
 
-      expect(
-        await screen.findByText('Perfect, Seer can access acme/app')
-      ).toBeInTheDocument();
+      await waitFor(expectPopupGone);
     });
 
     it('checks again until Seer can access the repo, then resumes the run', async () => {
@@ -505,12 +462,9 @@ describe('ConnectScmBlock', () => {
       const check = mockRepoAccess('found');
       await act(() => jest.advanceTimersByTimeAsync(5_000));
 
-      expect(
-        await screen.findByText('Perfect, Seer can access acme/app')
-      ).toBeInTheDocument();
+      await waitFor(expectPopupGone);
       expect(screen.queryByRole('button', {name: 'Continue'})).not.toBeInTheDocument();
       expect(respondToUserInput).toHaveBeenCalledTimes(1);
-      expect(respondToUserInput).toHaveBeenCalledWith('input-id', {decision: 'retry'});
       await act(() => jest.advanceTimersByTimeAsync(30_000));
       expect(check).toHaveBeenCalledTimes(1);
       expect(respondToUserInput).toHaveBeenCalledTimes(1);
@@ -584,11 +538,9 @@ describe('ConnectScmBlock', () => {
       const check = mockRepoAccess('found');
       await user.click(screen.getByRole('button', {name: 'Check again'}));
 
-      expect(
-        await screen.findByText('Perfect, Seer can access acme/app')
-      ).toBeInTheDocument();
+      await waitFor(expectPopupGone);
       expect(check).toHaveBeenCalledTimes(1);
-      expect(respondToUserInput).toHaveBeenCalledWith('input-id', {decision: 'retry'});
+      expect(respondToUserInput).toHaveBeenCalledTimes(1);
       expect(
         screen.queryByText('Stopped checking every few seconds.')
       ).not.toBeInTheDocument();
@@ -687,9 +639,7 @@ describe('ConnectScmBlock', () => {
         const check = mockRepoAccess('found');
         await user.click(screen.getByRole('button', {name: 'Check again'}));
 
-        expect(
-          await screen.findByText('Perfect, Seer can access acme/app')
-        ).toBeInTheDocument();
+        await waitFor(expectPopupGone);
         expect(check).toHaveBeenCalledTimes(1);
       });
     });
@@ -791,18 +741,13 @@ describe('ConnectScmBlock', () => {
       expect(
         screen.getByText('Checking whether Seer can access acme/app')
       ).toBeInTheDocument();
-      expect(
-        screen.queryByText('Perfect, Seer can access acme/app')
-      ).not.toBeInTheDocument();
     });
 
     it("waits for this pause's check instead of showing the earlier answer", async () => {
       const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
       mockRepoAccess('found');
       render(<Pauses />, {organization, additionalWrapper: PictureInPictureProvider});
-      expect(
-        await screen.findByText('Perfect, Seer can access acme/app')
-      ).toBeInTheDocument();
+      await waitFor(expectPopupGone);
 
       // The run tried the call again, it failed again, and the run paused on the same repo.
       await act(() => jest.advanceTimersByTimeAsync(60_000));

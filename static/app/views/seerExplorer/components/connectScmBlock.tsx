@@ -1,5 +1,6 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useEffectEvent, useState} from 'react';
 import {
+  queryOptions,
   useMutation,
   useMutationState,
   useQuery,
@@ -50,8 +51,14 @@ function getRequestInstallKey(pauseId: string) {
   return ['seer-explorer-request-scm-install', {pauseId}] as const;
 }
 
-function getAutoResumeKey(pauseId: string) {
-  return ['seer-explorer-scm-auto-resume', {pauseId}] as const;
+function autoResumeOptions(orgSlug: string, pauseId: string) {
+  return queryOptions({
+    queryKey: ['seer-explorer-scm-auto-resume', orgSlug, pauseId],
+    queryFn: (): 'attempted' | 'failed' | null => null,
+    initialData: null,
+    enabled: false,
+    gcTime: Infinity,
+  });
 }
 
 /**
@@ -87,9 +94,6 @@ type Problem = {body: string} & (
 function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
   const integrationsPath = `/settings/${orgSlug}/integrations/?category=${encodeURIComponent(SCM_CATEGORY)}`;
 
-  if (isFound(access.status)) {
-    return null;
-  }
   if (access.syncFailure) {
     return {
       body: t("Sentry couldn't finish importing repositories."),
@@ -241,14 +245,13 @@ interface Prompt {
   /**
    * The buttons before Correct repo name and Continue without code. The first is the way
    * forward: Check again when it couldn't check, where to fix the problem (or, for a member,
-   * asking the owners to), or Continue when Sentry can't say what's wrong. None once Seer can open
-   * the repo, since the run then resumes by itself, unless that already failed.
+   * asking the owners to), or Continue when Sentry can't say what's wrong.
    */
   actions: PromptAction[];
   /** Null while it's checking, when placeholders stand in for the text and the buttons. */
   body: string | null;
   title: string;
-  variant: 'muted' | 'success' | 'warning';
+  variant: 'muted' | 'warning';
   /** Under the body: how a member gets the problem fixed. */
   hint?: string;
   note?: string;
@@ -262,7 +265,6 @@ interface Prompt {
 /** What to say, given this pause's latest answer (if any) and whether it's still checking. */
 function getPrompt({
   access,
-  autoResumeFailed,
   isWatching,
   repoName,
   orgSlug,
@@ -273,7 +275,6 @@ function getPrompt({
   onContinue,
 }: {
   access: RepoAccess | undefined;
-  autoResumeFailed: boolean;
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
   isWatching: boolean;
@@ -307,22 +308,6 @@ function getPrompt({
     };
   }
 
-  if (isFound(access.status)) {
-    if (autoResumeFailed) {
-      return {
-        title: t('Perfect, Seer can access %s', repoName),
-        variant: 'success',
-        body: t('Continue and Seer will try again.'),
-        actions: [continueRun],
-      };
-    }
-    return {
-      title: t('Perfect, Seer can access %s', repoName),
-      variant: 'success',
-      body: null,
-      actions: [],
-    };
-  }
   if (access.status === 'repos_syncing') {
     return {
       title: t('Checking whether Seer can access %s', repoName),
@@ -433,7 +418,7 @@ export function ConnectScmBlock({
       checkId: pendingInput.id,
     }),
     // The fix happens in another tab, so coming back to this one is when to check again.
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: query => query.state.data?.json.status !== 'found',
     // That other tab hides this one, and a popped-out chat stays on screen while it does, so keep
     // checking while it's hidden.
     refetchIntervalInBackground: true,
@@ -454,18 +439,31 @@ export function ConnectScmBlock({
 
   const canAccess = !!access && isFound(access.status);
   const queryClient = useQueryClient();
-  const [autoResumeFailed] = useState(
-    () => queryClient.getQueryData(getAutoResumeKey(pendingInput.id)) === true
+  const {data: resumeStatus} = useQuery(
+    autoResumeOptions(organization.slug, pendingInput.id)
   );
-  useEffect(() => {
-    const autoResumeKey = getAutoResumeKey(pendingInput.id);
-    if (!canAccess || queryClient.getQueryData(autoResumeKey) === true) {
-      return;
+  function resumeChat() {
+    const {queryKey} = autoResumeOptions(organization.slug, pendingInput.id);
+    queryClient.setQueryData(queryKey, 'attempted');
+    respondToUserInput(
+      pendingInput.id,
+      {decision: 'retry'},
+      {onError: () => queryClient.setQueryData(queryKey, 'failed')}
+    );
+  }
+
+  const autoResume = useEffectEvent(() => {
+    const {queryKey} = autoResumeOptions(organization.slug, pendingInput.id);
+    if (!queryClient.getQueryData(queryKey)) {
+      resumeChat();
     }
-    queryClient.setQueryDefaults(autoResumeKey, {gcTime: Infinity});
-    queryClient.setQueryData(autoResumeKey, true);
-    respondToUserInput(pendingInput.id, {decision: 'retry'});
-  }, [canAccess, pendingInput.id, queryClient, respondToUserInput]);
+  });
+
+  useEffect(() => {
+    if (canAccess) {
+      autoResume();
+    }
+  }, [canAccess]);
 
   function checkAgain() {
     refetch({cancelRefetch: false});
@@ -477,6 +475,16 @@ export function ConnectScmBlock({
     openConnectScmModal({inputId: pendingInput.id, repoName: data.repo_name});
   }
 
+  if (canAccess) {
+    return resumeStatus === 'failed' ? (
+      <Container padding="0 xl">
+        <Button size="sm" onClick={resumeChat}>
+          {t('Continue')}
+        </Button>
+      </Container>
+    ) : null;
+  }
+
   const prompt: Prompt = pipWindow
     ? {
         title: t("Seer can't access %s", data.repo_name),
@@ -486,7 +494,6 @@ export function ConnectScmBlock({
       }
     : getPrompt({
         access,
-        autoResumeFailed,
         isWatching,
         repoName: data.repo_name,
         orgSlug: organization.slug,
