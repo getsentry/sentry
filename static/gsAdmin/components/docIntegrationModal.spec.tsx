@@ -107,9 +107,16 @@ describe('DocIntegrationModal', () => {
   });
 
   it.each([
-    {label: 'URL', message: 'Enter a valid URL'},
-    {label: 'Resource URL', message: 'Enter a valid resource URL'},
-  ])('rejects an invalid $label', async ({label, message}) => {
+    {label: 'URL', value: 'not-a-url', message: 'Enter a valid URL'},
+    {label: 'URL', value: 'ftp://example.com', message: 'Enter a valid URL'},
+    {label: 'Resource URL', value: 'not-a-url', message: 'Enter a valid resource URL'},
+    {
+      label: 'Resource URL',
+      value: 'ftp://example.com/docs/',
+      message: 'Enter a valid resource URL',
+    },
+    {label: 'Description', value: '   ', message: 'Description is required'},
+  ])('rejects invalid $label ($value)', async ({label, value, message}) => {
     const docIntegration = DocIntegrationFixture({
       resources: [{title: 'Docs', url: 'https://example.com/docs/'}],
     });
@@ -123,7 +130,7 @@ describe('DocIntegrationModal', () => {
 
     const input = await screen.findByRole('textbox', {name: label});
     await userEvent.clear(input);
-    await userEvent.type(input, 'not-a-url');
+    await userEvent.type(input, value);
     await userEvent.click(screen.getByRole('button', {name: 'Update'}));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
@@ -131,8 +138,8 @@ describe('DocIntegrationModal', () => {
   });
 
   it.each([
-    {value: '-1', message: 'Too small: expected number to be >=0'},
-    {value: '32768', message: 'Too big: expected number to be <=32767'},
+    {value: '-1', message: 'Popularity must be at least 0'},
+    {value: '32768', message: 'Popularity must be at most 32767'},
     {value: '1.5', message: 'Popularity must be a whole number'},
   ])('rejects invalid popularity $value', async ({value, message}) => {
     const docIntegration = DocIntegrationFixture({resources: []});
