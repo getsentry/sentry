@@ -618,9 +618,10 @@ export function getBestActionToIncreaseEventLimits(
   if (!isPaidPlan && subscription.canTrial) {
     return UsageAction.START_TRIAL;
   }
-  // paid plans should add events without changing plans
+  // paid plans should add events without changing plans. Seer credits don't
+  // count: more reserved volume doesn't add credits, auto-reload does.
   const hasAnyUsageExceeded = Object.values(subscription.categories).some(
-    category => category.usageExceeded
+    category => category.usageExceeded && !isTokenBilledSeer(category)
   );
   if (isPaidPlan && hasPerformance(subscription.planDetails) && hasAnyUsageExceeded) {
     return hasBillingPerms ? UsageAction.ADD_EVENTS : UsageAction.REQUEST_ADD_EVENTS;
