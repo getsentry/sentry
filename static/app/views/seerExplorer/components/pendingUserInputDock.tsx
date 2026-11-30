@@ -53,6 +53,7 @@ export function PendingUserInputDock({children}: {children: React.ReactNode}) {
 
 interface PendingUserInputPickerProps {
   isAwaitingUserInput: boolean;
+  ownedByOther: boolean;
   pendingInput: PendingUserInput | null;
   /** From `usePendingUserInput`, which the composer shares for its question and diff controls. */
   pendingUserInputState: PendingUserInputState;
@@ -68,6 +69,7 @@ interface PendingUserInputPickerProps {
 /** The prompt for the input the run is waiting on. A run waits on one input at a time. */
 export function PendingUserInputPicker({
   isAwaitingUserInput,
+  ownedByOther,
   pendingInput,
   pendingUserInputState: state,
   readOnly,
@@ -86,7 +88,7 @@ export function PendingUserInputPicker({
       <AgentWriteApprovalBlock
         key={pendingInput.id}
         pendingInput={pendingInput}
-        readOnly={readOnly}
+        readOnly={ownedByOther}
         respondToUserInput={respondToUserInput}
       />
     );
@@ -120,6 +122,10 @@ export function PendingUserInputPicker({
         selectedOption={state.selectedOption}
       />
     );
+  }
+
+  if (ownedByOther) {
+    return null;
   }
 
   if (pendingInput.input_type === 'connect_scm') {

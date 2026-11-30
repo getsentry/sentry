@@ -310,6 +310,7 @@ export type SeerExplorerResponse = {
     repo_pr_states?: Record<string, RepoPRState>;
   } | null;
   feature_id?: string | null;
+  owner_only?: boolean;
   sentry_run_id?: string | null;
 };
 

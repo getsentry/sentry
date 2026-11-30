@@ -219,6 +219,7 @@ export function SeerExplorerContent({
     runId,
     sessionData,
     featureId,
+    ownerOnly,
     isPolling,
     isError,
     hasSessionLoadError,
@@ -280,10 +281,11 @@ export function SeerExplorerContent({
     }
   }, [requestError, chatDispatch]);
 
-  const readOnly =
+  const ownedByOther =
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
+  const readOnly = ownedByOther && ownerOnly;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   // React Compiler could not prove this memoization is preserved; it bails out on
@@ -862,7 +864,7 @@ export function SeerExplorerContent({
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({
     onResume: handleReauthComplete,
-    ready: !readOnly && isReauthPending && !!reauthData,
+    ready: !ownedByOther && isReauthPending && !!reauthData,
   });
 
   // Track when a session times out
@@ -988,6 +990,7 @@ export function SeerExplorerContent({
               isAwaitingUserInput={isAwaitingUserInput}
               pendingInput={pendingInput}
               pendingUserInputState={pendingUserInputState}
+              ownedByOther={ownedByOther}
               readOnly={readOnly}
               respondToUserInput={respondToUserInput}
               runId={runId}
