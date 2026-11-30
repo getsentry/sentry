@@ -210,7 +210,6 @@ describe('TopBar', () => {
       addContextChip: jest.fn(),
       closeSeerExplorer: jest.fn(),
       isOpen: true,
-      openChatPrompt: jest.fn(),
       openSeerExplorer: jest.fn(),
       removeContextChip: jest.fn(),
       sessionState: 'inactive',

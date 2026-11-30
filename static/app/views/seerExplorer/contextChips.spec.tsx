@@ -27,6 +27,9 @@ describe('context chips', () => {
       '4 hypotheses'
     );
     expect(getContextChipLabel({...widget, type: 'investigation-block'})).toBe('1 block');
+    expect(
+      getContextChipLabel({...widget, type: 'autofix-step', step: 'root_cause'})
+    ).toBe('1 autofix step');
   });
 
   it('copies data as plain JSON and drops what cannot be serialized', () => {

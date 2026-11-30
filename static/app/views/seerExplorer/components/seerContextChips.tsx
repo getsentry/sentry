@@ -3,6 +3,7 @@ import {IconClose} from '@sentry/icons/close';
 import {Button} from '@sentry/scraps/button';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {SEER_AUTOFIX_STEP_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {t} from 'sentry/locale';
 import {
   CONTEXT_CHIP_ICONS,
@@ -54,7 +55,10 @@ export function SeerContextChip({
   chip: ContextChip;
   onRemove: () => void;
 }) {
-  const Icon = CONTEXT_CHIP_ICONS[chip.type];
+  const Icon =
+    chip.type === 'autofix-step'
+      ? SEER_AUTOFIX_STEP_ICONS[chip.step]
+      : CONTEXT_CHIP_ICONS[chip.type];
   const label = getContextChipLabel(chip);
 
   return (

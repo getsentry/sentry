@@ -27,7 +27,6 @@ import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
 import {useContextChipNodes} from './hooks/useContextChips';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
-import {serializeChatPromptContext} from './chatPrompt';
 import {toContextChipData, type ContextChip} from './contextChips';
 import {
   useSeerExplorerChatDispatch,
@@ -176,9 +175,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
     if (wasVisible && !isVisible && !isRedocking) {
       removeRunIdParam();
-      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in,
-      // and neither do the chips attached for the next message.
-      dispatch({type: 'set chat prompt', payload: null});
+      // Chips attached for the next message don't outlive the panel they were shown in.
       dispatch({type: 'set context chips', payload: []});
       dispatch({type: 'set pending restart', payload: null});
     }
@@ -186,14 +183,6 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const openSeerExplorer = useCallback(
     (drawerOptions?: OpenSeerExplorerDrawerOptions) => {
-      // Join the conversation on screen; with Explorer closed, the last run may be
-      // unrelated, so start a new chat. Shared chat state reaches the popped-out window.
-      if (drawerOptions?.chatPrompt) {
-        if (!isOpen && !isPoppedOut) {
-          dispatch({type: 'set run id', payload: null});
-        }
-        dispatch({type: 'set chat prompt', payload: drawerOptions.chatPrompt});
-      }
       if (pipWindow) {
         pipWindow.focus();
         return;
@@ -223,29 +212,14 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       }
       openSeerExplorerDrawer(drawerOptions);
     },
-    [
-      pipWindow,
-      isSidebarMode,
-      isOpen,
-      isPoppedOut,
-      dispatch,
-      openSidebar,
-      openSeerExplorerDrawer,
-    ]
-  );
-
-  const openChatPrompt = useCallback(
-    ({prompt, context}: {prompt: string; context?: unknown}) => {
-      openSeerExplorer({
-        chatPrompt: {text: prompt, context: serializeChatPromptContext(context)},
-      });
-    },
-    [openSeerExplorer]
+    [pipWindow, isSidebarMode, dispatch, openSidebar, openSeerExplorerDrawer]
   );
 
   const addContextChip = useCallback(
     (chip: ContextChip) => {
-      // Like a question, a chip joins the conversation on screen, or a new chat.
+      // A chip joins the conversation on screen. With Explorer closed, the last
+      // run may be unrelated, so it starts a new chat. Shared chat state reaches
+      // the popped-out window.
       if (!isOpen && !isPoppedOut) {
         dispatch({type: 'set run id', payload: null});
       }
@@ -424,7 +398,6 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     () => ({
       addContextChip,
       isOpen,
-      openChatPrompt,
       openSeerExplorer,
       removeContextChip,
       closeSeerExplorer,
@@ -441,7 +414,6 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     [
       addContextChip,
       isOpen,
-      openChatPrompt,
       openSeerExplorer,
       removeContextChip,
       closeSeerExplorer,

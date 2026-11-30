@@ -27,19 +27,6 @@ async function getSeerExplorerInput() {
   return editor;
 }
 
-/** An "Ask Seer" entry point somewhere in the app. */
-function AskSeerEntryPoint({label, prompt}: {label: string; prompt: string}) {
-  const {openChatPrompt} = useSeerExplorerContext();
-  return (
-    <button
-      type="button"
-      onClick={() => openChatPrompt({prompt, context: {widget: 'p95 latency'}})}
-    >
-      {label}
-    </button>
-  );
-}
-
 /** An "Ask Seer" entry point that attaches what it's about to the next message. */
 function AttachEntryPoint({chip, label}: {chip: ContextChip; label: string}) {
   const addContextChip = useAddContextChip();
@@ -57,6 +44,19 @@ function AttachEntryPoint({chip, label}: {chip: ContextChip; label: string}) {
 const PageNode = registerLLMContext('issue-list', ({children}: {children: ReactNode}) => (
   <Fragment>{children}</Fragment>
 ));
+
+/** The autofix page's nodes, which an autofix step's chip goes under. */
+const IssueNode = registerLLMContext(
+  'issue-detail',
+  ({children}: {children: ReactNode}) => <Fragment>{children}</Fragment>
+);
+const AutofixNode = registerLLMContext('autofix', ({children}: {children: ReactNode}) => (
+  <Fragment>{children}</Fragment>
+));
+const AutofixStepNode = registerLLMContext(
+  'autofix-step',
+  ({children}: {children: ReactNode}) => <Fragment>{children}</Fragment>
+);
 
 /** Stands in for the top-bar toggle. */
 function OpenExplorer() {
@@ -77,11 +77,6 @@ function tree(entryPoints?: ReactNode) {
             <SeerExplorerContextProvider>
               <SeerExplorerSidebarLayout>
                 <OpenExplorer />
-                <AskSeerEntryPoint label="ask-widget" prompt="What about this widget?" />
-                <AskSeerEntryPoint
-                  label="ask-dashboard"
-                  prompt="What about this dashboard?"
-                />
                 {entryPoints}
               </SeerExplorerSidebarLayout>
             </SeerExplorerContextProvider>
@@ -92,7 +87,7 @@ function tree(entryPoints?: ReactNode) {
   );
 }
 
-describe('openChatPrompt', () => {
+describe('SeerExplorerContextProvider shortcuts', () => {
   const organization = OrganizationFixture({
     openMembership: true,
     hideAiFeatures: false,
@@ -100,19 +95,12 @@ describe('openChatPrompt', () => {
   });
   const chatUrl = `/organizations/${organization.slug}/seer/explorer-chat/`;
 
-  let postChat!: jest.Mock;
-
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     sessionStorage.clear();
     localStorage.clear();
 
     MockApiClient.addMockResponse({url: chatUrl, method: 'GET', body: {session: null}});
-    postChat = MockApiClient.addMockResponse({
-      url: chatUrl,
-      method: 'POST',
-      body: {run_id: 1},
-    });
     MockApiClient.addMockResponse({
       url: `${chatUrl}1/`,
       method: 'GET',
@@ -189,257 +177,6 @@ describe('openChatPrompt', () => {
     } finally {
       platform.mockRestore();
     }
-  });
-
-  it("shows the question as Seer's and sends it with the reply", async () => {
-    render(tree(), {organization});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'ask-widget'}));
-
-    expect(await screen.findByText('What about this widget?')).toBeInTheDocument();
-    expect(postChat).not.toHaveBeenCalled();
-
-    await userEvent.type(await getSeerExplorerInput(), 'why did it jump?');
-    await userEvent.keyboard('{Enter}');
-
-    await waitFor(() => {
-      expect(postChat).toHaveBeenCalledWith(
-        chatUrl,
-        expect.objectContaining({
-          data: expect.objectContaining({
-            query: 'why did it jump?',
-            chat_prompt: 'What about this widget?',
-            chat_prompt_context: JSON.stringify({widget: 'p95 latency'}),
-          }),
-        })
-      );
-    });
-  });
-
-  describe('with an earlier run in this tab', () => {
-    let postExisting!: jest.Mock;
-
-    beforeEach(() => {
-      // The chat state restores its run id from session storage on mount.
-      sessionStorage.setItem('seer-explorer-run-id', '7');
-      MockApiClient.addMockResponse({
-        url: `${chatUrl}7/`,
-        method: 'GET',
-        body: {
-          session: {
-            run_id: 7,
-            blocks: [
-              {
-                id: 'user-1',
-                message: {role: 'user', content: 'Earlier question'},
-                timestamp: '2024-01-01T00:00:00Z',
-              },
-              {
-                id: 'assistant-1',
-                message: {role: 'assistant', content: 'Earlier answer'},
-                timestamp: '2024-01-01T00:01:00Z',
-              },
-            ],
-            status: 'completed',
-            updated_at: '2024-01-01T00:01:00Z',
-          },
-        },
-      });
-      postExisting = MockApiClient.addMockResponse({
-        url: `${chatUrl}7/`,
-        method: 'POST',
-        body: {run_id: 7},
-      });
-    });
-
-    it('starts a new chat when Explorer is closed', async () => {
-      render(tree(), {organization});
-
-      await userEvent.click(await screen.findByRole('button', {name: 'ask-widget'}));
-      expect(await screen.findByText('What about this widget?')).toBeInTheDocument();
-      expect(screen.queryByText('Earlier answer')).not.toBeInTheDocument();
-
-      await userEvent.type(await getSeerExplorerInput(), 'why?');
-      await userEvent.keyboard('{Enter}');
-
-      await waitFor(() => {
-        expect(postChat).toHaveBeenCalledWith(
-          chatUrl,
-          expect.objectContaining({
-            data: expect.objectContaining({chat_prompt: 'What about this widget?'}),
-          })
-        );
-      });
-      expect(postExisting).not.toHaveBeenCalled();
-    });
-
-    it('joins the conversation on screen when Explorer is open', async () => {
-      render(tree(), {organization});
-
-      await userEvent.click(await screen.findByRole('button', {name: 'open-explorer'}));
-      expect(await screen.findByText('Earlier answer')).toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('button', {name: 'ask-widget'}));
-      expect(await screen.findByText('What about this widget?')).toBeInTheDocument();
-      expect(screen.getByText('Earlier answer')).toBeInTheDocument();
-
-      await userEvent.type(await getSeerExplorerInput(), 'why?');
-      await userEvent.keyboard('{Enter}');
-
-      await waitFor(() => {
-        expect(postExisting).toHaveBeenCalledWith(
-          `${chatUrl}7/`,
-          expect.objectContaining({
-            data: expect.objectContaining({chat_prompt: 'What about this widget?'}),
-          })
-        );
-      });
-    });
-  });
-
-  describe("when the conversation on screen can't take a reply", () => {
-    beforeEach(() => {
-      ConfigStore.set('user', UserFixture({id: '1'}));
-      sessionStorage.setItem('seer-explorer-run-id', '8');
-    });
-
-    async function askAndReply() {
-      await userEvent.click(await screen.findByRole('button', {name: 'open-explorer'}));
-      await userEvent.click(await screen.findByRole('button', {name: 'ask-widget'}));
-      expect(await screen.findByText('What about this widget?')).toBeInTheDocument();
-
-      await userEvent.type(await getSeerExplorerInput(), 'why?');
-      await userEvent.keyboard('{Enter}');
-      await waitFor(() => {
-        expect(postChat).toHaveBeenCalledWith(
-          chatUrl,
-          expect.objectContaining({
-            data: expect.objectContaining({chat_prompt: 'What about this widget?'}),
-          })
-        );
-      });
-    }
-
-    it("moves the question to a new chat from someone else's run", async () => {
-      MockApiClient.addMockResponse({
-        url: `${chatUrl}8/`,
-        method: 'GET',
-        body: {
-          session: {
-            run_id: 8,
-            owner_user_id: 2,
-            blocks: [
-              {
-                id: 'assistant-1',
-                message: {role: 'assistant', content: 'Their answer'},
-                timestamp: '2024-01-01T00:01:00Z',
-              },
-            ],
-            status: 'completed',
-            updated_at: '2024-01-01T00:01:00Z',
-          },
-        },
-      });
-      render(tree(), {organization});
-
-      await askAndReply();
-    });
-
-    it('moves the question to a new chat from a run that failed to load', async () => {
-      MockApiClient.addMockResponse({
-        url: `${chatUrl}8/`,
-        method: 'GET',
-        statusCode: 500,
-        body: {detail: 'Failed to fetch run state'},
-      });
-      render(tree(), {organization});
-
-      await askAndReply();
-    });
-  });
-
-  it('puts the cursor in the composer for each new question', async () => {
-    render(tree(), {organization});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'ask-widget'}));
-    const editor = await getSeerExplorerInput();
-    await waitFor(() => expect(editor).toHaveFocus());
-
-    // Explorer is already open now; clicking elsewhere must still hand focus back.
-    await userEvent.click(screen.getByRole('button', {name: 'ask-dashboard'}));
-    await waitFor(() => expect(editor).toHaveFocus());
-  });
-
-  it('keeps a question asked while the first reply is creating the run', async () => {
-    let finishSend!: () => void;
-    const postDelayed = MockApiClient.addMockResponse({
-      url: chatUrl,
-      method: 'POST',
-      body: {run_id: 1},
-      asyncDelay: new Promise<void>(resolve => {
-        finishSend = resolve;
-      }),
-    });
-    render(tree(), {organization});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'ask-widget'}));
-    await userEvent.type(await getSeerExplorerInput(), 'why?');
-    await userEvent.keyboard('{Enter}');
-    await waitFor(() => expect(postDelayed).toHaveBeenCalled());
-
-    // Explorer is showing the unsaved chat, so a second question joins it.
-    await userEvent.click(screen.getByRole('button', {name: 'ask-dashboard'}));
-    expect(await screen.findByText('What about this dashboard?')).toBeInTheDocument();
-
-    act(() => finishSend());
-    await waitFor(() => expect(sessionStorage.getItem('seer-explorer-run-id')).toBe('1'));
-    expect(screen.getByText('What about this dashboard?')).toBeInTheDocument();
-  });
-
-  it('puts the question back after every failed reply, so each attempt carries it', async () => {
-    const postFailing = MockApiClient.addMockResponse({
-      url: chatUrl,
-      method: 'POST',
-      statusCode: 500,
-      body: {detail: 'Failed to start or continue chat session'},
-    });
-    render(tree(), {organization});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'ask-widget'}));
-    const editor = await getSeerExplorerInput();
-    await userEvent.type(editor, 'why?');
-    await userEvent.keyboard('{Enter}');
-    await waitFor(() => expect(postFailing).toHaveBeenCalledTimes(1));
-
-    // The failed reply is back in the composer and the question is back above it.
-    await waitFor(() => expect(editor).toHaveTextContent(/^why\?$/));
-    expect(screen.getByText('What about this widget?')).toBeInTheDocument();
-
-    // Every failure puts it back, not only the first.
-    for (const attempt of [2, 3]) {
-      await waitFor(() => expect(editor).toHaveTextContent(/^why\?$/));
-      await userEvent.click(editor);
-      await userEvent.keyboard('{Enter}');
-      await waitFor(() => expect(postFailing).toHaveBeenCalledTimes(attempt));
-      expect(postFailing).toHaveBeenLastCalledWith(
-        chatUrl,
-        expect.objectContaining({
-          data: expect.objectContaining({chat_prompt: 'What about this widget?'}),
-        })
-      );
-    }
-  });
-
-  it('keeps one question, replacing it on each click', async () => {
-    render(tree(), {organization});
-
-    await userEvent.click(await screen.findByRole('button', {name: 'ask-widget'}));
-    await userEvent.click(screen.getByRole('button', {name: 'ask-widget'}));
-    expect(await screen.findAllByText('What about this widget?')).toHaveLength(1);
-
-    await userEvent.click(screen.getByRole('button', {name: 'ask-dashboard'}));
-    expect(await screen.findByText('What about this dashboard?')).toBeInTheDocument();
-    expect(screen.queryByText('What about this widget?')).not.toBeInTheDocument();
   });
 });
 
@@ -556,6 +293,17 @@ describe('addContextChip', () => {
       },
       '1 block',
     ],
+    [
+      'autofix rethink button',
+      {
+        type: 'autofix-step',
+        id: 'root_cause',
+        step: 'root_cause',
+        title: 'Root Cause',
+        data: {autofixStep: 'root_cause'},
+      },
+      '1 autofix step',
+    ],
   ];
 
   describe.each(entryPointChips)('from the %s', (_name, chip, label) => {
@@ -578,10 +326,11 @@ describe('addContextChip', () => {
       await userEvent.keyboard('{Enter}');
 
       await waitFor(() => expect(postChat).toHaveBeenCalled());
-      const {query, on_page_context, chat_prompt} = postChat.mock.calls[0][1].data;
+      const {query, on_page_context, ...rest} = postChat.mock.calls[0][1].data;
       expect(query).toBe('why did it jump?');
-      // A chip is the user's own context, not a question from Seer.
-      expect(chat_prompt).toBeUndefined();
+      // Chip context only travels as page context nodes.
+      expect(rest).not.toHaveProperty('chat_prompt');
+      expect(rest).not.toHaveProperty('chat_prompt_context');
       expect(getAttachedNodes(on_page_context)).toEqual([
         expect.objectContaining({
           // As JSON, which leaves out a chip's unset title or count.
@@ -632,6 +381,60 @@ describe('addContextChip', () => {
         []
       );
     });
+  });
+
+  it("sends an autofix step's chip under that step's node on the autofix page", async () => {
+    mockRoute('/issues/:groupId/autofix/');
+    const [, autofixStep, label] = entryPointChips.find(
+      ([, chip]) => chip.type === 'autofix-step'
+    )!;
+    render(
+      tree(
+        <IssueNode>
+          <AutofixNode>
+            <AutofixStepNode>
+              <AttachEntryPoint chip={autofixStep} label="attach" />
+            </AutofixStepNode>
+          </AutofixNode>
+        </IssueNode>
+      ),
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+    expect(await screen.findByRole('group', {name: label})).toBeInTheDocument();
+    await userEvent.type(await getSeerExplorerInput(), 'is this right?');
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() => expect(postChat).toHaveBeenCalled());
+    const {nodes} = JSON.parse(postChat.mock.calls[0][1].data.on_page_context);
+    expect(nodes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          nodeType: 'issue-detail',
+          children: [
+            expect.objectContaining({
+              nodeType: 'autofix',
+              children: [
+                expect.objectContaining({
+                  nodeType: 'autofix-step',
+                  children: [
+                    expect.objectContaining({
+                      nodeType: 'attached-context',
+                      data: expect.objectContaining({
+                        itemType: 'autofix-step',
+                        title: 'Root Cause',
+                        data: {autofixStep: 'root_cause'},
+                      }),
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ])
+    );
   });
 
   it("doesn't offer a chip where the page context is an ASCII rendering", async () => {
@@ -708,5 +511,182 @@ describe('addContextChip', () => {
     expect(getAttachedNodes(postFailing.mock.calls[1][1].data.on_page_context)).toEqual([
       expect.objectContaining({data: expect.objectContaining({itemType: 'widget'})}),
     ]);
+  });
+
+  describe('with an earlier run in this tab', () => {
+    let postExisting!: jest.Mock;
+
+    beforeEach(() => {
+      // The chat state restores its run id from session storage on mount.
+      sessionStorage.setItem('seer-explorer-run-id', '7');
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}7/`,
+        method: 'GET',
+        body: {
+          session: {
+            run_id: 7,
+            blocks: [
+              {
+                id: 'user-1',
+                message: {role: 'user', content: 'Earlier question'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+              {
+                id: 'assistant-1',
+                message: {role: 'assistant', content: 'Earlier answer'},
+                timestamp: '2024-01-01T00:01:00Z',
+              },
+            ],
+            status: 'completed',
+            updated_at: '2024-01-01T00:01:00Z',
+          },
+        },
+      });
+      postExisting = MockApiClient.addMockResponse({
+        url: `${chatUrl}7/`,
+        method: 'POST',
+        body: {run_id: 7},
+      });
+    });
+
+    it('starts a new chat when Explorer is closed', async () => {
+      renderPage(<AttachEntryPoint chip={entryPointChips[0]![1]} label="attach" />);
+
+      await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+      expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
+      expect(screen.queryByText('Earlier answer')).not.toBeInTheDocument();
+
+      await userEvent.type(await getSeerExplorerInput(), 'why?');
+      await userEvent.keyboard('{Enter}');
+
+      await waitFor(() => expect(postChat).toHaveBeenCalled());
+      expect(postExisting).not.toHaveBeenCalled();
+    });
+
+    it('joins the conversation on screen when Explorer is open', async () => {
+      renderPage(<AttachEntryPoint chip={entryPointChips[0]![1]} label="attach" />);
+
+      await userEvent.click(await screen.findByRole('button', {name: 'open-explorer'}));
+      expect(await screen.findByText('Earlier answer')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'attach'}));
+      expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
+      expect(screen.getByText('Earlier answer')).toBeInTheDocument();
+
+      await userEvent.type(await getSeerExplorerInput(), 'why?');
+      await userEvent.keyboard('{Enter}');
+
+      await waitFor(() => expect(postExisting).toHaveBeenCalled());
+      expect(
+        getAttachedNodes(postExisting.mock.calls[0][1].data.on_page_context)
+      ).toEqual([
+        expect.objectContaining({data: expect.objectContaining({itemType: 'widget'})}),
+      ]);
+    });
+  });
+
+  describe("when the conversation on screen can't take a message", () => {
+    beforeEach(() => {
+      ConfigStore.set('user', UserFixture({id: '1'}));
+      sessionStorage.setItem('seer-explorer-run-id', '8');
+    });
+
+    async function attachAndSend() {
+      await userEvent.click(await screen.findByRole('button', {name: 'open-explorer'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+      expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
+
+      await userEvent.type(await getSeerExplorerInput(), 'why?');
+      await userEvent.keyboard('{Enter}');
+      // A new chat, carrying the chip.
+      await waitFor(() => expect(postChat).toHaveBeenCalled());
+      expect(getAttachedNodes(postChat.mock.calls[0][1].data.on_page_context)).toEqual([
+        expect.objectContaining({data: expect.objectContaining({itemType: 'widget'})}),
+      ]);
+    }
+
+    it("moves the chip to a new chat from someone else's run", async () => {
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}8/`,
+        method: 'GET',
+        body: {
+          session: {
+            run_id: 8,
+            owner_user_id: 2,
+            blocks: [
+              {
+                id: 'assistant-1',
+                message: {role: 'assistant', content: 'Their answer'},
+                timestamp: '2024-01-01T00:01:00Z',
+              },
+            ],
+            status: 'completed',
+            updated_at: '2024-01-01T00:01:00Z',
+          },
+        },
+      });
+      renderPage(<AttachEntryPoint chip={entryPointChips[0]![1]} label="attach" />);
+
+      await attachAndSend();
+    });
+
+    it('moves the chip to a new chat from a run that failed to load', async () => {
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}8/`,
+        method: 'GET',
+        statusCode: 500,
+        body: {detail: 'Failed to fetch run state'},
+      });
+      renderPage(<AttachEntryPoint chip={entryPointChips[0]![1]} label="attach" />);
+
+      await attachAndSend();
+    });
+  });
+
+  it('focuses the composer for each attach, with Explorer already open', async () => {
+    renderPage(
+      <Fragment>
+        <AttachEntryPoint chip={entryPointChips[0]![1]} label="attach-widget" />
+        <AttachEntryPoint chip={entryPointChips[4]![1]} label="attach-block" />
+      </Fragment>
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach-widget'}));
+    const editor = await getSeerExplorerInput();
+    await waitFor(() => expect(editor).toHaveFocus());
+
+    await userEvent.click(screen.getByRole('button', {name: 'attach-block'}));
+    await waitFor(() => expect(editor).toHaveFocus());
+  });
+
+  it('keeps a chip attached while the first message is creating the run', async () => {
+    let finishSend!: () => void;
+    const postDelayed = MockApiClient.addMockResponse({
+      url: chatUrl,
+      method: 'POST',
+      body: {run_id: 1},
+      asyncDelay: new Promise<void>(resolve => {
+        finishSend = resolve;
+      }),
+    });
+    renderPage(
+      <Fragment>
+        <AttachEntryPoint chip={entryPointChips[0]![1]} label="attach-widget" />
+        <AttachEntryPoint chip={entryPointChips[4]![1]} label="attach-block" />
+      </Fragment>
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach-widget'}));
+    await userEvent.type(await getSeerExplorerInput(), 'why?');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(postDelayed).toHaveBeenCalled());
+
+    // Explorer is showing the unsaved chat, so the next chip joins it.
+    await userEvent.click(screen.getByRole('button', {name: 'attach-block'}));
+    expect(await screen.findByRole('group', {name: '1 block'})).toBeInTheDocument();
+
+    act(() => finishSend());
+    await waitFor(() => expect(sessionStorage.getItem('seer-explorer-run-id')).toBe('1'));
+    expect(screen.getByRole('group', {name: '1 block'})).toBeInTheDocument();
   });
 });

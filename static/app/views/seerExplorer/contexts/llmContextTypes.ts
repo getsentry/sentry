@@ -23,6 +23,7 @@ export type LLMContextNodeType =
   | 'alert-list'
   | 'attached-context'
   | 'autofix'
+  | 'autofix-step'
   | 'chart'
   | 'dashboard'
   | 'dropped-data'

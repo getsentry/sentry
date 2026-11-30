@@ -19,6 +19,13 @@ const CHIPS = {
   hypothesis: {type: 'hypothesis', id: '1', title: 'The cache is cold', data: {}},
   hypotheses: {type: 'hypothesis', id: '1:all', count: 4, data: {}},
   block: {type: 'investigation-block', id: '1', title: 'Latency query', data: {}},
+  autofixStep: {
+    type: 'autofix-step',
+    id: 'root_cause',
+    step: 'root_cause',
+    title: 'Root Cause',
+    data: {},
+  },
 } satisfies Record<string, ContextChip>;
 
 function ComposerWithSelection({

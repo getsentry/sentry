@@ -19,6 +19,7 @@ import type {
   RepoPRState,
 } from 'sentry/views/seerExplorer/types';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import * as seerExplorerUtils from 'sentry/views/seerExplorer/utils';
 
 import {CodeChangesCard} from './codeChangesCard';
 import {CodingAgentsCard} from './codingAgentsCard';
@@ -197,7 +198,7 @@ describe('ArtifactCard', () => {
       openMembership: true,
       hideAiFeatures: false,
     });
-    const openChatPrompt = jest.fn();
+    const addContextChip = jest.fn();
     const {useSeerExplorerContext: actualUseSeerExplorerContext} = jest.requireActual(
       'sentry/views/seerExplorer/useSeerExplorerContext'
     );
@@ -205,13 +206,17 @@ describe('ArtifactCard', () => {
     beforeEach(() => {
       jest
         .mocked(useSeerExplorerContext)
-        .mockImplementation(() => ({...actualUseSeerExplorerContext(), openChatPrompt}));
+        .mockImplementation(() => ({...actualUseSeerExplorerContext(), addContextChip}));
+      jest
+        .spyOn(seerExplorerUtils, 'usePageRouteString')
+        .mockReturnValue('/issues/:groupId/autofix/');
     });
 
     afterEach(() => {
       jest
         .mocked(useSeerExplorerContext)
         .mockImplementation(actualUseSeerExplorerContext);
+      jest.mocked(seerExplorerUtils.usePageRouteString).mockRestore();
     });
 
     it.each([
@@ -227,7 +232,7 @@ describe('ArtifactCard', () => {
           />
         ),
         'root_cause',
-        'How can this root cause be improved?',
+        'Root Cause',
       ],
       [
         'plan',
@@ -240,7 +245,7 @@ describe('ArtifactCard', () => {
           />
         ),
         'solution',
-        'How can this plan be improved?',
+        'Plan',
       ],
       [
         'code changes',
@@ -254,35 +259,54 @@ describe('ArtifactCard', () => {
           />
         ),
         'code_changes',
-        'How can this code change be improved?',
+        'Code Changes',
       ],
-    ])(
-      'opens Seer Agent from the %s re-run button',
-      async (_name, card, step, question) => {
-        render(card(), {organization: chatOrganization});
+    ])('opens Seer Agent from the %s re-run button', async (_name, card, step, title) => {
+      render(card(), {organization: chatOrganization});
 
-        expect(
-          screen.queryByRole('button', {name: 'Re-run step'})
-        ).not.toBeInTheDocument();
-        const chatButton = screen.getByRole('button', {
-          name: 'Chat with Seer about this step',
-        });
-        await userEvent.hover(chatButton);
-        expect(
-          await screen.findByText(
-            'Chat with Seer about this step, or provide more context for it to re-run'
-          )
-        ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Re-run step'})).not.toBeInTheDocument();
+      const chatButton = screen.getByRole('button', {
+        name: 'Chat with Seer about this step',
+      });
+      await userEvent.hover(chatButton);
+      expect(
+        await screen.findByText(
+          'Chat with Seer about this step, or provide more context for it to re-run'
+        )
+      ).toBeInTheDocument();
 
-        await userEvent.click(chatButton);
+      await userEvent.click(chatButton);
 
-        expect(openChatPrompt).toHaveBeenCalledWith({
-          prompt: question,
-          context: {autofixStep: step},
-        });
-        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-      }
-    );
+      expect(addContextChip).toHaveBeenCalledWith({
+        type: 'autofix-step',
+        id: step,
+        step,
+        title,
+        data: {autofixStep: step},
+      });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it("keeps the re-run prompt where the chip couldn't reach Seer", async () => {
+      jest
+        .spyOn(seerExplorerUtils, 'usePageRouteString')
+        .mockReturnValue('/issues/:groupId/activity/');
+      render(
+        <RootCauseCard
+          autofix={mockAutofixWithRunState}
+          groupId="1"
+          section={makeSection('root_cause', 'completed', [
+            makeRootCauseArtifact({one_line_description: 'Bug', five_whys: []}),
+          ])}
+        />,
+        {organization: chatOrganization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Re-run step'}));
+
+      expect(addContextChip).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+    });
 
     it('keeps the re-run prompt without chat prompts', async () => {
       render(
@@ -304,7 +328,7 @@ describe('ArtifactCard', () => {
 
       await userEvent.click(screen.getByRole('button', {name: 'Re-run step'}));
 
-      expect(openChatPrompt).not.toHaveBeenCalled();
+      expect(addContextChip).not.toHaveBeenCalled();
       expect(screen.getByRole('textbox')).toBeInTheDocument();
     });
   });

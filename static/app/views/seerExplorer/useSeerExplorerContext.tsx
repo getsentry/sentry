@@ -14,11 +14,6 @@ export type SeerExplorerContextValue = {
   addContextChip: (chip: ContextChip) => void;
   closeSeerExplorer: () => void;
   isOpen: boolean;
-  /**
-   * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
-   * replies. `context` is any JSON-serializable value describing what the question is about.
-   */
-  openChatPrompt: (options: {prompt: string; context?: unknown}) => void;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
   /** Detaches the chip with this key, from `getContextChipKey`. */
   removeContextChip: (key: string) => void;
@@ -54,7 +49,6 @@ export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
   addContextChip: () => {},
   closeSeerExplorer: () => {},
   isOpen: false,
-  openChatPrompt: () => {},
   openSeerExplorer: () => {},
   removeContextChip: () => {},
   sessionState: 'inactive',

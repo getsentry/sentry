@@ -1,12 +1,14 @@
 import {getRepoPullRequestLink} from 'sentry/components/events/autofix/pullRequests';
 import {getCodingAgentName} from 'sentry/components/events/autofix/types';
 import {
+  getAutofixArtifactFromSection,
   isCodeChangesArtifact,
   isCodingAgentsArtifact,
   isPullRequestsArtifact,
   isRootCauseArtifact,
   isSolutionArtifact,
   type AutofixArtifact,
+  type AutofixSection,
   type RootCauseArtifact,
   type SolutionArtifact,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
@@ -43,6 +45,20 @@ export function artifactToMarkdown(
   }
 
   return null; // unknown artifact
+}
+
+/**
+ * What Seer sees of one autofix step on the page: whether it's still running,
+ * and once it's done, the same markdown its card copies.
+ */
+export function getAutofixStepLLMContext(section: AutofixSection) {
+  const artifact = getAutofixArtifactFromSection(section);
+  return {
+    step: section.step,
+    status: section.status,
+    content: (artifact && artifactToMarkdown(artifact, 2)) ?? undefined,
+    failureReason: section.failureReason ?? undefined,
+  };
 }
 
 function rootCauseArtifactToMarkdown(

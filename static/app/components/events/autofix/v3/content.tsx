@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, type ReactNode} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
@@ -32,6 +32,8 @@ import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
 import type {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
+import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
+import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
 import {AutofixStartCard} from './autofixStartCard';
 import {CodeChangesCard} from './codeChangesCard';
@@ -43,6 +45,7 @@ import {SeerEnableNotifications} from './seerEnableNotifications';
 import {SingleRunStopNotice} from './singleRunStopNotice';
 import {SolutionCard} from './solutionCard';
 import {useIsSingleRunChatOpen, useOpenSingleRunChat} from './useToggleSingleRunChat';
+import {getAutofixStepLLMContext} from './utils';
 
 interface SeerDrawerContentProps {
   aiConfig: ReturnType<typeof useAiConfig>;
@@ -56,7 +59,14 @@ interface SeerDrawerContentProps {
   stickyNextStep?: boolean;
 }
 
-export function SeerDrawerContent({
+/**
+ * The Autofix analysis, on the autofix tab and in the Seer drawer. Its
+ * `autofix` node, with one `autofix-step` node per step, is what Seer sees of
+ * the analysis.
+ */
+export const SeerDrawerContent = registerLLMContext('autofix', SeerDrawerContentInner);
+
+function SeerDrawerContentInner({
   aiConfig,
   autofix,
   group,
@@ -78,6 +88,11 @@ export function SeerDrawerContent({
 
   const isLoadingRun =
     autofix.isLoading || (autofix.isPolling && !autofix.runState?.blocks?.length);
+
+  useLLMContext(
+    {autofixStatus: autofix.runState?.status ?? 'not_started'},
+    {isLoading: isLoadingRun}
+  );
 
   if (isLoadingRun && !autofix.isWaitingForRun) {
     return (
@@ -186,52 +201,66 @@ interface SeerDrawerArtifactsProps {
 }
 
 function SeerDrawerArtifacts({autofix, groupId, sections}: SeerDrawerArtifactsProps) {
-  return (
-    <Fragment>
-      {sections.map(section => {
-        const key = `${section.step}-${section.blocks[0]?.id ?? null}`;
+  return sections.map(section => (
+    <AutofixStepNode
+      key={`${section.step}-${section.blocks[0]?.id ?? null}`}
+      section={section}
+    >
+      <SeerDrawerArtifact autofix={autofix} section={section} groupId={groupId} />
+    </AutofixStepNode>
+  ));
+}
 
-        if (isRootCauseSection(section)) {
-          const stop = getSingleRunStop(section);
-          const hasRootCause = !stop || defined(getAutofixArtifactFromSection(section));
-          return (
-            <Fragment key={key}>
-              {hasRootCause && (
-                <RootCauseCard autofix={autofix} section={section} groupId={groupId} />
-              )}
-              {stop && <SingleRunStopNotice stop={stop} />}
-            </Fragment>
-          );
-        }
+const AutofixStepNode = registerLLMContext(
+  'autofix-step',
+  function AutofixStepNode({
+    children,
+    section,
+  }: {
+    children: ReactNode;
+    section: AutofixSection;
+  }) {
+    useLLMContext(getAutofixStepLLMContext(section));
+    return children;
+  }
+);
 
-        if (isSolutionSection(section)) {
-          return <SolutionCard key={key} autofix={autofix} section={section} />;
-        }
+function SeerDrawerArtifact({
+  autofix,
+  groupId,
+  section,
+}: Omit<SeerDrawerArtifactsProps, 'sections'> & {section: AutofixSection}) {
+  if (isRootCauseSection(section)) {
+    const stop = getSingleRunStop(section);
+    const hasRootCause = !stop || defined(getAutofixArtifactFromSection(section));
+    return (
+      <Fragment>
+        {hasRootCause && (
+          <RootCauseCard autofix={autofix} section={section} groupId={groupId} />
+        )}
+        {stop && <SingleRunStopNotice stop={stop} />}
+      </Fragment>
+    );
+  }
 
-        if (isCodeChangesSection(section)) {
-          return (
-            <CodeChangesCard
-              key={key}
-              autofix={autofix}
-              section={section}
-              groupId={groupId}
-            />
-          );
-        }
+  if (isSolutionSection(section)) {
+    return <SolutionCard autofix={autofix} section={section} />;
+  }
 
-        if (isPullRequestsSection(section)) {
-          return <PullRequestsCard key={key} autofix={autofix} section={section} />;
-        }
+  if (isCodeChangesSection(section)) {
+    return <CodeChangesCard autofix={autofix} section={section} groupId={groupId} />;
+  }
 
-        if (isCodingAgentsSection(section)) {
-          return <CodingAgentsCard key={key} autofix={autofix} section={section} />;
-        }
+  if (isPullRequestsSection(section)) {
+    return <PullRequestsCard autofix={autofix} section={section} />;
+  }
 
-        // TODO: maybe send a log?
-        return null;
-      })}
-    </Fragment>
-  );
+  if (isCodingAgentsSection(section)) {
+    return <CodingAgentsCard autofix={autofix} section={section} />;
+  }
+
+  // TODO: maybe send a log?
+  return null;
 }
 
 /**

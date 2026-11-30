@@ -5,19 +5,14 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconStack} from '@sentry/icons/stack';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
+import type {AutofixExplorerStep} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {tn} from 'sentry/locale';
 
-/**
- * Something an "Ask Seer" entry point attached to the composer draft. While
- * attached, it's an `attached-context` node of the page's LLM context, so it
- * goes out with the next message the user sends.
- */
-export type ContextChip = {
+type ContextChipBase = {
   /** JSON describing the item, as the entry point captured it. */
   data: unknown;
   /** Unique within the chip's type, so attaching the same item twice keeps one chip. */
   id: string;
-  type: 'widget' | 'investigation' | 'hypothesis' | 'investigation-block';
   /** How many items the chip stands for, like every hypothesis on a panel. */
   count?: number;
   /** The LLM context node the entry point sits in, which the chip's node goes under. */
@@ -25,6 +20,17 @@ export type ContextChip = {
   /** What the item is called, for the chip's tooltip. */
   title?: string;
 };
+
+/**
+ * Something an "Ask Seer" entry point attached to the composer draft. While
+ * attached, it's an `attached-context` node of the page's LLM context, so it
+ * goes out with the next message the user sends.
+ */
+export type ContextChip =
+  | (ContextChipBase & {
+      type: 'widget' | 'investigation' | 'hypothesis' | 'investigation-block';
+    })
+  | (ContextChipBase & {step: AutofixExplorerStep; type: 'autofix-step'});
 
 export function getContextChipKey(chip: ContextChip): string {
   return `${chip.type}:${chip.id}`;
@@ -41,14 +47,17 @@ export function getContextChipLabel(chip: ContextChip): string {
       return tn('%s hypothesis', '%s hypotheses', count);
     case 'investigation-block':
       return tn('%s block', '%s blocks', count);
+    case 'autofix-step':
+      return tn('%s autofix step', '%s autofix steps', count);
     default:
       throw new Error('Unknown context chip type');
   }
 }
 
-// None of these is a Seer embed, so they don't come from SEER_EMBED_ICONS.
+// None of these is a Seer embed, so they don't come from SEER_EMBED_ICONS. An
+// autofix step uses SEER_AUTOFIX_STEP_ICONS, the autofix embed's per-step icon.
 export const CONTEXT_CHIP_ICONS: Record<
-  ContextChip['type'],
+  Exclude<ContextChip['type'], 'autofix-step'>,
   ComponentType<SVGIconProps>
 > = {
   widget: IconGraph,

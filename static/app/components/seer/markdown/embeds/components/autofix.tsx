@@ -1,10 +1,5 @@
-import {useEffect, useMemo, useRef, type ComponentType, type ReactNode} from 'react';
-import {IconBug} from '@sentry/icons/bug';
-import {IconCode} from '@sentry/icons/code';
-import {IconList} from '@sentry/icons/list';
+import {useEffect, useMemo, useRef, type ReactNode} from 'react';
 import {IconOpen} from '@sentry/icons/open';
-import {IconPullRequest} from '@sentry/icons/pullRequest';
-import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {useIsFetching, useQueryClient} from '@tanstack/react-query';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -45,6 +40,7 @@ import {
   useAutofixChat,
   useReportAutofixOutOfCredits,
 } from 'sentry/components/seer/autofixChatContext';
+import {SEER_AUTOFIX_STEP_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
 import {
   getStoppedPRsMessage,
@@ -89,13 +85,6 @@ function autofixStepMarkdown(
   return issue ? `${STEP_LABELS[step]}: ${issue}` : STEP_LABELS[step];
 }
 
-const STEP_ICONS: Record<AutofixExplorerStep, ComponentType<SVGIconProps>> = {
-  root_cause: IconBug,
-  solution: IconList,
-  code_changes: IconCode,
-  pr_iteration: IconPullRequest,
-};
-
 interface AutofixBlockProps extends Pick<Group, 'id' | 'shortId'> {
   children: ReactNode;
   step: AutofixExplorerStep;
@@ -111,7 +100,7 @@ function AutofixBlock({id, shortId, step, children}: AutofixBlockProps) {
     <SeerEmbedBlock
       defaultExpanded={false}
       href={`/organizations/${organization.slug}/issues/${id}/`}
-      icon={STEP_ICONS[step]}
+      icon={SEER_AUTOFIX_STEP_ICONS[step]}
       linkLabel={shortId}
       testId="seer-autofix-embed"
       title={STEP_LABELS[step]}

@@ -47,13 +47,13 @@ export function useContextChipNodes() {
   const dispatch = useSeerExplorerChatDispatch();
   const {getOverlayNodes, registerNode, subscribe, unregisterNode, updateNodeData} =
     useLLMContextRegistry();
-  // Node id to the data it was last given.
-  const registeredRef = useRef(new Map<string, string>());
+  // Node id to the parent and data it was last given.
+  const registeredRef = useRef(new Map<string, {data: string; parentNodeId?: string}>());
 
   useEffect(() => {
     const nodeIds = new Set(getOverlayNodes().map(node => node.nodeId));
     const registered = registeredRef.current;
-    const next = new Map<string, string>();
+    const next = new Map<string, {data: string; parentNodeId?: string}>();
     const orphans: ContextChip[] = [];
 
     for (const chip of contextChips) {
@@ -64,11 +64,14 @@ export function useContextChipNodes() {
         continue;
       }
       const data = JSON.stringify(getContextChipNodeData(chip));
-      next.set(nodeId, data);
-      if (!registered.has(nodeId)) {
-        registerNode(nodeId, 'attached-context', chip.parentNodeId);
+      const {parentNodeId} = chip;
+      next.set(nodeId, {data, parentNodeId});
+      const previous = registered.get(nodeId);
+      // Attaching the same item from elsewhere on the page moves its node there.
+      if (!previous || previous.parentNodeId !== parentNodeId) {
+        registerNode(nodeId, 'attached-context', parentNodeId);
       }
-      if (registered.get(nodeId) !== data) {
+      if (previous?.data !== data) {
         updateNodeData(nodeId, JSON.parse(data));
       }
     }

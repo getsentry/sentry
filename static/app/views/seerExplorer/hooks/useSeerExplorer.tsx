@@ -17,10 +17,6 @@ import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  toChatPromptMetadata,
-  type ChatPrompt,
-} from 'sentry/views/seerExplorer/chatPrompt';
 import type {ContextChip} from 'sentry/views/seerExplorer/contextChips';
 import type {LLMContextLocation} from 'sentry/views/seerExplorer/contexts/llmContextTypes';
 import {
@@ -132,13 +128,10 @@ export const useSeerExplorer = () => {
   const {
     runId,
     chatStates,
-    chatPrompt: pendingChatPrompt,
     contextChips: pendingContextChips,
   } = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
   const [lastSentMessage, setLastSentMessage] = useState<{
-    /** The "Ask Seer" question this message answers, if any. */
-    chatPrompt: ChatPrompt | null;
     insertIndex: number;
     loadingPlaceholderContent: string;
     prevInsertIndexBlockId: string | undefined;
@@ -150,12 +143,11 @@ export const useSeerExplorer = () => {
   const [hasSentInterrupt, setHasSentInterrupt] = useState(false);
   // Set when the last chat message or user-input response failed, so the UI can show an
   // alert until a later request succeeds. `query` is the failed chat message, if any,
-  // so the draft can be restored, `chatPrompt` the question it answered and
-  // `contextChips` what was attached to it. `isOutOfCredits` marks a message
-  // refused for Seer credits, which gets the credits notice instead of that alert.
+  // so the draft can be restored, and `contextChips` what was attached to it.
+  // `isOutOfCredits` marks a message refused for Seer credits, which gets the
+  // credits notice instead of that alert.
   const [requestError, setRequestError] = useState<{
     runId: SeerExplorerRunId | null;
-    chatPrompt?: ChatPrompt;
     contextChips?: ContextChip[];
     creditDenialReason?: SeerCreditDenialReason;
     isOutOfCredits?: boolean;
@@ -255,14 +247,11 @@ export const useSeerExplorer = () => {
     SeerExplorerChatResponse,
     RequestError,
     {
-      chatPrompt: ChatPrompt | null;
       insertIndex: number;
       orgSlug: string;
       overrideBashModeEnabled: boolean;
       pageLocation: LLMContextLocation | undefined;
       pageName: string;
-      /** The pending prompt this send took from chat state, put back if it fails. */
-      pendingChatPrompt: ChatPrompt | null;
       /** The chips this send took from chat state, put back if it fails. */
       pendingContextChips: ContextChip[];
       query: string;
@@ -291,8 +280,6 @@ export const useSeerExplorer = () => {
           page_location: params.pageLocation,
           sent_at: params.sentAt,
           override_bash_mode_enabled: params.overrideBashModeEnabled,
-          chat_prompt: params.chatPrompt?.text,
-          chat_prompt_context: params.chatPrompt?.context,
         },
       });
     },
@@ -329,7 +316,6 @@ export const useSeerExplorer = () => {
         setRequestError({
           runId: params.runId,
           query: params.query,
-          chatPrompt: params.pendingChatPrompt ?? undefined,
           contextChips:
             params.pendingContextChips.length > 0
               ? params.pendingContextChips
@@ -440,7 +426,6 @@ export const useSeerExplorer = () => {
   }
 
   const currentRequestError = useMemo<{
-    chatPrompt?: ChatPrompt;
     contextChips?: ContextChip[];
     creditDenialReason?: SeerCreditDenialReason;
     isOutOfCredits?: boolean;
@@ -450,7 +435,6 @@ export const useSeerExplorer = () => {
       requestError?.runId === runId
         ? {
             query: requestError.query,
-            chatPrompt: requestError.chatPrompt,
             contextChips: requestError.contextChips,
             creditDenialReason: requestError.creditDenialReason,
             isOutOfCredits: requestError.isOutOfCredits,
@@ -507,8 +491,7 @@ export const useSeerExplorer = () => {
     (
       query: string,
       explicitInsertIndex?: number,
-      explicitRunId?: SeerExplorerRunId | null,
-      explicitChatPrompt?: ChatPrompt | null
+      explicitRunId?: SeerExplorerRunId | null
     ) => {
       if (!orgSlug) {
         return;
@@ -516,20 +499,6 @@ export const useSeerExplorer = () => {
 
       // explicitRunId: undefined = use current runId, null = force new run, number = use that run
       const effectiveRunId = explicitRunId === undefined ? runId : explicitRunId;
-
-      // explicitChatPrompt: undefined = the pending question, which moves to the optimistic
-      // block now and back to chat state if the send fails; retry passes the one it answered.
-      const usesPendingChatPrompt = explicitChatPrompt === undefined;
-      const chatPrompt: ChatPrompt | null = usesPendingChatPrompt
-        ? pendingChatPrompt
-        : explicitChatPrompt;
-      // A retry answers a pending question only if it's the same one; any other stays pending.
-      if (
-        pendingChatPrompt &&
-        (usesPendingChatPrompt || pendingChatPrompt.text === explicitChatPrompt?.text)
-      ) {
-        dispatch({type: 'set chat prompt', payload: null});
-      }
 
       // The page context captured below carries the attached chips' nodes, so
       // they're spent once this send goes out, and put back if it fails.
@@ -575,7 +544,6 @@ export const useSeerExplorer = () => {
       setLastSentMessage({
         requestId,
         query,
-        chatPrompt,
         insertIndex: newInsertIndex,
         prevInsertIndexBlockId: blocks[newInsertIndex]?.id,
         loadingPlaceholderContent: placeholderContent,
@@ -585,8 +553,6 @@ export const useSeerExplorer = () => {
       // Send POST request
       sendMessageMutate({
         query,
-        chatPrompt,
-        pendingChatPrompt: usesPendingChatPrompt ? pendingChatPrompt : null,
         pendingContextChips: contextChips,
         requestId,
         insertIndex: newInsertIndex,
@@ -619,7 +585,6 @@ export const useSeerExplorer = () => {
       getPageReferrer,
       organization,
       overrideBashModeEnabled,
-      pendingChatPrompt,
       pendingContextChips,
       sendMessageMutate,
       setLastSentMessage,
@@ -725,7 +690,6 @@ export const useSeerExplorer = () => {
     const {
       insertIndex,
       query: userQuery,
-      chatPrompt,
       prevInsertIndexBlockId,
       loadingPlaceholderContent,
       sentAt,
@@ -750,11 +714,7 @@ export const useSeerExplorer = () => {
     // Apply optimistic blocks with insertIndex truncation
     const optimisticUserBlock: Block = {
       id: `user-${insertIndex}-optimistic`,
-      message: {
-        role: 'user',
-        content: userQuery,
-        metadata: chatPrompt ? toChatPromptMetadata(chatPrompt) : undefined,
-      },
+      message: {role: 'user', content: userQuery},
       timestamp: sentAt,
       loading: false,
     };
