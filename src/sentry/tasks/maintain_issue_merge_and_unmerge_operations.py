@@ -29,13 +29,13 @@ WAITING_FOR_SNUBA = Q(
 
 
 @instrumented_task(
-    name="sentry.tasks.schedule_issue_merge_polls",
+    name="sentry.tasks.maintain_issue_merge_and_unmerge_operations",
     namespace=issues_merge_tasks,
     silo_mode=SiloMode.CELL,
     expires=timedelta(minutes=5),
     processing_deadline_duration=60,
 )
-def schedule_issue_merge_polls() -> None:
+def maintain_issue_merge_and_unmerge_operations() -> None:
     batch_size = options.get("issues.merge-completion.poll-batch-size")
     if batch_size <= 0:
         return

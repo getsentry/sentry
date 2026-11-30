@@ -5,15 +5,15 @@ from sentry.issues.models.issuemergeoperation import (
     OperationStatus,
     OperationStep,
 )
-from sentry.tasks.poll_issue_merge_operations import (
+from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
+    maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
-    schedule_issue_merge_polls,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
 
 
-class ScheduleIssueMergePollsTest(TestCase):
+class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
     def create_merge_at_poll_step(
         self, status: OperationStatus = OperationStatus.RUNNING
     ) -> IssueMergeOperation:
@@ -40,20 +40,20 @@ class ScheduleIssueMergePollsTest(TestCase):
             self.options({"issues.merge-completion.poll-batch-size": 1}),
             patch.object(poll_issue_merge_operation, "delay") as dispatch,
         ):
-            schedule_issue_merge_polls()
+            maintain_issue_merge_and_unmerge_operations()
             assert dispatch.call_args_list == [
                 call("merge", newer.id, newer.project_id),
                 call("unmerge", unmerge.id, unmerge.project_id),
             ]
             dispatch.reset_mock()
             newest = self.create_merge_at_poll_step()
-            schedule_issue_merge_polls()
+            maintain_issue_merge_and_unmerge_operations()
             assert dispatch.call_args_list == [
                 call("merge", older.id, older.project_id),
                 call("unmerge", unmerge.id, unmerge.project_id),
             ]
             dispatch.reset_mock()
-            schedule_issue_merge_polls()
+            maintain_issue_merge_and_unmerge_operations()
             assert dispatch.call_args_list == [
                 call("merge", newest.id, newest.project_id),
                 call("unmerge", unmerge.id, unmerge.project_id),
@@ -65,5 +65,5 @@ class ScheduleIssueMergePollsTest(TestCase):
             self.options({"issues.merge-completion.poll-batch-size": 0}),
             patch.object(poll_issue_merge_operation, "delay") as dispatch,
         ):
-            schedule_issue_merge_polls()
+            maintain_issue_merge_and_unmerge_operations()
         dispatch.assert_not_called()

@@ -1016,12 +1016,12 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.groupowner",
     "sentry.tasks.llm_issue_detection.detection",
     "sentry.tasks.llm_issue_detection",
+    "sentry.tasks.maintain_issue_merge_and_unmerge_operations",
     "sentry.tasks.merge",
     "sentry.tasks.on_demand_metrics",
     "sentry.tasks.organization_contributors",
     "sentry.tasks.options",
     "sentry.tasks.ping",
-    "sentry.tasks.poll_issue_merge_operations",
     "sentry.tasks.post_process",
     "sentry.tasks.process_buffer",
     "sentry.tasks.relay",
@@ -1114,8 +1114,8 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "issues:sentry.tasks.clear_expired_snoozes",
         "schedule": crontab("*/5", "*", "*", "*", "*"),
     },
-    "poll-issue-merge-operations": {
-        "task": "issues.merge:sentry.tasks.schedule_issue_merge_polls",
+    "maintain-issue-merge-and-unmerge-operations": {
+        "task": "issues.merge:sentry.tasks.maintain_issue_merge_and_unmerge_operations",
         "schedule": timedelta(minutes=5),
     },
     "collect-project-platforms": {

@@ -8,9 +8,9 @@ from snuba_sdk import Column, Condition, Function, Op
 from sentry.issues.merge_completion import complete_if_events_moved
 from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
 from sentry.models.grouphash import GroupHash
-from sentry.tasks.poll_issue_merge_operations import (
+from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
+    maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
-    schedule_issue_merge_polls,
 )
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
@@ -51,7 +51,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         assert unmerge.status == OperationStatus.COMPLETE
 
         with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
-            schedule_issue_merge_polls()
+            maintain_issue_merge_and_unmerge_operations()
         merge.refresh_from_db()
         assert merge.status == OperationStatus.COMPLETE
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
