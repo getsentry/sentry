@@ -60,38 +60,34 @@ describe('ImpactBadge', () => {
 
   it('stays open while sending a correction', async () => {
     jest.useFakeTimers();
+    const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
     render(<ImpactBadge impact={impact} group={group} hovercard />, {
       organization: OrganizationFixture({
         features: ['seer-impact-assessment', 'seer-impact-assessment-feedback'],
       }),
     });
 
-    await userEvent.hover(screen.getByText('Low (20)'), {delay: null});
+    await user.hover(screen.getByText('Low (20)'));
     act(() => jest.advanceTimersByTime(300));
-    await userEvent.click(
-      screen.getByRole('button', {name: 'No, this assessment is incorrect'}),
-      {delay: null}
+    await user.click(
+      screen.getByRole('button', {name: 'No, this assessment is incorrect'})
     );
     // Moving the pointer away would normally close the hovercard.
-    await userEvent.unhover(screen.getByText('Low (20)'), {delay: null});
+    await user.unhover(screen.getByText('Low (20)'));
     act(() => jest.advanceTimersByTime(300));
-    await userEvent.click(
-      screen.getByRole('button', {name: 'What should the level be?'}),
-      {delay: null}
-    );
-    await userEvent.click(screen.getByRole('option', {name: 'High'}), {delay: null});
-    await userEvent.type(
+    await user.click(screen.getByRole('button', {name: 'What should the level be?'}));
+    await user.click(screen.getByRole('option', {name: 'High'}));
+    await user.type(
       screen.getByRole('textbox', {name: 'What did the assessment get wrong?'}),
-      'Every checkout fails.',
-      {delay: null}
+      'Every checkout fails.'
     );
-    await userEvent.click(screen.getByRole('button', {name: 'Send'}), {delay: null});
+    await user.click(screen.getByRole('button', {name: 'Send'}));
 
+    expect(await screen.findByText('Thanks for the feedback!')).toBeInTheDocument();
     expect(Sentry.captureFeedback).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'Should be high (was low 20). Every checkout fails.',
       })
     );
-    expect(screen.getByText('Thanks for the feedback!')).toBeInTheDocument();
   });
 });

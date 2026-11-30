@@ -42,6 +42,35 @@ describe('ImpactFeedback', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('ends a correction when another instance submits', async () => {
+    const impact = makeImpact('run-uuid-cross');
+    const onCorrectingChange = jest.fn();
+    render(
+      <div>
+        <ImpactFeedback
+          impact={impact}
+          group={group}
+          onCorrectingChange={onCorrectingChange}
+        />
+        <ImpactFeedback impact={impact} group={group} />
+      </div>
+    );
+
+    const [first, _second] = screen.getAllByRole('button', {
+      name: 'No, this assessment is incorrect',
+    });
+    await userEvent.click(first!);
+    expect(onCorrectingChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Yes, this assessment is correct'})
+    );
+
+    expect(onCorrectingChange).toHaveBeenLastCalledWith(false);
+    expect(screen.getAllByText('Thanks for the feedback!')).toHaveLength(2);
+    expect(screen.queryByRole('button', {name: 'Send'})).not.toBeInTheDocument();
+  });
+
   it('sends positive feedback', async () => {
     render(<ImpactFeedback impact={makeImpact('run-uuid')} group={group} />);
 
