@@ -85,7 +85,7 @@ describe('suggestion loading', () => {
     expect(onSuggestionClick).toHaveBeenCalledTimes(1);
   });
 
-  it('disables pending cards and decodes resolved questions without changing their action', async () => {
+  it('ignores pending cards and swaps in resolved questions without changing their action', async () => {
     const onSuggestionClick = jest.fn();
     const {rerender} = render(
       <EmptyState onSuggestionClick={onSuggestionClick} suggestions={{isLoading: true}} />

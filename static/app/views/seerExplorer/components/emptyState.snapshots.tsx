@@ -9,11 +9,6 @@ import {SlackAgentReminder} from './composerAlertSlot';
 import {EmptyState, getSuggestionsExitDelay} from './emptyState';
 import {InputSection} from './inputSection';
 
-// Use the real decode exports without loading the Markdown renderer's ESM lexer in SSR.
-jest.mock('@sentry/scraps/markdown', () =>
-  jest.requireActual('sentry/components/core/markdown/useStreamingAnimation')
-);
-
 const VIEWPORTS = [320, 476, 800, 1024];
 const suggestions = {
   isLoading: false,
