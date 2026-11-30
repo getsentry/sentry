@@ -5,7 +5,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
+import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 
 const EMPTY_VALUE = '—';
 
@@ -27,10 +27,11 @@ const SUBJECT_SPECS: Record<string, SubjectSpec> = {
     label: t('Issue'),
     getUrl: (id, organization) => `/organizations/${organization.slug}/issues/${id}/`,
   },
-  alert_rule: {
-    label: t('Alert Rule'),
-    getUrl: (id, organization) =>
-      makeAlertsPathname({organization, path: `/rules/details/${id}/`}),
+  // Older metric alert requests were logged against the legacy alert rule.
+  alert_rule: {label: t('Alert Rule')},
+  detector: {
+    label: t('Monitor'),
+    getUrl: (id, organization) => makeMonitorDetailsPathname(organization.slug, id),
   },
   preprod_artifact: {
     label: t('Build'),
