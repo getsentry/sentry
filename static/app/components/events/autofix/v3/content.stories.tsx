@@ -10,6 +10,7 @@ import type {
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import * as Storybook from 'sentry/stories';
 import type {Group} from 'sentry/types/group';
+import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
@@ -252,13 +253,7 @@ function makeRun(
   blocks: Block[],
   overrides: Partial<ExplorerAutofixState> = {}
 ): ExplorerAutofixState {
-  return {
-    run_id: 123,
-    blocks,
-    status: 'completed',
-    updated_at: TIMESTAMP,
-    ...overrides,
-  };
+  return {run_id: 123, blocks, status: 'completed', updated_at: TIMESTAMP, ...overrides};
 }
 
 /**
@@ -279,7 +274,7 @@ class SimulatedCreditsQueryClient extends QueryClient {
       return defaulted;
     }
 
-    const url = String(defaulted.queryKey[0]);
+    const url = safeParseQueryKey(defaulted.queryKey)?.url ?? '';
     let json: unknown = [];
     if (url.includes('/seer/credit-check/')) {
       json = {hasEnoughCredits: this.hasEnoughCredits};
@@ -320,11 +315,7 @@ function DrawerStory({
       <OrganizationContext.Provider
         value={{
           ...organization,
-          features: [
-            ...organization.features,
-            'seer-credit-checks',
-            'token-billed-seer-enabled',
-          ],
+          features: [...organization.features, 'token-billed-seer-enabled'],
         }}
       >
         <QueryClientProvider client={queryClient}>
@@ -351,7 +342,66 @@ function DrawerStory({
   );
 }
 
+const SINGLE_RUN_STOP = {
+  key: 'stop',
+  reason: 'stop',
+  data: {
+    reason:
+      'The `TypeError` comes from the payments provider returning an empty body during its outage window. Retries already succeed, and the checkout code handles the error correctly, so a code change would not prevent it.',
+    suggestion:
+      'Resolve the issue in Sentry and set an alert on the payments provider status instead.',
+  },
+};
+
+function makeStoppedSingleRun(withRootCause: boolean): ExplorerAutofixState {
+  return makeRun(
+    [
+      stepBlock('single_run', {
+        id: 'single-run',
+        message: {
+          role: 'assistant',
+          content: 'Seer stopped before changing code.',
+          metadata: {step: 'single_run'},
+        },
+        artifacts: [
+          ...(withRootCause
+            ? [
+                {
+                  key: 'single_run_root_cause',
+                  reason: 'found',
+                  data: {
+                    headline: 'The payments provider returned an empty body',
+                    cause:
+                      '`parseCharge()` reads `response.json()` on a 502 with no body, which throws `TypeError`.',
+                  },
+                },
+              ]
+            : []),
+          SINGLE_RUN_STOP,
+        ],
+      }),
+    ],
+    {feature_id: 'autofix_single_run'}
+  );
+}
+
 export default Storybook.story('SeerDrawerContent', story => {
+  story('Single run: stopped early after the root cause', () => (
+    <DrawerStory
+      description="A single run wrote a root cause, then stopped before changing code. Why it stopped sits in its own notice below the root cause card, with the next step right under the reason. Click the notice for the full reason."
+      runState={makeStoppedSingleRun(true)}
+      hasEnoughCredits
+    />
+  ));
+
+  story('Single run: stopped before a root cause', () => (
+    <DrawerStory
+      description="A single run stopped without naming a root cause. The drawer shows only the notice, instead of an empty root cause card."
+      runState={makeStoppedSingleRun(false)}
+      hasEnoughCredits
+    />
+  ));
+
   story('Out of credits: before a run', () => (
     <DrawerStory
       description="No run yet. The autofix-start alert sits at the top; the start card stays below it with Start Analysis disabled (autofix_root_cause)."

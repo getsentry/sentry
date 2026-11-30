@@ -32,7 +32,6 @@ register(
     "system.security-email",
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
-register("system.databases", type=Dict, flags=FLAG_NOSTORE)
 # register('system.debug', default=False, flags=FLAG_NOSTORE)
 register(
     "system.event-retention-days",
@@ -58,12 +57,6 @@ register(
     default=os.environ.get("SENTRY_SYSTEM_URL_PREFIX"),
     flags=FLAG_REQUIRED | FLAG_PRIORITIZE_DISK,
 )
-register(
-    "system.internal-url-prefix",
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# The region that this instance is currently running in.
-register("system.region", flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_NOSTORE)
 
 # Organization
 register(
@@ -95,55 +88,8 @@ register(
     flags=FLAG_NOSTORE | FLAG_IMMUTABLE,
 )
 
-# Share of lock keys (0.0 to 1.0) that MigrationLockBackend sends to its new backend.
-# Only used when a lock manager is configured with the matching selector in
-# sentry.utils.locking.backends.migration.
-register(
-    "locks.default.migration-rollout-rate",
-    type=Float,
-    default=0.0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "locks.post-process.migration-rollout-rate",
-    type=Float,
-    default=0.0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-# When on, MigrationLockBackend also checks the new backend for keys that go to the old
-# backend. Turn it on before the matching rollout rate goes above 0, and turn it off only
-# after the rate is back at 0 and all locks on the new backend have expired. See the
-# MigrationLockBackend docstring for the full sequence.
-register(
-    "locks.default.migration-check-new",
-    type=Bool,
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "locks.post-process.migration-check-new",
-    type=Bool,
-    default=False,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Processing worker caches
-register(
-    "dsym.cache-path",
-    type=String,
-    default="/tmp/sentry-dsym-cache",
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "releasefile.cache-path",
-    type=String,
-    default="/tmp/sentry-releasefile-cache",
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 
 # Mail
-register("mail.backend", default="smtp", flags=FLAG_NOSTORE)
 register(
     "mail.host",
     default="127.0.0.1",
@@ -173,29 +119,9 @@ register(
     flags=FLAG_REQUIRED | FLAG_PRIORITIZE_DISK,
 )
 register(
-    "mail.subject-prefix",
-    default="[Sentry]",
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "mail.from",
     default="root@localhost",
     flags=FLAG_REQUIRED | FLAG_PRIORITIZE_DISK,
-)
-register(
-    "mail.enable-replies",
-    default=False,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "mail.reply-hostname",
-    default="",
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "mail.mailgun-api-key",
-    default="",
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
     "mail.timeout",
@@ -220,26 +146,6 @@ register(
 
 # SMS
 register(
-    "sms.backend",
-    default="twilio",
-    flags=FLAG_NOSTORE,
-)
-register(
-    "sms.twilio-account",
-    default="",
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "sms.twilio-token",
-    default="",
-    flags=FLAG_CREDENTIAL | FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK,
-)
-register(
-    "sms.twilio-number",
-    default="",
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "sms.disallow-new-enrollment",
     default=False,
     type=Bool,
@@ -250,12 +156,6 @@ register(
 register(
     "u2f.app-id",
     default="",
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "u2f.facets",
-    default=[],
-    type=Sequence,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
@@ -525,30 +425,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Symbol server
-register(
-    "symbolserver.enabled",
-    default=False,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "symbolserver.options",
-    default={"url": "http://127.0.0.1:3000"},
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-# Symbolicator
-register(
-    "symbolicator.enabled",
-    default=False,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "symbolicator.options",
-    default={"url": "http://127.0.0.1:3021"},
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
 # Teapot (GPU crash dump symbolication service)
 register(
     "teapot.enabled",
@@ -589,60 +465,8 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Backend chart rendering via chartcuterie
-register(
-    "chart-rendering.enabled",
-    default=False,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "chart-rendering.chartcuterie",
-    default={"url": "http://127.0.0.1:7901"},
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Leaving these empty will use the same storage driver configured for
-# Filestore
-register(
-    "chart-rendering.storage.backend",
-    default=None,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "chart-rendering.storage.options",
-    type=Dict,
-    default=None,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-
-# Flag Options
-register(
-    "flags:options-audit-log-is-enabled",
-    default=True,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-    type=Bool,
-)
-register(
-    "flags:options-audit-log-organization-id",
-    default=None,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-    type=Int,
-)
-
 # Replay Options
 #
-# Replay storage backend configuration (only applicable if the direct-storage driver is used)
-register(
-    "replay.storage.backend",
-    default=None,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "replay.storage.options",
-    type=Dict,
-    default=None,
-    flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Globally disables replay-video.
 register(
     "replay.replay-video.disabled",
@@ -717,6 +541,21 @@ register(
     "feedback.message.max-size",
     type=Int,
     default=4096,
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Fraction of LLM-classified feedbacks that are also scored by the shadow spam classifier in Seer.
+register(
+    "feedback.spam-shadow.sample-rate",
+    type=Float,
+    default=0.0,
+    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Organizations whose feedback message text may be logged by Seer on a shadow classifier mismatch.
+# Messages can contain PII, so this should only ever include internal (Sentry) organizations.
+register(
+    "feedback.spam-shadow.message-log-org-ids",
+    type=Sequence,
+    default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -815,11 +654,11 @@ register(
 )
 
 # Bound GitLab project webhook reconciliation independently in each cell region. Each
-# repository consumes three capacity tokens to leave room for repairs that make multiple
+# repository consumes five capacity tokens to leave room for repairs that make multiple
 # GitLab API requests.
 register(
     "gitlab.webhook-reconcile.rate-limit.burst",
-    default=3,
+    default=5,
     type=Int,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
@@ -839,15 +678,8 @@ register(
 )
 
 register(
-    "gitlab.webhook-reconcile.rate-limit.retry-after-jitter-seconds",
-    default=300,
-    type=Int,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
     "gitlab.webhook-reconcile.forced-fanout-jitter-max-seconds",
-    default=1801,
+    default=601,
     type=Int,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
@@ -870,11 +702,7 @@ register(
 )
 
 # Slack Integration
-register("slack.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("slack.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 # signing-secret is preferred, but need to keep verification-token for apps that use it
-register("slack.verification-token", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-register("slack.signing-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 # Debug values are used for the Notification Debug CLI
 register("slack.debug-workspace", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("slack.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
@@ -887,11 +715,6 @@ register(
     default=0.3,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
-
-# Slack Staging App
-register("slack-staging.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("slack-staging.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-register("slack-staging.signing-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 
 # Issue Summary Auto-trigger rate (max number of autofix runs auto-triggered per project per hour)
 register(
@@ -922,12 +745,6 @@ register(
 )
 
 # GitHub Integration
-register("github-app.id", default=0, flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("github-app.name", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("github-app.webhook-secret", default="", flags=FLAG_CREDENTIAL)
-register("github-app.private-key", default="", flags=FLAG_CREDENTIAL)
-register("github-app.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("github-app.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 register(
     "github-app.required-permissions",
     type=Dict,
@@ -959,16 +776,7 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# GitHub Console SDK App (separate app for repository invitations)
-register("github-console-sdk-app.id", default=0, flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("github-console-sdk-app.installation-id", default="", flags=FLAG_CREDENTIAL)
-register("github-console-sdk-app.private-key", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-register("github-console-sdk-app.client-id", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("github-console-sdk-app.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-
 # Cursor Origin Integration
-register("cursor-origin-app.id", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("cursor-origin-app.private-key", default="", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 register(
     "cursor-origin-app.fetch-commits.max-compare-commits",
     type=Int,
@@ -984,54 +792,6 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# GitHub Auth
-register(
-    "github-login.client-id",
-    default="",
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "github-login.client-secret",
-    default="",
-    flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK,
-)
-register(
-    "github-login.require-verified-email",
-    type=Bool,
-    default=False,
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "github-login.base-domain",
-    default="github.com",
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "github-login.api-domain",
-    default="api.github.com",
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "github-login.extended-permissions",
-    type=Sequence,
-    default=[],
-    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register("github-login.organization", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-
-# VSTS Integration
-register("vsts.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("vsts.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-
-# New VSTS Integration
-register("vsts_new.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("vsts_new.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-
-# VSTS Integration - with limited scopes
-register("vsts-limited.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("vsts-limited.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-
-
 # Add consent prompt for Azure DevOps Integration
 register(
     "vsts.consent-prompt",
@@ -1039,12 +799,7 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# PagerDuty Integration
-register("pagerduty.app-id", default="", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-
 # Vercel Integration
-register("vercel.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("vercel.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 register("vercel.integration-slug", default="sentry", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # Jira Forge apps whose invocation tokens we accept, as app ARIs
@@ -1074,42 +829,23 @@ register(
 )
 
 # MsTeams Integration
-register("msteams.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("msteams.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 register(
     "msteams.client-secret-expires-at",
     default="",
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
-register("msteams.app-id")
 register(
     "msteams.personal-installation-link.enabled",
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Tenant-specific OAuth authority, required for single-tenant Azure Bots.
-# Empty (default) keeps the historical multi-tenant botframework.com authority.
-register("msteams.tenant-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
 
 # Discord Integration
-register("discord.application-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("discord.public-key", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("discord.bot-token", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-register("discord.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 # Debug values are used for the Notification Debug CLI
 register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
-# GCP MCP Integration
-register("gcp.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("gcp.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-
-
 # AWS Lambda Integration
-register("aws-lambda.access-key-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE)
-register("aws-lambda.secret-access-key", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
-register("aws-lambda.cloudformation-url", flags=FLAG_AUTOMATOR_MODIFIABLE)
-register("aws-lambda.account-number", default="943013980633", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register(
     "aws-lambda.node.layer-name",
     default="SentryNodeServerlessSDK",
@@ -1416,6 +1152,13 @@ register(
     default=True,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Killswitch for bounding Bigtable (nodestore) operations while saving events.
+register(
+    "store.save-event.bigtable-operation-timeout.disabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
 
 
 # Enable sending the flag to the microservice to tell it to purposefully take longer than our
@@ -1617,7 +1360,7 @@ register(
     "seer.similarity.token_count_metrics_enabled",
     type=Bool,
     default=True,
-    flags=FLAG_MODIFIABLE_BOOL,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Maximum token count for stacktraces sent to Seer for similarity analysis
@@ -1695,6 +1438,14 @@ register(
     type=Int,
     default=100,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Organizations whose telemetry classifiers aren't processed.
+register(
+    "telemetry-classifiers.killswitch-organization-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Kill switch for sentry.cadence: when False, no triggers are claimed or fired.
@@ -1779,6 +1530,49 @@ register(
     type=Float,
     default=0.10,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Impact assessments equal to or above this score will trigger smart assignment
+register(
+    "seer.smart_assignment.min_impact_score",
+    type=Float,
+    default=60.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Scheduled Seer impact assessments. See sentry.issues.impact.tasks.
+register(
+    "issues.impact.scheduled.enable",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Opted-in scope: every active project in a listed org, plus each listed project.
+# Nothing runs for projects in neither list.
+register(
+    "issues.impact.scheduled.organization_ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "issues.impact.scheduled.project_ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Max issues assessed per project per hourly run.
+register(
+    "issues.impact.scheduled.issues_per_project",
+    type=Int,
+    default=5,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Hard per-org daily dispatch ceiling across all of the org's projects (fixed UTC-day
+# window). 0 pauses dispatching.
+register(
+    "issues.impact.scheduled.max_dispatches_per_org_per_day",
+    type=Int,
+    default=500,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Spread child run_auto_transition_issues_* tasks across this many seconds
 # after each schedule tick, to smooth burst load (DB/signals/queues).
@@ -2306,6 +2100,21 @@ register(
     "api.deprecation.alerts-duration",
     type=Int,
     default=300,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Brownout schedule for API requests that query the legacy transactions,
+# discover, and events datasets. 1 minute blackout at noon UTC.
+register(
+    "api.deprecation.legacy-datasets-cron",
+    default="0 12 * * *",
+    type=String,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "api.deprecation.legacy-datasets-duration",
+    type=Int,
+    default=60,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -3024,6 +2833,32 @@ register(
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Replicate Organization writes to control asynchronously, except where control needs
+# the change right away.
+register(
+    "hybridcloud.outbox.organization_async_replication.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Replicate OrganizationMember writes to control asynchronously, except where control
+# needs the change right away.
+register(
+    "hybridcloud.outbox.organization_member_async_replication.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# 2FA logins don't wait for cells to clear their cached user; the scheduled outbox drain does it.
+register(
+    "hybridcloud.outbox.authenticator_mark_used_async.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Leave telling control about a deleted project to the scheduled outbox drain.
+register(
+    "hybridcloud.outbox.project_delete_async.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Break glass controls
 register(
     "hybrid_cloud.rpc.disabled-service-methods",
@@ -3301,12 +3136,6 @@ register(
     "statistical_detectors.throughput.threshold.functions",
     default=25,
     type=Int,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
-    "options_automator_slack_webhook_enabled",
-    default=True,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
@@ -4119,13 +3948,6 @@ register(
     default=1000,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Skip workflows that don't belong to the event's organization.
-register(
-    "workflow_engine.filter_cross_org_workflows",
-    type=Bool,
-    default=True,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 # Higher opt-in limit for workflows; intended for orgs we know are hitting limits legitimately,
 # generally set to 'as high as we think we can safely handle for a handful of orgs'.
 register(
@@ -4637,6 +4459,21 @@ register(
     type=Int,
     default=5,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+register(
+    "autofix.pr-iteration.check-suite-local-prefilter.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Kill switch for the PR comment that says PR iteration stopped for Seer credits.
+register(
+    "autofix.pr-iteration.out-of-credits-comment.enabled",
+    type=Bool,
+    default=True,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # TODO(telkins): Remove once we no longer need integration_id on SLO metrics
