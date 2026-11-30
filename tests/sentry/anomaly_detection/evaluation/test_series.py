@@ -21,16 +21,24 @@ def minute(i: int) -> datetime:
 
 def test_build_masks_empty_latency_and_distinguishes_zero_from_missing_rate_inputs() -> None:
     rows: list[SeriesRow] = [
-        SeriesRow(minute(0), 1, "prod", Signal.REQUESTS, Metric.COUNT, "", 2000),
-        SeriesRow(minute(1), 1, "prod", Signal.REQUESTS, Metric.COUNT, "", 2000),
-        SeriesRow(minute(0), 1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE, "", 20),
-        SeriesRow(minute(1), 1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE, "", 20),
+        SeriesRow(minute(0), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), 2000),
+        SeriesRow(minute(1), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), 2000),
+        SeriesRow(minute(0), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE), 20),
+        SeriesRow(minute(1), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE), 20),
         # The rate divides extrapolated failures; the sampled count (5 / 20) must not leak in.
-        SeriesRow(minute(0), 1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT, "", 300),
-        SeriesRow(minute(0), 1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT_SAMPLE, "", 5),
-        SeriesRow(minute(0), 1, "prod", Signal.ERRORS, Metric.COUNT, "", 0),
-        SeriesRow(minute(0), 1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "catalog-db", 0),
-        SeriesRow(minute(0), 1, "prod", Signal.OUTBOUND_DB, Metric.COUNT_SAMPLE, "catalog-db", 0),
+        SeriesRow(minute(0), SeriesKey(1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT), 300),
+        SeriesRow(minute(0), SeriesKey(1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT_SAMPLE), 5),
+        SeriesRow(minute(0), SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT), 0),
+        SeriesRow(
+            minute(0),
+            SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "catalog-db"),
+            0,
+        ),
+        SeriesRow(
+            minute(0),
+            SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.COUNT_SAMPLE, "catalog-db"),
+            0,
+        ),
     ]
     series = build(rows)
     assert series[LATENCY] == {minute(0): None}
@@ -46,7 +54,9 @@ def test_build_masks_empty_latency_and_distinguishes_zero_from_missing_rate_inpu
 
 def test_build_masks_by_count_when_a_slice_has_no_sample_series() -> None:
     def endpoint(i: int, metric: Metric, value: float) -> SeriesRow:
-        return SeriesRow(minute(i), 1, "prod", Signal.ENDPOINTS, metric, "/checkout", value)
+        return SeriesRow(
+            minute(i), SeriesKey(1, "prod", Signal.ENDPOINTS, metric, "/checkout"), value
+        )
 
     rows = [
         endpoint(0, Metric.COUNT, 0),
@@ -66,8 +76,10 @@ def test_build_masks_by_count_when_a_slice_has_no_sample_series() -> None:
 def test_has_traffic_requires_the_unsliced_request_total() -> None:
     series = build(
         [
-            SeriesRow(minute(0), 1, "prod", Signal.REQUESTS, Metric.COUNT, "", 10),
-            SeriesRow(minute(0), 1, "staging", Signal.ENDPOINTS, Metric.COUNT, "/checkout", 3),
+            SeriesRow(minute(0), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), 10),
+            SeriesRow(
+                minute(0), SeriesKey(1, "staging", Signal.ENDPOINTS, Metric.COUNT, "/checkout"), 3
+            ),
         ]
     )
     assert has_traffic(series, 1, "prod")

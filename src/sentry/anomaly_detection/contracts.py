@@ -1,11 +1,10 @@
 """Shared data for aggregate series and change episodes.
 
-Timestamps are timezone-aware UTC. Series rows, series keys and change events are persisted
-by position, in hourly snapshots and in every organization's evaluator checkpoint, so keep
-them small and append fields rather than reorder them.
+Timestamps are timezone-aware UTC. Series keys, services and change events are persisted by
+position in every organization's evaluator checkpoint, so keep them small and append fields
+rather than reorder them.
 """
 
-from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal, NamedTuple, NewType
@@ -56,7 +55,7 @@ class SeriesSlice(NamedTuple):
     """
 
     project_id: int  # Scoped to the current organization.
-    env: str  # Empty means no environment.
+    env: str  # "" holds events with no environment (null or empty); never "all environments".
     signal: Signal
     # Endpoint, database, domain, release or issue; empty means a project/environment total.
     dim_value: str = ""
@@ -69,7 +68,7 @@ class SeriesKey(NamedTuple):
     """Identity of one series. A tuple, so checkpoints store it as a compact array."""
 
     project_id: int  # Scoped to the current organization.
-    env: str  # Empty means no environment.
+    env: str  # "" holds events with no environment (null or empty); never "all environments".
     signal: Signal
     metric: Metric
     # Endpoint, database, domain, release or issue; empty means a project/environment total.
@@ -85,7 +84,7 @@ class SeriesKey(NamedTuple):
 
 
 class SeriesRow(NamedTuple):
-    """One collected bucket of a series. The fields between ts and value are its SeriesKey.
+    """One collected bucket of a series.
 
     A collected bucket covers every slice, so a slice with no traffic in it counts 0. Only a
     bucket that was never collected leaves a count absent (None, or no row), which keeps
@@ -93,23 +92,15 @@ class SeriesRow(NamedTuple):
     """
 
     ts: datetime  # Bucket start (minute or hour), UTC.
-    project_id: int
-    env: str  # Empty means no environment.
-    signal: Signal
-    metric: Metric
-    dim_value: str  # Empty means a project/environment total.
+    key: SeriesKey
     value: float | None  # None is a known-missing measurement, not zero.
-
-    @property
-    def key(self) -> SeriesKey:
-        return SeriesKey(self.project_id, self.env, self.signal, self.metric, self.dim_value)
 
 
 class Service(NamedTuple):
     """A project and environment, the unit of call paths and blast radius."""
 
     project_id: int
-    env: str  # Empty means no environment.
+    env: str  # "" holds events with no environment (null or empty); never "all environments".
 
     def __str__(self) -> str:
         return f"{self.project_id}/{self.env}"
@@ -119,8 +110,7 @@ class Service(NamedTuple):
 AnomalyGroupKey = NewType("AnomalyGroupKey", str)
 
 
-@dataclass(frozen=True)
-class ExpectedValue:
+class ExpectedValue(NamedTuple):
     key: SeriesKey
     ts: datetime
     expected: float
