@@ -107,6 +107,7 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
 
     @extend_schema(
@@ -258,11 +259,9 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
 
 class OrganizationDashboardVisitPermission(OrganizationDashboardsPermission):
     # Anyone who can read a dashboard can record a visit to it. A visit only updates
-    # metadata (visit count and last visited times), not the dashboard itself.
-    scope_map = {
-        **OrganizationDashboardsPermission.scope_map,
-        "POST": OrganizationDashboardsPermission.scope_map["GET"],
-    }
+    # metadata (visit count and last visited times), not the dashboard itself. Only the
+    # UI records visits, so the endpoint accepts dashboard:read alone; every role grants it.
+    scope_map = {"POST": ["dashboard:read"]}
 
 
 @extend_schema(tags=["Dashboards"])
@@ -316,7 +315,7 @@ class OrganizationDashboardFavoritePermission(OrganizationDashboardsPermission):
     # Favoriting only changes the requesting user's starred dashboards.
     scope_map = {
         **OrganizationDashboardsPermission.scope_map,
-        "PUT": [*OrganizationDashboardsPermission.scope_map["PUT"], "user_preference:write"],
+        "PUT": ["user_preference:write"],
     }
 
 

@@ -24,6 +24,8 @@ from sentry.investigations.services.workflow_runtime import (
     metric_workflow_request_id,
     public_workflow_launch,
 )
+from sentry.issues.action_log import action_context_scope
+from sentry.issues.action_log.request import resolve_action_actor, resolve_action_source
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import (
     OrganizationNotebooksBaseEndpoint,
@@ -87,9 +89,12 @@ class OrganizationInvestigationStartEndpoint(OrganizationNotebooksBaseEndpoint):
         attempt = None
         try:
             with (
+                action_context_scope(
+                    source=resolve_action_source(request), actor=resolve_action_actor(request)
+                ),
                 transaction.atomic(using=router.db_for_write(Notebook))
                 if use_workflow
-                else nullcontext()
+                else nullcontext(),
             ):
                 investigation, created = start_investigation(
                     organization=organization,
