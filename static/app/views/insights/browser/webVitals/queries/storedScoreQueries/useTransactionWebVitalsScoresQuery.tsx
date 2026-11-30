@@ -171,7 +171,7 @@ export const useTransactionWebVitalsScoresQuery = ({
     },
     Referrer.WEB_VITAL_TRANSACTIONS_SCORES
   );
-  // Total scores across every page, the denominator of each page's opportunity
+  // Total scores across every page. We use this as the denominator to calculate the opportunity impact for each individual page.
   const metricsTotals = useTraceMetrics(
     {enabled: metricsEnabled, search: metricsSearch, limit: 1, fields: [scoreCountField]},
     Referrer.WEB_VITAL_TRANSACTIONS_SCORES
