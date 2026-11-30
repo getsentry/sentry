@@ -441,3 +441,54 @@ class TestCollection(TestCase):
                 f"{self.project.id}:{dataset}:60"
             )
             assert 0 < client().ttl(key) <= 600
+
+    def test_cached_request_inventory_counts_traffic_since_it_was_built(self) -> None:
+        def discover(
+            *, params: Any, query_string: str, selected_columns: list[str], **kwargs: object
+        ) -> dict[str, list[dict[str, Any]]]:
+            if query_string != REQUEST_QUERY or selected_columns != ["environment", "count()"]:
+                return {"data": []}
+            if params.end - params.start >= timedelta(days=1):
+                return {
+                    "data": [
+                        {"environment": "prod", "count()": 5000},
+                        {"environment": "stage", "count()": 50},
+                    ]
+                }
+            # A new environment serving 20 requests a minute.
+            minutes = (params.end - params.start) // MINUTE
+            return {"data": [{"environment": "preview", "count()": 20 * minutes}]}
+
+        windows = [(START, START + MINUTE), (START + 5 * MINUTE, START + 6 * MINUTE)]
+        # Older than the cache allows: rebuilt from a fresh lookback.
+        windows.append((START + 30 * MINUTE, START + 31 * MINUTE))
+        with (
+            mock.patch.object(measurements, "MAX_ENVIRONMENTS", 2),
+            mock.patch(RAW_SNQL, return_value={"data": []}),
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_table_query", side_effect=discover) as table,
+            mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
+        ):
+            runs = [
+                collect(self.organization, [self.project], start, end, "1m")
+                for start, end in windows
+            ]
+
+        # The cache hit counts preview's 5 minutes since the build, as a fresh scan
+        # would, not just the current minute.
+        assert [{row.env for row in rows if row.signal == Signal.ERRORS} for rows in runs] == [
+            {"prod", "stage"},
+            {"prod", "preview"},
+            {"prod", "stage"},
+        ]
+        request_windows = [
+            (call.kwargs["params"].start, call.kwargs["params"].end)
+            for call in table.call_args_list
+            if call.kwargs["query_string"] == REQUEST_QUERY
+            and len(call.kwargs["selected_columns"]) == 2
+        ]
+        assert request_windows == [
+            (START - timedelta(days=1), START + MINUTE),
+            (START + MINUTE, START + 6 * MINUTE),
+            (START + 30 * MINUTE - timedelta(days=1), START + 31 * MINUTE),
+        ]

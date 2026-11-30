@@ -73,9 +73,10 @@ MAX_ENVIRONMENTS = 8
 MAX_SLICES = 10
 _BUCKETS_PER_QUERY = 96
 _ENVIRONMENT_LOOKBACK = timedelta(days=1)
-# Environment discovery scans the lookback; minute runs reuse it this long. The
-# current window is always queried too, so only quiet-window coverage of a
-# brand-new environment can lag by up to this TTL.
+# Environment discovery scans the lookback; minute runs reuse it this long. A cached
+# request ranking is topped up with the traffic since it was built, and errors always
+# measure the current window's environments, so only quiet-window coverage of a
+# brand-new errors environment can lag by up to this TTL.
 _ENVIRONMENT_CACHE_TTL = timedelta(minutes=10)
 _REFERRER = Referrer.ANOMALY_DETECTION_COLLECT.value
 _ROLLUPS: dict[Interval, timedelta] = {"1m": timedelta(minutes=1), "1h": timedelta(hours=1)}
@@ -207,17 +208,30 @@ def _span_environments(window: _Window, query: str, *, dimension: str = "") -> d
     return {env: counts[env] for env in busiest}
 
 
+class _RequestInventory(msgspec.Struct, frozen=True):
+    """Request scope counts over a lookback that ends at `end`."""
+
+    end: datetime
+    counts: dict[str, float]
+
+
 def _request_environments(window: _Window) -> tuple[str, ...]:
-    """Rank request scopes over the lookback, so a silent window still reports zeros."""
+    """Rank request scopes over the lookback, so a silent window still reports zeros.
+
+    A cached ranking adds the traffic since it was built, so it ranks a new
+    environment as a fresh lookback scan would. One that doesn't end shortly before
+    the window (a retry, a gap, an earlier window) is rebuilt.
+    """
     key = _environment_key(window, "spans")
-    cached = _cached_inventory(key, list[tuple[str, float]])
-    if cached is None:
+    cached = _cached_inventory(key, _RequestInventory)
+    counts: dict[str, float]
+    if cached is None or not (window.start - _ENVIRONMENT_CACHE_TTL <= cached.end <= window.start):
         counts = _span_environments(window.with_lookback(), REQUEST_QUERY)
-        _cache_inventory(key, list(counts.items()))
+        _cache_inventory(key, _RequestInventory(window.end, counts))
     else:
-        # Merge the current window so the cache never delays a new environment.
-        counts = defaultdict(float, cached)
-        for env, count in _span_environments(window, REQUEST_QUERY).items():
+        counts = defaultdict(float, cached.counts)
+        recent = replace(window, start=cached.end)
+        for env, count in _span_environments(recent, REQUEST_QUERY).items():
             counts[env] += count
     return tuple(sorted(counts, key=lambda env: (-counts[env], env))[:MAX_ENVIRONMENTS])
 
