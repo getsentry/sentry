@@ -1,7 +1,6 @@
 import {memo, useCallback, useEffect, useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconSpan} from '@sentry/icons/span';
 import * as Sentry from '@sentry/react';
 
 import {Button} from '@sentry/scraps/button';
@@ -502,7 +501,9 @@ function TraceBoundary({
                 })
               }
             >
-              <IconSpan size="xs" />
+              <Text size="sm" variant="accent" bold>
+                {t('Trace')}
+              </Text>
               <Text size="sm" variant="accent" bold monospace>
                 {getShortEventId(traceId)}
               </Text>

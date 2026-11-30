@@ -1,3 +1,15 @@
+## 3.7.0
+
+- No documented changes.
+
+## 3.6.0
+
+- No documented changes.
+
+## 3.5.0
+
+- No documented changes.
+
 ## 3.4.1
 
 ### Bug Fixes 🐛
