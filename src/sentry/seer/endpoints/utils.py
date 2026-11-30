@@ -12,6 +12,8 @@ from rest_framework.response import Response
 from sentry.api.authentication import ServiceAccountTokenAuthentication
 from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.exceptions import UserRequired
+from sentry.issues.action_log.request import resolve_action_source
+from sentry.issues.action_log.types import ActionSource
 from sentry.seer.autofix.constants import AUTOFIX_RUN_SCOPES, PUBLISH_SCOPES
 from sentry.seer.credits import SeerCreditDenialReason
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus
