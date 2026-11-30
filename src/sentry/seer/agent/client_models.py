@@ -115,7 +115,7 @@ class RepoPRState(BaseModel):
     pr_creation_status: Literal["creating", "completed", "error"] | None = None
     pr_creation_error: str | None = None
     pr_creation_error_code: str | None = None
-    credit_denial_reason: str | None = Field(default=None, exclude=True)
+    credit_denial_reason: str | None = None
     title: str | None = None
     description: str | None = None
     integration_id: str | None = None
@@ -133,6 +133,7 @@ class PushRequest(BaseModel):
     action: str
     source: str | None = None
     idempotency_key: str | None = None
+    queued_at: datetime | None = None
     # Set for an update: the PR the push lands on.
     target_pr_number: int | None = None
     target_pr_url: str | None = None
@@ -396,11 +397,11 @@ class SeerRunState(BaseModel):
     owner_user_id: int | None = None
     pending_user_input: PendingUserInput | None = None
     repo_pr_states: dict[str, RepoPRState] = Field(default_factory=dict)
+    credit_denial_reason: str | None = None
     # exclude=True omits these from .dict() so they're not exposed via the public
     # chat API. Internal callers (autofix, agentic triage) still access them directly.
     metadata: dict[str, Any] | None = Field(default=None, exclude=True)
     billing_feature: int | None = Field(default=None, exclude=True)
-    credit_denial_reason: str | None = Field(default=None, exclude=True)
     coding_agents: dict[str, CodingAgentState] = Field(default_factory=dict, exclude=True)
     usage: UsageAccumulator = Field(default_factory=UsageAccumulator, exclude=True)
     pr_push_log: list[PushLogEntry] | None = Field(default=None, exclude=True)
@@ -507,8 +508,34 @@ class SeerRunState(BaseModel):
         for block in reversed(self.blocks):
             if any(fp.repo_name == repo_name for fp in (block.merged_file_patches or [])):
                 block_sha = (block.pr_commit_shas or {}).get(repo_name)
-                return block_sha == pr_state.commit_sha
+                return block_sha == pr_state.commit_sha or self.found_nothing_to_push(
+                    repo_name, since=block.timestamp
+                )
         return True  # No patches found = synced
+
+    def found_nothing_to_push(self, repo_name: str, since: str) -> bool:
+        """Whether Seer's latest push to the repo was queued at or after `since` and found
+        nothing to push.
+
+        Edits can cancel out, e.g. creating a scratch file and deleting it again. Seer's push
+        then makes no commit, so the PR's commit SHA can't show that the edits were handled.
+        """
+        for entry in reversed(self.pr_push_log or []):
+            if entry.request.repo_name != repo_name:
+                continue
+            if entry.outcome is None or entry.outcome.status != "no_changes":
+                return False
+            # The agent can push mid-step, before that step's edits are saved, so its empty push
+            # doesn't cover them. Sentry only pushes once the agent has finished.
+            if entry.request.source == "agent":
+                return False
+            if entry.request.queued_at is None:
+                return False
+            try:
+                return entry.request.queued_at >= datetime.fromisoformat(since)
+            except (TypeError, ValueError):
+                return False
+        return False
 
     def has_code_changes(self) -> tuple[bool, bool]:
         """

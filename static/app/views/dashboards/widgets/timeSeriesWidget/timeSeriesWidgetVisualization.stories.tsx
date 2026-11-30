@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useMemo, useState, type ReactNode} from 'react';
+import {Fragment, useEffect, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import shuffle from 'lodash/shuffle';
@@ -16,8 +16,6 @@ import * as Storybook from 'sentry/stories';
 import type {DateString} from 'sentry/types/core';
 import {DurationUnit, RateUnit} from 'sentry/utils/discover/fields';
 import {DAY, HOUR, MINUTE} from 'sentry/utils/formatters';
-import {OrganizationContext} from 'sentry/utils/organizationContext';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
   LegendSelection,
   Release,
@@ -112,17 +110,18 @@ const flagAnnotations: AnnotationItem[] = [
 
 const changeAnnotations: AnnotationItem[] = (
   [
-    [8, 'high', 'sentry_outage', 'Delayed event ingestion in the US region', 12],
-    [14, 'low', 'sdk_update', 'Upgraded @sentry/browser to 10.0.0'],
+    [8, 'high', true, 'sentry_outage', 'Delayed event ingestion in the US region', 12],
+    [14, 'low', false, 'sdk_update', 'Upgraded @sentry/browser to 10.0.0'],
     [
       30,
       'high',
+      true,
       'infrastructure_change',
       'Moved span ingestion to a new Kafka cluster',
       'ongoing',
     ],
   ] as const
-).map(([index, severity, annotationType, title, endIndex]) => ({
+).map(([index, severity, pinned, annotationType, title, endIndex]) => ({
   id: `change:${index}`,
   kind: 'timeseriesAnnotation',
   start: sampleThroughputTimeSeries.values.at(index)!.timestamp,
@@ -132,6 +131,7 @@ const changeAnnotations: AnnotationItem[] = (
       : endIndex,
   title,
   annotationType,
+  pinned,
   severity,
 }));
 
@@ -887,85 +887,92 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
       <Fragment>
         <p>
           Data points with <code>confidence: 'low'</code> are estimated from too few
-          samples to be reliable. <code>TimeSeriesWidgetVisualization</code> draws them
-          differently from high-confidence data, and the tooltip labels them.
+          samples to be reliable. With <code>showConfidence</code>,{' '}
+          <code>TimeSeriesWidgetVisualization</code> hatches over any stretch of time
+          where a visible series has low confidence data, and the tooltip labels them.
         </p>
 
-        <WithTimeSeriesConfidenceFeature>
-          <Heading as="h3" size="md">
-            Single series, one low-confidence interval
-          </Heading>
-          <Storybook.Grid columns={3}>
-            <GridWidget>
-              <TimeSeriesWidgetVisualization
-                plottables={[new Line(lowConfidenceDuration)]}
-              />
-            </GridWidget>
-            <GridWidget>
-              <TimeSeriesWidgetVisualization
-                plottables={[new Area(lowConfidenceDuration)]}
-              />
-            </GridWidget>
-            <GridWidget>
-              <TimeSeriesWidgetVisualization
-                plottables={[new Bars(lowConfidenceDuration)]}
-              />
-            </GridWidget>
-          </Storybook.Grid>
-
-          <Heading as="h3" size="md">
-            Five series, two low-confidence intervals
-          </Heading>
-          <Storybook.Grid columns={3}>
-            <GridWidget>
-              <TimeSeriesWidgetVisualization
-                plottables={twoIntervalsDurations.map(timeSeries => new Line(timeSeries))}
-              />
-            </GridWidget>
-            <GridWidget>
-              <TimeSeriesWidgetVisualization
-                plottables={twoIntervalsDurations.map(timeSeries => new Area(timeSeries))}
-              />
-            </GridWidget>
-            <GridWidget>
-              <TimeSeriesWidgetVisualization
-                plottables={twoIntervalsDurations.map(
-                  timeSeries => new Bars(timeSeries, {stack: 'all'})
-                )}
-              />
-            </GridWidget>
-          </Storybook.Grid>
-
-          <Heading as="h3" size="md">
-            Multiple lines, five low-confidence intervals
-          </Heading>
-          <LargeWidget>
+        <Heading as="h3" size="md">
+          Single series, one low-confidence interval
+        </Heading>
+        <Storybook.Grid columns={3}>
+          <GridWidget>
             <TimeSeriesWidgetVisualization
-              plottables={[
-                sampleDurationTimeSeries,
-                sampleDurationTimeSeriesP75,
-                sampleDurationTimeSeriesP50,
-              ].map(
-                timeSeries =>
-                  new Line(withLowConfidenceIntervals(timeSeries, fiveIntervals))
+              showConfidence
+              plottables={[new Line(lowConfidenceDuration)]}
+            />
+          </GridWidget>
+          <GridWidget>
+            <TimeSeriesWidgetVisualization
+              showConfidence
+              plottables={[new Area(lowConfidenceDuration)]}
+            />
+          </GridWidget>
+          <GridWidget>
+            <TimeSeriesWidgetVisualization
+              showConfidence
+              plottables={[new Bars(lowConfidenceDuration)]}
+            />
+          </GridWidget>
+        </Storybook.Grid>
+
+        <Heading as="h3" size="md">
+          Five series, two low-confidence intervals
+        </Heading>
+        <Storybook.Grid columns={3}>
+          <GridWidget>
+            <TimeSeriesWidgetVisualization
+              showConfidence
+              plottables={twoIntervalsDurations.map(timeSeries => new Line(timeSeries))}
+            />
+          </GridWidget>
+          <GridWidget>
+            <TimeSeriesWidgetVisualization
+              showConfidence
+              plottables={twoIntervalsDurations.map(timeSeries => new Area(timeSeries))}
+            />
+          </GridWidget>
+          <GridWidget>
+            <TimeSeriesWidgetVisualization
+              showConfidence
+              plottables={twoIntervalsDurations.map(
+                timeSeries => new Bars(timeSeries, {stack: 'all'})
               )}
             />
-          </LargeWidget>
+          </GridWidget>
+        </Storybook.Grid>
 
-          <Heading as="h3" size="md">
-            Multiple bars, more than 95% low confidence
-          </Heading>
-          <LargeWidget>
-            <TimeSeriesWidgetVisualization
-              plottables={[sampleDurationTimeSeries, sampleDurationTimeSeriesP50].map(
-                timeSeries =>
-                  new Bars(withLowConfidenceIntervals(timeSeries, mostlyLowConfidence), {
-                    stack: 'all',
-                  })
-              )}
-            />
-          </LargeWidget>
-        </WithTimeSeriesConfidenceFeature>
+        <Heading as="h3" size="md">
+          Multiple lines, five low-confidence intervals
+        </Heading>
+        <LargeWidget>
+          <TimeSeriesWidgetVisualization
+            showConfidence
+            plottables={[
+              sampleDurationTimeSeries,
+              sampleDurationTimeSeriesP75,
+              sampleDurationTimeSeriesP50,
+            ].map(
+              timeSeries =>
+                new Line(withLowConfidenceIntervals(timeSeries, fiveIntervals))
+            )}
+          />
+        </LargeWidget>
+
+        <Heading as="h3" size="md">
+          Multiple bars, more than 95% low confidence
+        </Heading>
+        <LargeWidget>
+          <TimeSeriesWidgetVisualization
+            showConfidence
+            plottables={[sampleDurationTimeSeries, sampleDurationTimeSeriesP50].map(
+              timeSeries =>
+                new Bars(withLowConfidenceIntervals(timeSeries, mostlyLowConfidence), {
+                  stack: 'all',
+                })
+            )}
+          />
+        </LargeWidget>
       </Fragment>
     );
   });
@@ -1343,12 +1350,12 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     return (
       <Fragment>
         <p>
-          Severe <code>annotations</code> also get a marker on the plot: a dotted vertical
-          line with a circle on top, at the center of their time bucket. Severe
-          annotations in the same bucket share one marker. A severe annotation that covers
+          Pinned <code>annotations</code> also get a marker on the plot: a dotted vertical
+          line with a circle on top, at the center of their time bucket. Pinned
+          annotations in the same bucket share one marker. A pinned annotation that covers
           a range of time also gets a solid line along the top of the plot, up to the
           bucket it ends in, or to the right edge when it's ongoing. Hovering a marker
-          shows the annotations it stands for. Every annotation, severe or not, still
+          shows the annotations it stands for. Every annotation, pinned or not, still
           counts toward the band under the plot.
         </p>
 
@@ -1629,19 +1636,4 @@ function withLowConfidenceIntervals(
         : value
     ),
   };
-}
-
-function WithTimeSeriesConfidenceFeature({children}: {children: ReactNode}) {
-  const organization = useOrganization();
-
-  return (
-    <OrganizationContext
-      value={{
-        ...organization,
-        features: [...organization.features, 'data-browsing-time-series-confidence'],
-      }}
-    >
-      {children}
-    </OrganizationContext>
-  );
 }
