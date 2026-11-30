@@ -160,8 +160,10 @@ describe('useSeerSelectionContext', () => {
     );
 
     expect(
-      await screen.findByRole('button', {name: 'Include 40 alerts in context'})
-    ).toBeInTheDocument();
+      await screen.findByRole('button', {
+        name: 'Include all 40 matching alerts in context',
+      })
+    ).toHaveTextContent('All alerts');
     expect(snapshot().nodes[0]?.data).toEqual(
       expect.objectContaining({selectedCount: 40, selectedItems: secondPage})
     );

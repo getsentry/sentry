@@ -1,16 +1,41 @@
 import {useCallback, useMemo, useSyncExternalStore} from 'react';
 
-import {tn} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 
 import {LLM_CONTEXT_MAX_ROWS, useLLMContextRegistry} from './llmContext';
 import {useRegisterLLMContext} from './registerLLMContext';
 
+interface SelectionLabels {
+  /** "All issues", for a "select all matching" selection whatever its size. */
+  all: () => string;
+  /** "all 1,000 matching issues", the count behind `all`. */
+  allCount: (count: number) => string;
+  /** "3 issues". */
+  some: (count: number) => string;
+}
+
 const SELECTION_LABELS = {
-  issue: (count: number) => tn('%s issue', '%s issues', count),
-  replay: (count: number) => tn('%s replay', '%s replays', count),
-  monitor: (count: number) => tn('%s monitor', '%s monitors', count),
-  alert: (count: number) => tn('%s alert', '%s alerts', count),
-} satisfies Record<string, (count: number) => string>;
+  issue: {
+    some: count => tn('%s issue', '%s issues', count),
+    all: () => t('All issues'),
+    allCount: count => tn('all %s matching issue', 'all %s matching issues', count),
+  },
+  replay: {
+    some: count => tn('%s replay', '%s replays', count),
+    all: () => t('All replays'),
+    allCount: count => tn('all %s matching replay', 'all %s matching replays', count),
+  },
+  monitor: {
+    some: count => tn('%s monitor', '%s monitors', count),
+    all: () => t('All monitors'),
+    allCount: count => tn('all %s matching monitor', 'all %s matching monitors', count),
+  },
+  alert: {
+    some: count => tn('%s alert', '%s alerts', count),
+    all: () => t('All alerts'),
+    allCount: count => tn('all %s matching alert', 'all %s matching alerts', count),
+  },
+} satisfies Record<string, SelectionLabels>;
 
 export type SeerSelectionItemType = keyof typeof SELECTION_LABELS;
 
@@ -86,6 +111,7 @@ export function useSeerSelectionContext<T extends {id: string}>({
 }
 
 interface SeerSelectionSummary {
+  allSelected: boolean;
   count: number;
   itemType: SeerSelectionItemType;
 }
@@ -110,6 +136,7 @@ export function useSeerSelection() {
       isIncluded: !isNodeExcluded(node.nodeId),
       itemType: data.itemType,
       count: data.selectedCount,
+      allSelected: Boolean(data.allSelected),
     });
   }, [getOverlayNodes, isNodeExcluded]);
   const key = useSyncExternalStore(subscribe, getKey, getKey);
@@ -118,13 +145,14 @@ export function useSeerSelection() {
     if (!key) {
       return {selection: null, isIncluded: false, setIncluded: () => {}};
     }
-    const {nodeId, isIncluded, itemType, count} = JSON.parse(key) as {
+    const {nodeId, isIncluded, itemType, count, allSelected} = JSON.parse(key) as {
+      allSelected: boolean;
       count: number;
       isIncluded: boolean;
       itemType: SeerSelectionItemType;
       nodeId: string;
     };
-    const selection: SeerSelectionSummary = {itemType, count};
+    const selection: SeerSelectionSummary = {itemType, count, allSelected};
     return {
       selection,
       isIncluded,
@@ -133,6 +161,17 @@ export function useSeerSelection() {
   }, [key, setNodeExcluded]);
 }
 
-export function getSeerSelectionLabel({count, itemType}: SeerSelectionSummary): string {
-  return SELECTION_LABELS[itemType](count);
+/**
+ * The tag's label, and for a "select all matching" selection, whose label
+ * leaves out the count, the count it stands for.
+ */
+export function getSeerSelectionLabel({
+  allSelected,
+  count,
+  itemType,
+}: SeerSelectionSummary): {label: string; countLabel?: string} {
+  const labels = SELECTION_LABELS[itemType];
+  return allSelected
+    ? {label: labels.all(), countLabel: labels.allCount(count)}
+    : {label: labels.some(count)};
 }

@@ -28,10 +28,12 @@ export function SeerSelectionToggle() {
     return null;
   }
 
+  const {label, countLabel} = getSeerSelectionLabel(selection);
   return (
     <SeerSelectionPill
       itemType={selection.itemType}
-      label={getSeerSelectionLabel(selection)}
+      label={label}
+      countLabel={countLabel}
       isIncluded={isIncluded}
       onToggle={() => setIncluded(!isIncluded)}
     />
@@ -43,9 +45,12 @@ interface SeerSelectionPillProps {
   itemType: SeerSelectionItemType;
   label: string;
   onToggle: () => void;
+  /** The count a label like "All issues" leaves out, for the name and tooltip. */
+  countLabel?: string;
 }
 
 export function SeerSelectionPill({
+  countLabel,
   isIncluded,
   itemType,
   label,
@@ -58,9 +63,13 @@ export function SeerSelectionPill({
     <Tooltip
       skipWrapper
       title={
-        isIncluded
-          ? t('Seer sees your selection. Click to leave it out.')
-          : t('Click to let Seer see your selection.')
+        countLabel
+          ? isIncluded
+            ? t('Seer sees %s. Click to leave them out.', countLabel)
+            : t('Click to let Seer see %s.', countLabel)
+          : isIncluded
+            ? t('Seer sees your selection. Click to leave it out.')
+            : t('Click to let Seer see your selection.')
       }
     >
       <TogglePill
@@ -68,7 +77,7 @@ export function SeerSelectionPill({
         role="button"
         tabIndex={0}
         aria-pressed={isIncluded}
-        aria-label={t('Include %s in context', label)}
+        aria-label={t('Include %s in context', countLabel ?? label)}
         variant={isIncluded ? 'info' : 'muted'}
         icon={isIncluded ? <Icon /> : <CrossedOutIcon icon={Icon} />}
       >

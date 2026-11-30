@@ -15,8 +15,10 @@ function ComposerWithSelection({
   isIncluded,
   itemType = 'issue',
   label = '2 issues',
+  countLabel,
 }: {
   isIncluded: boolean;
+  countLabel?: string;
   itemType?: SeerSelectionItemType;
   label?: string;
 }) {
@@ -52,6 +54,7 @@ function ComposerWithSelection({
             <SeerSelectionPill
               itemType={itemType}
               label={label}
+              countLabel={countLabel}
               isIncluded={isIncluded}
               onToggle={() => {}}
             />
@@ -79,6 +82,22 @@ describe('Seer composer toolbar', () => {
 
   it.snapshot('replay selection turned off', () => (
     <ComposerWithSelection isIncluded={false} itemType="replay" label="3 replays" />
+  ));
+
+  it.snapshot('all matching issues selected', () => (
+    <ComposerWithSelection
+      isIncluded
+      label="All issues"
+      countLabel="all 1,000 matching issues"
+    />
+  ));
+
+  it.snapshot('all matching issues turned off', () => (
+    <ComposerWithSelection
+      isIncluded={false}
+      label="All issues"
+      countLabel="all 1,000 matching issues"
+    />
   ));
 
   it.snapshot('monitor selection turned off', () => (

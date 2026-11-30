@@ -15,16 +15,21 @@ import {SeerSelectionToggle} from './seerSelectionToggle';
 interface Selection {
   count: number;
   itemType: SeerSelectionItemType;
+  /** "Select all matching", with this many matching rows. */
+  allMatching?: number;
 }
 
 const toSummary = (row: {id: string}) => row;
 
 /** Stands in for a table that registers its selection. */
 function Publisher({selection}: {selection: Selection | null}) {
+  const rows = Array.from({length: selection?.count ?? 0}, (_, i) => ({id: String(i)}));
   useSeerSelectionContext({
     itemType: selection?.itemType ?? 'issue',
-    rows: Array.from({length: selection?.count ?? 0}, (_, i) => ({id: String(i)})),
-    selectedIds: 'all',
+    rows,
+    selectedIds: rows.map(row => row.id),
+    allSelected: selection?.allMatching !== undefined,
+    total: selection?.allMatching,
     toSummary,
   });
   return null;
@@ -115,6 +120,51 @@ describe('SeerSelectionToggle', () => {
     expect(toggle).toHaveTextContent(label);
     expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS[selection.itemType]));
   });
+
+  it.each([
+    [
+      {itemType: 'issue', count: 25, allMatching: 120},
+      'All issues',
+      'all 120 matching issues',
+    ],
+    [
+      {itemType: 'issue', count: 25, allMatching: 1000},
+      'All issues',
+      'all 1,000 matching issues',
+    ],
+    [
+      {itemType: 'replay', count: 2, allMatching: 2},
+      'All replays',
+      'all 2 matching replays',
+    ],
+  ] satisfies Array<[Selection, string, string]>)(
+    'labels a select-all selection "%s" and names its count',
+    async (selection, label, countLabel) => {
+      render(
+        <Fragment>
+          <Publisher selection={selection} />
+          <SeerSelectionToggle />
+        </Fragment>
+      );
+
+      const toggle = await screen.findByRole('button', {
+        name: `Include ${countLabel} in context`,
+      });
+      expect(toggle).toHaveTextContent(label);
+
+      await userEvent.hover(toggle);
+      expect(
+        await screen.findByText(`Seer sees ${countLabel}. Click to leave them out.`)
+      ).toBeInTheDocument();
+
+      await userEvent.click(toggle);
+      expect(toggle).toHaveTextContent(label);
+      expect(crossOut(toggle)).toBeInTheDocument();
+      expect(
+        await screen.findByText(`Click to let Seer see ${countLabel}.`)
+      ).toBeInTheDocument();
+    }
+  );
 
   it('crosses out the item icon when turned off, and shows it plain again when turned on', async () => {
     render(
