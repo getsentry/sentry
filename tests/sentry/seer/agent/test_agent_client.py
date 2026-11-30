@@ -830,6 +830,21 @@ class TestSeerAgentClient(TestCase):
         assert body["user_org_context"] == {"org_slug": self.organization.slug}
         assert body["monitoring_providers"][0]["provider_key"] == "datadog"
 
+    @patch("sentry.seer.agent.client.get_monitoring_provider_connections", return_value=[])
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    def test_continue_run_sends_empty_connections(
+        self, mock_post: MagicMock, mock_access: MagicMock, mock_conns: MagicMock
+    ) -> None:
+        mock_post.return_value = self._mock_run_response(run_id=1)
+        owner = self.create_user()
+        self.create_seer_run(organization=self.organization, seer_run_state_id=1, user_id=owner.id)
+
+        SeerAgentClient(self.organization, self.user).continue_run(1, "Follow up")
+
+        mock_conns.assert_called_once_with(self.organization, self.user.id)
+        assert mock_post.call_args.args[0]["monitoring_providers"] == []
+
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
     def test_continue_run_with_all_params(
