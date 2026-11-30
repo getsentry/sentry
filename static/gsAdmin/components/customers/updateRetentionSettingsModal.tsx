@@ -99,17 +99,6 @@ function getCategoryRetention(
   };
 }
 
-function getErrorMessage(error: unknown): string {
-  const detail = error instanceof RequestError ? error.responseJSON?.detail : undefined;
-  if (typeof detail === 'string') {
-    return detail;
-  }
-  if (typeof detail === 'object' && detail?.message) {
-    return detail.message;
-  }
-  return 'Failed to update retention settings.';
-}
-
 function UpdateRetentionSettingsModal({
   onSuccess,
   organization,
@@ -154,7 +143,11 @@ function UpdateRetentionSettingsModal({
       onSuccess();
     },
     onError: error => {
-      toast.error(getErrorMessage(error));
+      const detail =
+        error instanceof RequestError ? error.responseJSON?.detail : undefined;
+      toast.error(
+        typeof detail === 'string' ? detail : 'Failed to update retention settings.'
+      );
     },
   });
 
