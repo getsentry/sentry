@@ -26,7 +26,7 @@ from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
-from sentry.cadence.api import ScheduledTriggerType, get_schedules
+from sentry.cadence.api import ScheduledTriggerInfo, ScheduledTriggerType, get_schedules
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.models.organization import Organization
@@ -107,8 +107,8 @@ class SeerWorkflowConfigResponse(TypedDict):
     actionSettings: SeerInvestigationActionData
     # None when no cron schedules are stored.
     cronSchedules: list[CronScheduleResponse] | None
-    # When the automation next runs on its schedule, or None if it doesn't run on one.
-    nextRunAt: datetime | None
+    # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
+    nextFireAt: datetime | None
     dateAdded: datetime
     dateUpdated: datetime
     dateLastRun: NotRequired[datetime]
@@ -429,8 +429,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``name`` is the user-supplied name, omitted if unset.
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
-        ``nextRunAt`` is when the automation next runs on its schedule, or null if it
-        isn't scheduled to run.
+        ``nextFireAt`` is when the automation next starts a run on its schedule, or null
+        if it isn't scheduled to run. Runs are spread out, so it is up to an hour after
+        the time the cron schedule reads.
         ``dateLastRun`` is the latest visible run's creation time and ``lastRunStatus``
         is its status (null for older runs that predate status tracking). Both are
         omitted if no runs are visible under the runs endpoint's project-scope rules.
@@ -1044,7 +1045,7 @@ def serialize_workflow_configs(
         has_global_access=has_global_access,
     )
     last_runs_by_config_id = {run.config_id: run for run in last_runs}
-    next_run_times = get_next_run_times(configs)
+    triggers = get_scheduled_triggers(configs)
     action_settings = SeerWorkflow.action_settings_bulk(configs)
     return {
         "configs": [
@@ -1058,7 +1059,7 @@ def serialize_workflow_configs(
                     if config.service_account_id
                     else None
                 ),
-                next_run_at=next_run_times.get(config.id),
+                trigger=triggers.get(config.id),
                 action_settings=action_settings.get(config.id, SeerInvestigationActionData()),
             )
             for config in configs
@@ -1106,13 +1107,15 @@ def get_config_last_runs(
     ]
 
 
-def get_next_run_times(configs: Sequence[SeerWorkflowConfig]) -> dict[int, datetime | None]:
-    """When each config next runs on its schedule, keyed by config id."""
+def get_scheduled_triggers(
+    configs: Sequence[SeerWorkflowConfig],
+) -> dict[int, ScheduledTriggerInfo]:
+    """Each config's Cadence trigger, keyed by config id. Configs without one are left out."""
     by_organization: defaultdict[int, list[int]] = defaultdict(list)
     for config in configs:
         by_organization[config.organization_id].append(config.id)
     return {
-        config_id: info.next_fire_at
+        config_id: info
         for organization_id, config_ids in by_organization.items()
         for config_id, info in get_schedules(
             organization_id=organization_id,
@@ -1129,12 +1132,14 @@ def serialize_workflow_config(
     connected_monitors: list[ConnectedMonitor],
     last_run: WorkflowConfigLastRun | None,
     service_account: SeerServiceAccountResponse | None,
-    next_run_at: datetime | None,
+    trigger: ScheduledTriggerInfo | None,
     action_settings: SeerInvestigationActionData,
 ) -> SeerWorkflowConfigResponse:
     filters = SeerWorkflowFilters.parse_obj(config.filters)
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
+    if not is_scheduled(config.strategy):
+        trigger = None
     monitor_ids = [m.monitor_id for m in connected_monitors]
     if config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
         # Metric automation projects come from their connected monitors.
@@ -1174,7 +1179,7 @@ def serialize_workflow_config(
                 for schedule in cron_schedules
             ]
         ),
-        "nextRunAt": next_run_at,
+        "nextFireAt": trigger.next_fire_at if trigger else None,
         "dateAdded": config.date_added,
         "dateUpdated": config.date_updated,
     }

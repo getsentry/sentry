@@ -152,7 +152,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "seededDefault": "scheduled_investigation",
             "actionSettings": {},
             "cronSchedules": None,
-            "nextRunAt": None,
+            "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
@@ -170,7 +170,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug)
 
-        next_runs = {item["id"]: item["nextRunAt"] for item in response.data["configs"]}
+        next_runs = {item["id"]: item["nextFireAt"] for item in response.data["configs"]}
         assert next_runs[str(unscheduled.id)] is None
         # Spread over the hour after the scheduled 10:00 run.
         scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
@@ -524,7 +524,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         # Spread over the hour after the scheduled 10:00 run.
         scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
-        assert scheduled_for <= response.data["nextRunAt"] < scheduled_for + timedelta(hours=1)
+        assert scheduled_for <= response.data["nextFireAt"] < scheduled_for + timedelta(hours=1)
 
     def test_unavailable_config_returns_404(self) -> None:
         legacy = Factories.create_seer_workflow_config(
@@ -1626,7 +1626,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "seededDefault": None,
             "actionSettings": PROMPT,
             "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
-            "nextRunAt": None,
+            "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
