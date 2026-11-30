@@ -19,8 +19,14 @@ _ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
 _OTHER_ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/Other"
 _EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
 
-_CONNECTED = {"connection_status": "connected", "error_detail": None}
+_PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
+_CONNECTED = {
+    "connection_status": "connected",
+    "error_detail": None,
+    "verified_principal_arn": _PRINCIPAL_ARN,
+}
 _DENIED = {
+    "verified_principal_arn": _PRINCIPAL_ARN,
     "connection_status": "error",
     "error_detail": "Could not assume the AWS role. Check the role ARN and trust policy, then try again.",
 }
@@ -133,6 +139,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
         self._install()
         self._verify_role()
         config = self._config()
+        assert config["verified_principal_arn"] == _PRINCIPAL_ARN
         assert config["connection_status"] == "connected"
         assert config["error_detail"] is None
         assert config["last_verified_at"] is not None

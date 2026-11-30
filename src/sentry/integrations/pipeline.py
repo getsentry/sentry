@@ -487,6 +487,8 @@ class IntegrationPipeline(Pipeline[Never, PipelineSessionStore]):
             sample_rate=1.0,
         )
 
+        # A provider can update the organization config on a separate instance in post_install.
+        org_integration.refresh_from_db()
         return PipelineStepResult.complete(
             data=serialize(org_integration, self.request.user),
         )

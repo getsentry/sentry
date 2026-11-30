@@ -552,7 +552,11 @@ def test_aws_connection_requires_correct_external_id() -> None:
     with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
         verify.return_value = mock.Mock(status=200, data=b'{"connection_status":"connected"}')
         result = verify_aws_connection(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
-    assert result == {"connection_status": AWS_STATUS_CONNECTED, "error_detail": None}
+    assert result == {
+        "connection_status": AWS_STATUS_CONNECTED,
+        "error_detail": None,
+        "verified_principal_arn": AWS_TEST_PRINCIPAL_ARN,
+    }
     assert verify.call_args.args[1] == "/v1/monitoring-providers/aws/verify-connection"
     assert verify.call_args.kwargs["retries"] == 0
     assert orjson.loads(verify.call_args.kwargs["body"]) == {
@@ -592,7 +596,11 @@ def test_aws_connection_reports_failed_verification(payload: dict[str, str], mes
     with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
         verify.return_value = mock.Mock(status=200, data=orjson.dumps(payload))
         result = verify_aws_connection(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
-    assert result == {"connection_status": AWS_STATUS_ERROR, "error_detail": message}
+    assert result == {
+        "connection_status": AWS_STATUS_ERROR,
+        "error_detail": message,
+        "verified_principal_arn": AWS_TEST_PRINCIPAL_ARN,
+    }
 
 
 @pytest.mark.parametrize("status,data", [(404, b""), (503, b""), (200, b"not json"), (200, b"[]")])

@@ -129,7 +129,12 @@ class OrganizationMonitoringProviderAwsVerifyConnectionEndpoint(OrganizationEndp
         # open investigation connect requests to apply here.
         return Response(
             convert_dict_key_case(
-                {**result, **data, "verification_receipt": receipt},
+                {
+                    **data,
+                    "connection_status": result["connection_status"],
+                    "error_detail": result["error_detail"],
+                    "verification_receipt": receipt,
+                },
                 snake_to_camel_case,
             )
         )

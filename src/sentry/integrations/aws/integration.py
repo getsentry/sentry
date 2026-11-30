@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import NotFound
 
 from sentry import features
+from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.aws.client import (
     AWS_MCP_REGIONS,
     AWS_NOT_CONFIGURED_MESSAGE,
@@ -19,7 +20,6 @@ from sentry.integrations.aws.client import (
     AwsVerifyConnectionResult,
     build_cloudformation_template,
     get_mcp_url,
-    get_sentry_principal_arn,
     parse_role_arn,
 )
 from sentry.integrations.aws.serializers import (
@@ -87,6 +87,24 @@ def get_cell_principal_arn(organization_id: int) -> str:
     if principal_arn is None:
         raise NotFound(AWS_NOT_CONFIGURED_MESSAGE)
     return principal_arn
+
+
+def _connection_status(config: Mapping[str, Any], organization_id: int) -> str:
+    status = config.get("connection_status", AWS_STATUS_UNVERIFIED)
+    if status != AWS_STATUS_CONNECTED:
+        return status
+    verified_principal = config.get("verified_principal_arn")
+    if not verified_principal:
+        return AWS_STATUS_UNVERIFIED
+    # Settings run in control; investigations run in the cell that owns the principal.
+    try:
+        current_principal = aws_seer_service.get_principal_arn(organization_id=organization_id)
+    except RpcException:
+        logger.exception("aws.principal_lookup_failed", extra={"organization_id": organization_id})
+        return AWS_STATUS_UNVERIFIED
+    return (
+        AWS_STATUS_CONNECTED if current_principal == verified_principal else AWS_STATUS_UNVERIFIED
+    )
 
 
 class AwsRoleApiStep:
@@ -170,6 +188,12 @@ class AwsVerificationApiStep:
             )
         except BadSignature:
             return PipelineStepResult.error("Please verify the configured AWS role again.")
+        if verification["verified_principal_arn"] != get_cell_principal_arn(
+            pipeline.organization.id
+        ):
+            return PipelineStepResult.error(
+                "The Sentry workload role changed. Verify the AWS role again."
+            )
         pipeline.bind_state("verification", verification)
         return PipelineStepResult.advance()
 
@@ -218,7 +242,7 @@ class AwsIntegration(IntegrationInstallation):
             "role_arn": config.get("role_arn", ""),
             "region": config.get("region", ""),
             "external_id": config.get("external_id", ""),
-            "connection_status": config.get("connection_status", AWS_STATUS_UNVERIFIED),
+            "connection_status": _connection_status(config, self.organization_id),
             "error_detail": config.get("error_detail"),
             "last_verified_at": config.get("last_verified_at"),
         }
@@ -318,7 +342,7 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
         ).organization_integration
         if org_integration is None:
             return False
-        return org_integration.config.get("connection_status") == AWS_STATUS_CONNECTED
+        return _connection_status(org_integration.config, organization.id) == AWS_STATUS_CONNECTED
 
     def build_connection(
         self, organization: Organization
@@ -332,7 +356,7 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
             return None
         integration, org_integration = active
         config = org_integration.config
-        if config.get("connection_status") != AWS_STATUS_CONNECTED:
+        if _connection_status(config, organization.id) != AWS_STATUS_CONNECTED:
             return None
         role_arn = config.get("role_arn")
         external_id = config.get("external_id")
@@ -344,7 +368,6 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
             )
             return None
         try:
-            principal_arn = get_sentry_principal_arn()
             role_arn = parse_role_arn(role_arn)
         except IntegrationConfigurationError:
             logger.exception(
@@ -359,6 +382,6 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
                 role_arn=role_arn,
                 external_id=external_id,
                 region=region,
-                principal_arn=principal_arn,
+                principal_arn=config["verified_principal_arn"],
             )
         ]

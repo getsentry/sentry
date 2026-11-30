@@ -27,9 +27,10 @@ retries). For installed integrations it records the outcome only if the verified
 configuration still matches in control. For setup it returns a signed
 `verificationReceipt`; the browser posts that field to the `aws_verification`
 pipeline step. The receipt expires after five minutes and is valid only for that
-organization, role, region, and external ID. The pipeline ignores browser-supplied
-statuses and error details. Saving new settings resets the status to `unverified`;
-investigations receive no AWS connection until verification succeeds.
+organization, role, region, external ID, and Seer workload principal. The pipeline
+ignores browser-supplied statuses and error details. After a settings change or
+workload principal rotation, investigations receive no AWS connection until
+verification succeeds for the new configuration.
 
 Setup also uses the `aws_seer.get_principal_arn` cell RPC
 (`sentry/integrations/services/aws_seer`), which supplies the cell's Seer workload

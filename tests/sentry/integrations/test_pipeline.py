@@ -4,12 +4,18 @@ from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import orjson
 import pytest
 from django.http.response import HttpResponse
 from django.urls import reverse
 from rest_framework.exceptions import ValidationError
+from urllib3.response import HTTPResponse
 
-from sentry.integrations.aws.client import AWS_NOT_CONFIGURED_MESSAGE, AWS_ROLE_ARN_MESSAGE
+from sentry.integrations.aws.client import (
+    AWS_NOT_CONFIGURED_MESSAGE,
+    AWS_ROLE_ACCESS_MESSAGE,
+    AWS_ROLE_ARN_MESSAGE,
+)
 from sentry.integrations.aws.integration import AwsIntegration, AwsIntegrationProvider
 from sentry.integrations.base import IntegrationData
 from sentry.integrations.example import AliasedIntegrationProvider, ExampleIntegrationProvider
@@ -805,6 +811,7 @@ class GitlabFinishPipelineTest(IntegrationTestCase):
 class AwsApiPipelineTest(APITestCase):
     method = "post"
     role_arn = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
+    principal_arn = "arn:aws:iam::987654321098:role/SeerWorkload"
 
     @property
     def endpoint(self) -> str:
@@ -813,9 +820,7 @@ class AwsApiPipelineTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
         self.login_as(self.user)
-        self.enterContext(
-            self.options({"aws-seer.principal-arn": "arn:aws:iam::987654321098:role/SeerWorkload"})
-        )
+        self.enterContext(self.options({"aws-seer.principal-arn": self.principal_arn}))
         self.enterContext(self.feature("organizations:integrations-aws"))
 
     def _step(
@@ -850,8 +855,8 @@ class AwsApiPipelineTest(APITestCase):
         with (
             assume_test_silo_mode(SiloMode.CELL),
             patch(
-                "sentry.api.endpoints.organization_monitoring_provider_aws_verify_connection.verify_aws_connection",
-                return_value=result,
+                "sentry.integrations.aws.client.make_signed_seer_api_request",
+                return_value=HTTPResponse(status=200, body=orjson.dumps(result)),
             ),
         ):
             response = self.client.post(
@@ -922,12 +927,17 @@ class AwsApiPipelineTest(APITestCase):
         org_integration = self._org_integration()
         assert org_integration.integration.metadata == {}
         config = org_integration.config
+        assert config == {
+            **step["data"]["configData"],
+            "verified_principal_arn": self.principal_arn,
+        }
         assert config["last_verified_at"] is not None
         del config["last_verified_at"]
         assert config == {
             "role_arn": self.role_arn,
             "region": "us-east-1",
             "external_id": external_id,
+            "verified_principal_arn": self.principal_arn,
             "connection_status": "connected",
             "error_detail": None,
         }
@@ -935,7 +945,7 @@ class AwsApiPipelineTest(APITestCase):
     def test_install_completes_with_failed_verification_recorded(self) -> None:
         self._initialize()
         self._submit_role()
-        failure = {"connection_status": "error", "error_detail": "Check the trust policy."}
+        failure = {"connection_status": "error", "error_code": "role_access_denied"}
         step = self._submit_role(
             verificationReceipt=self._verification_receipt(self.role_arn, failure),
             connectionStatus="connected",
@@ -945,7 +955,32 @@ class AwsApiPipelineTest(APITestCase):
         config = self._org_integration().config
         assert config["last_verified_at"] is not None
         assert config["connection_status"] == "error"
-        assert config["error_detail"] == "Check the trust policy."
+        assert config["error_detail"] == AWS_ROLE_ACCESS_MESSAGE
+        assert config == {
+            **step["data"]["configData"],
+            "verified_principal_arn": self.principal_arn,
+        }
+
+    def test_receipt_requires_the_current_cell_principal(self) -> None:
+        self._initialize()
+        self._submit_role()
+        connected = {"connection_status": "connected"}
+        receipt = self._verification_receipt(self.role_arn, connected)
+        replacement = "arn:aws:iam::987654321098:role/ReplacementWorkload"
+        with self.options({"aws-seer.principal-arn": replacement}):
+            error = self._step(status_code=400, verificationReceipt=receipt)
+            assert "workload role changed" in error["data"]["detail"]
+            assert not Integration.objects.filter(provider="aws").exists()
+
+            step = self._step(
+                verificationReceipt=self._verification_receipt(self.role_arn, connected)
+            )
+            assert step["data"]["configData"]["connection_status"] == "connected"
+            assert self._org_integration().config["verified_principal_arn"] == replacement
+
+        # Settings are served from control, but the effective status follows the cell.
+        installation = self._org_integration().integration.get_installation(self.organization.id)
+        assert installation.get_config_data()["connection_status"] == "unverified"
 
     def test_verification_step_requires_cell_receipt(self) -> None:
         self._initialize()
@@ -971,6 +1006,7 @@ class AwsApiPipelineTest(APITestCase):
             "role_arn": self.role_arn,
             "region": "us-east-1",
             "external_id": "11111111-1111-4111-8111-111111111111",
+            "verified_principal_arn": self.principal_arn,
             "connection_status": "connected",
             "error_detail": None,
             "last_verified_at": "2024-01-01T00:00:00+00:00",

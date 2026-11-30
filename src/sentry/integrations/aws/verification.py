@@ -18,7 +18,8 @@ def verification_fields(result: AwsVerifyConnectionResult | None) -> dict[str, s
         }
     return {
         "connection_status": result["connection_status"],
-        "error_detail": result.get("error_detail"),
+        "error_detail": result["error_detail"],
+        "verified_principal_arn": result["verified_principal_arn"],
         "last_verified_at": timezone.now().isoformat(),
     }
 
@@ -29,7 +30,7 @@ def verification_signer(
     *, organization_id: int, role_arn: str, region: str, external_id: str
 ) -> TimestampSigner:
     # ARNs, region names and Sentry-generated external IDs cannot contain '|'.
-    salt = f"sentry.aws-seer.verification.v1|{organization_id}|{role_arn}|{region}|{external_id}"
+    salt = f"sentry.aws-seer.verification.v2|{organization_id}|{role_arn}|{region}|{external_id}"
     # Use the inter-silo signing keys (including rotation). A standalone installation
     # has no inter-silo key and both sides use its Django signing key instead.
     keys = settings.RPC_SHARED_SECRET

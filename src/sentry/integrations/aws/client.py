@@ -159,6 +159,7 @@ def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[
 
 
 class AwsVerifyConnectionResult(TypedDict):
+    verified_principal_arn: str
     connection_status: str  # AWS_STATUS_CONNECTED or AWS_STATUS_ERROR
     # A fixed, user-facing message from this module; never Seer's text.
     error_detail: str | None
@@ -211,9 +212,17 @@ def verify_aws_connection(
         logger.error("aws.verify_connection_invalid_response")
         raise IntegrationError(AWS_VERIFICATION_MESSAGE)
     if result.get("connection_status") == AWS_STATUS_CONNECTED:
-        return {"connection_status": AWS_STATUS_CONNECTED, "error_detail": None}
+        return {
+            "verified_principal_arn": principal_arn,
+            "connection_status": AWS_STATUS_CONNECTED,
+            "error_detail": None,
+        }
     error_detail = {
         "external_id_not_enforced": AWS_EXTERNAL_ID_MESSAGE,
         "role_access_denied": AWS_ROLE_ACCESS_MESSAGE,
     }.get(str(result.get("error_code")), AWS_VERIFICATION_MESSAGE)
-    return {"connection_status": AWS_STATUS_ERROR, "error_detail": error_detail}
+    return {
+        "verified_principal_arn": principal_arn,
+        "connection_status": AWS_STATUS_ERROR,
+        "error_detail": error_detail,
+    }

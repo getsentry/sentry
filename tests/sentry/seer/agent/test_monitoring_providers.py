@@ -804,13 +804,14 @@ class TestGetMonitoringProviderConnections(TestCase):
 @with_feature("organizations:seer-infra-telemetry")
 @with_feature("organizations:integrations-aws")
 class TestAwsMonitoringProviderConnections(TestCase):
+    principal_arn = "arn:aws:iam::987654321098:role/SeerWorkload"
+
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            self.options({"aws-seer.principal-arn": "arn:aws:iam::987654321098:role/SeerWorkload"})
-        )
+        self.enterContext(self.options({"aws-seer.principal-arn": self.principal_arn}))
         self.config = {
             "role_arn": "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer",
+            "verified_principal_arn": self.principal_arn,
             "external_id": "11111111-1111-4111-8111-111111111111",
             "region": "us-east-1",
             "connection_status": "connected",
@@ -844,7 +845,7 @@ class TestAwsMonitoringProviderConnections(TestCase):
             "external_id": self.config["external_id"],
             "region": self.config["region"],
             "auth_method": "aws_assume_role",
-            "principal_arn": "arn:aws:iam::987654321098:role/SeerWorkload",
+            "principal_arn": self.principal_arn,
             "refreshable": False,
         }
         response = MonitoringProviderConnectionsResponse.parse_obj(
@@ -864,6 +865,19 @@ class TestAwsMonitoringProviderConnections(TestCase):
         self._install()
         with self.options({"aws-seer.principal-arn": ""}):
             assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_principal_rotation_requires_reverification(self) -> None:
+        self._install()
+        with self.options({"aws-seer.principal-arn": "arn:aws:iam::987654321098:role/Replacement"}):
+            assert not AwsOrgMonitoringProvider().is_verified(self.organization)
+            assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_legacy_connected_config_requires_reverification(self) -> None:
+        self._install(
+            config={k: v for k, v in self.config.items() if k != "verified_principal_arn"}
+        )
+        assert not AwsOrgMonitoringProvider().is_verified(self.organization)
+        assert get_monitoring_provider_connections(self.organization, None) == []
 
     def test_org_connection_ignores_uninstalled_integration(self) -> None:
         self._install(status=ObjectStatus.PENDING_DELETION)
