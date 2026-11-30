@@ -78,7 +78,7 @@ export function ProjectAllocationsTable({
       <Table.Body>
         {filteredMetrics.map(a => (
           <AllocationRow
-            key={a.id}
+            key={a.targetId}
             allocation={a}
             deleteAction={deleteSpendAllocation(selectedMetric, a.targetId, a.targetType)}
             openForm={openForm(a)}
