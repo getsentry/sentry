@@ -51,14 +51,13 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             poll_issue_merge_operation("merge", merge.id, merge.project_id)
         merge.refresh_from_db()
         assert merge.status == OperationStatus.RUNNING
-        poll_issue_merge_operation("unmerge", unmerge.id, unmerge.project_id)
-        unmerge.refresh_from_db()
-        assert unmerge.status == OperationStatus.COMPLETE
 
         with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
             maintain_issue_merge_and_unmerge_operations()
         merge.refresh_from_db()
+        unmerge.refresh_from_db()
         assert merge.status == OperationStatus.COMPLETE
+        assert unmerge.status == OperationStatus.COMPLETE
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
             poll_issue_merge_operation("merge", merge.id, merge.project_id)
         query.assert_not_called()
