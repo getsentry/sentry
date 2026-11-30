@@ -955,6 +955,10 @@ function findCanvasInMutation(event: incrementalSnapshotEvent) {
 
 // @ts-expect-error TS(7023): 'findCanvasInChildNodes' implicitly has return typ... Remove this comment to see the full error message
 function findCanvasInChildNodes(nodes: serializedNodeWithId[]) {
+  // Recording data can be malformed, guard against non-array `childNodes`
+  if (!Array.isArray(nodes)) {
+    return false;
+  }
   return nodes.find(
     node =>
       node.type === 2 &&

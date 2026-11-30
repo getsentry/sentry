@@ -396,6 +396,30 @@ describe('ReplayReader', () => {
     expect(replay?.hasCanvasElementInReplay()).toBe(true);
   });
 
+  it('does not throw when a snapshot node has non-array childNodes', () => {
+    const timestamp = new Date('2023-12-25T00:02:00');
+
+    const snapshot = RRWebFullSnapshotFrameEventFixture({
+      timestamp,
+      childNodes: [
+        RRWebDOMFrameFixture({
+          tagName: 'div',
+          // Malformed recording data
+          childNodes: {} as any,
+        }),
+      ],
+    });
+
+    const replay = ReplayReader.factory({
+      attachments: [snapshot],
+      errors: [],
+      fetching: false,
+      replayRecord,
+    });
+
+    expect(replay?.hasCanvasElementInReplay()).toBe(false);
+  });
+
   it('detects canvas element from dom mutations', () => {
     const timestamp = new Date('2023-12-25T00:02:00');
 
