@@ -32,6 +32,7 @@ import {useCompactSelectProjectOptions} from 'sentry/utils/project/useCompactSel
 import {useProjectsById} from 'sentry/utils/project/useProjectsById';
 import {useCompactSelectRepositoryOptions} from 'sentry/utils/repositories/useCompactSelectRepositoryOptions';
 import {useRepositoriesById} from 'sentry/utils/repositories/useRepositoriesById';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {
   NON_GITHUB_HANDOFF_WARNING,
@@ -78,6 +79,7 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
     seerAgentIntegrationsSelectQueryOptions({organization})
   );
   const stoppingPointOptions = PROJECT_STOPPING_POINT_OPTIONS;
+  const showAutomationSteps = useShowAutomationSteps();
 
   const repoEntrySchema = z.object({
     repoId: z
@@ -388,24 +390,28 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
 
             <Separator orientation="horizontal" />
 
-            <form.AppField name="stoppingPoint">
-              {field => (
-                <field.Layout.Row
-                  label={t('Automation Steps')}
-                  hintText={t(
-                    'Have Autofix trigger on any issue with enough occurrences and Sentry-determined fixability. Select how far you want Autofix to run on actionable issues. The steps are Root Cause Analysis > Plan > Generate Code > Draft PR > Merge PR.'
+            {showAutomationSteps && (
+              <Fragment>
+                <form.AppField name="stoppingPoint">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Automation Steps')}
+                      hintText={t(
+                        'Have Autofix trigger on any issue with enough occurrences and Sentry-determined fixability. Select how far you want Autofix to run on actionable issues. The steps are Root Cause Analysis > Plan > Generate Code > Draft PR > Merge PR.'
+                      )}
+                    >
+                      <field.Select
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        options={stoppingPointOptions}
+                      />
+                    </field.Layout.Row>
                   )}
-                >
-                  <field.Select
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    options={stoppingPointOptions}
-                  />
-                </field.Layout.Row>
-              )}
-            </form.AppField>
+                </form.AppField>
 
-            <Separator orientation="horizontal" />
+                <Separator orientation="horizontal" />
+              </Fragment>
+            )}
 
             <form.AppField name="prIteration">
               {field => (
