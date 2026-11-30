@@ -7,7 +7,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {DataCategory} from 'sentry/types/core';
@@ -169,7 +169,9 @@ function UpdateRetentionSettingsModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Update Retention Settings</Header>
+      <Header closeButton>
+        <Heading as="h2">Update Retention Settings</Heading>
+      </Header>
       <Body>
         <Container paddingBottom="xl">
           <Text as="p" density="comfortable">
@@ -180,15 +182,17 @@ function UpdateRetentionSettingsModal({
         </Container>
         <form.AppField name="orgStandard">
           {field => (
-            <field.Layout.Row label="Org Retention">
-              <field.Select
-                clearable
-                placeholder="Plan default"
-                value={field.state.value}
-                onChange={field.handleChange}
-                options={getRetentionOptions(defaultValues.orgStandard)}
-              />
-            </field.Layout.Row>
+            <Container padding="xl">
+              <field.Layout.Row label="Org Retention">
+                <field.Select
+                  clearable
+                  placeholder="Plan default"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  options={getRetentionOptions(defaultValues.orgStandard)}
+                />
+              </field.Layout.Row>
+            </Container>
           )}
         </form.AppField>
         {planCategories.map(({category, label}) => (
@@ -196,17 +200,19 @@ function UpdateRetentionSettingsModal({
             {RETENTION_TIERS.map(({tier, label: tierLabel}) => (
               <form.AppField key={tier} name={`retentions.${category}.${tier}`}>
                 {field => (
-                  <field.Layout.Row label={`${label} ${tierLabel}`}>
-                    <field.Select
-                      clearable
-                      placeholder="Plan default"
-                      value={field.state.value}
-                      onChange={field.handleChange}
-                      options={getRetentionOptions(
-                        defaultValues.retentions[category][tier]
-                      )}
-                    />
-                  </field.Layout.Row>
+                  <Container padding="xl" borderTop="primary">
+                    <field.Layout.Row label={`${label} ${tierLabel}`}>
+                      <field.Select
+                        clearable
+                        placeholder="Plan default"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        options={getRetentionOptions(
+                          defaultValues.retentions[category][tier]
+                        )}
+                      />
+                    </field.Layout.Row>
+                  </Container>
                 )}
               </form.AppField>
             ))}
