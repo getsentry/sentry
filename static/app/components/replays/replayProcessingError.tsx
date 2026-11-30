@@ -38,7 +38,7 @@ function getPlayerOnlyError(replay: ReplayReader | null) {
     return {
       heading: t('Malformed Recording'),
       reason: t(
-        'Parts of this recording arrived in an unexpected format, so it cannot be played back.'
+        "Parts of this replay were double-encoded as JSON and could not be decoded. Please check your application's JSON encoding."
       ),
     };
   }
