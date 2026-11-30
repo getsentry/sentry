@@ -10,7 +10,7 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import {COL_WIDTH_MINIMUM, Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {COL_WIDTH_MINIMUM, TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -392,7 +392,7 @@ const ProjectsTable = styled(SimpleTable)`
   border: 0;
 `;
 
-const AdoptionHeaderCell = styled(Table.HeadCell)`
+const AdoptionHeaderCell = styled(TableCore.HeadCell)`
   padding: 0 ${p => p.theme.space.xl};
   font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.theme.tokens.content.secondary};

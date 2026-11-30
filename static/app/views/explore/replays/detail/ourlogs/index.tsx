@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
-import {Table} from '@sentry/scraps/table';
+import {TableCore} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
@@ -50,9 +50,9 @@ export function OurLogs() {
   if (!replay || !defined(replayStartedAt) || !defined(replayEndedAt) || !replayId) {
     return (
       <BorderedSection isStatus>
-        <Table.Body>
+        <TableCore.Body>
           <LoadingRenderer />
-        </Table.Body>
+        </TableCore.Body>
       </BorderedSection>
     );
   }

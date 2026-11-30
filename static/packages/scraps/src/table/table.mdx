@@ -4,7 +4,7 @@ description: A low-level table component that provides grid-based column tracks,
 category: display
 source: '@sentry/scraps/table'
 resources:
-  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/table/table.tsx
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/table/tableCore.tsx
 ---
 
 import * as Storybook from 'sentry/stories';
@@ -13,13 +13,13 @@ import {OverviewDemo} from 'sentry/components/core/table/__stories__/components'
 
 export const documentation = import('!!type-loader!@sentry/scraps/table');
 
-The `Table` component renders a `<table>` with `display: grid` and `grid-template-columns: subgrid`, so that every row shares one set of column tracks.
+The `TableCore` component renders a `<table>` with `display: grid` and `grid-template-columns: subgrid`, so that every row shares one set of column tracks.
 It provides table geometry and column resizing only, without borders, padding, or empty and loading states.
 Higher level components like `SimpleTable` add those on top of it.
 
 ## Basic Usage
 
-To create a table, pass a `columns` array and compose the contents with `Table.Head`, `Table.Body`, `Table.Row`, `Table.HeadCell`, and `Table.Cell`.
+To create a table, pass a `columns` array and compose the contents with `TableCore.Head`, `TableCore.Body`, `TableCore.Row`, `TableCore.HeadCell`, and `TableCore.Cell`.
 Columns are passed as data rather than children because a resize needs a stable identity for each column.
 Cells are matched to columns by position, and a resizable table gives each head cell a `columnIndex` so its handle knows which column it drags.
 
@@ -34,26 +34,26 @@ const columns = [
   {key: 'count'},
 ];
 
-<Table columns={columns}>
-  <Table.Head>
-    <Table.Row>
+<TableCore columns={columns}>
+  <TableCore.Head>
+    <TableCore.Row>
       {columns.map((column, index) => (
-        <Table.HeadCell columnIndex={index} key={column.key}>
+        <TableCore.HeadCell columnIndex={index} key={column.key}>
           {column.key}
-        </Table.HeadCell>
+        </TableCore.HeadCell>
       ))}
-    </Table.Row>
-  </Table.Head>
-  <Table.Body>
+    </TableCore.Row>
+  </TableCore.Head>
+  <TableCore.Body>
     {data.map(row => (
-      <Table.Row divider key={row.transaction}>
+      <TableCore.Row divider key={row.transaction}>
         {columns.map(column => (
-          <Table.Cell key={column.key}>{row[column.key]}</Table.Cell>
+          <TableCore.Cell key={column.key}>{row[column.key]}</TableCore.Cell>
         ))}
-      </Table.Row>
+      </TableCore.Row>
     ))}
-  </Table.Body>
-</Table>;
+  </TableCore.Body>
+</TableCore>;
 ```
 
 Drag the right edge of a header cell to resize that column, or double click it to reset the width.
@@ -65,7 +65,7 @@ Set a column's `width` to a number of pixels or to any CSS track value.
 Omit it to size the column with `minmax(minimumColumnWidth, auto)`, and set `resizable: false` to stop a column from being resized.
 
 ```jsx
-<Table
+<TableCore
   columns={[
     {key: 'transaction', width: 260},
     {key: 'browser', width: 'max-content', resizable: false},
@@ -73,7 +73,7 @@ Omit it to size the column with `minmax(minimumColumnWidth, auto)`, and set `res
   ]}
 >
   ...
-</Table>
+</TableCore>
 ```
 
 Widths are uncontrolled by default, and the component tracks them per column key.
@@ -96,18 +96,18 @@ const columns = [
   {key: 'count'},
 ];
 
-<Table columns={columns}>
-  <Table.Head>
-    <Table.Row>
+<TableCore columns={columns}>
+  <TableCore.Head>
+    <TableCore.Row>
       {columns.map((column, index) => (
-        <Table.HeadCell columnIndex={index} key={column.key}>
+        <TableCore.HeadCell columnIndex={index} key={column.key}>
           {column.key}
-        </Table.HeadCell>
+        </TableCore.HeadCell>
       ))}
-    </Table.Row>
-  </Table.Head>
+    </TableCore.Row>
+  </TableCore.Head>
   ...
-</Table>;
+</TableCore>;
 ```
 
 These resolve in JS rather than as `@container` rules, because the grid template is an inline style that a stylesheet rule would lose to.
@@ -115,14 +115,14 @@ They read the nearest ancestor query container, so the table needs one above it 
 
 ## Status Rows
 
-Use `Table.Status` to render a single cell that spans every column, for empty, loading, and error states.
-`Table.StatusBody` wraps it in its own `<tbody>` so that it can sit alongside the table body.
+Use `TableCore.Status` to render a single cell that spans every column, for empty, loading, and error states.
+`TableCore.StatusBody` wraps it in its own `<tbody>` so that it can sit alongside the table body.
 
 ```jsx
-<Table columns={columns}>
-  <Table.Head>...</Table.Head>
-  <Table.Body>
-    <Table.Status>No results found for your query</Table.Status>
-  </Table.Body>
-</Table>
+<TableCore columns={columns}>
+  <TableCore.Head>...</TableCore.Head>
+  <TableCore.Body>
+    <TableCore.Status>No results found for your query</TableCore.Status>
+  </TableCore.Body>
+</TableCore>
 ```

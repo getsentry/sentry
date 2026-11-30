@@ -7,7 +7,7 @@ import {
   emptyCellStyle,
   fullWidthCellStyle,
   statusCellStyle,
-  Table as TableShell,
+  TableCore,
   useTableElement,
 } from '@sentry/scraps/table';
 
@@ -62,7 +62,7 @@ function LoadingRow({queryResult}: {queryResult: UseInfiniteQueryResult}) {
   ) : null;
 }
 
-const Table = styled(TableShell)`
+const Table = styled(TableCore)`
   align-content: start;
   background: ${p => p.theme.tokens.background.primary};
   border: 1px solid ${p => p.theme.tokens.border.primary};
@@ -73,7 +73,7 @@ const Table = styled(TableShell)`
   width: 100%;
 `;
 
-const HeaderCellRemaining = styled(TableShell.Cell)`
+const HeaderCellRemaining = styled(TableCore.Cell)`
   align-items: center;
   display: flex;
   gap: ${p => p.theme.space.md};
@@ -81,27 +81,27 @@ const HeaderCellRemaining = styled(TableShell.Cell)`
   padding: 0 ${p => p.theme.space.xl};
 `;
 
-const VirtualBody = styled(TableShell.Body)`
+const VirtualBody = styled(TableCore.Body)`
   align-content: start;
 `;
 
-const VirtualRow = styled(TableShell.Row)`
+const VirtualRow = styled(TableCore.Row)`
   align-items: center;
 `;
 
-const HeaderBanner = styled(TableShell.Status)`
+const HeaderBanner = styled(TableCore.Status)`
   ${fullWidthCellStyle}
 `;
 
-const Status = styled(TableShell.StatusBody)`
+const Status = styled(TableCore.StatusBody)`
   ${statusCellStyle}
 `;
 
-const Empty = styled(TableShell.StatusBody)`
+const Empty = styled(TableCore.StatusBody)`
   ${emptyCellStyle}
 `;
 
-const LoadingBody = styled(TableShell.StatusBody)`
+const LoadingBody = styled(TableCore.StatusBody)`
   background: ${p => p.theme.tokens.background.primary};
   border-top: 1px solid ${p => p.theme.tokens.border.primary};
   bottom: 0;
@@ -111,7 +111,7 @@ const LoadingBody = styled(TableShell.StatusBody)`
 
 export const InfiniteTable = {
   Table,
-  Head: TableShell.Head,
+  Head: TableCore.Head,
   Header: SimpleTable.HeaderRow,
   HeaderBanner,
   HeaderCell: SimpleTable.HeaderCell,

@@ -2,7 +2,7 @@ import {useEffect, useRef} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {CheckInPlaceholder} from 'sentry/components/checkInTimeline/checkInPlaceholder';
 import {CheckInTimeline} from 'sentry/components/checkInTimeline/checkInTimeline';
@@ -104,7 +104,7 @@ const TimelineHeaderRow = styled(SimpleTable.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(Table.HeadCell)`
+const TimelineHeaderCell = styled(TableCore.HeadCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};

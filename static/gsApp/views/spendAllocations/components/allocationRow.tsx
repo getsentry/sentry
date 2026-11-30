@@ -4,7 +4,7 @@ import {IconEdit} from '@sentry/icons/edit';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
-import {Table} from '@sentry/scraps/table';
+import {TableCore} from '@sentry/scraps/table';
 
 import {t} from 'sentry/locale';
 
@@ -29,7 +29,7 @@ export function AllocationRow({
   openForm,
 }: AllocationRowProps) {
   return (
-    <Table.Row>
+    <TableCore.Row>
       <AllocationCell>{allocation.targetSlug}</AllocationCell>
       <AllocationCell />
       <AllocationCell>
@@ -127,14 +127,17 @@ export function AllocationRow({
           )}
         </Flex>
       </AllocationCell>
-    </Table.Row>
+    </TableCore.Row>
   );
 }
 
-function AllocationCell({children, ...props}: React.ComponentProps<typeof Table.Cell>) {
+function AllocationCell({
+  children,
+  ...props
+}: React.ComponentProps<typeof TableCore.Cell>) {
   return (
-    <Table.Cell {...props}>
+    <TableCore.Cell {...props}>
       <Container padding="xl">{children}</Container>
-    </Table.Cell>
+    </TableCore.Cell>
   );
 }
