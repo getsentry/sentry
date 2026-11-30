@@ -3019,7 +3019,7 @@ SENTRY_BUILTIN_SOURCES = {
         "id": "sentry:microsoft",
         "name": "Microsoft",
         "layout": {"type": "symstore"},
-        "filters": {"filetypes": ["pe", "pdb", "portablepdb"]},
+        "filters": {"filetypes": ["pe", "pdb", "portablepdb", "elf_code", "elf_debug"]},
         "url": "https://msdl.microsoft.com/download/symbols/",
         "is_public": True,
     },

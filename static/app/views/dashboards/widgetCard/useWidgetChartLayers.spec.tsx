@@ -7,6 +7,7 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {WidgetType} from 'sentry/views/dashboards/types';
 
 import {useWidgetChartLayers} from './useWidgetChartLayers';
@@ -198,6 +199,7 @@ describe('useWidgetChartLayers', () => {
       ).toBe(false);
       expect(trackAnalytics).toHaveBeenCalledWith('explore.confidence.layer_toggled', {
         organization: confidenceOrganization,
+        dataset: DiscoverDatasets.SPANS,
         source: 'dashboards',
         selected: false,
       });
