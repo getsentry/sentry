@@ -333,7 +333,7 @@ function SeerPlanSummary({customer}: {customer: Subscription}) {
   );
 
   return (
-    <Container as="section" aria-label="Seer">
+    <Container>
       <DetailsHeading>Seer</DetailsHeading>
       <DescriptionList gap="md">
         {!seatStatus && !legacyStatus && (
