@@ -141,7 +141,11 @@ function AttributeDetails({
         gap="xl"
         align="start"
       >
-        <AttributeMetadata attribute={attribute} onSave={handleSave} />
+        <AttributeMetadata
+          key={[project.id, attributeType, attributeName, attributeSource].join('/')}
+          attribute={attribute}
+          onSave={handleSave}
+        />
         <AttributeSidebar attribute={attribute} />
       </Grid>
     </Stack>
@@ -251,11 +255,14 @@ function AttributeMetadata({
 }) {
   const organization = useOrganization();
   const {project} = useProjectSettingsOutlet();
-  const [editingAttribute, setEditingAttribute] = useState<AttributeDetailsResponse>();
+  const [initialContext, setInitialContext] = useState<Attribute['context']>();
   const editButtonRef = useRef<HTMLButtonElement>(null);
-  const {context} = editingAttribute ?? attribute;
+  const context =
+    initialContext && attribute.context?.isProjectScoped
+      ? initialContext
+      : attribute.context;
   function stopEditing() {
-    flushSync(() => setEditingAttribute(undefined));
+    flushSync(() => setInitialContext(undefined));
     editButtonRef.current?.focus();
   }
 
@@ -270,7 +277,7 @@ function AttributeMetadata({
         <Flex justify="between" align="center" gap="md">
           <Stack gap="xs">
             <Heading as="h3">{t('Metadata')}</Heading>
-            {editingAttribute ? (
+            {initialContext ? (
               <Text size="sm" variant="muted">
                 {getEditDescription(context)}
               </Text>
@@ -279,31 +286,31 @@ function AttributeMetadata({
                 <Text size="sm" variant="muted">
                   {context.isProjectScoped
                     ? t('Applies to this project only.')
-                    : t('Applies to every project in this organization.')}
+                    : t('Applies to every project without its own metadata.')}
                 </Text>
               )
             )}
           </Stack>
           {organization.features.includes('data-browsing-attribute-context') &&
-            !editingAttribute && (
+            !initialContext && (
               <Button
                 ref={editButtonRef}
                 size="xs"
                 icon={<IconEdit />}
                 disabled={editDisabledReason !== undefined}
                 tooltipProps={{title: editDisabledReason}}
-                onClick={() => setEditingAttribute(attribute)}
+                onClick={() => setInitialContext(attribute.context ?? {})}
               >
                 {t('Edit')}
               </Button>
             )}
         </Flex>
-        {(!editingAttribute || (context?.isCustom && !context.isProjectScoped)) && (
+        {(!initialContext || (context?.isCustom && !context.isProjectScoped)) && (
           <AttributeMetadataDetails context={context} />
         )}
-        {editingAttribute && (
+        {initialContext && (
           <ProjectAttributeMetadataForm
-            attribute={editingAttribute}
+            attribute={{...attribute, context: initialContext}}
             project={project}
             onCancel={stopEditing}
             onSave={savedContext => {
