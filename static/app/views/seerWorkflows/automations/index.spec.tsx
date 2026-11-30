@@ -163,17 +163,18 @@ describe('AutomationsList', () => {
       SeerWorkflowConfigFixture({
         id: '1',
         strategy: 'scheduled_strategy',
-        cronSchedules: [{crontab: '0 10 * * *', timezone: 'UTC'}],
+        crontabs: ['0 10 * * *'],
+        timezone: 'UTC',
       }),
       SeerWorkflowConfigFixture({
         id: '2',
         strategy: 'unscheduled_strategy',
-        cronSchedules: [],
+        crontabs: [],
       }),
       SeerWorkflowConfigFixture({
         id: '3',
         strategy: 'missing_schedule_strategy',
-        cronSchedules: undefined,
+        crontabs: undefined,
       }),
     ]);
 
@@ -194,7 +195,8 @@ describe('AutomationsList', () => {
       SeerWorkflowConfigFixture({
         id: '1',
         strategy: 'paused_strategy',
-        cronSchedules: [{crontab: '0 10 * * *', timezone: 'UTC'}],
+        crontabs: ['0 10 * * *'],
+        timezone: 'UTC',
         enabled: false,
       }),
     ]);

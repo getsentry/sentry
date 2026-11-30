@@ -108,7 +108,7 @@ export default function AutomationDetail() {
   });
   const nextFiring =
     config?.enabled && config.strategy !== 'breached_metric_investigation'
-      ? getNextCronFiringBulk(config.cronSchedules)
+      ? getNextCronFiringBulk(config.crontabs, config.timezone)
       : undefined;
 
   if (!automationsEnabled) {

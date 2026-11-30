@@ -152,9 +152,10 @@ export type SeerWorkflowConfigResponse = {
    */
   createdBy?: string;
   /**
-   * When a scheduled automation runs. Not returned by the API yet
+   * Five field crontab expressions a scheduled automation runs on, e.g.
+   * `0 0 * * *`. Not returned by the API yet
    */
-  cronSchedules?: WorkflowCronSchedule[];
+  crontabs?: string[];
   /**
    * When the latest visible run started. Omitted if there are none
    */
@@ -164,6 +165,11 @@ export type SeerWorkflowConfigResponse = {
    */
   lastRunStatus?: SeerAutomationRunStatus;
   name?: string;
+  /**
+   * IANA timezone the crontabs are evaluated in, e.g. `America/New_York`. Not
+   * returned by the API yet
+   */
+  timezone?: string;
   /**
    * ID of the user who last updated the config. Omitted if unset
    */
@@ -182,24 +188,13 @@ type SeerServiceAccountRequest = {
 /**
  * Body of a POST to create a workflow config
  */
-/**
- * When a scheduled automation runs
- */
-export type WorkflowCronSchedule = {
-  /**
-   * Five field crontab expression, e.g. `0 0 * * *`
-   */
-  crontab: string;
-  /**
-   * IANA timezone the crontab is evaluated in, e.g. `America/New_York`
-   */
-  timezone: string;
-};
-
 export type SeerWorkflowConfigCreateRequest = {
   serviceAccount: SeerServiceAccountRequest;
   strategy: WorkflowStrategy;
-  cronSchedules?: WorkflowCronSchedule[];
+  /**
+   * Five field crontab expressions, e.g. `0 0 * * *`
+   */
+  crontabs?: string[];
   enabled?: boolean;
   /**
    * Empty means all environments
@@ -214,13 +209,21 @@ export type SeerWorkflowConfigCreateRequest = {
    * [-1] for all projects, otherwise selected project IDs. Omitted means none
    */
   projectIds?: number[];
+  /**
+   * IANA timezone the crontabs are evaluated in, e.g. `America/New_York`.
+   * Omitted means UTC
+   */
+  timezone?: string;
 };
 
 /**
  * Body of a PUT to a workflow config. Send at most one of projectIds or monitorIds
  */
 export type SeerWorkflowConfigUpdateRequest = {
-  cronSchedules?: WorkflowCronSchedule[];
+  /**
+   * Five field crontab expressions. Omitted leaves them unchanged, [] clears them
+   */
+  crontabs?: string[];
   enabled?: boolean;
   /**
    * Empty means all environments
@@ -233,6 +236,10 @@ export type SeerWorkflowConfigUpdateRequest = {
    */
   projectIds?: number[];
   serviceAccount?: SeerServiceAccountRequest;
+  /**
+   * IANA timezone the crontabs are evaluated in, e.g. `America/New_York`
+   */
+  timezone?: string;
 };
 
 export type SeerWorkflowConfigsResponse = {configs: SeerWorkflowConfigResponse[]};

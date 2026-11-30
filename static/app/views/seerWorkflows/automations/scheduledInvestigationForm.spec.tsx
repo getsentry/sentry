@@ -108,7 +108,8 @@ describe('ScheduledInvestigationForm', () => {
         configsUrl,
         expect.objectContaining({
           data: {
-            cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
+            crontabs: ['0 0 * * *'],
+            timezone: 'UTC',
             strategy: 'scheduled_investigation',
             name: 'Scheduled Investigation',
             enabled: false,
@@ -172,7 +173,8 @@ describe('ScheduledInvestigationForm', () => {
           configsUrl,
           expect.objectContaining({
             data: expect.objectContaining({
-              cronSchedules: [{crontab: '30 9 * * 1-5', timezone: 'America/New_York'}],
+              crontabs: ['30 9 * * 1-5'],
+              timezone: 'America/New_York',
             }),
           })
         )
@@ -199,9 +201,7 @@ describe('ScheduledInvestigationForm', () => {
         expect(create).toHaveBeenCalledWith(
           configsUrl,
           expect.objectContaining({
-            data: expect.objectContaining({
-              cronSchedules: [{crontab: '30 9 * * 1-5', timezone: 'UTC'}],
-            }),
+            data: expect.objectContaining({crontabs: ['30 9 * * 1-5'], timezone: 'UTC'}),
           })
         )
       );
@@ -237,11 +237,8 @@ describe('ScheduledInvestigationForm', () => {
         configsUrl,
         expect.objectContaining({
           data: expect.objectContaining({
-            cronSchedules: [
-              {crontab: '0 8 * * *', timezone: 'America/New_York'},
-              {crontab: '30 9 * * 1-5', timezone: 'America/New_York'},
-              {crontab: '0 0 1 * *', timezone: 'America/New_York'},
-            ],
+            crontabs: ['0 8 * * *', '30 9 * * 1-5', '0 0 1 * *'],
+            timezone: 'America/New_York',
           }),
         })
       );
@@ -257,11 +254,8 @@ describe('ScheduledInvestigationForm', () => {
         configsUrl,
         expect.objectContaining({
           data: expect.objectContaining({
-            cronSchedules: [
-              {crontab: '15 6 * * *', timezone: 'America/New_York'},
-              {crontab: '30 9 * * 1-5', timezone: 'America/New_York'},
-              {crontab: '0 12 15 * *', timezone: 'America/New_York'},
-            ],
+            crontabs: ['15 6 * * *', '30 9 * * 1-5', '0 12 15 * *'],
+            timezone: 'America/New_York',
           }),
         })
       );
@@ -643,7 +637,8 @@ describe('ScheduledInvestigationForm', () => {
           `${configsUrl}42/`,
           expect.objectContaining({
             data: {
-              cronSchedules: [{crontab: '0 0 * * *', timezone: 'UTC'}],
+              crontabs: ['0 0 * * *'],
+              timezone: 'UTC',
               name: 'Checkout triage',
               projectIds: [1, 2],
               environments: ['production'],
@@ -680,7 +675,8 @@ describe('ScheduledInvestigationForm', () => {
           `${configsUrl}42/`,
           expect.objectContaining({
             data: expect.objectContaining({
-              cronSchedules: [{crontab: '30 9 * * 1-5', timezone: 'America/New_York'}],
+              crontabs: ['30 9 * * 1-5'],
+              timezone: 'America/New_York',
             }),
           })
         )

@@ -87,7 +87,8 @@ describe('AutomationDetail', () => {
       SeerWorkflowConfigFixture({
         id: '42',
         strategy: 'scheduled_strategy',
-        cronSchedules: [{crontab: '0 10 * * *', timezone: 'UTC'}],
+        crontabs: ['0 10 * * *'],
+        timezone: 'UTC',
       })
     );
     renderDetail();
@@ -99,7 +100,7 @@ describe('AutomationDetail', () => {
       SeerWorkflowConfigFixture({
         id: '42',
         strategy: 'unscheduled_strategy',
-        cronSchedules: [],
+        crontabs: [],
       })
     );
     renderDetail();
