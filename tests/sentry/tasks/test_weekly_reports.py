@@ -1655,6 +1655,24 @@ class WeeklyReportsTest(
         ttl = redis_cluster.ttl(key)
         assert 0 < ttl <= WeeklyReportProgressTracker.MIN_ORG_ID_TTL.total_seconds()
 
+    @freeze_time("2026-11-28T12:00:00Z")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.schedule_organizations.delay")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
+    def test_schedule_organizations_pins_timestamp_before_scheduling(
+        self,
+        mock_prepare_organization_report: mock.MagicMock,
+        mock_schedule_delay: mock.MagicMock,
+    ) -> None:
+        """A run without a timestamp re-enqueues itself with today's date so retries reuse it."""
+        schedule_organizations(dry_run=True)
+
+        mock_schedule_delay.assert_called_once_with(
+            dry_run=True,
+            timestamp=datetime(2026, 11, 28, tzinfo=zoneinfo.ZoneInfo("UTC")).timestamp(),
+            duration=None,
+        )
+        mock_prepare_organization_report.delay.assert_not_called()
+
     @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
     def test_schedule_organizations_starts_from_beginning_when_no_redis_key(
         self, mock_prepare_organization_report: mock.MagicMock

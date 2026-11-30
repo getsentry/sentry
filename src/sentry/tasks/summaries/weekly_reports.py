@@ -68,8 +68,8 @@ logger = logging.getLogger(__name__)
 class WeeklyReportProgressTracker:
     """
     This class is used to track the last processed org ID for a given
-    weekly report. It can either be configured with an explicit start time and
-    watermark TTL, or it will assume beginning of day, with a 7 day TTL.
+    weekly report, keyed by the report's start time. The duration defaults to
+    7 days.
     """
 
     beginning_of_day_timestamp: float
@@ -81,11 +81,7 @@ class WeeklyReportProgressTracker:
     # 3 days to outlive all possible retries of a weekly report schedule run
     MIN_ORG_ID_TTL: Final[timedelta] = timedelta(days=3)
 
-    def __init__(self, timestamp: float | None = None, duration: int | None = None):
-        if timestamp is None:
-            # The time that the report was generated
-            timestamp = floor_to_utc_day(timezone.now()).timestamp()
-
+    def __init__(self, timestamp: float, duration: int | None = None):
         self.beginning_of_day_timestamp = timestamp
 
         if duration is None:
@@ -129,6 +125,17 @@ class WeeklyReportProgressTracker:
 def schedule_organizations(
     dry_run: bool = False, timestamp: float | None = None, duration: int | None = None
 ) -> None:
+    if timestamp is None:
+        # Retries replay this activation's arguments. Pin the report date into a
+        # new activation so a retry after midnight UTC resumes this run's Redis
+        # checkpoint and report window instead of starting a second run.
+        schedule_organizations.delay(
+            dry_run=dry_run,
+            timestamp=floor_to_utc_day(timezone.now()).timestamp(),
+            duration=duration,
+        )
+        return
+
     batching = WeeklyReportProgressTracker(timestamp, duration)
     minimum_organization_id = batching.get_last_processed_org_id()
 
