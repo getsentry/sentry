@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from django.db import router, transaction
 
@@ -34,9 +33,7 @@ from sentry.models.custominboundfilter import (
 )
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-
-if TYPE_CHECKING:
-    from sentry.api.helpers.creator import ActorReference
+from sentry.viewer_context import ActorId
 
 
 class FilterTypes:
@@ -117,7 +114,7 @@ def clean_lines(filter_type: str, lines: Iterable[str]) -> list[str]:
 
 
 def set_list(
-    project: Project, filter_type: str, lines: Sequence[str], *, actor: ActorReference
+    project: Project, filter_type: str, lines: Sequence[str], *, actor: ActorId | None
 ) -> None:
     """
     Replaces the lines of one legacy list. ``lines`` must already be cleaned, see
@@ -130,7 +127,7 @@ def set_list(
         _set_row(project, _ROWS[filter_type], lines, actor)
 
 
-def copy_lists(source: Project, target: Project, *, actor: ActorReference) -> None:
+def copy_lists(source: Project, target: Project, *, actor: ActorId | None) -> None:
     """Copies every list, and the name and the active flag of its row, onto ``target``.
     ``actor`` becomes the editor of the copied rows."""
     for filter_type, row in _ROWS.items():
@@ -141,7 +138,7 @@ def copy_lists(source: Project, target: Project, *, actor: ActorReference) -> No
             target_row.update(name=source_row.name, active=source_row.active)
 
 
-def _set_row(project: Project, row: _Row, lines: list[str], actor: ActorReference) -> None:
+def _set_row(project: Project, row: _Row, lines: list[str], actor: ActorId | None) -> None:
     existing = _get_row(project, row)
 
     if not lines:
