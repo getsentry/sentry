@@ -16,12 +16,15 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
     def test_waits_for_sample_from_every_nonempty_source(self) -> None:
         first_source = self.create_group()
         second_source = self.create_group()
-        empty_source = self.create_group()
+        late_event = self.store_event(
+            data={"message": "source was empty at sampling"}, project_id=self.project.id
+        )
+        assert late_event.group_id
         first = self.store_event(data={"message": "survivor"}, project_id=self.project.id)
         assert first.group_id
         second_event_id = uuid4().hex
         operation = self.create_issue_merge_operation(
-            [first_source.id, second_source.id, empty_source.id],
+            [first_source.id, second_source.id, late_event.group_id],
             first.group_id,
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
@@ -29,7 +32,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             sample_event_ids_by_source={
                 str(first_source.id): first.event_id,
                 str(second_source.id): second_event_id,
-                str(empty_source.id): None,
+                str(late_event.group_id): None,
             },
         )
         assert not complete_if_events_moved(operation)
@@ -47,39 +50,33 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             assert not complete_if_events_moved(operation)
         query.assert_not_called()
 
-    def test_all_sources_empty_at_cutoff(self) -> None:
-        empty = self.create_group()
-        late = self.store_event(
-            data={"message": "received after cutoff", "timestamp": before_now(days=1).isoformat()},
-            project_id=self.project.id,
-        )
-        assert late.group_id
+    def test_all_sources_empty_at_sampling_completes_without_querying_snuba(self) -> None:
+        first = self.create_group()
+        second = self.create_group()
         operation = self.create_issue_merge_operation(
-            [empty.id, late.group_id],
-            self.create_group().id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
-            historical_cutoff=before_now(hours=1),
-            sample_event_ids_by_source={str(empty.id): None, str(late.group_id): None},
-        )
-        assert complete_if_events_moved(operation)
-        operation.refresh_from_db()
-        assert operation.status == OperationStatus.COMPLETE
-
-    def test_pre_cutoff_event_on_previously_empty_source_keeps_merge_pending(self) -> None:
-        with freeze_time(before_now(hours=1)):
-            remaining = self.store_event(
-                data={"message": "arrived after sampling"}, project_id=self.project.id
-            )
-        assert remaining.group_id
-        empty = self.create_group()
-        operation = self.create_issue_merge_operation(
-            [empty.id, remaining.group_id],
+            [first.id, second.id],
             self.create_group().id,
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
-            sample_event_ids_by_source={str(empty.id): None, str(remaining.group_id): None},
+            sample_event_ids_by_source={str(first.id): None, str(second.id): None},
+        )
+        with patch("sentry.issues.merge_completion.raw_snql_query") as query:
+            assert complete_if_events_moved(operation)
+        query.assert_not_called()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.COMPLETE
+
+    def test_unsampled_source_keeps_merge_pending(self) -> None:
+        unsampled = self.create_group()
+        empty = self.create_group()
+        operation = self.create_issue_merge_operation(
+            [empty.id, unsampled.id],
+            self.create_group().id,
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=before_now(),
+            sample_event_ids_by_source={str(empty.id): None},
         )
         assert not complete_if_events_moved(operation)
         operation.refresh_from_db()

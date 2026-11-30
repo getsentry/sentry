@@ -33,7 +33,7 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
         return False
 
     if isinstance(operation, IssueMergeOperation):
-        moved = _merge_is_visible(operation, operation.historical_cutoff)
+        moved = _merge_is_visible(operation)
     else:
         moved = _unmerge_is_visible(operation, operation.historical_cutoff)
 
@@ -52,40 +52,25 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
     return updated == 1
 
 
-def _merge_is_visible(operation: IssueMergeOperation, cutoff: datetime) -> bool:
+def _merge_is_visible(operation: IssueMergeOperation) -> bool:
     samples = operation.sample_event_ids_by_source
     sources = operation.source_group_ids
     if not sources or samples.keys() != {str(source) for source in sources}:
         return False
 
-    empty_sources = [source for source in sources if samples[str(source)] is None]
-    expected = {sample for sample in samples.values() if sample is not None}
-    if len(expected) + len(empty_sources) != len(sources):
-        return False
-    if expected:
-        found = _matching_event_ids(
-            operation.project,
-            [operation.destination_group_id],
-            [Condition(Column("event_id"), Op.IN, sorted(expected))],
-            limit=len(expected),
-            distinct=True,
-            referrer=Referrer.ISSUES_MERGE_COMPLETION,
-        )
-        if found != expected:
-            return False
+    expected = sorted(sample for sample in samples.values() if sample is not None)
+    if not expected:
+        return True
 
-    # An event can arrive between the sample lookup and end_merge. Check all empty
-    # sources together for any retained event covered by the command.
-    if empty_sources:
-        remaining = _matching_event_ids(
-            operation.project,
-            empty_sources,
-            [Condition(Column("received"), Op.LTE, cutoff)],
-            limit=1,
-            referrer=Referrer.ISSUES_MERGE_COMPLETION,
-        )
-        return not remaining
-    return True
+    found = _matching_event_ids(
+        operation.project,
+        operation.destination_group_id,
+        [Condition(Column("event_id"), Op.IN, expected)],
+        limit=len(expected),
+        distinct=True,
+        referrer=Referrer.ISSUES_MERGE_COMPLETION,
+    )
+    return len(found) == len(expected)
 
 
 def _unmerge_is_visible(operation: IssueUnmergeOperation, cutoff: datetime) -> bool:
@@ -100,7 +85,7 @@ def _unmerge_is_visible(operation: IssueUnmergeOperation, cutoff: datetime) -> b
 
     remaining = _matching_event_ids(
         operation.project,
-        [operation.source_group_id],
+        operation.source_group_id,
         [
             Condition(Column("primary_hash"), Op.IN, sorted(hashes)),
             Condition(Column("received"), Op.LTE, cutoff),
@@ -113,7 +98,7 @@ def _unmerge_is_visible(operation: IssueUnmergeOperation, cutoff: datetime) -> b
 
 def _matching_event_ids(
     project: Project,
-    group_ids: list[int],
+    group_id: int,
     conditions: list[Condition],
     *,
     limit: int,
@@ -136,7 +121,7 @@ def _matching_event_ids(
                 Condition(Column("project_id"), Op.EQ, project.id),
                 Condition(Column("timestamp"), Op.GTE, start),
                 Condition(Column("timestamp"), Op.LT, end),
-                Condition(Column("group_id"), Op.IN, group_ids),
+                Condition(Column("group_id"), Op.EQ, group_id),
                 *conditions,
             ],
             groupby=[event_id] if distinct else None,
