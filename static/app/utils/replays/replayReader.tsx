@@ -949,9 +949,9 @@ function findCanvas(event: RecordingFrame) {
 }
 
 /**
- * A page that overrides `Array.prototype.toJSON` (old Prototype.js does) makes
- * the SDK's per-event `JSON.stringify` encode every nested array as a string.
- * The outer segment array is built without `JSON.stringify`, so it stays valid.
+ * Some recordings arrive with their nested rrweb arrays encoded as JSON strings,
+ * likely because a script on the recorded page changes how `JSON.stringify`
+ * serializes arrays.
  */
 function hasStringifiedArrays(frame: RecordingFrame) {
   if (frame.type === EventType.FullSnapshot) {

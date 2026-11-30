@@ -36,10 +36,9 @@ function getPlayerOnlyError(replay: ReplayReader | null) {
   }
   if (replay.isRecordingStringified()) {
     return {
-      heading: t('Recording Was Corrupted in the Browser'),
-      reason: tct(
-        'A script on the recorded page overrides [code:Array.prototype.toJSON], as older versions of Prototype.js do. This made the SDK send the recording in a broken format that cannot be played back. Removing or updating that script fixes new recordings.',
-        {code: <code />}
+      heading: t('Malformed Recording'),
+      reason: t(
+        'Parts of this recording arrived in an unexpected format, so it cannot be played back.'
       ),
     };
   }

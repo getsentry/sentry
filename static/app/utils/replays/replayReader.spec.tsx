@@ -491,9 +491,8 @@ describe('ReplayReader', () => {
       expect(replay?.hasTimelineData()).toBe(false);
     });
 
-    it('reports arrays that the SDK serialized as strings', () => {
-      // Mimics the SDK stringifying each event on a page that overrides
-      // `Array.prototype.toJSON`: every nested array becomes a JSON string.
+    it('reports nested arrays encoded as strings', () => {
+      // Every nested array becomes a JSON string, as in the malformed recordings.
       const stringifyNestedArrays = (frame: unknown) =>
         JSON.parse(
           JSON.stringify(frame, (key, value) =>
