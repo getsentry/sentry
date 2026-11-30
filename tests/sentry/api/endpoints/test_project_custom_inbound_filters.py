@@ -4,21 +4,27 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.db import connections, router
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from rest_framework.request import Request
 
 from sentry import audit_log
+from sentry.api.base import DEFAULT_AUTHENTICATION
 from sentry.api.endpoints.project_custom_inbound_filters import (
     MAX_CONDITION_VALUE_CHARS_PER_FILTER,
     MAX_CONDITIONS_PER_FILTER,
+    editing_actor,
 )
 from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
 from sentry.ingest.legacy_filter_lists import served_legacy_filters
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.custominboundfilter import CustomInboundFilter, LegacyFilter
+from sentry.models.orgauthtoken import OrgAuthToken
+from sentry.seer import agent_token
 from sentry.service_accounts.models import ServiceAccount
 from sentry.silo.base import SiloMode
-from sentry.testutils.cases import APITestCase
+from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.task_runner import BurstTaskRunner
 from sentry.testutils.outbox import outbox_runner
@@ -29,6 +35,8 @@ from sentry.timeseries_annotations.models import (
     TimeseriesAnnotation,
 )
 from sentry.users.models.user import User
+from sentry.utils.security.orgauthtoken_token import hash_token
+from sentry.viewer_context import ActorId, ActorType
 
 
 class CustomInboundFiltersTest(APITestCase):
@@ -1754,6 +1762,23 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
             assert updated_by["type"] == "user"
             assert updated_by["id"] == str(integration.proxy_user_id)
 
+    @override_settings(SEER_API_SHARED_SECRET="test-secret")
+    @with_feature(agent_token.FEATURE_FLAG)
+    def test_seer_agent_edit_is_attributed_to_the_delegating_user(self) -> None:
+        token, _ = agent_token.encode_agent_token(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            scopes=["project:write"],
+            session_id="custom-inbound-filters",
+        )
+        authorization = f"Bearer {token}"
+
+        created = self.create_filter(HTTP_AUTHORIZATION=authorization)
+        updated = self.update_filter(created["id"], HTTP_AUTHORIZATION=authorization)
+
+        self.assert_user_editor(created["updatedBy"], self.user)
+        self.assert_user_editor(updated["updatedBy"], self.user)
+
     def test_filter_without_an_editor_has_null_updated_by(self) -> None:
         custom_filter = self.create_project_custom_inbound_filter(project=self.project)
         self.login_as(user=self.user)
@@ -1812,3 +1837,36 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
             self.add_edited_filters(4)
 
         assert self.list_query_count() == baseline
+
+
+class EditingActorTest(TestCase):
+    def authenticate(self, user: User | None = None, authorization: str | None = None) -> Request:
+        """A request authenticated the way API endpoints authenticate it."""
+        django_request = self.make_request(user=user)
+        if authorization is not None:
+            django_request.META["HTTP_AUTHORIZATION"] = authorization
+        return Request(django_request, authenticators=[cls() for cls in DEFAULT_AUTHENTICATION])
+
+    def test_session_user(self) -> None:
+        request = self.authenticate(user=self.user)
+
+        assert editing_actor(request) == ActorId(ActorType.USER, self.user.id)
+
+    def test_org_auth_token_is_not_an_editor(self) -> None:
+        # Org auth tokens only hold org:ci, so they can't write filters. Were one to get
+        # through, it wouldn't be recorded: the filter has no column for it.
+        token_str = "sntrys_abc123_xyz"
+        with assume_test_silo_mode_of(OrgAuthToken):
+            self.create_org_auth_token(
+                name="ci token",
+                token_hashed=hash_token(token_str),
+                organization_id=self.organization.id,
+                scope_list=["org:ci"],
+            )
+        request = self.authenticate(authorization=f"Bearer {token_str}")
+
+        assert request.auth is not None
+        assert editing_actor(request) is None
+
+    def test_unauthenticated(self) -> None:
+        assert editing_actor(self.authenticate()) is None
