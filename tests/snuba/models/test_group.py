@@ -70,17 +70,17 @@ class GroupTestSnuba(TestCase, SnubaTestCase, PerformanceIssueTestCase, SearchIs
         )
         assert latest_error_event.group is not None
         assert feedback_group_info is not None
-        groups = [latest_error_event.group, feedback_group_info.group]
 
         with patch("sentry.utils.snuba.bulk_snuba_queries", wraps=bulk_snuba_queries) as bulk_query:
-            result = bulk_get_latest_event_ids(groups)
+            result = bulk_get_latest_event_ids(
+                [latest_error_event.group, feedback_group_info.group]
+            )
 
         assert bulk_query.call_count == 1
         assert result == {
             latest_error_event.group.id: (project.id, latest_error_event.event_id),
             feedback_group_info.group.id: (project.id, feedback_event.event_id),
         }
-        assert bulk_get_latest_event_ids(groups, as_of=timezone.now()) == result
 
     def test_bulk_get_latest_event_ids_with_stale_last_seen(self) -> None:
         project = self.create_project()
@@ -130,18 +130,6 @@ class GroupTestSnuba(TestCase, SnubaTestCase, PerformanceIssueTestCase, SearchIs
 
         assert bulk_get_latest_event_ids([initial_event.group]) == {
             initial_event.group.id: (project.id, latest_event.event_id)
-        }
-
-    def test_bulk_get_latest_event_ids_as_of_received_time(self) -> None:
-        event = self.store_event(
-            data={"timestamp": before_now(days=1).isoformat()},
-            project_id=self.project.id,
-        )
-        assert event.group is not None
-
-        assert bulk_get_latest_event_ids([event.group], as_of=before_now(hours=1)) == {}
-        assert bulk_get_latest_event_ids([event.group], as_of=timezone.now()) == {
-            event.group.id: (self.project.id, event.event_id)
         }
 
     @patch("sentry.utils.snuba.bulk_snuba_queries")

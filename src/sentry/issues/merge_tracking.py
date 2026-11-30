@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, TypedDict
 
 from django.db.models.functions import Now
@@ -17,8 +17,6 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.models.group import Group, bulk_get_latest_event_ids
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
-from sentry.snuba.query_sources import QuerySource
-from sentry.snuba.referrer import Referrer
 
 logger = logging.getLogger(__name__)
 
@@ -120,12 +118,7 @@ def record_merge_samples(operation_id: int) -> None:
         Group.objects.filter(project_id=project_id, id__in=source_ids).select_related("project")
     )
     try:
-        samples = bulk_get_latest_event_ids(
-            sources,
-            as_of=datetime.now(UTC),
-            referrer=Referrer.ISSUES_MERGE_EVENT_SAMPLES,
-            query_source=QuerySource.SENTRY_BACKEND,
-        )
+        samples = bulk_get_latest_event_ids(sources)
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",
