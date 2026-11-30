@@ -17,7 +17,7 @@ export function RepoAccessHint() {
   return (
     <Text size="sm" variant="muted">
       {tct(
-        "Don't see the repository you want? [link:Check which repositories Sentry can access].",
+        "Don't see the repository you want? Check that Sentry has access to it. [link:Go to repositories]",
         {
           link: (
             <ExternalLink href={normalizeUrl(`/settings/${organization.slug}/repos/`)} />

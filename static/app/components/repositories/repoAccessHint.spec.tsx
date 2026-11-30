@@ -16,9 +16,7 @@ describe('RepoAccessHint', () => {
   it('links to the organization repositories page in a new tab', () => {
     render(<RepoAccessHint />, {organization});
 
-    const link = screen.getByRole('link', {
-      name: 'Check which repositories Sentry can access',
-    });
+    const link = screen.getByRole('link', {name: 'Go to repositories'});
     expect(link).toHaveAttribute('href', '/settings/org-slug/repos/');
     expect(link).toHaveAttribute('target', '_blank');
   });
@@ -32,8 +30,9 @@ describe('RepoAccessHint', () => {
 
     render(<RepoAccessHint />, {organization});
 
-    expect(
-      screen.getByRole('link', {name: 'Check which repositories Sentry can access'})
-    ).toHaveAttribute('href', '/settings/repos/');
+    expect(screen.getByRole('link', {name: 'Go to repositories'})).toHaveAttribute(
+      'href',
+      '/settings/repos/'
+    );
   });
 });
