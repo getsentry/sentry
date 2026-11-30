@@ -22,10 +22,12 @@ import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModel
 import {AIContentRenderer} from './aiContentRenderer';
 
 interface AIOutputData {
+  otherParts: string | null;
   reasoningText: string | null;
   responseObject: string | null;
   responseText: string | null;
   toolCalls: string | null;
+  toolResults: string | null;
 }
 
 const OUTPUT_ATTRIBUTES = ['gen_ai.output.messages', 'gen_ai.response.text'] as const;
@@ -53,11 +55,14 @@ export function AIOutputSection({
     return null;
   }
 
-  const {reasoningText, responseText, responseObject, toolCalls} = getAIOutputData(
-    node,
-    attributes,
-    event
-  );
+  const {
+    otherParts,
+    reasoningText,
+    responseText,
+    responseObject,
+    toolCalls,
+    toolResults,
+  } = getAIOutputData(node, attributes, event);
   const toolOutput = getAIToolOutput(node, attributes, event);
   const hasToolOutput = toolOutput !== undefined;
 
@@ -66,6 +71,8 @@ export function AIOutputSection({
     !responseText &&
     !responseObject &&
     !toolCalls &&
+    !toolResults &&
+    !otherParts &&
     !hasToolOutput
   ) {
     return null;
@@ -111,6 +118,22 @@ export function AIOutputSection({
           <TraceDrawerComponents.MultilineJSON value={toolCalls} maxDefaultDepth={2} />
         </Fragment>
       )}
+      {toolResults && (
+        <Fragment>
+          <TraceDrawerComponents.MultilineTextLabel>
+            {t('Tool Results')}
+          </TraceDrawerComponents.MultilineTextLabel>
+          <TraceDrawerComponents.MultilineJSON value={toolResults} maxDefaultDepth={2} />
+        </Fragment>
+      )}
+      {otherParts && (
+        <Fragment>
+          <TraceDrawerComponents.MultilineTextLabel>
+            {t('Other Parts')}
+          </TraceDrawerComponents.MultilineTextLabel>
+          <TraceDrawerComponents.MultilineJSON value={otherParts} maxDefaultDepth={2} />
+        </Fragment>
+      )}
       {hasToolOutput ? <ToolOutput value={toolOutput} /> : null}
     </FoldSection>
   );
@@ -151,13 +174,17 @@ export function getAIOutputData(
       extracted.reasoningText ||
       extracted.responseText ||
       extracted.responseObject ||
-      extracted.toolCalls
+      extracted.toolCalls ||
+      extracted.toolResults ||
+      extracted.otherParts
     ) {
       return {
+        otherParts: extracted.otherParts,
         reasoningText: extracted.reasoningText,
         responseText: extracted.responseText,
         responseObject: extracted.responseObject,
         toolCalls: extracted.toolCalls,
+        toolResults: extracted.toolResults,
       };
     }
   }
@@ -176,10 +203,12 @@ export function getAIOutputData(
   );
 
   return {
+    otherParts: null,
     reasoningText: null,
     responseText: null,
     responseObject: responseObject?.toString() ?? null,
     toolCalls: toolCalls?.toString() ?? null,
+    toolResults: null,
   };
 }
 

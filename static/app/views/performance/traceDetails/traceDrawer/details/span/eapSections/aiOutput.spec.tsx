@@ -91,6 +91,27 @@ describe('AIOutputSection', () => {
     expect(screen.queryByText('Thinking')).not.toBeInTheDocument();
   });
 
+  it('renders tool results and other parts', () => {
+    render(
+      <AIOutputSection
+        node={makeAiNode([
+          {
+            role: 'assistant',
+            parts: [
+              {type: 'tool_call_response', id: 'call_1', response: 'sunny and warm'},
+              {type: 'openai.program', id: 'prog_1', code: 'return 42'},
+            ],
+          },
+        ])}
+      />
+    );
+
+    expect(screen.getByText('Tool Results')).toBeInTheDocument();
+    expect(screen.getByText(/sunny and warm/)).toBeInTheDocument();
+    expect(screen.getByText('Other Parts')).toBeInTheDocument();
+    expect(screen.getByText(/return 42/)).toBeInTheDocument();
+  });
+
   it('renders only the output from an input/output result envelope', () => {
     render(
       <AIOutputSection
