@@ -54,6 +54,7 @@ from sentry.apidocs.examples.discover_performance_examples import DiscoverAndPer
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams, VisibilityParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import MAX_TOP_EVENTS
+from sentry.discover.arithmetic import is_equation
 from sentry.explore.models import ExploreSavedFormula, ExploreSavedQueryDataset
 from sentry.ingestion_delay.status import IngestionDelayStatus
 from sentry.models.organization import Organization
@@ -64,6 +65,7 @@ from sentry.search.eap.trace_metrics.config import (
     get_trace_metric_from_request,
 )
 from sentry.search.eap.types import AdditionalQueries, SearchResolverConfig
+from sentry.search.events import fields
 from sentry.search.events.types import SnubaParams
 from sentry.snuba import (
     discover,
@@ -303,6 +305,13 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             if top_events > 0:
                 if dataset not in TOP_EVENTS_DATASETS:
                     raise ParseError(detail=f"{dataset} doesn't support topEvents yet")
+
+            requested_axes = request.GET.getlist("yAxis")
+            for axis in requested_axes:
+                if not is_equation(axis) and not fields.is_function(axis):
+                    raise ParseError(
+                        detail=f"Invalid yAxis '{axis}': expected a function or equation"
+                    )
 
             metrics_enhanced = dataset in {
                 metrics_performance,
