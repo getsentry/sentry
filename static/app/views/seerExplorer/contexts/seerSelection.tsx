@@ -23,7 +23,7 @@ const SELECTION_LABELS = {
   alert: (count: number) => tn('%s alert', '%s alerts', count),
 } satisfies Record<string, (count: number) => string>;
 
-type SeerSelectionItemType = keyof typeof SELECTION_LABELS;
+export type SeerSelectionItemType = keyof typeof SELECTION_LABELS;
 
 /**
  * Rows the user selected in a table, as a table reports them to Seer.

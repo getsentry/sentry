@@ -6,10 +6,20 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
 
-import {InputSection} from './inputSection';
-import {SeerSelectionTagButton} from './seerSelectionToggle';
+import type {SeerSelectionItemType} from 'sentry/views/seerExplorer/contexts/seerSelection';
 
-function ComposerWithSelection({isIncluded}: {isIncluded: boolean}) {
+import {InputSection} from './inputSection';
+import {SeerSelectionPill} from './seerSelectionToggle';
+
+function ComposerWithSelection({
+  isIncluded,
+  itemType = 'issue',
+  label = '2 issues',
+}: {
+  isIncluded: boolean;
+  itemType?: SeerSelectionItemType;
+  label?: string;
+}) {
   return (
     <QueryClientProvider client={new QueryClient()}>
       <InputSection
@@ -39,8 +49,9 @@ function ComposerWithSelection({isIncluded}: {isIncluded: boolean}) {
                 variant="transparent"
               />
             </Flex>
-            <SeerSelectionTagButton
-              label="2 issues"
+            <SeerSelectionPill
+              itemType={itemType}
+              label={label}
               isIncluded={isIncluded}
               onToggle={() => {}}
             />
@@ -60,5 +71,13 @@ describe('Seer composer toolbar', () => {
 
   it.snapshot('page context turned off', () => (
     <ComposerWithSelection isIncluded={false} />
+  ));
+
+  it.snapshot('replay selection', () => (
+    <ComposerWithSelection isIncluded itemType="replay" label="3 replays" />
+  ));
+
+  it.snapshot('replay selection turned off', () => (
+    <ComposerWithSelection isIncluded={false} itemType="replay" label="3 replays" />
   ));
 });

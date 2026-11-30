@@ -1,5 +1,10 @@
+import type {ComponentType} from 'react';
+import {IconHide} from '@sentry/icons/hide';
+import type {SVGIconProps} from '@sentry/icons/svgIcon';
+
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {
   type SeerSelection,
   SeerSelectionProvider,
@@ -12,6 +17,25 @@ import {SeerSelectionToggle} from './seerSelectionToggle';
 function Publisher({selection}: {selection: SeerSelection | null}) {
   usePublishSeerSelection(selection);
   return null;
+}
+
+/** The SVG path an icon draws, to tell which icon the pill shows. */
+function iconPath(Icon: ComponentType<SVGIconProps>) {
+  const {unmount} = render(
+    <span data-test-id="expected-icon">
+      <Icon />
+    </span>
+  );
+  const path = screen
+    .getByTestId('expected-icon')
+    .querySelector('path')
+    ?.getAttribute('d');
+  unmount();
+  return path;
+}
+
+function shownIconPath(toggle: HTMLElement) {
+  return toggle.querySelector('path')?.getAttribute('d');
 }
 
 const ONE_ISSUE: SeerSelection = {itemType: 'issue', count: 1, items: [{shortId: 'A-1'}]};
@@ -82,9 +106,10 @@ describe('SeerSelectionToggle', () => {
       name: `Include ${label} in context`,
     });
     expect(toggle).toHaveTextContent(label);
+    expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS[selection.itemType]));
   });
 
-  it('switches to a neutral tag without an icon when turned off, and back', async () => {
+  it('shows the hidden icon when turned off, and the item icon again when turned on', async () => {
     render(
       <SeerSelectionProvider>
         <Publisher selection={THREE_ISSUES} />
@@ -96,16 +121,39 @@ describe('SeerSelectionToggle', () => {
       name: 'Include 3 issues in context',
     });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(toggle.querySelector('svg')).toBeInTheDocument();
+    expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS.issue));
 
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(toggle.querySelector('svg')).not.toBeInTheDocument();
+    expect(shownIconPath(toggle)).toBe(iconPath(IconHide));
     expect(toggle).toHaveTextContent('3 issues');
 
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(toggle.querySelector('svg')).toBeInTheDocument();
+    expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS.issue));
+  });
+
+  it('is a single focusable toggle that the keyboard can press', async () => {
+    render(
+      <SeerSelectionProvider>
+        <Publisher selection={TWO_REPLAYS} />
+        <SeerSelectionToggle />
+      </SeerSelectionProvider>
+    );
+
+    const toggle = await screen.findByRole('button', {
+      name: 'Include 2 replays in context',
+    });
+    expect(toggle.querySelector('button')).not.toBeInTheDocument();
+
+    await userEvent.tab();
+    expect(toggle).toHaveFocus();
+
+    await userEvent.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('turns on again for the next selection', async () => {

@@ -1,11 +1,15 @@
-import {IconStack} from '@sentry/icons/stack';
+import styled from '@emotion/styled';
+import {usePress} from '@react-aria/interactions';
+import {IconHide} from '@sentry/icons/hide';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Button} from '@sentry/scraps/button';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {t} from 'sentry/locale';
 import {
   getSeerSelectionLabel,
+  type SeerSelectionItemType,
   useSeerSelection,
 } from 'sentry/views/seerExplorer/contexts/seerSelection';
 import {hasStructuredPageContext} from 'sentry/views/seerExplorer/hooks/usePageContextCapture';
@@ -25,7 +29,8 @@ export function SeerSelectionToggle() {
   }
 
   return (
-    <SeerSelectionTagButton
+    <SeerSelectionPill
+      itemType={selection.itemType}
       label={getSeerSelectionLabel(selection)}
       isIncluded={isIncluded}
       onToggle={() => setIncluded(!isIncluded)}
@@ -33,36 +38,54 @@ export function SeerSelectionToggle() {
   );
 }
 
-interface SeerSelectionTagButtonProps {
+interface SeerSelectionPillProps {
   isIncluded: boolean;
+  itemType: SeerSelectionItemType;
   label: string;
   onToggle: () => void;
 }
 
-export function SeerSelectionTagButton({
+export function SeerSelectionPill({
   isIncluded,
+  itemType,
   label,
   onToggle,
-}: SeerSelectionTagButtonProps) {
+}: SeerSelectionPillProps) {
+  const {pressProps} = usePress({onPress: onToggle});
+  const Icon = isIncluded ? SEER_EMBED_ICONS[itemType] : IconHide;
+
   return (
-    <Button
-      size="zero"
-      variant="transparent"
-      aria-pressed={isIncluded}
-      aria-label={t('Include %s in context', label)}
-      tooltipProps={{
-        title: isIncluded
+    <Tooltip
+      skipWrapper
+      title={
+        isIncluded
           ? t('Seer sees your selection. Click to leave it out.')
-          : t('Click to let Seer see your selection.'),
-      }}
-      onClick={onToggle}
+          : t('Click to let Seer see your selection.')
+      }
     >
-      <Tag
+      <TogglePill
+        {...pressProps}
+        role="button"
+        tabIndex={0}
+        aria-pressed={isIncluded}
+        aria-label={t('Include %s in context', label)}
         variant={isIncluded ? 'info' : 'muted'}
-        icon={isIncluded ? <IconStack /> : undefined}
+        icon={<Icon />}
       >
         {label}
-      </Tag>
-    </Button>
+      </TogglePill>
+    </Tooltip>
   );
 }
+
+// The tag is the toggle itself: a Scraps Tag has no button form, and wrapping it
+// in a <button> would put the Tag's <div>s inside the button.
+const TogglePill = styled(Tag)`
+  height: 24px;
+  cursor: pointer;
+  user-select: none;
+
+  &:focus-visible {
+    ${p => p.theme.focusRing()};
+  }
+`;
