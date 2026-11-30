@@ -4,7 +4,7 @@ import {Referrer} from 'sentry/views/insights/browser/webVitals/referrers';
 import {DEFAULT_QUERY_FILTER} from 'sentry/views/insights/browser/webVitals/settings';
 import {ORDER, WEB_VITAL_TO_FIELD} from 'sentry/views/insights/browser/webVitals/types';
 import {
-  addBrowserFilter,
+  getBrowserFilter,
   getMetricsSearch,
   type DeviceType,
 } from 'sentry/views/insights/browser/webVitals/utils/deviceType';
@@ -38,7 +38,10 @@ export const useProjectRawWebVitalsQuery = ({
   if (subregions?.length) {
     search.addFilterValueList(SpanFields.USER_GEO_SUBREGION, subregions);
   }
-  addBrowserFilter(search, browserTypes, deviceType);
+  const browserFilter = getBrowserFilter(browserTypes, deviceType);
+  if (browserFilter) {
+    search.addFilterValueList(browserFilter.key, browserFilter.values);
+  }
 
   const spans = useSpans(
     {
