@@ -843,12 +843,15 @@ def test_timeseries_caps_filter_end_at_now_when_end_is_in_the_future() -> None:
         granularity_secs=3600,
         organization=organization,
     )
-    resolver = OurLogs.get_resolver(snuba_params, SearchResolverConfig())
+    config = SearchResolverConfig()
+    resolver = OurLogs.get_resolver(snuba_params, config)
 
-    timeseries_filter, params = RPCBase.update_timestamps(snuba_params, resolver)
+    window = OurLogs.get_timeseries_window(snuba_params, config)
+    assert window is not None
+    timeseries_filter = OurLogs.get_timeseries_window_filter(window, resolver)
 
-    assert timeseries_filter is not None
     assert timeseries_filter.and_filter.filters[1].comparison_filter.value.val_int == int(
         now.timestamp()
     )
-    assert params.end == now.replace(minute=0, tzinfo=None) + timedelta(hours=1)
+    assert window.bucket_end == now.replace(minute=0, tzinfo=None) + timedelta(hours=1)
+    assert snuba_params.end == now + timedelta(minutes=5)

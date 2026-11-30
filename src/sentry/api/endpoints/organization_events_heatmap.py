@@ -18,6 +18,7 @@ from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.fields import parse_function
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.referrer import Referrer
+from sentry.snuba.rpc_dataset_common import TimeseriesWindow
 from sentry.snuba.spans_rpc import Spans
 from sentry.snuba.trace_metrics import TraceMetrics
 from sentry.snuba.utils import DATASET_LABELS
@@ -187,12 +188,11 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
             query = request.GET.get("query", "")
 
         with handle_query_errors():
+            window = TimeseriesWindow.from_params(snuba_params)
             bucket_ranges = (
                 pinned_bounds
                 if pinned_bounds is not None
-                # The timeseries query rounds the params it is given out to whole buckets, so
-                # give it a copy to keep the main query filtered on the requested range.
-                else self.query_y_bucket_ranges(snuba_params.copy(), dataset, query, yAxis)
+                else self.query_y_bucket_ranges(snuba_params, window, dataset, query, yAxis)
             )
             use_log_scale: bool = bool(y_log_scale and bucket_ranges.range > 1)
             if bucket_ranges.min_value != bucket_ranges.max_value:
@@ -239,6 +239,7 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
                 referrer=Referrer.API_EXPLORE_HEATMAP_QUERY_DATA.value,
                 config=SearchResolverConfig(),
                 sampling_mode=snuba_params.sampling_mode,
+                window=window,
             )
 
             heatmap = []
@@ -266,8 +267,8 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
                         dataset=DATASET_LABELS[dataset],
                         xAxis=AxisMeta(
                             name=xAxis,
-                            start=snuba_params.start_date.timestamp() * 1000,
-                            end=snuba_params.end_date.timestamp() * 1000,
+                            start=window.bucket_start.timestamp() * 1000,
+                            end=window.bucket_end.timestamp() * 1000,
                             bucketCount=x_buckets,
                             bucketSize=snuba_params.granularity_secs,
                         ),
@@ -318,7 +319,12 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
         return LimitTuple(min_bound, max_bound)
 
     def query_y_bucket_ranges(
-        self, snuba_params: SnubaParams, dataset: Any, query: str, yAxis: str
+        self,
+        snuba_params: SnubaParams,
+        window: TimeseriesWindow,
+        dataset: Any,
+        query: str,
+        yAxis: str,
     ) -> LimitTuple:
         """Determine across all the x buckets what ranges we see the y value go to so we can use that to make the full
         heatmap"""
@@ -334,6 +340,7 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
             # Don't zerofill so we don't autoinclude 0 as a minimum
             config=SearchResolverConfig(zerofill_timeseries=False),
             sampling_mode=snuba_params.sampling_mode,
+            window=window,
         )
         if len(result.data["data"]) == 0:
             return LimitTuple(0, 0)

@@ -155,6 +155,46 @@ def ensure_flextime_query_orderby(query: TableQuery) -> None:
     query.orderby = orderby
 
 
+@dataclass(frozen=True)
+class TimeseriesWindow:
+    """The time bounds of one timeseries query.
+
+    The query filters rows to [query_start, query_end), in Unix seconds. The buckets cover
+    [bucket_start, bucket_end), which is wider than the query range when the requested bounds are
+    not aligned to the granularity.
+    """
+
+    query_start: int
+    query_end: int
+    bucket_start: datetime
+    bucket_end: datetime
+
+    @classmethod
+    def from_params(cls, params: SnubaParams) -> "TimeseriesWindow":
+        granularity_secs = params.timeseries_granularity_secs
+        # Doing this via timestamps as its the most direct and matches how its stored under the hood
+        return cls(
+            query_start=int(params.start_date.replace(tzinfo=None).timestamp()),
+            query_end=min(
+                int(params.end_date.replace(tzinfo=None).timestamp()),
+                int(timezone.now().replace(tzinfo=None).timestamp()),
+            ),
+            bucket_start=datetime.fromtimestamp(
+                math.floor(params.start_date.timestamp() / granularity_secs) * granularity_secs
+            ),
+            bucket_end=datetime.fromtimestamp(
+                math.ceil(params.end_date.timestamp() / granularity_secs) * granularity_secs
+            ),
+        )
+
+    def bucket_params(self, params: SnubaParams) -> SnubaParams:
+        """A copy of params whose start and end are the bucket bounds."""
+        bucket_params = params.copy()
+        bucket_params.start = self.bucket_start
+        bucket_params.end = self.bucket_end
+        return bucket_params
+
+
 @dataclass
 class TableRequest:
     """Container for rpc requests"""
@@ -766,11 +806,11 @@ class RPCBase:
             )
 
     @classmethod
-    def update_timestamps(
-        cls, params: SnubaParams, resolver: SearchResolver
-    ) -> tuple[TraceItemFilter | None, SnubaParams]:
-        """We need to update snuba params to query a wider period than requested so that we get aligned granularities while
-        still querying the requested period
+    def get_timeseries_window(
+        cls, params: SnubaParams, config: SearchResolverConfig
+    ) -> TimeseriesWindow | None:
+        """We need to query buckets over a wider period than requested so that we get aligned granularities while
+        still filtering to the requested period
 
         This is because quote:
         "the platform will not be changing its behavior to accommodate this request. The endpoint's capabilities are
@@ -778,57 +818,41 @@ class RPCBase:
         behavior is up to you. Creating two separate almost identical endpoints to allow for both behaviors is also not
         going to happen."
         """
-        if not resolver.config.stable_timestamp_quantization:
-            return None, params
-        elif (
-            params.start is not None
-            and params.end is not None
-            and params.granularity_secs is not None
-        ):
-            # Doing this via timestamps as its the most direct and matches how its stored under the hood
-            start = int(params.start.replace(tzinfo=None).timestamp())
-            end = min(
-                int(params.end.replace(tzinfo=None).timestamp()),
-                int(timezone.now().replace(tzinfo=None).timestamp()),
-            )
-            timeseries_definition, _ = resolver.resolve_attribute("timestamp")
-            # Need timestamp as a double even though that's not how resolver does it so we can pass the timestamp in directly
-            timeseries_column = AttributeKey(name=timeseries_definition.internal_name, type=DOUBLE)
-
-            # Create a And statement with the date range that the user selected
-            ts_filter = TraceItemFilter(
-                and_filter=AndFilter(
-                    filters=[
-                        TraceItemFilter(
-                            comparison_filter=ComparisonFilter(
-                                key=timeseries_column,
-                                op=ComparisonFilter.OP_GREATER_THAN_OR_EQUALS,
-                                value=AttributeValue(val_int=start),
-                            )
-                        ),
-                        TraceItemFilter(
-                            comparison_filter=ComparisonFilter(
-                                key=timeseries_column,
-                                op=ComparisonFilter.OP_LESS_THAN,
-                                value=AttributeValue(val_int=end),
-                            )
-                        ),
-                    ]
-                )
-            )
-
-            # Round the start & end so that we get buckets that match the granularity
-            params.start = datetime.fromtimestamp(
-                math.floor(params.start.timestamp() / params.granularity_secs)
-                * params.granularity_secs
-            )
-            params.end = datetime.fromtimestamp(
-                math.ceil(params.end.timestamp() / params.granularity_secs)
-                * params.granularity_secs
-            )
-            return ts_filter, params
-        else:
+        if not config.stable_timestamp_quantization:
+            return None
+        if params.start is None or params.end is None or params.granularity_secs is None:
             raise InvalidSearchQuery("start, end and interval are required")
+        return TimeseriesWindow.from_params(params)
+
+    @classmethod
+    def get_timeseries_window_filter(
+        cls, window: TimeseriesWindow, resolver: SearchResolver
+    ) -> TraceItemFilter:
+        timeseries_definition, _ = resolver.resolve_attribute("timestamp")
+        # Need timestamp as a double even though that's not how resolver does it so we can pass the timestamp in directly
+        timeseries_column = AttributeKey(name=timeseries_definition.internal_name, type=DOUBLE)
+
+        # Create a And statement with the date range that the user selected
+        return TraceItemFilter(
+            and_filter=AndFilter(
+                filters=[
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=timeseries_column,
+                            op=ComparisonFilter.OP_GREATER_THAN_OR_EQUALS,
+                            value=AttributeValue(val_int=window.query_start),
+                        )
+                    ),
+                    TraceItemFilter(
+                        comparison_filter=ComparisonFilter(
+                            key=timeseries_column,
+                            op=ComparisonFilter.OP_LESS_THAN,
+                            value=AttributeValue(val_int=window.query_end),
+                        )
+                    ),
+                ]
+            )
+        )
 
     @classmethod
     def _run_timeseries_rpc(
@@ -950,12 +974,18 @@ class RPCBase:
         sampling_mode: SAMPLING_MODES | None,
         extra_conditions: TraceItemFilter | None = None,
         additional_queries: AdditionalQueries | None = None,
+        window: TimeseriesWindow | None = None,
     ) -> tuple[
         TimeSeriesRequest,
         list[ResolvedColumn],
         list[ResolvedAttribute],
         bool,
     ]:
+        """Build the request for a timeseries query.
+
+        With a window, params and search_resolver must already cover its buckets, as from
+        window.bucket_params, and rows are filtered to the window's query range.
+        """
         selected_equations, selected_axes = arithmetic.categorize_columns(
             list(dict.fromkeys(y_axes))
         )
@@ -963,7 +993,6 @@ class RPCBase:
         equations, equation_contexts = search_resolver.resolve_equations(selected_equations)
         groupbys, groupby_contexts = search_resolver.resolve_attributes(groupby)
 
-        timeseries_filter, params = cls.update_timestamps(params, search_resolver)
         meta = search_resolver.resolve_meta(
             referrer=referrer,
             sampling_mode=sampling_mode,
@@ -1013,7 +1042,8 @@ class RPCBase:
 
         query = and_trace_item_filters(query, extra_conditions)
 
-        if timeseries_filter is not None:
+        if window is not None:
+            timeseries_filter = cls.get_timeseries_window_filter(window, search_resolver)
             if query is not None:
                 query = TraceItemFilter(and_filter=AndFilter(filters=[query, timeseries_filter]))
             else:
@@ -1056,10 +1086,17 @@ class RPCBase:
         additional_queries: AdditionalQueries | None = None,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
         search_resolver: SearchResolver | None = None,
+        window: TimeseriesWindow | None = None,
     ) -> SnubaTSResult:
         """Make the query"""
         cls.validate_granularity(params)
-        comparison_params = params.copy()
+        requested_params = params
+        if window is None:
+            window = cls.get_timeseries_window(params, config)
+        if window is not None:
+            params = window.bucket_params(params)
+            if search_resolver is not None:
+                search_resolver = replace(search_resolver, params=params)
         if search_resolver is None:
             search_resolver = cls.get_resolver(params, config)
         rpc_request, aggregates, groupbys, externally_scoped = cls.get_timeseries_query(
@@ -1071,6 +1108,7 @@ class RPCBase:
             referrer=referrer,
             sampling_mode=sampling_mode,
             additional_queries=additional_queries,
+            window=window,
         )
 
         if comparison_delta is not None and (len(y_axes) != 1 or len(rpc_request.expressions) != 1):
@@ -1110,11 +1148,12 @@ class RPCBase:
         )
 
         if comparison_delta is not None:
-            comp_query_params = comparison_params
-            assert comp_query_params.start is not None, "start is required"
-            assert comp_query_params.end is not None, "end is required"
-            comp_query_params.start = comp_query_params.start_date - comparison_delta
-            comp_query_params.end = comp_query_params.end_date - comparison_delta
+            comp_query_params = requested_params.copy()
+            comp_query_params.start = requested_params.start_date - comparison_delta
+            comp_query_params.end = requested_params.end_date - comparison_delta
+            comp_window = cls.get_timeseries_window(comp_query_params, config)
+            if comp_window is not None:
+                comp_query_params = comp_window.bucket_params(comp_query_params)
 
             search_resolver = cls.get_resolver(comp_query_params, config)
             comp_rpc_request, aggregates, groupbys, comparison_externally_scoped = (
@@ -1127,6 +1166,7 @@ class RPCBase:
                     referrer=referrer,
                     sampling_mode=sampling_mode,
                     additional_queries=additional_queries,
+                    window=comp_window,
                 )
             )
             comp_rpc_response = snuba_rpc.timeseries_rpc([comp_rpc_request])[0]
@@ -1229,6 +1269,7 @@ class RPCBase:
         equations: list[str] | None = None,
         additional_queries: AdditionalQueries | None = None,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        window: TimeseriesWindow | None = None,
     ) -> Any:
         """We intentionally duplicate run_timeseries_query code here to reduce the complexity of needing multiple helper
         functions that both would call
@@ -1271,6 +1312,10 @@ class RPCBase:
         if len(top_events["data"]) == 0:
             return {}
 
+        if window is None:
+            window = cls.get_timeseries_window(params, config)
+        if window is not None:
+            params = window.bucket_params(params)
         search_resolver = cls.get_resolver(params, config)
         # Need to change the project slug columns to project.id because timeseries requests don't take virtual_column_contexts
         groupby_columns = [col for col in raw_groupby if not is_function(col)]
@@ -1283,7 +1328,6 @@ class RPCBase:
         )
 
         """Make the queries"""
-        other_params = params.copy()
         rpc_request, aggregates, groupbys, _ = cls.get_timeseries_query(
             search_resolver=search_resolver,
             params=params,
@@ -1294,12 +1338,13 @@ class RPCBase:
             sampling_mode=sampling_mode,
             extra_conditions=top_conditions,
             additional_queries=additional_queries,
+            window=window,
         )
         requests = [rpc_request]
         if include_other:
             other_request, _, _, _ = cls.get_timeseries_query(
-                search_resolver=cls.get_resolver(other_params, config),
-                params=other_params,
+                search_resolver=cls.get_resolver(params, config),
+                params=params,
                 query_string=query_string,
                 y_axes=y_axes,
                 groupby=[],  # in the other series, we want eveything in a single group, so the group by is empty
@@ -1307,6 +1352,7 @@ class RPCBase:
                 sampling_mode=sampling_mode,
                 extra_conditions=other_conditions,
                 additional_queries=additional_queries,
+                window=window,
             )
             requests.append(other_request)
 

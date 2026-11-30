@@ -79,7 +79,7 @@ from sentry.snuba.ourlogs import OurLogs
 from sentry.snuba.preprod_size import PreprodSize
 from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer, resolve_client_referrer
-from sentry.snuba.rpc_dataset_common import RPCBase
+from sentry.snuba.rpc_dataset_common import RPCBase, TimeseriesWindow
 from sentry.snuba.spans_rpc import Spans
 from sentry.snuba.trace_metrics import TraceMetrics
 from sentry.snuba.uptime_results import UptimeResults
@@ -326,6 +326,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             rollup = self.get_rollup(request, snuba_params, top_events, use_rpc)
             snuba_params.granularity_secs = rollup
             query_range = (snuba_params.start_date, snuba_params.end_date)
+            window = TimeseriesWindow.from_params(snuba_params) if use_rpc else None
             axes = request.GET.getlist("yAxis", ["count()"])
             include_measured_ingestion_delay_metadata = features.has(
                 "organizations:measured-ingestion-delay-metadata",
@@ -354,6 +355,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     comparison_delta,
                     additional_queries,
                     transformations,
+                    window,
                 )
                 ingestion_delay_status = None
                 if ingestion_delay_future is not None:
@@ -375,6 +377,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     dataset,
                     organization,
                     query_range,
+                    window,
                     ingestion_delay_status,
                 ),
                 status=200,
@@ -463,6 +466,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         comparison_delta: timedelta | None,
         additional_queries: AdditionalQueries,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        window: TimeseriesWindow | None = None,
     ) -> SnubaTSResult | dict[str, SnubaTSResult]:
         allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
         include_other = request.GET.get("excludeOther") != "1"
@@ -525,16 +529,15 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             snuba_params=snuba_params,
             additional_queries=additional_queries,
         )
+        bucket_params = window.bucket_params(snuba_params) if window is not None else snuba_params
         config = None
         search_resolver = None
         if loaded_cache.candidate:
             config = self.get_rpc_config(dataset, request, organization)
-            # update_timestamps rounds start and end on the params it is given.
-            params = snuba_params.copy()
-            search_resolver = dataset.get_resolver(params, config)
+            search_resolver = dataset.get_resolver(bucket_params, config)
             _, _, _, externally_scoped = dataset.get_timeseries_query(
                 search_resolver=search_resolver,
-                params=params,
+                params=bucket_params,
                 query_string=query,
                 y_axes=query_columns,
                 groupby=[],
@@ -569,6 +572,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     equations=self.get_equation_list(organization, request, param_name="groupBy"),
                     additional_queries=additional_queries,
                     transformations=transformations,
+                    window=window,
                 )
             return dataset.top_events_timeseries(
                 timeseries_columns=query_columns,
@@ -606,8 +610,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 additional_queries=additional_queries,
                 transformations=transformations,
                 search_resolver=search_resolver,
+                window=window,
             )
-            update_result_with_cache(loaded_cache, result, snuba_params)
+            update_result_with_cache(loaded_cache, result, bucket_params)
             record_dashboard_timeseries_result_size(referrer, dataset_label, result)
             return result
 
@@ -635,15 +640,20 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         dataset: ModuleType,
         organization: Organization,
         query_range: tuple[datetime, datetime],
+        window: TimeseriesWindow | None,
         ingestion_delay_status: IngestionDelayStatus | None = None,
     ) -> StatsResponse:
         # We need the current timestamp for the Ingestion Delay incomplete reason
         now = datetime.now().timestamp()
         complete_through = now - INGESTION_DELAY
+        if window is not None:
+            buckets_start, buckets_end = window.bucket_start, window.bucket_end
+        else:
+            buckets_start, buckets_end = snuba_params.start_date, snuba_params.end_date
         stats_meta = StatsMeta(
             dataset=DATASET_LABELS[dataset],
-            start=snuba_params.start_date.timestamp() * 1000,
-            end=snuba_params.end_date.timestamp() * 1000,
+            start=buckets_start.timestamp() * 1000,
+            end=buckets_end.timestamp() * 1000,
         )
         if snuba_params.debug:
             debug_info = None

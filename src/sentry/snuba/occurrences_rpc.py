@@ -203,6 +203,9 @@ class Occurrences(rpc_dataset_common.RPCBase):
             # ]
         """
         cls.validate_granularity(params)
+        window = cls.get_timeseries_window(params, config)
+        if window is not None:
+            params = window.bucket_params(params)
         search_resolver = cls.get_resolver(params, config)
 
         # Build and run the timeseries query with groupby
@@ -215,6 +218,7 @@ class Occurrences(rpc_dataset_common.RPCBase):
             referrer=referrer,
             sampling_mode=sampling_mode,
             extra_conditions=cls._build_category_filter(occurrence_category),
+            window=window,
         )
 
         rpc_response = cls._run_timeseries_rpc(params.debug, rpc_request)
