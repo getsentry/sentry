@@ -15,7 +15,7 @@ import {
   type WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
 import {
-  addBrowserFilter,
+  getBrowserFilter,
   getMetricsSearch,
   type DeviceType,
 } from 'sentry/views/insights/browser/webVitals/utils/deviceType';
@@ -76,7 +76,10 @@ export const useTransactionWebVitalsScoresQuery = ({
     'avg(measurements.score.total):>=0',
     ...(query ? [query] : []),
   ]);
-  addBrowserFilter(search, browserTypes, deviceType);
+  const browserFilter = getBrowserFilter(browserTypes, deviceType);
+  if (browserFilter) {
+    search.addFilterValueList(browserFilter.key, browserFilter.values);
+  }
   if (subregions?.length) {
     search.addFilterValueList(SpanFields.USER_GEO_SUBREGION, subregions);
   }
