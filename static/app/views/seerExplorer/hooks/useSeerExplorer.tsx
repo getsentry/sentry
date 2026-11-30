@@ -2,10 +2,10 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 
-import {useTimezone} from '@sentry/scraps/datetime';
+import {useTimezone} from '@sentry/scraps/dateTime';
 import {toast} from '@sentry/scraps/toast';
 
-import {getOutOfCreditsPRMessage} from 'sentry/components/seer/outOfCredits/messages';
+import {getRefusedPRMessage} from 'sentry/components/seer/outOfCredits/messages';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
@@ -54,9 +54,7 @@ type SessionSnapshot = {
   previousData: SeerExplorerResponse | undefined;
 };
 
-type SeerExplorerUpdateResponse = {
-  run_id: number;
-};
+type SeerExplorerUpdateResponse = {run_id: number};
 
 /**
  * Build the explorer-update endpoint URL. `runId` can originate from an
@@ -110,6 +108,14 @@ function normalizeBlocks(blocks: Block[] | undefined): Block[] {
   });
 }
 
+/**
+ * Whether Seer turned an answer away because it isn't waiting on that input any more, which
+ * happens when another answer to it got there first.
+ */
+function isInputNotPendingError(error: RequestError) {
+  return error.status === 409 && error.responseJSON?.code === 'input_not_pending';
+}
+
 export const useSeerExplorer = () => {
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -117,24 +123,6 @@ export const useSeerExplorer = () => {
   const capturePageContext = usePageContextCapture();
   const {getPageReferrer} = usePageReferrer();
   const timezone = useTimezone();
-  type CodeModeValue = 'off' | 'only';
-  const [overrideCodeModeEnable, setOverrideCodeModeEnable] =
-    useLocalStorageState<CodeModeValue>(
-      'seer-explorer.override.code-mode',
-      (storedValue?: unknown): CodeModeValue => {
-        if (storedValue === 'off' || storedValue === 'only') {
-          return storedValue;
-        }
-        // Migrate the legacy boolean
-        if (storedValue === false) {
-          return 'off';
-        }
-        // Everything else, including the retired 'on' and its legacy `true`, gets the server's own
-        // default for a flagged org. This value is sent on every request, so it is not really an
-        // override until someone picks one.
-        return 'only';
-      }
-    );
   const [overrideBashModeEnabled, setOverrideBashModeEnabled] = useLocalStorageState(
     'seer-explorer.override.bash-mode',
     false
@@ -264,7 +252,6 @@ export const useSeerExplorer = () => {
       insertIndex: number;
       orgSlug: string;
       overrideBashModeEnabled: boolean;
-      overrideCodeModeEnable: 'off' | 'only';
       pageLocation: LLMContextLocation | undefined;
       pageName: string;
       /** The pending prompt this send took from chat state, put back if it fails. */
@@ -295,13 +282,12 @@ export const useSeerExplorer = () => {
           page_location: params.pageLocation,
           sent_at: params.sentAt,
           override_bash_mode_enabled: params.overrideBashModeEnabled,
-          override_code_mode_enable: params.overrideCodeModeEnable,
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
         },
       });
     },
-    onSuccess: (response, params) => {
+    onSuccess: async (response, params) => {
       if (isLatestRequest(params) && isCurrentRun(params.runId)) {
         setRequestError(null);
       }
@@ -312,8 +298,10 @@ export const useSeerExplorer = () => {
           payload: response.sentry_run_id ?? response.run_id,
         });
       } else {
-        // invalidate the query so fresh data is fetched
-        queryClient.invalidateQueries({
+        // Stay pending until the refetch lands. A poll that ran before the server saved the
+        // message may have stored a finished session; ending the send before fresh data
+        // arrives would drop the optimistic message until then.
+        await queryClient.invalidateQueries({
           queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
         });
       }
@@ -385,8 +373,20 @@ export const useSeerExplorer = () => {
         queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
       });
     },
-    onError: (_e, params, context) => {
+    onError: (error, params, context) => {
       if (!isLatestRequest(params)) {
+        return;
+      }
+      if (isInputNotPendingError(error)) {
+        // Another answer (say, from a second tab) got there first, so the run has moved on. Show
+        // where it is now instead of asking again, and drop the alert from any earlier failed
+        // answer, since that failure no longer applies.
+        if (isCurrentRun(params.runId)) {
+          setRequestError(null);
+        }
+        queryClient.invalidateQueries({
+          queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
+        });
         return;
       }
       // Keep the existing conversation and pending input so the user can answer again.
@@ -403,21 +403,14 @@ export const useSeerExplorer = () => {
   const {mutate: interruptRunMutate} = useMutation<
     SeerExplorerUpdateResponse,
     RequestError,
-    {
-      orgSlug: string;
-      runId: SeerExplorerRunId | null;
-    }
+    {orgSlug: string; runId: SeerExplorerRunId | null}
   >({
     mutationFn: async params => {
       setHasSentInterrupt(true);
       return fetchMutation({
         url: makeExplorerUpdateUrl(params.orgSlug, params.runId),
         method: 'POST',
-        data: {
-          payload: {
-            type: 'interrupt',
-          },
-        },
+        data: {payload: {type: 'interrupt'}},
       });
     },
     onError: () => {
@@ -592,7 +585,6 @@ export const useSeerExplorer = () => {
         ],
         screenshot,
         overrideBashModeEnabled,
-        overrideCodeModeEnable,
       });
     },
     [
@@ -604,7 +596,6 @@ export const useSeerExplorer = () => {
       getPageReferrer,
       organization,
       overrideBashModeEnabled,
-      overrideCodeModeEnable,
       pendingChatPrompt,
       sendMessageMutate,
       setLastSentMessage,
@@ -630,7 +621,13 @@ export const useSeerExplorer = () => {
       }
       userInputMutate(
         {inputId, responseData, orgSlug, runId, requestId: uniqueId()},
-        {onError: () => options?.onError?.()}
+        {
+          onError: error => {
+            if (!isInputNotPendingError(error)) {
+              options?.onError?.();
+            }
+          },
+        }
       );
     },
     [orgSlug, runId, userInputMutate]
@@ -653,7 +650,7 @@ export const useSeerExplorer = () => {
       ) {
         toast.error(
           isOutOfCreditsPRState(currentState)
-            ? getOutOfCreditsPRMessage(currentState)
+            ? getRefusedPRMessage(currentState, currentState.credit_denial_reason)
             : (currentState.pr_creation_error ?? 'Failed to create PR')
         );
       }
@@ -760,10 +757,7 @@ export const useSeerExplorer = () => {
       updated_at: new Date().toISOString(),
     };
 
-    return {
-      ...baseSession,
-      blocks: visibleBlocks,
-    };
+    return {...baseSession, blocks: visibleBlocks};
   }, [rawSessionData, runId, lastSentMessage, isPolling, isSendingMessage, isTimedOut]);
 
   return {
@@ -788,7 +782,5 @@ export const useSeerExplorer = () => {
     respondToUserInput,
     overrideBashModeEnabled,
     setOverrideBashModeEnabled,
-    overrideCodeModeEnable,
-    setOverrideCodeModeEnable,
   };
 };

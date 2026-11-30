@@ -1,5 +1,6 @@
 import {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
+import type {QuerySpeed} from 'sentry/components/querySpeedMenu';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -90,11 +91,12 @@ export function createTraceMetricEventsFilter(traceMetrics: TraceMetric[]): stri
  * This filter is used to narrow down attribute keys to only those that co-occur
  * with the specified metric.
  */
-export function createTraceMetricFilter(traceMetric: TraceMetric): string | undefined {
-  return traceMetric.name
+export function createTraceMetricFilter(
+  traceMetric: TraceMetric | undefined
+): string | undefined {
+  return traceMetric?.name
     ? MutableSearch.fromQueryObject({
         [`sentry._internal.cooccuring.name.${traceMetric.name}`]: ['true'],
-        [`sentry._internal.cooccuring.type.${traceMetric.type}`]: ['true'],
       }).formatString()
     : undefined;
 }
@@ -165,6 +167,7 @@ type BaseGetMetricsUrlParams = {
   id?: number;
   interval?: string;
   metricQueries?: BaseMetricQuery[];
+  queryPriority?: QuerySpeed;
   referrer?: string;
   selection?: PageFilters;
   title?: string;
@@ -182,6 +185,7 @@ export function getMetricsUrl({
   metricQueries,
   id,
   interval,
+  queryPriority,
   referrer,
   title,
 }: BaseGetMetricsUrlParams & {organization: Organization | string}) {
@@ -199,6 +203,7 @@ export function getMetricsUrl({
     metric: metricQueries?.map(metricQuery => encodeMetricQueryParams(metricQuery)),
     id,
     interval,
+    queryPriority,
     referrer,
     title,
   };
@@ -332,10 +337,7 @@ export function updateVisualizeYAxis(
   traceMetric: TraceMetric
 ): VisualizeFunction {
   return visualize.replace({
-    yAxis: makeMetricsAggregate({
-      aggregate,
-      traceMetric,
-    }),
+    yAxis: makeMetricsAggregate({aggregate, traceMetric}),
     chartType: undefined,
   });
 }
