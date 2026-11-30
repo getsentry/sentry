@@ -26,7 +26,12 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         merge = self.create_issue_merge_operation(
             [source.id],
             moved.group_id,
-            sample_event_ids_by_source={str(source.id): moved.event_id},
+            sample_event_ids_by_source={
+                str(source.id): {
+                    "event_id": moved.event_id,
+                    "event_day": moved.datetime.date().isoformat(),
+                }
+            },
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
