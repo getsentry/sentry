@@ -1,6 +1,7 @@
 import {useEffect} from 'react';
-import {z} from 'zod';
+import {useMutation} from '@tanstack/react-query';
 
+import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -15,7 +16,14 @@ import {TextCopyInput} from 'sentry/components/textCopyInput';
 import {t} from 'sentry/locale';
 import type {IntegrationWithConfig} from 'sentry/types/integrations';
 import {downloadObjectAsJson} from 'sentry/utils/downloadObjectAsJson';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
+import {
+  awsRoleSchema,
+  verifyAwsConnection,
+  type AwsRoleInput,
+} from 'sentry/utils/seer/awsConnection';
+import {useOrganization} from 'sentry/utils/useOrganization';
 
 interface AwsRoleStepData {
   cloudFormationTemplate: Record<string, unknown>;
@@ -24,30 +32,18 @@ interface AwsRoleStepData {
   regions: string[];
 }
 
-const roleSchema = z.object({
-  roleArn: z
-    .string()
-    .trim()
-    .max(2048)
-    .regex(
-      /^arn:aws:iam::\d{12}:role\/(?:[\w+=,.@-]+\/)*[\w+=,.@-]{1,64}$/,
-      t('Enter an AWS IAM role ARN.')
-    ),
-  region: z.string().min(1, t('Select an AWS MCP region.')),
-});
-
 function AwsRoleStep({
   advance,
   advanceError,
   isAdvancing,
   isInitializing,
   stepData,
-}: PipelineStepProps<AwsRoleStepData, {region: string; roleArn: string}>) {
+}: PipelineStepProps<AwsRoleStepData, AwsRoleInput>) {
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {roleArn: '', region: stepData?.regions[0] ?? ''},
-    validators: {onDynamic: roleSchema},
-    onSubmit: ({value}) => advance({...value, roleArn: value.roleArn.trim()}),
+    validators: {onDynamic: awsRoleSchema},
+    onSubmit: ({value}) => advance(awsRoleSchema.parse(value)),
   });
 
   useEffect(() => {
@@ -133,7 +129,7 @@ function AwsRoleStep({
               <field.Input
                 value={field.state.value}
                 onChange={field.handleChange}
-                placeholder="arn:aws:iam::123456789012:role/SeerTelemetry"
+                placeholder="arn:aws:iam::123456789012:role/sentry-seer/SeerTelemetry"
               />
             </field.Layout.Stack>
           )}
@@ -160,11 +156,65 @@ function AwsRoleStep({
         </form.AppField>
         <Flex>
           <form.SubmitButton busy={isAdvancing} disabled={isInitializing || !stepData}>
-            {t('Verify and connect')}
+            {t('Continue')}
           </form.SubmitButton>
         </Flex>
       </Stack>
     </form.AppForm>
+  );
+}
+
+function AwsVerificationStep({
+  advance,
+  advanceError,
+  isAdvancing,
+  isInitializing,
+  stepData,
+}: PipelineStepProps<AwsRoleInput, {verificationReceipt: string}>) {
+  const organization = useOrganization();
+  const verification = useMutation({
+    mutationFn: (role: AwsRoleInput) => verifyAwsConnection(organization.slug, role),
+    onSuccess: result => {
+      if (result.connectionStatus === 'connected') {
+        advance({verificationReceipt: result.verificationReceipt});
+      }
+    },
+  });
+  const errorMessage = advanceError
+    ? getRequestErrorUserMessage(advanceError)
+    : verification.isError
+      ? t('Could not verify the AWS connection. Try again.')
+      : verification.data?.errorDetail;
+
+  return (
+    <Stack gap="lg">
+      <Text>
+        {t(
+          'Seer will check the role’s trust policy and test access to CloudWatch metrics and logs and to X-Ray traces.'
+        )}
+      </Text>
+      {errorMessage && <Alert variant="danger">{errorMessage}</Alert>}
+      <Flex>
+        <Button
+          variant="primary"
+          busy={isAdvancing || verification.isPending}
+          disabled={
+            isInitializing ||
+            isAdvancing ||
+            verification.isPending ||
+            !stepData?.roleArn ||
+            !stepData.region
+          }
+          onClick={() => {
+            if (stepData) {
+              verification.mutate({roleArn: stepData.roleArn, region: stepData.region});
+            }
+          }}
+        >
+          {t('Verify and connect')}
+        </Button>
+      </Flex>
+    </Stack>
   );
 }
 
@@ -179,6 +229,11 @@ export const awsIntegrationPipeline = {
       stepId: 'aws_role',
       shortDescription: t('Connecting your AWS telemetry role'),
       component: AwsRoleStep,
+    },
+    {
+      stepId: 'aws_verification',
+      shortDescription: t('Verifying your AWS connection'),
+      component: AwsVerificationStep,
     },
   ],
 } as const satisfies PipelineDefinition;
