@@ -409,6 +409,17 @@ describe('ConnectScmBlock', () => {
     expect(respondToUserInput).toHaveBeenCalledTimes(2);
   });
 
+  it('does not resume automatically for an ambiguous repo name', async () => {
+    mockRepoAccess('repo_ambiguous');
+    const respondToUserInput = renderBlock();
+
+    expect(
+      await screen.findByText('More than one repository matches this name.')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Correct repo name'})).toBeInTheDocument();
+    expect(respondToUserInput).not.toHaveBeenCalled();
+  });
+
   it('offers Continue when Sentry can not tell what is wrong', async () => {
     mockRepoAccess('unknown');
     renderBlock();

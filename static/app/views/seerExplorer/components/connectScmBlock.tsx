@@ -61,19 +61,8 @@ function autoResumeOptions(orgSlug: string, pauseId: string) {
   });
 }
 
-/**
- * Whether Seer can open the repo now. Seer never pauses for a name that matches more than one
- * repo (it tells the agent instead), so the popup counts that as found.
- */
-// TODO(joey): Handle `repo_ambiguous` properly, e.g. by saying the name matches more than one
-// repo and asking the user which one, instead of counting it as found.
-function isFound(status: string) {
-  return status === 'found' || status === 'repo_ambiguous';
-}
-
-/** Whether checking again can't help: Seer can open the repo, or Sentry can't say why not. */
-function isSettled(status: string) {
-  return isFound(status) || status === 'unknown';
+function isSettled(status: RepoAccess['status']) {
+  return status === 'found' || status === 'unknown' || status === 'repo_ambiguous';
 }
 
 type Problem = {body: string} & (
@@ -317,6 +306,14 @@ function getPrompt({
       actions: isWatching ? [] : [checkAgain],
     };
   }
+  if (access.status === 'repo_ambiguous') {
+    return {
+      title: t("Seer can't access %s", repoName),
+      variant: 'warning',
+      body: t('More than one repository matches this name.'),
+      actions: [],
+    };
+  }
 
   const problem = getProblem(access, orgSlug);
   if (!problem) {
@@ -437,7 +434,7 @@ export function ConnectScmBlock({
     }
   }, [integrationId, stoppedWatchingFor, startWatching]);
 
-  const canAccess = !!access && isFound(access.status);
+  const canAccess = access?.status === 'found';
   const queryClient = useQueryClient();
   const {data: resumeStatus} = useQuery(
     autoResumeOptions(organization.slug, pendingInput.id)
