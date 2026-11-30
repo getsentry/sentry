@@ -940,11 +940,7 @@ class TestDenseWorkerCheckpoint(TestCase):
             return [
                 SeriesRow(
                     minute,
-                    key.project_id,
-                    key.env,
-                    key.signal,
-                    key.metric,
-                    key.dim_value,
+                    SeriesKey(key.project_id, key.env, key.signal, key.metric, key.dim_value),
                     _measurement(
                         index, (minute - START) // timedelta(minutes=1), scale[key.metric]
                     ),

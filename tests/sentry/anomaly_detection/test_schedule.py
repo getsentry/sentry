@@ -8,7 +8,14 @@ import pytest
 from sentry import features
 from sentry.anomaly_detection import schedule
 from sentry.anomaly_detection.checkpoint import codec
-from sentry.anomaly_detection.contracts import AnomalyKey, Metric, SeriesRow, Signal, Urgency
+from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
+    Metric,
+    SeriesKey,
+    SeriesRow,
+    Signal,
+    Urgency,
+)
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,
@@ -487,11 +494,7 @@ class TestAnomalySchedule(TestCase):
         minute_rows = [
             SeriesRow(
                 START - timedelta(minutes=age),
-                self.project.id,
-                "production",
-                Signal.ERRORS,
-                Metric.COUNT_UNIQUE_USER,
-                "",
+                SeriesKey(self.project.id, "production", Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
                 200.0 if age < 5 else 10.0,
             )
             for age in range(64, -1, -1)
@@ -499,11 +502,7 @@ class TestAnomalySchedule(TestCase):
         hourly = [
             SeriesRow(
                 START - timedelta(days=days, hours=hours),
-                self.project.id,
-                "production",
-                Signal.ERRORS,
-                Metric.COUNT_UNIQUE_USER,
-                "",
+                SeriesKey(self.project.id, "production", Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
                 10.0,
             )
             for days in range(1, 8)
