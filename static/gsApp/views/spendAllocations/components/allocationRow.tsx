@@ -3,8 +3,8 @@ import {IconEdit} from '@sentry/icons/edit';
 
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
-import {Container, Flex} from '@sentry/scraps/layout';
-import {TableCore} from '@sentry/scraps/table';
+import {Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {t} from 'sentry/locale';
 
@@ -29,10 +29,10 @@ export function AllocationRow({
   openForm,
 }: AllocationRowProps) {
   return (
-    <TableCore.Row>
-      <AllocationCell>{allocation.targetSlug}</AllocationCell>
-      <AllocationCell />
-      <AllocationCell>
+    <Table.Row>
+      <Table.RowCell>{allocation.targetSlug}</Table.RowCell>
+      <Table.RowCell />
+      <Table.RowCell>
         <HalvedWithDivider>
           {allocation.costPerItem === 0 && (
             <Centered>
@@ -63,9 +63,9 @@ export function AllocationRow({
             </InfoText>
           </Centered>
         </HalvedWithDivider>
-      </AllocationCell>
-      <AllocationCell />
-      <AllocationCell>
+      </Table.RowCell>
+      <Table.RowCell />
+      <Table.RowCell>
         <HalvedWithDivider>
           {allocation.costPerItem === 0 && (
             <Centered>
@@ -105,9 +105,9 @@ export function AllocationRow({
             </InfoText>
           </Centered>
         </HalvedWithDivider>
-      </AllocationCell>
-      <AllocationCell>
-        <Flex justify="end" gap="md">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
+        <Flex gap="md">
           {allocation.targetType !== 'Organization' && (
             <Button
               aria-label={t('Edit')}
@@ -126,18 +126,7 @@ export function AllocationRow({
             />
           )}
         </Flex>
-      </AllocationCell>
-    </TableCore.Row>
-  );
-}
-
-function AllocationCell({
-  children,
-  ...props
-}: React.ComponentProps<typeof TableCore.Cell>) {
-  return (
-    <TableCore.Cell {...props}>
-      <Container padding="xl">{children}</Container>
-    </TableCore.Cell>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

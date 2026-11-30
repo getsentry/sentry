@@ -43,7 +43,7 @@ export function HalvedWithDivider({
   ...gridProps
 }: {children: React.ReactNode} & React.ComponentProps<typeof Grid>) {
   return (
-    <Grid columns="2fr 1fr 2fr" margin="md 0" align="center" {...gridProps}>
+    <Grid columns="2fr 1fr 2fr" margin="md 0" align="center" width="100%" {...gridProps}>
       {children}
     </Grid>
   );
