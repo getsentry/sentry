@@ -81,8 +81,8 @@ export function DocIntegrationModal(props: Props) {
             })
           : getApiUrl('/doc-integrations/'),
         method: docIntegration ? 'PUT' : 'POST',
-        // PUT is not partial: an omitted isDraft defaults to true and unpublishes.
-        data: docIntegration ? {...data, isDraft: docIntegration.isDraft} : data,
+        // PUT is not partial: an omitted is_draft defaults to true and unpublishes.
+        data: docIntegration ? {...data, is_draft: docIntegration.isDraft} : data,
       }),
     onMutate: () => {
       toast.loading('Saving changes…');
@@ -105,7 +105,7 @@ export function DocIntegrationModal(props: Props) {
     author: docIntegration?.author ?? '',
     description: docIntegration?.description ?? '',
     url: docIntegration?.url ?? '',
-    resources: docIntegration?.resources ?? [EMPTY_RESOURCE],
+    resources: docIntegration ? (docIntegration.resources ?? []) : [EMPTY_RESOURCE],
     popularity: docIntegration?.popularity ?? null,
     features: docIntegration?.features?.map(({featureId}) => featureId) ?? [],
   };

@@ -142,12 +142,36 @@ describe('DocIntegrationModal', () => {
             resources: [],
             popularity: 8,
             features: [23],
-            isDraft: false,
+            is_draft: false,
           },
         })
       )
     );
     expect(onSubmit).toHaveBeenCalledWith(docIntegration);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('updates an existing doc integration with omitted resources', async () => {
+    const docIntegration = DocIntegrationFixture({resources: undefined});
+    const updateRequest = MockApiClient.addMockResponse({
+      url: `/doc-integrations/${docIntegration.slug}/`,
+      method: 'PUT',
+      body: docIntegration,
+    });
+
+    renderGlobalModal();
+    act(() =>
+      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Update'}));
+
+    await waitFor(() =>
+      expect(updateRequest).toHaveBeenCalledWith(
+        `/doc-integrations/${docIntegration.slug}/`,
+        expect.objectContaining({data: expect.objectContaining({resources: []})})
+      )
+    );
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
