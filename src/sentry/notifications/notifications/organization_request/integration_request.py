@@ -4,7 +4,10 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlencode
 
+from django.urls import reverse
+
 from sentry.integrations.types import ExternalProviders
+from sentry.models.organizationmember import OrganizationMember
 from sentry.notifications.class_manager import register
 from sentry.notifications.notifications.organization_request import OrganizationRequestNotification
 from sentry.notifications.notifications.strategies.owner_recipient_strategy import (
@@ -112,10 +115,28 @@ class IntegrationRequestNotification(OrganizationRequestNotification):
             return REQUESTABLE_CATEGORIES.get(self.provider_slug, "an integration")
         return "an integration"
 
+    def _requester_link(self) -> str:
+        """The requester's page in the members settings, where owners can change their role."""
+        member_id = (
+            OrganizationMember.objects.filter(
+                organization_id=self.organization.id, user_id=self.requester.id
+            )
+            .values_list("id", flat=True)
+            .get_or_none()
+        )
+        if member_id is None:
+            path = reverse("sentry-organization-members", args=[self.organization.slug])
+        else:
+            path = reverse(
+                "sentry-organization-member-settings", args=[self.organization.slug, member_id]
+            )
+        return str(self.organization.absolute_url(path))
+
     def get_context(self) -> MutableMapping[str, Any]:
         return {
             **self.get_base_context(),
             "requester_name": self.requester.get_display_name(),
+            "requester_link": self._requester_link(),
             "organization_name": self.organization.name,
             "integration_link": self.integration_link,
             "requested": (
