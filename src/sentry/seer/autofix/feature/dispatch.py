@@ -49,7 +49,9 @@ from sentry.seer.autofix.pr_iteration.feedback import (
 from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY, hands_off_to_coding_agent
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import (
+    AgenticTriageCohort,
     AutofixStoppingPoint,
+    get_agentic_triage_cohort,
     get_automation_handoff,
     get_event_matched_project_repo_ids,
     is_free_cohort_org,
@@ -214,7 +216,11 @@ def check_autofix_billing(
     # Check quota for non-token-billed orgs once per run.
     # Free cohort orgs skip quota when the caller passes skip_quota_for_free_cohort=True.
     # Only agentic triage does, and it is not exposed via API.
-    skips_quota = skip_quota_for_free_cohort and is_free_cohort_org(organization)
+    skips_quota = skip_quota_for_free_cohort and (
+        get_agentic_triage_cohort(organization) is AgenticTriageCohort.FREE
+        if features.has("organizations:seer-agentic-triage-cohort-gating", organization)
+        else is_free_cohort_org(organization)
+    )
     uses_quota = is_new_run and not skips_quota
     if uses_quota and not quotas.backend.check_seer_quota(
         org_id=organization.id,
