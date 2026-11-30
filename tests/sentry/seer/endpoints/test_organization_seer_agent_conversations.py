@@ -256,6 +256,66 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-2"
 
 
+class OrganizationSeerAgentConversationStructuredContentEndpointTest(
+    OrganizationSeerAgentConversationsTestBase
+):
+    endpoint = "sentry-api-0-organization-seer-agent-conversation-structured-content"
+
+    @patch(REQUEST_PATH)
+    def test_read_forwards_output_and_viewer(self, mock_request: MagicMock) -> None:
+        results = [
+            {
+                "key": "output",
+                "data": {"value": 42},
+                "messageId": "00000000-0000-4000-8000-000000000001",
+                "toolCallId": "accepted-1",
+                "sequence": 3,
+            }
+        ]
+        mock_request.return_value = seer_response(results)
+
+        response = self.get_success_response(self.organization.slug, AGENT, CONVERSATION_ID)
+
+        assert response.data == results
+        assert response["Link"].count('results="false"') == 2
+        assert mock_request.call_args.args == ("GET", AGENT, CONVERSATION_ID)
+        assert mock_request.call_args.kwargs["suffix"] == "structured-content"
+        assert mock_request.call_args.kwargs["body"] is None
+        self.assert_viewer_context(mock_request)
+
+    @patch(REQUEST_PATH)
+    def test_no_completed_output_returns_empty_list(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response([])
+
+        response = self.get_success_response(self.organization.slug, AGENT, CONVERSATION_ID)
+
+        assert response.data == []
+        assert response["Link"].count('results="false"') == 2
+
+    @patch(REQUEST_PATH)
+    def test_missing_conversation_passes_through(self, mock_request: MagicMock) -> None:
+        error = {"code": "not_found", "detail": "Not found"}
+        mock_request.return_value = seer_response(error, status=404)
+
+        response = self.get_error_response(
+            self.organization.slug, AGENT, CONVERSATION_ID, status_code=404
+        )
+
+        assert response.data == error
+
+    @with_feature({"organizations:enable-harness-v2": False})
+    @patch(REQUEST_PATH)
+    def test_flag_off_is_not_found(self, mock_request: MagicMock) -> None:
+        self.get_error_response(self.organization.slug, AGENT, CONVERSATION_ID, status_code=404)
+        mock_request.assert_not_called()
+
+    @with_feature({"organizations:seer-explorer": False})
+    @patch(REQUEST_PATH)
+    def test_no_seer_agent_access_is_forbidden(self, mock_request: MagicMock) -> None:
+        self.get_error_response(self.organization.slug, AGENT, CONVERSATION_ID, status_code=403)
+        mock_request.assert_not_called()
+
+
 class OrganizationSeerAgentConversationCancelEndpointTest(
     OrganizationSeerAgentConversationsTestBase
 ):

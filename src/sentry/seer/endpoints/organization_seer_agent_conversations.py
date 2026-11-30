@@ -15,6 +15,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.api.paginator import SequencePaginator
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
@@ -75,7 +76,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         agent: str,
         conversation_id: str | None = None,
         *,
-        suffix: Literal["messages", "cancel"] | None = None,
+        suffix: Literal["messages", "cancel", "structured-content"] | None = None,
     ) -> Response:
         self.check_access(request, organization)
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
@@ -197,3 +198,26 @@ class OrganizationSeerAgentConversationCancelEndpoint(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
         return self.proxy(request, organization, "POST", agent, conversation_id, suffix="cancel")
+
+
+@cell_silo_endpoint
+class OrganizationSeerAgentConversationStructuredContentEndpoint(
+    OrganizationSeerAgentConversationEndpointBase
+):
+    publish_status = {
+        "GET": ApiPublishStatus.PRIVATE,
+    }
+
+    def get(
+        self, request: Request, organization: Organization, agent: str, conversation_id: str
+    ) -> Response:
+        response = self.proxy(
+            request, organization, "GET", agent, conversation_id, suffix="structured-content"
+        )
+        if 200 <= response.status_code < 300 and isinstance(response.data, list):
+            return self.paginate(
+                request,
+                paginator=SequencePaginator(enumerate(response.data)),
+                response_kwargs={"status": response.status_code},
+            )
+        return response

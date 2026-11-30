@@ -273,6 +273,23 @@ def test_agent_conversations_request_path(
 
 
 @patch("sentry.seer.signed_seer_api.make_signed_seer_api_request")
+def test_agent_conversations_request_structured_content_path(mock_seer_request: MagicMock) -> None:
+    make_agent_conversations_request(
+        "GET", "mini_assisted_query", "conv_1", suffix="structured-content"
+    )
+
+    assert mock_seer_request.call_args.args[1] == (
+        "/v1/agents/mini_assisted_query/conversations/conv_1/structured-content/"
+    )
+    assert mock_seer_request.call_args.kwargs["method"] == "GET"
+    assert mock_seer_request.call_args.kwargs["body"] == b""
+    assert mock_seer_request.call_args.kwargs["metrics_endpoint"] == (
+        "/v1/agents/:agent/conversations/:conversation_id/structured-content/"
+    )
+    assert mock_seer_request.call_args.kwargs["extra_headers"] is None
+
+
+@patch("sentry.seer.signed_seer_api.make_signed_seer_api_request")
 def test_agent_conversations_request_list_path(mock_seer_request: MagicMock) -> None:
     make_agent_conversations_request("GET", "mini_assisted_query", query={"mine": "true"})
 

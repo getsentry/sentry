@@ -662,7 +662,7 @@ def make_agent_conversations_request(
     agent: str,
     conversation_id: str | None = None,
     *,
-    suffix: Literal["messages", "cancel"] | None = None,
+    suffix: Literal["messages", "cancel", "structured-content"] | None = None,
     query: dict[str, str] | None = None,
     body: dict[str, Any] | None = None,
     timeout: int | float | None = None,
