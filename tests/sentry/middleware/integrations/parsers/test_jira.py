@@ -169,6 +169,8 @@ class JiraRequestParserTest(TestCase):
         request = self.factory.post(path=f"{self.path_base}/issue-updated/")
         parser = JiraRequestParser(request, self.get_response)
         integration = self.get_integration()
+        # Rekeyed to its cloud ID, so its Forge events are found.
+        integration.update(external_id="cloud-id", metadata={"forge": {"cloud_id": "cloud-id"}})
 
         with (
             override_options({"jira.forge.issue-events-integration-ids": [integration.id]}),
@@ -178,6 +180,25 @@ class JiraRequestParserTest(TestCase):
 
         assert response.status_code == status.HTTP_202_ACCEPTED
         assert_no_webhook_payloads()
+
+    @override_settings(SILO_MODE=SiloMode.CONTROL)
+    @override_cells(cell_config)
+    def test_keeps_connect_webhook_until_the_integration_is_rekeyed(self) -> None:
+        request = self.factory.post(path=f"{self.path_base}/issue-updated/")
+        parser = JiraRequestParser(request, self.get_response)
+        integration = self.get_integration()
+        # Listed, but still keyed by its clientKey, so Forge events can't find it yet.
+        integration.update(metadata={"forge": {"cloud_id": "cloud-id"}})
+
+        with (
+            override_options({"jira.forge.issue-events-integration-ids": [integration.id]}),
+            patch.object(parser, "get_integration_from_request", return_value=integration),
+        ):
+            parser.get_response()
+
+        assert_webhook_payloads_for_mailbox(
+            mailbox_name=f"jira:{integration.id}", cell_names=[cell.name], request=request
+        )
 
     @responses.activate
     @override_settings(SILO_MODE=SiloMode.CONTROL)

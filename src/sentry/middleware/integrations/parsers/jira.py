@@ -102,9 +102,13 @@ class JiraRequestParser(BaseRequestParser):
             return JiraSentryIssueDetailsControlView.as_view()(self.request, **self.match.kwargs)
 
         if self.view_class in self.outbox_response_cell_classes:
-            # Its changes arrive as Forge events instead.
-            if self.view_class == JiraIssueUpdatedWebhook and integration.id in options.get(
-                "jira.forge.issue-events-integration-ids"
+            # Its changes arrive as Forge events instead. Forge events only find an integration
+            # once it's keyed by its cloud ID, so until then the Connect webhook still applies.
+            if (
+                self.view_class == JiraIssueUpdatedWebhook
+                and integration.id in options.get("jira.forge.issue-events-integration-ids")
+                and integration.external_id
+                == (integration.metadata.get("forge") or {}).get("cloud_id")
             ):
                 return HttpResponse(status=202)
             return self.get_response_from_webhookpayload(
