@@ -54,7 +54,7 @@ describe('useSeerExplorer', () => {
       });
 
       expect(result.current.sessionData).toBeNull();
-      expect(result.current.isPolling).toBe(false);
+      expect(result.current.isBusy).toBe(false);
       expect(result.current.runId).toBeNull();
     });
   });
@@ -321,7 +321,7 @@ describe('useSeerExplorer', () => {
         result.current.sendMessage('Test query');
       });
       await waitFor(() => {
-        expect(result.current.isPolling).toBe(false);
+        expect(result.current.isBusy).toBe(false);
       });
     });
 
@@ -742,7 +742,7 @@ describe('useSeerExplorer', () => {
           queryClient = useQueryClient();
           const explorer = useSeerExplorer();
           renders.push({
-            busy: explorer.isPolling,
+            busy: explorer.isBusy,
             answered: !!explorer.sessionData?.blocks.some(b => b.id === 'assistant-3'),
           });
           return explorer;
@@ -783,7 +783,7 @@ describe('useSeerExplorer', () => {
         },
       });
       act(() => finishSend());
-      await waitFor(() => expect(result.current.isPolling).toBe(false));
+      await waitFor(() => expect(result.current.isBusy).toBe(false));
 
       // Busy on every render from the send until the answer arrived.
       const untilAnswered = renders.slice(sentAt).filter(r => !r.answered);
@@ -823,12 +823,12 @@ describe('useSeerExplorer', () => {
       act(() => result.current.switchToRun(sendingRunId));
       await waitFor(() => expect(result.current.sessionData?.status).toBe('completed'));
       act(() => result.current.sendMessage('Follow-up'));
-      await waitFor(() => expect(result.current.isPolling).toBe(true));
+      await waitFor(() => expect(result.current.isBusy).toBe(true));
 
       act(() => result.current.switchToRun(otherRunId));
       await waitFor(() => expect(result.current.runId).toBe(otherRunId));
       await waitFor(() => expect(result.current.sessionData?.status).toBe('completed'));
-      expect(result.current.isPolling).toBe(false);
+      expect(result.current.isBusy).toBe(false);
 
       act(() => finishSend());
     });
@@ -868,7 +868,7 @@ describe('useSeerExplorer', () => {
           const explorer = useSeerExplorer();
           renders.push({
             runId: explorer.runId,
-            busy: explorer.isPolling,
+            busy: explorer.isBusy,
             answered: !!explorer.sessionData?.blocks.some(b => b.id === 'assistant-3'),
           });
           return explorer;
@@ -1378,7 +1378,7 @@ describe('useSeerExplorer', () => {
         additionalWrapper: SeerExplorerChatStateProvider,
       });
 
-      expect(result.current.isPolling).toBe(false);
+      expect(result.current.isBusy).toBe(false);
     });
 
     it('returns true for polling when session exists with processing status', async () => {
@@ -1396,7 +1396,7 @@ describe('useSeerExplorer', () => {
         result.current.switchToRun(runId);
       });
       await waitFor(() => {
-        expect(result.current.isPolling).toBe(true);
+        expect(result.current.isBusy).toBe(true);
       });
     });
 
@@ -1415,7 +1415,7 @@ describe('useSeerExplorer', () => {
         result.current.switchToRun(runId);
       });
       await waitFor(() => {
-        expect(result.current.isPolling).toBe(true);
+        expect(result.current.isBusy).toBe(true);
       });
     });
 
@@ -1437,7 +1437,7 @@ describe('useSeerExplorer', () => {
         result.current.switchToRun(runId);
       });
       await waitFor(() => {
-        expect(result.current.isPolling).toBe(true);
+        expect(result.current.isBusy).toBe(true);
       });
     });
 
@@ -1463,7 +1463,7 @@ describe('useSeerExplorer', () => {
         result.current.switchToRun(runId);
       });
       await waitFor(() => {
-        expect(result.current.isPolling).toBe(false);
+        expect(result.current.isBusy).toBe(false);
       });
     });
   });
@@ -1513,7 +1513,7 @@ describe('useSeerExplorer', () => {
       act(() => {
         result.current.switchToRun(runId);
       });
-      await waitFor(() => expect(result.current.isPolling).toBe(true));
+      await waitFor(() => expect(result.current.isBusy).toBe(true));
 
       mockPRState({
         pr_creation_status: 'error',
@@ -1926,7 +1926,7 @@ describe('useSeerExplorer', () => {
     const runId = 777;
     const staleUpdatedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
 
-    it('returns isTimedOut=true and isPolling=false and does not re-poll', async () => {
+    it('returns isTimedOut=true and isBusy=false and does not re-poll', async () => {
       const getMock = MockApiClient.addMockResponse({
         url: `${chatUrl}${runId}/`,
         method: 'GET',
@@ -1953,7 +1953,7 @@ describe('useSeerExplorer', () => {
         expect(result.current.isTimedOut).toBe(true);
       });
 
-      expect(result.current.isPolling).toBe(false);
+      expect(result.current.isBusy).toBe(false);
       expect(getMock).toHaveBeenCalledTimes(1);
     });
 
@@ -2003,7 +2003,7 @@ describe('useSeerExplorer', () => {
         expect(result.current.isTimedOut).toBe(true);
       });
 
-      expect(result.current.isPolling).toBe(false);
+      expect(result.current.isBusy).toBe(false);
       expect(result.current.sessionData?.blocks).toHaveLength(1);
       expect(result.current.sessionData?.blocks[0]?.id).toBe('msg-1');
     });

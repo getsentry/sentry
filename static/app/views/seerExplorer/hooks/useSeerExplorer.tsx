@@ -768,7 +768,7 @@ export const useSeerExplorer = () => {
     sessionData: processedSessionData,
     featureId: apiData?.feature_id ?? null,
     /** The chat is busy: Seer is working on it, or a message sent to it is still in flight. */
-    isPolling: isBusy,
+    isBusy,
     isError,
     /** The session itself came back errored with nothing to render. */
     hasSessionLoadError,

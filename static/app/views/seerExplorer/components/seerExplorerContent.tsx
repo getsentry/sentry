@@ -217,7 +217,7 @@ export function SeerExplorerContent({
     runId,
     sessionData,
     featureId,
-    isPolling,
+    isBusy,
     isError,
     hasSessionLoadError,
     errorStatusCode,
@@ -420,7 +420,7 @@ export function SeerExplorerContent({
   }
 
   const suggestions = useChatSuggestions({
-    enabled: isEmptyState && !chatPrompt && !showLoadError && !isPolling && !readOnly,
+    enabled: isEmptyState && !chatPrompt && !showLoadError && !isBusy && !readOnly,
     allowStructuredContext: true,
   });
   const handleSuggestionClick = useCallback(
@@ -670,11 +670,7 @@ export function SeerExplorerContent({
 
   // - Input section handlers -------------------------------------------------
   const canSendMessage =
-    !readOnly &&
-    !showLoadError &&
-    !isPolling &&
-    !isSendBlocked &&
-    !!inputValue.text.trim();
+    !readOnly && !showLoadError && !isBusy && !isSendBlocked && !!inputValue.text.trim();
   const restartInFlightRef = useRef(false);
   const handleSend = useCallback(() => {
     // Checked before `/investigate`, which starts a run of its own. The draft stays.
@@ -873,9 +869,9 @@ export function SeerExplorerContent({
 
   // Interrupt button and placeholder state
   const interruptState =
-    isPolling && hasSentInterrupt
+    isBusy && hasSentInterrupt
       ? 'requested'
-      : isPolling
+      : isBusy
         ? 'can-interrupt'
         : hasSentInterrupt
           ? 'completed'
@@ -901,7 +897,7 @@ export function SeerExplorerContent({
 
   return (
     <AutofixChatProvider
-      isBusy={isPolling}
+      isBusy={isBusy}
       reportOutOfCredits={isComposerShown ? reportOutOfCredits : undefined}
       sendMessage={readOnly || isSendBlocked ? undefined : postMessage}
     >
@@ -927,7 +923,7 @@ export function SeerExplorerContent({
         <BlocksContainer ref={scrollContainerRef} onClick={handleBlocksClick}>
           {showEmptyState ? (
             <EmptyState
-              isLoading={isPolling}
+              isLoading={isBusy}
               isError={showLoadError}
               errorStatusCode={errorStatusCode}
               onStartNewChat={showLoadError ? handleStartNewChat : undefined}
