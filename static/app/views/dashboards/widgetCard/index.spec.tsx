@@ -31,6 +31,7 @@ import {
   SeerExplorerContext,
   useSeerExplorerContext,
 } from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import * as seerExplorerUtils from 'sentry/views/seerExplorer/utils';
 
 import {ReleaseWidgetQueries} from './releaseWidgetQueries';
 
@@ -203,6 +204,10 @@ describe('Dashboards > WidgetCard', () => {
         </SeerExplorerContext.Provider>
       );
     }
+    // The route as the page context sees it, which "Ask Seer" chips depend on.
+    const routeSpy = jest
+      .spyOn(seerExplorerUtils, 'usePageRouteString')
+      .mockReturnValue('/dashboard/:dashboardId/');
     render(
       <WidgetCard
         widget={{...multipleQueryWidget, id: '7'}}
@@ -235,6 +240,7 @@ describe('Dashboards > WidgetCard', () => {
       type: 'widget',
       id: '7',
       title: 'Errors',
+      parentNodeId: expect.any(String),
       data: expect.objectContaining({
         title: 'Errors',
         widgetType: WidgetType.ERRORS,
@@ -247,6 +253,7 @@ describe('Dashboards > WidgetCard', () => {
         ],
       }),
     });
+    routeSpy.mockRestore();
   });
 
   it('renders widget description in dashboard', async () => {

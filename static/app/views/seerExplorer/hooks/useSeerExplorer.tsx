@@ -21,10 +21,7 @@ import {
   toChatPromptMetadata,
   type ChatPrompt,
 } from 'sentry/views/seerExplorer/chatPrompt';
-import {
-  addContextChipsToPageContext,
-  type ContextChip,
-} from 'sentry/views/seerExplorer/contextChips';
+import type {ContextChip} from 'sentry/views/seerExplorer/contextChips';
 import type {LLMContextLocation} from 'sentry/views/seerExplorer/contexts/llmContextTypes';
 import {
   useSeerExplorerChatDispatch,
@@ -534,15 +531,16 @@ export const useSeerExplorer = () => {
         dispatch({type: 'set chat prompt', payload: null});
       }
 
-      // Attached chips go with the user's next message, not with a retry.
-      const contextChips = usesPendingChatPrompt ? pendingContextChips : [];
+      // The page context captured below carries the attached chips' nodes, so
+      // they're spent once this send goes out, and put back if it fails.
+      const contextChips = pendingContextChips;
       if (contextChips.length > 0) {
         dispatch({type: 'set context chips', payload: []});
       }
 
       const pageName = getPageReferrer();
 
-      const {snapshot, screenshot, isStructured} = capturePageContext({
+      const {snapshot, screenshot} = capturePageContext({
         route: pageName,
         allowStructured: true,
       });
@@ -608,12 +606,7 @@ export const useSeerExplorer = () => {
           `${moment().tz(timezone).format()}[${timezone}]`,
           moment().utc().format(),
         ],
-        screenshot: addContextChipsToPageContext({
-          chips: contextChips,
-          isStructured,
-          screenshot,
-          snapshot,
-        }),
+        screenshot,
         overrideBashModeEnabled,
       });
     },

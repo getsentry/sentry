@@ -53,7 +53,7 @@ import type {
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
-import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import {useAddContextChip} from 'sentry/views/seerExplorer/hooks/useContextChips';
 
 import {BreakdownTotal} from './breakdownTotal';
 import {useWidgetChartLayers} from './useWidgetChartLayers';
@@ -182,15 +182,16 @@ function WidgetCard(props: Props) {
   };
   useLLMContext(widgetLLMContext);
 
-  const {addContextChip} = useSeerExplorerContext();
+  const addContextChip = useAddContextChip();
   const askSeer = () =>
-    addContextChip({
+    addContextChip?.({
       type: 'widget',
       id: props.widget.id ?? props.widget.tempId ?? props.index ?? props.widget.title,
       title: props.widget.title || undefined,
       data: widgetLLMContext,
     });
   const canAskSeer =
+    addContextChip !== undefined &&
     organization.features.includes('seer-explorer-chat-prompts') &&
     isSeerExplorerEnabled(organization);
 

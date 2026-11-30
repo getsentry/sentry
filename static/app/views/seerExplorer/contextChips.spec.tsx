@@ -1,9 +1,8 @@
-import type {LLMContextSnapshot} from './contexts/llmContextTypes';
 import {
-  addContextChipsToPageContext,
   getContextChipKey,
   getContextChipLabel,
-  serializeContextChips,
+  getContextChipNodeData,
+  getContextChipNodeId,
   toContextChipData,
   type ContextChip,
 } from './contextChips';
@@ -14,18 +13,12 @@ const widget: ContextChip = {
   title: 'p95 latency',
   data: {title: 'p95 latency'},
 };
-const rootCause: ContextChip = {
-  type: 'autofix-step',
-  id: 'root_cause',
-  step: 'root_cause',
-  title: 'Root Cause',
-  data: {autofixStep: 'root_cause'},
-};
 
 describe('context chips', () => {
-  it('keys a chip by its type and id', () => {
+  it('keys a chip and its node by its type and id', () => {
     expect(getContextChipKey(widget)).toBe('widget:7');
     expect(getContextChipKey({...widget, type: 'investigation'})).toBe('investigation:7');
+    expect(getContextChipNodeId(widget)).toBe('attached-context:widget:7');
   });
 
   it('labels a chip with how many items it stands for', () => {
@@ -33,7 +26,7 @@ describe('context chips', () => {
     expect(getContextChipLabel({...widget, type: 'hypothesis', count: 4})).toBe(
       '4 hypotheses'
     );
-    expect(getContextChipLabel(rootCause)).toBe('1 autofix step');
+    expect(getContextChipLabel({...widget, type: 'investigation-block'})).toBe('1 block');
   });
 
   it('copies data as plain JSON and drops what cannot be serialized', () => {
@@ -45,86 +38,13 @@ describe('context chips', () => {
     expect(toContextChipData(circular)).toBeUndefined();
   });
 
-  it('serializes only what Seer needs', () => {
-    expect(serializeContextChips([widget, rootCause])).toEqual([
-      {type: 'widget', title: 'p95 latency', data: {title: 'p95 latency'}},
-      {type: 'autofix-step', title: 'Root Cause', data: {autofixStep: 'root_cause'}},
-    ]);
-  });
-
-  describe('addContextChipsToPageContext', () => {
-    const snapshot: LLMContextSnapshot = {
-      version: 1,
-      nodes: [{nodeType: 'issue-list', priority: 2, data: {}, children: []}],
-    };
-
-    it('leaves the page context alone without chips', () => {
-      expect(
-        addContextChipsToPageContext({
-          chips: [],
-          isStructured: true,
-          screenshot: 'ascii',
-          snapshot,
-        })
-      ).toBe('ascii');
-    });
-
-    it('puts the chips first in a structured snapshot, at its top priority', () => {
-      const result = JSON.parse(
-        addContextChipsToPageContext({
-          chips: [widget],
-          isStructured: true,
-          screenshot: undefined,
-          snapshot,
-        })!
-      );
-      expect(result.nodes).toEqual([
-        {
-          nodeType: 'context_items',
-          priority: 2,
-          data: {description: 'The user attached these items to their message.'},
-          children: [
-            {
-              nodeType: 'widget',
-              priority: 2,
-              data: {title: 'p95 latency', data: {title: 'p95 latency'}},
-              children: [],
-            },
-          ],
-        },
-        snapshot.nodes[0],
-      ]);
-    });
-
-    it('adds a section after an ASCII rendering', () => {
-      const result = addContextChipsToPageContext({
-        chips: [widget],
-        isStructured: false,
-        screenshot: 'ascii',
-        snapshot,
-      });
-      expect(result).toBe(
-        [
-          'ascii',
-          '',
-          '## Attached context',
-          'The user attached these items to their message.',
-          '```json',
-          JSON.stringify(serializeContextChips([widget]), null, 2),
-          '```',
-        ].join('\n')
-      );
-    });
-
-    it('sends the section alone when there is no rendering', () => {
-      expect(
-        addContextChipsToPageContext({
-          chips: [widget],
-          isStructured: false,
-          screenshot: undefined,
-          snapshot: undefined,
-        })
-      ).toMatch(/^## Attached context\n/);
+  it("gives the chip's node what Seer needs, without the parent's id", () => {
+    expect(getContextChipNodeData({...widget, parentNodeId: 'r1'})).toEqual({
+      contextHint: expect.stringContaining('attached this widget'),
+      itemType: 'widget',
+      title: 'p95 latency',
+      count: undefined,
+      data: {title: 'p95 latency'},
     });
   });
 });

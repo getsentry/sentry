@@ -197,7 +197,7 @@ describe('ArtifactCard', () => {
       openMembership: true,
       hideAiFeatures: false,
     });
-    const addContextChip = jest.fn();
+    const openChatPrompt = jest.fn();
     const {useSeerExplorerContext: actualUseSeerExplorerContext} = jest.requireActual(
       'sentry/views/seerExplorer/useSeerExplorerContext'
     );
@@ -205,7 +205,7 @@ describe('ArtifactCard', () => {
     beforeEach(() => {
       jest
         .mocked(useSeerExplorerContext)
-        .mockImplementation(() => ({...actualUseSeerExplorerContext(), addContextChip}));
+        .mockImplementation(() => ({...actualUseSeerExplorerContext(), openChatPrompt}));
     });
 
     afterEach(() => {
@@ -227,7 +227,7 @@ describe('ArtifactCard', () => {
           />
         ),
         'root_cause',
-        'Root Cause',
+        'How can this root cause be improved?',
       ],
       [
         'plan',
@@ -240,7 +240,7 @@ describe('ArtifactCard', () => {
           />
         ),
         'solution',
-        'Plan',
+        'How can this plan be improved?',
       ],
       [
         'code changes',
@@ -254,33 +254,35 @@ describe('ArtifactCard', () => {
           />
         ),
         'code_changes',
-        'Code Changes',
+        'How can this code change be improved?',
       ],
-    ])('opens Seer Agent from the %s re-run button', async (_name, card, step, title) => {
-      render(card(), {organization: chatOrganization});
+    ])(
+      'opens Seer Agent from the %s re-run button',
+      async (_name, card, step, question) => {
+        render(card(), {organization: chatOrganization});
 
-      expect(screen.queryByRole('button', {name: 'Re-run step'})).not.toBeInTheDocument();
-      const chatButton = screen.getByRole('button', {
-        name: 'Chat with Seer about this step',
-      });
-      await userEvent.hover(chatButton);
-      expect(
-        await screen.findByText(
-          'Chat with Seer about this step, or provide more context for it to re-run'
-        )
-      ).toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', {name: 'Re-run step'})
+        ).not.toBeInTheDocument();
+        const chatButton = screen.getByRole('button', {
+          name: 'Chat with Seer about this step',
+        });
+        await userEvent.hover(chatButton);
+        expect(
+          await screen.findByText(
+            'Chat with Seer about this step, or provide more context for it to re-run'
+          )
+        ).toBeInTheDocument();
 
-      await userEvent.click(chatButton);
+        await userEvent.click(chatButton);
 
-      expect(addContextChip).toHaveBeenCalledWith({
-        type: 'autofix-step',
-        id: step,
-        step,
-        title,
-        data: {autofixStep: step},
-      });
-      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    });
+        expect(openChatPrompt).toHaveBeenCalledWith({
+          prompt: question,
+          context: {autofixStep: step},
+        });
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      }
+    );
 
     it('keeps the re-run prompt without chat prompts', async () => {
       render(
@@ -302,7 +304,7 @@ describe('ArtifactCard', () => {
 
       await userEvent.click(screen.getByRole('button', {name: 'Re-run step'}));
 
-      expect(addContextChip).not.toHaveBeenCalled();
+      expect(openChatPrompt).not.toHaveBeenCalled();
       expect(screen.getByRole('textbox')).toBeInTheDocument();
     });
   });

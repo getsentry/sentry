@@ -21,6 +21,7 @@ export type LLMContextNodeType =
   | 'alert-builder'
   | 'alert-detail'
   | 'alert-list'
+  | 'attached-context'
   | 'autofix'
   | 'chart'
   | 'dashboard'

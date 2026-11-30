@@ -25,6 +25,7 @@ import {
 } from './components/drawer/useSeerExplorerDrawer';
 import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
+import {useContextChipNodes} from './hooks/useContextChips';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
 import {toContextChipData, type ContextChip} from './contextChips';
@@ -49,6 +50,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {runId, chatStates} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
   const [lastViewedAt, setLastViewedAt] = useState<number>(() => Date.now());
+  useContextChipNodes();
 
   const isSidebarMode = useIsSeerExplorerSidebarEnabled();
 

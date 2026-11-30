@@ -2,10 +2,7 @@ import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
-import {
-  useSeerExplorerContext,
-  type SeerExplorerContextValue,
-} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import {useAddContextChip} from 'sentry/views/seerExplorer/hooks/useContextChips';
 
 import type {
   InvestigationBlock,
@@ -21,18 +18,16 @@ import type {
  * next message. Refining a block or steering the investigation happens in that
  * chat.
  *
- * The context is what that thing reports to the LLM context tree: the
- * investigation page registers an "investigation" node, and its hypotheses and
- * blocks register their own nodes beneath it.
+ * The chip's node goes under the node the entry point sits in: the
+ * investigation page registers an "investigation" node, and its blocks
+ * register their own nodes beneath it.
  *
  * Returns undefined where that isn't available, and callers leave out their
  * "Ask Seer" entry point.
  */
-export function useInvestigationAskSeer():
-  | SeerExplorerContextValue['addContextChip']
-  | undefined {
+export function useInvestigationAskSeer(): ReturnType<typeof useAddContextChip> {
   const organization = useOrganization();
-  const {addContextChip} = useSeerExplorerContext();
+  const addContextChip = useAddContextChip();
 
   const isAvailable =
     organization.features.includes('seer-explorer-chat-prompts') &&

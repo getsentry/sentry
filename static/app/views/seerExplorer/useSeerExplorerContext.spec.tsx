@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, type ReactNode} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
@@ -10,6 +10,9 @@ import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {SeerExplorerSidebarLayout} from './components/sidebar/seerExplorerSidebarLayout';
+import type {LLMContextNodeSnapshot} from './contexts/llmContextTypes';
+import {registerLLMContext} from './contexts/registerLLMContext';
+import {useAddContextChip} from './hooks/useContextChips';
 import type {ContextChip} from './contextChips';
 import {SeerExplorerChatStateProvider} from './seerExplorerChatStateContext';
 import {SeerExplorerContextProvider} from './seerExplorerContextProvider';
@@ -39,13 +42,21 @@ function AskSeerEntryPoint({label, prompt}: {label: string; prompt: string}) {
 
 /** An "Ask Seer" entry point that attaches what it's about to the next message. */
 function AttachEntryPoint({chip, label}: {chip: ContextChip; label: string}) {
-  const {addContextChip} = useSeerExplorerContext();
+  const addContextChip = useAddContextChip();
+  if (!addContextChip) {
+    return null;
+  }
   return (
     <button type="button" onClick={() => addContextChip(chip)}>
       {label}
     </button>
   );
 }
+
+/** The page the entry points sit in, whose node their chips' nodes go under. */
+const PageNode = registerLLMContext('issue-list', ({children}: {children: ReactNode}) => (
+  <Fragment>{children}</Fragment>
+));
 
 /** Stands in for the top-bar toggle. */
 function OpenExplorer() {
@@ -57,7 +68,7 @@ function OpenExplorer() {
   );
 }
 
-function tree(entryPoints?: React.ReactNode) {
+function tree(entryPoints?: ReactNode) {
   return (
     <SeerExplorerSessionsProvider>
       <SeerExplorerChatStateProvider>
@@ -442,7 +453,17 @@ describe('addContextChip', () => {
 
   let postChat!: jest.Mock;
 
+  /** Puts the test on `route`, as the composer and the page context capture see it. */
+  function mockRoute(route: string) {
+    jest.spyOn(seerExplorerUtils, 'usePageRouteString').mockReturnValue(route);
+    jest
+      .spyOn(seerExplorerUtils, 'usePageReferrer')
+      .mockReturnValue({getPageReferrer: () => route});
+  }
+
   beforeEach(() => {
+    // The issue list sends the structured snapshot as its page context.
+    mockRoute('/issues/');
     MockApiClient.clearMockResponses();
     sessionStorage.clear();
     localStorage.clear();
@@ -474,25 +495,18 @@ describe('addContextChip', () => {
     jest.restoreAllMocks();
   });
 
-  /** The attached items in a message's page context, from either format. */
-  function getAttachedItems(onPageContext: string) {
-    const section = onPageContext.match(
-      /## Attached context\n.*\n```json\n([\s\S]*)\n```$/
+  function renderPage(entryPoints: ReactNode) {
+    return render(tree(<PageNode>{entryPoints}</PageNode>), {organization});
+  }
+
+  /** The attached-context nodes under the page's node in a message's page context. */
+  function getAttachedNodes(onPageContext: string) {
+    const page = JSON.parse(onPageContext).nodes.find(
+      (node: LLMContextNodeSnapshot) => node.nodeType === 'issue-list'
     );
-    if (section) {
-      return {format: 'ascii', items: JSON.parse(section[1]!)};
-    }
-    const [node] = JSON.parse(onPageContext).nodes;
-    expect(node.nodeType).toBe('context_items');
-    return {
-      format: 'structured',
-      items: node.children.map(
-        ({nodeType, data}: {data: Record<string, unknown>; nodeType: string}) => ({
-          type: nodeType,
-          ...data,
-        })
-      ),
-    };
+    return page.children.filter(
+      (node: LLMContextNodeSnapshot) => node.nodeType === 'attached-context'
+    );
   }
 
   // One per "Ask Seer" entry point, shaped as that entry point builds it.
@@ -542,24 +556,11 @@ describe('addContextChip', () => {
       },
       '1 block',
     ],
-    [
-      'autofix rethink',
-      {
-        type: 'autofix-step',
-        id: 'root_cause',
-        step: 'root_cause',
-        title: 'Root Cause',
-        data: {autofixStep: 'root_cause'},
-      },
-      '1 autofix step',
-    ],
   ];
 
   describe.each(entryPointChips)('from the %s', (_name, chip, label) => {
-    const expectedItem = {type: chip.type, title: chip.title, data: chip.data};
-
     it('attaches a chip and focuses the composer without sending', async () => {
-      render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+      renderPage(<AttachEntryPoint chip={chip} label="attach" />);
 
       await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
 
@@ -569,8 +570,51 @@ describe('addContextChip', () => {
       expect(postChat).not.toHaveBeenCalled();
     });
 
-    it('removes the chip, and nothing is attached to the next message', async () => {
-      render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+    it("sends the chip's node in the page context with the next message, then clears it", async () => {
+      renderPage(<AttachEntryPoint chip={chip} label="attach" />);
+
+      await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+      await userEvent.type(await getSeerExplorerInput(), 'why did it jump?');
+      await userEvent.keyboard('{Enter}');
+
+      await waitFor(() => expect(postChat).toHaveBeenCalled());
+      const {query, on_page_context, chat_prompt} = postChat.mock.calls[0][1].data;
+      expect(query).toBe('why did it jump?');
+      // A chip is the user's own context, not a question from Seer.
+      expect(chat_prompt).toBeUndefined();
+      expect(getAttachedNodes(on_page_context)).toEqual([
+        expect.objectContaining({
+          // As JSON, which leaves out a chip's unset title or count.
+          data: expect.objectContaining(
+            JSON.parse(
+              JSON.stringify({
+                itemType: chip.type,
+                title: chip.title,
+                count: chip.count,
+                data: chip.data,
+              })
+            )
+          ),
+        }),
+      ]);
+      await waitFor(() =>
+        expect(screen.queryByRole('group', {name: label})).not.toBeInTheDocument()
+      );
+
+      // Spent: the next message, to the run the first one started, carries no chip.
+      const postRun = MockApiClient.addMockResponse({
+        url: `${chatUrl}1/`,
+        method: 'POST',
+        body: {run_id: 1},
+      });
+      await userEvent.type(await getSeerExplorerInput(), 'and now?');
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(postRun).toHaveBeenCalled());
+      expect(getAttachedNodes(postRun.mock.calls[0][1].data.on_page_context)).toEqual([]);
+    });
+
+    it('removes the chip and its node', async () => {
+      renderPage(<AttachEntryPoint chip={chip} label="attach" />);
 
       await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
       await userEvent.click(
@@ -584,53 +628,29 @@ describe('addContextChip', () => {
       await userEvent.type(editor, 'why?');
       await userEvent.keyboard('{Enter}');
       await waitFor(() => expect(postChat).toHaveBeenCalled());
-      expect(postChat.mock.calls[0][1].data.on_page_context ?? '').not.toContain(
-        'Attached context'
+      expect(getAttachedNodes(postChat.mock.calls[0][1].data.on_page_context)).toEqual(
+        []
       );
     });
+  });
 
-    it.each([
-      ['an ASCII', 'ascii', '/explore/discover/homepage/'],
-      ['a structured', 'structured', '/issues/'],
-    ])(
-      'sends it with the next message on %s route, then clears it',
-      async (_route, format, route) => {
-        jest
-          .spyOn(seerExplorerUtils, 'usePageReferrer')
-          .mockReturnValue({getPageReferrer: () => route});
-        render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+  it("doesn't offer a chip where the page context is an ASCII rendering", async () => {
+    mockRoute('/explore/discover/homepage/');
+    renderPage(<AttachEntryPoint chip={entryPointChips[0]![1]} label="attach" />);
 
-        await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
-        await userEvent.type(await getSeerExplorerInput(), 'why did it jump?');
-        await userEvent.keyboard('{Enter}');
-
-        await waitFor(() => expect(postChat).toHaveBeenCalled());
-        const {query, on_page_context, chat_prompt} = postChat.mock.calls[0][1].data;
-        expect(query).toBe('why did it jump?');
-        // A chip is the user's own context, not a question from Seer.
-        expect(chat_prompt).toBeUndefined();
-        expect(getAttachedItems(on_page_context)).toEqual({
-          format,
-          items: [expectedItem],
-        });
-        await waitFor(() =>
-          expect(screen.queryByRole('group', {name: label})).not.toBeInTheDocument()
-        );
-      }
-    );
+    await userEvent.click(await screen.findByRole('button', {name: 'open-explorer'}));
+    await getSeerExplorerInput();
+    expect(screen.queryByRole('button', {name: 'attach'})).not.toBeInTheDocument();
   });
 
   it('shows the same item once, and different items side by side', async () => {
     const [, widget] = entryPointChips[0]!;
     const [, block] = entryPointChips[4]!;
-    render(
-      tree(
-        <Fragment>
-          <AttachEntryPoint chip={widget} label="attach-widget" />
-          <AttachEntryPoint chip={block} label="attach-block" />
-        </Fragment>
-      ),
-      {organization}
+    renderPage(
+      <Fragment>
+        <AttachEntryPoint chip={widget} label="attach-widget" />
+        <AttachEntryPoint chip={block} label="attach-block" />
+      </Fragment>
     );
 
     await userEvent.click(await screen.findByRole('button', {name: 'attach-widget'}));
@@ -639,6 +659,29 @@ describe('addContextChip', () => {
 
     expect(await screen.findAllByRole('group', {name: '1 widget'})).toHaveLength(1);
     expect(screen.getByRole('group', {name: '1 block'})).toBeInTheDocument();
+
+    await userEvent.type(await getSeerExplorerInput(), 'compare them');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(postChat).toHaveBeenCalled());
+    expect(
+      getAttachedNodes(postChat.mock.calls[0][1].data.on_page_context).map(
+        (node: LLMContextNodeSnapshot) => (node.data as {itemType: string}).itemType
+      )
+    ).toEqual(['widget', 'investigation-block']);
+  });
+
+  it('drops the chip when the page it was attached from goes away', async () => {
+    const [, chip] = entryPointChips[0]!;
+    const {rerender} = renderPage(<AttachEntryPoint chip={chip} label="attach" />);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
+    expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
+
+    rerender(tree());
+
+    await waitFor(() =>
+      expect(screen.queryByRole('group', {name: '1 widget'})).not.toBeInTheDocument()
+    );
   });
 
   it('puts the chips back when the message fails to send', async () => {
@@ -649,13 +692,21 @@ describe('addContextChip', () => {
       statusCode: 500,
       body: {detail: 'Failed to start or continue chat session'},
     });
-    render(tree(<AttachEntryPoint chip={chip} label="attach" />), {organization});
+    renderPage(<AttachEntryPoint chip={chip} label="attach" />);
 
     await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
     await userEvent.type(await getSeerExplorerInput(), 'why?');
     await userEvent.keyboard('{Enter}');
-    await waitFor(() => expect(postFailing).toHaveBeenCalled());
+    await waitFor(() => expect(postFailing).toHaveBeenCalledTimes(1));
 
     expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
+
+    // The retry carries the chip's node again.
+    await userEvent.click(await getSeerExplorerInput());
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(postFailing).toHaveBeenCalledTimes(2));
+    expect(getAttachedNodes(postFailing.mock.calls[1][1].data.on_page_context)).toEqual([
+      expect.objectContaining({data: expect.objectContaining({itemType: 'widget'})}),
+    ]);
   });
 });

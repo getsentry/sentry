@@ -44,6 +44,7 @@ import {
   useSeerExplorerContext,
   type SeerExplorerContextValue,
 } from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import * as seerExplorerUtils from 'sentry/views/seerExplorer/utils';
 
 jest.unmock('@tanstack/react-pacer');
 
@@ -84,6 +85,10 @@ function renderView(
   queryClient = makeTestQueryClient(),
   addContextChip?: SeerExplorerContextValue['addContextChip']
 ) {
+  // The route as the page context sees it, which "Ask Seer" chips depend on.
+  jest
+    .spyOn(seerExplorerUtils, 'usePageRouteString')
+    .mockReturnValue('/seer/investigations/:investigationId/');
   const result = render(<InvestigationDetailView />, {
     additionalWrapper: ({children}) => {
       return (
@@ -2411,6 +2416,7 @@ describe('Investigation detail', () => {
       type: 'investigation-block',
       id: 'block-2',
       title: 'Latency query',
+      parentNodeId: expect.any(String),
       data: {
         investigation: {
           id: 'investigation-1',
@@ -2462,6 +2468,7 @@ describe('Investigation detail', () => {
       type: 'investigation-block',
       id: 'block-1',
       title: 'Summary',
+      parentNodeId: expect.any(String),
       data: {
         investigation: {
           id: 'investigation-1',

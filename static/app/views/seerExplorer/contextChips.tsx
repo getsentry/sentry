@@ -5,34 +5,26 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconStack} from '@sentry/icons/stack';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
-import type {AutofixExplorerStep} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {tn} from 'sentry/locale';
 
-import type {
-  LLMContextNodeSnapshot,
-  LLMContextSnapshot,
-} from './contexts/llmContextTypes';
-
-type ContextChipBase = {
+/**
+ * Something an "Ask Seer" entry point attached to the composer draft. While
+ * attached, it's an `attached-context` node of the page's LLM context, so it
+ * goes out with the next message the user sends.
+ */
+export type ContextChip = {
   /** JSON describing the item, as the entry point captured it. */
   data: unknown;
   /** Unique within the chip's type, so attaching the same item twice keeps one chip. */
   id: string;
+  type: 'widget' | 'investigation' | 'hypothesis' | 'investigation-block';
   /** How many items the chip stands for, like every hypothesis on a panel. */
   count?: number;
+  /** The LLM context node the entry point sits in, which the chip's node goes under. */
+  parentNodeId?: string;
   /** What the item is called, for the chip's tooltip. */
   title?: string;
 };
-
-/**
- * Something an "Ask Seer" entry point attached to the composer draft. It goes
- * out with the next message the user sends.
- */
-export type ContextChip =
-  | (ContextChipBase & {
-      type: 'widget' | 'investigation' | 'hypothesis' | 'investigation-block';
-    })
-  | (ContextChipBase & {step: AutofixExplorerStep; type: 'autofix-step'});
 
 export function getContextChipKey(chip: ContextChip): string {
   return `${chip.type}:${chip.id}`;
@@ -49,17 +41,14 @@ export function getContextChipLabel(chip: ContextChip): string {
       return tn('%s hypothesis', '%s hypotheses', count);
     case 'investigation-block':
       return tn('%s block', '%s blocks', count);
-    case 'autofix-step':
-      return tn('%s autofix step', '%s autofix steps', count);
     default:
       throw new Error('Unknown context chip type');
   }
 }
 
-// None of these is a Seer embed, so they don't come from SEER_EMBED_ICONS. An
-// autofix step uses SEER_AUTOFIX_STEP_ICONS, the autofix embed's per-step icon.
+// None of these is a Seer embed, so they don't come from SEER_EMBED_ICONS.
 export const CONTEXT_CHIP_ICONS: Record<
-  Exclude<ContextChip['type'], 'autofix-step'>,
+  ContextChip['type'],
   ComponentType<SVGIconProps>
 > = {
   widget: IconGraph,
@@ -82,64 +71,20 @@ export function toContextChipData(data: unknown): unknown {
   }
 }
 
-type ContextItem = {data: unknown; type: ContextChip['type']; title?: string};
-
-/**
- * The context chips as Seer receives them. Both page context formats below
- * carry this, so the chips can move to their own field in one place.
- */
-export function serializeContextChips(chips: readonly ContextChip[]): ContextItem[] {
-  return chips.map(chip => ({type: chip.type, title: chip.title, data: chip.data}));
+/** The id of a chip's node in the LLM context registry. */
+export function getContextChipNodeId(chip: ContextChip): string {
+  return `attached-context:${getContextChipKey(chip)}`;
 }
 
-const CONTEXT_ITEMS_DESCRIPTION = 'The user attached these items to their message.';
-
-/**
- * Adds the context chips to the page context sent with a message: as their
- * own node of the structured snapshot, or as a section after an ASCII
- * rendering. A stopgap until the chat endpoint takes attachments.
- */
-export function addContextChipsToPageContext({
-  chips,
-  isStructured,
-  screenshot,
-  snapshot,
-}: {
-  chips: readonly ContextChip[];
-  isStructured: boolean;
-  screenshot: string | undefined;
-  snapshot: LLMContextSnapshot | undefined;
-}): string | undefined {
-  if (chips.length === 0) {
-    return screenshot;
-  }
-  const items = serializeContextChips(chips);
-
-  if (isStructured && snapshot) {
-    // The endpoint renders only the root nodes at the top priority, and only the
-    // first ten of them, so this node goes first at that priority.
-    const priority =
-      snapshot.nodes.length > 0 ? Math.max(...snapshot.nodes.map(n => n.priority)) : 0;
-    const node: LLMContextNodeSnapshot = {
-      nodeType: 'context_items',
-      priority,
-      data: {description: CONTEXT_ITEMS_DESCRIPTION},
-      children: items.map(({type, ...item}) => ({
-        nodeType: type,
-        priority,
-        data: item,
-        children: [],
-      })),
-    };
-    return JSON.stringify({...snapshot, nodes: [node, ...snapshot.nodes]});
-  }
-
-  const section = [
-    '## Attached context',
-    CONTEXT_ITEMS_DESCRIPTION,
-    '```json',
-    JSON.stringify(items, null, 2),
-    '```',
-  ].join('\n');
-  return screenshot ? `${screenshot}\n\n${section}` : section;
+/** What a chip's `attached-context` node tells Seer. */
+export function getContextChipNodeData(chip: ContextChip) {
+  return {
+    contextHint:
+      `The user attached this ${chip.type} to their message with "Ask Seer". ` +
+      'When they refer to "this" or "it", they most likely mean it.',
+    itemType: chip.type,
+    title: chip.title,
+    count: chip.count,
+    data: chip.data,
+  };
 }
