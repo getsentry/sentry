@@ -108,6 +108,30 @@ describe('OrganizationDataForwardingSetup', () => {
     expect(await screen.findByRole('textbox', {name: 'Instance URL'})).toBeEnabled();
   });
 
+  it('falls back when a provider selected during loading is already configured', async () => {
+    const forwarders = Promise.withResolvers<DataForwarder[]>();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/forwarding/`,
+      body: () => forwarders.promise,
+    });
+    render(<OrganizationDataForwardingSetup />, {organization});
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Segment'}));
+    await userEvent.click(screen.getByRole('tab', {name: 'Splunk'}));
+    forwarders.resolve([dataForwarder(DataForwarderProviderSlug.SPLUNK)]);
+
+    expect(await screen.findByRole('textbox', {name: 'Write Key'})).toBeEnabled();
+    expect(screen.getByRole('tab', {name: 'Segment'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tab', {name: 'Splunk'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
+  });
+
   it('shows a warning without a form when all providers are configured', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/forwarding/`,

@@ -51,7 +51,9 @@ export default function OrganizationDataForwardingSetup() {
     DataForwarderProviderSlug | undefined
   >(undefined);
   const provider =
-    selectedProvider ?? PROVIDER_TAB_ORDER.find(key => !disabledProviders.has(key));
+    selectedProvider && !disabledProviders.has(selectedProvider)
+      ? selectedProvider
+      : PROVIDER_TAB_ORDER.find(key => !disabledProviders.has(key));
   const {mutate: createDataForwarder} = useMutateDataForwarder({
     params: {orgSlug: organization.slug},
     onSuccess: df => {
