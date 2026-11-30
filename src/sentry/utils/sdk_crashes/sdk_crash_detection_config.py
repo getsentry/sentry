@@ -117,11 +117,12 @@ class SDKCrashDetectionConfig:
     sdk_crash_ignore_when_only_sdk_frame_matchers: set[FunctionAndModulePattern] = field(
         default_factory=set
     )
-    """The function and module patterns of SDK frames that mostly only call super or forward the
-    call to a delegate. When the SDK frame closest to the crash matches, the crash is still
-    reported, but tagged with sdk_crash_type:super-call, because it most likely stems from the
-    code the SDK frame calls and not from the SDK."""
-    sdk_crash_super_call_matchers: set[FunctionAndModulePattern] = field(default_factory=set)
+    """Maps a tag value to function and module patterns. When the SDK frame closest to the crash
+    matches one of the patterns, the crash is still reported, but tagged with sdk_crash_type set to
+    that value. Use this for SDK frames that are most likely not the cause of the crash, but where
+    we can't rule it out. For example, {"super-call": {...}} for SDK frames that mostly only call
+    super or forward the call to a delegate."""
+    sdk_crash_tag_matchers: dict[str, set[FunctionAndModulePattern]] = field(default_factory=dict)
     """Matcher groups evaluated against the full stacktrace. The crash is ignored when every
     pattern of any group matches some frame in the stacktrace (and, when a group sets
     require_sdk_frame_after, its last pattern is directly followed by an SDK frame). Use this for
@@ -552,18 +553,21 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                     for log_function in ("v", "d", "i", "w", "e", "wtf")
                 ),
             },
-            sdk_crash_super_call_matchers={
-                # Our window callbacks record a copy of the touch event and then forward it to the
-                # next callback in the chain. A crash while copying or recycling the event is
-                # extremely unlikely, so these crashes are most likely not SDK crashes.
-                FunctionAndModulePattern(
-                    module_pattern="io.sentry.android.core.internal.gestures.SentryWindowCallback",
-                    function_pattern="dispatchTouchEvent",
-                ),
-                FunctionAndModulePattern(
-                    module_pattern="io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
-                    function_pattern="dispatchTouchEvent",
-                ),
+            sdk_crash_tag_matchers={
+                "super-call": {
+                    # Our window callbacks record a copy of the touch event and then forward it
+                    # to the next callback in the chain. A crash while copying or recycling the
+                    # event is extremely unlikely, so these crashes are most likely not SDK
+                    # crashes.
+                    FunctionAndModulePattern(
+                        module_pattern="io.sentry.android.core.internal.gestures.SentryWindowCallback",
+                        function_pattern="dispatchTouchEvent",
+                    ),
+                    FunctionAndModulePattern(
+                        module_pattern="io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
+                        function_pattern="dispatchTouchEvent",
+                    ),
+                },
             },
         )
         configs.append(java_config)

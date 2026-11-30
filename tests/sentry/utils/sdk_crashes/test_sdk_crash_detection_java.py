@@ -554,7 +554,7 @@ def test_pass_through_sdk_frames_not_detected(
     ],
 )
 @django_db_all
-def test_super_call_sdk_frames_detected_as_super_call(
+def test_super_call_sdk_frames_tagged_as_super_call(
     configs: Sequence[SDKCrashDetectionConfig],
     sdk_module: str,
     system_module: str,
@@ -564,11 +564,11 @@ def test_super_call_sdk_frames_detected_as_super_call(
     detector = _java_detector(configs)
 
     assert detector.is_sdk_crash(frames) is True
-    assert detector.is_super_call_sdk_crash(frames) is True
+    assert detector.get_sdk_crash_tag(frames) == "super-call"
 
 
 @django_db_all
-def test_sdk_frame_called_by_super_call_frame_not_super_call(
+def test_sdk_frame_called_by_super_call_frame_not_tagged(
     configs: Sequence[SDKCrashDetectionConfig],
 ) -> None:
     frames = [
@@ -587,7 +587,7 @@ def test_sdk_frame_called_by_super_call_frame_not_super_call(
     detector = _java_detector(configs)
 
     assert detector.is_sdk_crash(frames) is True
-    assert detector.is_super_call_sdk_crash(frames) is False
+    assert detector.get_sdk_crash_tag(frames) is None
 
 
 @decorators
@@ -616,7 +616,7 @@ def test_super_call_sdk_crash_is_reported_with_tag(
 
 
 @decorators
-def test_sdk_crash_is_reported_without_super_call_tag(
+def test_sdk_crash_is_reported_without_sdk_crash_tag(
     mock_sdk_crash_reporter: MagicMock,
     mock_random: MagicMock,
     store_event: Callable[..., Event],

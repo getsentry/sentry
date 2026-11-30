@@ -223,8 +223,9 @@ class SDKCrashDetection:
                         ("hybrid_sdk_version", hybrid_sdk_version),
                     ]
                 )
-            if sdk_crash_detector.is_super_call_sdk_crash(frames):
-                tags.append(("sdk_crash_type", "super-call"))
+            sdk_crash_tag = sdk_crash_detector.get_sdk_crash_tag(frames)
+            if sdk_crash_tag is not None:
+                tags.append(("sdk_crash_type", sdk_crash_tag))
             if tags:
                 set_path(sdk_crash_event_data, "tags", value=tags)
 
