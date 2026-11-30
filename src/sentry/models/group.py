@@ -22,7 +22,7 @@ from django.utils.http import urlencode
 from django.utils.translation import gettext_lazy as _
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey
 from sentry_protos.snuba.v1.trace_item_filter_pb2 import ExistsFilter, TraceItemFilter
-from snuba_sdk import Column, Condition, Entity, Function, Limit, Op, Query, Request
+from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
 from sentry import eventstore, eventtypes, tagstore
 from sentry.backup.scopes import RelocationScope
@@ -56,6 +56,7 @@ from sentry.search.eap.occurrences.query_utils import build_event_id_in_filter
 from sentry.search.eap.rpc_utils import and_trace_item_filters
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.snuba.dataset import Dataset
+from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer
 from sentry.types.activity import ActivityType
 from sentry.types.actor import Actor
@@ -266,8 +267,17 @@ class EventOrdering(Enum):
     ]
 
 
-def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, str]]:
-    """Return the project and latest event IDs for a collection of groups."""
+def bulk_get_latest_event_ids(
+    groups: Sequence[Group],
+    *,
+    as_of: datetime | None = None,
+    referrer: Referrer = Referrer.GROUP_GET_LATEST_BULK,
+    query_source: QuerySource | None = None,
+) -> dict[int, tuple[int, str]]:
+    """Return the project and latest event IDs for a collection of groups.
+
+    With as_of, read consistently and only include events received by that time.
+    """
     # Imported here because sentry.utils.snuba imports Group.
     from sentry.utils.snuba import bulk_snuba_queries
 
@@ -279,7 +289,7 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
         partitions[(group.project.organization_id, dataset)].append(group)
 
     request_contexts: list[tuple[Request, dict[int, int]]] = []
-    end = timezone.now() + ALLOWED_FUTURE_DELTA + timedelta(seconds=1)
+    end = (as_of or timezone.now()) + ALLOWED_FUTURE_DELTA + timedelta(seconds=1)
     for (organization_id, dataset), partition in partitions.items():
         # Use first_seen to avoid scanning partitions from before the issues existed.
         # last_seen is asynchronously updated and may lag behind events already in Snuba.
@@ -291,6 +301,15 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
             continue
 
         project_ids_by_group = {group.id: group.project_id for group in partition}
+        conditions = [
+            Condition(Column("project_id"), Op.IN, list(set(project_ids_by_group.values()))),
+            Condition(Column("group_id"), Op.IN, list(project_ids_by_group)),
+            Condition(Column("timestamp"), Op.GTE, start),
+            Condition(Column("timestamp"), Op.LT, end),
+        ]
+        if as_of is not None:
+            received = "received" if dataset == Dataset.Events else "receive_timestamp"
+            conditions.append(Condition(Column(received), Op.LTE, as_of))
         request = Request(
             dataset=dataset.value,
             app_id="eventstore",
@@ -308,16 +327,10 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
                     ),
                 ],
                 groupby=[Column("group_id")],
-                where=[
-                    Condition(
-                        Column("project_id"), Op.IN, list(set(project_ids_by_group.values()))
-                    ),
-                    Condition(Column("group_id"), Op.IN, list(project_ids_by_group)),
-                    Condition(Column("timestamp"), Op.GTE, start),
-                    Condition(Column("timestamp"), Op.LT, end),
-                ],
+                where=conditions,
                 limit=Limit(len(partition)),
             ),
+            flags=Flags(consistent=True) if as_of is not None else Flags(),
             tenant_ids={"organization_id": organization_id},
         )
         request_contexts.append((request, project_ids_by_group))
@@ -328,7 +341,8 @@ def bulk_get_latest_event_ids(groups: Sequence[Group]) -> dict[int, tuple[int, s
     latest_event_ids = {}
     results = bulk_snuba_queries(
         [request for request, _ in request_contexts],
-        referrer=Referrer.GROUP_GET_LATEST_BULK.value,
+        referrer=referrer.value,
+        query_source=query_source,
     )
     for (_request, project_ids_by_group), result in zip(request_contexts, results, strict=True):
         for row in result["data"]:

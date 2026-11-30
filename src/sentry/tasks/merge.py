@@ -78,6 +78,9 @@ def start_merge_groups(
     )
     metrics.incr("merge.started")
 
+    if operation_id is not None and eventstream_state:
+        record_merge_samples(operation_id)
+
     merge_groups.delay(
         from_object_ids=from_object_ids,
         to_object_id=to_object_id,
@@ -282,8 +285,6 @@ def merge_groups(
         cutoff = None
         if eventstream_state:
             # All `from_object_ids` have been merged!
-            if operation_id is not None:
-                record_merge_samples(new_group.project, operation_id, eventstream_state)
             cutoff = eventstream.backend.end_merge(eventstream_state)
         record_end_send(IssueMergeOperation, new_group.project_id, operation_id, cutoff)
 

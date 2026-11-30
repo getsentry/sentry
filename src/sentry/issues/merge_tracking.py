@@ -1,14 +1,12 @@
 import logging
-from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime, timedelta
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any, TypedDict
 
 from django.db.models.functions import Now
-from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
 from sentry import features
 from sentry.api.helpers.creator import CreatorReference
-from sentry.constants import ALLOWED_FUTURE_DELTA
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
@@ -16,14 +14,11 @@ from sentry.issues.models.issuemergeoperation import (
     OperationStatus,
     OperationStep,
 )
-from sentry.models.group import Group
+from sentry.models.group import Group, bulk_get_latest_event_ids
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
-from sentry.snuba.dataset import Dataset
 from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer
-from sentry.utils.dates import outside_retention_with_modified_start
-from sentry.utils.snuba import raw_snql_query
 
 logger = logging.getLogger(__name__)
 
@@ -110,71 +105,40 @@ def record_end_send(
         )
 
 
-def record_merge_samples(
-    project: Project, operation_id: int, eventstream_state: Mapping[str, Any]
-) -> None:
+def record_merge_samples(operation_id: int) -> None:
     unsampled = IssueMergeOperation.objects.filter(
         id=operation_id,
-        project_id=project.id,
         step=OperationStep.MOVE,
         status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
         sample_event_ids_by_source={},
     )
-    if not unsampled.exists():
+    operation = unsampled.values_list("project_id", "source_group_ids").get_or_none()
+    if operation is None:
         return
-    source_ids = eventstream_state["previous_group_ids"]
+    project_id, source_ids = operation
+    sources = list(
+        Group.objects.filter(project_id=project_id, id__in=source_ids).select_related("project")
+    )
     try:
-        now = datetime.now(UTC)
-        _, start = outside_retention_with_modified_start(
-            datetime(1970, 1, 1, tzinfo=UTC), now, project.organization
-        )
-        # Query the stored group IDs directly. Issue queries that expand redirects would
-        # also include events already on the survivor.
-        group = Column("group_id")
-        request = Request(
-            dataset=Dataset.Events.value,
-            app_id="default",
-            query=Query(
-                match=Entity("events"),
-                select=[
-                    group,
-                    Function("argMax", [Column("event_id"), Column("timestamp")], alias="sample"),
-                ],
-                where=[
-                    Condition(Column("project_id"), Op.EQ, project.id),
-                    Condition(group, Op.IN, source_ids),
-                    Condition(Column("timestamp"), Op.GTE, start),
-                    Condition(
-                        Column("timestamp"),
-                        Op.LT,
-                        now + ALLOWED_FUTURE_DELTA + timedelta(seconds=1),
-                    ),
-                    Condition(Column("received"), Op.LTE, now),
-                ],
-                groupby=[group],
-                limit=Limit(len(source_ids)),
-            ),
-            flags=Flags(consistent=True),
-            tenant_ids={"organization_id": project.organization_id},
-        )
-        rows = raw_snql_query(
-            request,
+        samples = bulk_get_latest_event_ids(
+            sources,
+            as_of=datetime.now(UTC),
             referrer=Referrer.ISSUES_MERGE_EVENT_SAMPLES,
             query_source=QuerySource.SENTRY_BACKEND,
-        )["data"]
-        samples = {str(row["group_id"]): row["sample"].replace("-", "") for row in rows}
+        )
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",
-            extra={"project_id": project.id, "operation_id": operation_id},
+            extra={"project_id": project_id, "operation_id": operation_id},
         )
         return
 
-    # A null entry means the query succeeded and found no retained event on that source.
-    # A redelivered task may see events already on the survivor. Keep the first snapshot.
+    # Null means Snuba found no event. Omit sources that no longer exist in Postgres
+    # because we could not sample them.
     unsampled.update(
         sample_event_ids_by_source={
-            str(source_id): samples.get(str(source_id)) for source_id in source_ids
+            str(group.id): samples[group.id][1].replace("-", "") if group.id in samples else None
+            for group in sources
         },
         date_updated=Now(),
     )
