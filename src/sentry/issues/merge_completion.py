@@ -58,7 +58,7 @@ def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
     samples = operation.sample_event_ids_by_source
     sources = operation.source_group_ids
     if not sources or samples.keys() != {str(source) for source in sources}:
-        # Only the start worker can sample a source before its issue row is deleted.
+        # Without a sampling result for each source, we can't tell whether the merge has finished.
         return OperationStatus.NEEDS_ATTENTION
 
     expected = sorted(sample for sample in samples.values() if sample is not None)
