@@ -31,8 +31,7 @@ function getReplayTabs({
   project?: Project | null;
   replayRecord?: ReplayRecord | null;
 }): Array<{key: TabKey; label: ReactNode}> {
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
+  const hasAiSummary = areAiFeaturesAllowed;
   const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
   const hasLogs = hasLogsOnReplays(organization, project, replayRecord);
 
@@ -93,8 +92,7 @@ export function FocusTabs({isVideoReplay}: Props) {
   }).filter(({label}) => label !== null);
 
   useEffect(() => {
-    const hasAiSummary =
-      organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
+    const hasAiSummary = areAiFeaturesAllowed;
     const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
 
     const isAiTabAvailable = hasAiSummary && (!isVideoReplay || hasMobileSummary);

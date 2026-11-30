@@ -48,8 +48,7 @@ export function useActiveReplayTab({isVideoReplay = false}: {isVideoReplay?: boo
   const organization = useOrganization();
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
   const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
+  const hasAiSummary = areAiFeaturesAllowed;
 
   const isAiTabAvailable = hasAiSummary && (!isVideoReplay || hasMobileSummary);
 
