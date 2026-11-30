@@ -345,7 +345,7 @@ export default Storybook.story('SeerProjectSettings', story => {
                 <LoadingError message={error?.message} />
               </InfiniteTable.Status>
             ) : data.length === 0 ? (
-              <InfiniteTable.Empty>{t('No projects found')}</InfiniteTable.Empty>
+              <InfiniteTable.Status>{t('No projects found')}</InfiniteTable.Status>
             ) : (
               <Fragment>
                 <InfiniteTable.Body
