@@ -276,6 +276,8 @@ def _dry_run_widget_queries(
             )
         except ApiError as error:
             detail = error.body.get("detail") if isinstance(error.body, dict) else None
+            if not isinstance(detail, str):
+                detail = None
             if error.status_code != 400 or detail in QUERY_TIMEOUT_DETAILS:
                 logger.warning(
                     "dashboards.on_completion_hook.dry_run_request_failed",
@@ -288,7 +290,7 @@ def _dry_run_widget_queries(
                 continue
             # Only the endpoint's validation message goes back to the agent: it names
             # what to fix in the agent's own query. Other response bodies stay here.
-            message = detail if isinstance(detail, str) else DRY_RUN_UNKNOWN_ERROR
+            message = detail if detail is not None else DRY_RUN_UNKNOWN_ERROR
             errors.append(f"Widget {widget_idx}, query {query_idx}: {message}")
     return errors
 

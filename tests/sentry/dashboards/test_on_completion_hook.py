@@ -427,14 +427,22 @@ class DryRunWidgetQueriesTest(TestCase, SnubaTestCase):
             for call in mock_logger.warning.call_args_list
         ] == [("events", 403), ("issues", 403)]
 
-    def test_rejections_without_a_detail_use_a_generic_message(self) -> None:
-        with patch(
-            "sentry.dashboards.on_completion_hook.ApiClient.get",
-            side_effect=ApiError(400, {"query": ["internal detail"]}),
+    def test_rejections_without_a_string_detail_use_a_generic_message(self) -> None:
+        for body in (
+            {"query": ["internal detail"]},
+            {"detail": ["internal detail"]},
+            {"detail": {"query": "internal detail"}},
         ):
-            assert _dry_run_widget_queries(_make_artifact(), self.organization, self.owner) == [
-                f"Widget 0, query 0: {DRY_RUN_UNKNOWN_ERROR}"
-            ]
+            with (
+                self.subTest(body=body),
+                patch(
+                    "sentry.dashboards.on_completion_hook.ApiClient.get",
+                    side_effect=ApiError(400, body),
+                ),
+            ):
+                assert _dry_run_widget_queries(_make_artifact(), self.organization, self.owner) == [
+                    f"Widget 0, query 0: {DRY_RUN_UNKNOWN_ERROR}"
+                ]
 
     def test_non_400_failures_are_skipped(self) -> None:
         with patch(
