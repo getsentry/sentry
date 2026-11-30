@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import orjson
@@ -227,25 +226,43 @@ class SyncForgeInstallationTest(TestCase):
     @responses.activate
     @override_options({"jira.forge.native-app-ids": [APP_ID]})
     @patch("sentry.integrations.jira.tasks.metrics")
-    def test_records_time_left_on_the_old_token(self, mock_metrics: MagicMock) -> None:
+    def test_records_the_interval_between_refreshes(self, mock_metrics: MagicMock) -> None:
         responses.get(
             self.server_info_url,
             json={"baseUrl": "https://example.atlassian.net", "serverTitle": "Example"},
         )
 
-        with freeze_time(datetime.fromtimestamp(SYSTEM_TOKEN_EXPIRES_AT - 2 * 3600, UTC)):
-            self.sync()
-        assert not mock_metrics.distribution.called
-        # The next hourly refresh, with an hour left on the stored token.
-        with freeze_time(datetime.fromtimestamp(SYSTEM_TOKEN_EXPIRES_AT - 3600, UTC)):
-            self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 3600)
+        self.sync()
+        # A repeated delivery of the same token, then the next hourly refresh.
+        self.sync()
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 3600)
+        # A reinstall isn't a refresh.
+        self.sync(
+            installation_id="ari:cloud:ecosystem::installation/reinstalled",
+            system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 7200,
+        )
 
         mock_metrics.distribution.assert_called_once_with(
-            "jira.forge.token_remaining_at_refresh",
+            "jira.forge.token_refresh_interval",
             3600,
             tags={"kind": "forge"},
             unit="second",
         )
+
+    @responses.activate
+    @patch("sentry.integrations.jira.tasks.metrics")
+    def test_tags_refreshes_of_connect_integrations(self, mock_metrics: MagicMock) -> None:
+        self.create_integration(
+            organization=self.organization,
+            external_id="connect-client-key",
+            provider="jira",
+            metadata={"shared_secret": "secret", "forge": self.forge_metadata()},
+        )
+        responses.get(self.property_url, json={"value": "connect-client-key"})
+
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 3600)
+
+        assert mock_metrics.distribution.call_args.kwargs["tags"] == {"kind": "connect"}
 
     @responses.activate
     def test_does_not_record_unless_the_site_matches(self) -> None:
