@@ -298,8 +298,8 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         with transaction.atomic(router.db_for_write(TraceItemAttributeContext)):
             # Lock rows in one fixed order, so concurrent saves can't deadlock.
             for dataset in sorted(internal_names):
-                # Race-safe: the lookup kwargs match the unique constraints, so a losing
-                # concurrent INSERT is caught by update_or_create rather than 500ing.
+                # The lookup kwargs match the unique constraints, so a losing
+                # concurrent INSERT normally becomes an update.
                 context, created = TraceItemAttributeContext.objects.update_or_create(
                     organization=organization,
                     project=scope_project,
