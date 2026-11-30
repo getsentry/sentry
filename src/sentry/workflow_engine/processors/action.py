@@ -240,11 +240,8 @@ def get_unique_active_actions(
 
     dropped = defaultdict[str, set[int]](set)
 
-    for action in get_supported_actions(actions_queryset, event_data):
-        # We only want to fire active actions
-        if action.status != ObjectStatus.ACTIVE:
-            continue
-
+    active_actions = (action for action in actions_queryset if action.status == ObjectStatus.ACTIVE)
+    for action in get_supported_actions(active_actions, event_data):
         dedup_key = action.get_dedup_key()
         previous_action_id = dedup_key_to_action_id.get(dedup_key)
         if previous_action_id is not None:

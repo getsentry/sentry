@@ -89,25 +89,14 @@ class TestActionDeduplication(TestCase):
         assert self.slack_action.id in result_ids
         assert email_action.id in result_ids
 
-    def test_deduplicate_actions_inactive_actions(self) -> None:
-        """Test that inactive actions are not deduplicated."""
-        email_action = self.create_action(
-            type=Action.Type.EMAIL,
-            config={"target_type": ActionTarget.USER, "target_identifier": str(self.user.id)},
-            status=ObjectStatus.DISABLED,
-        )
+    def test_skips_inactive_action_with_retired_type(self) -> None:
+        disabled = self.create_action(status=ObjectStatus.DISABLED)
+        Action.objects.filter(pk=disabled.pk).update(type="seer_workflow")
+        actions = Action.objects.filter(id__in=[self.slack_action.id, disabled.id])
 
-        actions_queryset = Action.objects.filter(
-            id__in=[self.slack_action.id, email_action.id]
-        ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
+        result = get_unique_active_actions(actions, self.event_data)
 
-        result = get_unique_active_actions(actions_queryset, self.event_data)
-
-        # Only one action should remain
-        # The inactive action should be filtered out
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
-        assert self.slack_action.id in result_ids
+        assert list(result) == [self.slack_action]
 
     def test_deduplicate_actions_same_slack_channels(self) -> None:
         """Test that Slack actions to the same channel are deduplicated."""
