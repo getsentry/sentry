@@ -4,9 +4,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {DataCategory} from 'sentry/types/core';
@@ -170,14 +171,13 @@ function UpdateRetentionSettingsModal({
     <form.AppForm form={form}>
       <Header closeButton>Update Retention Settings</Header>
       <Body>
-        <div>
-          <p>
+        <Container paddingBottom="xl">
+          <Text as="p" density="comfortable">
             Update the retention settings for each data category. Retention must be a
             multiple of 30 days. Clearing a field defaults to the plan's retention value
             for the category.
-          </p>
-        </div>
-        <br />
+          </Text>
+        </Container>
         <form.AppField name="orgStandard">
           {field => (
             <field.Layout.Row label="Org Retention">
