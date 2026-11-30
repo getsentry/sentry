@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from django.db.models.functions import Now
 from snuba_sdk import Column, Condition, Entity, Flags, Limit, Op, Query, Request
 
+from sentry import quotas
 from sentry.constants import ALLOWED_FUTURE_DELTA
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
@@ -15,7 +16,7 @@ from sentry.models.project import Project
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer
-from sentry.utils.dates import outside_retention_with_modified_start
+from sentry.utils.dates import epoch
 from sentry.utils.snuba import raw_snql_query
 
 
@@ -35,12 +36,11 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
 
     if isinstance(operation, IssueMergeOperation):
         status = _merge_poll_status(operation)
-        if status == OperationStatus.RUNNING:
-            return False
-    elif _unmerge_is_visible(operation, operation.historical_cutoff):
-        status = OperationStatus.COMPLETE
     else:
+        status = _unmerge_poll_status(operation, operation.historical_cutoff)
+    if status == OperationStatus.RUNNING:
         return False
+
     updated = (
         type(operation)
         .objects.filter(
@@ -65,7 +65,7 @@ def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
     if not expected:
         return OperationStatus.COMPLETE
 
-    found = _matching_event_ids(
+    found = _count_event_matches(
         operation.project,
         operation.destination_group_id,
         [Condition(Column("event_id"), Op.IN, expected)],
@@ -73,33 +73,33 @@ def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
         distinct=True,
         referrer=Referrer.ISSUES_MERGE_COMPLETION,
     )
-    return OperationStatus.COMPLETE if len(found) == len(expected) else OperationStatus.RUNNING
+    return OperationStatus.COMPLETE if found == len(expected) else OperationStatus.RUNNING
 
 
-def _unmerge_is_visible(operation: IssueUnmergeOperation, cutoff: datetime) -> bool:
-    hashes = set(operation.group_hashes)
+def _unmerge_poll_status(operation: IssueUnmergeOperation, cutoff: datetime) -> OperationStatus:
+    hashes = sorted(set(operation.group_hashes))
     if not hashes or operation.destination_group_id is None:
-        return False
+        return OperationStatus.RUNNING
     owned_count = GroupHash.objects.filter(
         project_id=operation.project_id, group_id=operation.destination_group_id, hash__in=hashes
     ).count()
     if owned_count != len(hashes):
-        return False
+        return OperationStatus.RUNNING
 
-    remaining = _matching_event_ids(
+    remaining = _count_event_matches(
         operation.project,
         operation.source_group_id,
         [
-            Condition(Column("primary_hash"), Op.IN, sorted(hashes)),
+            Condition(Column("primary_hash"), Op.IN, hashes),
             Condition(Column("received"), Op.LTE, cutoff),
         ],
         limit=1,
         referrer=Referrer.ISSUES_UNMERGE_COMPLETION,
     )
-    return not remaining
+    return OperationStatus.RUNNING if remaining else OperationStatus.COMPLETE
 
 
-def _matching_event_ids(
+def _count_event_matches(
     project: Project,
     group_id: int,
     conditions: list[Condition],
@@ -107,11 +107,10 @@ def _matching_event_ids(
     limit: int,
     referrer: Referrer,
     distinct: bool = False,
-) -> set[str]:
+) -> int:
     now = datetime.now(UTC)
-    _, start = outside_retention_with_modified_start(
-        datetime(1970, 1, 1, tzinfo=UTC), now, project.organization
-    )
+    retention_days = quotas.backend.get_event_retention(organization=project.organization)
+    start = now - timedelta(days=retention_days) if retention_days else epoch
     end = now + ALLOWED_FUTURE_DELTA + timedelta(seconds=1)
     event_id = Column("event_id")
     request = Request(
@@ -133,7 +132,5 @@ def _matching_event_ids(
         flags=Flags(consistent=True),
         tenant_ids={"organization_id": project.organization_id},
     )
-    rows = raw_snql_query(request, referrer=referrer, query_source=QuerySource.SENTRY_BACKEND)[
-        "data"
-    ]
-    return {row["event_id"].replace("-", "") for row in rows}
+    result = raw_snql_query(request, referrer=referrer, query_source=QuerySource.SENTRY_BACKEND)
+    return len(result["data"])

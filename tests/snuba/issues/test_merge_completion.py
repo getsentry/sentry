@@ -87,7 +87,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 assert not complete_if_events_moved(operation)
             query.assert_not_called()
 
-    def test_expired_or_unmoved_sample_stays_pending(self) -> None:
+    def test_sample_still_on_source_stays_pending(self) -> None:
         sample = self.store_event(data={"message": "still on source"}, project_id=self.project.id)
         assert sample.group_id
         destination = self.create_group()
@@ -100,10 +100,28 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             sample_event_ids_by_source={str(sample.group_id): sample.event_id},
         )
         assert not complete_if_events_moved(operation)
-        operation.update(sample_event_ids_by_source={str(sample.group_id): uuid4().hex})
-        assert not complete_if_events_moved(operation)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.RUNNING
+
+    def test_merge_checks_samples_within_org_retention(self) -> None:
+        source = self.create_group()
+        moved = self.store_event(
+            data={"message": "on destination", "timestamp": before_now(days=2).isoformat()},
+            project_id=self.project.id,
+        )
+        assert moved.group_id
+        operation = self.create_issue_merge_operation(
+            [source.id],
+            moved.group_id,
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=before_now(),
+            sample_event_ids_by_source={str(source.id): moved.event_id},
+        )
+        with self.options({"system.event-retention-days": 1}):
+            assert not complete_if_events_moved(operation)
+        with self.options({"system.event-retention-days": 0}):
+            assert complete_if_events_moved(operation)
 
     def test_waits_for_hash_ownership_and_last_matching_source_event(self) -> None:
         remaining = self.store_event(
