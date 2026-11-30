@@ -77,10 +77,10 @@ const FIELD_OPTION_VALUE = '__field__';
 const FREEFORM_OPTION_VALUE = '__freeform__';
 const FREEFORM_METRIC_TYPE_OPTION_PREFIX = '__freeform_metric_type__:';
 const FREEFORM_METRIC_UNIT_OPTION_PREFIX = '__freeform_metric_unit__:';
-// The widest window Snuba serves at full fidelity (EAP_FULL_FIDELITY_QUERY_DAYS);
-// older data is downsampled, so a rarely sent metric could be missed there.
 // Keeps the overlay on the side it opened on (see `freeformPlacement`).
 const NO_FLIP = {mainAxis: false};
+// The widest window Snuba serves at full fidelity (EAP_FULL_FIDELITY_QUERY_DAYS);
+// older data is downsampled, so a rarely sent metric could be missed there.
 const METRIC_EXISTS_LOOKBACK: PageFilterDatetime = {
   period: '30d',
   start: null,
@@ -181,11 +181,17 @@ export function MetricSelector({
     enabled: !pendingFreeformName,
   });
 
+  const selectedVirtualMetric = virtualMetrics?.find(
+    virtual => virtual.name === traceMetric.name && virtual.type === traceMetric.type
+  );
+  // A virtual metric has no data under its own name, so stored metric is used
+  const selectedStoredMetric = selectedVirtualMetric?.source ?? traceMetric;
+
   // Looked up by exact name over the retention window, separately from the
   // search results, so the "No recent data" state doesn't depend on what's typed or
   // on the widget's time range.
   const {data: selectedMetricData} = useMetricOptions({
-    exactName: traceMetric.name,
+    exactName: selectedStoredMetric.name,
     projectIds,
     environments,
     datetime: METRIC_EXISTS_LOOKBACK,
@@ -196,21 +202,32 @@ export function MetricSelector({
     selectedMetricData !== undefined &&
     !selectedMetricData.data?.some(
       row =>
-        row[TraceMetricKnownFieldKey.METRIC_NAME] === traceMetric.name &&
-        row[TraceMetricKnownFieldKey.METRIC_TYPE] === traceMetric.type
+        row[TraceMetricKnownFieldKey.METRIC_NAME] === selectedStoredMetric.name &&
+        row[TraceMetricKnownFieldKey.METRIC_TYPE] === selectedStoredMetric.type
     );
 
   // The search results match substrings and are capped, so they can miss an
   // existing metric with exactly the typed name.
   const freeformCandidate = debouncedSearch.trim();
+  // Don't offer a virtual metric as freeform choice
+  const isTypedVirtualMetric = Boolean(
+    freeformCandidate &&
+    virtualMetrics?.some(virtual => virtual.name === freeformCandidate)
+  );
   const {data: exactNameData, isFetching: isFetchingExactName} = useMetricOptions({
     exactName: freeformCandidate,
     projectIds,
     environments,
     datetime: METRIC_EXISTS_LOOKBACK,
-    enabled: Boolean(allowFreeformMetric && freeformCandidate && !pendingFreeformName),
+    enabled: Boolean(
+      allowFreeformMetric &&
+      freeformCandidate &&
+      !isTypedVirtualMetric &&
+      !pendingFreeformName
+    ),
   });
   const typedNameExists =
+    isTypedVirtualMetric ||
     exactNameData === undefined ||
     Boolean(
       exactNameData.data?.some(
@@ -244,9 +261,7 @@ export function MetricSelector({
       metricType: traceMetricType,
       metricUnit: traceMetric.unit,
       metricName: traceMetric.name,
-      sourceMetric: virtualMetrics?.find(
-        virtual => virtual.name === traceMetric.name && virtual.type === traceMetric.type
-      )?.source,
+      sourceMetric: selectedVirtualMetric?.source,
       trailingItems: () => (
         <MetricOptionTrailingItems
           metricType={traceMetricType}
@@ -257,11 +272,10 @@ export function MetricSelector({
   }, [
     traceMetricSelectValue,
     traceMetric.name,
-    traceMetric.type,
     traceMetricType,
     traceMetric.unit,
     traceMetricDisplayUnit,
-    virtualMetrics,
+    selectedVirtualMetric,
   ]);
 
   // Always show the selected metric at the top of the list so it's easy to
@@ -269,62 +283,61 @@ export function MetricSelector({
   // avoid duplication.
   const metricOptions = useMemo((): MetricSelectorItem[] => {
     const seenValues = new Set<string>();
-    const apiOptions: MetricSelectorOption[] =
-      metricOptionsData?.data?.flatMap(option => {
-        const metricName = option[TraceMetricKnownFieldKey.METRIC_NAME];
+    // Rows found only by the exact-name lookup are listed too, so a metric that's
+    // missing from the capped search results can still be picked.
+    const rows = [...(exactNameData?.data ?? []), ...(metricOptionsData?.data ?? [])];
+    const apiOptions: MetricSelectorOption[] = rows.flatMap(option => {
+      const metricName = option[TraceMetricKnownFieldKey.METRIC_NAME];
 
-        const metricType = option[TraceMetricKnownFieldKey.METRIC_TYPE];
-        const rawMetricUnit: unknown = option[TraceMetricKnownFieldKey.METRIC_UNIT];
-        const metricUnit =
-          rawMetricUnit && typeof rawMetricUnit === 'string' && rawMetricUnit !== '-'
-            ? rawMetricUnit
-            : NONE_UNIT;
-        const value = makeMetricSelectValue({
-          name: metricName,
-          type: metricType,
-          unit: metricUnit,
-        });
+      const metricType = option[TraceMetricKnownFieldKey.METRIC_TYPE];
+      const rawMetricUnit: unknown = option[TraceMetricKnownFieldKey.METRIC_UNIT];
+      const metricUnit =
+        rawMetricUnit && typeof rawMetricUnit === 'string' && rawMetricUnit !== '-'
+          ? rawMetricUnit
+          : NONE_UNIT;
+      const value = makeMetricSelectValue({
+        name: metricName,
+        type: metricType,
+        unit: metricUnit,
+      });
 
-        // Skip duplicate options. This can happen specifically for the edge case where
-        // the API returns both null and "none" units for the same metric name and type
-        // Since we treat them the same, we need to deduplicate them.
-        if (seenValues.has(value)) {
-          return [];
-        }
-        seenValues.add(value);
+      // Skip duplicate options. This can happen specifically for the edge case where
+      // the API returns both null and "none" units for the same metric name and type
+      // Since we treat them the same, we need to deduplicate them.
+      if (seenValues.has(value)) {
+        return [];
+      }
+      seenValues.add(value);
 
-        const countField = option[`count(${TraceMetricKnownFieldKey.METRIC_NAME})`];
-        const count =
-          typeof countField === 'number'
-            ? countField
-            : typeof countField === 'string'
-              ? Number(countField)
-              : undefined;
-        const lastSeen =
-          option[`max(${TraceMetricKnownFieldKey.TIMESTAMP_PRECISE})`] === undefined
-            ? undefined
-            : Number(option[`max(${TraceMetricKnownFieldKey.TIMESTAMP_PRECISE})`]) /
-              1_000_000;
+      const countField = option[`count(${TraceMetricKnownFieldKey.METRIC_NAME})`];
+      const count =
+        typeof countField === 'number'
+          ? countField
+          : typeof countField === 'string'
+            ? Number(countField)
+            : undefined;
+      const lastSeen =
+        option[`max(${TraceMetricKnownFieldKey.TIMESTAMP_PRECISE})`] === undefined
+          ? undefined
+          : Number(option[`max(${TraceMetricKnownFieldKey.TIMESTAMP_PRECISE})`]) /
+            1_000_000;
 
-        return [
-          {
-            kind: 'metric',
-            label: metricName,
-            value,
-            metricType,
-            metricName,
-            metricUnit,
-            count,
-            lastSeen,
-            trailingItems: () => (
-              <MetricOptionTrailingItems
-                metricType={metricType}
-                metricUnit={metricUnit}
-              />
-            ),
-          },
-        ];
-      }) ?? [];
+      return [
+        {
+          kind: 'metric',
+          label: metricName,
+          value,
+          metricType,
+          metricName,
+          metricUnit,
+          count,
+          lastSeen,
+          trailingItems: () => (
+            <MetricOptionTrailingItems metricType={metricType} metricUnit={metricUnit} />
+          ),
+        },
+      ];
+    });
 
     // A virtual metric is listed whenever its stored metric is, so it follows
     // the search and the data. The merged list stays sorted by name.
@@ -435,6 +448,7 @@ export function MetricSelector({
     hasNoRecentData,
     traceMetricDisplayUnit,
     fieldOption,
+    exactNameData,
     metricOptionsData,
     optionFromTraceMetric,
     traceMetric.name,

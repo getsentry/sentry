@@ -849,6 +849,72 @@ describe('MetricSelector', () => {
         );
       });
     });
+
+    it('checks a selected virtual metric for recent data by its stored metric', async () => {
+      const storedLookup = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {
+          data: [
+            {
+              [TraceMetricKnownFieldKey.METRIC_NAME]: 'foo',
+              [TraceMetricKnownFieldKey.METRIC_TYPE]: 'distribution',
+              [`count(${TraceMetricKnownFieldKey.METRIC_NAME})`]: 1,
+            },
+          ],
+        },
+        match: [MockApiClient.matchQuery({query: 'metric.name:foo'})],
+      });
+      const virtualNameLookup = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: []},
+        match: [MockApiClient.matchQuery({query: 'metric.name:foo.score'})],
+      });
+      render(
+        <MetricSelector
+          traceMetric={{name: 'foo.score', type: 'distribution', unit: 'ratio'}}
+          onChange={jest.fn()}
+          allowFreeformMetric
+          virtualMetrics={[SCORE_METRIC]}
+        />,
+        {organization}
+      );
+
+      await waitFor(() => expect(storedLookup).toHaveBeenCalled());
+      await act(() => Promise.resolve());
+      const trigger = screen.getByRole('button', {name: /foo\.score/});
+      expect(within(trigger).queryByText('No recent data')).not.toBeInTheDocument();
+      expect(virtualNameLookup).not.toHaveBeenCalled();
+    });
+
+    it('does not offer a typed virtual metric name as freeform', async () => {
+      const searchMock = mockStoredMetrics([{name: 'bar'}]);
+      render(
+        <MetricSelector
+          traceMetric={DEFAULT_TRACE_METRIC}
+          onChange={jest.fn()}
+          allowFreeformMetric
+          virtualMetrics={[SCORE_METRIC]}
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'foo.score'
+      );
+      // Wait for the search for the full name, after which a freeform row would show.
+      await waitFor(() => {
+        expect(searchMock).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            query: expect.objectContaining({query: expect.stringContaining('foo.score')}),
+          })
+        );
+      });
+      await screen.findByRole('option', {name: 'bar'});
+      expect(screen.queryByText(/Use freeform metric/)).not.toBeInTheDocument();
+    });
   });
 
   describe('freeform metrics', () => {
@@ -1091,7 +1157,7 @@ describe('MetricSelector', () => {
       expect(screen.queryByText('No recent data')).not.toBeInTheDocument();
     });
 
-    it('does not offer a name that exists but is missing from the search results', async () => {
+    it('lists a name that exists but is missing from the search results', async () => {
       // Search results match substrings and are capped, so only the exact-name
       // lookup returns this metric.
       const exactNameMock = MockApiClient.addMockResponse({
@@ -1108,10 +1174,11 @@ describe('MetricSelector', () => {
         },
         match: [MockApiClient.matchQuery({query: 'metric.name:checkout.latency'})],
       });
+      const onChange = jest.fn();
       render(
         <MetricSelector
           traceMetric={DEFAULT_TRACE_METRIC}
-          onChange={jest.fn()}
+          onChange={onChange}
           allowFreeformMetric
         />,
         {organization}
@@ -1123,8 +1190,13 @@ describe('MetricSelector', () => {
         'checkout.latency'
       );
       await waitFor(() => expect(exactNameMock).toHaveBeenCalled());
-      await screen.findByRole('option', {name: 'bar'});
+      const option = await screen.findByRole('option', {name: /checkout\.latency/});
       expect(screen.queryByText(/Use freeform metric/)).not.toBeInTheDocument();
+
+      await userEvent.click(option);
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({name: 'checkout.latency', type: 'counter'})
+      );
     });
 
     it('checks for the selected metric by exact name over the last 30 days', async () => {
