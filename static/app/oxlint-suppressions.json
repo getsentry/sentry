@@ -389,15 +389,6 @@
   "components/forms/fieldGroup/fieldLabel.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/forms/fields/choiceMapperField.spec.tsx": {
-    "@sentry/prefer-fake-timers": {"count": 1}
-  },
-  "components/forms/fields/choiceMapperField.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/forms/fields/tableField.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "components/forms/form.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -2253,16 +2244,6 @@
   "views/performance/traceDetails/traceDrawer/traceDrawer.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 4},
     "@sentry/scraps/prefer-primitives": {"count": 4}
-  },
-  "views/performance/traceDetails/traceHeader/highlights.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 3}
-  },
-  "views/performance/traceDetails/traceHeader/meta.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2}
-  },
-  "views/performance/traceDetails/traceHeader/projects.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "views/performance/traceDetails/traceMetrics.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}

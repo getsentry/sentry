@@ -2336,6 +2336,21 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Brownout schedule for API requests that query the legacy transactions,
+# discover, and events datasets. 1 minute blackout at noon UTC.
+register(
+    "api.deprecation.legacy-datasets-cron",
+    default="0 12 * * *",
+    type=String,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "api.deprecation.legacy-datasets-duration",
+    type=Int,
+    default=60,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Option to disable misbehaving use case IDs
 register(
     "sentry-metrics.indexer.disabled-namespaces",
@@ -3062,6 +3077,18 @@ register(
 # needs the change right away.
 register(
     "hybridcloud.outbox.organization_member_async_replication.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# 2FA logins don't wait for cells to clear their cached user; the scheduled outbox drain does it.
+register(
+    "hybridcloud.outbox.authenticator_mark_used_async.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Leave telling control about a deleted project to the scheduled outbox drain.
+register(
+    "hybridcloud.outbox.project_delete_async.enabled",
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
