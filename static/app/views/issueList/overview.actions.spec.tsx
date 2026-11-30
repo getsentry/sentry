@@ -423,6 +423,43 @@ describe('IssueListOverview (actions)', () => {
     });
   });
 
+  describe('Seer selection cap', () => {
+    it('counts only the first 1,000 issues when more match the search', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        body: [
+          GroupFixture({id: '1', shortId: 'JAVASCRIPT-1', metadata: {title: 'Group 1'}}),
+          GroupFixture({id: '2', shortId: 'JAVASCRIPT-2', metadata: {title: 'Group 2'}}),
+        ],
+        headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '1500'},
+      });
+      const llmContext: {
+        current: ReturnType<typeof useLLMContext>['getLLMContext'] | null;
+      } = {current: null};
+      function Component() {
+        const {getLLMContext} = useLLMContext();
+        // oxlint-disable-next-line react/immutability
+        llmContext.current = getLLMContext;
+        return <OverviewInContainer />;
+      }
+
+      render(<Component />, {organization});
+
+      expect(await screen.findByText('Group 1')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+      await userEvent.click(
+        screen.getByText('Select the first 1,000 issues that match this search query.')
+      );
+      await waitFor(() =>
+        expect(
+          llmContext.current!()
+            .nodes.find(node => node.nodeType === 'issue-list')
+            ?.children.find(node => node.nodeType === 'selection')?.data
+        ).toEqual(expect.objectContaining({selectedCount: 1000, allSelected: true}))
+      );
+    });
+  });
+
   describe('priority', () => {
     const medPriorityGroup = GroupFixture({
       id: '1',

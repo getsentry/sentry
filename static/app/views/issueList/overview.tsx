@@ -62,6 +62,7 @@ import {
   useSelectedProjectsForLLMContext,
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
+import {BULK_LIMIT} from './actions/constants';
 import {useSelectedGroupSearchView} from './issueViews/useSelectedGroupSeachView';
 import {parseIssuePrioritySearch} from './utils/parseIssuePrioritySearch';
 import {IssueListFilters} from './filters';
@@ -946,7 +947,11 @@ function IssueListOverviewInner({
 
   return (
     <IssueSelectionProvider visibleGroupIds={groupIds}>
-      <IssueSeerSelectionContext groups={groups} total={modifiedQueryCount} />
+      <IssueSeerSelectionContext
+        groups={groups}
+        // Bulk actions on all matching issues stop at the first BULK_LIMIT.
+        total={Math.min(modifiedQueryCount, BULK_LIMIT)}
+      />
       <Stack flex={1}>
         <IssueListCommandPaletteActions
           groupIds={groupIds}

@@ -33,9 +33,9 @@ interface SeerSelectionContextOptions<T extends {id: string}> {
   selectedIds: 'all' | ReadonlySet<string> | readonly string[];
   /** The fields Seer gets for a selected row. Keep it a stable function. */
   toSummary: (row: T) => Record<string, unknown>;
-  /** Every row matching the query is selected, including rows the page has not loaded. */
+  /** "Select all matching" is on, so the selection includes rows the page has not loaded. */
   allSelected?: boolean;
-  /** How many rows match the query, when the table knows it, for "select all N matching". */
+  /** How many rows "select all matching" selects, when the table knows it. */
   total?: number;
 }
 
@@ -70,7 +70,7 @@ export function useSeerSelectionContext<T extends {id: string}>({
         'When the user refers to "these", "the selected ones" or "this", they most likely mean these rows. ' +
         `selectedCount is how many rows are selected; selectedItems lists up to ${LLM_CONTEXT_MAX_ROWS} of them.` +
         (allSelected
-          ? ' Every row matching the current query is selected, including rows the page has not loaded.'
+          ? ' The selection also includes rows matching the current query that the page has not loaded.'
           : ''),
       itemType,
       selectedCount:
