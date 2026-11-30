@@ -325,8 +325,9 @@ def test_new_failure_thresholds_match_live_and_catchup_across_midnight(
             decisions.extend(batch)
         return issues, decisions
 
+    new_group = new_failures.NewGroup(group.id, group.message, at(56), False)
     with (
-        patch.object(new_failures, "_recent_error_groups", lambda *_: [group]),
+        patch.object(new_failures, "_new_groups", lambda *_: [new_group]),
         patch.object(new_failures, "_ISSUE_USER_PAGE_SIZE", 500),
         patch.object(new_failures, "run_errors", error_rows),
     ):
