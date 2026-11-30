@@ -104,7 +104,7 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
     case 'repo_not_in_sentry':
       return {
         body: t(
-          "This repo isn't in Sentry. Check its name, and that Sentry has access to it."
+          "This repo isn't in Sentry. Check its name. If it's right, add it with Manage repositories on the Repositories page."
         ),
         fix: {label: t('Go to repositories'), to: `/settings/${orgSlug}/repos/`},
         needsInstall: false,
