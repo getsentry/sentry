@@ -594,7 +594,7 @@ class _SpanCollector:
             )
         )
         aggregates = query.aggregates
-        request, _, columns = Spans.get_timeseries_query(
+        request, _, columns, _ = Spans.get_timeseries_query(
             search_resolver=resolver,
             params=params,
             query_string=query.signal.query,
