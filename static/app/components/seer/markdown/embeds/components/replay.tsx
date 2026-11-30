@@ -1,11 +1,11 @@
 import {lazy} from 'react';
-import {IconPlay} from '@sentry/icons/play';
 
 import {NegativeSpaceContainer} from 'sentry/components/container/negativeSpaceContainer';
 import {REPLAY_LOADING_HEIGHT} from 'sentry/components/events/eventReplay/constants';
 import {LazyLoad} from 'sentry/components/lazyLoad';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ReplayAccess} from 'sentry/components/replays/replayAccess';
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {
   defineSeerEmbed,
   type EmbedOutput,
@@ -45,7 +45,7 @@ function ReplayLink({format, ...props}: EmbedOutput<'replay'> & ResourceLinkForm
   return (
     <ResourceLink
       format={format}
-      icon={IconPlay}
+      icon={SEER_EMBED_ICONS.replay}
       href={href}
       title={getReplayTitle(props.id)}
     />
@@ -72,7 +72,7 @@ function ReplayBlockPreview({id, eventTimestamp}: EmbedOutput<'replay'>) {
           keeps its contents mounted. */}
       <SeerEmbedBlock
         href={href}
-        icon={IconPlay}
+        icon={SEER_EMBED_ICONS.replay}
         linkLabel={t('View Replay')}
         testId="seer-replay-embed"
         title={getReplayTitle(id)}

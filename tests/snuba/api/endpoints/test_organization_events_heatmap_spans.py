@@ -85,6 +85,32 @@ class OrganizationEventsHeatmapSpansEndpointTest(OrganizationEventsEndpointTestB
             },
         }
 
+    def test_unaligned_range_excludes_spans_outside_requested_range(self) -> None:
+        self.store_spans(
+            [
+                self.create_span({"description": "foo"}, duration=duration, start_ts=start_ts)
+                for duration, start_ts in [
+                    # Inside the first bucket, but before the requested start
+                    (600, self.start + timedelta(minutes=10)),
+                    (100, self.start + timedelta(minutes=40)),
+                    (200, self.start + timedelta(hours=2)),
+                ]
+            ],
+        )
+
+        response = self._do_request(
+            data={
+                **self.base_data,
+                "start": self.start + timedelta(minutes=30),
+                "end": self.end - timedelta(minutes=30),
+                "yAxis": "span.duration",
+            }
+        )
+        assert response.status_code == 200, response.content
+        assert response.data["meta"]["yAxis"]["start"] == 100
+        assert response.data["meta"]["yAxis"]["end"] == 200
+        assert sum(row["zAxis"] for row in response.data["values"]) == 2
+
     def test_defaults_to_span_duration(self) -> None:
         self.store_spans(
             [self.create_span({"description": "foo"}, duration=100, start_ts=self.start)],
