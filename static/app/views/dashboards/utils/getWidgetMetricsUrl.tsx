@@ -7,7 +7,11 @@ import {
   isEquation,
 } from 'sentry/utils/discover/fields';
 import {decodeSorts} from 'sentry/utils/queryString';
-import type {DashboardFilters, Widget} from 'sentry/views/dashboards/types';
+import type {
+  DashboardFilters,
+  DashboardQueryPriority,
+  Widget,
+} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import {applyDashboardFilters} from 'sentry/views/dashboards/utils';
 import {extractTraceMetricFromColumn} from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
@@ -16,6 +20,7 @@ import {DEFAULT_EQUATION_LABEL} from 'sentry/views/explore/metrics/constants';
 import type {BaseMetricQuery} from 'sentry/views/explore/metrics/metricQuery';
 import {parseAggregateExpression} from 'sentry/views/explore/metrics/parseAggregateExpression';
 import {getMetricsUrl, makeMetricsPathname} from 'sentry/views/explore/metrics/utils';
+import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import type {AggregateField} from 'sentry/views/explore/queryParams/aggregateField';
 import type {GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
@@ -34,11 +39,14 @@ export function getWidgetMetricsUrl(
   widget: Widget,
   dashboardFilters: DashboardFilters | undefined,
   selection: PageFilters,
-  organization: Organization
+  organization: Organization,
+  queryPriority?: DashboardQueryPriority
 ): string {
   if (!widget.queries[0]?.aggregates) {
     // If we can't extract a valid trace metric, return a basic metrics URL
-    return makeMetricsPathname({organizationSlug: organization.slug, path: '/'});
+    return queryPriority
+      ? getMetricsUrl({organization, queryPriority})
+      : makeMetricsPathname({organizationSlug: organization.slug, path: '/'});
   }
 
   const chartType = getChartTypeFromDisplayType(widget.displayType);
@@ -62,6 +70,9 @@ export function getWidgetMetricsUrl(
           const parsed = parseAggregateExpression(aggregate, queryString);
           const results: BaseMetricQuery[] = [...parsed.metricQueries];
           if (parsed.equationRow) {
+            const aggregateSortBys = query.orderby
+              ? decodeSorts(query.orderby).filter(sort => sort.field === aggregate)
+              : [];
             results.push({
               ...parsed.equationRow,
               queryParams: parsed.equationRow.queryParams.replace({
@@ -69,6 +80,7 @@ export function getWidgetMetricsUrl(
                   new VisualizeEquation(aggregate, {chartType}),
                   ...groupByFields,
                 ],
+                aggregateSortBys,
               }),
             });
           }
@@ -128,8 +140,10 @@ export function getWidgetMetricsUrl(
           return;
         }
 
+        // Explore has no entry for virtual metrics yet, so it opens the
+        // stored metric the attribute lives on.
         return {
-          metric: traceMetric,
+          metric: findVirtualTraceMetric(traceMetric)?.source ?? traceMetric,
           queryParams: new ReadableQueryParams({
             extrapolate: true,
             mode: Mode.AGGREGATE,
@@ -152,6 +166,7 @@ export function getWidgetMetricsUrl(
     organization,
     selection,
     metricQueries,
+    queryPriority,
     title: widget.title,
     referrer: 'dashboards',
   });

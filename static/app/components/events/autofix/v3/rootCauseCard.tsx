@@ -8,7 +8,6 @@ import {Text} from '@sentry/scraps/text';
 
 import {
   getAutofixArtifactFromSection,
-  getSingleRunStop,
   isOutOfCreditsSection,
   isRootCauseArtifact,
   isSingleRunAutofix,
@@ -16,7 +15,7 @@ import {
   type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import {OUT_OF_CREDITS_STEP_MESSAGE} from 'sentry/components/seer/outOfCredits/messages';
+import {getStoppedStepMessage} from 'sentry/components/seer/outOfCredits/messages';
 import {useOutOfCreditsRetry} from 'sentry/components/seer/outOfCredits/useOutOfCreditsRetry';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
@@ -45,20 +44,11 @@ export function RootCauseCard({autofix, groupId, section}: RootCauseCardProps) {
     const sectionArtifact = getAutofixArtifactFromSection(section);
     return isRootCauseArtifact(sectionArtifact) ? sectionArtifact : null;
   }, [section]);
-  const stop = getSingleRunStop(section);
-  const stopDetails = stop ? (
-    <ArtifactDetails>
-      <Text bold>{t('Why Seer stopped')}</Text>
-      <SeerMarkdown raw={stop.reason} />
-      <Text bold>{t('Suggestion')}</Text>
-      <SeerMarkdown raw={stop.suggestion} />
-    </ArtifactDetails>
-  ) : null;
 
   const {copy} = useCopyToClipboard();
   const isSingleRun = isSingleRunAutofix(autofix.runState);
   const singleRunRerun = useRerunSingleRun(autofix, {
-    enabled: isSingleRun && section.status !== 'processing' && !artifact?.data && !stop,
+    enabled: isSingleRun && section.status !== 'processing' && !artifact?.data,
   });
   const markdown = useMemo(
     () => (artifact ? artifactToMarkdown(artifact) : null),
@@ -67,6 +57,7 @@ export function RootCauseCard({autofix, groupId, section}: RootCauseCardProps) {
 
   const isOutOfCredits = isOutOfCreditsSection(section);
   const outOfCreditsRetry = useOutOfCreditsRetry('root_cause', {
+    billingFeature: isSingleRun ? undefined : autofix.runState?.billing_feature,
     enabled: isOutOfCredits,
   });
 
@@ -89,10 +80,7 @@ export function RootCauseCard({autofix, groupId, section}: RootCauseCardProps) {
       prompt={rethinkPrompt}
     />
   ) : null;
-  const rethinkInChat = useRethinkInChat({
-    prompt: rethinkPrompt,
-    step: 'root_cause',
-  });
+  const rethinkInChat = useRethinkInChat({prompt: rethinkPrompt, step: 'root_cause'});
 
   const evidence = useAutofixSectionEvidence({section});
   const evidenceDetails =
@@ -166,13 +154,14 @@ export function RootCauseCard({autofix, groupId, section}: RootCauseCardProps) {
             </Fragment>
           ) : null}
           {evidenceDetails}
-          {stopDetails}
         </Fragment>
       ) : isOutOfCredits ? (
         <Fragment>
           <ArtifactPartialDetails blocks={section.blocks} />
           {evidenceDetails}
-          <OutOfCreditsStatus message={OUT_OF_CREDITS_STEP_MESSAGE.root_cause}>
+          <OutOfCreditsStatus
+            message={getStoppedStepMessage('root_cause', section.creditDenialReason)}
+          >
             {resetPrompt ?? (
               <Flex>
                 <Button
@@ -191,8 +180,6 @@ export function RootCauseCard({autofix, groupId, section}: RootCauseCardProps) {
             )}
           </OutOfCreditsStatus>
         </Fragment>
-      ) : stopDetails ? (
-        stopDetails
       ) : (
         <ArtifactDetails>
           <Text>

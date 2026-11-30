@@ -16,7 +16,9 @@ from sentry.constants import (
 )
 from sentry.models.group import Group
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.seer.agent.client import SeerAgentClient
+from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
     AgentRunOptions,
     collect_user_org_context,
@@ -38,6 +40,7 @@ from sentry.seer.autofix.feature.models import (
     RCAStepArgs,
     SolutionStepArgs,
 )
+from sentry.seer.autofix.open_prs import get_open_prs
 from sentry.seer.autofix.pr_iteration.feedback import (
     Feedback,
     feedback_text,
@@ -46,17 +49,14 @@ from sentry.seer.autofix.pr_iteration.feedback import (
 from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY, hands_off_to_coding_agent
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import (
+    AgenticTriageCohort,
     AutofixStoppingPoint,
+    get_agentic_triage_cohort,
     get_automation_handoff,
     get_event_matched_project_repo_ids,
     is_free_cohort_org,
 )
-from sentry.seer.credits import (
-    SeerFeature,
-    SeerOperation,
-    check_seer_operation,
-    get_denial_reason,
-)
+from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_reason
 from sentry.seer.models.run import SeerAgentRun, SeerRun
 from sentry.seer.models.seer_api_models import UNKNOWN_RUN_ID_FOR_GROUP, SeerPermissionError
 from sentry.users.models.user import User
@@ -91,6 +91,12 @@ def _run_mirrors(group: Group, run_id: int) -> QuerySet[SeerAgentRun]:
 
 def _mirror_matches_issue(group: Group) -> Q:
     return Q(group_id=group.id, project_id=group.project_id)
+
+
+def get_run_billing_feature(state: SeerRunState) -> int:
+    """The billable feature the run was started under. Runs from before Seer
+    stored it are unattributed."""
+    return state.billing_feature or billing.SEER_BILLING_FEATURE_UNSPECIFIED
 
 
 def autofix_run_targets_other_issue(group: Group, run_id: int) -> bool:
@@ -138,6 +144,18 @@ def should_use_single_run(
     )
 
 
+def single_run_stopping_point(
+    project: Project, requested: AutofixStoppingPoint | None
+) -> AutofixStoppingPoint:
+    if requested is not None and requested != AutofixStoppingPoint.OPEN_PR:
+        return requested
+    return (
+        AutofixStoppingPoint.OPEN_PR
+        if get_open_prs(project.get_option)
+        else AutofixStoppingPoint.CODE_CHANGES
+    )
+
+
 def _single_run_pr_internal_settings(
     group: Group,
     referrer: AutofixReferrer,
@@ -177,6 +195,7 @@ def _org_allows_coding(group: Group) -> bool:
 
 def check_autofix_billing(
     organization: Organization,
+    billing_feature: int,
     operation: SeerOperation,
     *,
     is_new_run: bool,
@@ -184,12 +203,12 @@ def check_autofix_billing(
 ) -> bool:
     """
     Raise if the organization can't pay for the operation. Token-billed orgs are
-    checked for credits, and everyone else is checked for quota once per run.
-    Returns whether the operation uses quota.
+    checked for credits under the run's billing feature, and everyone else is checked for
+    quota once per run. Returns whether the operation uses quota.
     """
     # Check credits for token-billed orgs.
     if features.has("organizations:token-billed-seer-enabled", organization):
-        credits = check_seer_operation(organization, SeerFeature.AUTOFIX, operation)
+        credits = check_seer_operation(organization, billing_feature, operation)
         if not credits.has_enough_credits:
             raise SeerOutOfCreditsException(get_denial_reason(credits))
         return False
@@ -197,7 +216,11 @@ def check_autofix_billing(
     # Check quota for non-token-billed orgs once per run.
     # Free cohort orgs skip quota when the caller passes skip_quota_for_free_cohort=True.
     # Only agentic triage does, and it is not exposed via API.
-    skips_quota = skip_quota_for_free_cohort and is_free_cohort_org(organization)
+    skips_quota = skip_quota_for_free_cohort and (
+        get_agentic_triage_cohort(organization) is AgenticTriageCohort.FREE
+        if features.has("organizations:seer-agentic-triage-cohort-gating", organization)
+        else is_free_cohort_org(organization)
+    )
     uses_quota = is_new_run and not skips_quota
     if uses_quota and not quotas.backend.check_seer_quota(
         org_id=organization.id,
@@ -212,12 +235,14 @@ def continue_single_run(
     group: Group,
     reply: str,
     *,
+    referrer: AutofixReferrer,
+    billing_feature: int,
     user: User | RpcUser,
     can_publish: bool,
-    referrer: AutofixReferrer,
 ) -> SeerRun:
     check_autofix_billing(
         group.organization,
+        billing_feature,
         SeerOperation.AUTOFIX_SINGLE_RUN_REPLY,
         is_new_run=False,
     )
@@ -249,9 +274,11 @@ def continue_single_run_from_pr_feedback(
     iteration_id: int | None,
     commit_author: SeerCommitAuthor | None,
     referrer: AutofixReferrer,
+    billing_feature: int,
 ) -> SeerRun:
     check_autofix_billing(
         group.organization,
+        billing_feature,
         SeerOperation.AUTOFIX_PR_ITERATION,
         is_new_run=False,
     )
@@ -342,7 +369,11 @@ def trigger_autofix_feature(
     # Avoid a circular import through the legacy Autofix dispatcher.
     from sentry.seer.autofix.on_completion_hook import AutofixOnCompletionHook
 
-    is_new_run = args.existing_run_id is None
+    existing_agent_run: SeerAgentRun | None = None
+    if args.existing_run_id is not None:
+        existing_agent_run = require_autofix_run_for_group(group, args.existing_run_id)
+    is_new_run = existing_agent_run is None
+
     billing_feature = args.billing_feature
     if is_new_run and billing_feature in (None, billing.SEER_BILLING_FEATURE_UNSPECIFIED):
         logger.warning(
@@ -355,9 +386,12 @@ def trigger_autofix_feature(
             },
         )
         billing_feature = billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
+    elif billing_feature is None:
+        billing_feature = billing.SEER_BILLING_FEATURE_UNSPECIFIED
     try:
         uses_quota = check_autofix_billing(
             group.organization,
+            billing_feature,
             args.step.seer_operation,
             is_new_run=is_new_run,
             # Free cohort orgs bypass quota only when called from agentic triage
@@ -394,7 +428,7 @@ def trigger_autofix_feature(
         single_run_requested=args.single_run,
     )
     stopping_point = (
-        (args.stopping_point or AutofixStoppingPoint.CODE_CHANGES)
+        single_run_stopping_point(group.project, args.stopping_point)
         if single_run
         else args.stopping_point
     )
@@ -420,9 +454,8 @@ def trigger_autofix_feature(
             user_context=args.user_context,
             should_run_repo_checks=True,
         )
-        # The project's coding agent writes the fix, so Seer stops after the root cause. Only
-        # automated runs, which pass the project's stopping point, hand off. A manual run names
-        # none and has Seer write the fix; the user can hand off from the UI instead.
+        # Only automated runs, which pass the project's stopping point, hand off to the coding
+        # agent. A manual run names none, so Seer writes the fix and follows the project's Open PRs.
         hand_off = will_hand_off_to_coding_agent(group, args.stopping_point)
         enable_coding = (
             stopping_point in _CODING_STOPPING_POINTS and not hand_off and _org_allows_coding(group)
@@ -501,9 +534,7 @@ def trigger_autofix_feature(
             flush=args.flush,
             extras=extras,
         )
-    elif args.existing_run_id is not None:
-        existing_agent_run = require_autofix_run_for_group(group, args.existing_run_id)
-
+    elif existing_agent_run is not None:
         run = client.continue_feature_run(
             existing_agent_run=existing_agent_run,
             payload=payload.dict(),

@@ -1,4 +1,4 @@
-from typing import Literal, Never, cast
+from typing import Literal, Never
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
@@ -22,6 +22,7 @@ from sentry.api.endpoints.organization_trace_item_attributes import (
     is_known_attribute,
     resolve_attribute_referrer,
 )
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.trace_item_attribute_context import (
     TraceItemAttributeContextResponse,
@@ -178,7 +179,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         data = serializer.validated_data
 
         dataset = data["dataset"]
-        attribute_type = cast(AttributeType, data["attribute_type"])
+        attribute_type = data["attribute_type"]
         trace_item_type = SupportedTraceItemType(dataset)
 
         try:
@@ -268,7 +269,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 "additional_context": None,
                 "examples": [],
                 **defaults,
-                "created_by_id": acting_user_id(request.user),
+                **get_creator_reference(request),
             },
         )
 

@@ -1,5 +1,5 @@
 import {Stack} from '@sentry/scraps/layout';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {t} from 'sentry/locale';
@@ -31,8 +31,10 @@ export const LLM_CALLS_SAVED_QUERY = {
     SpanFields.GEN_AI_COST_TOTAL_TOKENS,
     SpanFields.TIMESTAMP,
   ],
-  query: `${getAiClientSpansFilter()} has:${SpanFields.GEN_AI_OUTPUT_MESSAGES}`,
+  query: getAiClientSpansFilter(),
 } satisfies Pick<ReadableQueryParamsOptions, 'fields' | 'query'>;
+// Pre-filled in the search bar, so people can see and remove it.
+export const LLM_CALLS_DEFAULT_SEARCH = `has:${SpanFields.GEN_AI_OUTPUT_MESSAGES}`;
 
 interface AgentsTableProps {
   activeTab: AgentsTableTab;
@@ -60,11 +62,13 @@ export function AgentsTable({
   return (
     <Stack gap="md">
       <Tabs value={activeTab} onChange={onTabChange} size="sm">
-        <TabList variant="floating">
-          <TabList.Item key="conversations">{t('Conversations')}</TabList.Item>
-          <TabList.Item key="traces">{t('Traces')}</TabList.Item>
-          <TabList.Item key="spans">{t('LLM Calls')}</TabList.Item>
-        </TabList>
+        {({TabList}) => (
+          <TabList variant="floating">
+            <TabList.Item key="conversations">{t('Conversations')}</TabList.Item>
+            <TabList.Item key="traces">{t('Traces')}</TabList.Item>
+            <TabList.Item key="spans">{t('LLM Calls')}</TabList.Item>
+          </TabList>
+        )}
       </Tabs>
       {searchBar}
       {activeTab === 'conversations' &&
@@ -90,7 +94,7 @@ function AgentsSpansTable() {
 }
 
 function AgentsSpansTableContent() {
-  const query = useCombinedQuery(LLM_CALLS_SAVED_QUERY.query);
+  const query = useCombinedQuery(LLM_CALLS_SAVED_QUERY.query, LLM_CALLS_DEFAULT_SEARCH);
   const spansTableResult = useExploreSpansTable({
     query,
     limit: SPANS_TABLE_LIMIT,
