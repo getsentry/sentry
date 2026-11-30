@@ -5,7 +5,7 @@ from typing import Any, TypedDict
 
 from django.db import router, transaction
 from django.db.models.functions import Now
-from snuba_sdk import Column, Condition, Entity, Function, Limit, Op, Query, Request
+from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
 from sentry import features
 from sentry.constants import ALLOWED_FUTURE_DELTA
@@ -153,6 +153,7 @@ def get_sample_event_ids_by_group(project: Project, group_ids: Sequence[int]) ->
             groupby=[group],
             limit=Limit(len(group_ids)),
         ),
+        flags=Flags(consistent=True),
         tenant_ids={"organization_id": project.organization_id},
     )
     rows = raw_snql_query(
@@ -167,20 +168,26 @@ def record_merge_samples(
     project: Project, operation_id: int, eventstream_state: Mapping[str, Any]
 ) -> None:
     try:
+        unsampled = IssueMergeOperation.objects.filter(
+            id=operation_id,
+            project_id=project.id,
+            step=OperationStep.MOVE,
+            status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+            sample_event_ids_by_source={},
+        )
+        if not unsampled.exists():
+            return
         source_ids = eventstream_state["previous_group_ids"]
         samples = get_sample_event_ids_by_group(project, source_ids)
-        if len(samples) != len(source_ids):
-            logger.warning(
-                "merge.tracking.missing_samples",
-                extra={
-                    "project_id": project.id,
-                    "operation_id": operation_id,
-                    "missing_count": len(source_ids) - len(samples),
+        # A null entry means the query succeeded and found no retained event on that source.
+        # A redelivered task may see events already on the survivor. Keep the first snapshot.
+        with transaction.atomic(using=router.db_for_write(IssueMergeOperation)):
+            unsampled.update(
+                sample_event_ids_by_source={
+                    str(source_id): samples.get(str(source_id)) for source_id in source_ids
                 },
+                date_updated=Now(),
             )
-        record_progress(
-            IssueMergeOperation, project.id, operation_id, sample_event_ids_by_source=samples
-        )
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",

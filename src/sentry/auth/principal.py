@@ -10,6 +10,7 @@ from rest_framework.request import Request
 
 from sentry.api.exceptions import UserRequired
 from sentry.auth.services.auth.model import AuthenticatedToken
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.types.superuser import to_viewer_context_superuser
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -58,6 +59,10 @@ def acting_user_id(principal: RequestPrincipal) -> int | None:
     return principal.id if has_user(principal) else None
 
 
+def acting_service_account_id(principal: RequestPrincipal | None) -> int | None:
+    return principal.service_account_id if isinstance(principal, ServiceAccountPrincipal) else None
+
+
 def acting_user(principal: RequestPrincipal) -> User | RpcUser | None:
     """The user behind the caller, for APIs that take a user object. None otherwise."""
     return principal if has_user(principal) else None
@@ -77,6 +82,17 @@ def is_owned_by_acting_user(principal: RequestPrincipal, field: str = "user_id")
     user_id = acting_user_id(principal)
     # Q(pk__in=[]) never matches: filter() skips the query, exclude() keeps every row.
     return Q(**{field: user_id}) if user_id is not None else Q(pk__in=[])
+
+
+def get_request_auth_kind(request: HttpRequest | Request) -> str:
+    """Returns the authentication method (api_token, session, etc) for use in
+    telemetry."""
+    auth = getattr(request, "auth", None)
+    if isinstance(auth, AuthenticatedToken):
+        return auth.kind
+    if auth is not None:
+        return "unknown"
+    return "session" if request.user.is_authenticated else "anonymous"
 
 
 def resolve_actor(user: Any, auth: Any) -> Actor | None:

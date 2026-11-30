@@ -25,6 +25,7 @@ import {
   SESSIONS_FIELDS,
   SESSIONS_OPERATIONS,
 } from 'sentry/views/dashboards/widgetBuilder/releaseWidget/fields';
+import {findVirtualTraceMetricName} from 'sentry/views/explore/metrics/virtualMetricNames';
 import {STARFISH_FIELDS} from 'sentry/views/insights/common/utils/constants';
 import {STARFISH_AGGREGATION_FIELDS} from 'sentry/views/insights/constants';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -1225,7 +1226,9 @@ export function getAggregateAlias(field: string): string {
     return field;
   }
 
-  const {name, arguments: args} = getBaseAggregateFromParsedFunction(result);
+  // Keep the search filter in the alias. Dropping it makes every count_if on the
+  // same column share count(span.duration)'s orderby.
+  const {name, arguments: args} = result;
 
   let alias = name;
 
@@ -1757,10 +1760,23 @@ export function prettifyParsedFunction(func: ParsedFunction) {
   }
 
   // special case for trace metrics format: function(value,metricName,metricType,unit)
-  // display as function(metricName)
-  if (func.arguments.length === 4 && func.arguments[0] === 'value') {
-    const metricName = func.arguments[1];
-    return `${func.name}(${prettifyTagKey(metricName ?? '')})`;
+  // display as function(metricName). `_if` aggregates keep their leading filter.
+  const filterArg = func.filter === undefined ? undefined : func.arguments[0];
+  const metricArgs = filterArg === undefined ? func.arguments : func.arguments.slice(1);
+  if (metricArgs.length === 4) {
+    const [attribute = '', metricName = ''] = metricArgs;
+    const filter =
+      filterArg === undefined ? '' : `${prettifyFunctionArgument(filterArg)},`;
+    if (attribute === 'value') {
+      return `${func.name}(${filter}${prettifyTagKey(metricName)})`;
+    }
+    // aggregates that read a virtual metric's attribute, e.g.
+    // avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond),
+    // display as function(virtualMetricName)
+    const virtualMetricName = findVirtualTraceMetricName(attribute, metricName);
+    if (virtualMetricName) {
+      return `${func.name}(${filter}${virtualMetricName})`;
+    }
   }
 
   const args = func.arguments.map(prettifyFunctionArgument);

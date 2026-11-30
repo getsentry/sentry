@@ -48,6 +48,7 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
         assert operation.sample_event_ids_by_source == {
             str(first.group_id): first.event_id,
             str(second.group_id): second.event_id,
+            str(empty.id): None,
         }
         assert operation.status == OperationStatus.RUNNING
         assert operation.step == OperationStep.WAIT_FOR_SNUBA

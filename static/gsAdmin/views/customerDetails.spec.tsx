@@ -26,6 +26,8 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
+import {toast} from '@sentry/scraps/toast';
+
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -2579,7 +2581,11 @@ describe('Customer Details', () => {
         screen.getByText('This account was reported as fraudulent')
       ).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('radio', {name: 'Fraudulent'}));
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Notes'}),
+        'Chargeback reported'
+      );
 
       await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
 
@@ -2590,7 +2596,11 @@ describe('Customer Details', () => {
           `/customers/${organization.slug}/`,
           expect.objectContaining({
             method: 'PUT',
-            data: {suspended: true, suspensionReason: 'fraud'},
+            data: {
+              suspended: true,
+              suspensionReason: 'fraud',
+              notes: 'Chargeback reported',
+            },
           })
         );
       });
@@ -2623,7 +2633,7 @@ describe('Customer Details', () => {
         screen.getByText('This account has been suspended for security or abuse reasons')
       ).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('radio', {name: 'Security/Abuse'}));
+      await userEvent.click(screen.getByRole('radio', {name: /^Security\/Abuse/}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
 
@@ -2636,6 +2646,146 @@ describe('Customer Details', () => {
           })
         );
       });
+    });
+  });
+
+  describe('suspend account validation', () => {
+    it('prevents duplicate submissions and closes after a successful suspension', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const response = Promise.withResolvers<void>();
+      const apiMock = MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+        asyncDelay: response.promise,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+
+      const submitButton = screen.getByRole('button', {name: 'Suspend Account'});
+      await userEvent.click(submitButton);
+
+      expect(submitButton).toBeDisabled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      await userEvent.click(submitButton);
+      expect(apiMock).toHaveBeenCalledTimes(1);
+
+      response.resolve();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(apiMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the modal open after a failed suspension and allows retrying', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const errorMessage = jest.spyOn(toast, 'error');
+      MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        statusCode: 400,
+        body: {detail: 'Unable to suspend account'},
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+      await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
+
+      await waitFor(() =>
+        expect(errorMessage).toHaveBeenCalledWith('Unable to suspend account')
+      );
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByRole('radio', {name: /^Fraudulent/})).toBeChecked();
+      expect(screen.getByRole('button', {name: 'Suspend Account'})).toBeEnabled();
+
+      MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('shows an error when no reason is selected', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const apiMock = MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+
+      const confirmButton = screen.getByRole('button', {name: 'Suspend Account'});
+      expect(confirmButton).toBeEnabled();
+      await userEvent.click(confirmButton);
+
+      expect(await screen.findByText('Select a suspension reason')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalled();
+    });
+
+    it('does not suspend while the ticket URL is invalid', async () => {
+      setUpMocks(organization, {isSuspended: false});
+
+      const apiMock = MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/`,
+        method: 'PUT',
+        body: organization,
+      });
+
+      render(<CustomerDetails />, {
+        initialRouterConfig: {
+          location: {pathname: `/customers/${organization.slug}`},
+          route: '/customers/:orgId',
+        },
+        organization,
+      });
+
+      await openCustomerActions();
+      renderGlobalModal();
+      await userEvent.click(screen.getByText('Suspend Account'));
+
+      await userEvent.click(screen.getByRole('radio', {name: /^Fraudulent/}));
+      await userEvent.type(screen.getByRole('textbox', {name: 'TicketURL'}), 'abc');
+      await userEvent.click(screen.getByRole('button', {name: 'Suspend Account'}));
+
+      expect(await screen.findByText('Invalid ticket URL')).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(apiMock).not.toHaveBeenCalled();
     });
   });
 
