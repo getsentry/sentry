@@ -57,11 +57,19 @@ const StyledTabListWrap = styled('ul', {shouldForwardProp: tabsShouldForwardProp
         `}
 `;
 
-const StyledTabListOverflowWrap = styled('div')`
+const StyledTabListOverflowWrap = styled('div')<{
+  tabSize: TabProps['size'];
+  variant: TabProps['variant'];
+}>`
   position: absolute;
   right: 0;
   top: 50%;
-  transform: translateY(-50%);
+  /* The trigger is a transparent button, which doesn't lift, so it follows the
+     floating tabs' lift to stay in line with them. */
+  transform: ${p =>
+    p.variant === 'floating'
+      ? `translateY(calc(-50% - ${p.theme.form[p.tabSize].lift}))`
+      : 'translateY(-50%)'};
   z-index: ${p => p.theme.zIndex.dropdown};
 `;
 
@@ -242,13 +250,15 @@ function useOverflowTabs({
 interface OverflowMenuProps {
   disabled: boolean | undefined;
   overflowMenuItems: MenuItemProps[];
+  size: TabProps['size'];
+  variant: TabProps['variant'];
 }
 
-function OverflowMenu({overflowMenuItems, disabled}: OverflowMenuProps) {
+function OverflowMenu({overflowMenuItems, disabled, size, variant}: OverflowMenuProps) {
   const {t} = useTranslation();
 
   return (
-    <TabListOverflowWrap>
+    <TabListOverflowWrap tabSize={size} variant={variant}>
       <DropdownMenu
         items={overflowMenuItems}
         isDisabled={disabled}
@@ -399,7 +409,12 @@ function BaseTabList({
       </TabListWrap>
 
       {orientation === 'horizontal' && overflowMenuItems.length > 0 && (
-        <OverflowMenu overflowMenuItems={overflowMenuItems} disabled={disabled} />
+        <OverflowMenu
+          overflowMenuItems={overflowMenuItems}
+          disabled={disabled}
+          size={size}
+          variant={variant}
+        />
       )}
     </Container>
   );

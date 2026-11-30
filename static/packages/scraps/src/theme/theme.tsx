@@ -170,6 +170,10 @@ const commonTheme = {
     tooltip: 10003,
   },
 
+  /**
+   * `lift` is how far chonky buttons raise their face and label above their
+   * layout box. Controls that sit next to buttons read it to line up with them.
+   */
   form: {
     md: {
       height: '36px',
@@ -181,6 +185,7 @@ const commonTheme = {
       paddingTop: 12,
       paddingBottom: 12,
       borderRadius: baseLightTheme.radius.lg,
+      lift: '2px',
     },
     sm: {
       height: '32px',
@@ -192,6 +197,7 @@ const commonTheme = {
       paddingTop: 8,
       paddingBottom: 8,
       borderRadius: baseLightTheme.radius.md,
+      lift: '2px',
     },
     xs: {
       height: '28px',
@@ -203,6 +209,7 @@ const commonTheme = {
       paddingTop: 6,
       paddingBottom: 6,
       borderRadius: baseLightTheme.radius.sm,
+      lift: '1px',
     },
   },
 
