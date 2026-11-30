@@ -9,16 +9,25 @@ import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
 import {SettingsNavItem} from './settingsNavItem';
 
-function SettingsNavigationGroupImpl({
-  visibleItems,
-  ...props
-}: NavigationGroupProps & {visibleItems: NavigationItem[]}) {
-  const {organization, project, name} = props;
+export function isItemVisible(
+  item: NavigationItem,
+  props: NavigationGroupProps
+): boolean {
+  if (typeof item.show === 'function') {
+    return item.show(props);
+  }
+  return item.show ?? true;
+}
+
+function SettingsNavigationGroupImpl(props: NavigationGroupProps) {
+  const {organization, project, name, items} = props;
   const params = useParams();
   const settingsV3 = useSettingsV3();
   const hideTitle =
     settingsV3 &&
     ['settings-organization', 'settings-account', 'settings-project'].includes(props.id);
+
+  const visibleItems = items.filter(item => isItemVisible(item, props));
 
   // A settings category and the links inside it that are actually visible to
   // this user (post access/feature/hook filtering) — the same list rendered
@@ -28,6 +37,10 @@ function SettingsNavigationGroupImpl({
     category: name,
     items: visibleItems.map(item => ({title: item.title, path: item.path})),
   });
+
+  if (!visibleItems.length) {
+    return null;
+  }
 
   const navLinks = visibleItems.map(
     ({path, title, index, badge, id, recordAnalytics}) => {
