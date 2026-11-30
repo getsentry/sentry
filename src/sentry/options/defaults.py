@@ -1043,6 +1043,8 @@ register(
 # Jira integrations that still have a Connect secret but take inbound issue changes from
 # Forge events instead of the Connect issue-updated webhook, which is ignored for them so
 # a change isn't applied twice while both feeds run. Forge-only integrations always do.
+# Only takes effect once an integration is keyed by its cloud ID, since Forge events can't
+# find it before then; list integrations one at a time, after they're rekeyed.
 register(
     "jira.forge.issue-events-integration-ids",
     type=Sequence,
