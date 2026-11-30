@@ -208,9 +208,7 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
     serviceAccount = ServiceAccountGrantSerializer()
     actionSettings = ActionSettingsSerializer(required=False)
     # Required for scheduled investigations, and rejected for other strategies.
-    cronSchedules = CronScheduleSerializer(
-        many=True, required=False, allow_empty=False, max_length=20
-    )
+    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
     # Metric automations only; their projects come from the connected monitors.
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -221,6 +219,11 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
     def validate_projectIds(self, value: list[int]) -> list[int]:
         if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
             raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
+        return value
+
+    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if len(value) > 20:
+            raise serializers.ValidationError("Ensure this field has no more than 20 elements.")
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -258,9 +261,7 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, max_length=64)
     actionSettings = ActionSettingsSerializer(required=False)
     # Omitted leaves the schedules unchanged.
-    cronSchedules = CronScheduleSerializer(
-        many=True, required=False, allow_empty=False, max_length=20
-    )
+    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
     # [] selects all environments; omitted leaves them unchanged.
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), required=False, allow_empty=True
@@ -280,6 +281,11 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
     def validate_projectIds(self, value: list[int]) -> list[int]:
         if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
             raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
+        return value
+
+    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if len(value) > 20:
+            raise serializers.ValidationError("Ensure this field has no more than 20 elements.")
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
