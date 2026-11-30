@@ -3,6 +3,7 @@ from typing import Any, cast
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import orjson
 import pytest
 import responses
 from django.test import RequestFactory, override_settings
@@ -61,6 +62,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_failure_metric, assert_success_metric
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.helpers.analytics import assert_analytics_events
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.types.activity import ActivityType
 from sentry.utils import json
@@ -1090,6 +1092,40 @@ class PushEventWebhookTest(APITestCase):
         assert repo.name == "baxterthehacker/public-repo"
 
         assert_success_metric(mock_record)
+
+    @responses.activate
+    @override_options({"commits.push-webhook.default-branch-file-changes-only": True})
+    def test_default_branch_only_skips_file_changes_for_other_branches(self) -> None:
+        repo = Repository.objects.create(
+            organization_id=self.project.organization.id,
+            external_id="35129377",
+            provider="integrations:github",
+            name="baxterthehacker/repo",
+        )
+
+        # The fixture pushes to refs/heads/changes on a repo whose default branch is master.
+        self._create_integration_and_send_push_event()
+
+        assert Commit.objects.filter(organization_id=self.project.organization.id).count() == 2
+        assert not CommitFileChange.objects.exists()
+
+        repo.refresh_from_db()
+        assert set(repo.languages) == {"python", "javascript"}
+
+    @responses.activate
+    @override_options({"commits.push-webhook.default-branch-file-changes-only": True})
+    def test_default_branch_only_records_file_changes_for_default_branch(self) -> None:
+        self._setup_github_integration_and_repo()
+        event = orjson.loads(push_event_with_author(name="Dev", email="dev@example.com"))
+        event["repository"]["default_branch"] = "main"
+
+        response = self._send_push_event(orjson.dumps(event).decode())
+        assert response.status_code == 204
+
+        commit = Commit.objects.get(organization_id=self.organization.id)
+        assert list(
+            CommitFileChange.objects.filter(commit_id=commit.id).values_list("filename", "type")
+        ) == [("hello.py", "M")]
 
     @responses.activate
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")

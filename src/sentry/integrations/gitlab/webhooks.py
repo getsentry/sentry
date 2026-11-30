@@ -37,7 +37,11 @@ from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.action_log.request import resolve_action_actor
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH, CommitAuthor
-from sentry.models.commitfilechange import CommitFileChange, post_bulk_create
+from sentry.models.commitfilechange import (
+    CommitFileChange,
+    post_bulk_create,
+    should_record_push_file_changes,
+)
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -692,6 +696,9 @@ class PushEventWebhook(GitlabWebhook):
         self.update_repo_data(repo, event)
 
         authors = {}
+        record_file_changes = should_record_push_file_changes(
+            event.get("ref"), (event.get("project") or {}).get("default_branch")
+        )
 
         # TODO: gitlab only sends a max of 20 commits. If a push contains
         # more commits they provide a total count and require additional API
@@ -743,7 +750,7 @@ class PushEventWebhook(GitlabWebhook):
                                 ),
                             )
                     file_changes = list(file_changes_by_filename.values())
-                    if file_changes:
+                    if file_changes and record_file_changes:
                         CommitFileChange.objects.bulk_create(file_changes)
                         post_bulk_create(file_changes)
             except IntegrityError:

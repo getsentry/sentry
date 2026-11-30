@@ -68,7 +68,11 @@ from sentry.issues.action_log import (
 from sentry.issues.action_log.request import resolve_action_actor
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH, CommitAuthor
-from sentry.models.commitfilechange import CommitFileChange, post_bulk_create
+from sentry.models.commitfilechange import (
+    CommitFileChange,
+    post_bulk_create,
+    should_record_push_file_changes,
+)
 from sentry.models.organization import Organization
 from sentry.models.pullrequest import PullRequestLifecycleState
 from sentry.models.repository import Repository
@@ -701,6 +705,9 @@ class PushEventWebhook(GitHubWebhook):
         authors = {}
         client = integration.get_installation(organization_id=organization.id).get_client()
         gh_username_cache: MutableMapping[str, str | None] = {}
+        record_file_changes = should_record_push_file_changes(
+            event.get("ref"), event.get("repository", {}).get("default_branch")
+        )
 
         languages = set()
         for commit in event["commits"]:
@@ -882,7 +889,7 @@ class PushEventWebhook(GitHubWebhook):
                             )
                         )
 
-                    if file_changes:
+                    if file_changes and record_file_changes:
                         CommitFileChange.objects.bulk_create(file_changes)
                         post_bulk_create(file_changes)
 

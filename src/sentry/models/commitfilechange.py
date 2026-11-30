@@ -4,6 +4,7 @@ from typing import Any, ClassVar
 from django.db import models, router, transaction
 from django.db.models.signals import post_save
 
+from sentry import options
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, Model, cell_silo_model, sane_repr
 from sentry.db.models.manager.base import BaseManager
@@ -68,6 +69,20 @@ def process_resource_change(instance: CommitFileChange, **kwargs: Any) -> None:
             code_owners_auto_sync.delay(commit_id=instance.commit_id)
 
     transaction.on_commit(_spawn_task, router.db_for_write(CommitFileChange))
+
+
+def should_record_push_file_changes(ref: str | None, default_branch: str | None) -> bool:
+    """
+    Whether a push webhook should store file changes for the commits it carries.
+
+    Pushes that don't say which branch they hit or which branch is the default keep
+    recording, so a provider payload missing those fields doesn't lose data.
+    """
+    if not options.get("commits.push-webhook.default-branch-file-changes-only"):
+        return True
+    if not ref or not default_branch:
+        return True
+    return ref == f"refs/heads/{default_branch}"
 
 
 def post_bulk_create(file_changes: Iterable[CommitFileChange]) -> None:

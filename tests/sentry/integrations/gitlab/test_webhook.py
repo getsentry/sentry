@@ -32,6 +32,7 @@ from sentry.models.pullrequest import PullRequest, PullRequestLifecycleState
 from sentry.seer.code_review.webhooks.merge_request import handle_merge_request_event
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_failure_metric
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
 from sentry.types.activity import ActivityType
 from sentry.users.models.user import User
@@ -456,6 +457,24 @@ class WebhookTest(GitLabWebhookTestCase):
 
         assert Commit.objects.count() == 2
         assert CommitFileChange.objects.count() == 4
+
+    @override_options({"commits.push-webhook.default-branch-file-changes-only": True})
+    def test_push_event_default_branch_only_records_default_branch_file_changes(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        self._post_push_event()
+
+        assert Commit.objects.count() == 2
+        assert CommitFileChange.objects.count() == 4
+
+    @override_options({"commits.push-webhook.default-branch-file-changes-only": True})
+    def test_push_event_default_branch_only_skips_other_branch_file_changes(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        push_event = orjson.loads(PUSH_EVENT)
+        push_event["ref"] = "refs/heads/feature"
+        self._post_push_event(orjson.dumps(push_event))
+
+        assert Commit.objects.count() == 2
+        assert CommitFileChange.objects.count() == 0
 
     @patch("sentry.tasks.codeowners.code_owners_auto_sync")
     def test_push_event_duplicate_filename_creates_one_change_and_sync_task(

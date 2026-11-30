@@ -4300,6 +4300,16 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Push webhooks store file changes only for pushes to the repository's default branch.
+# Every read of file changes goes through a release, and most commits on other branches
+# never reach one.
+register(
+    "commits.push-webhook.default-branch-file-changes-only",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Secret Scanning. Allows to temporarily disable signature verification.
 register(
     "secret-scanning.github.enable-signature-verification",
