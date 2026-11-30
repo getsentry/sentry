@@ -1,9 +1,8 @@
 import {LinkButton} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {Version} from 'sentry/components/version';
 import {t} from 'sentry/locale';
@@ -43,15 +42,15 @@ export function Deploys({latestDeploys, project}: Props) {
   }
 
   return (
-    <SimpleTable aria-label={t('Latest Deploys')} columns={COLUMNS} density="compressed">
+    <Table aria-label={t('Latest Deploys')} columns={COLUMNS} density="compressed">
       {deploys.map(deploy => (
-        <SimpleTable.Row key={`${deploy.environment}-${deploy.version}`}>
-          <SimpleTable.RowCell>
+        <Table.Row key={`${deploy.environment}-${deploy.version}`}>
+          <Table.RowCell>
             <InfoText mode="overflowOnly" title={deploy.environment}>
               {deploy.environment}
             </InfoText>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Text ellipsis>
               <Version
                 version={deploy.version}
@@ -60,14 +59,14 @@ export function Deploys({latestDeploys, project}: Props) {
                 truncate
               />
             </Text>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Text ellipsis variant="muted">
               <TimeSince date={deploy.dateFinished} unitStyle="short" />
             </Text>
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
-    </SimpleTable>
+    </Table>
   );
 }

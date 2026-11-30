@@ -5,14 +5,13 @@ import debounce from 'lodash/debounce';
 import {Button} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Count} from 'sentry/components/count';
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {PerformanceDuration} from 'sentry/components/performanceDuration';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {SPAN_PROPS_DOCS_URL} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -68,33 +67,31 @@ export function TracesTable({tracesTableResult}: TracesTableProps) {
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         aria-label={t('Trace samples')}
         columns={TRACES_TABLE_COLUMNS}
         scrollable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Trace ID')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Trace Root')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Trace ID')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Trace Root')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">
               {query ? t('Matching Spans') : t('Total Spans')}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Timeline')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">
-              {t('Root Duration')}
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right" sort="desc">
+            </Table.HeaderCell>
+            <Table.HeaderCell>{t('Timeline')}</Table.HeaderCell>
+            <Table.HeaderCell align="right">{t('Root Duration')}</Table.HeaderCell>
+            <Table.HeaderCell align="right" sort="desc">
               {t('Timestamp')}
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        {isPending && <SimpleTable.Loading />}
+        {isPending && <Table.Loading />}
         {showErrorState && (
-          <SimpleTable.Error message={getQueryErrorMessage(tracesTableResult.error)} />
+          <Table.Error message={getQueryErrorMessage(tracesTableResult.error)} />
         )}
         {showEmptyState && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyStateWarning>
               <EmptyStateText size="xl">{t('No trace results found')}</EmptyStateText>
               <EmptyStateText size="md">
@@ -107,7 +104,7 @@ export function TracesTable({tracesTableResult}: TracesTableProps) {
                 })}
               </EmptyStateText>
             </EmptyStateWarning>
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {data?.data?.map((trace, i) => (
           <TraceRow
@@ -117,7 +114,7 @@ export function TracesTable({tracesTableResult}: TracesTableProps) {
             query={query}
           />
         ))}
-      </SimpleTable>
+      </Table>
       <Pagination
         {...getPaginationProps(result.data?.headers.Link)}
         onPageChange={(_cursor, delta) =>
@@ -185,8 +182,8 @@ function TraceRow({
 
   return (
     <Fragment>
-      <SimpleTable.Row>
-        <SimpleTable.RowCell gap="xs" onClick={onClickExpand}>
+      <Table.Row>
+        <Table.RowCell gap="xs" onClick={onClickExpand}>
           <Button
             icon={<IconChevron size="xs" direction={expanded ? 'down' : 'right'} />}
             aria-label={t('Toggle trace details')}
@@ -215,8 +212,8 @@ function TraceRow({
             }}
             location={location}
           />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <Tooltip title={trace.name} containerDisplayMode="block" showOnlyOnOverflow>
             <Description>
               <ProjectBadgeWrapper>
@@ -229,8 +226,8 @@ function TraceRow({
               )}
             </Description>
           </Tooltip>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           {query ? (
             tct('[numerator][space]of[space][denominator]', {
               numerator: <Count value={trace.matchingSpans} />,
@@ -240,19 +237,19 @@ function TraceRow({
           ) : (
             <Count value={trace.numSpans} />
           )}
-        </SimpleTable.RowCell>
+        </Table.RowCell>
         <Breakdown trace={trace} />
-        <SimpleTable.RowCell justify="end">
+        <Table.RowCell justify="end">
           {defined(trace.rootDuration) ? (
             <PerformanceDuration milliseconds={trace.rootDuration} abbreviation />
           ) : (
             <EmptyValueContainer />
           )}
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="end">
+        </Table.RowCell>
+        <Table.RowCell justify="end">
           <SpanTimeRenderer timestamp={trace.start} tooltipShowSeconds />
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
+        </Table.RowCell>
+      </Table.Row>
       {expanded && <TraceSpansTable trace={trace} />}
     </Fragment>
   );

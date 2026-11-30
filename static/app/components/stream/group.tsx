@@ -4,6 +4,7 @@ import type {LocationDescriptor} from 'history';
 
 import {Container, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -23,7 +24,6 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ProgressBar} from 'sentry/components/progressBar';
 import {joinQuery, parseSearch, Token} from 'sentry/components/searchSyntax/parser';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {getRelativeSummary} from 'sentry/components/timeRangeSelector/utils';
 import {TimeSince} from 'sentry/components/timeSince';
 import {UnreadIndicator} from 'sentry/components/unreadIndicator';
@@ -643,7 +643,7 @@ const CheckboxLabel = styled('label')`
   gap: ${p => p.theme.space.sm};
 `;
 
-const StreamGroupRow = styled(SimpleTable.Row)`
+const StreamGroupRow = styled(Table.Row)`
   [data-issue-title-link] {
     &::before {
       content: '';

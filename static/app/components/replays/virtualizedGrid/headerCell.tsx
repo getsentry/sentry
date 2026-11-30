@@ -2,9 +2,9 @@ import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconInfo} from '@sentry/icons/info';
 
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
 
 type BaseRecord = Record<string, unknown>;
@@ -42,7 +42,7 @@ export function HeaderCell<T extends BaseRecord>({
   tooltipTitle,
 }: Props<T>) {
   return (
-    <SimpleTable.HeaderCell
+    <Table.HeaderCell
       align={align}
       handleSortClick={() => handleSort(field)}
       sort={sortConfig.by === field ? (sortConfig.asc ? 'asc' : 'desc') : undefined}
@@ -53,6 +53,6 @@ export function HeaderCell<T extends BaseRecord>({
           <StyledIconInfo size="xs" />
         </Tooltip>
       ) : null}
-    </SimpleTable.HeaderCell>
+    </Table.HeaderCell>
   );
 }

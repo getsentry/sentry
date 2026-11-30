@@ -3,10 +3,10 @@ import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Switch} from '@sentry/scraps/switch';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {
   OrganizationIntegration,
@@ -117,23 +117,23 @@ export function IntegrationServerlessRow({
   }, [serverlessFunction.outOfDate, serverlessFunction.enabled, handleUpdate]);
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell direction="column" align="start" gap="md">
+    <Table.Row>
+      <Table.RowCell direction="column" align="start" gap="md">
         <Text wordBreak="break-word">{serverlessFunction.name}</Text>
         <Text variant="muted">
           {serverlessFunction.runtime}
           {versionText}
         </Text>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>{layerStatus}</SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>{layerStatus}</Table.RowCell>
+      <Table.RowCell>
         <Switch
           aria-label={t('Enable %s', serverlessFunction.name)}
           checked={serverlessFunction.enabled}
           disabled={isSubmitting}
           onChange={handleToggle}
         />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

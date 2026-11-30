@@ -8,10 +8,9 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/pagination';
@@ -34,20 +33,20 @@ function Skeletons() {
   return (
     <Fragment>
       {Array.from({length: DEFAULT_HISTORY_PER_PAGE}).map((_, index) => (
-        <SimpleTable.Row key={index}>
-          <SimpleTable.RowCell>
+        <Table.Row key={index}>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
     </Fragment>
   );
@@ -86,28 +85,28 @@ export function AutomationHistoryList({automationId, query}: Props) {
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={HISTORY_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Last Triggered')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Monitor')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Issue')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Alerts')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Last Triggered')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Monitor')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Issue')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Alerts')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isLoading && <Skeletons />}
-        {isError && <SimpleTable.Error />}
+        {isError && <Table.Error />}
         {!isLoading && !isError && fireHistory.length === 0 && (
-          <SimpleTable.Empty>{t('No history found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No history found')}</Table.Empty>
         )}
         {fireHistory.map((row, index) => (
-          <SimpleTable.Row key={index}>
-            <SimpleTable.RowCell>
+          <Table.Row key={index}>
+            <Table.RowCell>
               <DateTime date={row.lastTriggered} showTimezone />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               {row.detector ? (
                 <StyledLink to={makeMonitorDetailsPathname(org.slug, row.detector.id)}>
                   <TruncatedText>{row.detector.name}</TruncatedText>
@@ -115,8 +114,8 @@ export function AutomationHistoryList({automationId, query}: Props) {
               ) : (
                 '—'
               )}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <StyledLink
                 to={{
                   pathname: `/organizations/${org.slug}/issues/${row.group.id}/`,
@@ -134,11 +133,11 @@ export function AutomationHistoryList({automationId, query}: Props) {
                   </TruncatedText>
                 </Flex>
               </StyledLink>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>{row.count}</SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell>{row.count}</Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
       <StyledPagination
         onCursor={newCursor => {
           setCursor(newCursor ?? null);

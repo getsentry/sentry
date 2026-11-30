@@ -2,11 +2,10 @@ import type {ReactNode} from 'react';
 import {IconCommit} from '@sentry/icons/commit';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {
@@ -90,9 +89,9 @@ export function PreprodBuildsSnapshotTable({
     const info = build.snapshot_comparison_info;
     const appId = build.app_info?.app_id;
     return (
-      <SimpleTable.Row key={build.id}>
+      <Table.Row key={build.id}>
         <InteractionStateLayer as="td" />
-        <SimpleTable.RowCell justify="start">
+        <Table.RowCell justify="start">
           <Stack gap="2xs">
             <Text bold>
               <FullRowLink to={linkUrl} onClick={() => onRowClick?.(build)}>
@@ -103,20 +102,20 @@ export function PreprodBuildsSnapshotTable({
               {t('%s images', info?.image_count ?? 0)}
             </Text>
           </Stack>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
         {showProjectColumn && (
-          <SimpleTable.RowCell justify="start">
+          <Table.RowCell justify="start">
             <Text>{build.project_slug}</Text>
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         )}
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <SnapshotStatusBadge
             comparisonState={info?.comparison_state}
             approvalStatus={info?.approval_status}
             errorMessage={info?.comparison_error_message}
           />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <ChangeCounts
             added={info?.images_added ?? 0}
             removed={info?.images_removed ?? 0}
@@ -125,8 +124,8 @@ export function PreprodBuildsSnapshotTable({
             skipped={info?.images_skipped ?? 0}
             comparisonState={info?.comparison_state}
           />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell justify="start">
+        </Table.RowCell>
+        <Table.RowCell justify="start">
           <Stack gap="2xs">
             {build.vcs_info?.head_ref && (
               <Flex align="center" gap="xs">
@@ -147,15 +146,15 @@ export function PreprodBuildsSnapshotTable({
               </Text>
             </Flex>
           </Stack>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           {build.app_info?.date_added ? (
             <TimeSince date={build.app_info.date_added} unitStyle="short" />
           ) : (
             '–'
           )}
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
+        </Table.RowCell>
+      </Table.Row>
     );
   });
 
@@ -163,16 +162,14 @@ export function PreprodBuildsSnapshotTable({
     <BuildsTableGrid
       columns={buildsTableColumns(snapshotTableColumns, showProjectColumn)}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Snapshot')}</SimpleTable.HeaderCell>
-          {showProjectColumn && (
-            <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-          )}
-          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Changes')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Branch')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Snapshot')}</Table.HeaderCell>
+          {showProjectColumn && <Table.HeaderCell>{t('Project')}</Table.HeaderCell>}
+          <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Changes')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Branch')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {content ?? rows}

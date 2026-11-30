@@ -1,12 +1,12 @@
 import {useMemo} from 'react';
 
 import {Button} from '@sentry/scraps/button';
+import {Table} from '@sentry/scraps/table';
 
 import {openCreateTeamModal} from 'sentry/actionCreators/modal';
 import {IdBadge} from 'sentry/components/idBadge';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct, tn} from 'sentry/locale';
 import type {Organization, Team} from 'sentry/types/organization';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -38,12 +38,12 @@ function YourTeamsEmptyState({
   organization: Organization;
 }) {
   if (hasSearch) {
-    return <SimpleTable.Empty>{t('No teams match your search.')}</SimpleTable.Empty>;
+    return <Table.Empty>{t('No teams match your search.')}</Table.Empty>;
   }
 
   if (allTeamsCount === 0) {
     return (
-      <SimpleTable.Empty>
+      <Table.Empty>
         <div>
           {t('No teams have been created yet.')}{' '}
           {canCreateTeams &&
@@ -57,12 +57,12 @@ function YourTeamsEmptyState({
               ),
             })}
         </div>
-      </SimpleTable.Empty>
+      </Table.Empty>
     );
   }
 
   return (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <div>
         {t("You haven't joined any teams yet.")}{' '}
         {canCreateTeams &&
@@ -76,7 +76,7 @@ function YourTeamsEmptyState({
             ),
           })}
       </div>
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
 }
 
@@ -94,40 +94,40 @@ export function YourTeamsTable({
   return (
     <TeamsTable
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Your Teams')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Projects')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Your Teams')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Role')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Projects')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
       }
     >
       {hasOrgRoleOverwrite({orgRole, orgRoleList, teamRoleList}) && (
-        <SimpleTable.FullWidthRow>
+        <Table.FullWidthRow>
           <RoleOverwritePanelAlert
             orgRole={orgRole}
             orgRoleList={orgRoleList}
             teamRoleList={teamRoleList}
             isSelf
           />
-        </SimpleTable.FullWidthRow>
+        </Table.FullWidthRow>
       )}
       {isLoading ? (
         Array.from({length: 3}).map((_, i) => (
-          <SimpleTable.Row key={i}>
-            <SimpleTable.RowCell>
+          <Table.Row key={i}>
+            <Table.RowCell>
               <Placeholder height="36px" width="180px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" width="60px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" width="80px" />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell padding="lg xl lg 0">
+            </Table.RowCell>
+            <Table.RowCell padding="lg xl lg 0">
               <Placeholder height="32px" width="100px" />
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))
       ) : teams.length === 0 ? (
         <YourTeamsEmptyState
@@ -174,9 +174,9 @@ function YourTeamRow({
   );
 
   return (
-    <SimpleTable.Row>
+    <Table.Row>
       {canViewTeam && <InteractionStateLayer as="td" />}
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {canViewTeam ? (
           <TeamLink
             data-test-id="team-link"
@@ -187,15 +187,15 @@ function YourTeamRow({
         ) : (
           badge
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>{teamRoleName ?? null}</SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>{teamRoleName ?? null}</Table.RowCell>
+      <Table.RowCell>
         <TeamProjectsCell
           projects={teamProjects}
           teamProjectsUrl={`/settings/${organization.slug}/teams/${team.slug}/projects/`}
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end" padding="lg xl lg 0">
+      </Table.RowCell>
+      <Table.RowCell justify="end" padding="lg xl lg 0">
         {isPending ? (
           <Button size={{zero: 'xs', xl: 'sm'}} disabled>
             {'\u2026'}
@@ -211,7 +211,7 @@ function YourTeamRow({
             {t('Leave Team')}
           </Button>
         )}
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

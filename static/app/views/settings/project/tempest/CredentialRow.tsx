@@ -3,10 +3,10 @@ import {IconSubtract} from '@sentry/icons/subtract';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 
@@ -22,22 +22,22 @@ export function CredentialRow({
   removeCredential?: (data: {id: number}) => void;
 }) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell gap="md">{credential.clientId}</SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell gap="md">{credential.clientId}</Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <StatusTag statusType={getStatusType(credential)} message={credential.message} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <TimeSince date={credential.dateAdded} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {credential.createdByEmail ? credential.createdByEmail : '\u2014'}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         <Tooltip
           title={t('You do not have permission to remove credentials.')}
           disabled={!!removeCredential}
@@ -59,8 +59,8 @@ export function CredentialRow({
             </Button>
           </Confirm>
         </Tooltip>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

@@ -4,6 +4,7 @@ import styled from '@emotion/styled';
 import type {UseInfiniteQueryResult} from '@tanstack/react-query';
 
 import {
+  Table,
   emptyCellStyle,
   fullWidthCellStyle,
   statusCellStyle,
@@ -12,7 +13,6 @@ import {
 } from '@sentry/scraps/table';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 
 function Body<TData = unknown, TSelect = unknown>({
@@ -62,7 +62,7 @@ function LoadingRow({queryResult}: {queryResult: UseInfiniteQueryResult}) {
   ) : null;
 }
 
-const Table = styled(TableCore)`
+const InfiniteTableRoot = styled(TableCore)`
   align-content: start;
   background: ${p => p.theme.tokens.background.primary};
   border: 1px solid ${p => p.theme.tokens.border.primary};
@@ -110,16 +110,16 @@ const LoadingBody = styled(TableCore.StatusBody)`
 `;
 
 export const InfiniteTable = {
-  Table,
+  Table: InfiniteTableRoot,
   Head: TableCore.Head,
-  Header: SimpleTable.HeaderRow,
+  Header: Table.HeaderRow,
   HeaderBanner,
-  HeaderCell: SimpleTable.HeaderCell,
+  HeaderCell: Table.HeaderCell,
   HeaderCellRemaining,
   Body,
   Empty,
   LoadingRow,
   Row: Fragment,
-  RowCell: SimpleTable.RowCell,
+  RowCell: Table.RowCell,
   Status,
 };

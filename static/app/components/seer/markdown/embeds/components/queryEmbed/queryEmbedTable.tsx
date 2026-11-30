@@ -1,9 +1,9 @@
 import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
 import {
@@ -144,7 +144,7 @@ export function QueryEmbedTable<Row>({
   rows,
 }: QueryEmbedTableProps<Row>) {
   // The widths here are only a default; the split a query actually needs is
-  // something only the reader knows. `SimpleTable` makes its columns
+  // something only the reader knows. `Table` makes its columns
   // unresizable by default, so opt each one back in and point its head cell,
   // which is what carries the handle, at it by index.
   const columnConfig = columns.map((column, index) => ({
@@ -157,34 +157,32 @@ export function QueryEmbedTable<Row>({
     <FlushTable
       columns={columnConfig}
       header={
-        <SimpleTable.HeaderRow>
+        <Table.HeaderRow>
           {columns.map((column, index) => (
-            <SimpleTable.HeaderCell columnIndex={index} key={column.key}>
+            <Table.HeaderCell columnIndex={index} key={column.key}>
               {/* `inherit` keeps the header cell's own secondary color rather
                   than resetting the label to Text's primary default. */}
               <Text ellipsis variant="inherit">
                 {column.label ?? column.key}
               </Text>
-            </SimpleTable.HeaderCell>
+            </Table.HeaderCell>
           ))}
-        </SimpleTable.HeaderRow>
+        </Table.HeaderRow>
       }
     >
       {isPending ? (
-        <SimpleTable.Loading />
+        <Table.Loading />
       ) : isError ? (
-        <SimpleTable.Empty>{errorMessage}</SimpleTable.Empty>
+        <Table.Empty>{errorMessage}</Table.Empty>
       ) : rows.length === 0 ? (
-        <SimpleTable.Empty>{emptyMessage}</SimpleTable.Empty>
+        <Table.Empty>{emptyMessage}</Table.Empty>
       ) : (
         rows.slice(0, QUERY_EMBED_ROW_LIMIT).map((row, index) => (
-          <SimpleTable.Row key={rowKey?.(row, index) ?? index}>
+          <Table.Row key={rowKey?.(row, index) ?? index}>
             {columns.map(column => (
-              <SimpleTable.RowCell key={column.key}>
-                {column.render(row)}
-              </SimpleTable.RowCell>
+              <Table.RowCell key={column.key}>{column.render(row)}</Table.RowCell>
             ))}
-          </SimpleTable.Row>
+          </Table.Row>
         ))
       )}
     </FlushTable>
@@ -193,11 +191,11 @@ export function QueryEmbedTable<Row>({
 
 /**
  * The table runs edge to edge in `QueryEmbedCard`, whose own border already
- * frames it, so `SimpleTable`'s border and rounding would draw a second box
+ * frames it, so `Table`'s border and rounding would draw a second box
  * inside the first. Only the top rule stays, dividing the header from the
  * card's header band or the query above it.
  */
-const FlushTable = styled(SimpleTable)`
+const FlushTable = styled(Table)`
   border-width: 1px 0 0;
   border-radius: 0;
 

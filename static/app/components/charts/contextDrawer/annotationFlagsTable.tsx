@@ -4,14 +4,13 @@ import {useTimezone} from '@sentry/scraps/dateTime';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {formatAnnotationTime} from 'sentry/components/charts/annotations/summarizeAnnotation';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {getFlagActionLabel} from 'sentry/components/featureFlags/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 
 const PER_PAGE = 15;
@@ -53,31 +52,31 @@ export function AnnotationFlagsTable({items, pageKeyName}: AnnotationFlagsTableP
 
   return (
     <Stack>
-      <SimpleTable
+      <Table
         aria-label={t('Flag changes')}
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Feature Flag')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Action')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Date')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Feature Flag')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Action')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Date')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {rows.map(item => (
-          <SimpleTable.Row key={item.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={item.id}>
+            <Table.RowCell>
               <code>{item.title}</code>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               {item.action ? getFlagActionLabel(item.action) : null}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text variant="muted">{formatAnnotationTime(item, timezone)}</Text>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
       {items.length > PER_PAGE && (
         <Pagination
           previous={{cursor: String(page - 1), disabled: page === 0}}

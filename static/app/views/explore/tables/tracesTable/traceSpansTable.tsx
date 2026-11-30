@@ -3,14 +3,13 @@ import {useTheme} from '@emotion/react';
 import {IconWarning} from '@sentry/icons/warning';
 import moment from 'moment-timezone';
 
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {Count} from 'sentry/components/count';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {PerformanceDuration} from 'sentry/components/performanceDuration';
 import {useCaseInsensitivity} from 'sentry/components/searchQueryBuilder/hooks';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {NewQuery, Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -71,34 +70,30 @@ export function TraceSpansTable({trace}: {trace: TraceResult}) {
   }, [spans, isPending, showErrorState]);
 
   return (
-    <SimpleTable.Row>
+    <Table.Row>
       <SpanTableCell>
-        <SimpleTable
+        <Table
           aria-label={t('Spans in trace')}
           columns={SPAN_TABLE_COLUMNS}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Span ID')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Span Description')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell aria-label={t('Span Breakdown')} />
-              <SimpleTable.HeaderCell align="right">
-                {t('Span Duration')}
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell align="right">
-                {t('Timestamp')}
-              </SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Span ID')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Span Description')}</Table.HeaderCell>
+              <Table.HeaderCell aria-label={t('Span Breakdown')} />
+              <Table.HeaderCell align="right">{t('Span Duration')}</Table.HeaderCell>
+              <Table.HeaderCell align="right">{t('Timestamp')}</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
-          {isPending && <SimpleTable.Loading />}
+          {isPending && <Table.Loading />}
           {isError && ( // TODO: need an error state
-            <SimpleTable.Empty>
+            <Table.Empty>
               <IconWarning
                 data-test-id="spans-error-indicator"
                 variant="muted"
                 size="lg"
               />
-            </SimpleTable.Empty>
+            </Table.Empty>
           )}
           {data?.data.map(span => (
             <SpanRow
@@ -111,8 +106,8 @@ export function TraceSpansTable({trace}: {trace: TraceResult}) {
             />
           ))}
           {hasData && spans.length < trace.matchingSpans && (
-            <SimpleTable.Row>
-              <SimpleTable.RowCell column="1 / -1">
+            <Table.Row>
+              <Table.RowCell column="1 / -1">
                 <Text variant="muted">
                   {tct('[more][space]more [matching]spans can be found in the trace.', {
                     more: <Count value={trace.matchingSpans - spans.length} />,
@@ -120,12 +115,12 @@ export function TraceSpansTable({trace}: {trace: TraceResult}) {
                     matching: query ? 'matching ' : '',
                   })}
                 </Text>
-              </SimpleTable.RowCell>
-            </SimpleTable.Row>
+              </Table.RowCell>
+            </Table.Row>
           )}
-        </SimpleTable>
+        </Table>
       </SpanTableCell>
-    </SimpleTable.Row>
+    </Table.Row>
   );
 }
 
@@ -144,8 +139,8 @@ function SpanRow({
 }) {
   const theme = useTheme();
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <SpanIdRenderer
           transactionId={span['transaction.id']}
           spanId={span.id}
@@ -161,15 +156,15 @@ function SpanRow({
             })
           }
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <SpanDescriptionRenderer
           span={span}
           highlightTerms={highlightTerms}
           caseSensitiveHighlighting={caseSensitiveHighlighting}
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <TraceBreakdownContainer>
           <SpanBreakdownSliceRenderer
             sliceName={span.project}
@@ -180,17 +175,17 @@ function SpanRow({
             theme={theme}
           />
         </TraceBreakdownContainer>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <PerformanceDuration milliseconds={span['span.duration']} abbreviation />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <SpanTimeRenderer
           timestamp={span['precise.finish_ts'] * 1000}
           tooltipShowSeconds
         />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

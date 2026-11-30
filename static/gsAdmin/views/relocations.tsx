@@ -2,9 +2,9 @@ import moment from 'moment-timezone';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {PageHeader} from 'admin/components/pageHeader';
 import {RelocationBadge} from 'admin/components/relocationBadge';
@@ -13,7 +13,7 @@ import {titleCase} from 'getsentry/utils/titleCase';
 
 const getRow = (row: Relocation) => {
   return [
-    <SimpleTable.RowCell key="uuid">
+    <Table.RowCell key="uuid">
       <strong>
         <Link
           to={`/_admin/relocations/${row.region ? row.region.name : ''}/${row.uuid}/`}
@@ -21,17 +21,17 @@ const getRow = (row: Relocation) => {
           {row.uuid}
         </Link>
       </strong>
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="status" justify="center">
+    </Table.RowCell>,
+    <Table.RowCell key="status" justify="center">
       <RelocationBadge data={row} />
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="step" justify="center">
+    </Table.RowCell>,
+    <Table.RowCell key="step" justify="center">
       {titleCase(row.step)}
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="pause" justify="center">
+    </Table.RowCell>,
+    <Table.RowCell key="pause" justify="center">
       {row.scheduledPauseAtStep ? titleCase(row.scheduledPauseAtStep) : '--'}
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="owner" justify="end">
+    </Table.RowCell>,
+    <Table.RowCell key="owner" justify="end">
       {row.owner ? (
         <Link aria-label="Owner" to={`/_admin/users/${row.owner.id}/`}>
           {row.owner.email}
@@ -39,8 +39,8 @@ const getRow = (row: Relocation) => {
       ) : (
         <i>&lt;deleted&gt;</i>
       )}
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="creator" justify="end">
+    </Table.RowCell>,
+    <Table.RowCell key="creator" justify="end">
       {row.creator ? (
         <Link aria-label="Creator" to={`/_admin/users/${row.creator.id}/`}>
           {row.creator.email}
@@ -48,10 +48,10 @@ const getRow = (row: Relocation) => {
       ) : (
         <i>&lt;deleted&gt;</i>
       )}
-    </SimpleTable.RowCell>,
-    <SimpleTable.RowCell key="started" justify="end">
+    </Table.RowCell>,
+    <Table.RowCell key="started" justify="end">
       {moment(row.dateAdded).fromNow()}
-    </SimpleTable.RowCell>,
+    </Table.RowCell>,
   ];
 };
 

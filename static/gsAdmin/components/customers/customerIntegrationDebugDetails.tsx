@@ -5,11 +5,11 @@ import moment from 'moment-timezone';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 
@@ -134,14 +134,14 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
             }
 
             return [
-              <SimpleTable.FullWidthCell key="metadata">
+              <Table.FullWidthCell key="metadata">
                 <Container padding="lg xl">
                   <Heading as="h6">Integration Metadata</Heading>
                   <MetadataContent>
                     {JSON.stringify(parentRow.integration.metadata, null, 2)}
                   </MetadataContent>
                 </Container>
-              </SimpleTable.FullWidthCell>,
+              </Table.FullWidthCell>,
             ];
           }
 
@@ -150,7 +150,7 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
             row.integration.metadata && Object.keys(row.integration.metadata).length > 0;
 
           return [
-            <SimpleTable.RowCell key="expand">
+            <Table.RowCell key="expand">
               <Button
                 size="zero"
                 variant="transparent"
@@ -159,28 +159,26 @@ export function CustomerIntegrationDebugDetails({orgId}: Props) {
                 aria-label={isExpanded ? 'Collapse row' : 'Expand row'}
                 disabled={!hasMetadata}
               />
-            </SimpleTable.RowCell>,
-            <SimpleTable.RowCell key="provider">
-              {row.integration.provider}
-            </SimpleTable.RowCell>,
-            <SimpleTable.RowCell key="integrationStatus">
+            </Table.RowCell>,
+            <Table.RowCell key="provider">{row.integration.provider}</Table.RowCell>,
+            <Table.RowCell key="integrationStatus">
               {getStatusLabel(row.integration.status)}
-            </SimpleTable.RowCell>,
-            <SimpleTable.RowCell key="orgIntegrationStatus">
+            </Table.RowCell>,
+            <Table.RowCell key="orgIntegrationStatus">
               {getStatusLabel(row.status)}
-            </SimpleTable.RowCell>,
-            <SimpleTable.RowCell key="orgIntegrationId" justify="end">
+            </Table.RowCell>,
+            <Table.RowCell key="orgIntegrationId" justify="end">
               {row.id}
-            </SimpleTable.RowCell>,
-            <SimpleTable.RowCell key="integrationId" justify="end">
+            </Table.RowCell>,
+            <Table.RowCell key="integrationId" justify="end">
               {row.integration.id}
-            </SimpleTable.RowCell>,
-            <SimpleTable.RowCell key="gracePeriodEnd" justify="end">
+            </Table.RowCell>,
+            <Table.RowCell key="gracePeriodEnd" justify="end">
               {row.gracePeriodEnd ? moment(row.gracePeriodEnd).fromNow() : 'n/a'}
-            </SimpleTable.RowCell>,
-            <SimpleTable.RowCell key="externalId" justify="end">
+            </Table.RowCell>,
+            <Table.RowCell key="externalId" justify="end">
               {row.integration.externalId || 'n/a'}
-            </SimpleTable.RowCell>,
+            </Table.RowCell>,
           ];
         }}
       />

@@ -6,14 +6,13 @@ import {Button} from '@sentry/scraps/button';
 import {Grid} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {ApiApplication} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -109,26 +108,26 @@ export default function ApiApplications() {
     <SentryDocumentTitle title={t('API Applications')}>
       <SettingsPageHeader title="API Applications" action={action} />
 
-      <SimpleTable
+      <Table
         columns={APPLICATION_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Application Name')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Age')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Application Name')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Age')}</Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
         {isEmpty ? (
-          <SimpleTable.Empty data-test-id="empty-message">
+          <Table.Empty data-test-id="empty-message">
             {t("You haven't created any applications yet.")}
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           appList.map(app => (
             <Row key={app.id} app={app} onRemove={handleRemoveApplication} />
           ))
         )}
-      </SimpleTable>
+      </Table>
     </SentryDocumentTitle>
   );
 }

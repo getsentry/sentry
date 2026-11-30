@@ -4,13 +4,12 @@ import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {InternalAppApiToken} from 'sentry/types/user';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
@@ -118,27 +117,27 @@ function ApiTokens() {
           </Stack>
         }
       />
-      <SimpleTable
+      <Table
         columns={API_TOKEN_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Created On')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Scopes')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell />
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Token')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Created On')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Scopes')}</Table.HeaderCell>
+            <Table.HeaderCell />
+          </Table.HeaderRow>
         }
       >
         {isEmpty ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             {t("You haven't created any authentication tokens yet.")}
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           tokenList?.map(token => (
             <ApiTokenRow key={token.id} token={token} onRemove={deleteToken} canEdit />
           ))
         )}
-      </SimpleTable>
+      </Table>
     </SentryDocumentTitle>
   );
 }

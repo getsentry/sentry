@@ -3,11 +3,11 @@ import {useMemo} from 'react';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, useResponsivePropValue} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {openCreateTeamModal} from 'sentry/actionCreators/modal';
 import {IdBadge} from 'sentry/components/idBadge';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tn} from 'sentry/locale';
 import type {Organization, Team} from 'sentry/types/organization';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -37,12 +37,12 @@ function OtherTeamsEmptyState({
   organization: Organization;
 }) {
   if (hasSearch) {
-    return <SimpleTable.Empty>{t('No teams match your search.')}</SimpleTable.Empty>;
+    return <Table.Empty>{t('No teams match your search.')}</Table.Empty>;
   }
 
   // User is a member of all teams
   return (
-    <SimpleTable.Empty>
+    <Table.Empty>
       <Flex gap="sm">
         {t("You're a member of all teams.")}
         {canCreateTeams && (
@@ -51,7 +51,7 @@ function OtherTeamsEmptyState({
           </Button>
         )}
       </Flex>
-    </SimpleTable.Empty>
+    </Table.Empty>
   );
 }
 
@@ -73,12 +73,12 @@ export function OtherTeamsTable({
   return (
     <TeamsTable
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Other Teams')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-          <SimpleTable.HeaderCell>{t('Projects')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Other Teams')}</Table.HeaderCell>
+          <Table.HeaderCell />
+          <Table.HeaderCell>{t('Projects')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
       }
     >
       {teams.length === 0 ? (
@@ -136,9 +136,9 @@ function OtherTeamRow({team, openMembership, projects}: OtherTeamRowProps) {
   );
 
   return (
-    <SimpleTable.Row>
+    <Table.Row>
       {canViewTeam && <InteractionStateLayer as="td" />}
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {canViewTeam ? (
           <TeamLink
             data-test-id="team-link"
@@ -149,15 +149,15 @@ function OtherTeamRow({team, openMembership, projects}: OtherTeamRowProps) {
         ) : (
           badge
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>{null}</SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>{null}</Table.RowCell>
+      <Table.RowCell>
         <TeamProjectsCell
           projects={teamProjects}
           teamProjectsUrl={`/settings/${organization.slug}/teams/${team.slug}/projects/`}
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end" padding="lg xl lg 0">
+      </Table.RowCell>
+      <Table.RowCell justify="end" padding="lg xl lg 0">
         <TeamAction
           isLoading={isLoading}
           isPending={team.isPending}
@@ -168,8 +168,8 @@ function OtherTeamRow({team, openMembership, projects}: OtherTeamRowProps) {
           onJoinTeam={joinTeam}
           onRequestAccess={requestAccess}
         />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

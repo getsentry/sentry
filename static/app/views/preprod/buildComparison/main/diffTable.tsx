@@ -5,8 +5,9 @@ import {IconAdd} from '@sentry/icons/add';
 import {IconFix} from '@sentry/icons/fix';
 import {IconSubtract} from '@sentry/icons/subtract';
 
+import {Table} from '@sentry/scraps/table';
+
 import {getNextSort} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {DiffItem, DiffType} from 'sentry/views/preprod/types/appSizeTypes';
 
@@ -46,7 +47,7 @@ export function getDiffChangeElements(diffItem: DiffItem): DiffChangeElements {
   return change;
 }
 
-export const DiffTableWithColumns = styled(SimpleTable)`
+export const DiffTableWithColumns = styled(Table)`
   overflow-x: auto;
   overflow-y: auto;
   border-radius: 0 0 ${p => p.theme.radius.md} ${p => p.theme.radius.md};
@@ -54,7 +55,7 @@ export const DiffTableWithColumns = styled(SimpleTable)`
   border-right: 0px;
 `;
 
-const DiffTableHeaderRow = styled(SimpleTable.HeaderRow)`
+const DiffTableHeaderRow = styled(Table.HeaderRow)`
   border-radius: 0;
   border-left: 0px;
   border-right: 0px;
@@ -72,7 +73,7 @@ export function DiffTableHeader({
   return (
     <DiffTableHeaderRow>
       {headers.map(header => (
-        <SimpleTable.HeaderCell
+        <Table.HeaderCell
           key={header.key}
           handleSortClick={
             header.key ? () => onSort(getNextSort(header.key, sort, 'asc')) : undefined
@@ -80,15 +81,13 @@ export function DiffTableHeader({
           sort={sort?.field === header.key ? sort.kind : undefined}
         >
           {header.label}
-        </SimpleTable.HeaderCell>
+        </Table.HeaderCell>
       ))}
     </DiffTableHeaderRow>
   );
 }
 
-export const DiffTableChangeAmountCell = styled(SimpleTable.RowCell)<{
-  changeType: DiffType;
-}>`
+export const DiffTableChangeAmountCell = styled(Table.RowCell)<{changeType: DiffType}>`
   align-items: end;
   color: ${p => {
     switch (p.changeType) {

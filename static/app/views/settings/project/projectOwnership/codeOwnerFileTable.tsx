@@ -7,10 +7,9 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {CodeOwner, CodeownersFile} from 'sentry/types/integrations';
@@ -130,32 +129,32 @@ export function CodeOwnerFileTable({
     <StyledSimpleTable
       columns={CODEOWNER_COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('codeowners')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Stack Trace Root')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Source Code Root')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Last Synced')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('File')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('codeowners')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Stack Trace Root')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Source Code Root')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Last Synced')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('File')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
       }
     >
       {codeowners.map(codeowner => (
-        <SimpleTable.Row key={codeowner.id}>
-          <SimpleTable.RowCell gap="md">
+        <Table.Row key={codeowner.id}>
+          <Table.RowCell gap="md">
             {getCodeOwnerIcon(codeowner.provider)}
             {codeowner.codeMapping?.repoName}
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell gap="md">
+          </Table.RowCell>
+          <Table.RowCell gap="md">
             <code>{codeowner.codeMapping?.stackRoot}</code>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell gap="md">
+          </Table.RowCell>
+          <Table.RowCell gap="md">
             <code>{codeowner.codeMapping?.sourceRoot}</code>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell gap="md">
+          </Table.RowCell>
+          <Table.RowCell gap="md">
             <TimeSince date={codeowner.dateSynced ?? codeowner.dateUpdated} />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell gap="md">
+          </Table.RowCell>
+          <Table.RowCell gap="md">
             {codeowner.codeOwnersUrl === 'unknown' ? null : (
               <StyledExternalLink href={codeowner.codeOwnersUrl}>
                 <IconOpen size="xs" />
@@ -165,8 +164,8 @@ export function CodeOwnerFileTable({
                 )}
               </StyledExternalLink>
             )}
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell gap="md">
+          </Table.RowCell>
+          <Table.RowCell gap="md">
             <DropdownMenu
               items={[
                 {key: 'view', label: t('View'), onAction: handleView(codeowner)},
@@ -191,14 +190,14 @@ export function CodeOwnerFileTable({
               )}
               disabledKeys={disabled ? ['sync', 'delete'] : []}
             />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
     </StyledSimpleTable>
   );
 }
 
-const StyledSimpleTable = styled(SimpleTable)`
+const StyledSimpleTable = styled(Table)`
   overflow: auto;
   white-space: nowrap;
 `;

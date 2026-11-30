@@ -5,11 +5,11 @@ import {useMutation} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {ApiApplication} from 'sentry/types/user';
@@ -50,17 +50,17 @@ export function Row({app, onRemove}: Props) {
   }
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <Stack flex="1" minWidth="0">
           <Link to={`${ROUTE_PREFIX}applications/${app.id}/`}>{app.name}</Link>
           <Text as="span" variant="muted" size="sm" monospace ellipsis>
             {app.clientID}
           </Text>
         </Stack>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {app.dateCreated ? (
           <TimeSince date={app.dateCreated} suffix="" />
         ) : (
@@ -68,9 +68,9 @@ export function Row({app, onRemove}: Props) {
             -
           </Text>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end" padding="lg xl lg 0">
+      <Table.RowCell justify="end" padding="lg xl lg 0">
         <ConfirmDelete
           message={t(
             'Removing this API Application will break existing usages of the application!'
@@ -82,7 +82,7 @@ export function Row({app, onRemove}: Props) {
             {t('Remove')}
           </Button>
         </ConfirmDelete>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

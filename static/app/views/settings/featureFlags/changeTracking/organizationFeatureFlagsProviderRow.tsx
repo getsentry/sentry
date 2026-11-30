@@ -2,11 +2,11 @@ import {IconSubtract} from '@sentry/icons/subtract';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
@@ -24,27 +24,27 @@ export function OrganizationFeatureFlagsProviderRow({
   const {isPending: isUserPending, data: user} = useUserFromId({id: secret.createdBy});
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <div>{secret.provider}</div>
         <Text variant="secondary" aria-label={t('Secret preview')}>
           {secret.secret}
         </Text>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell gap="xs">
+      <Table.RowCell gap="xs">
         <TimeSince date={secret.createdAt} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {isUserPending ? (
           <LoadingIndicator mini />
         ) : (
           (user?.name ?? t('Deactivated user'))
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         <Tooltip
           title={t(
             'You must be an organization owner, manager or admin to remove a secret.'
@@ -69,7 +69,7 @@ export function OrganizationFeatureFlagsProviderRow({
             </Button>
           </Confirm>
         </Tooltip>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

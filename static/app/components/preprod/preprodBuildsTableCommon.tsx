@@ -8,11 +8,11 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
 import {InstallAppButton} from 'sentry/views/preprod/components/installAppButton';
@@ -31,17 +31,15 @@ export function PreprodBuildsHeaderCells({
 }) {
   return (
     <Fragment>
-      <SimpleTable.HeaderCell>{t('App')}</SimpleTable.HeaderCell>
-      {showProjectColumn && (
-        <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-      )}
-      <SimpleTable.HeaderCell>{t('Build')}</SimpleTable.HeaderCell>
+      <Table.HeaderCell>{t('App')}</Table.HeaderCell>
+      {showProjectColumn && <Table.HeaderCell>{t('Project')}</Table.HeaderCell>}
+      <Table.HeaderCell>{t('Build')}</Table.HeaderCell>
     </Fragment>
   );
 }
 
 export function PreprodBuildsCreatedHeaderCell() {
-  return <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>;
+  return <Table.HeaderCell>{t('Created')}</Table.HeaderCell>;
 }
 
 interface PreprodBuildsRowCellsProps {
@@ -73,7 +71,7 @@ export function PreprodBuildsRowCells({
   return (
     <Fragment>
       {showInteraction && <InteractionStateLayer as="td" />}
-      <SimpleTable.RowCell justify="start">
+      <Table.RowCell justify="start">
         {build.app_info?.name || build.app_info?.app_id ? (
           <Stack gap="xs">
             <Flex align="center" gap="2xs">
@@ -146,15 +144,15 @@ export function PreprodBuildsRowCells({
             </Flex>
           </Stack>
         ) : null}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
       {showProjectColumn && (
-        <SimpleTable.RowCell justify="start">
+        <Table.RowCell justify="start">
           <Text>{build.project_slug}</Text>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       )}
 
-      <SimpleTable.RowCell justify="start" minWidth={0}>
+      <Table.RowCell justify="start" minWidth={0}>
         <Stack gap="xs" minWidth={0} width="100%">
           <Flex align="center" gap="xs">
             {build.app_info?.version !== null && (
@@ -230,19 +228,19 @@ export function PreprodBuildsRowCells({
             </Flex>
           )}
         </Stack>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </Fragment>
   );
 }
 
 export function PreprodBuildsCreatedRowCell({build}: {build: BuildDetailsApiResponse}) {
   return (
-    <SimpleTable.RowCell>
+    <Table.RowCell>
       {build.app_info?.date_added ? (
         <TimeSince date={build.app_info.date_added} unitStyle="short" />
       ) : (
         '-'
       )}
-    </SimpleTable.RowCell>
+    </Table.RowCell>
   );
 }

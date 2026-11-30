@@ -6,9 +6,8 @@ import {Button} from '@sentry/scraps/button';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {UserIdentityConfig} from 'sentry/types/auth';
 import {UserIdentityCategory, UserIdentityStatus} from 'sentry/types/auth';
 import type {InternalAppApiToken, User} from 'sentry/types/user';
@@ -182,15 +181,15 @@ export function UserOverview({
         )}
         <DetailsHeading>Auth Tokens</DetailsHeading>
         {tokens.length ? (
-          <SimpleTable
+          <Table
             columns={USER_TOKEN_COLUMNS}
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>Token</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Created On</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>Scopes</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell />
-              </SimpleTable.HeaderRow>
+              <Table.HeaderRow>
+                <Table.HeaderCell>Token</Table.HeaderCell>
+                <Table.HeaderCell>Created On</Table.HeaderCell>
+                <Table.HeaderCell>Scopes</Table.HeaderCell>
+                <Table.HeaderCell />
+              </Table.HeaderRow>
             }
           >
             {tokens.map(token => (
@@ -201,7 +200,7 @@ export function UserOverview({
                 onRemoveConfirmMessage="Are you sure you want to revoke this user's token? Doing so may break user's applications, and should usually only be done if the token has been leaked."
               />
             ))}
-          </SimpleTable>
+          </Table>
         ) : (
           <p>
             <em>

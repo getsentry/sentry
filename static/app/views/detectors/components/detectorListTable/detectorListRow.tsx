@@ -2,9 +2,9 @@ import {Fragment} from 'react';
 import styled from '@emotion/styled';
 
 import {Container, Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {IssueCell} from 'sentry/components/workflowEngine/gridCell/issueCell';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {defined} from 'sentry/utils/defined';
@@ -30,7 +30,7 @@ export function DetectorListRow({detector, selected, onSelect}: DetectorListRowP
       variant={detector.enabled ? 'default' : 'faded'}
       data-test-id="detector-list-row"
     >
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Flex gap="md">
           <Flex align="center" flexShrink={0} width="20px" height="20px">
             <ListItemCheckbox checked={selected} onChange={() => onSelect(detector.id)} />
@@ -38,24 +38,24 @@ export function DetectorListRow({detector, selected, onSelect}: DetectorListRowP
 
           <DetectorLink detector={detector} />
         </Flex>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <DetectorTypeCell type={detector.type} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <IssueCell group={detector.latestGroup} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <DetectorAssigneeCell assignee={detector.owner} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {detector.projectId && (
           <DetectorListConnectedAutomations
             automationIds={detector.workflowIds}
             projectId={detector.projectId}
           />
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
       {additionalColumns.map(col => (
         <Fragment key={col.id}>{col.renderCell(detector)}</Fragment>
       ))}
@@ -69,7 +69,7 @@ export function DetectorListRowSkeleton() {
 
   return (
     <DetectorSimpleTableRow>
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Flex gap="md" width="100%">
           <Flex align="center" flexShrink={0} width="20px" height="20px" />
           <Container width="100%">
@@ -77,25 +77,25 @@ export function DetectorListRowSkeleton() {
             <Placeholder height="16px" width="20%" />
           </Container>
         </Flex>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Placeholder height="20px" />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
       {additionalColumns.map(col => (
         <Fragment key={col.id}>
           {col.renderPendingCell?.() ?? (
-            <SimpleTable.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           )}
         </Fragment>
       ))}
@@ -104,7 +104,7 @@ export function DetectorListRowSkeleton() {
   );
 }
 
-const DetectorSimpleTableRow = styled(SimpleTable.Row)`
+const DetectorSimpleTableRow = styled(Table.Row)`
   min-height: 76px;
 
   &:hover {

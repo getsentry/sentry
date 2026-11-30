@@ -4,8 +4,8 @@ import {IconDelete} from '@sentry/icons/delete';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {DateTime} from '@sentry/scraps/dateTime';
+import {Table} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {InternalAppApiToken} from 'sentry/types/user';
 import {tokenPreview} from 'sentry/views/settings/organizationAuthTokens/tokenUtils';
@@ -24,20 +24,20 @@ export function ApiTokenRow({
   onRemoveConfirmMessage,
 }: Props) {
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         {token.name}
         <TokenPreview aria-label={t('Token preview')}>
           {tokenPreview(token.tokenLastCharacters)}
         </TokenPreview>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <DateTime date={token.dateCreated} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <ScopeList>{token.scopes.join(', ')}</ScopeList>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end" gap="md">
+      </Table.RowCell>
+      <Table.RowCell justify="end" gap="md">
         {canEdit && (
           <LinkButton size="sm" to={`/settings/account/api/auth-tokens/${token.id}/`}>
             {t('Edit')}
@@ -57,8 +57,8 @@ export function ApiTokenRow({
             {t('Revoke')}
           </Button>
         </Confirm>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

@@ -5,10 +5,9 @@ import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
 import type {CursorHandler} from '@sentry/scraps/pagination';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {IssueCell} from 'sentry/components/workflowEngine/gridCell/issueCell';
 import {t} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
@@ -51,28 +50,28 @@ function Skeletons({canEdit, numberOfRows}: {canEdit: boolean; numberOfRows: num
   return (
     <Fragment>
       {Array.from({length: numberOfRows}).map((_, index) => (
-        <SimpleTable.Row key={index}>
-          <SimpleTable.RowCell>
+        <Table.Row key={index}>
+          <Table.RowCell>
             <div style={{width: '100%'}}>
               <Placeholder height="20px" width="50%" style={{marginBottom: '4px'}} />
               <Placeholder height="16px" width="20%" />
             </div>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Placeholder height="20px" />
-          </SimpleTable.RowCell>
+          </Table.RowCell>
           {canEdit && (
-            <SimpleTable.RowCell>
+            <Table.RowCell>
               <Placeholder height="20px" />
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           )}
-        </SimpleTable.Row>
+        </Table.Row>
       ))}
     </Fragment>
   );
@@ -137,16 +136,16 @@ export function ConnectedMonitorsList({
 
   return (
     <Container containerType="inline-size" {...props}>
-      <SimpleTable
+      <Table
         columns={columns}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Type')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Last Issue')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Assignee')}</SimpleTable.HeaderCell>
-            {canEdit && <SimpleTable.HeaderCell />}
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Type')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Last Issue')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Assignee')}</Table.HeaderCell>
+            {canEdit && <Table.HeaderCell />}
+          </Table.HeaderRow>
         }
       >
         {isLoading && (
@@ -159,9 +158,9 @@ export function ConnectedMonitorsList({
             }
           />
         )}
-        {isError && <SimpleTable.Error />}
+        {isError && <Table.Error />}
         {((isSuccess && detectors?.length === 0) || emptySelection) && (
-          <SimpleTable.Empty>{emptyMessage}</SimpleTable.Empty>
+          <Table.Empty>{emptyMessage}</Table.Empty>
         )}
         {isSuccess &&
           !emptySelection &&
@@ -173,21 +172,21 @@ export function ConnectedMonitorsList({
             });
 
             return (
-              <SimpleTable.Row key={detector.id}>
-                <SimpleTable.RowCell>
+              <Table.Row key={detector.id}>
+                <Table.RowCell>
                   <DetectorLink detector={detector} openInNewTab={openInNewTab} />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <DetectorTypeCell type={detector.type} />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <IssueCell group={detector.latestGroup} />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
+                </Table.RowCell>
+                <Table.RowCell>
                   <DetectorAssigneeCell assignee={detector.owner} />
-                </SimpleTable.RowCell>
+                </Table.RowCell>
                 {canEdit && (
-                  <SimpleTable.RowCell justify="end">
+                  <Table.RowCell justify="end">
                     <Button
                       onClick={() => toggleConnected?.({detector})}
                       size="sm"
@@ -204,12 +203,12 @@ export function ConnectedMonitorsList({
                         ? t('Disconnect')
                         : t('Connect')}
                     </Button>
-                  </SimpleTable.RowCell>
+                  </Table.RowCell>
                 )}
-              </SimpleTable.Row>
+              </Table.Row>
             );
           })}
-      </SimpleTable>
+      </Table>
       {limit && (
         <Pagination
           onCursor={onCursor}

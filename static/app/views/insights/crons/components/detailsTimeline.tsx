@@ -9,7 +9,7 @@ import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {
@@ -23,7 +23,6 @@ import {
   GridLineOverlay,
 } from 'sentry/components/checkInTimeline/gridLines';
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {fadeIn} from 'sentry/styles/animations';
 import {getNextCheckInEnv} from 'sentry/utils/monitor/cron';
@@ -157,15 +156,15 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
   };
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Check-in timeline')}
       columns={COLUMNS}
       density="comfortable"
       header={
         <TimelineHeaderRow>
-          <SimpleTable.HeaderCell>
+          <Table.HeaderCell>
             <Text bold>{t('Check-Ins')}</Text>
-          </SimpleTable.HeaderCell>
+          </Table.HeaderCell>
           <TimelineHeaderCell ref={elementRef} scope="col" aria-label={t('Timeline')}>
             <GridLineLabels timeWindowConfig={timeWindowConfig} />
             <TimelineOverlay
@@ -182,11 +181,11 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
       }
     >
       {environments.map(env => (
-        <SimpleTable.Row
+        <Table.Row
           key={env.name}
           variant={monitor.status === 'disabled' ? 'faded' : 'default'}
         >
-          <SimpleTable.RowCell justify="between" gap="xs">
+          <Table.RowCell justify="between" gap="xs">
             <MonitorEnvironmentLabel monitorEnv={env} />
             <DropdownMenu
               size="sm"
@@ -233,8 +232,8 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                 },
               ]}
             />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell padding="lg 0">
+          </Table.RowCell>
+          <Table.RowCell padding="lg 0">
             {isPending ? (
               <CheckInPlaceholder />
             ) : (
@@ -251,27 +250,27 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                 />
               </TimelineFadeIn>
             )}
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       ))}
       {!isExpanded && (
-        <SimpleTable.Row>
-          <SimpleTable.RowCell>
+        <Table.Row>
+          <Table.RowCell>
             <Button size="xs" onClick={() => setExpanded(true)}>
               {tct('Show [num] More', {
                 num: monitor.environments.length - MAX_SHOWN_ENVIRONMENTS,
               })}
             </Button>
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       )}
-    </SimpleTable>
+    </Table>
   );
 }
 
 // The overlay spans the timeline column of every row, so it positions against
 // the table rather than the header row or cell it is rendered in.
-const TimelineHeaderRow = styled(SimpleTable.HeaderRow)`
+const TimelineHeaderRow = styled(Table.HeaderRow)`
   position: static;
 `;
 

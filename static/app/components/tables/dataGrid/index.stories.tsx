@@ -36,7 +36,7 @@ export default Storybook.story('DataGrid', story => {
           from a list of columns and a few render functions, instead of you writing out
           each row and cell. Reach for it when your columns come from data, like a saved
           query, or need sorting and resizing. For a table you lay out by hand, use{' '}
-          <Storybook.JSXNode name="SimpleTable" /> directly.
+          <Storybook.JSXNode name="Table" /> directly.
         </p>
         <DataGrid data={[]} columnOrder={columns} grid={{}} />
       </Fragment>

@@ -3,6 +3,7 @@ import {useCallback} from 'react';
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {openDiffModal} from 'sentry/actionCreators/modal';
 import {Count} from 'sentry/components/count';
@@ -12,7 +13,6 @@ import {Hovercard} from 'sentry/components/hovercard';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ScoreBar} from 'sentry/components/scoreBar';
 import {SimilarScoreCard} from 'sentry/components/similarScoreCard';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
@@ -57,22 +57,22 @@ export function SimilarStackTraceItem({
     : (['exception', 'message'] as const);
 
   return (
-    <SimpleTable.Row
+    <Table.Row
       data-test-id="similar-item-row"
       variant={busy ? 'faded' : 'default'}
       onClick={handleToggle}
     >
-      <SimpleTable.RowCell gap="md" cursor="pointer">
+      <Table.RowCell gap="md" cursor="pointer">
         <Checkbox id={issue.id} value={issue.id} checked={checked} onChange={() => {}} />
         <Stack minWidth="0" flex="1">
           <GroupHeaderRow data={issue} source="similar-issues" />
           <GroupMetaRow data={{...issue, lastSeen: ''}} />
         </Stack>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="center">
+      <Table.RowCell justify="center">
         <Count value={issue.count} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
       {similarInterfaces.map(interfaceName => {
         const avgScore = aggregate?.[interfaceName];
@@ -90,7 +90,7 @@ export function SimilarStackTraceItem({
         }
 
         return (
-          <SimpleTable.RowCell justify="center" key={interfaceName}>
+          <Table.RowCell justify="center" key={interfaceName}>
             {hasSimilarityEmbeddingsFeature ? (
               <ScoreBar vertical score={scoreValue} />
             ) : (
@@ -102,16 +102,16 @@ export function SimilarStackTraceItem({
                 <ScoreBar vertical score={Math.round(scoreValue * 5)} />
               </Hovercard>
             )}
-          </SimpleTable.RowCell>
+          </Table.RowCell>
         );
       })}
 
-      <SimpleTable.RowCell justify="center">
+      <Table.RowCell justify="center">
         <Button onClick={handleShowDiff} size="xs">
           {t('Diff')}
         </Button>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 
@@ -124,25 +124,25 @@ export function SimilarStackTraceItemSkeleton({
     ? (['exception'] as const)
     : (['exception', 'message'] as const);
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell gap="md">
+    <Table.Row>
+      <Table.RowCell gap="md">
         <Placeholder height="16px" width="16px" />
         <Stack gap="xs" flex="1" minWidth="0">
           <Placeholder height="16px" width="60%" />
           <Placeholder height="12px" width="40%" />
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="center">
+      </Table.RowCell>
+      <Table.RowCell justify="center">
         <Placeholder height="16px" width="32px" />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
       {scoreColumns.map(interfaceName => (
-        <SimpleTable.RowCell justify="center" key={interfaceName}>
+        <Table.RowCell justify="center" key={interfaceName}>
           <Placeholder height="24px" width="40px" />
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       ))}
-      <SimpleTable.RowCell justify="center">
+      <Table.RowCell justify="center">
         <Placeholder height="24px" width="44px" />
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

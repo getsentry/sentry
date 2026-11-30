@@ -9,10 +9,10 @@ import type {SelectOption, SelectSection} from '@sentry/scraps/compactSelect';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {SearchBarAction} from 'sentry/components/events/interfaces/searchBarAction';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Image} from 'sentry/types/debugImage';
 import {CandidateDownloadStatus, ImageStatus} from 'sentry/types/debugImage';
@@ -352,20 +352,20 @@ export class Candidates extends Component<Props, State> {
           hasActions={haveCandidatesAtLeastOneAction}
           header={
             <ResponsiveHeaderRow>
-              <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Information')}</SimpleTable.HeaderCell>
-              {haveCandidatesAtLeastOneAction && <SimpleTable.HeaderCell />}
+              <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Information')}</Table.HeaderCell>
+              {haveCandidatesAtLeastOneAction && <Table.HeaderCell />}
             </ResponsiveHeaderRow>
           }
         >
-          {isLoading && <SimpleTable.Loading />}
+          {isLoading && <Table.Loading />}
           {!isLoading && !filteredCandidatesByFilter.length && (
-            <SimpleTable.Empty>
+            <Table.Empty>
               <Stack align="center" gap="xl">
                 {emptyMessage}
                 {emptyAction}
               </Stack>
-            </SimpleTable.Empty>
+            </Table.Empty>
           )}
           {!isLoading &&
             filteredCandidatesByFilter.map((candidate, index) => (
@@ -386,7 +386,7 @@ export class Candidates extends Component<Props, State> {
   }
 }
 
-const StyledSimpleTable = styled(SimpleTable, {
+const StyledSimpleTable = styled(Table, {
   shouldForwardProp: prop => prop !== 'hasActions',
 })<{hasActions: boolean}>`
   grid-template-columns: max-content 1fr;
@@ -399,7 +399,7 @@ const StyledSimpleTable = styled(SimpleTable, {
   }
 `;
 
-const ResponsiveHeaderRow = styled(SimpleTable.HeaderRow)`
+const ResponsiveHeaderRow = styled(Table.HeaderRow)`
   display: none;
 
   @container (min-width: ${p => p.theme.container.lg}) {

@@ -2,12 +2,12 @@ import {useMemo, useRef} from 'react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
 import {Flex} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 
 import {CheckInPlaceholder} from 'sentry/components/checkInTimeline/checkInPlaceholder';
 import {CheckInTimeline} from 'sentry/components/checkInTimeline/checkInTimeline';
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {WorkflowEngineListLayout} from 'sentry/components/workflowEngine/layout/list';
 import {t} from 'sentry/locale';
 import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
@@ -47,12 +47,7 @@ function VisualizationCell({detector}: {detector: UptimeDetector}) {
   });
 
   return (
-    <SimpleTable.RowCell
-      column="-3 / -1"
-      padding="lg 0"
-      borderLeft="secondary"
-      height="100%"
-    >
+    <Table.RowCell column="-3 / -1" padding="lg 0" borderLeft="secondary" height="100%">
       <Flex width="100%" height="100%" ref={elementRef} align="center">
         {isPending ? (
           <CheckInPlaceholder />
@@ -66,7 +61,7 @@ function VisualizationCell({detector}: {detector: UptimeDetector}) {
           />
         )}
       </Flex>
-    </SimpleTable.RowCell>
+    </Table.RowCell>
   );
 }
 
@@ -87,14 +82,14 @@ export default function UptimeDetectorsList() {
       renderVisualization: ({detector}) => {
         if (!detector) {
           return (
-            <SimpleTable.RowCell
+            <Table.RowCell
               column="-3 / -1"
               padding="lg 0"
               borderLeft="secondary"
               height="100%"
             >
               <CheckInPlaceholder />
-            </SimpleTable.RowCell>
+            </Table.RowCell>
           );
         }
         if (detector.type === 'uptime_domain_failure') {

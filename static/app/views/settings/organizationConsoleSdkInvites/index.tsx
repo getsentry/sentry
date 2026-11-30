@@ -5,13 +5,12 @@ import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {RequestSdkAccessButton} from 'sentry/components/gameConsole/RequestSdkAccessButton';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {CONSOLE_PLATFORM_METADATA} from 'sentry/constants/consolePlatforms';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -76,28 +75,28 @@ export default function ConsoleSDKInvitesSettings() {
       <InvitesTable
         columns={INVITE_COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Users')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Platforms')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Users')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Platforms')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        {isPending && <SimpleTable.Loading />}
+        {isPending && <Table.Loading />}
 
-        {isError && <SimpleTable.Error onRetry={refetch} />}
+        {isError && <Table.Error onRetry={refetch} />}
 
         {!isPending && !isError && invites?.length === 0 && (
-          <SimpleTable.Empty>{t('No invites found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No invites found')}</Table.Empty>
         )}
 
         {invites?.map(invite => (
-          <SimpleTable.Row key={invite.memberId}>
-            <SimpleTable.RowCell>
+          <Table.Row key={invite.memberId}>
+            <Table.RowCell>
               <Link to={`/settings/${organization.slug}/members/${invite.memberId}/`}>
                 <Text wordBreak="break-all">{invite.email}</Text>
               </Link>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Flex gap="xs" wrap="wrap">
                 {invite.platforms.map(platform => {
                   const canManageAllInvites = ['admin', 'manager', 'owner'].includes(
@@ -142,8 +141,8 @@ export default function ConsoleSDKInvitesSettings() {
                   );
                 })}
               </Flex>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
       </InvitesTable>
     </Fragment>
@@ -192,6 +191,6 @@ function NoQuotaRemaining({organization}: {organization: Organization}) {
   );
 }
 
-const InvitesTable = styled(SimpleTable)`
+const InvitesTable = styled(Table)`
   margin-top: 1em;
 `;

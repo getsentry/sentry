@@ -16,7 +16,7 @@ import NoAlertsImage from 'sentry-images/features/alerts-not-found.svg';
 import {Button} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex} from '@sentry/scraps/layout';
-import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {
   GridLineLabels,
@@ -24,7 +24,6 @@ import {
 } from 'sentry/components/checkInTimeline/gridLines';
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
 import {getNextSort} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {SelectAllHeaderCheckbox} from 'sentry/components/workflowEngine/ui/selectAllHeaderCheckbox';
 import {t} from 'sentry/locale';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
@@ -63,7 +62,7 @@ export function HeaderCell({
   sortKey,
   ...props
 }: {children?: React.ReactNode; divider?: boolean; sortKey?: string} & Omit<
-  ComponentProps<typeof SimpleTable.HeaderCell>,
+  ComponentProps<typeof Table.HeaderCell>,
   'sort'
 >) {
   const [sort, setSort] = useDetectorListSort();
@@ -77,13 +76,13 @@ export function HeaderCell({
   };
 
   return (
-    <SimpleTable.HeaderCell
+    <Table.HeaderCell
       {...props}
       sort={sort && sortKey === sort?.field ? sort.kind : undefined}
       handleSortClick={sortKey ? handleSort : undefined}
     >
       {children}
-    </SimpleTable.HeaderCell>
+    </Table.HeaderCell>
   );
 }
 
@@ -175,7 +174,7 @@ export function DetectorListTable({
         })}
         header={
           selected.size === 0 ? (
-            <SimpleTable.HeaderRow>
+            <Table.HeaderRow>
               <HeaderCell sortKey="name">
                 <Flex gap="md" align="center">
                   <SelectAllHeaderCheckbox
@@ -228,7 +227,7 @@ export function DetectorListTable({
                   />
                 </VisualizationExpandButtonCell>
               )}
-            </SimpleTable.HeaderRow>
+            </Table.HeaderRow>
           ) : (
             <DetectorsTableActions
               key="actions"
@@ -258,16 +257,16 @@ export function DetectorListTable({
             setAllInQuerySelected={setAllInQuerySelected}
           />
         )}
-        {isError && <SimpleTable.Empty>{t('Error loading monitors')}</SimpleTable.Empty>}
+        {isError && <Table.Empty>{t('Error loading monitors')}</Table.Empty>}
         {isPending && <LoadingSkeletons />}
         {isSuccess && detectors.length === 0 && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyState
               title={t('No monitors found.')}
               description={t("Sorry, we couldn't find what you were looking for.")}
               illustration={<img src={NoAlertsImage} />}
             />
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {hasVisualization && detectors.length > 0 && (
           <GridLineOverlayRow>
@@ -359,11 +358,11 @@ function makeDetectorColumns({
   ];
 }
 
-const DetectorListSimpleTable = styled(SimpleTable)`
+const DetectorListSimpleTable = styled(Table)`
   overflow: clip;
 `;
 
-const GridLineOverlayRow = styled(SimpleTable.Row)`
+const GridLineOverlayRow = styled(Table.Row)`
   position: static;
   pointer-events: none;
   grid-row: 1;
@@ -373,7 +372,7 @@ const GridLineOverlayRow = styled(SimpleTable.Row)`
   }
 `;
 
-const GridLineOverlayCell = styled(SimpleTable.RowCell)`
+const GridLineOverlayCell = styled(Table.RowCell)`
   grid-column: -3 / -1;
   padding: 0;
 `;

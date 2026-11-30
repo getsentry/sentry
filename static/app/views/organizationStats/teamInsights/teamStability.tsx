@@ -5,6 +5,7 @@ import round from 'lodash/round';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
@@ -12,7 +13,6 @@ import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
@@ -203,25 +203,25 @@ export function TeamStability({
   return (
     <StyledSimpleTable
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Project')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{tct('Last [period]', {period})}</RightAligned>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+          </Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{tct('[period] Avg', {period})}</RightAligned>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+          </Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{t('Last 7 Days')}</RightAligned>
-          </SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>
+          </Table.HeaderCell>
+          <Table.HeaderCell>
             <RightAligned>{t('Difference')}</RightAligned>
-          </SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+          </Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {projects.length === 0 ? (
-        <SimpleTable.Empty>
+        <Table.Empty>
           <EmptyState
             title={t('No projects with release health enabled')}
             action={
@@ -234,16 +234,16 @@ export function TeamStability({
               </LinkButton>
             }
           />
-        </SimpleTable.Empty>
+        </Table.Empty>
       ) : (
         groupedProjects.map(({project}) => (
-          <SimpleTable.Row key={project.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={project.id}>
+            <Table.RowCell>
               <ProjectBadgeContainer>
                 <ProjectBadge avatarSize={18} project={project} />
               </ProjectBadgeContainer>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               {periodSessions && weekSessions && !isLoading && (
                 <MiniBarChart
                   isGroupedByDate
@@ -257,17 +257,13 @@ export function TeamStability({
                   }}
                 />
               )}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
+            </Table.RowCell>
+            <Table.RowCell justify="end">
               {renderScore(project.id, 'period')}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
-              {renderScore(project.id, 'week')}
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">
-              {renderTrend(project.id)}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+            <Table.RowCell justify="end">{renderScore(project.id, 'week')}</Table.RowCell>
+            <Table.RowCell justify="end">{renderTrend(project.id)}</Table.RowCell>
+          </Table.Row>
         ))
       )}
     </StyledSimpleTable>

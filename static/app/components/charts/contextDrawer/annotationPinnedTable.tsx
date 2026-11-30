@@ -1,6 +1,6 @@
 import {useTimezone} from '@sentry/scraps/dateTime';
 import {Flex} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ANNOTATION_KIND_ICONS} from 'sentry/components/charts/annotations/kinds';
@@ -10,7 +10,6 @@ import {
 } from 'sentry/components/charts/annotations/summarizeAnnotation';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 
 const COLUMNS: TableColumnConfig[] = [
@@ -31,39 +30,39 @@ export function AnnotationPinnedTable({items}: AnnotationPinnedTableProps) {
   const rows = items.toSorted((a, b) => b.start - a.start);
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Pinned annotations')}
       columns={COLUMNS}
       header={
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Type')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Description')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Severity')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Time')}</SimpleTable.HeaderCell>
-        </SimpleTable.HeaderRow>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Type')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Description')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Severity')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Time')}</Table.HeaderCell>
+        </Table.HeaderRow>
       }
     >
       {rows.map(item => {
         const {heading, description, tag} = summarizeAnnotation(item);
         const KindIcon = ANNOTATION_KIND_ICONS[item.kind];
         return (
-          <SimpleTable.Row key={item.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={item.id}>
+            <Table.RowCell>
               <Flex align="center" gap="sm">
                 <KindIcon size="xs" variant="muted" />
                 <Text>{heading}</Text>
               </Flex>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text>{description}</Text>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>{tag}</SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>{tag}</Table.RowCell>
+            <Table.RowCell>
               <Text variant="muted">{formatAnnotationTime(item, timezone)}</Text>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         );
       })}
-    </SimpleTable>
+    </Table>
   );
 }

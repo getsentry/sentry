@@ -1,7 +1,7 @@
 import {DateTime} from '@sentry/scraps/dateTime';
+import {Table} from '@sentry/scraps/table';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 const SIMULATE_LLM_USAGE_EVENT = 'Org: Simulate LLM usage';
 
@@ -33,21 +33,21 @@ export function CustomerAuditLog({orgSlug, targetId}: Props) {
         {key: 'notes', label: 'Notes'},
       ]}
       columnsForRow={(row: any) => [
-        <SimpleTable.RowCell key="timestamp">
+        <Table.RowCell key="timestamp">
           <DateTime date={row.timestamp} />
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="event">{row.eventType}</SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="actor">
+        </Table.RowCell>,
+        <Table.RowCell key="event">{row.eventType}</Table.RowCell>,
+        <Table.RowCell key="actor">
           {row.actor?.email ? (
             <a href={`mailto:${row.actor.email}`}>{row.actor.name ?? row.actor.email}</a>
           ) : (
             '—'
           )}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="ticket">
+        </Table.RowCell>,
+        <Table.RowCell key="ticket">
           {row.ticketId ? <a href={row.ticketId}>Ticket</a> : '—'}
-        </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="notes">{auditNote(row)}</SimpleTable.RowCell>,
+        </Table.RowCell>,
+        <Table.RowCell key="notes">{auditNote(row)}</Table.RowCell>,
       ]}
     />
   );

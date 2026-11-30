@@ -12,11 +12,11 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Container, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {DocIntegration} from 'sentry/types/integrations';
 
 import {CustomerContact} from 'admin/components/customerContact';
@@ -28,15 +28,15 @@ import {PercentChange} from 'admin/components/percentChange';
  * THIS COMPONENT WILL SOON BE REMOVED
  */
 const getAppRow = (row: any) => [
-  <SimpleTable.RowCell key={`${row.name}-name`}>
+  <Table.RowCell key={`${row.name}-name`}>
     <Flex align="center" gap="md">
       <SentryAppAvatar size={16} sentryApp={row} />
       {row.name}
     </Flex>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key={`${row.name}-value`} justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key={`${row.name}-value`} justify="end">
     {row.installs.toLocaleString()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 /**
@@ -44,15 +44,15 @@ const getAppRow = (row: any) => [
  * THIS COMPONENT WILL SOON BE REMOVED
  */
 const getDocIntegrationRow = (doc: DocIntegration) => [
-  <SimpleTable.RowCell key={`${doc.name}-name`}>
+  <Table.RowCell key={`${doc.name}-name`}>
     <Flex align="center" gap="md">
       <DocIntegrationAvatar size={16} docIntegration={doc} />
       {doc.name}
     </Flex>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key={`${doc.name}-value`} justify="end">
+  </Table.RowCell>,
+  <Table.RowCell key={`${doc.name}-value`} justify="end">
     {doc.popularity}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 /**
@@ -102,7 +102,7 @@ function DocIntegrationList() {
  * THIS COMPONENT WILL SOON BE REMOVED
  */
 const getCustomerRow = (row: any) => [
-  <SimpleTable.RowCell key="customer">
+  <Table.RowCell key="customer">
     <CustomerName>
       <OrganizationAvatar size={36} organization={row} />
       <div>
@@ -126,25 +126,25 @@ const getCustomerRow = (row: any) => [
         )}
       </div>
     </CustomerName>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="events" direction="column" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="events" direction="column" gap="xs">
     {row.stats.events24h.toLocaleString()}
     <Text size="xs">
       <PercentChange current={row.stats.events24h} prev={row.stats.eventsPrev24h} />
     </Text>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="members" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="members" justify="center">
     {row.totalMembers.toLocaleString()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="center">
     <Text align="center">
       <CustomerStatus customer={row} />
     </Text>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="joined" direction="column" align="end" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="joined" direction="column" align="end" gap="xs">
     {moment(row.dateJoined).format('MMMM YYYY')}
     <Text size="xs">{moment(row.dateJoined).fromNow()}</Text>
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 const CustomerName = styled('div')`

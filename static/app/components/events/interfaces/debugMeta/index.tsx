@@ -13,16 +13,16 @@ import {Button} from '@sentry/scraps/button';
 import type {SelectOption, SelectSection} from '@sentry/scraps/compactSelect';
 import {Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {
+  TABLE_HEADER_ROW_HEIGHT,
+  Table,
+  type TableColumnConfig,
+} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {openReprocessEventModal} from 'sentry/actionCreators/modal';
 import {SearchBarAction} from 'sentry/components/events/interfaces/searchBarAction';
 import {getImageRange, parseAddress} from 'sentry/components/events/interfaces/utils';
-import {
-  SIMPLE_TABLE_HEADER_ROW_HEIGHT,
-  SimpleTable,
-} from 'sentry/components/tables/simpleTable';
 import {useVirtualRows} from 'sentry/components/tables/useVirtualRows';
 import {t} from 'sentry/locale';
 import type {Image, ImageWithCombinedStatus} from 'sentry/types/debugImage';
@@ -43,7 +43,7 @@ import {combineStatus, getFileName, normalizeId} from './utils';
 
 const ROW_HEIGHT = 61;
 const MAX_BODY_HEIGHT = 400;
-const MAX_TABLE_HEIGHT = MAX_BODY_HEIGHT + SIMPLE_TABLE_HEADER_ROW_HEIGHT.default;
+const MAX_TABLE_HEIGHT = MAX_BODY_HEIGHT + TABLE_HEADER_ROW_HEIGHT.default;
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'status', width: '0.6fr'},
@@ -294,7 +294,7 @@ function DebugImagesTable({
   }, [totalSize, lockHeight, onExceedMaxHeight]);
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Images Loaded')}
       columns={COLUMNS}
       customSections
@@ -303,16 +303,16 @@ function DebugImagesTable({
       scrollable
       style={lockHeight ? {height: MAX_TABLE_HEIGHT} : undefined}
     >
-      <SimpleTable.Head sticky>
-        <SimpleTable.HeaderRow>
-          <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Image')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell>{t('Processing')}</SimpleTable.HeaderCell>
-          <SimpleTable.HeaderCell />
-        </SimpleTable.HeaderRow>
-      </SimpleTable.Head>
+      <Table.Head sticky>
+        <Table.HeaderRow>
+          <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Image')}</Table.HeaderCell>
+          <Table.HeaderCell>{t('Processing')}</Table.HeaderCell>
+          <Table.HeaderCell />
+        </Table.HeaderRow>
+      </Table.Head>
       {images.length ? (
-        <SimpleTable.Body style={{alignContent: 'start', paddingBottom, paddingTop}}>
+        <Table.Body style={{alignContent: 'start', paddingBottom, paddingTop}}>
           {virtualItems.map(row => (
             <DebugImage
               key={row.key}
@@ -322,12 +322,12 @@ function DebugImagesTable({
               onOpenImageDetailsModal={onOpenImageDetailsModal}
             />
           ))}
-        </SimpleTable.Body>
+        </Table.Body>
       ) : (
-        <SimpleTable.Body>
-          <SimpleTable.Empty>{emptyState}</SimpleTable.Empty>
-        </SimpleTable.Body>
+        <Table.Body>
+          <Table.Empty>{emptyState}</Table.Empty>
+        </Table.Body>
       )}
-    </SimpleTable>
+    </Table>
   );
 }

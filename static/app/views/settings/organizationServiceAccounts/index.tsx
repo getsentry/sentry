@@ -8,11 +8,10 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
@@ -67,27 +66,27 @@ export default function OrganizationServiceAccounts() {
           'Non-human accounts for CI, scripts, agents and integrations. Each one has its own permissions and access tokens, and never acts as the person who created it.'
         )}
       />
-      <SimpleTable
+      <Table
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Name')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Owner')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Permissions')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Project access')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Created')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Name')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Owner')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Permissions')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Project access')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Created')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isError && (
-          <SimpleTable.Error
+          <Table.Error
             message={t('Failed to load service accounts.')}
             onRetry={refetch}
           />
         )}
-        {!isError && isPending && <SimpleTable.Loading />}
+        {!isError && isPending && <Table.Loading />}
         {!isError && !isPending && accounts.length === 0 && (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <EmptyState
               title={t('No service accounts yet')}
               description={t(
@@ -95,32 +94,32 @@ export default function OrganizationServiceAccounts() {
               )}
               action={newAccountButton}
             />
-          </SimpleTable.Empty>
+          </Table.Empty>
         )}
         {accounts?.map(account => (
-          <SimpleTable.Row key={account.id}>
-            <SimpleTable.RowCell>
+          <Table.Row key={account.id}>
+            <Table.RowCell>
               <Link to={getServiceAccountUrl(organization.slug, account.id)}>
                 {account.name}
               </Link>
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <ServiceAccountOwnerKind ownerKind={account.ownerKind} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <PermissionCount scopes={account.scopes} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <ProjectAccessSummary account={account} />
-            </SimpleTable.RowCell>
-            <SimpleTable.RowCell>
+            </Table.RowCell>
+            <Table.RowCell>
               <Text>
                 <DateTime date={account.dateCreated} mode="date" year="always" />
               </Text>
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
       <Pagination {...getPaginationProps(data?.headers.Link)} />
     </Fragment>
   );

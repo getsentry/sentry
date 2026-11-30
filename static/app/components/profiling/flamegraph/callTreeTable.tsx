@@ -13,10 +13,9 @@ import {IconUser} from '@sentry/icons/user';
 
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex} from '@sentry/scraps/layout';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {FlamegraphFrame} from 'sentry/utils/profiling/flamegraphFrame';
 import {
@@ -172,17 +171,17 @@ export function CallTreeTable({
       role="treegrid"
       scrollable
     >
-      <SimpleTable.Head sticky>
-        <SimpleTable.HeaderRow>{header}</SimpleTable.HeaderRow>
-      </SimpleTable.Head>
-      <SimpleTable.Body
+      <Table.Head sticky>
+        <Table.HeaderRow>{header}</Table.HeaderRow>
+      </Table.Head>
+      <Table.Body
         style={{
           paddingTop: firstRenderedIndex * ROW_HEIGHT,
           paddingBottom: (rowCount - lastRenderedIndex - 1) * ROW_HEIGHT,
         }}
       >
         {children}
-      </SimpleTable.Body>
+      </Table.Body>
     </StickyWeightsTable>
   );
 }
@@ -230,7 +229,7 @@ export function CallTreeTableWeightCell({
   relativeWeight,
 }: CallTreeTableWeightCellProps) {
   return (
-    <SimpleTable.RowCell justify="end" gap="sm" role="gridcell">
+    <Table.RowCell justify="end" gap="sm" role="gridcell">
       {relativeWeight === undefined ? null : (
         <WeightBar style={{transform: `scaleX(${relativeWeight / 100})`}} />
       )}
@@ -249,7 +248,7 @@ export function CallTreeTableWeightCell({
       ) : (
         <IconSettings size="xs" variant="muted" />
       )}
-    </SimpleTable.RowCell>
+    </Table.RowCell>
   );
 }
 
@@ -276,7 +275,7 @@ export function CallTreeTableFrameCell({
   };
 
   return (
-    <SimpleTable.RowCell
+    <Table.RowCell
       gap="xs"
       role="gridcell"
       style={{paddingLeft: `calc(${theme.space.md} + ${node.depth * INDENT_WIDTH}px)`}}
@@ -314,7 +313,7 @@ export function CallTreeTableFrameCell({
         )}
         <Text wrap="nowrap">{node.node.frame.name}</Text>
       </Flex>
-    </SimpleTable.RowCell>
+    </Table.RowCell>
   );
 }
 
@@ -400,7 +399,7 @@ export const CallTreeTableContainer = styled('div')`
 `;
 
 // The weight columns stay pinned while deep frames scroll horizontally.
-const StickyWeightsTable = styled(SimpleTable)`
+const StickyWeightsTable = styled(Table)`
   tr > :nth-child(-n + 2) {
     position: sticky;
     z-index: 1;
@@ -418,7 +417,7 @@ const StickyWeightsTable = styled(SimpleTable)`
   }
 `;
 
-const TreeRow = styled(SimpleTable.Row)`
+const TreeRow = styled(Table.Row)`
   height: ${ROW_HEIGHT}px;
   background: ${p => p.theme.tokens.background.primary};
 

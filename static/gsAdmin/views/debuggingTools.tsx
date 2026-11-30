@@ -6,11 +6,11 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Grid, type GridProps} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import type {LineChartSeries} from 'sentry/components/charts/lineChart';
 import {LineChart} from 'sentry/components/charts/lineChart';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {Group} from 'sentry/types/group';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
@@ -94,27 +94,27 @@ function IssueOwnerDebbuging() {
           </Button>
         </SearchContainer>
       </form>
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>Type</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>Rule</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>Type</Table.HeaderCell>
+            <Table.HeaderCell>Rule</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {ruleMatches.length === 0 && (
-          <SimpleTable.Empty>There are no items to display</SimpleTable.Empty>
+          <Table.Empty>There are no items to display</Table.Empty>
         )}
         {ruleMatches.map(({source, rule}, index) => (
-          <SimpleTable.Row key={rule}>
-            <SimpleTable.RowCell>{source}</SimpleTable.RowCell>
-            <SimpleTable.RowCell gap="md">
+          <Table.Row key={rule}>
+            <Table.RowCell>{source}</Table.RowCell>
+            <Table.RowCell gap="md">
               <span>{rule}</span>
               {!index && <StyledTag variant="success">Assigned Rule</StyledTag>}
-            </SimpleTable.RowCell>
-          </SimpleTable.Row>
+            </Table.RowCell>
+          </Table.Row>
         ))}
-      </SimpleTable>
+      </Table>
     </Fragment>
   );
 }

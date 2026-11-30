@@ -5,13 +5,13 @@ import moment from 'moment-timezone';
 
 import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 
 import {BarChart} from 'sentry/components/charts/barChart';
 import {Count} from 'sentry/components/count';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
@@ -132,39 +132,37 @@ export function TeamIssuesAge({organization, teamSlug}: TeamIssuesAgeProps) {
       </ChartWrapper>
       <StyledSimpleTable
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Oldest Issues')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Oldest Issues')}</Table.HeaderCell>
+            <Table.HeaderCell>
               <Flex as="span" justify="end" align="center">
                 {t('Events')}
               </Flex>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+            </Table.HeaderCell>
+            <Table.HeaderCell>
               <Flex as="span" justify="end" align="center">
                 {t('Users')}
               </Flex>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
+            </Table.HeaderCell>
+            <Table.HeaderCell>
               <Flex as="span" justify="end" align="center">
                 {t('Age')} <IconArrow direction="down" size="xs" variant="muted" />
               </Flex>
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        {isLoading && <SimpleTable.Loading />}
+        {isLoading && <Table.Loading />}
         {!isLoading && (!oldestIssues || oldestIssues.length === 0) && (
-          <SimpleTable.Empty>
-            {t('No unresolved issues for this team’s projects')}
-          </SimpleTable.Empty>
+          <Table.Empty>{t('No unresolved issues for this team’s projects')}</Table.Empty>
         )}
         {!isLoading &&
           oldestIssues?.map(issue => {
             const {title} = getTitle(issue);
 
             return (
-              <SimpleTable.Row key={issue.id}>
-                <SimpleTable.RowCell>
+              <Table.Row key={issue.id}>
+                <Table.RowCell>
                   <ProjectTitleContainer>
                     <ShadowlessProjectBadge
                       disableLink
@@ -182,17 +180,17 @@ export function TeamIssuesAge({organization, teamSlug}: TeamIssuesAgeProps) {
                       </Link>
                     </TitleOverflow>
                   </ProjectTitleContainer>
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="end">
+                </Table.RowCell>
+                <Table.RowCell justify="end">
                   <Count value={issue.count} />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="end">
+                </Table.RowCell>
+                <Table.RowCell justify="end">
                   <Count value={issue.userCount} />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell justify="end">
+                </Table.RowCell>
+                <Table.RowCell justify="end">
                   <TimeSince date={issue.firstSeen} />
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
+                </Table.RowCell>
+              </Table.Row>
             );
           })}
       </StyledSimpleTable>
