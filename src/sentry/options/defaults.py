@@ -1771,6 +1771,13 @@ register(
     default=0.10,
     flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Impact assessments equal to or above this score will trigger smart assignment
+register(
+    "seer.smart_assignment.min_impact_score",
+    type=Float,
+    default=60.0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Scheduled Seer impact assessments. See sentry.issues.impact.tasks.
 register(
     "issues.impact.scheduled.enable",
