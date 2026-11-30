@@ -9,6 +9,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
@@ -34,7 +35,7 @@ import {
 export default function OrganizationDataForwardingSetup() {
   const navigate = useNavigate();
   const organization = useOrganization();
-  const {data: dataForwarders = []} = useDataForwarders({
+  const {data: dataForwarders = [], isPending} = useDataForwarders({
     params: {orgSlug: organization.slug},
   });
   const canCreateForwarder =
@@ -142,14 +143,18 @@ export default function OrganizationDataForwardingSetup() {
                   </TabList>
                 )}
               </Tabs>
-              {provider && (
-                <ProviderSetupForm
-                  key={provider}
-                  provider={provider}
-                  projects={projects}
-                  disabled={!canCreateForwarder || !hasFeature}
-                  onCreate={createDataForwarder}
-                />
+              {isPending ? (
+                <LoadingIndicator />
+              ) : (
+                provider && (
+                  <ProviderSetupForm
+                    key={provider}
+                    provider={provider}
+                    projects={projects}
+                    disabled={!canCreateForwarder || !hasFeature}
+                    onCreate={createDataForwarder}
+                  />
+                )
               )}
             </Fragment>
           )}

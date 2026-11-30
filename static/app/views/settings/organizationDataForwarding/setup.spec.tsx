@@ -75,6 +75,21 @@ describe('OrganizationDataForwardingSetup', () => {
       expect(await screen.findByRole('textbox', {name: field})).toBeEnabled();
     }
   );
+  it('waits for existing forwarders before showing a form', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/forwarding/`,
+      body: [dataForwarder(DataForwarderProviderSlug.SPLUNK)],
+    });
+    render(<OrganizationDataForwardingSetup />, {organization});
+
+    expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    expect(await screen.findByRole('textbox', {name: 'Write Key'})).toBeEnabled();
+    expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
+  });
+
   it('switches forms when selecting another provider', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/forwarding/`,
