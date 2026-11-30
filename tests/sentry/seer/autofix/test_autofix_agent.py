@@ -950,7 +950,12 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
         )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "api.group_ai_autofix", "step": "code_changes", "outcome": "success"}
+            {
+                "referrer": "api.group_ai_autofix",
+                "step": "code_changes",
+                "outcome": "success",
+                "reason": "none",
+            }
         ]
 
     def test_counts_declined_when_no_quota(
@@ -974,7 +979,8 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             {
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
-                "outcome": "declined_no_quota",
+                "outcome": "declined",
+                "reason": "no_quota",
             }
         ]
 
@@ -1003,7 +1009,8 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             {
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
-                "outcome": "declined_out_of_credits",
+                "outcome": "declined",
+                "reason": "out_of_credits",
             }
         ]
 
@@ -1027,7 +1034,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "slack", "step": "code_changes", "outcome": "error"}
+            {"referrer": "slack", "step": "code_changes", "outcome": "error", "reason": "none"}
         ]
 
 

@@ -482,6 +482,7 @@ def trigger_autofix_agent(
             quota for free cohort orgs. Not exposed via the API.
     """
     outcome = "success"
+    reason = "none"
     try:
         if run_id is not None:
             _assert_existing_run_belongs_to_group(group, run_id)
@@ -555,16 +556,20 @@ def trigger_autofix_agent(
         )
         return feature_run
     except NoSeerQuotaException:
-        outcome = "declined_no_quota"
+        outcome = "declined"
+        reason = "no_quota"
         raise
     except SeerOutOfCreditsException:
-        outcome = "declined_out_of_credits"
+        outcome = "declined"
+        reason = "out_of_credits"
         raise
     except SeerPermissionError:
-        outcome = "declined_permission"
+        outcome = "declined"
+        reason = "permission"
         raise
     except PrIterationNoPullRequestException:
-        outcome = "declined_no_pr"
+        outcome = "declined"
+        reason = "no_pr"
         raise
     except BaseException:
         outcome = "error"
@@ -573,7 +578,12 @@ def trigger_autofix_agent(
         metrics.incr(
             "autofix.trigger.attempt",
             sample_rate=1.0,
-            tags={"referrer": referrer.value, "step": step.value, "outcome": outcome},
+            tags={
+                "referrer": referrer.value,
+                "step": step.value,
+                "outcome": outcome,
+                "reason": reason,
+            },
         )
 
 
