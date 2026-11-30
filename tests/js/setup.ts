@@ -336,6 +336,8 @@ window.IntersectionObserver = class IntersectionObserver {
 };
 
 HTMLElement.prototype.setPointerCapture ??= jest.fn();
+// jsdom does no layout, so it leaves out Range#getBoundingClientRect entirely.
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 window.ResizeObserver = MockResizeObserver;
 
