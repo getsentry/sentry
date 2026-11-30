@@ -42,7 +42,10 @@ export function defaultFormatAxisLabel(
     formatDateTime(timestamp, {mode: 'date', year, timezone, showTimezone: false});
   const formatTime = (timestamp: number) =>
     formatDateTime(timestamp, {mode: 'time', precision, timezone, showTimezone: false});
-  const zone = formatChartDateTime(value + (bucketSize ?? 0), 'timezone', {timezone});
+  // BaseChart passes NaN when series data are objects rather than tuples.
+  const zone = formatChartDateTime(bucketSize ? value + bucketSize : value, 'timezone', {
+    timezone,
+  });
 
   if (!bucketSize) {
     return `${formatDate(value, 'always')}${showTimeInTooltip ? ` ${formatTime(value)}` : ''} ${zone}`;
@@ -129,11 +132,7 @@ type TooltipFormatters =
   | 'nameFormatter'
   | 'markerFormatter';
 
-export type TooltipSubLabel = {
-  data: DataPoint[];
-  label: string;
-  parentLabel: string;
-};
+export type TooltipSubLabel = {data: DataPoint[]; label: string; parentLabel: string};
 
 export type FormatterOptions = Pick<
   NonNullable<ChartProps['tooltip']>,
@@ -150,6 +149,11 @@ export type FormatterOptions = Pick<
      * last, so the limit drops zeros before anything else.
      */
     limit?: number;
+    /**
+     * HTML rendered above the series block, e.g. a banner that describes the
+     * data at this point. Receives the series shown in the tooltip.
+     */
+    renderHeader?: (seriesParams: CallbackDataParams[]) => string;
     /**
      * Extra HTML appended to the series block, e.g. a legend for abbreviated series
      * names. Receives the names of the series in the tooltip. Called on each tooltip
@@ -180,6 +184,7 @@ export function getFormatter({
   subLabels = [],
   addSecondsToTimeFormat = false,
   limit,
+  renderHeader,
   renderSeriesDetails,
   skipZeroValuedSubLabels,
 }: FormatterOptions): TooltipComponentFormatterCallback<any> {
@@ -328,10 +333,7 @@ export function getFormatter({
 
         return acc;
       },
-      {
-        series: [],
-        total: 0,
-      }
+      {series: [], total: 0}
     );
 
     if (hiddenSeriesCount > 0) {
@@ -348,8 +350,11 @@ export function getFormatter({
         timestamp
       ) ?? '';
 
+    const header = renderHeader?.(visibleSeriesParams) ?? '';
+
     if (subLabels.length > 0) {
       return [
+        header,
         `<div class="tooltip-series">${series.join('')}${seriesDetails}</div>`,
         '<div class="tooltip-footer">',
         `<div><strong>${t('Date')}:</strong> ${date}</div>`,
@@ -360,6 +365,7 @@ export function getFormatter({
     }
 
     return [
+      header,
       `<div class="tooltip-series">${series.join('')}${seriesDetails}</div>`,
       '<div class="tooltip-footer tooltip-footer-centered">',
       date,
@@ -518,10 +524,7 @@ export function computeChartTooltip(
         arrow.classList.toggle('arrow-top', arrowOnTop);
       }
 
-      return {
-        left: leftPos,
-        top: topPos,
-      };
+      return {left: leftPos, top: topPos};
     },
     formatter,
     ...props,

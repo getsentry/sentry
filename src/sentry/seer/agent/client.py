@@ -633,6 +633,10 @@ class SeerAgentClient:
             agent_run_options=resolved_agent_run_options,
             user_org_context=user_org_context,
             proxy_headers=proxy_headers,
+            monitoring_providers=[
+                connection.dict()
+                for connection in get_monitoring_provider_connections(self.organization, None)
+            ],
         )
 
         response = make_feature_run_request(body, viewer_context=self.viewer_context)
@@ -773,6 +777,10 @@ class SeerAgentClient:
         if run is None:
             raise SeerPermissionError(UNKNOWN_RUN_ID_FOR_GROUP)
 
+        user_org_context = collect_user_org_context(
+            self.user, self.organization, request=request, include_projects_and_teams=False
+        )
+
         agent_run_options: dict[str, Any] = {
             "enable_coding": self.enable_coding,
             "enable_code_mode_tools": self.enable_code_mode_tools,
@@ -795,6 +803,7 @@ class SeerAgentClient:
             page_name=page_name,
             page_location=page_location,
             sent_at=sent_at,
+            user_org_context=user_org_context,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
             proxy_headers=get_proxy_headers() if self.enable_code_mode_tools != "off" else None,
@@ -812,13 +821,12 @@ class SeerAgentClient:
             chat_body["ui_tools"] = ui_tools
 
         monitoring_user_id = self._user_id
-        monitoring_provider_connections = get_monitoring_provider_connections(
-            self.organization, monitoring_user_id
-        )
-        if monitoring_provider_connections:
-            chat_body["monitoring_providers"] = [
-                connection.dict() for connection in monitoring_provider_connections
-            ]
+        chat_body["monitoring_providers"] = [
+            connection.dict()
+            for connection in get_monitoring_provider_connections(
+                self.organization, monitoring_user_id
+            )
+        ]
 
         if monitoring_user_id is not None:
             available_monitoring_providers = get_available_monitoring_providers(
