@@ -274,7 +274,7 @@ def test_new_failure_thresholds_match_live_and_catchup_across_midnight(
     # These timestamps represent the first occurrence of each distinct user.
     first_users = [at(minute) for minute, count in new_users for _ in range(count)]
     minute_rows = [
-        SeriesRow(at(minute), PROJECT, ENV, Signal.ERRORS, Metric.COUNT, "", float(count))
+        SeriesRow(at(minute), SeriesKey(PROJECT, ENV, Signal.ERRORS, Metric.COUNT), float(count))
         for minute, count in new_users
     ]
     service = Service(PROJECT, ENV)
