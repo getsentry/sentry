@@ -1,30 +1,38 @@
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import type {ReactElement} from 'react';
+import {ThemeProvider} from '@emotion/react';
+import {render as rtlRender, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
+import {Table} from '@sentry/scraps/table';
+import {lightTheme} from '@sentry/scraps/theme';
 
-describe('SimpleTable component', () => {
+function render(ui: ReactElement) {
+  return rtlRender(<ThemeProvider theme={lightTheme}>{ui}</ThemeProvider>);
+}
+
+describe('Table', () => {
   it('renders headers and cells', () => {
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>A</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>B</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>C</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+            <Table.HeaderCell>B</Table.HeaderCell>
+            <Table.HeaderCell>C</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        <SimpleTable.Row data-test-id="row-1">
-          <SimpleTable.RowCell>0</SimpleTable.RowCell>
-          <SimpleTable.RowCell>1</SimpleTable.RowCell>
-          <SimpleTable.RowCell>2</SimpleTable.RowCell>
-        </SimpleTable.Row>
-        <SimpleTable.Row data-test-id="row-2">
-          <SimpleTable.RowCell>3</SimpleTable.RowCell>
-          <SimpleTable.RowCell>4</SimpleTable.RowCell>
-          <SimpleTable.RowCell>5</SimpleTable.RowCell>
-        </SimpleTable.Row>
-      </SimpleTable>
+        <Table.Row data-test-id="row-1">
+          <Table.RowCell>0</Table.RowCell>
+          <Table.RowCell>1</Table.RowCell>
+          <Table.RowCell>2</Table.RowCell>
+        </Table.Row>
+        <Table.Row data-test-id="row-2">
+          <Table.RowCell>3</Table.RowCell>
+          <Table.RowCell>4</Table.RowCell>
+          <Table.RowCell>5</Table.RowCell>
+        </Table.Row>
+      </Table>
     );
 
     expect(screen.getByRole('columnheader', {name: 'A'})).toBeInTheDocument();
@@ -44,14 +52,14 @@ describe('SimpleTable component', () => {
 
   it('announces the sort direction when a column is sorted', () => {
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell sort="asc" handleSortClick={jest.fn()}>
+          <Table.HeaderRow>
+            <Table.HeaderCell sort="asc" handleSortClick={jest.fn()}>
               A
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell handleSortClick={jest.fn()}>B</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+            </Table.HeaderCell>
+            <Table.HeaderCell handleSortClick={jest.fn()}>B</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       />
     );
@@ -68,13 +76,11 @@ describe('SimpleTable component', () => {
   it('sorts when a sortable header is clicked', async () => {
     const handleSortClick = jest.fn();
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell handleSortClick={handleSortClick}>
-              A
-            </SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell handleSortClick={handleSortClick}>A</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       />
     );
@@ -86,11 +92,11 @@ describe('SimpleTable component', () => {
 
   it('renders a sortable header as a button inside a real column header', () => {
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell handleSortClick={jest.fn()}>A</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell handleSortClick={jest.fn()}>A</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       />
     );
@@ -103,11 +109,11 @@ describe('SimpleTable component', () => {
 
   it('does not forward the header alignment to the DOM', () => {
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell align="center">A</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell align="center">A</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       />
     );
@@ -119,16 +125,16 @@ describe('SimpleTable component', () => {
 
   it('renders a single spanning cell when given a full width row', () => {
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>A</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>B</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+            <Table.HeaderCell>B</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        <SimpleTable.FullWidthRow data-test-id="banner">Banner</SimpleTable.FullWidthRow>
-      </SimpleTable>
+        <Table.FullWidthRow data-test-id="banner">Banner</Table.FullWidthRow>
+      </Table>
     );
 
     const row = screen.getByTestId('banner');
@@ -139,15 +145,15 @@ describe('SimpleTable component', () => {
 
   it('renders a loading indicator in a spanning cell when loading', () => {
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>A</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        <SimpleTable.Loading />
-      </SimpleTable>
+        <Table.Loading />
+      </Table>
     );
 
     const cell = screen.getByRole('cell');
@@ -158,15 +164,15 @@ describe('SimpleTable component', () => {
   it('renders a retryable error in a spanning cell when errored', async () => {
     const onRetry = jest.fn();
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>A</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        <SimpleTable.Error message="Failed to load" onRetry={onRetry} />
-      </SimpleTable>
+        <Table.Error message="Failed to load" onRetry={onRetry} />
+      </Table>
     );
     await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
 
@@ -176,15 +182,15 @@ describe('SimpleTable component', () => {
 
   it('renders the empty state as a cell when there are no rows', () => {
     render(
-      <SimpleTable
+      <Table
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>A</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        <SimpleTable.Empty>No results</SimpleTable.Empty>
-      </SimpleTable>
+        <Table.Empty>No results</Table.Empty>
+      </Table>
     );
 
     expect(screen.getByRole('cell', {name: 'No results'})).toBeInTheDocument();
@@ -195,23 +201,23 @@ describe('SimpleTable component', () => {
 
   it('renders children as the table sections when given custom sections', () => {
     render(
-      <SimpleTable customSections>
-        <SimpleTable.Head>
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>A</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
-        </SimpleTable.Head>
-        <SimpleTable.Body data-test-id="pinned">
-          <SimpleTable.Row>
-            <SimpleTable.RowCell>Pinned</SimpleTable.RowCell>
-          </SimpleTable.Row>
-        </SimpleTable.Body>
-        <SimpleTable.Body data-test-id="rows">
-          <SimpleTable.Row>
-            <SimpleTable.RowCell>Row</SimpleTable.RowCell>
-          </SimpleTable.Row>
-        </SimpleTable.Body>
-      </SimpleTable>
+      <Table customSections>
+        <Table.Head>
+          <Table.HeaderRow>
+            <Table.HeaderCell>A</Table.HeaderCell>
+          </Table.HeaderRow>
+        </Table.Head>
+        <Table.Body data-test-id="pinned">
+          <Table.Row>
+            <Table.RowCell>Pinned</Table.RowCell>
+          </Table.Row>
+        </Table.Body>
+        <Table.Body data-test-id="rows">
+          <Table.Row>
+            <Table.RowCell>Row</Table.RowCell>
+          </Table.Row>
+        </Table.Body>
+      </Table>
     );
 
     expect(screen.getAllByRole('rowgroup')).toHaveLength(3);
@@ -225,11 +231,11 @@ describe('SimpleTable component', () => {
 
   it('renders only a body when no header is given', () => {
     render(
-      <SimpleTable>
-        <SimpleTable.Row>
-          <SimpleTable.RowCell>Row</SimpleTable.RowCell>
-        </SimpleTable.Row>
-      </SimpleTable>
+      <Table>
+        <Table.Row>
+          <Table.RowCell>Row</Table.RowCell>
+        </Table.Row>
+      </Table>
     );
 
     expect(screen.getAllByRole('rowgroup')).toHaveLength(1);
@@ -238,22 +244,22 @@ describe('SimpleTable component', () => {
 
   it('renders resize handles only for columns that opt in', () => {
     render(
-      <SimpleTable
+      <Table
         columns={[{key: 'a', resizable: true}, {key: 'b'}, {key: 'c'}]}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell columnIndex={0}>A</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell columnIndex={1}>B</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell columnIndex={2}>C</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell columnIndex={0}>A</Table.HeaderCell>
+            <Table.HeaderCell columnIndex={1}>B</Table.HeaderCell>
+            <Table.HeaderCell columnIndex={2}>C</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
-        <SimpleTable.Row>
-          <SimpleTable.RowCell>0</SimpleTable.RowCell>
-          <SimpleTable.RowCell>1</SimpleTable.RowCell>
-          <SimpleTable.RowCell>2</SimpleTable.RowCell>
-        </SimpleTable.Row>
-      </SimpleTable>
+        <Table.Row>
+          <Table.RowCell>0</Table.RowCell>
+          <Table.RowCell>1</Table.RowCell>
+          <Table.RowCell>2</Table.RowCell>
+        </Table.Row>
+      </Table>
     );
 
     expect(screen.getAllByRole('separator')).toHaveLength(1);
@@ -263,11 +269,11 @@ describe('SimpleTable component', () => {
     const ref = jest.fn();
 
     render(
-      <SimpleTable>
-        <SimpleTable.Row ref={ref}>
-          <SimpleTable.RowCell>Row</SimpleTable.RowCell>
-        </SimpleTable.Row>
-      </SimpleTable>
+      <Table>
+        <Table.Row ref={ref}>
+          <Table.RowCell>Row</Table.RowCell>
+        </Table.Row>
+      </Table>
     );
 
     expect(ref).toHaveBeenCalledWith(screen.getByRole('row'));

@@ -30,8 +30,8 @@ export default Storybook.story('DataGrid', story => {
       <Fragment>
         <p>
           <Storybook.JSXNode name="DataGrid" /> builds a{' '}
-          <Link to="/scraps/product/components/tables/simpletable/simpletable/">
-            <Storybook.JSXNode name="SimpleTable" />
+          <Link to="/scraps/core/table/">
+            <Storybook.JSXNode name="Table" />
           </Link>{' '}
           from a list of columns and a few render functions, instead of you writing out
           each row and cell. Reach for it when your columns come from data, like a saved

@@ -1,36 +1,35 @@
 import type {ComponentProps} from 'react';
 
 import {Container} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
-
 function ExampleTable(
-  props: Pick<ComponentProps<typeof SimpleTable>, 'density' | 'maxHeight' | 'scrollable'>
+  props: Pick<ComponentProps<typeof Table>, 'density' | 'maxHeight' | 'scrollable'>
 ) {
   return (
     <Text as="div">
       <Container padding="md" width="480px">
-        <SimpleTable
+        <Table
           columns={[
             {key: 'name', width: '1fr'},
             {key: 'count', width: '1fr'},
           ]}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell align="center">Name</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell align="right">Count</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell align="center">Name</Table.HeaderCell>
+              <Table.HeaderCell align="right">Count</Table.HeaderCell>
+            </Table.HeaderRow>
           }
           {...props}
         >
           {Array.from({length: 6}, (_, index) => (
-            <SimpleTable.Row key={index}>
-              <SimpleTable.RowCell>Item {index + 1}</SimpleTable.RowCell>
-              <SimpleTable.RowCell justify="end">{index + 1}</SimpleTable.RowCell>
-            </SimpleTable.Row>
+            <Table.Row key={index}>
+              <Table.RowCell>Item {index + 1}</Table.RowCell>
+              <Table.RowCell justify="end">{index + 1}</Table.RowCell>
+            </Table.Row>
           ))}
-        </SimpleTable>
+        </Table>
       </Container>
     </Text>
   );
@@ -40,28 +39,28 @@ function SortableTable({control}: {control: 'button' | 'link'}) {
   return (
     <Text as="div">
       <Container padding="md" width="480px">
-        <SimpleTable
+        <Table
           columns={[
             {key: 'name', width: '1fr'},
             {key: 'count', width: '1fr'},
           ]}
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell
+            <Table.HeaderRow>
+              <Table.HeaderCell
                 {...(control === 'link' ? {to: '/sorted/'} : {handleSortClick: () => {}})}
                 sort="asc"
               >
                 Name
-              </SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>Count</SimpleTable.HeaderCell>
-            </SimpleTable.HeaderRow>
+              </Table.HeaderCell>
+              <Table.HeaderCell>Count</Table.HeaderCell>
+            </Table.HeaderRow>
           }
         >
-          <SimpleTable.Row>
-            <SimpleTable.RowCell>Item 1</SimpleTable.RowCell>
-            <SimpleTable.RowCell>1</SimpleTable.RowCell>
-          </SimpleTable.Row>
-        </SimpleTable>
+          <Table.Row>
+            <Table.RowCell>Item 1</Table.RowCell>
+            <Table.RowCell>1</Table.RowCell>
+          </Table.Row>
+        </Table>
       </Container>
     </Text>
   );
