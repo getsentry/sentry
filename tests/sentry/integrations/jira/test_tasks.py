@@ -117,8 +117,21 @@ class FindStaleForgeTokensTest(TestCase):
         find_stale_forge_tokens()
 
         mock_metrics.incr.assert_any_call(
-            "jira.forge.stale_token", amount=1, tags={"kind": "forge"}
+            "jira.forge.stale_token", amount=1, sample_rate=1.0, tags={"kind": "forge"}
         )
         mock_metrics.incr.assert_any_call(
-            "jira.forge.stale_token", amount=1, tags={"kind": "connect"}
+            "jira.forge.stale_token", amount=1, sample_rate=1.0, tags={"kind": "connect"}
+        )
+
+    @patch("sentry.integrations.jira.tasks.metrics")
+    def test_reports_zero_when_nothing_is_stale(self, mock_metrics: MagicMock) -> None:
+        self.jira({"forge": {"system_token_expires_at": int(time.time()) + 3600}})
+
+        find_stale_forge_tokens()
+
+        mock_metrics.incr.assert_any_call(
+            "jira.forge.stale_token", amount=0, sample_rate=1.0, tags={"kind": "forge"}
+        )
+        mock_metrics.incr.assert_any_call(
+            "jira.forge.stale_token", amount=0, sample_rate=1.0, tags={"kind": "connect"}
         )

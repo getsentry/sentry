@@ -137,5 +137,6 @@ def find_stale_forge_tokens() -> None:
             "jira.forge.stale_token",
             extra={"integration_id": integration.id, "kind": kind},
         )
+    # One datapoint per kind per day, so it can't be sampled.
     for kind, count in stale.items():
-        metrics.incr("jira.forge.stale_token", amount=count, tags={"kind": kind})
+        metrics.incr("jira.forge.stale_token", amount=count, sample_rate=1.0, tags={"kind": kind})
