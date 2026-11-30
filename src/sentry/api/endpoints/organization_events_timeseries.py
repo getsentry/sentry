@@ -330,7 +330,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             query_range = (snuba_params.start_date, snuba_params.end_date)
             axes = request.GET.getlist("yAxis", ["count()"])
             for axis in axes:
-                if not is_equation(axis) and not fields.is_function(axis):
+                if not (is_equation(axis) or fields.is_function(axis)):
                     raise ParseError(
                         detail=f"Invalid yAxis '{axis}': expected a function or equation"
                     )
