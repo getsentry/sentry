@@ -995,6 +995,7 @@ def test_wasm_source_map_detected(tmp_path: Path) -> None:
     assert dif_meta.arch == "any"
     # Symbolicator looks files up by the normalized (lowercase) debug id.
     assert dif_meta.debug_id == "bda18fd8-5d4a-4eb8-9302-2d6bfad846b1"
+    assert dif_meta.legacy_debug_id == "10bda18f-d85d-4a4e-b893-022d6bfad846"
     assert dif_meta.name == "main.wasm.map"
     assert dif_meta.data == {"features": []}
 
