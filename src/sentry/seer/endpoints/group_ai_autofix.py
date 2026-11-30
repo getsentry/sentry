@@ -391,9 +391,7 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
         ],
         request=ExplorerAutofixRequestSerializer,
         responses={
-            202: inline_sentry_response_serializer(
-                "AutofixPostResponse", AutofixPostResponse | AutofixHandoffResponse
-            ),
+            202: inline_sentry_response_serializer("AutofixPostResponse", AutofixPostResponse),
             400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             402: inline_sentry_response_serializer(
@@ -410,7 +408,8 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
     def post(
         self, request: Request, group: Group
     ) -> (
-        Response[AutofixPostResponse | AutofixHandoffResponse]
+        Response[AutofixPostResponse]
+        | Response[AutofixHandoffResponse]
         | Response[None]
         | Response[DetailResponse]
         | Response[AutofixConflictResponse]
@@ -511,10 +510,7 @@ class GroupAutofixEndpoint(ConditionalGetResponseMixin, FormattableResponseMixin
 
                     raise PermissionDenied(SEER_PERMISSION_DENIED)
 
-                handoff_response: Response[AutofixPostResponse | AutofixHandoffResponse] = Response(
-                    handoff_result, status=status.HTTP_202_ACCEPTED
-                )
-                return handoff_response
+                return Response(handoff_result, status=status.HTTP_202_ACCEPTED)
             case "open_pr":
                 if resolved_run_id is None:
                     return Response(
