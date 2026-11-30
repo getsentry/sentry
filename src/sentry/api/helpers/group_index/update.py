@@ -854,10 +854,7 @@ def prepare_response(
             )
         record_merge_metric(group_list[0], urlparse(referer).path)
         result["merge"] = handle_merge(
-            group_list,
-            project_lookup,
-            operation_creator=get_creator_reference(request),
-            activity_user_id=acting_user.id if acting_user else None,
+            group_list, project_lookup, creator=get_creator_reference(request)
         )
         ctx = get_action_context()
         if ctx is not None and isinstance(result["merge"], dict):

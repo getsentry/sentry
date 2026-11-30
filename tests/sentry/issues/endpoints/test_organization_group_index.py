@@ -21,7 +21,6 @@ from rest_framework.response import Response
 from sentry import options
 from sentry.analytics.events.advanced_search_feature_gated import AdvancedSearchFeatureGateEvent
 from sentry.analytics.events.issue_search_endpoint_queried import IssueSearchEndpointQueriedEvent
-from sentry.auth.services.auth import AuthenticatedToken
 from sentry.feedback.lib.utils import FeedbackCreationSource
 from sentry.feedback.usecases.ingest.create_feedback import create_feedback_issue
 from sentry.incidents.grouptype import MetricIssue
@@ -4825,39 +4824,10 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         )
         assert operation.actor_id is None
         assert operation.service_account_id == service_account.id
-
-    @with_feature(
-        ["organizations:service-accounts", "organizations:issue-merge-operation-tracking"]
-    )
-    def test_merge_with_service_account_credential_keeps_activity_user(self) -> None:
-        groups = [self.create_group(), self.create_group()]
-        account = self.create_service_account(
-            organization=self.organization,
-            scope_list=["event:write"],
-            project_ids=[self.project.id],
+        activity = Activity.objects.get(
+            group_id=operation.destination_group_id, type=ActivityType.MERGE.value
         )
-        self.client.force_authenticate(
-            user=self.user,
-            token=AuthenticatedToken(
-                kind="service_account",
-                entity_id=account.id,
-                organization_id=self.organization.id,
-                scopes=["event:write"],
-            ),
-        )
-        with patch("sentry.issues.merge.start_merge_groups.delay"):
-            response = self.get_success_response(
-                qs_params={"id": [g.id for g in groups]}, merge="1"
-            )
-
-        survivor_id = response.data["merge"]["parent"]
-        operation = IssueMergeOperation.objects.get(
-            project=self.project, destination_group_id=survivor_id
-        )
-        assert operation.actor_id is None
-        assert operation.service_account_id == account.id
-        activity = Activity.objects.get(group_id=survivor_id, type=ActivityType.MERGE.value)
-        assert activity.user_id == self.user.id
+        assert activity.user_id is None
 
     @patch("sentry.issues.merge.uuid4")
     @patch("sentry.issues.merge.start_merge_groups")
@@ -4882,6 +4852,8 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             qs_params={"id": [group1.id, group2.id, group3.id]}, merge="1"
         )
         assert response.data["merge"]["parent"] == str(group2.id)
+        activity = Activity.objects.get(group=group2, type=ActivityType.MERGE.value)
+        assert activity.user_id == self.user.id
         assert sorted(response.data["merge"]["children"]) == sorted(
             [str(group1.id), str(group3.id)]
         )

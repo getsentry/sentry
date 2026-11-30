@@ -42,14 +42,14 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
             result = handle_merge(
                 [survivor, *sources],
                 {self.project.id: self.project},
-                operation_creator=get_creator_reference(request),
-                activity_user_id=self.user.id,
+                creator=get_creator_reference(request),
             )
 
         operation = IssueMergeOperation.objects.get(project=self.project)
         assert result["parent"] == str(survivor.id)
         assert operation.destination_group_id == survivor.id
         assert operation.actor_id == self.user.id
+        assert operation.service_account_id is None
         assert set(operation.source_group_ids) == {source.id for source in sources}
         assert set(operation.source_hashes_at_acceptance) == hashes
         assert operation.batch_cursor == {"completed_source_id": operation.source_group_ids[-1]}

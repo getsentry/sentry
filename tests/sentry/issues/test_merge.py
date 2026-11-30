@@ -47,12 +47,7 @@ class HandleIssueMergeTest(TestCase):
     @patch("sentry.tasks.merge.start_merge_groups.delay")
     def test_handle_merge(self, merge_groups: MagicMock) -> None:
         Activity.objects.all().delete()
-        merge = handle_merge(
-            self.groups,
-            self.project_lookup,
-            operation_creator=self.creator,
-            activity_user_id=self.user.id,
-        )
+        merge = handle_merge(self.groups, self.project_lookup, creator=self.creator)
 
         groups = Group.objects.filter(id__in=[g.id for g in self.groups])
 
@@ -81,12 +76,7 @@ class HandleIssueMergeTest(TestCase):
             patch("sentry.tasks.merge.start_merge_groups.delay") as dispatch,
             pytest.raises(RuntimeError, match="unavailable"),
         ):
-            handle_merge(
-                self.groups,
-                self.project_lookup,
-                operation_creator=self.creator,
-                activity_user_id=self.user.id,
-            )
+            handle_merge(self.groups, self.project_lookup, creator=self.creator)
         dispatch.assert_not_called()
         assert not Group.objects.filter(
             project=self.project, status=GroupStatus.PENDING_MERGE
@@ -100,12 +90,7 @@ class HandleIssueMergeTest(TestCase):
         self.groups.append(group)
 
         with pytest.raises(rest_framework.exceptions.ValidationError) as e:
-            handle_merge(
-                self.groups,
-                self.project_lookup,
-                operation_creator=self.creator,
-                activity_user_id=self.user.id,
-            )
+            handle_merge(self.groups, self.project_lookup, creator=self.creator)
         assert e.match("Only error issues can be merged.")
 
 
