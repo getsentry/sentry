@@ -40,6 +40,11 @@ import {
   usePageReferrer,
 } from 'sentry/views/seerExplorer/utils';
 
+import {
+  SEND_MESSAGE_MUTATION_KEY,
+  useIsSeerChatBusy,
+  useIsSendingToSeerChat,
+} from './useIsSeerChatBusy';
 import {usePageContextCapture} from './usePageContextCapture';
 
 type SeerExplorerChatResponse = {
@@ -264,6 +269,7 @@ export const useSeerExplorer = () => {
     },
     SessionSnapshot
   >({
+    mutationKey: SEND_MESSAGE_MUTATION_KEY,
     onMutate: params => {
       setHasSentInterrupt(false);
       latestRequestIdByRunRef.current.set(params.runId, params.requestId);
@@ -447,6 +453,8 @@ export const useSeerExplorer = () => {
   const pollingState = runId === null ? undefined : chatStates[runId]?.polling;
   const isPolling = pollingState === 'polling' || pollingState === 'polling-with-backoff';
   const isTimedOut = pollingState === 'timed-out';
+  const isSendingToCurrentRun = useIsSendingToSeerChat(runId);
+  const isBusy = useIsSeerChatBusy(runId);
 
   const {
     data: apiData,
@@ -763,12 +771,13 @@ export const useSeerExplorer = () => {
   return {
     sessionData: processedSessionData,
     featureId: apiData?.feature_id ?? null,
-    isPolling,
+    /** The chat is busy: Seer is working on it, or a message sent to it is still in flight. */
+    isBusy,
     isError,
     /** The session itself came back errored with nothing to render. */
     hasSessionLoadError,
     errorStatusCode,
-    isTimedOut,
+    isTimedOut: isTimedOut && !isSendingToCurrentRun,
     sendMessage,
     /** Set when the last chat message or user-input response failed, until a later request succeeds. */
     requestError: currentRequestError,
