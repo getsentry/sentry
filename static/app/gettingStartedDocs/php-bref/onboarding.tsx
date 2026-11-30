@@ -35,10 +35,7 @@ const insertAfterFirstCodeBlock = (
       return step;
     }
     const codeIndex = step.content.findIndex(block => block.type === 'code');
-    return {
-      ...step,
-      content: step.content.toSpliced(codeIndex + 1, 0, ...content),
-    };
+    return {...step, content: step.content.toSpliced(codeIndex + 1, 0, ...content)};
   });
 
 const getRuntimeDsnSnippet = (params: Params) => {
@@ -98,10 +95,7 @@ export const onboarding: OnboardingConfig<PlatformOptions> = {
     <p>
       {tct(
         '[brefLink:Bref] runs PHP applications on AWS Lambda. The [code:sentry/sentry-bref] package adds Lambda errors that happen outside PHP-FPM (like timeouts), event handlers, cold starts, and AWS SDK calls to the Sentry SDK for PHP, Laravel, or Symfony. It needs Bref 3 and PHP 8.2 or later.',
-        {
-          brefLink: <ExternalLink href="https://bref.sh" />,
-          code: <code />,
-        }
+        {brefLink: <ExternalLink href="https://bref.sh" />, code: <code />}
       )}
     </p>
   ),
@@ -113,11 +107,7 @@ export const onboarding: OnboardingConfig<PlatformOptions> = {
           code: <code />,
         }),
       },
-      {
-        type: 'code',
-        language: 'bash',
-        code: 'composer require sentry/sentry-bref',
-      },
+      {type: 'code', language: 'bash', code: 'composer require sentry/sentry-bref'},
     ]),
   configure: params => [
     ...getFrameworkOnboarding(params).configure(params),
@@ -134,11 +124,7 @@ export const onboarding: OnboardingConfig<PlatformOptions> = {
                   {code: <code />}
                 ),
               },
-              {
-                type: 'code',
-                language: 'yaml',
-                code: getRuntimeDsnSnippet(params),
-              },
+              {type: 'code', language: 'yaml', code: getRuntimeDsnSnippet(params)},
             ] satisfies ContentBlock[])),
         ...getFrameworkIntegrationContent(params),
         {
