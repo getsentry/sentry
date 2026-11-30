@@ -1,3 +1,4 @@
+export {Table, TABLE_HEADER_ROW_HEIGHT} from './table';
 export {
   COL_WIDTH_MINIMUM,
   COL_WIDTH_UNDEFINED,
