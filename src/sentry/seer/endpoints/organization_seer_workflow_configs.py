@@ -73,6 +73,9 @@ from sentry.workflow_engine.generated_schema_types import SeerInvestigationActio
 
 logger = logging.getLogger(__name__)
 
+# The most cron schedules one config can store.
+MAX_CRON_SCHEDULES = 20
+
 type ServiceAccountAuditEvent = Literal[
     "SERVICE_ACCOUNT_ADD", "SERVICE_ACCOUNT_EDIT", "SERVICE_ACCOUNT_REMOVE"
 ]
@@ -222,8 +225,10 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
         return value
 
     def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
-        if len(value) > 20:
-            raise serializers.ValidationError("Ensure this field has no more than 20 elements.")
+        if len(value) > MAX_CRON_SCHEDULES:
+            raise serializers.ValidationError(
+                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
+            )
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -284,8 +289,10 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
         return value
 
     def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
-        if len(value) > 20:
-            raise serializers.ValidationError("Ensure this field has no more than 20 elements.")
+        if len(value) > MAX_CRON_SCHEDULES:
+            raise serializers.ValidationError(
+                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
+            )
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -685,7 +692,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           rejected for other strategies. It can't be empty, and only the first schedule
           runs for now. Each has a ``crontab`` and the IANA ``timezone`` it is evaluated
           in, which defaults to UTC. Like enabling, changing the schedules requires access
-          to every project the config covers.
+          to every project the config covers; sending the current value is a no-op.
 
         An update the caller isn't allowed to make returns a 403. One the automation
         rejects returns a 400 with a generic detail. Returns the updated config in the
@@ -758,12 +765,23 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 environments_changed = (
                     environments is not None and environments != config_filters.environments
                 )
+                # Nor is resending the stored cron schedules.
+                trigger_settings = (
+                    ScheduleSettings(cron_schedules=cron_schedules).dict()
+                    if cron_schedules is not None
+                    else None
+                )
+                cron_schedules_changed = (
+                    trigger_settings is not None
+                    and trigger_settings
+                    != SeerWorkflowConfigExtras.parse_obj(update.config.extras).trigger_settings
+                )
 
                 if (
                     enabled is not None
                     or environments_changed
                     or action_settings is not None
-                    or cron_schedules is not None
+                    or cron_schedules_changed
                 ):
                     denied = _check_project_access(
                         (
@@ -850,10 +868,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 if action_settings is not None:
                     update.set_action_settings(action_settings)
 
-                if cron_schedules is not None:
-                    update.set_trigger_settings(
-                        ScheduleSettings(cron_schedules=cron_schedules).dict()
-                    )
+                if trigger_settings is not None and cron_schedules_changed:
+                    update.set_trigger_settings(trigger_settings)
 
                 if update.changed:
                     user_id = acting_user_id(request.user)

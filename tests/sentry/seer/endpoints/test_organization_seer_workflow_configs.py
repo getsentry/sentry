@@ -478,6 +478,32 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert config.version == 2
         assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
 
+    def test_member_can_put_unchanged_cron_schedules_with_partial_project_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        cron_schedules = [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+        config = self.create_config(extras={"trigger_settings": {"cron_schedules": cron_schedules}})
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        self.login_as(member)
+
+        # Resending the stored cron schedules is not a change, so it needs no extra access.
+        response = self.get_success_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=cron_schedules,
+            name="After",
+        )
+
+        assert response.data["name"] == "After"
+        assert response.data["cronSchedules"] == cron_schedules
+
     def test_member_cannot_put_cron_schedules_with_partial_project_access(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
