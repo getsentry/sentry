@@ -191,7 +191,7 @@ class TestCollection(TestCase):
             config = kwargs["config"]
             assert isinstance(config, ScopedSpans)
             if len(kwargs["selected_columns"]) == 2:
-                assert kwargs["limit"] == MAX_ENVIRONMENTS
+                assert kwargs["limit"] == MAX_ENVIRONMENTS + 1
                 assert kwargs.get("limit_by") is None
                 assert config.filters == ()
                 assert config.named_dimension == named[kwargs["query_string"]]
@@ -327,6 +327,32 @@ class TestCollection(TestCase):
         endpoints = {row.dim_value for row in rows if row.signal == Signal.ENDPOINTS}
         assert endpoints == {f"/null-{i}" for i in range(MAX_SLICES) if i != 8} | {"/empty"}
         assert {row.env for row in rows if row.signal == Signal.ENDPOINTS} == {""}
+
+    def test_null_and_empty_environments_leave_room_for_another_scope(self) -> None:
+        ranked: list[dict[str, Any]] = [
+            {"environment": None, "count()": 50},
+            {"environment": "", "count()": 40},
+            {"environment": "prod", "count()": 30},
+            {"environment": "stage", "count()": 20},
+        ]
+
+        def discover(
+            *, query_string: str, selected_columns: list[str], limit: int, **kwargs: object
+        ) -> dict[str, list[dict[str, Any]]]:
+            if query_string == REQUEST_QUERY and selected_columns == ["environment", "count()"]:
+                return {"data": ranked[:limit]}
+            return {"data": []}
+
+        with (
+            mock.patch.object(measurements, "MAX_ENVIRONMENTS", 2),
+            mock.patch(RAW_SNQL, return_value={"data": []}),
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_table_query", side_effect=discover),
+            mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
+        ):
+            rows = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+
+        assert {row.env for row in rows if row.signal == Signal.ERRORS} == {"", "prod"}
 
     def test_hourly_request_and_reject_foreign_project(self) -> None:
         foreign = self.create_project(organization=self.create_organization())

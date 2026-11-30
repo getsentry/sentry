@@ -188,20 +188,23 @@ def _cache_inventory(key: str, inventory: object) -> None:
 
 def _span_environments(window: _Window, query: str, *, dimension: str = "") -> dict[str, float]:
     """Count the busiest environments, merging null and empty into the "" scope."""
+    # Null and empty are separate groups of the one "" scope; one extra row keeps the
+    # limit's worth of scopes when both rank.
     response = Spans.run_table_query(
         params=window.snuba_params(),
         query_string=query,
         selected_columns=["environment", "count()"],
         orderby=["-count()", "environment"],
         offset=0,
-        limit=MAX_ENVIRONMENTS,
+        limit=MAX_ENVIRONMENTS + 1,
         referrer=_REFERRER,
         config=ScopedSpans(named_dimension=dimension),
     )
     counts: dict[str, float] = defaultdict(float)
     for row in response["data"]:
         counts[row.get("environment") or ""] += number(row.get("count()")) or 0.0
-    return dict(counts)
+    busiest = sorted(counts, key=lambda env: (-counts[env], env))[:MAX_ENVIRONMENTS]
+    return {env: counts[env] for env in busiest}
 
 
 def _request_environments(window: _Window) -> tuple[str, ...]:

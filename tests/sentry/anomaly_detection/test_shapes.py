@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -126,4 +127,37 @@ class BuildShapesTest(TestCase):
         assert list(built.series) == [
             SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT)
         ]
+        assert load(self.organization.id, DAY0) == built
+
+    def test_shapes_each_project_alone_and_merges_them(self) -> None:
+        other = self.create_project(organization=self.organization)
+
+        def history(organization: object, projects: list[Any], *args: object) -> list[SeriesRow]:
+            (project,) = projects
+            return [
+                row
+                for hour in _hourly(DAY0, lambda _: None)
+                for row in (
+                    SeriesRow(hour, project.id, "prod", Signal.REQUESTS, Metric.COUNT, "", 10.0),
+                    SeriesRow(
+                        hour, project.id, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER, "", 2.0
+                    ),
+                )
+            ]
+
+        with mock.patch.object(shapes, "collect", side_effect=history) as collect:
+            built = build_shapes(self.organization, [self.project, other], DAY0)
+
+        assert [call.args[1] for call in collect.call_args_list] == [[self.project], [other]]
+        assert built.projects == {self.project.id, other.id}
+        assert set(built.series) == {
+            SeriesKey(project.id, "prod", signal, metric)
+            for project in (self.project, other)
+            for signal, metric in (
+                (Signal.REQUESTS, Metric.COUNT),
+                (Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
+            )
+        }
+        services = {Service(self.project.id, "prod"): 2.0, Service(other.id, "prod"): 2.0}
+        assert built.users == {DAY0 - DAY: services, DAY0: services}
         assert load(self.organization.id, DAY0) == built

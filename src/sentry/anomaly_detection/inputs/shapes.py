@@ -33,6 +33,7 @@ import msgspec
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, Service, Signal
 from sentry.anomaly_detection.evaluation.series import Series, build
 from sentry.anomaly_detection.inputs.measurements import collect
+from sentry.anomaly_detection.inputs.query import project_map
 from sentry.anomaly_detection.state import client, org_key
 from sentry.utils import metrics
 
@@ -214,9 +215,19 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
 def build_shapes(
     organization: Organization, projects: Sequence[Project], day: datetime
 ) -> DailyShapes:
-    """Collect the hourly history behind `day` and store the organization's shapes."""
-    rows = collect(organization, projects, day - LOOKBACK, day, "1h")
-    shapes = compute(build(rows), day, (project.id for project in projects))
+    """Collect the hourly history behind `day` and store the organization's shapes.
+
+    Every series and service belongs to one project, so projects are shaped one at a time
+    and merged: the result is the same, but a build holds one project's history at once.
+    """
+    by_id = project_map(organization, projects)
+    # Validates the day before any query and holds the merged shapes.
+    shapes = compute({}, day, by_id)
+    for project in by_id.values():
+        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
+        shapes.series.update(part.series)
+        for covered, medians in part.users.items():
+            shapes.users[covered].update(medians)
     store(organization.id, shapes)
     return shapes
 
