@@ -1006,7 +1006,10 @@ describe('CustomerOverview', () => {
       />
     );
 
-    expect(screen.getByText('Retention Settings')).toBeInTheDocument();
+    const table = within(screen.getByRole('table', {name: 'Retention Settings'}));
+    expect(table.getByRole('columnheader', {name: 'Category'})).toBeInTheDocument();
+    expect(table.getByRole('columnheader', {name: 'Standard'})).toBeInTheDocument();
+    expect(table.getByRole('columnheader', {name: 'Downsampled'})).toBeInTheDocument();
 
     // categories standard/downsampled for span and logs in document, but not for errors
     expect(screen.getByText('13579')).toBeInTheDocument();
@@ -1105,14 +1108,15 @@ describe('CustomerOverview', () => {
         />
       );
 
-      const status = screen.getByText('Seat-based').nextSibling;
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+      const status = seer.getByText('Seat-based').nextSibling;
       expect(status).toHaveTextContent('Enabled');
       expect(status).not.toHaveTextContent('Trial');
-      expect(screen.getByText('Reserved Seats').nextSibling).toHaveTextContent('5');
+      expect(seer.getByText('Reserved Seats').nextSibling).toHaveTextContent('5');
       expect(
-        screen.getByText('Active Contributors (billed this period)').nextSibling
+        seer.getByText('Active Contributors (billed this period)').nextSibling
       ).toHaveTextContent('3');
-      expect(screen.getByText('Gifted Seats')).toBeInTheDocument();
+      expect(seer.getByText('Gifted Seats')).toBeInTheDocument();
     });
 
     it('shows zeroed seat figures when enabled before any usage accrues', () => {
@@ -1129,9 +1133,11 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Reserved Seats').nextSibling).toHaveTextContent('0');
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Reserved Seats').nextSibling).toHaveTextContent('0');
       expect(
-        screen.getByText('Active Contributors (billed this period)').nextSibling
+        seer.getByText('Active Contributors (billed this period)').nextSibling
       ).toHaveTextContent('0');
     });
 
@@ -1150,15 +1156,15 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
-        'Enabled'
-      );
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Legacy (budget)').nextSibling).toHaveTextContent('Enabled');
       const reservedBudgets = screen.getAllByText('Reserved Budget', {selector: 'dt'});
       expect(reservedBudgets).toHaveLength(2);
       for (const budget of reservedBudgets) {
         expect(budget.nextSibling).toHaveTextContent('$25.00');
       }
-      expect(screen.getByText('Budget Used')).toBeInTheDocument();
+      expect(seer.getByText('Budget Used')).toBeInTheDocument();
     });
 
     it('flags a purchased legacy add-on that is missing its budget', () => {
@@ -1177,7 +1183,9 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Enabled but no budget data found')).toBeInTheDocument();
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Enabled but no budget data found')).toBeInTheDocument();
     });
 
     it('shows a legacy trial as Trial without flagging a missing budget', () => {
@@ -1195,9 +1203,11 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent('Trial');
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Legacy (budget)').nextSibling).toHaveTextContent('Trial');
       expect(
-        screen.queryByText('Enabled but no budget data found')
+        seer.queryByText('Enabled but no budget data found')
       ).not.toBeInTheDocument();
     });
 
@@ -1213,8 +1223,10 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Seat-based').nextSibling).toHaveTextContent('Available');
-      expect(screen.queryByText('Reserved Seats')).not.toBeInTheDocument();
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Seat-based').nextSibling).toHaveTextContent('Available');
+      expect(seer.queryByText('Reserved Seats')).not.toBeInTheDocument();
     });
 
     it('does not show budget figures for an unpurchased legacy add-on', () => {
@@ -1230,11 +1242,13 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
         'Available'
       );
       expect(screen.getAllByText('Reserved Budget', {selector: 'dt'})).toHaveLength(1);
-      expect(screen.queryByText('Budget Used')).not.toBeInTheDocument();
+      expect(seer.queryByText('Budget Used')).not.toBeInTheDocument();
     });
 
     it('shows an ineligible add-on as Unavailable', () => {
@@ -1250,7 +1264,9 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Seat-based').nextSibling).toHaveTextContent('Unavailable');
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Seat-based').nextSibling).toHaveTextContent('Unavailable');
     });
 
     it('replaces the section with a note when the plan offers no Seer', () => {
@@ -1265,11 +1281,13 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Plan').nextSibling).toHaveTextContent(
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Plan').nextSibling).toHaveTextContent(
         `Not available on the ${subscription.planDetails.name} plan`
       );
-      expect(screen.queryByText('Seat-based')).not.toBeInTheDocument();
-      expect(screen.queryByText('Legacy (budget)')).not.toBeInTheDocument();
+      expect(seer.queryByText('Seat-based')).not.toBeInTheDocument();
+      expect(seer.queryByText('Legacy (budget)')).not.toBeInTheDocument();
     });
 
     it('renders both add-ons independently, with neither hiding the other', () => {
@@ -1288,16 +1306,16 @@ describe('CustomerOverview', () => {
         />
       );
 
-      expect(screen.getByText('Legacy (budget)').nextSibling).toHaveTextContent(
-        'Enabled'
-      );
-      expect(screen.getByText('Seat-based').nextSibling).toHaveTextContent('Trial');
+      const seer = within(screen.getByRole('region', {name: 'Seer'}));
+
+      expect(seer.getByText('Legacy (budget)').nextSibling).toHaveTextContent('Enabled');
+      expect(seer.getByText('Seat-based').nextSibling).toHaveTextContent('Trial');
       const reservedBudgets = screen.getAllByText('Reserved Budget', {selector: 'dt'});
       expect(reservedBudgets).toHaveLength(2);
       for (const budget of reservedBudgets) {
         expect(budget.nextSibling).toHaveTextContent('$25.00');
       }
-      expect(screen.getByText('Reserved Seats')).toBeInTheDocument();
+      expect(seer.getByText('Reserved Seats')).toBeInTheDocument();
     });
   });
 });

@@ -7,10 +7,11 @@ import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
+import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -332,7 +333,7 @@ function SeerPlanSummary({customer}: {customer: Subscription}) {
   );
 
   return (
-    <Container>
+    <Container as="section" aria-label="Seer">
       <DetailsHeading>Seer</DetailsHeading>
       <DescriptionList gap="md">
         {!seatStatus && !legacyStatus && (
@@ -419,12 +420,12 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
       return (
         <Fragment>
           {onDemandPeriod}
-          <Text as="div" size="sm" italic>
+          <Text as="div" size="sm" trim={false} italic>
             Per-category budget strategy
           </Text>
           {customer.planDetails.onDemandCategories.map(category => {
             return (
-              <Text as="div" size="sm" key={category}>
+              <Text as="div" size="sm" trim={false} key={category}>
                 {`${getPlanCategoryName({plan: customer.planDetails, category})}: `}
                 {`${displayPriceWithCents({
                   cents: onDemandBudgets.usedSpends[category] ?? 0,
@@ -434,7 +435,7 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
               </Text>
             );
           })}
-          <Text as="div" size="sm">
+          <Text as="div" size="sm" trim={false}>
             Total:{' '}
             {customer.onDemandMaxSpend > 0
               ? `${displayPriceWithCents({
@@ -449,10 +450,10 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
     return (
       <Fragment>
         {onDemandPeriod}
-        <Text as="div" size="sm" italic>
+        <Text as="div" size="sm" trim={false} italic>
           Shared budget strategy
         </Text>
-        <Text as="div" size="sm">
+        <Text as="div" size="sm" trim={false}>
           Total:{' '}
           {customer.onDemandMaxSpend > 0
             ? `${displayPriceWithCents({
@@ -467,7 +468,7 @@ function OnDemandSummary({customer}: OnDemandSummaryProps) {
   return (
     <Fragment>
       {onDemandPeriod}
-      <Text as="div" size="sm" italic>
+      <Text as="div" size="sm" trim={false} italic>
         Disabled
       </Text>
     </Fragment>
@@ -937,11 +938,11 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
                     )}
                   </Fragment>
                 )}
-                <Text as="div" size="sm">
+                <Text as="div" size="sm" trim={false}>
                   ID: {customer.partner.externalId}
                 </Text>
                 {customer.partner.partnership.id === 'HK' && (
-                  <Text as="div" size="sm">
+                  <Text as="div" size="sm" trim={false}>
                     Heroku ID: {customer.partner.name}
                   </Text>
                 )}
@@ -1037,35 +1038,49 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
         )}
         <Fragment>
           <DetailsHeading>Retention Settings</DetailsHeading>
-          <Grid columns="repeat(3, max-content)" gap="lg">
-            <Text bold>Category</Text>
-            <Text bold>Standard</Text>
-            <Text bold>
-              <InfoText variant="inherit" title="Null means use the Downsample default">
-                Downsampled
-              </InfoText>
-            </Text>
+          <SimpleTable
+            aria-label="Retention Settings"
+            columns={[
+              {key: 'category', width: '1fr'},
+              {key: 'standard', width: '1fr'},
+              {key: 'downsampled', width: '1fr'},
+            ]}
+            header={
+              <SimpleTable.HeaderRow>
+                <SimpleTable.HeaderCell>Category</SimpleTable.HeaderCell>
+                <SimpleTable.HeaderCell>Standard</SimpleTable.HeaderCell>
+                <SimpleTable.HeaderCell>
+                  <InfoText
+                    variant="inherit"
+                    title="Null means use the Downsample default"
+                  >
+                    Downsampled
+                  </InfoText>
+                </SimpleTable.HeaderCell>
+              </SimpleTable.HeaderRow>
+            }
+          >
             {sortCategories(customer.categories || {})
               .filter(bmh => RETENTION_SETTINGS_CATEGORIES.has(bmh.category))
               .map(bmh => (
-                <Fragment key={bmh.category}>
-                  <Text>
+                <SimpleTable.Row key={bmh.category}>
+                  <SimpleTable.RowCell>
                     {getPlanCategoryName({
                       plan: customer.planDetails,
                       category: bmh.category,
                     })}
-                  </Text>
-                  <Text>
+                  </SimpleTable.RowCell>
+                  <SimpleTable.RowCell>
                     {bmh.retention?.standard === null ? 'null' : bmh.retention?.standard}
-                  </Text>
-                  <Text>
+                  </SimpleTable.RowCell>
+                  <SimpleTable.RowCell>
                     {bmh.retention?.downsampled === null
                       ? 'null'
                       : bmh.retention?.downsampled}
-                  </Text>
-                </Fragment>
+                  </SimpleTable.RowCell>
+                </SimpleTable.Row>
               ))}
-          </Grid>
+          </SimpleTable>
         </Fragment>
         <SeerPlanSummary customer={customer} />
       </Container>
