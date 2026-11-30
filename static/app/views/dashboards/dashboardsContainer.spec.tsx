@@ -13,10 +13,10 @@ describe('DashboardsContainer', () => {
     children: [{index: true, element: <div>Dashboards list</div>}],
   };
 
-  it.each(['org:read', 'dashboard:read'])('renders dashboards with %s', scope => {
+  it('renders dashboards with dashboard:read', () => {
     render(<DashboardsContainer />, {
       // `Scope` does not list granular scopes such as `dashboard:read` yet.
-      organization: OrganizationFixture({access: [scope as Scope]}),
+      organization: OrganizationFixture({access: ['dashboard:read' as Scope]}),
       initialRouterConfig,
     });
 

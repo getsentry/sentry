@@ -5,9 +5,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 
 export default function DashboardsContainer() {
   const organization = useOrganization();
-  const canReadDashboards = organization.access.some(scope =>
-    ['org:read', 'dashboard:read'].includes(scope)
-  );
+  // `Scope` does not list granular scopes such as `dashboard:read` yet.
+  const canReadDashboards = (organization.access as string[]).includes('dashboard:read');
 
   return canReadDashboards ? <Outlet /> : <NoAccess />;
 }
