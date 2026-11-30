@@ -115,6 +115,33 @@ describe('DocIntegrationModal', () => {
     expect(createRequest).not.toHaveBeenCalled();
   });
 
+  it.each([
+    {label: 'URL', message: 'Enter a valid URL'},
+    {label: 'Resource URL', message: 'Enter a valid resource URL'},
+  ])('rejects an invalid $label', async ({label, message}) => {
+    const docIntegration = DocIntegrationFixture({
+      resources: [{title: 'Docs', url: 'https://example.com/docs/'}],
+    });
+    const updateRequest = MockApiClient.addMockResponse({
+      url: `/doc-integrations/${docIntegration.slug}/`,
+      method: 'PUT',
+      body: docIntegration,
+    });
+
+    renderGlobalModal();
+    act(() =>
+      openModal(deps => <DocIntegrationModal {...deps} docIntegration={docIntegration} />)
+    );
+
+    const input = await screen.findByRole('textbox', {name: label});
+    await userEvent.clear(input);
+    await userEvent.type(input, 'not-a-url');
+    await userEvent.click(screen.getByRole('button', {name: 'Update'}));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(updateRequest).not.toHaveBeenCalled();
+  });
+
   it('updates an existing doc integration and removes a resource row', async () => {
     const docIntegration = DocIntegrationFixture({
       resources: [{title: 'Docs', url: 'https://www.meow.com/docs/'}],

@@ -27,11 +27,11 @@ const schema = z.object({
   name: z.string().min(5, 'Name must be at least 5 characters'),
   author: z.string().min(1, 'Author is required'),
   description: z.string(),
-  url: z.string().min(1, 'URL is required'),
+  url: z.url('Enter a valid URL'),
   resources: z.array(
     z.object({
       title: z.string().min(1, 'Resource title is required'),
-      url: z.string().min(1, 'Resource URL is required'),
+      url: z.url('Enter a valid resource URL'),
     })
   ),
   popularity: z
