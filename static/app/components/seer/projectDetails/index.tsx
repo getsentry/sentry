@@ -5,6 +5,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
+import {hasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {DetailedProject} from 'sentry/types/project';
@@ -56,7 +57,7 @@ export function SeerProjectDetails({project}: {project: DetailedProject}) {
           project={project}
         />
         <AutofixAgent canWrite={canWrite} project={project} />
-        {organization.features.includes('seer-impact-assessment') && (
+        {hasImpactAssessment(organization) && (
           <ImpactAssessmentSettings canWrite={canWrite} project={project} />
         )}
       </Stack>

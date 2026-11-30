@@ -1,3 +1,4 @@
+import {hasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
@@ -90,7 +91,7 @@ export function getNavigationConfiguration({
           path: `${pathPrefix}/seer/`,
           title: t('Seer'),
           badge: () =>
-            organization?.features?.includes('seer-impact-assessment') ? 'alpha' : null,
+            organization && hasImpactAssessment(organization) ? 'alpha' : null,
           show: () => !isSelfHosted,
         },
         {
