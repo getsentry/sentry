@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Mapping, Sequence
+from concurrent.futures import Future
 from datetime import datetime, timedelta
 from types import ModuleType
 from typing import Any
@@ -152,6 +153,22 @@ def _get_ingestion_delay_status_in_thread(
             return get_ingestion_delay_status(dataset, snuba_params)
         finally:
             connections.close_all()
+
+
+def _complete_through_from_future(
+    ingestion_delay_future: Future[IngestionDelayStatus | None] | None,
+) -> float | None:
+    """Get the ingestion delay from the Future"""
+    if ingestion_delay_future is None:
+        return None
+    try:
+        status = ingestion_delay_future.result(timeout=INGESTION_DELAY_TIMEOUT)
+    except Exception:
+        logger.warning("Failed to fetch ingestion delay status", exc_info=True)
+        return None
+    if status is not None and status.complete_through is not None:
+        return status.complete_through.timestamp()
+    return None
 
 
 def null_zero(value: float) -> float | None:
@@ -354,6 +371,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     comparison_delta,
                     additional_queries,
                     transformations,
+                    ingestion_delay_future,
                 )
                 ingestion_delay_status = None
                 if ingestion_delay_future is not None:
@@ -463,6 +481,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         comparison_delta: timedelta | None,
         additional_queries: AdditionalQueries,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        ingestion_delay_future: Future[IngestionDelayStatus | None] | None = None,
     ) -> SnubaTSResult | dict[str, SnubaTSResult]:
         allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
         include_other = request.GET.get("excludeOther") != "1"
@@ -607,7 +626,14 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 transformations=transformations,
                 search_resolver=search_resolver,
             )
-            update_result_with_cache(loaded_cache, result, snuba_params)
+            update_result_with_cache(
+                loaded_cache,
+                result,
+                snuba_params,
+                complete_through=_complete_through_from_future(ingestion_delay_future)
+                if loaded_cache.candidate
+                else None,
+            )
             record_dashboard_timeseries_result_size(referrer, dataset_label, result)
             return result
 

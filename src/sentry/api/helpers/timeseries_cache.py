@@ -93,6 +93,46 @@ def add_cache_time_filter(query: str, filter_start: datetime) -> str:
     return f"({stripped}) {condition}"
 
 
+def complete_through_cache_key(cache_key: str) -> str:
+    """Sibling key for the latest timestamp believed complete in the stored series."""
+    return f"complete_through:{cache_key}"
+
+
+def merge_from_for_cached_series(
+    cached_timestamps: list[int],
+    rollup: int,
+    cache_key: str,
+) -> int | None:
+    """Determine the first bucket that must be requeried, None to rescan entirely
+
+    When a complete-through cutoff is present, refresh every bucket whose end is at or
+    after that timestamp. Otherwise fall back to the last N buckets covering the assumed
+    ingestion delay.
+    """
+    value = default_cache.get(complete_through_cache_key(cache_key))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        complete_through = float(value)
+    else:
+        complete_through = None
+
+    if not cached_timestamps:
+        return None
+
+    if complete_through is not None and rollup > 0:
+        for ts in cached_timestamps:
+            if ts + rollup >= complete_through:
+                return ts
+        return cached_timestamps[-1]
+
+    if rollup <= 0:
+        refresh_count = 3
+    else:
+        refresh_count = max(3, math.ceil(INGESTION_DELAY / rollup) + 1)
+    if len(cached_timestamps) <= refresh_count:
+        return None
+    return cached_timestamps[-refresh_count]
+
+
 def create_cache_key(request: Request, snuba_params: SnubaParams, rollup: int) -> str:
     """Identity for one timeseries. The time window is not included; rows are filtered on read.
 
@@ -152,13 +192,14 @@ def inspect_cached_series(
     # Haven't queried this start before, so don't narrow the scan.
     if not cached_timestamps or cached_timestamps[0] > snuba_params.start_date.timestamp():
         return SeriesCache(cache_key, stored, cached_timestamps, None), None
-    if rollup <= 0:
-        refresh_count = 3
-    else:
-        refresh_count = max(3, math.ceil(INGESTION_DELAY / rollup) + 1)
-    if len(cached_timestamps) <= refresh_count:
+    # Narrow the scan based on ingestion delay
+    merge_from = merge_from_for_cached_series(
+        cached_timestamps,
+        rollup,
+        cache_key,
+    )
+    if merge_from is None:
         return SeriesCache(cache_key, stored, cached_timestamps, None), None
-    merge_from = cached_timestamps[-refresh_count]
     return (
         SeriesCache(cache_key, stored, cached_timestamps, merge_from),
         datetime.fromtimestamp(merge_from, tz=timezone.utc),
@@ -175,9 +216,11 @@ class TimeseriesCache:
     merge_from: int | None = None
 
 
-@traces.trace(name="set_cache")
 def update_result_with_cache(
-    loaded: TimeseriesCache, result: Any, snuba_params: SnubaParams
+    loaded: TimeseriesCache,
+    result: Any,
+    snuba_params: SnubaParams,
+    complete_through: float | None = None,
 ) -> None:
     if not loaded.candidate or loaded.cache_key is None:
         return
@@ -256,6 +299,13 @@ def update_result_with_cache(
         processed.sampling_rate = sampling_rate
         processed.confidence = confidence
     default_cache.set(cache_key, cached, timeout=INCREMENTAL_CACHE_TTL)
+    if complete_through is None:
+        complete_through = datetime.now(tz=timezone.utc).timestamp() - INGESTION_DELAY
+    default_cache.set(
+        complete_through_cache_key(cache_key),
+        complete_through,
+        timeout=INCREMENTAL_CACHE_TTL,
+    )
     result.data["data"] = final_result
     result.data["is_cached"] = bool(loaded.cached) and loaded.merge_from is not None
 

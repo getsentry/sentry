@@ -16,10 +16,14 @@ from sentry.api.helpers.timeseries_cache import (
     TimeseriesCache,
     add_cache_time_filter,
     cache_candidate,
+    complete_through_cache_key,
     create_cache_key,
+    inspect_cached_series,
+    merge_from_for_cached_series,
     update_result_with_cache,
 )
 from sentry.cache import default_cache
+from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.search.eap.types import AdditionalQueries
 from sentry.search.events.types import SnubaParams
 from sentry.snuba import discover
@@ -208,7 +212,61 @@ def test_create_cache_key(
     left_key = make_cache_key(*left)
     right_key = make_cache_key(*right)
     assert left_key.startswith("incremental_timeseries:")
+    assert complete_through_cache_key(left_key) == f"{left_key}:complete_through"
     assert (left_key == right_key) is same
+
+
+def test_merge_from_uses_complete_through_when_present() -> None:
+    timestamps = [1000 + 60 * index for index in range(10)]
+    with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", return_value=1480):
+        assert merge_from_for_cached_series(timestamps, 60, "test") == 1420
+    with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", return_value=None):
+        assert merge_from_for_cached_series(timestamps, 60, "test") == timestamps[-3]
+        assert merge_from_for_cached_series(timestamps[:2], 60, "test") is None
+    with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", return_value=2000):
+        assert merge_from_for_cached_series(timestamps, 60, "test") == timestamps[-1]
+
+
+def test_inspect_cached_series_reads_complete_through_sibling() -> None:
+    cache_key = "incremental_timeseries:test"
+    rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(10)]
+    params = SnubaParams(
+        start=datetime.fromtimestamp(1000, tz=timezone.utc),
+        end=datetime.fromtimestamp(1600, tz=timezone.utc),
+    )
+
+    def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
+        if key == cache_key:
+            return rows
+        if key == complete_through_cache_key(cache_key):
+            return 1480
+        return None
+
+    with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", side_effect=fake_get):
+        state, filter_start = inspect_cached_series(cache_key, params, 60)
+
+    assert state.merge_from == 1420
+    assert filter_start == datetime.fromtimestamp(1420, tz=timezone.utc)
+
+
+def test_inspect_cached_series_falls_back_without_complete_through() -> None:
+    cache_key = "incremental_timeseries:test"
+    rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(10)]
+    params = SnubaParams(
+        start=datetime.fromtimestamp(1000, tz=timezone.utc),
+        end=datetime.fromtimestamp(1600, tz=timezone.utc),
+    )
+
+    def fake_get(key: str, *args: Any, **kwargs: Any) -> Any:
+        if key == cache_key:
+            return rows
+        return None
+
+    with mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get", side_effect=fake_get):
+        state, filter_start = inspect_cached_series(cache_key, params, 60)
+
+    assert state.merge_from == rows[-3]["time"]
+    assert filter_start == datetime.fromtimestamp(rows[-3]["time"], tz=timezone.utc)
 
 
 class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpointTestBase):
@@ -3224,9 +3282,11 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         result = mock.Mock()
         result.data = {"data": fresh_rows}
         stored: dict[str, Any] = {}
+        set_keys: list[str] = []
 
         def record_set(key: str, value: Any, timeout: int | None = None) -> None:
-            stored["value"] = value
+            set_keys.append(key)
+            stored[key] = value
 
         with (
             mock.patch("sentry.api.helpers.timeseries_cache.MAX_CACHE_LENGTH", 2),
@@ -3243,11 +3303,20 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 ),
                 result,
                 params,
+                complete_through=base + 90,
             )
 
         assert [row["time"] for row in result.data["data"]] == [base, base + 60]
         assert [row["count()"] for row in result.data["data"]] == [10, 11]
-        assert [row["time"] for row in stored["value"]] == [base + 60 * 5, base + 60 * 6]
+        assert [row["time"] for row in stored["incremental_timeseries:test"]] == [
+            base + 60 * 5,
+            base + 60 * 6,
+        ]
+        assert set_keys == [
+            "incremental_timeseries:test",
+            complete_through_cache_key("incremental_timeseries:test"),
+        ]
+        assert stored[complete_through_cache_key("incremental_timeseries:test")] == base + 90
 
     def test_incremental_cache(self) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
@@ -3314,6 +3383,45 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             count * 10 if index % 2 == 0 else 0 for count in event_counts for index in range(2)
         ]
 
+    @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
+    def test_buckets_starting_before_retention_are_marked_outside_it(
+        self, mock_measure: MagicMock
+    ) -> None:
+        mock_measure.return_value = IngestionDelayStatus(
+            delay_seconds=1.0,
+            complete_through=self.end,
+            status=IngestionStatus.HEALTHY,
+        )
+        with mock.patch(
+            "sentry.api.helpers.timeseries_cache.default_cache.set",
+            wraps=default_cache.set,
+        ) as cache_set:
+            response = self._do_request(
+                data={
+                    "statsPeriod": "24h",
+                    "interval": "1h",
+                    "yAxis": "count()",
+                    "query": "transaction:foo OR transaction:bar",
+                    "project": self.project.id,
+                    "dataset": "spans",
+                    "referrer": "api.dashboards.widget.line-chart",
+                },
+                features={
+                    "organizations:visibility-explore-view": True,
+                    "organizations:measured-ingestion-delay-metadata": True,
+                    "organizations:explore-incremental-timeseries": True,
+                },
+            )
+        assert cache_set.call_count == 2
+        # Find the cache call where we set the ingestion delay
+        args = [arg_list.args[1] for arg_list in cache_set.call_args_list]
+        assert self.end.timestamp() in args
+        assert response.status_code == 200, response.content
+
+        rows = response.data["timeSeries"][0]["values"]
+        assert rows[0]["incompleteReason"] == IncompleteReason.INGESTION_PENDING
+        assert rows[1]["incompleteReason"] == IncompleteReason.INGESTION_PENDING
+
     def test_cache_merge_keeps_buckets_before_refresh_window(self) -> None:
         event_counts = [6, 0, 6, 3, 0, 3]
         spans = []
@@ -3375,7 +3483,7 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             response = self._do_request(data=data, features=features)
             assert response.status_code == 200, response.content
             assert cache_get.call_count == 1
-            assert cache_set.call_count == 1
+            assert cache_set.call_count == 2
             assert cache_reads == [None]
             assert len(response.data["timeSeries"]) == 1
             assert (
@@ -3387,8 +3495,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
 
             response = self._do_request(data=data, features=features)
             assert response.status_code == 200, response.content
-        assert cache_get.call_count == 2
-        assert cache_set.call_count == 2
+        assert cache_get.call_count == 3
+        assert cache_set.call_count == 4
         assert cache_reads[1] is not None
         assert len(response.data["timeSeries"]) == 1
         timeseries = response.data["timeSeries"][0]
