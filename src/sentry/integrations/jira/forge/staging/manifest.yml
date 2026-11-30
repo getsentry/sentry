@@ -1,8 +1,10 @@
 # Forge-native staging app for testing the Forge migration against production
-# sentry.io. Register it with `forge register` (which fills in app.id), add that ID
+# sentry.io. Register it with `forge register` (which fills in app.id), and add that ID
 # to both the `jira.forge.app-ids` and `jira.forge.native-app-ids` options (it has
-# no Connect predecessor), then `forge deploy` and `forge install` it on a test site
-# that doesn't also have the production Connect app.
+# no Connect predecessor). This file is the reference copy: the config page bundle
+# isn't in this repo, so deploy from a folder that has this manifest and the built
+# `config-page/build`, then `forge install` it on a test site that doesn't also have
+# the production Connect app.
 app:
   id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
   runtime:
