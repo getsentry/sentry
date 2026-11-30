@@ -1,4 +1,5 @@
 import type {ApiResult, ResponseMeta} from 'sentry/types/api';
+import type {Organization} from 'sentry/types/organization';
 import type {Config, PreloadRequestName, PreloadRequestResult} from 'sentry/types/system';
 import {extractSlug, getDevUiOrganizationSlug} from 'sentry/utils/extractSlug';
 import {getThemeDark} from 'sentry/utils/getThemeDark';
@@ -61,10 +62,10 @@ function applyPreloadedThemeDark(config: Config) {
     return;
   }
   organizationRequest.then(
-    ([organization]) => {
+    ([organization]: ApiResult<Organization>) => {
       const themeDark = getThemeDark(
         config.user?.options.themeVariantDark,
-        organization?.features.includes('theme-variants') ?? false
+        organization.features.includes('theme-variants')
       );
       if (themeDark) {
         document.documentElement.dataset.themeDark = themeDark;
