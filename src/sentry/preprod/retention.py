@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TypedDict
-
-from django.utils import timezone
 
 from sentry import quotas
 from sentry.constants import DataCategory
@@ -42,7 +40,8 @@ def get_retention_days(organization: Organization, category: DataCategory) -> in
     return days
 
 
-class ArtifactExpiry(TypedDict):
+@dataclass(frozen=True)
+class ArtifactExpiry:
     """The expiry columns of a build `PreprodArtifact`."""
 
     date_expires: datetime
@@ -61,30 +60,20 @@ def get_artifact_retention_days(organization: Organization) -> int:
     )
 
 
-def get_artifact_expiry(
-    organization: Organization, date_added: datetime | None = None
-) -> ArtifactExpiry:
+def get_artifact_expiry(organization: Organization, date_added: datetime) -> ArtifactExpiry:
     """
-    The expiry of a build created at `date_added` (now, if not given) under the
-    organization's current retention. Snapshots use `get_snapshot_expiry`.
+    The expiry of a build created at `date_added` under the organization's current
+    retention. Snapshots use `get_snapshot_expiry`.
 
-    Call this once, when the artifact is created, and store the result on it. The
-    retention of an artifact is the one of the plan at the time it was ingested.
+    Call this once, when the artifact is created, and store the result on it with the same
+    `date_added`. The retention of an artifact is the one of the plan at the time it was
+    ingested.
     """
-    if date_added is None:
-        date_added = timezone.now()
-
     return ArtifactExpiry(
         date_expires=date_added + timedelta(days=get_artifact_retention_days(organization)),
         date_size_analysis_expires=date_added
         + timedelta(days=get_retention_days(organization, DataCategory.SIZE_ANALYSIS)),
     )
-
-
-class SnapshotExpiry(TypedDict):
-    """The expiry column of a snapshot `PreprodArtifact`, which has no size analysis."""
-
-    date_expires: datetime
 
 
 def get_snapshot_retention_days(organization: Organization) -> int:
@@ -98,20 +87,14 @@ def get_snapshot_retention_days(organization: Organization) -> int:
     return get_retention_days(organization, DataCategory.SIZE_ANALYSIS)
 
 
-def get_snapshot_expiry(
-    organization: Organization, date_added: datetime | None = None
-) -> SnapshotExpiry:
+def get_snapshot_expiry(organization: Organization, date_added: datetime) -> datetime:
     """
-    The expiry of a snapshot created at `date_added` (now, if not given) under the
-    organization's current retention. Call this once, when the snapshot is created, and
-    store the result on it.
+    The `date_expires` of a snapshot created at `date_added` under the organization's
+    current retention. A snapshot has no size analysis, so it has no
+    `date_size_analysis_expires`. Call this once, when the snapshot is created, and store
+    the result on it with the same `date_added`.
 
     It covers only the snapshot's row and its manifests. Its images are shared with other
     snapshots and expire on their own in Objectstore.
     """
-    if date_added is None:
-        date_added = timezone.now()
-
-    return SnapshotExpiry(
-        date_expires=date_added + timedelta(days=get_snapshot_retention_days(organization))
-    )
+    return date_added + timedelta(days=get_snapshot_retention_days(organization))

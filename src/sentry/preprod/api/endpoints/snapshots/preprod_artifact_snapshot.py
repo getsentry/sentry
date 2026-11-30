@@ -940,12 +940,14 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                     },
                 )
 
+            date_added = timezone.now()
             artifact = PreprodArtifact.objects.create(
                 project=project,
                 state=PreprodArtifact.ArtifactState.UPLOADED,
                 app_id=app_id,
                 commit_comparison=commit_comparison,
-                **get_snapshot_expiry(project.organization),
+                date_added=date_added,
+                date_expires=get_snapshot_expiry(project.organization, date_added),
             )
 
             manifest_key = f"{project.organization_id}/{project.id}/{artifact.id}/manifest.json"

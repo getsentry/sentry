@@ -277,13 +277,19 @@ def create_preprod_artifact(
                 if install_groups:
                     extras["install_groups"] = install_groups
 
+            date_added = timezone.now()
+            expiry = get_artifact_expiry(organization, date_added)
             preprod_artifact, _ = PreprodArtifact.objects.get_or_create(
                 project=project,
                 build_configuration=build_config,
                 state=PreprodArtifact.ArtifactState.UPLOADING,
                 commit_comparison=commit_comparison,
                 extras=extras,
-                defaults={**get_artifact_expiry(organization)},
+                defaults={
+                    "date_added": date_added,
+                    "date_expires": expiry.date_expires,
+                    "date_size_analysis_expires": expiry.date_size_analysis_expires,
+                },
             )
 
             PreprodArtifactSizeMetrics.objects.get_or_create(

@@ -6,13 +6,13 @@ from sentry.constants import DataCategory
 from sentry.preprod.retention import (
     DEFAULT_RETENTION_DAYS,
     MAX_RETENTION_DAYS,
+    ArtifactExpiry,
     get_artifact_expiry,
     get_artifact_retention_days,
     get_retention_days,
     get_snapshot_expiry,
 )
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.datetime import freeze_time
 
 
 def retention_by_category(
@@ -79,46 +79,25 @@ class GetArtifactExpiryTest(TestCase):
 
         assert get_artifact_retention_days(self.organization) == 396
 
-    @freeze_time("2026-01-01T00:00:00Z")
-    @patch("sentry.quotas.backend.get_event_retention")
-    def test_expiry_counts_from_now(self, mock_retention: MagicMock) -> None:
-        mock_retention.side_effect = retention_by_category(TEAM_PLAN)
-        now = datetime(2026, 1, 1, tzinfo=UTC)
-
-        assert get_artifact_expiry(self.organization) == {
-            "date_expires": now + timedelta(days=396),
-            "date_size_analysis_expires": now + timedelta(days=30),
-        }
-
     @patch("sentry.quotas.backend.get_event_retention")
     def test_expiry_counts_from_date_added(self, mock_retention: MagicMock) -> None:
         mock_retention.side_effect = retention_by_category(TEAM_PLAN)
         date_added = datetime(2025, 6, 1, tzinfo=UTC)
 
-        assert get_artifact_expiry(self.organization, date_added) == {
-            "date_expires": date_added + timedelta(days=396),
-            "date_size_analysis_expires": date_added + timedelta(days=30),
-        }
+        assert get_artifact_expiry(self.organization, date_added) == ArtifactExpiry(
+            date_expires=date_added + timedelta(days=396),
+            date_size_analysis_expires=date_added + timedelta(days=30),
+        )
 
 
 class GetSnapshotExpiryTest(TestCase):
-    @freeze_time("2026-01-01T00:00:00Z")
-    @patch("sentry.quotas.backend.get_event_retention")
-    def test_expiry_counts_from_now(self, mock_retention: MagicMock) -> None:
-        mock_retention.side_effect = retention_by_category(TEAM_PLAN)
-        now = datetime(2026, 1, 1, tzinfo=UTC)
-
-        # The Size Analysis retention, not the longer one of Build Distribution.
-        assert get_snapshot_expiry(self.organization) == {"date_expires": now + timedelta(days=30)}
-        mock_retention.assert_called_once_with(
-            organization=self.organization, category=DataCategory.SIZE_ANALYSIS
-        )
-
     @patch("sentry.quotas.backend.get_event_retention")
     def test_expiry_counts_from_date_added(self, mock_retention: MagicMock) -> None:
         mock_retention.side_effect = retention_by_category(TEAM_PLAN)
         date_added = datetime(2025, 6, 1, tzinfo=UTC)
 
-        assert get_snapshot_expiry(self.organization, date_added) == {
-            "date_expires": date_added + timedelta(days=30)
-        }
+        # The Size Analysis retention, not the longer one of Build Distribution.
+        assert get_snapshot_expiry(self.organization, date_added) == date_added + timedelta(days=30)
+        mock_retention.assert_called_once_with(
+            organization=self.organization, category=DataCategory.SIZE_ANALYSIS
+        )
