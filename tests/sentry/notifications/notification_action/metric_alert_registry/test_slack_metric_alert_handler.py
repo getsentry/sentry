@@ -28,7 +28,7 @@ from sentry.models.activity import Activity
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookStatus
 from sentry.notifications.models.notificationaction import ActionTarget
-from sentry.notifications.notification_action.metric_alert_registry import SlackMetricAlertHandler
+from sentry.notifications.notification_action.registry import metric_alert_handler_registry
 from sentry.notifications.notification_action.utils import (
     _get_metric_alert_investigation_url,
     metric_alert_notification_data_factory,
@@ -50,7 +50,6 @@ from tests.sentry.notifications.notification_action.test_metric_alert_registry_h
     MetricAlertHandlerBase,
 )
 
-_HANDLER_PATH = "sentry.notifications.notification_action.metric_alert_registry.handlers.slack_metric_alert_handler"
 _UTILS_PATH = "sentry.notifications.notification_action.utils"
 
 
@@ -73,7 +72,7 @@ class TestSlackMetricAlertHandlerSendAlert(MetricAlertHandlerBase):
                 "target_type": ActionTarget.SPECIFIC,
             },
         )
-        self.handler = SlackMetricAlertHandler()
+        self.handler = metric_alert_handler_registry.get(Action.Type.SLACK)
 
     def _make_send_alert_kwargs(self) -> dict[str, Any]:
         notification_context = NotificationContext.from_action_model(self.action)

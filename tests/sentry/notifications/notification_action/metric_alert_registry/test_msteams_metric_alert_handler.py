@@ -5,7 +5,7 @@ from sentry.constants import ObjectStatus
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.notifications.models.notificationaction import ActionTarget
-from sentry.notifications.notification_action.metric_alert_registry import MSTeamsMetricAlertHandler
+from sentry.notifications.notification_action.registry import metric_alert_handler_registry
 from sentry.silo.base import SiloMode
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.workflow_engine.models import Action
@@ -45,7 +45,9 @@ class TestMsteamsMetricAlertHandler(MetricAlertHandlerBase):
 
     @mock.patch("sentry.integrations.msteams.integration.MsTeamsClient")
     def test_sends_through_notification_platform(self, mock_client: mock.MagicMock) -> None:
-        MSTeamsMetricAlertHandler.invoke_legacy_registry(self.invocation())
+        metric_alert_handler_registry.get(Action.Type.MSTEAMS).invoke_legacy_registry(
+            self.invocation()
+        )
 
         mock_client.return_value.send_card.assert_called_once()
         assert mock_client.return_value.send_card.call_args.kwargs["conversation_id"] == (
@@ -59,6 +61,8 @@ class TestMsteamsMetricAlertHandler(MetricAlertHandlerBase):
                 integration_id=self.integration.id, organization_id=self.organization.id
             ).update(status=ObjectStatus.DISABLED)
 
-        MSTeamsMetricAlertHandler.invoke_legacy_registry(self.invocation())
+        metric_alert_handler_registry.get(Action.Type.MSTEAMS).invoke_legacy_registry(
+            self.invocation()
+        )
 
         mock_client.return_value.send_card.assert_not_called()

@@ -5,7 +5,7 @@ from sentry.constants import ObjectStatus
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.notifications.models.notificationaction import ActionTarget
-from sentry.notifications.notification_action.metric_alert_registry import DiscordMetricAlertHandler
+from sentry.notifications.notification_action.registry import metric_alert_handler_registry
 from sentry.silo.base import SiloMode
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.workflow_engine.models import Action
@@ -44,7 +44,9 @@ class TestDiscordMetricAlertHandler(MetricAlertHandlerBase):
 
     @mock.patch("sentry.integrations.discord.integration.DiscordClient")
     def test_sends_through_notification_platform(self, mock_client: mock.MagicMock) -> None:
-        DiscordMetricAlertHandler.invoke_legacy_registry(self.invocation())
+        metric_alert_handler_registry.get(Action.Type.DISCORD).invoke_legacy_registry(
+            self.invocation()
+        )
 
         send_message = mock_client.return_value.send_message
         send_message.assert_called_once()
@@ -57,6 +59,8 @@ class TestDiscordMetricAlertHandler(MetricAlertHandlerBase):
                 integration_id=self.integration.id, organization_id=self.organization.id
             ).update(status=ObjectStatus.DISABLED)
 
-        DiscordMetricAlertHandler.invoke_legacy_registry(self.invocation())
+        metric_alert_handler_registry.get(Action.Type.DISCORD).invoke_legacy_registry(
+            self.invocation()
+        )
 
         mock_client.return_value.send_message.assert_not_called()

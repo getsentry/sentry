@@ -22,7 +22,7 @@ from sentry.notifications.notification_action.issue_alert_registry import (
     DiscordIssueAlertHandler,
     SlackIssueAlertHandler,
 )
-from sentry.notifications.notification_action.metric_alert_registry import SlackMetricAlertHandler
+from sentry.notifications.notification_action.types import BaseMetricAlertHandler
 from sentry.notifications.platform.provider import SendSuccessResult
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.types import NotificationProviderKey
@@ -98,7 +98,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         client = mock_slack_client.return_value
         client.chat_postMessage.return_value = slack_response(client, "123.456")
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         client.chat_postMessage.assert_called_once()
         call_kwargs = client.chat_postMessage.call_args.kwargs
@@ -123,8 +123,8 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
             slack_response(client, "123.789"),
         ]
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         follow_up = client.chat_postMessage.call_args_list[1].kwargs
         assert follow_up["thread_ts"] == "123.456"
@@ -147,8 +147,8 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
             slack_response(client, "123.789"),
         ]
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         assert "thread_ts" not in client.chat_postMessage.call_args_list[1].kwargs
 
@@ -156,7 +156,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
     def test_slack_staging_targets_staging_provider(self, mock_notify: mock.MagicMock) -> None:
         action = self.create_slack_action(Action.Type.SLACK_STAGING)
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
 
         target = mock_notify.call_args.kwargs["target"]
         assert target.provider_key == NotificationProviderKey.SLACK_STAGING
@@ -170,8 +170,8 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         ]
         self.action.id = TEST_NOTIFICATION_ID
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         assert client.chat_postMessage.call_count == 2
         assert "thread_ts" not in client.chat_postMessage.call_args_list[1].kwargs
@@ -190,7 +190,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
             },
         )
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
 
         mock_logger.warning.assert_called_once()
         call_args = mock_logger.warning.call_args
@@ -204,7 +204,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         action = self.create_slack_action(Action.Type.SLACK)
         action.config["target_identifier"] = None
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
 
         mock_logger.warning.assert_called_once()
         call_args = mock_logger.warning.call_args
@@ -218,7 +218,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.integration.update(status=ObjectStatus.DISABLED)
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         mock_logger.warning.assert_called_once()
         call_args = mock_logger.warning.call_args
@@ -236,7 +236,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.org_integration.update(status=ObjectStatus.DISABLED)
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         mock_slack_client.return_value.chat_postMessage.assert_not_called()
         mock_logger.warning.assert_called_once()
