@@ -1224,6 +1224,7 @@ class ProjectUpdateTest(APITestCase):
     @with_feature("organizations:seer-impact-assessment")
     def test_impact_assessment_project_context(self) -> None:
         context = "Customers use this project to complete purchases."
+        project_edit = audit_log.get_event_id("PROJECT_EDIT")
 
         with outbox_runner():
             response = self.get_success_response(
@@ -1236,20 +1237,44 @@ class ProjectUpdateTest(APITestCase):
         assert self.project.get_option("sentry:impact_assessment_project_context") == context
         with assume_test_silo_mode(SiloMode.CONTROL):
             audit_entry = AuditLogEntry.objects.get(
-                organization_id=self.organization.id,
-                event=audit_log.get_event_id("PROJECT_EDIT"),
+                organization_id=self.organization.id, event=project_edit
             )
-            assert audit_entry.data["impact_assessment_project_context_configured"] is True
-            assert context not in audit_entry.data.values()
+            assert audit_entry.data["old_impact_assessment_project_context"] is None
+            assert audit_entry.data["new_impact_assessment_project_context"] == context
 
-        response = self.get_success_response(
-            self.org_slug,
-            self.proj_slug,
-            impactAssessmentProjectContext="",
-        )
+        with outbox_runner():
+            response = self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext="",
+            )
 
         assert response.data["impactAssessmentProjectContext"] is None
         assert self.project.get_option("sentry:impact_assessment_project_context") is None
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.filter(
+                organization_id=self.organization.id, event=project_edit
+            ).latest("datetime")
+            assert audit_entry.data["old_impact_assessment_project_context"] == context
+            assert audit_entry.data["new_impact_assessment_project_context"] is None
+
+    @with_feature("organizations:seer-impact-assessment")
+    def test_impact_assessment_project_context_empty_when_unset_is_not_a_change(self) -> None:
+        with outbox_runner():
+            self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext="",
+            )
+
+        assert self.project.get_option("sentry:impact_assessment_project_context") is None
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.get(
+                organization_id=self.organization.id,
+                event=audit_log.get_event_id("PROJECT_EDIT"),
+            )
+            assert "old_impact_assessment_project_context" not in audit_entry.data
+            assert "new_impact_assessment_project_context" not in audit_entry.data
 
     @with_feature("organizations:seer-impact-assessment")
     def test_impact_assessment_project_context_max_length(self) -> None:

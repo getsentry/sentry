@@ -931,15 +931,15 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
             if project.update_option("sentry:highlight_tags", result["highlightTags"]):
                 changed_proj_settings["sentry:highlight_tags"] = result["highlightTags"]
         if "impactAssessmentProjectContext" in result:
-            context = result["impactAssessmentProjectContext"]
-            if project.get_option("sentry:impact_assessment_project_context") != context:
+            context = result["impactAssessmentProjectContext"] or None
+            old_context = project.get_option("sentry:impact_assessment_project_context") or None
+            if old_context != context:
                 if context:
                     project.update_option("sentry:impact_assessment_project_context", context)
                 else:
                     project.delete_option("sentry:impact_assessment_project_context")
-                changed_proj_settings["impact_assessment_project_context_configured"] = bool(
-                    context
-                )
+                changed_proj_settings["old_impact_assessment_project_context"] = old_context
+                changed_proj_settings["new_impact_assessment_project_context"] = context
         if "storeCrashReports" in result:
             if project.get_option("sentry:store_crash_reports") != result["storeCrashReports"]:
                 changed_proj_settings["sentry:store_crash_reports"] = result["storeCrashReports"]
