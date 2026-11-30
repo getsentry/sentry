@@ -853,9 +853,7 @@ def prepare_response(
                 {"detail": "Merging across multiple projects is not supported"}, status=400
             )
         record_merge_metric(group_list[0], urlparse(referer).path)
-        result["merge"] = handle_merge(
-            group_list, project_lookup, creator=get_creator_reference(request)
-        )
+        result["merge"] = handle_merge(group_list, project_lookup, get_creator_reference(request))
         ctx = get_action_context()
         if ctx is not None and isinstance(result["merge"], dict):
             merged = result["merge"]

@@ -28,7 +28,6 @@ class MergedGroup(TypedDict):
 def handle_merge(
     group_list: Sequence[Group],
     project_lookup: Mapping[int, Project],
-    *,
     creator: CreatorReference,
 ) -> MergedGroup:
     """

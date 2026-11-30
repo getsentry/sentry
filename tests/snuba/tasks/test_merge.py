@@ -42,7 +42,7 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
             result = handle_merge(
                 [survivor, *sources],
                 {self.project.id: self.project},
-                creator=get_creator_reference(request),
+                get_creator_reference(request),
             )
 
         operation = IssueMergeOperation.objects.get(project=self.project)
