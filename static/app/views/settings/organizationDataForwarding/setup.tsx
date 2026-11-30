@@ -152,7 +152,7 @@ export default function OrganizationDataForwardingSetup() {
                         >
                           <Flex align="center" gap="sm">
                             <PluginIcon pluginId={key} />
-                            <b>{ProviderLabels[key]}</b>
+                            <Text bold>{ProviderLabels[key]}</Text>
                           </Flex>
                         </TabList.Item>
                       ))}
