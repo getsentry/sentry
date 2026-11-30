@@ -108,7 +108,7 @@ describe('OrganizationDataForwardingSetup', () => {
     expect(await screen.findByRole('textbox', {name: 'Instance URL'})).toBeEnabled();
   });
 
-  it('shows a warning without a form when all providers are configured', async () => {
+  it('shows a warning and a disabled form when all providers are configured', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/forwarding/`,
       body: Object.values(DataForwarderProviderSlug).map(dataForwarder),
@@ -120,7 +120,7 @@ describe('OrganizationDataForwardingSetup', () => {
         'Cannot create any more forwarders, manage your existing ones instead.'
       )
     ).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'Instance URL'})).toBeDisabled();
     for (const tab of screen.getAllByRole('tab')) {
       expect(tab).toHaveAttribute('aria-disabled', 'true');
     }
