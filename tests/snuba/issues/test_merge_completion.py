@@ -123,7 +123,12 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
-            sample_event_ids_by_source={str(sample.group_id): sample.event_id},
+            sample_event_ids_by_source={
+                str(sample.group_id): {
+                    "event_id": sample.event_id,
+                    "event_day": sample.datetime.date().isoformat(),
+                }
+            },
         )
         assert not complete_if_events_moved(operation)
         operation.refresh_from_db()
@@ -142,7 +147,12 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
-            sample_event_ids_by_source={str(source.id): moved.event_id},
+            sample_event_ids_by_source={
+                str(source.id): {
+                    "event_id": moved.event_id,
+                    "event_day": moved.datetime.date().isoformat(),
+                }
+            },
         )
         with self.options({"system.event-retention-days": 1}):
             assert not complete_if_events_moved(operation)
@@ -211,7 +221,12 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
-            sample_event_ids_by_source={str(source.id): uuid4().hex},
+            sample_event_ids_by_source={
+                str(source.id): {
+                    "event_id": uuid4().hex,
+                    "event_day": before_now().date().isoformat(),
+                }
+            },
         )
         with (
             patch("sentry.issues.merge_completion.raw_snql_query", side_effect=SnubaError),

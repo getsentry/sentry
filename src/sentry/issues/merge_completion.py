@@ -65,21 +65,17 @@ def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
     if not nonempty:
         return OperationStatus.COMPLETE
 
-    event_ids = sorted(
-        sample if isinstance(sample, str) else sample["event_id"] for sample in nonempty
+    event_ids = sorted(sample["event_id"] for sample in nonempty)
+    days = sorted(
+        {datetime.fromisoformat(sample["event_day"]).replace(tzinfo=UTC) for sample in nonempty}
     )
-    conditions = [Condition(Column("event_id"), Op.IN, event_ids)]
-    # Older operations saved only event IDs. Narrow the search when every sample has a day.
-    if all(isinstance(sample, dict) for sample in nonempty):
-        days = sorted(
-            {datetime.fromisoformat(sample["event_day"]).replace(tzinfo=UTC) for sample in nonempty}
-        )
-        conditions.append(Condition(Function("toStartOfDay", [Column("timestamp")]), Op.IN, days))
-
     found = _count_event_matches(
         operation.project,
         operation.destination_group_id,
-        conditions,
+        [
+            Condition(Column("event_id"), Op.IN, event_ids),
+            Condition(Function("toStartOfDay", [Column("timestamp")]), Op.IN, days),
+        ],
         limit=len(event_ids),
         distinct=True,
         referrer=Referrer.ISSUES_MERGE_COMPLETION,
