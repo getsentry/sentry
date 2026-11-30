@@ -3019,7 +3019,9 @@ SENTRY_BUILTIN_SOURCES = {
         "id": "sentry:microsoft",
         "name": "Microsoft",
         "layout": {"type": "symstore"},
-        "filters": {"filetypes": ["pe", "pdb", "portablepdb"]},
+        # Microsoft also publishes ELF symbols for the .NET runtime on Linux and
+        # Android (e.g. libmonosgen-2.0.so, libSystem.Native.so), keyed by build ID.
+        "filters": {"filetypes": ["pe", "pdb", "portablepdb", "elf_code", "elf_debug"]},
         "url": "https://msdl.microsoft.com/download/symbols/",
         "is_public": True,
     },
