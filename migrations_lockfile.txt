@@ -11,7 +11,7 @@ cadence: 0002_next_fire_at_id_index
 
 discover: 0005_add_saved_query_non_user_creator
 
-explore: 0021_add_query_priority_to_explore_saved_query
+explore: 0022_add_attribute_context_non_user_creator
 
 feedback: 0007_cleanup_failed_safe_deletes
 
@@ -41,7 +41,7 @@ seer: 0050_rename_agentic_triage_v2
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1270_set_explicit_db_defaults
+sentry: 1271_issue_merge_and_unmerge_operations
 
 service_accounts: 0008_add_owner_kind
 

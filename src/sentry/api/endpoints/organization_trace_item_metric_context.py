@@ -16,6 +16,7 @@ from sentry.api.endpoints.organization_trace_item_attributes import (
     full_retention_window,
     resolve_attribute_values_referrer,
 )
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.trace_item_attribute_value_context import (
     TraceItemAttributeValueContextResponse,
@@ -229,7 +230,7 @@ class OrganizationTraceItemMetricContextEndpoint(OrganizationTraceItemAttributes
             create_defaults={
                 "additional_context": None,
                 **defaults,
-                "created_by_id": acting_user_id(request.user),
+                **get_creator_reference(request),
             },
         )
 
