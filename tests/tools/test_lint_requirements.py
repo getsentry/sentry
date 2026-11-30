@@ -86,3 +86,37 @@ You also cannot use non-specifier requirements.
 See PEP440: https://www.python.org/dev/peps/pep-0440/#direct-references"""
     (msg,) = excinfo.value.args
     assert msg == expected.rstrip()
+
+
+def test_ok_allowlisted_package_from_sfw(tmp_path: Path) -> None:
+    f = tmp_path.joinpath("uv.lock")
+    f.write_text(
+        """
+[[package]]
+name = "sentry-protos"
+version = "0.129.0"
+source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
+wheels = [
+    { url = "https://sfw.security.sentry.io/pypi/packages/75/b3/af10e254d65ce453094c2114a2d4030654dc2f57e0552c7e84124a120b28/sentry_protos-0.129.0-py3-none-any.whl", hash = "sha256:e2346f3e98faf13c02a28429b900309354584de4087ff571a190532618bd2834" },
+]
+"""
+    )
+    assert lint_requirements.main((str(f),)) == 0
+
+
+def test_not_ok_other_package_from_sfw(tmp_path: Path) -> None:
+    f = tmp_path.joinpath("uv.lock")
+    f.write_text(
+        """
+[[package]]
+name = "amqp"
+version = "5.3.1"
+source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
+"""
+    )
+
+    with pytest.raises(SystemExit) as excinfo:
+        lint_requirements.main((str(f),))
+
+    (msg,) = excinfo.value.args
+    assert msg.startswith(f"\nThe specifier for package amqp in {f} isn't allowed:")

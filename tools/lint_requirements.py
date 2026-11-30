@@ -4,6 +4,14 @@ import argparse
 import tomllib
 from collections.abc import Sequence
 
+INTERNAL_PYPI = "https://pypi.devinfra.sentry.io/simple"
+PUBLIC_PYPI = "https://sfw.security.sentry.io/pypi/simple"
+
+# Packages that may come from public PyPI (through the sfw mirror) instead of
+# internal pypi. Each one must also be pinned to the sfw index in
+# [tool.uv.sources] in pyproject.toml.
+PUBLIC_PYPI_PACKAGES = frozenset(("sentry-protos",))
+
 
 def main(argv: Sequence[str] | None = None) -> int:
     """
@@ -22,11 +30,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if package["name"] == "sentry":
                     continue
 
+                allowed = {INTERNAL_PYPI}
+                if package["name"] in PUBLIC_PYPI_PACKAGES:
+                    allowed.add(PUBLIC_PYPI)
+
                 # non-specifier requirements won't have registry as a source
-                if (
-                    package["source"].get("registry", "")
-                    != "https://pypi.devinfra.sentry.io/simple"
-                ):
+                if package["source"].get("registry", "") not in allowed:
                     raise SystemExit(
                         f"""
 The specifier for package {package["name"]} in {filename} isn't allowed:
