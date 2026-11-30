@@ -278,6 +278,44 @@ describe('NewWidgetBuilder', () => {
     expect(await screen.findByText('Select a widget to preview')).toBeInTheDocument();
   });
 
+  it('starts below the top bar when a banner pushes the top bar down', async () => {
+    const navigation = document.createElement('div');
+    navigation.setAttribute('data-navigation-component', 'navigation-layout');
+    const topBar = document.createElement('header');
+    topBar.setAttribute('data-navigation-component', 'top-bar');
+    jest
+      .spyOn(topBar, 'getBoundingClientRect')
+      .mockReturnValue(DOMRect.fromRect({x: 0, y: 70, width: 1000, height: 49}));
+    document.body.append(navigation, topBar);
+
+    render(
+      <WidgetBuilderV2
+        isOpen
+        onClose={onCloseMock}
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{}}
+        onSave={onSaveMock}
+        openWidgetTemplates
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/dashboard/1/',
+            query: {project: '-1'},
+          },
+        },
+      }
+    );
+
+    expect(await screen.findByText('Widget Library')).toBeInTheDocument();
+    expect(screen.getByTestId('widget-builder-container')).toHaveStyle({top: '119px'});
+
+    navigation.remove();
+    topBar.remove();
+  });
+
   it('populates LLM context with builder state', async () => {
     const {ContextCapture, getSnapshot} = makeContextCapture();
 

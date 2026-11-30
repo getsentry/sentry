@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {closestCorners, DndContext} from '@dnd-kit/core';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -80,6 +80,7 @@ export function WidgetBuilderV2({
   }, []);
 
   const {contentTop} = useTopOffset();
+  const top = useTopBarBottom(isOpen) ?? contentTop;
 
   const dimensions = useDimensions({elementRef: navigationElementRef});
 
@@ -145,12 +146,8 @@ export function WidgetBuilderV2({
                 // oxlint-disable-next-line react/refs
                 navigationElementRef.current
                   ? isMediumScreen
-                    ? {left: 0, top: contentTop, willChange: 'top'}
-                    : {
-                        left: `${dimensions.width ?? 0}px`,
-                        top: contentTop,
-                        willChange: 'left',
-                      }
+                    ? {left: 0, top, willChange: 'top'}
+                    : {left: `${dimensions.width ?? 0}px`, top, willChange: 'left'}
                   : undefined
               }
             >
@@ -201,6 +198,32 @@ export function WidgetBuilderV2({
       )}
     </AnimatePresence>
   );
+}
+
+/**
+ * Banners above the top bar (e.g. trial or billing alerts) push it down past
+ * the fixed `contentTop` offset. The top bar stacks above the builder, so the
+ * builder has to start where the top bar actually ends or its header and close
+ * button end up hidden behind it.
+ */
+function useTopBarBottom(isOpen: boolean): string | undefined {
+  const [topBarBottom, setTopBarBottom] = useState<number>();
+
+  useLayoutEffect(() => {
+    const topBar = isOpen
+      ? document.querySelector('[data-navigation-component="top-bar"]')
+      : null;
+    if (!topBar) {
+      return;
+    }
+
+    const measure = () => setTopBarBottom(topBar.getBoundingClientRect().bottom);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [isOpen]);
+
+  return topBarBottom === undefined ? undefined : `${topBarBottom}px`;
 }
 
 const ContainerWithoutSidebar = styled(Container)`

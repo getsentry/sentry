@@ -81,6 +81,7 @@ function TopBarContent() {
   return (
     <Flex
       as="header"
+      data-navigation-component="top-bar"
       height={`${PRIMARY_HEADER_HEIGHT}px`}
       justify="between"
       background="secondary"
