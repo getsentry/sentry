@@ -132,6 +132,27 @@ describe('OrganizationDataForwardingSetup', () => {
     expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
   });
 
+  it('shows an error without a form and retries loading existing forwarders', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/forwarding/`,
+      statusCode: 500,
+    });
+    render(<OrganizationDataForwardingSetup />, {organization});
+
+    expect(await screen.findByText('Failed to load data forwarders')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/forwarding/`,
+      body: [dataForwarder(DataForwarderProviderSlug.SPLUNK)],
+    });
+    await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+    expect(await screen.findByRole('textbox', {name: 'Write Key'})).toBeEnabled();
+    expect(screen.queryByText('Failed to load data forwarders')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
+  });
+
   it('shows a warning without a form when all providers are configured', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/forwarding/`,

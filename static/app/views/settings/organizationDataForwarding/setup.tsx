@@ -9,6 +9,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
+import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {PluginIcon} from 'sentry/icons/pluginIcon';
@@ -35,9 +36,12 @@ import {
 export default function OrganizationDataForwardingSetup() {
   const navigate = useNavigate();
   const organization = useOrganization();
-  const {data: dataForwarders = [], isPending} = useDataForwarders({
-    params: {orgSlug: organization.slug},
-  });
+  const {
+    data: dataForwarders = [],
+    isPending,
+    isError,
+    refetch,
+  } = useDataForwarders({params: {orgSlug: organization.slug}});
   const canCreateForwarder =
     dataForwarders.length < Object.values(DataForwarderProviderSlug).length;
 
@@ -147,6 +151,11 @@ export default function OrganizationDataForwardingSetup() {
               </Tabs>
               {isPending ? (
                 <LoadingIndicator />
+              ) : isError ? (
+                <LoadingError
+                  message={t('Failed to load data forwarders')}
+                  onRetry={() => refetch()}
+                />
               ) : (
                 provider && (
                   <ProviderSetupForm
