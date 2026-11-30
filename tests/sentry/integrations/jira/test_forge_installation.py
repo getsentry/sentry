@@ -6,6 +6,7 @@ import orjson
 import pytest
 import responses
 from cryptography.fernet import Fernet
+from django.core.cache import cache
 from django.urls import reverse
 
 from sentry.constants import ObjectStatus
@@ -14,7 +15,11 @@ from sentry.integrations.jira.forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
 )
-from sentry.integrations.jira.tasks import record_forge_uninstall, sync_forge_installation
+from sentry.integrations.jira.tasks import (
+    FORGE_UNINSTALLED_INSTALLATION_KEY,
+    record_forge_uninstall,
+    sync_forge_installation,
+)
 from sentry.integrations.models.integration import Integration
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.testutils.cases import APITestCase, TestCase
@@ -265,7 +270,17 @@ class SyncForgeInstallationTest(TestCase):
         assert integration.status == ObjectStatus.DISABLED
         assert "forge" not in integration.metadata
 
-        # A fresh install turns it back on.
+        # A reinstall after the cache expired, with the same installation ID as before, turns it
+        # back on: the stored record says a Forge uninstall disabled it.
+        cache.clear()
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 120)
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.ACTIVE
+        assert integration.metadata["forge"]["installation_id"] == INSTALLATION_ID
+        assert FORGE_UNINSTALLED_INSTALLATION_KEY not in integration.metadata
+
+        # A fresh install with a new installation ID does too.
+        record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
         self.sync(installation_id="ari:cloud:ecosystem::installation/reinstalled")
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.ACTIVE
@@ -274,6 +289,21 @@ class SyncForgeInstallationTest(TestCase):
             "domain_name": "example.atlassian.net",
             "forge": self.forge_metadata("ari:cloud:ecosystem::installation/reinstalled"),
         }
+
+    @override_options({"jira.forge.native-app-ids": [APP_ID]})
+    def test_uninstall_while_the_install_sync_calls_jira(self) -> None:
+        def uninstall_then_answer(*args: object) -> dict[str, str]:
+            record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
+            return {"baseUrl": "https://example.atlassian.net", "serverTitle": "Example"}
+
+        with patch(
+            "sentry.integrations.jira.tasks.ForgeInstallationClient.get_server_info",
+            side_effect=uninstall_then_answer,
+        ):
+            self.sync()
+
+        integration = Integration.objects.get(provider="jira", external_id=CLOUD_ID)
+        assert "forge" not in integration.metadata
 
     @responses.activate
     @override_options({"jira.forge.native-app-ids": [APP_ID]})

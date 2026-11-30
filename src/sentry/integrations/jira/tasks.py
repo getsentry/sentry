@@ -16,11 +16,11 @@ from sentry.taskworker.namespaces import integrations_control_tasks
 from sentry.utils.security.encrypted_field_key_store import FernetKeyStore
 
 FORGE_INSTALLATION_PAYLOAD_TTL = 15 * 60
-# The installation Forge's preUninstall call came from, so a sync for it that was already
-# queued or retrying can't put its token back or re-enable the integration.
+# Set when Forge's preUninstall call disabled the integration, so the next real install
+# turns it back on, even if Atlassian reuses the installation ID.
 FORGE_UNINSTALLED_INSTALLATION_KEY = "forge_uninstalled_installation_id"
-# preUninstall can arrive before the installation's own sync has run or found its
-# integration, so it's also noted here, for longer than a sync can be queued or retrying.
+# A sync that was already queued or retrying when preUninstall arrived must not put the
+# token back. The installation is noted here for longer than any sync can wait.
 FORGE_UNINSTALLED_CACHE_SECONDS = 60 * 60
 
 
@@ -104,9 +104,10 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
     }
     with transaction.atomic(using=router.db_for_write(Integration)):
         integration = Integration.objects.select_for_update().get(id=integration.id)
-        uninstalled = integration.metadata.get(FORGE_UNINSTALLED_INSTALLATION_KEY)
-        if uninstalled == forge["installation_id"]:
+        # Checked again under the lock: preUninstall can arrive while this sync waits on Jira.
+        if cache.get(_uninstalled_cache_key(forge["installation_id"])):
             return
+        uninstalled = FORGE_UNINSTALLED_INSTALLATION_KEY in integration.metadata
         existing = integration.metadata.get("forge") or {}
         if existing.get("cloud_id", cloud_id) != cloud_id:
             raise ValueError("Forge cloud ID does not match the existing integration")
@@ -114,17 +115,18 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
         if existing.get("system_token_expires_at", 0) > forge["system_token_expires_at"]:
             return
         updates: dict[str, Any] = {}
-        if existing != forge or uninstalled is not None:
+        if existing != forge or uninstalled:
             metadata = {
                 k: v
                 for k, v in integration.metadata.items()
                 if k != FORGE_UNINSTALLED_INSTALLATION_KEY
             }
             updates["metadata"] = {**metadata, "forge": forge}
-        # An uninstall disabled it, so a new installation turns it back on. A sync for the
-        # installation it already had doesn't: that one may be from before the uninstall.
+        # A Forge uninstall disabled it, or a Connect uninstall did and this is a new
+        # installation, so turn it back on. A sync for the installation it already had after a
+        # Connect uninstall doesn't: that one may be from before the uninstall.
         if integration.status == ObjectStatus.DISABLED and (
-            uninstalled is not None or existing.get("installation_id") != forge["installation_id"]
+            uninstalled or existing.get("installation_id") != forge["installation_id"]
         ):
             updates["status"] = ObjectStatus.ACTIVE
         if updates:
@@ -138,6 +140,10 @@ def record_forge_uninstall(*, cloud_id: str, installation_id: str) -> None:
 
     Forge calls this once and doesn't promise it for every uninstall. A site it misses
     stops getting hourly tokens, so its stored token expires within hours anyway.
+
+    Only integrations keyed by cloud ID are found here. Sites that moved from Connect stay
+    keyed by clientKey until they're rekeyed; until then the Connect `uninstalled` webhook,
+    which they still get, disables them.
     """
     cache.set(_uninstalled_cache_key(installation_id), True, FORGE_UNINSTALLED_CACHE_SECONDS)
     with transaction.atomic(using=router.db_for_write(Integration)):
