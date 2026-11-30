@@ -24,7 +24,7 @@ const DESKTOP_FILTER = new MutableSearch('')
   .addFilterValueList('!browser.name', MOBILE_BROWSER_TYPES)
   .formatString();
 const LCP_OPPORTUNITY =
-  'equation|count(tags[score.ratio.lcp,number],browser.web_vital.lcp,distribution,millisecond) * (1 - avg(tags[score.ratio.lcp,number],browser.web_vital.lcp,distribution,millisecond))';
+  'equation|count(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond) * (1 - avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond))';
 
 describe('WebVitalsDetailPanel', () => {
   const organization = OrganizationFixture();
@@ -263,8 +263,8 @@ describe('WebVitalsDetailPanel', () => {
             'project',
             'transaction',
             'p75(value,browser.web_vital.lcp,distribution,millisecond)',
-            'avg(tags[score.ratio.lcp,number],browser.web_vital.lcp,distribution,millisecond)',
-            'count(tags[score.ratio.lcp,number],browser.web_vital.lcp,distribution,millisecond)',
+            'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+            'count(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
             'count(value,browser.web_vital.ttfb,distribution,millisecond)',
             LCP_OPPORTUNITY,
           ],
