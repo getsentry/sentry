@@ -107,6 +107,7 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
 
     @extend_schema(
@@ -316,7 +317,7 @@ class OrganizationDashboardFavoritePermission(OrganizationDashboardsPermission):
     # Favoriting only changes the requesting user's starred dashboards.
     scope_map = {
         **OrganizationDashboardsPermission.scope_map,
-        "PUT": [*OrganizationDashboardsPermission.scope_map["PUT"], "user_preference:write"],
+        "PUT": ["user_preference:write"],
     }
 
 

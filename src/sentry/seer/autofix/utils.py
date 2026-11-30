@@ -808,6 +808,7 @@ class SeerProjectSettingsUpdate(TypedDict, total=False):
     scanner_automation: bool
     auto_create_pr: bool
     pr_iteration: bool
+    open_prs: bool
 
 
 def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettingsUpdate) -> None:
@@ -861,6 +862,9 @@ def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettin
         # off (see ``pr_iteration.project_setting``), so deleting the row on "on"
         # would turn it back off for them.
         options_to_set["sentry:seer_pr_iteration"] = data["pr_iteration"]
+
+    if "open_prs" in data:
+        options_to_set["sentry:seer_open_prs"] = data["open_prs"]
 
     if "automation_tuning" in data:
         _set_or_clear(
@@ -1282,6 +1286,10 @@ def get_agentic_triage_cohort(organization: Organization) -> AgenticTriageCohort
     try:
         cohort = AgenticTriageCohort(organization.get_option(AGENTIC_TRIAGE_COHORT_OPTION))
     except ValueError:
+        return None
+    if cohort is AgenticTriageCohort.FREE and features.has(
+        "organizations:agentic-triage-free-cohort-killswitch", organization
+    ):
         return None
     is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
     if is_token_billed:
