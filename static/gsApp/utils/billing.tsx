@@ -25,6 +25,7 @@ import {
   BillingType,
   CREDIT_INVOICE_ITEM_TYPES,
   FEE_INVOICE_ITEM_TYPES,
+  LineItemTag,
   OnDemandBudgetMode,
   PlanName,
   ReservedBudgetCategoryType,
@@ -747,6 +748,17 @@ export function getSoftCapType(metricHistory: BillingMetricHistory): string | nu
     }).replace(' ', metricHistory.softCapType === 'ON_DEMAND' ? '-' : ' ');
   }
   return null;
+}
+
+/**
+ * Whether the category bills Seer usage by LLM tokens (Seer credits). Running
+ * out of credits pauses Seer rather than dropping data, and auto-reload adds
+ * more, not a plan upgrade.
+ */
+export function isTokenBilledSeer(
+  metricHistory: BillingMetricHistory | undefined
+): boolean {
+  return !!metricHistory?.tags?.includes(LineItemTag.GEN_AI_USAGE);
 }
 
 /**
