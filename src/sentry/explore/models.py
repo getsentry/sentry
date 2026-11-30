@@ -390,7 +390,7 @@ class TraceMetricTypes(TypesClass):
 
 
 @cell_silo_model
-class TraceItemAttributeContext(DefaultFieldsModel):
+class TraceItemAttributeContext(CreatorReferenceModel, DefaultFieldsModel):
     """
     Human (and agent) authored context for a trace item attribute (e.g. a span or
     log attribute). Used to surface descriptions and example values when building
@@ -416,7 +416,6 @@ class TraceItemAttributeContext(DefaultFieldsModel):
     # Example values the attribute can take, used to help build filters.
     examples = ArrayField(models.TextField(), default=list)
 
-    created_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
     updated_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
 
     class Meta:
@@ -436,6 +435,7 @@ class TraceItemAttributeContext(DefaultFieldsModel):
                 name="explore_traceitemattr_unique_org_scoped",
                 condition=Q(project__isnull=True),
             ),
+            single_creator_constraint("explore_traceitemattributecontext_single_creator"),
         ]
         indexes = [
             models.Index(fields=["organization", "item_type", "attribute_key"]),
@@ -445,7 +445,7 @@ class TraceItemAttributeContext(DefaultFieldsModel):
 
 
 @cell_silo_model
-class TraceItemAttributeValueContext(DefaultFieldsModel):
+class TraceItemAttributeValueContext(CreatorReferenceModel, DefaultFieldsModel):
     """
     Human (and agent) authored context for a trace item attribute *value* (e.g. a
     specific custom metric). Used to surface descriptions of individual values when
@@ -472,7 +472,6 @@ class TraceItemAttributeValueContext(DefaultFieldsModel):
     # Longer markdown notes / additional context about the attribute value.
     additional_context = models.TextField(null=True)
 
-    created_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
     updated_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
 
     class Meta:
@@ -489,6 +488,7 @@ class TraceItemAttributeValueContext(DefaultFieldsModel):
                 ],
                 name="explore_traceitemvalue_unique_org_scoped",
             ),
+            single_creator_constraint("explore_traceitemattributevaluecontext_single_creator"),
         ]
         indexes = [
             models.Index(fields=["organization", "item_type", "attribute_name", "attribute_value"]),
