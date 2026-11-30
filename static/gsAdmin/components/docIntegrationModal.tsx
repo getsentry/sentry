@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconClose} from '@sentry/icons/close';
 import {useMutation, useQuery} from '@tanstack/react-query';
@@ -217,8 +218,22 @@ export function DocIntegrationModal(props: Props) {
             {resourcesField => (
               <Stack gap="xl" align="start">
                 {resourcesField.state.value.map((_, i) => (
-                  <Flex gap="xl" key={i} width="100%">
-                    <Container flex={1}>
+                  <Container key={i} width="100%">
+                    <form.FieldGroup
+                      hasButtons
+                      title={
+                        <Fragment>
+                          Resource link
+                          <Button
+                            variant="transparent"
+                            icon={<IconClose />}
+                            size="zero"
+                            onClick={() => resourcesField.removeValue(i)}
+                            aria-label="Close"
+                          />
+                        </Fragment>
+                      }
+                    >
                       <form.AppField name={`resources[${i}].title`}>
                         {field => (
                           <field.Layout.Stack
@@ -234,8 +249,6 @@ export function DocIntegrationModal(props: Props) {
                           </field.Layout.Stack>
                         )}
                       </form.AppField>
-                    </Container>
-                    <Container flex={1}>
                       <form.AppField name={`resources[${i}].url`}>
                         {field => (
                           <field.Layout.Stack
@@ -251,17 +264,8 @@ export function DocIntegrationModal(props: Props) {
                           </field.Layout.Stack>
                         )}
                       </form.AppField>
-                    </Container>
-                    <Container paddingTop="3xl">
-                      <Button
-                        variant="transparent"
-                        icon={<IconClose />}
-                        size="zero"
-                        onClick={() => resourcesField.removeValue(i)}
-                        aria-label="Close"
-                      />
-                    </Container>
-                  </Flex>
+                    </form.FieldGroup>
+                  </Container>
                 ))}
                 <Button
                   variant="link"
