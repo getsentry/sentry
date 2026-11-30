@@ -37,17 +37,17 @@ def run_failed_rate(
         row
         for i, failures in sampled_failures.items()
         for row in (
-            SeriesRow(minute(i), 1, "prod", Signal.REQUESTS, Metric.COUNT, "", REQUESTS_PER_MINUTE),
             SeriesRow(
-                minute(i), 1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE, "", SAMPLED_PER_MINUTE
+                minute(i), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), REQUESTS_PER_MINUTE
             ),
             SeriesRow(
                 minute(i),
-                1,
-                "prod",
-                Signal.FAILED_REQUESTS,
-                Metric.COUNT,
-                "",
+                SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE),
+                SAMPLED_PER_MINUTE,
+            ),
+            SeriesRow(
+                minute(i),
+                SeriesKey(1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT),
                 failures * REQUESTS_PER_MINUTE / SAMPLED_PER_MINUTE,
             ),
         )
