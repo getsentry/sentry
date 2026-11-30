@@ -77,6 +77,18 @@ ACTIVE_INVESTIGATION_STATUSES = (
     InvestigationOrchestrationStatus.PROCESSING,
     InvestigationOrchestrationStatus.AWAITING_INPUT,
 )
+# Slack shows the app's name in front of a status, as in "Seer is gathering context...".
+THREAD_STATUSES = {
+    "Gathering context": "is gathering context...",
+    "Forming hypotheses": "is forming hypotheses...",
+    "Verifying hypotheses": "is verifying hypotheses...",
+    "Reviewing findings": "is reviewing the findings...",
+    "Preparing conclusion": "is writing up the conclusion...",
+    "Waiting for input": "is waiting for someone to respond...",
+}
+IN_FLIGHT_CALL_RANKS = {"queued": 1, "running": 2}
+# Slack rejects a loading message longer than this.
+MAX_THREAD_STATUS_LINE_LENGTH = 50
 
 
 def _truncate(text: str, limit: int = MAX_STATUS_TEXT_LENGTH) -> str:
@@ -322,6 +334,59 @@ def build_investigation_announcement(
         investigation_url=investigation.get_absolute_url(),
         summary=get_investigation_summary(run),
     )
+
+
+def _get_current_tool_call(run: InvestigationOrchestrationRun) -> str | None:
+    """The title of the tool call Seer is on now, chosen the way the investigation page chooses."""
+    projection = _as_dict(run.projection)
+    match run.phase:
+        case InvestigationOrchestrationPhase.INTAKE | InvestigationOrchestrationPhase.BROAD_SCAN:
+            call_lists = [_as_dict(projection.get("broadScan")).get("toolActivity")]
+        case (
+            InvestigationOrchestrationPhase.INVESTIGATING | InvestigationOrchestrationPhase.JUDGING
+        ):
+            call_lists = [
+                hypothesis.get("toolActivity")
+                for hypothesis in projection.get("hypotheses") or []
+                if isinstance(hypothesis, Mapping)
+                and hypothesis.get("effectiveStatus") == "investigating"
+            ]
+        case InvestigationOrchestrationPhase.REPORTING | InvestigationOrchestrationPhase.METADATA:
+            call_lists = [_as_dict(projection.get("report")).get("currentBlockToolActivity")]
+        case _:
+            return None
+    calls = [
+        call
+        for call_list in call_lists
+        for call in call_list or []
+        if isinstance(call, Mapping) and call.get("title")
+    ]
+    if not calls:
+        return None
+    # Hypotheses are checked in parallel, so a call still in flight beats a later finished one.
+    ranks = [IN_FLIGHT_CALL_RANKS.get(str(call.get("status")), 0) for call in calls]
+    latest = max(range(len(calls)), key=lambda index: (ranks[index], index))
+    return str(calls[latest]["title"]).strip().rstrip(".")
+
+
+def build_thread_status(run: InvestigationOrchestrationRun) -> tuple[str, str] | None:
+    """What Seer is doing now, as a Slack thread status and the line shown for it. None when idle."""
+    hypotheses = [
+        hypothesis
+        for hypothesis in _as_dict(run.projection).get("hypotheses") or []
+        if isinstance(hypothesis, Mapping)
+    ]
+    progress = _get_progress(run.phase, run.status, hypotheses, interrupted=False)
+    if progress is None or run.status not in ACTIVE_INVESTIGATION_STATUSES:
+        return None
+    status = THREAD_STATUSES.get(progress["title"])
+    if status is None:
+        return None
+    waiting = run.status == InvestigationOrchestrationStatus.AWAITING_INPUT
+    line = (None if waiting else _get_current_tool_call(run)) or progress["title"]
+    if len(line) > MAX_THREAD_STATUS_LINE_LENGTH:
+        line = line[: MAX_THREAD_STATUS_LINE_LENGTH - 3].rstrip() + "..."
+    return status, line
 
 
 def _build_next_step(run: InvestigationOrchestrationRun) -> SeerInvestigationNextStep | None:

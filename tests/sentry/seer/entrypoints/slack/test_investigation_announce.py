@@ -62,6 +62,12 @@ class AnnounceInvestigationTest(TestCase):
             last_event_sequence=7,
         )
         self.mock_update = self.enterContext(mock_slack_response("chat_update", body={"ok": True}))
+        self.mock_set_status = self.enterContext(
+            mock_slack_response("assistant_threads_setStatus", body={"ok": True})
+        )
+        self.mock_refresh = self.enterContext(
+            patch("sentry.seer.entrypoints.operator.process_investigation_updates.apply_async")
+        )
         self.mock_post_message = self.enterContext(
             mock_slack_response("chat_postMessage", body={"ok": True, "ts": ANNOUNCEMENT_TS})
         )
@@ -115,6 +121,12 @@ class AnnounceInvestigationTest(TestCase):
         return [
             edit.kwargs["blocks"][0].to_dict()["text"]["text"]
             for edit in self.mock_update.call_args_list
+        ]
+
+    def statuses(self) -> list[tuple[str, list[str] | None]]:
+        return [
+            (call.kwargs["status"], call.kwargs.get("loading_messages"))
+            for call in self.mock_set_status.call_args_list
         ]
 
     def test_announcement_is_a_title_and_a_button(self) -> None:
@@ -241,6 +253,151 @@ class AnnounceInvestigationTest(TestCase):
         thread.refresh_from_db()
         assert thread.provider_data["announced"] == ["Export Job Starves Checkout Pool", None]
         assert self.mock_update.call_count == 2
+
+    def test_thread_status_is_the_tool_call_seer_is_on(self) -> None:
+        self.announce()
+        self.set_run(
+            phase=InvestigationOrchestrationPhase.BROAD_SCAN,
+            projection={"broadScan": {"toolActivity": []}},
+        )
+        self.update()
+        self.set_run(
+            projection={
+                "broadScan": {
+                    "toolActivity": [
+                        {"title": "Listing organization releases", "status": "completed"},
+                        {"title": "Querying spans for span.op:db.connection.", "status": "running"},
+                    ]
+                }
+            }
+        )
+        self.update()
+        self.set_run(
+            phase=InvestigationOrchestrationPhase.REPORTING,
+            projection={
+                "broadScan": {"toolActivity": [{"title": "Listing releases", "status": "running"}]},
+                "report": {"currentBlockToolActivity": [{"title": "Querying logs"}]},
+            },
+        )
+        self.update()
+
+        assert self.statuses() == [
+            ("is gathering context...", ["Gathering context"]),
+            ("is gathering context...", ["Querying spans for span.op:db.connection"]),
+            ("is writing up the conclusion...", ["Querying logs"]),
+        ]
+        assert self.mock_set_status.call_args.kwargs["thread_ts"] == ANNOUNCEMENT_TS
+
+    def test_thread_status_prefers_a_call_still_running_on_a_hypothesis_being_checked(self) -> None:
+        self.announce()
+        self.set_run(
+            projection={
+                "hypotheses": [
+                    {
+                        "effectiveStatus": "investigating",
+                        "verificationSteps": [{"title": "Compare releases"}],
+                        "toolActivity": [
+                            {"title": "Querying spans", "status": "completed"},
+                            {"title": "Searching code in checkout-api", "status": "running"},
+                        ],
+                    },
+                    {
+                        "effectiveStatus": "investigating",
+                        "toolActivity": [{"title": "Listing deploys", "status": "completed"}],
+                    },
+                    {
+                        "effectiveStatus": "refuted",
+                        "toolActivity": [{"title": "Querying logs", "status": "running"}],
+                    },
+                ]
+            }
+        )
+
+        self.update()
+
+        assert self.statuses() == [
+            ("is verifying hypotheses...", ["Searching code in checkout-api"])
+        ]
+
+    def test_thread_status_falls_back_to_the_phase_before_any_tool_call(self) -> None:
+        self.announce()
+        self.set_run(
+            projection={
+                "hypotheses": [
+                    {"effectiveStatus": "investigating", "verificationSteps": [{"title": "Check"}]}
+                ]
+            }
+        )
+
+        self.update()
+
+        assert self.statuses() == [("is verifying hypotheses...", ["Verifying hypotheses"])]
+
+    def test_long_thread_status_is_cut(self) -> None:
+        self.announce()
+        self.set_run(
+            phase=InvestigationOrchestrationPhase.BROAD_SCAN,
+            projection={"broadScan": {"toolActivity": [{"title": "Querying " + "spans " * 40}]}},
+        )
+
+        self.update()
+
+        line = "Querying spans spans spans spans spans spans sp..."
+        assert len(line) == 50
+        assert self.statuses() == [("is gathering context...", [line])]
+
+    def test_unchanged_thread_status_is_sent_again_only_before_slack_drops_it(self) -> None:
+        self.announce()
+        clock = "sentry.seer.entrypoints.slack.investigation.time.time"
+        with patch(clock, return_value=1000.0):
+            self.update()
+            self.update()
+        with patch(clock, return_value=1089.0):
+            self.update()
+        assert len(self.statuses()) == 1
+        with patch(clock, return_value=1091.0):
+            self.update()
+
+        assert len(self.statuses()) == 2
+
+    def test_each_thread_status_schedules_its_own_renewal(self) -> None:
+        self.announce()
+
+        self.update()
+        self.update()
+
+        self.mock_refresh.assert_called_once_with(
+            kwargs={"investigation_id": self.investigation.id}, countdown=90
+        )
+
+    def test_thread_status_is_set_again_after_a_reply_clears_it(self) -> None:
+        self.announce()
+        self.update()
+        self.add_notification(8, "Likely cause: pool exhausted.")
+
+        self.update()
+
+        assert len(self.replies()) == 1
+        assert len(self.statuses()) == 2
+
+    def test_thread_status_is_cleared_once_when_the_run_stops(self) -> None:
+        self.announce()
+        self.update()
+        self.set_run(status=InvestigationOrchestrationStatus.CANCELLED)
+
+        self.update()
+        self.update()
+
+        assert [status for status, _ in self.statuses()] == ["is forming hypotheses...", ""]
+        assert self.mock_refresh.call_count == 1
+
+    def test_run_that_was_never_given_a_status_is_not_cleared(self) -> None:
+        self.announce()
+        self.set_run(status=InvestigationOrchestrationStatus.COMPLETED)
+
+        self.update()
+
+        self.mock_set_status.assert_not_called()
 
     def test_running_metric_investigation_is_announced_once_in_the_organizations_channel(
         self,

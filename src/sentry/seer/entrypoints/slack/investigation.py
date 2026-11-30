@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING, TypedDict
 
 from sentry import features
@@ -55,6 +56,7 @@ from sentry.seer.entrypoints.slack.investigation_status import (
     build_investigation_announcement,
     build_investigation_conclusion,
     build_investigation_status,
+    build_thread_status,
 )
 from sentry.seer.entrypoints.slack.messaging import (
     edit_thread_message,
@@ -92,9 +94,12 @@ class SlackInvestigationThreadState(TypedDict, total=False):
     live_updates: bool
     last_update_sequence: int
     announced: list[str | None]
+    thread_status: str | None
+    thread_status_set_at: float
 
 
 ANNOUNCE_CHANNEL_OPTION = "sentry:seer_investigation_slack_channel"
+THREAD_STATUS_REFRESH_SECONDS = 90
 
 
 class AnnounceDestination(TypedDict):
@@ -561,12 +566,20 @@ class SlackInvestigationEntrypoint(
                     thread_ts=thread.thread_identifier, channel_id=thread.target_id
                 )
                 _refresh_announcement(run=run, install=install, thread=thread, lifecycle=lifecycle)
+                sequence_before = thread.provider_data.get("last_update_sequence")
                 sent = _send_pending_updates(
                     run=run,
                     install=install,
                     thread=thread,
                     slack_thread=slack_thread,
                     lifecycle=lifecycle,
+                )
+                # Slack clears the status when the app replies, so a reply means setting it again.
+                _set_thread_status(
+                    run=run,
+                    install=install,
+                    thread=thread,
+                    replied=thread.provider_data.get("last_update_sequence") != sequence_before,
                 )
                 if not sent:
                     continue
@@ -705,6 +718,50 @@ def _refresh_announcement(
         lifecycle.record_halt(halt_reason=e)
         return
     thread.update(provider_data={**state, "announced": shown})
+
+
+def _set_thread_status(
+    *,
+    run: InvestigationOrchestrationRun,
+    install: SlackIntegration,
+    thread: NotificationThread,
+    replied: bool,
+) -> None:
+    """Shows what Seer is doing as the thread's status, and clears it once the run stops."""
+    state: SlackInvestigationThreadState = thread.provider_data
+    status = build_thread_status(run)
+    if status is None:
+        if state.get("thread_status"):
+            install.set_thread_status(
+                channel_id=thread.target_id, thread_ts=thread.thread_identifier, status=""
+            )
+            thread.update(provider_data={**state, "thread_status": None})
+        return
+    text, line = status
+    shown = f"{text}\n{line}"
+    now = time.time()
+    # Slack drops a status after two minutes, so an unchanged one is sent again before then.
+    is_current = (
+        shown == state.get("thread_status")
+        and now - state.get("thread_status_set_at", 0) < THREAD_STATUS_REFRESH_SECONDS
+    )
+    if is_current and not replied:
+        return
+    # In a channel thread Slack shows only the loading lines, and one line has nothing to rotate to.
+    install.set_thread_status(
+        channel_id=thread.target_id,
+        thread_ts=thread.thread_identifier,
+        status=text,
+        loading_messages=[line],
+    )
+    thread.update(provider_data={**state, "thread_status": shown, "thread_status_set_at": now})
+    # Seer can go quiet for longer than Slack keeps a status, so come back to renew it.
+    from sentry.seer.entrypoints.operator import process_investigation_updates
+
+    process_investigation_updates.apply_async(
+        kwargs={"investigation_id": run.investigation_id},
+        countdown=THREAD_STATUS_REFRESH_SECONDS,
+    )
 
 
 def _send_pending_updates(
