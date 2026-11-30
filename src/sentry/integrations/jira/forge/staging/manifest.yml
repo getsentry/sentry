@@ -42,7 +42,8 @@ modules:
       remote: sentry
       route:
         path: /extensions/jira/forge/issue-updated/
-    # The config page's invokeRemote calls. Sentry checks the user's own token to
+    # The config page's invokeRemote calls. It has no route: each call passes its own path
+    # (/extensions/jira/forge/configure-link/). Sentry checks the user's own token to
     # confirm they're a Jira admin before handing out a configure link.
     - key: configure-endpoint
       remote: sentry
