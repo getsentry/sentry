@@ -23,6 +23,11 @@ from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.pr_iteration.check_suites import CheckSuiteAutofixRun
+from sentry.seer.autofix.pr_iteration.completion_reactions import (
+    _add_review_reaction,
+    _delete_comment_reaction,
+    _delete_own_review_reactions,
+)
 from sentry.seer.autofix.pr_iteration.details_store import open_iterations
 from sentry.seer.autofix.pr_iteration.emit import (
     BLOCKED_OUTCOMES_DATA_KEY,
@@ -77,10 +82,7 @@ from sentry.tasks.seer.pr_iteration import (
     ALREADY_PAUSED_PR_ITERATION_COMMENT,
     STOP_PR_ITERATION_FAILED_COMMENT,
     STOPPED_PR_ITERATION_COMMENT,
-    _add_review_reaction,
     _build_review_feedback,
-    _delete_own_comment_reactions,
-    _delete_own_review_reactions,
     _dropped_drain_reason,
     _ineligible_pr_iteration_comment_body,
     consume_queued_autofix_feedback,
@@ -185,7 +187,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
             feedback=self.feedback.json(),
         )
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
     @patch(f"{TASK_PATH}.trigger_consume_pr_iteration_feedback")
     @patch(f"{TASK_PATH}.enqueue_autofix_feedback", return_value=True)
@@ -338,7 +340,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
         mock_trigger_consume.assert_not_called()
         mock_metrics.incr.assert_any_call("autofix.pr_iteration.comment_trigger.unauthorized")
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}.default_cache")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access")
     @patch(f"{TASK_PATH}.trigger_consume_pr_iteration_feedback")
@@ -453,7 +455,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
         mock_enqueue.assert_not_called()
         mock_trigger_consume.assert_not_called()
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
     @patch(f"{TASK_PATH}.trigger_consume_pr_iteration_feedback")
     @patch(f"{TASK_PATH}.enqueue_autofix_feedback", return_value=True)
@@ -479,7 +481,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
             reaction="eyes",
         )
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
     @patch(f"{TASK_PATH}.trigger_consume_pr_iteration_feedback")
     @patch(f"{TASK_PATH}.enqueue_autofix_feedback", return_value=True)
@@ -510,7 +512,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
         self.mock_actions.create_pull_request_comment.assert_not_called()
 
     @patch(f"{TASK_PATH}.metrics")
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}.make_scm", side_effect=ValueError("boom"))
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access")
     @patch(f"{TASK_PATH}.trigger_consume_pr_iteration_feedback")
@@ -537,7 +539,7 @@ class TriggerPrIterationFromCommentTest(TestCase):
         mock_reaction.assert_not_called()
         mock_metrics.incr.assert_not_called()
 
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
     @patch(f"{TASK_PATH}.trigger_consume_pr_iteration_feedback")
     @patch(f"{TASK_PATH}.enqueue_autofix_feedback", return_value=True)
@@ -681,7 +683,7 @@ class PausePrIterationFromCommentTest(TestCase):
         )
 
     @patch(f"{TASK_PATH}.metrics")
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=False)
     @patch(f"{TASK_PATH}.get_agent_state_from_pr_id")
     def test_skips_when_no_write_access(
@@ -703,7 +705,7 @@ class PausePrIterationFromCommentTest(TestCase):
         )
 
     @patch(f"{TASK_PATH}.metrics")
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access")
     @patch(f"{TASK_PATH}.get_agent_state_from_pr_id")
     def test_skips_when_no_agent_state(
@@ -726,7 +728,7 @@ class PausePrIterationFromCommentTest(TestCase):
         )
 
     @patch(f"{TASK_PATH}.metrics")
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access")
     @patch(f"{TASK_PATH}.get_agent_state_from_pr_id")
     def test_writes_nothing_when_run_has_no_repo_pr_states(
@@ -753,7 +755,7 @@ class PausePrIterationFromCommentTest(TestCase):
         )
 
     @patch(f"{TASK_PATH}.metrics")
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}.make_scm", side_effect=ValueError("boom"))
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access")
     @patch(f"{TASK_PATH}.get_agent_state_from_pr_id")
@@ -813,7 +815,7 @@ class PausePrIterationFromCommentTest(TestCase):
         )
 
     @patch(f"{TASK_PATH}.metrics")
-    @patch(f"{TASK_PATH}._add_comment_reaction")
+    @patch(f"{REACTIONS_PATH}._add_comment_reaction", return_value="r-new")
     @patch(f"{TASK_PATH}._github_commenter_has_repo_write_access", return_value=True)
     @patch(f"{TASK_PATH}.get_agent_state_from_pr_id")
     def test_pauses_run_without_a_comment_id(
@@ -1888,7 +1890,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         seer_run.refresh_from_db()
         assert OUT_OF_CREDITS_COMMENT_EXTRA not in seer_run.extras
 
-    @patch(f"{REACTIONS_PATH}._react_out_of_credits")
+    @patch(f"{REACTIONS_PATH}._react")
     @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=SeerOutOfCreditsException())
     @patch(f"{TASK_PATH}.pop_queued_autofix_feedback")
     @patch(f"{TASK_PATH}.fetch_run_status")
@@ -1907,7 +1909,36 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
 
         self._call()
 
-        mock_react.assert_called_once_with(self.organization, 67890, state, [comment.source], ANY)
+        mock_react.assert_called_once_with(
+            self.organization,
+            67890,
+            state,
+            [comment.source],
+            "confused",
+            (None, "eyes"),
+            "reacted_out_of_credits",
+            ANY,
+        )
+
+    @patch(f"{REACTIONS_PATH}._react")
+    @patch(f"{TASK_PATH}.trigger_autofix_agent")
+    @patch(f"{TASK_PATH}.pop_queued_autofix_feedback")
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_started_iteration_resumes_reactions(
+        self,
+        mock_fetch: MagicMock,
+        mock_pop: MagicMock,
+        _mock_trigger: MagicMock,
+        mock_react: MagicMock,
+    ) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
+        mock_fetch.return_value = self._state()
+        comment = self._review_feedback(111)
+        mock_pop.return_value = [self._queued(comment)]
+
+        self._call()
+
+        assert mock_react.call_args.args[3:6] == ([comment.source], "eyes", ("confused",))
 
     @patch(f"{TASK_PATH}.trigger_autofix_agent")
     @patch(f"{TASK_PATH}.fetch_run_status")
@@ -3312,146 +3343,51 @@ class SweepPrIterationDetailsTest(TestCase):
         }
 
 
-class _ReactionScmProtocols:
-    """Method surface matching the reaction protocols so ``spec`` MagicMocks
-    satisfy the ``@runtime_checkable`` ``isinstance`` guards. Covers both the
-    top-level PR-comment and inline review-comment reaction namespaces."""
-
-    def get_authenticated_actor(self) -> Any: ...
-
-    def get_pull_request_comment_reactions(self, *args: Any, **kwargs: Any) -> Any: ...
-
+class _CommentReactionScmProtocols:
     def delete_pull_request_comment_reaction(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def get_review_comment_reactions(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def delete_review_comment_reaction(self, *args: Any, **kwargs: Any) -> Any: ...
 
 
-class DeleteOwnCommentReactionsTest(TestCase):
-    ACTOR_ID = "actor-1"
+class DeleteCommentReactionTest(TestCase):
+    @patch(f"{REACTIONS_PATH}.scm_actions")
+    def test_deletes_by_id_in_each_comment_namespace(self, mock_scm_actions: MagicMock) -> None:
+        scm = MagicMock(spec=_CommentReactionScmProtocols)
 
-    def _scm(self) -> MagicMock:
-        return MagicMock(spec=_ReactionScmProtocols)
-
-    def _reactions_result(self, reactions: list[dict[str, Any]]) -> dict[str, Any]:
-        return {"data": reactions}
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_deletes_only_own_requested_reactions(self, mock_scm_actions: MagicMock) -> None:
-        scm = self._scm()
-        mock_scm_actions.get_authenticated_actor.return_value = {"data": {"id": self.ACTOR_ID}}
-        mock_scm_actions.get_pull_request_comment_reactions.return_value = self._reactions_result(
-            [
-                {"id": "r1", "content": "eyes", "author": {"id": self.ACTOR_ID}},
-                {"id": "r2", "content": "eyes", "author": {"id": "someone-else"}},
-                {"id": "r3", "content": "hooray", "author": {"id": self.ACTOR_ID}},
-                {"id": "r4", "content": "eyes", "author": None},
-                {"id": "r5", "content": "confused", "author": {"id": self.ACTOR_ID}},
-            ]
+        _delete_comment_reaction(
+            scm, source_type="github-pr-comment", pr_number=7, comment_id=111, reaction_id="r1"
+        )
+        _delete_comment_reaction(
+            scm,
+            source_type="github-pr-review-comment",
+            pr_number=7,
+            comment_id=222,
+            reaction_id="r2",
         )
 
-        _delete_own_comment_reactions(
-            scm,
+        mock_scm_actions.delete_pull_request_comment_reaction.assert_called_once_with(
+            scm, "7", "111", "r1"
+        )
+        mock_scm_actions.delete_review_comment_reaction.assert_called_once_with(
+            scm, "7", "222", "r2"
+        )
+
+    @patch(f"{REACTIONS_PATH}.logger")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
+    def test_already_removed_reaction_is_not_an_error(
+        self, mock_scm_actions: MagicMock, mock_logger: MagicMock
+    ) -> None:
+        mock_scm_actions.delete_pull_request_comment_reaction.side_effect = ResourceNotFound()
+
+        _delete_comment_reaction(
+            MagicMock(spec=_CommentReactionScmProtocols),
             source_type="github-pr-comment",
             pr_number=7,
             comment_id=111,
-            reactions=("eyes", "confused"),
+            reaction_id="r1",
         )
 
-        deleted = mock_scm_actions.delete_pull_request_comment_reaction.call_args_list
-        assert [call.args for call in deleted] == [(scm, "7", "111", "r1"), (scm, "7", "111", "r5")]
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_deletes_only_own_eyes_on_review_comment(self, mock_scm_actions: MagicMock) -> None:
-        # Inline review comments use the review-comment reaction namespace, not
-        # the top-level PR-comment one.
-        scm = self._scm()
-        mock_scm_actions.get_authenticated_actor.return_value = {"data": {"id": self.ACTOR_ID}}
-        mock_scm_actions.get_review_comment_reactions.return_value = self._reactions_result(
-            [
-                {"id": "r1", "content": "eyes", "author": {"id": self.ACTOR_ID}},
-                {"id": "r2", "content": "eyes", "author": {"id": "someone-else"}},
-            ]
-        )
-
-        _delete_own_comment_reactions(
-            scm,
-            source_type="github-pr-review-comment",
-            pr_number=7,
-            comment_id=222,
-            reactions=("eyes",),
-        )
-
-        mock_scm_actions.get_review_comment_reactions.assert_called_once_with(scm, "7", "222")
-        mock_scm_actions.delete_review_comment_reaction.assert_called_once_with(
-            scm, "7", "222", "r1"
-        )
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_noop_for_unsupported_provider(self, mock_scm_actions: MagicMock) -> None:
-        # A mock missing one protocol method fails the isinstance guard.
-        scm = MagicMock(
-            spec=[
-                "get_authenticated_actor",
-                "get_pull_request_comment_reactions",
-            ]
-        )
-
-        _delete_own_comment_reactions(
-            scm, source_type="github-pr-comment", pr_number=7, comment_id=111, reactions=("eyes",)
-        )
-
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_noop_for_unsupported_provider_review_comment(
-        self, mock_scm_actions: MagicMock
-    ) -> None:
-        # Supports the top-level namespace but not the review-comment one.
-        scm = MagicMock(
-            spec=[
-                "get_authenticated_actor",
-                "get_pull_request_comment_reactions",
-                "delete_pull_request_comment_reaction",
-            ]
-        )
-
-        _delete_own_comment_reactions(
-            scm,
-            source_type="github-pr-review-comment",
-            pr_number=7,
-            comment_id=222,
-            reactions=("eyes",),
-        )
-
-        mock_scm_actions.delete_review_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_noop_when_actor_unavailable(self, mock_scm_actions: MagicMock) -> None:
-        # A mock missing get_authenticated_actor fails the isinstance guard.
-        scm = MagicMock(
-            spec=["get_pull_request_comment_reactions", "delete_pull_request_comment_reaction"]
-        )
-
-        _delete_own_comment_reactions(
-            scm, source_type="github-pr-comment", pr_number=7, comment_id=111, reactions=("eyes",)
-        )
-
-        mock_scm_actions.get_authenticated_actor.assert_not_called()
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
-
-    @patch(f"{TASK_PATH}.scm_actions")
-    def test_swallows_exceptions(self, mock_scm_actions: MagicMock) -> None:
-        scm = self._scm()
-        mock_scm_actions.get_authenticated_actor.side_effect = RuntimeError("boom")
-
-        _delete_own_comment_reactions(
-            scm, source_type="github-pr-comment", pr_number=7, comment_id=111, reactions=("eyes",)
-        )
-
-        mock_scm_actions.delete_pull_request_comment_reaction.assert_not_called()
+        mock_logger.exception.assert_not_called()
 
 
 class _ReviewReactionScmProtocols:
@@ -3461,7 +3397,7 @@ class _ReviewReactionScmProtocols:
 
 
 class ReviewReactionTest(TestCase):
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_adds_reaction_by_review_id(self, mock_scm_actions: MagicMock) -> None:
         scm = MagicMock(spec=_ReviewReactionScmProtocols)
 
@@ -3471,14 +3407,14 @@ class ReviewReactionTest(TestCase):
             scm, "7", "500", "eyes"
         )
 
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_add_skips_unsupported_provider(self, mock_scm_actions: MagicMock) -> None:
         _add_review_reaction(MagicMock(spec=[]), pr_number=7, review_id=500, reaction="eyes")
 
         mock_scm_actions.create_pull_request_review_reaction.assert_not_called()
 
-    @patch(f"{TASK_PATH}.sentry_sdk.capture_exception")
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.sentry_sdk.capture_exception")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_add_swallows_exceptions(
         self, mock_scm_actions: MagicMock, mock_capture: MagicMock
     ) -> None:
@@ -3490,7 +3426,7 @@ class ReviewReactionTest(TestCase):
 
         mock_capture.assert_called_once()
 
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_deletes_own_eyes_by_content(self, mock_scm_actions: MagicMock) -> None:
         scm = MagicMock(spec=_ReviewReactionScmProtocols)
 
@@ -3500,7 +3436,7 @@ class ReviewReactionTest(TestCase):
             scm, "7", "500", "eyes"
         )
 
-    @patch(f"{TASK_PATH}.scm_actions")
+    @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_deletes_each_reaction_even_after_one_fails(self, mock_scm_actions: MagicMock) -> None:
         scm = MagicMock(spec=_ReviewReactionScmProtocols)
         mock_scm_actions.delete_pull_request_review_reaction.side_effect = [
