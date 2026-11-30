@@ -120,7 +120,7 @@ class SDKCrashDetectionConfig:
     """Maps a tag value to function and module patterns. When the SDK frame closest to the crash
     matches one of the patterns, the crash is still reported, but tagged with sdk_crash_type set to
     that value. Use this for SDK frames that are most likely not the cause of the crash, but where
-    we can't rule it out. For example, {"super-call": {...}} for SDK frames that mostly only call
+    we can't rule it out. For example, {"delegate-call": {...}} for SDK frames that mostly only call
     super or forward the call to a delegate."""
     sdk_crash_tag_matchers: dict[str, set[FunctionAndModulePattern]] = field(default_factory=dict)
     """Matcher groups evaluated against the full stacktrace. The crash is ignored when every
@@ -517,12 +517,6 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                     module_pattern="io.sentry.android.sqlite.SentrySupportSQLiteDatabase",
                     function_pattern="endTransaction",
                 ),
-                # SentrySupportSQLiteOpenHelper only delegates to the wrapped SupportSQLiteOpenHelper.
-                # The database getters lazily wrap delegate.writableDatabase/readableDatabase.
-                FunctionAndModulePattern(
-                    module_pattern="io.sentry.android.sqlite.SentrySupportSQLiteOpenHelper*",
-                    function_pattern="*",
-                ),
                 # MainLooperHandler.post only forwards to android.os.Handler.post.
                 FunctionAndModulePattern(
                     module_pattern="io.sentry.android.core.MainLooperHandler",
@@ -544,17 +538,25 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                     module_pattern="io.sentry.android.replay.util.FixedWindowCallback",
                     function_pattern="*",
                 ),
-                # The public log methods of SentryLogcatAdapter forward the call to android.util.Log.
-                *(
-                    FunctionAndModulePattern(
-                        module_pattern="io.sentry.android.core.SentryLogcatAdapter",
-                        function_pattern=log_function,
-                    )
-                    for log_function in ("v", "d", "i", "w", "e", "wtf")
-                ),
             },
             sdk_crash_tag_matchers={
-                "super-call": {
+                "delegate-call": {
+                    # SentrySupportSQLiteOpenHelper delegates to the wrapped
+                    # SupportSQLiteOpenHelper. The database getters lazily wrap
+                    # delegate.writableDatabase/readableDatabase.
+                    FunctionAndModulePattern(
+                        module_pattern="io.sentry.android.sqlite.SentrySupportSQLiteOpenHelper*",
+                        function_pattern="*",
+                    ),
+                    # The public log methods of SentryLogcatAdapter add a breadcrumb and a log,
+                    # and then forward the call to android.util.Log.
+                    *(
+                        FunctionAndModulePattern(
+                            module_pattern="io.sentry.android.core.SentryLogcatAdapter",
+                            function_pattern=log_function,
+                        )
+                        for log_function in ("v", "d", "i", "w", "e", "wtf")
+                    ),
                     # Our window callbacks record a copy of the touch event and then forward it
                     # to the next callback in the chain. A crash while copying or recycling the
                     # event is extremely unlikely, so these crashes are most likely not SDK

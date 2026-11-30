@@ -474,6 +474,48 @@ def _pass_through_frames(
             "endTransaction",
         ),
         (
+            "io.sentry.android.core.MainLooperHandler",
+            "post",
+            "android.os.Handler",
+            "post",
+        ),
+    ],
+)
+@django_db_all
+def test_pass_through_sdk_frames_not_detected(
+    configs: Sequence[SDKCrashDetectionConfig],
+    sdk_module: str,
+    sdk_function: str,
+    system_module: str,
+    system_function: str,
+) -> None:
+    frames = _pass_through_frames(sdk_module, sdk_function, system_module, system_function)
+
+    assert _java_detector(configs).is_sdk_crash(frames) is False
+
+
+@pytest.mark.parametrize(
+    ["sdk_module", "sdk_function", "system_module", "system_function"],
+    [
+        (
+            "io.sentry.android.core.internal.gestures.SentryWindowCallback",
+            "dispatchTouchEvent",
+            "androidx.appcompat.view.WindowCallbackWrapper",
+            "dispatchTouchEvent",
+        ),
+        (
+            "io.sentry.android.core.internal.gestures.SentryWindowCallback",
+            "dispatchTouchEvent",
+            "android.view.MotionEvent",
+            "recycle",
+        ),
+        (
+            "io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
+            "dispatchTouchEvent",
+            "com.android.internal.policy.DecorView",
+            "dispatchTouchEvent",
+        ),
+        (
             "io.sentry.android.sqlite.SentrySupportSQLiteOpenHelper",
             "create",
             "androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory",
@@ -503,12 +545,6 @@ def _pass_through_frames(
             "androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper",
             "getWritableDatabase",
         ),
-        (
-            "io.sentry.android.core.MainLooperHandler",
-            "post",
-            "android.os.Handler",
-            "post",
-        ),
         *(
             (
                 "io.sentry.android.core.SentryLogcatAdapter",
@@ -521,7 +557,7 @@ def _pass_through_frames(
     ],
 )
 @django_db_all
-def test_pass_through_sdk_frames_not_detected(
+def test_delegate_call_sdk_frames_tagged_as_delegate_call(
     configs: Sequence[SDKCrashDetectionConfig],
     sdk_module: str,
     sdk_function: str,
@@ -529,46 +565,14 @@ def test_pass_through_sdk_frames_not_detected(
     system_function: str,
 ) -> None:
     frames = _pass_through_frames(sdk_module, sdk_function, system_module, system_function)
-
-    assert _java_detector(configs).is_sdk_crash(frames) is False
-
-
-@pytest.mark.parametrize(
-    ["sdk_module", "system_module", "system_function"],
-    [
-        (
-            "io.sentry.android.core.internal.gestures.SentryWindowCallback",
-            "androidx.appcompat.view.WindowCallbackWrapper",
-            "dispatchTouchEvent",
-        ),
-        (
-            "io.sentry.android.core.internal.gestures.SentryWindowCallback",
-            "android.view.MotionEvent",
-            "recycle",
-        ),
-        (
-            "io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
-            "com.android.internal.policy.DecorView",
-            "dispatchTouchEvent",
-        ),
-    ],
-)
-@django_db_all
-def test_super_call_sdk_frames_tagged_as_super_call(
-    configs: Sequence[SDKCrashDetectionConfig],
-    sdk_module: str,
-    system_module: str,
-    system_function: str,
-) -> None:
-    frames = _pass_through_frames(sdk_module, "dispatchTouchEvent", system_module, system_function)
     detector = _java_detector(configs)
 
     assert detector.is_sdk_crash(frames) is True
-    assert detector.get_sdk_crash_tag(frames) == "super-call"
+    assert detector.get_sdk_crash_tag(frames) == "delegate-call"
 
 
 @django_db_all
-def test_sdk_frame_called_by_super_call_frame_not_tagged(
+def test_sdk_frame_called_by_delegate_call_frame_not_tagged(
     configs: Sequence[SDKCrashDetectionConfig],
 ) -> None:
     frames = [
@@ -591,7 +595,7 @@ def test_sdk_frame_called_by_super_call_frame_not_tagged(
 
 
 @decorators
-def test_super_call_sdk_crash_is_reported_with_tag(
+def test_delegate_call_sdk_crash_is_reported_with_tag(
     mock_sdk_crash_reporter: MagicMock,
     mock_random: MagicMock,
     store_event: Callable[..., Event],
@@ -612,7 +616,7 @@ def test_super_call_sdk_crash_is_reported_with_tag(
 
     assert mock_sdk_crash_reporter.report.call_count == 1
     reported_event_data = mock_sdk_crash_reporter.report.call_args.args[0]
-    assert reported_event_data["tags"] == [("sdk_crash_type", "super-call")]
+    assert reported_event_data["tags"] == [("sdk_crash_type", "delegate-call")]
 
 
 @decorators
