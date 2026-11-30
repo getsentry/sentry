@@ -567,6 +567,26 @@ class TestScheduleAgenticTriage(TestCase):
             schedule_agentic_triage()
             mock_worker.apply_async.assert_not_called()
 
+    def test_dispatches_free_cohort_orgs_without_seer_project_repository(self) -> None:
+        org = self.create_organization()
+        org.update_option(AGENTIC_TRIAGE_COHORT_OPTION, "free")
+
+        with (
+            self.options({"seer.night_shift.enable": True}),
+            self.feature(
+                {
+                    "organizations:seer-night-shift": [org.slug],
+                    "organizations:seer-agentic-triage-cohort-gating": [org.slug],
+                }
+            ),
+            patch(
+                "sentry.tasks.seer.agentic_triage.cron.run_agentic_triage_for_org"
+            ) as mock_worker,
+        ):
+            schedule_agentic_triage()
+            mock_worker.apply_async.assert_called_once()
+            assert mock_worker.apply_async.call_args.kwargs["args"] == [org.id]
+
     def test_skips_orgs_without_seer_project_repository(self) -> None:
         # Orgs that have never connected a Seer repo are pre-filtered before
         # the feature flag fanout — even if they happen to have all the flags.

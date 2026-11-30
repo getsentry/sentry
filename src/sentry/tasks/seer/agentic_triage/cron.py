@@ -13,6 +13,7 @@ import sentry_sdk
 from cronsim import CronSim
 from django.conf import settings
 from django.db import router, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import ngettext
 from taskbroker_client.scheduler.config import crontab
@@ -35,6 +36,7 @@ from sentry.seer.autofix.constants import (
 )
 from sentry.seer.autofix.open_prs import get_open_prs
 from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
     AgenticTriageCohort,
     AutofixStoppingPoint,
     bulk_read_preferences_from_sentry_db,
@@ -193,8 +195,8 @@ def schedule_agentic_triage(
     try:
         free_cohort_org_ids = set(
             OrganizationOption.objects.filter(
-                key="agentic-triage-free-cohort",
-                value=True,
+                Q(key="agentic-triage-free-cohort", value=True)
+                | Q(key=AGENTIC_TRIAGE_COHORT_OPTION, value=AgenticTriageCohort.FREE.value)
             ).values_list("organization_id", flat=True)
         )
         seer_org_ids |= free_cohort_org_ids
@@ -361,30 +363,31 @@ def run_agentic_triage_for_org(
     is_scheduled = schedule_id is not None
     cohort_gating = features.has(COHORT_GATING_FEATURE, organization)
     cohort = get_agentic_triage_cohort(organization) if cohort_gating or is_scheduled else None
-    token_billed = is_scheduled and features.has(
+    scheduled_token_billed = is_scheduled and features.has(
         "organizations:token-billed-seer-enabled", organization
     )
 
     if cohort_gating:
         # After the move to token billing, only orgs in a pre-migration cohort keep
         # scheduled runs; the quota check passes for every token-billed org.
-        has_seer_quota = cohort is not None or has_autofix_quota()
-        scheduled_run_allowed = not token_billed or cohort is not None
+        passes_quota_check = cohort is not None or has_autofix_quota()
+        scheduled_run_allowed = not scheduled_token_billed or cohort is not None
     else:
         # Free-cohort orgs receive Agentic triage without a subscription.
-        has_seer_quota = is_free_cohort_org(organization) or has_autofix_quota()
-        scheduled_run_allowed = not token_billed or _had_scheduled_run_before_token_billing(
-            organization
+        passes_quota_check = is_free_cohort_org(organization) or has_autofix_quota()
+        scheduled_run_allowed = (
+            not scheduled_token_billed or _had_scheduled_run_before_token_billing(organization)
         )
         if is_scheduled:
             _record_cohort_gating_shadow(
                 organization,
                 cohort=cohort,
-                admitted=has_seer_quota and scheduled_run_allowed,
-                admitted_by_cohort=cohort is not None or (not token_billed and has_autofix_quota()),
+                admitted=passes_quota_check and scheduled_run_allowed,
+                admitted_by_cohort=cohort is not None
+                or (not scheduled_token_billed and has_autofix_quota()),
             )
 
-    if not has_seer_quota and is_scheduled:
+    if not passes_quota_check and is_scheduled:
         existing_run = SeerWorkflowRun.objects.filter(
             organization=organization,
             workflow_config__strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE,
@@ -424,7 +427,7 @@ def run_agentic_triage_for_org(
             workflow_config=workflow_config,
             extras=extras,
         )
-        if not has_seer_quota:
+        if not passes_quota_check:
             logger.info("night_shift.no_seer_quota", extra={"organization_id": organization.id})
             _record_run_error(
                 run,
