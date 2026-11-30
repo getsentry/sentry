@@ -356,22 +356,19 @@ class JiraClientForgeTokenTest(TestCase):
         with override_options({"jira.forge.integration-ids": [connect.id]}):
             forge_client = JiraCloudClient(connect, verify_ssl=True)
 
-        connect_client.get_server_info()
-        with pytest.raises(ApiUnauthorized):
+        with mock.patch.object(connect_client, "logger") as connect_log:
+            connect_client.get_server_info()
+        with mock.patch.object(forge_client, "logger") as forge_log, pytest.raises(ApiUnauthorized):
             forge_client.get_server_info()
 
-        assert mock_metrics.incr.call_args_list == [
-            mock.call(
-                "jira.client.http_response",
-                sample_rate=1.0,
-                tags={"auth": "connect", "status": 200},
-            ),
-            mock.call(
-                "jira.client.http_response",
-                sample_rate=1.0,
-                tags={"auth": "forge", "status": 401},
-            ),
-        ]
+        mock_metrics.incr.assert_any_call(
+            "jira.client.http_response", sample_rate=1.0, tags={"auth": "connect", "status": 200}
+        )
+        mock_metrics.incr.assert_any_call(
+            "jira.client.http_response", sample_rate=1.0, tags={"auth": "forge", "status": 401}
+        )
+        assert connect_log.info.call_args.kwargs["extra"]["auth"] == "connect"
+        assert forge_log.warning.call_args.kwargs["extra"]["auth"] == "forge"
 
     @responses.activate
     def test_falls_back_without_an_unexpired_token(self) -> None:

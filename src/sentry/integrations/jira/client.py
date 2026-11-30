@@ -116,7 +116,10 @@ class JiraCloudClient(ApiClient):
         extra: Mapping[str, str | int] | None = None,
     ) -> None:
         # Moving integrations to the Forge token needs its failures told apart from the
-        # Connect JWT's, since both reach the same handlers.
+        # Connect JWT's, since both reach the same handlers. The base class's
+        # `integrations.http_response` counts the same responses without this tag. A
+        # Forge-only integration with no usable token never sends a request, so it isn't
+        # counted here; `jira.forge.token_expired` covers that.
         auth = "forge" if self.forge_token is not None else "connect"
         super().track_response_data(code, error, resp, {**(extra or {}), "auth": auth})
         metrics.incr(
