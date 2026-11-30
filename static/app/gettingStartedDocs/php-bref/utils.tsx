@@ -10,9 +10,7 @@ export enum Framework {
   PHP = 'php',
 }
 
-export type PlatformOptions = {
-  framework: PlatformOption<Framework>;
-};
+export type PlatformOptions = {framework: PlatformOption<Framework>};
 
 export type Params = DocsParams<PlatformOptions>;
 
