@@ -214,8 +214,13 @@ class ChangeEvent:
         self.issue_ids = issue_ids
 
     def replace(self, **changes: Any) -> "ChangeEvent":
-        """A new, independent episode with the given fields changed (shallow copy)."""
-        return ChangeEvent(**({name: getattr(self, name) for name in self.__slots__} | changes))
+        """A new, independent episode with the given fields changed.
+
+        Copies the escalations list; every other field is immutable.
+        """
+        fields = {name: getattr(self, name) for name in self.__slots__}
+        fields["escalations"] = list(self.escalations)
+        return ChangeEvent(**(fields | changes))
 
     def __repr__(self) -> str:
         return f"ChangeEvent({self.key}, {self.change_type}, start={self.start.isoformat()})"

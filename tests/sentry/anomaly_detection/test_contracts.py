@@ -34,6 +34,9 @@ def test_change_event_replace_returns_a_changed_copy() -> None:
     assert (event.ended_at, event.peak_ratio) == (None, 1.0)
     assert (closed.key, closed.start, closed.actual) == (KEY, START, 900.0)
 
+    closed.escalations.append((START, 2.0))
+    assert event.escalations == []
+
 
 def test_change_event_compares_values_and_is_unhashable() -> None:
     event = ChangeEvent(
