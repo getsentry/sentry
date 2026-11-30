@@ -118,7 +118,14 @@ def test_beta_binomial_sf_edges(successes: float, trials: float, expected: float
 
 @pytest.mark.parametrize(
     ("successes", "trials", "integer_successes", "integer_trials"),
-    [(10 / 3, 10 / 3, 3, 3), (2.3, 2.4, 2, 2), (2.5, 2.5, 2, 2), (99.4, 99.4, 99, 99)],
+    [
+        (10 / 3, 10 / 3, 3, 3),
+        (2.3, 2.4, 2, 2),
+        (2.5, 2.5, 2, 2),
+        (99.4, 99.4, 99, 99),
+        # Trials rebuilt from float prefix sums can land just under the successes.
+        (9.0, 8.999999999999986, 9, 9),
+    ],
 )
 def test_beta_binomial_sf_fractional_successes_capped_at_trials(
     successes: float, trials: float, integer_successes: int, integer_trials: int

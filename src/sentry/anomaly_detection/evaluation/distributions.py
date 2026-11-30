@@ -44,15 +44,16 @@ def beta_binomial_sf(successes: float, trials: float, a: float, b: float) -> flo
 
     pmf(x) = C(n, x) B(x + a, n - x + b) / B(a, b): successes in n trials whose success rate
     is uncertain, distributed Beta(a, b). successes is rounded up, capped at trials rounded to
-    nearest.
+    nearest; the tail is 0 only when successes still exceed trials once both are rounded to
+    nearest, so float noise from differencing prefix sums cannot zero it.
     Sums the pmf term by term, which takes on the order of the distribution's spread in
     steps. When that spread is wide (many trials against a weak prior, away from both ends),
     integrates over the order statistic instead; see _beta_binomial_sf_by_quadrature.
     """
-    if successes > trials:
-        return 0.0
-    # Rounding up successes can pass rounded trials, though successes <= trials.
     n = round(trials)
+    if round(successes) > n:
+        return 0.0
+    # Rounding successes up can pass n, though they round to at most n.
     k = min(math.ceil(successes - 1e-9), n)
     if k <= 0:
         return 1.0
