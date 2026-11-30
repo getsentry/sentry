@@ -37,6 +37,7 @@ MAX_STATUS_TEXT_LENGTH = 300
 # Slack caps a section's text at 3,000 characters.
 MAX_SUMMARY_DESCRIPTION_LENGTH = 2_500
 MAX_NEXT_STEP_RATIONALE_LENGTH = 2_500
+MAX_ANNOUNCEMENT_SUMMARY_LENGTH = 300
 
 VERIFYING_LABEL = "● Verifying"
 SUPPORTED_LABEL = "● Supported"
@@ -276,6 +277,14 @@ def build_investigation_status(
     return data, fingerprint
 
 
+def get_generated_title(run: InvestigationOrchestrationRun) -> str | None:
+    """The title Seer gave the investigation, once it has finished writing it."""
+    metadata = _as_dict(_as_dict(run.projection.get("report")).get("metadata"))
+    if metadata.get("status") != "completed" or not metadata.get("title"):
+        return None
+    return _truncate(str(metadata["title"]))
+
+
 def get_investigation_subject(investigation: Notebook) -> str:
     """What the investigation is about: its monitor's name, or its own title without a monitor."""
     try:
@@ -284,22 +293,34 @@ def get_investigation_subject(investigation: Notebook) -> str:
         return investigation.title
 
 
+def get_investigation_summary(run: InvestigationOrchestrationRun) -> str | None:
+    """What Seer concluded, once the run has finished."""
+    investigation = run.investigation
+    summary = investigation.summary_description or investigation.summary
+    if run.status != InvestigationOrchestrationStatus.COMPLETED or not summary:
+        return None
+    return _truncate(summary, MAX_ANNOUNCEMENT_SUMMARY_LENGTH)
+
+
 def build_investigation_announcement(
     run: InvestigationOrchestrationRun,
 ) -> SeerInvestigationAnnouncement:
     """Builds the channel message that opens an investigation's thread, as the run stands now."""
     investigation = run.investigation
     subject = get_investigation_subject(investigation)
+    title = get_generated_title(run)
     if run.status in ACTIVE_INVESTIGATION_STATUSES:
-        headline = f"Investigating {subject}"
+        headline = title or f"Investigating {subject}"
     elif run.status == InvestigationOrchestrationStatus.COMPLETED:
-        headline = f"Investigated {subject}"
+        headline = title or f"Investigated {subject}"
     else:
+        # A run that stopped short says so, even when Seer had already written a title.
         headline = f"Stopped investigating {subject}"
     return SeerInvestigationAnnouncement(
         organization_id=investigation.organization_id,
         headline=headline,
         investigation_url=investigation.get_absolute_url(),
+        summary=get_investigation_summary(run),
     )
 
 
