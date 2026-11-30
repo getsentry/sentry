@@ -601,6 +601,63 @@ describe('Dashboards > Detail', () => {
       );
     });
 
+    it('adds skipCache to timeseries requests only while the toggle is on', async () => {
+      const flaggedData = initializeOrg({
+        organization: OrganizationFixture({
+          features: ['discover-query', 'dashboards-timeseries-skip-cache'],
+        }),
+        router: {location: LocationFixture()},
+      });
+      const mock = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-timeseries/',
+        body: {timeSeries: []},
+      });
+
+      render(
+        <OrganizationContext value={flaggedData.organization}>
+          <ViewEditDashboard />
+        </OrganizationContext>,
+        makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboard/1/',
+          route: DASHBOARD_ROUTE,
+          query: {},
+        })
+      );
+
+      await waitFor(() => expect(mock).toHaveBeenCalled());
+      for (const [, request] of mock.mock.calls) {
+        expect(request.query).not.toHaveProperty('skipCache');
+      }
+      expect(screen.getByRole('checkbox', {name: 'Skip cache'})).not.toBeChecked();
+
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Skip cache'}));
+
+      await waitFor(() =>
+        expect(mock).toHaveBeenLastCalledWith(
+          '/organizations/org-slug/events-timeseries/',
+          expect.objectContaining({query: expect.objectContaining({skipCache: '1'})})
+        )
+      );
+    });
+
+    it('hides the skip cache toggle without the flag', async () => {
+      render(
+        <OrganizationContext value={initialData.organization}>
+          <ViewEditDashboard />
+        </OrganizationContext>,
+        makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboard/1/',
+          route: DASHBOARD_ROUTE,
+          query: {},
+        })
+      );
+
+      await screen.findByRole('button', {name: 'Edit'});
+      expect(
+        screen.queryByRole('checkbox', {name: 'Skip cache'})
+      ).not.toBeInTheDocument();
+    });
+
     it('shows add widget option', async () => {
       render(
         <OrganizationContext value={initialData.organization}>
@@ -1221,8 +1278,8 @@ describe('Dashboards > Detail', () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/',
         method: 'POST',
-        statusCode: 400,
-        body: {detail: 'Invalid dashboard'},
+        statusCode: 500,
+        body: {detail: 'Internal error'},
       });
       render(<CreateDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1243,6 +1300,74 @@ describe('Dashboards > Detail', () => {
       });
       expect(setTagSpy).toHaveBeenCalledWith('seer.run_id', '123');
       setTagSpy.mockRestore();
+    });
+
+    it('logs instead of reporting an error when a generated dashboard save returns a 403', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 403,
+        body: {detail: 'You do not have permission'},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.logger.warn).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            seer_run_id: 123,
+            status: 403,
+            response: JSON.stringify({detail: 'You do not have permission'}),
+          }
+        );
+      });
+      expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
+    });
+
+    it('reports an error with the response body when a generated dashboard save returns a 400', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 400,
+        body: {widgets: ['Invalid widget']},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.captureMessage).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            extra: expect.objectContaining({
+              response: JSON.stringify({widgets: ['Invalid widget']}),
+            }),
+          }
+        );
+      });
+      expect(Sentry.logger.warn).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
     });
 
     it('opens the widget viewer with saved dashboard filters', async () => {

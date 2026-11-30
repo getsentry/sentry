@@ -10,7 +10,9 @@ from django.db import models
 from django.db.models import Q
 from jsonschema import ValidationError
 
-from sentry.backup.scopes import RelocationScope
+from sentry.backup.dependencies import PrimaryKeyMap
+from sentry.backup.helpers import ImportFlags
+from sentry.backup.scopes import ImportScope, RelocationScope
 from sentry.constants import ObjectStatus
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
@@ -20,6 +22,7 @@ from sentry.db.models.utils import is_model_attr_cached
 from sentry.issues import grouptype
 from sentry.issues.grouptype import GroupType
 from sentry.models.owner_base import OwnerModel
+from sentry.models.project import Project
 from sentry.utils.cache import cache
 from sentry.utils.registry import NoRegistrationExistsError
 from sentry.workflow_engine.endpoints.utils.detector_filters import get_detector_type_filters
@@ -31,7 +34,6 @@ from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 from .json_config import JSONConfigBase
 
 if TYPE_CHECKING:
-    from sentry.models.project import Project
     from sentry.workflow_engine.handlers.detector import BaseDetectorHandler
     from sentry.workflow_engine.models.data_condition_group import DataConditionGroupSnapshot
 
@@ -254,9 +256,34 @@ class Detector(DefaultFieldsModel, OwnerModel, JSONConfigBase):
 
     # The user that created the detector
     created_by_id = HybridCloudForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete="SET_NULL")
+    # Service accounts and org auth tokens authenticate without a user, so they need their
+    # own creator columns. At most one creator column is set.
+    created_by_service_account_id = HybridCloudForeignKey(
+        "service_accounts.ServiceAccount", null=True, on_delete="SET_NULL"
+    )
+    created_by_org_auth_token_id = HybridCloudForeignKey(
+        "sentry.OrgAuthToken", null=True, on_delete="SET_NULL"
+    )
 
     class Meta(OwnerModel.Meta):
-        constraints = OwnerModel.Meta.constraints
+        constraints = [
+            *OwnerModel.Meta.constraints,
+            models.CheckConstraint(
+                condition=(
+                    models.Q(created_by_service_account_id__isnull=True)
+                    & models.Q(created_by_org_auth_token_id__isnull=True)
+                )
+                | (
+                    models.Q(created_by_id__isnull=True)
+                    & models.Q(created_by_org_auth_token_id__isnull=True)
+                )
+                | (
+                    models.Q(created_by_id__isnull=True)
+                    & models.Q(created_by_service_account_id__isnull=True)
+                ),
+                name="workflow_engine_detector_single_creator",
+            ),
+        ]
         indexes = [
             models.Index(
                 models.F("config__organization_id"),
@@ -271,6 +298,15 @@ class Detector(DefaultFieldsModel, OwnerModel, JSONConfigBase):
     }
 
     CACHE_TTL = 60 * 10
+
+    def get_organization_id(self) -> int | None:
+        """Projectless detectors store their owning organization ID in config."""
+        if self.project_id is None:
+            return self.config.get("organization_id")
+
+        if is_model_attr_cached(self, "project"):
+            return self.linked_project.organization_id
+        return Project.objects.get_from_cache(id=self.project_id).organization_id
 
     @property
     def linked_project(self) -> Project:
@@ -356,6 +392,14 @@ class Detector(DefaultFieldsModel, OwnerModel, JSONConfigBase):
             "status": self.status,
             "trigger_condition": trigger_condition,
         }
+
+    def normalize_before_relocation_import(
+        self, pk_map: PrimaryKeyMap, scope: ImportScope, flags: ImportFlags
+    ) -> int | None:
+        # Org auth tokens are imported after every other model, so their new pks can't be mapped
+        # here. Drop the reference rather than dropping the whole detector.
+        self.created_by_org_auth_token_id = None
+        return super().normalize_before_relocation_import(pk_map, scope, flags)
 
     def get_audit_log_data(self) -> dict[str, Any]:
         return {"name": self.name}
