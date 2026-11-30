@@ -10,7 +10,6 @@ import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAna
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
@@ -22,8 +21,6 @@ const RELEASES_LAYER = 'releases';
 const FLAGS_LAYER = 'flags';
 const CONFIDENCE_LAYER = 'confidence';
 const CHANGES_LAYER = 'changes';
-
-const CONFIDENCE_LAYER_STORAGE_KEY = 'chart-layers:confidence';
 
 // Logs and Metrics charts don't offer releases, flags, or changes yet.
 const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
@@ -99,10 +96,7 @@ export function useChartLayers({
     enabled &&
     CONFIDENCE_DATASETS.has(dataset) &&
     organization.features.includes('data-browsing-time-series-confidence');
-  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useSyncedLocalStorageState(
-    CONFIDENCE_LAYER_STORAGE_KEY,
-    true
-  );
+  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
   const hasLowConfidence = hasLowConfidencePlottables(plottables);
   const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
 

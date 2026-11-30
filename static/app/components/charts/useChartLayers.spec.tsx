@@ -437,10 +437,6 @@ describe('useChartLayers', () => {
       return layers?.find(layer => layer.value === 'confidence');
     }
 
-    beforeEach(() => {
-      localStorage.clear();
-    });
-
     it('toggles and tracks low-confidence markers from the Confidence layer', async () => {
       const {result} = renderConfidenceHook(lowConfidencePlottables);
 
@@ -494,25 +490,6 @@ describe('useChartLayers', () => {
         expect.objectContaining({selected: true, disabled: false})
       );
       expect(result.current.showConfidence).toBe(true);
-    });
-
-    it('remembers that the Confidence layer was turned off', async () => {
-      const {result, unmount} = renderConfidenceHook(lowConfidencePlottables);
-      await waitFor(() => expect(result.current.showConfidence).toBe(true));
-      act(() => result.current.layerControl!.onChange('confidence', false));
-      await waitFor(() =>
-        expect(localStorage.getItem('chart-layers:confidence')).toBe('false')
-      );
-      unmount();
-
-      const {result: nextResult} = renderConfidenceHook(lowConfidencePlottables);
-
-      await waitFor(() =>
-        expect(getConfidenceLayer(nextResult.current.layerControl?.layers)).toEqual(
-          expect.objectContaining({selected: false, disabled: false})
-        )
-      );
-      expect(nextResult.current.showConfidence).toBe(false);
     });
   });
 });
