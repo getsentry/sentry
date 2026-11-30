@@ -143,8 +143,8 @@ describe('DocIntegrationModal', () => {
   });
 
   it.each([
-    {value: '-1', message: 'Popularity must be at least 0'},
-    {value: '32768', message: 'Popularity must be at most 32767'},
+    {value: '-1', message: 'Too small: expected number to be >=0'},
+    {value: '32768', message: 'Too big: expected number to be <=32767'},
     {value: '1.5', message: 'Popularity must be a whole number'},
   ])('rejects invalid popularity $value', async ({value, message}) => {
     const docIntegration = DocIntegrationFixture({resources: []});

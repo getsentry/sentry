@@ -24,21 +24,21 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 import {useNavigate} from 'sentry/utils/useNavigate';
 
 const schema = z.object({
-  name: z.string().min(5, 'Name must be at least 5 characters'),
-  author: z.string().min(1, 'Author is required'),
+  name: z.string().trim().min(5, 'Name must be at least 5 characters'),
+  author: z.string().trim().min(1, 'Author is required'),
   description: z.string(),
   url: z.url('Enter a valid URL'),
   resources: z.array(
     z.object({
-      title: z.string().min(1, 'Resource title is required'),
+      title: z.string().trim().min(1, 'Resource title is required'),
       url: z.url('Enter a valid resource URL'),
     })
   ),
   popularity: z
     .number()
     .int('Popularity must be a whole number')
-    .min(0, 'Popularity must be at least 0')
-    .max(32767, 'Popularity must be at most 32767')
+    .min(0)
+    .max(32767)
     .nullable()
     .refine(value => value !== null, 'Popularity is required'),
   features: z.array(z.number()).min(1, 'Select at least one feature'),
