@@ -13,7 +13,10 @@ import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {CONSOLE_PLATFORM_METADATA} from 'sentry/constants/consolePlatforms';
+import {
+  ConsolePlatform,
+  CONSOLE_PLATFORM_METADATA,
+} from 'sentry/constants/consolePlatforms';
 import {t, tct} from 'sentry/locale';
 import type {UserIdentityConfig} from 'sentry/types/auth';
 import type {Organization} from 'sentry/types/organization';
@@ -24,9 +27,9 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocation} from 'sentry/utils/useLocation';
 
-const GAMING_PLATFORMS = ['playstation', 'xbox', 'nintendo-switch'] as const;
+const GAMING_PLATFORMS = Object.values(ConsolePlatform);
 
-type GamingPlatform = (typeof GAMING_PLATFORMS)[number];
+type GamingPlatform = `${ConsolePlatform}`;
 
 interface ConsoleSdkInvitePlatformError {
   error: string;
@@ -44,7 +47,7 @@ interface ConsoleSdkInviteRequest {
 
 const schema = z.object({
   platforms: z
-    .array(z.enum(GAMING_PLATFORMS))
+    .array(z.enum(ConsolePlatform))
     .min(1, t('Select at least one gaming platform')),
 });
 
@@ -140,7 +143,7 @@ export function PrivateGamingSdkAccessModal({
   });
 
   const defaultValues: z.infer<typeof schema> = {
-    platforms: gamingPlatform ? [gamingPlatform] : [],
+    platforms: GAMING_PLATFORMS.filter(platform => platform === gamingPlatform),
   };
 
   const form = useScrapsForm({

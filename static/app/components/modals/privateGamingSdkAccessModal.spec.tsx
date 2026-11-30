@@ -94,6 +94,33 @@ describe('PrivateGamingSdkAccessModal', () => {
     );
   });
 
+  it('requires at least one platform before sending invitations', async () => {
+    MockApiClient.addMockResponse({
+      url: '/users/me/user-identities/',
+      body: [githubIdentity],
+    });
+    const inviteRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/console-sdk-invites/`,
+      method: 'POST',
+      body: {success: true, errors: null},
+    });
+
+    render(
+      <PrivateGamingSdkAccessModal
+        {...modalProps}
+        organization={organization}
+        origin="org-settings"
+      />
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Send Invitation'}));
+
+    expect(
+      await screen.findByText('Select at least one gaming platform')
+    ).toBeInTheDocument();
+    expect(inviteRequest).not.toHaveBeenCalled();
+  });
+
   it('submits the preselected platform', async () => {
     MockApiClient.addMockResponse({
       url: '/users/me/user-identities/',
