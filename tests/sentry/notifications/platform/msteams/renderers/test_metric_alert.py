@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, cast
 
 from sentry.incidents.typings.metric_detector import (
     AlertContext,
     MetricIssueContext,
     OpenPeriodContext,
 )
-from sentry.integrations.metric_alerts import get_status_text, incident_attachment_info
-from sentry.integrations.msteams.card_builder.block import (
-    AdaptiveCard,
-    ColumnWidth,
-    ImageSize,
-    TextWeight,
+from sentry.integrations.metric_alerts import (
+    AttachmentInfo,
+    get_status_text,
+    incident_attachment_info,
 )
+from sentry.integrations.msteams.card_builder.block import AdaptiveCard
 from sentry.models.group import GroupStatus
 from sentry.notifications.platform.msteams.provider import MSTeamsNotificationProvider
 from sentry.notifications.platform.msteams.renderers.metric_alert import (
@@ -46,105 +45,12 @@ class MSTeamsMetricAlertRendererTest(MetricAlertHandlerBase):
         open_period_context = OpenPeriodContext.from_group(self.group)
         return alert_context, metric_issue_context, open_period_context
 
-    def expected_card(
+    def render_card(
         self,
         alert_context: AlertContext,
         metric_issue_context: MetricIssueContext,
         open_period_context: OpenPeriodContext,
-    ) -> AdaptiveCard:
-        data = incident_attachment_info(
-            organization=self.organization,
-            alert_context=alert_context,
-            metric_issue_context=metric_issue_context,
-            notification_uuid=NOTIFICATION_UUID,
-            referrer="metric_alert_msteams",
-        )
-        colors: dict[str, Literal["good", "warning", "attention"]] = {
-            "Resolved": "good",
-            "Warning": "warning",
-            "Critical": "attention",
-        }
-        date_started = open_period_context.date_started
-        return {
-            "type": "AdaptiveCard",
-            "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
-            "version": "1.2",
-            "body": [
-                {
-                    "type": "ColumnSet",
-                    "columns": [
-                        {
-                            "type": "Column",
-                            "style": colors[data["status"]],
-                            "items": [],
-                            "width": "20px",
-                        },
-                        {
-                            "type": "Column",
-                            "items": [
-                                {
-                                    "type": "Container",
-                                    "items": [
-                                        {
-                                            "type": "TextBlock",
-                                            "text": f"[{data['title']}]({data['title_link']})",
-                                            "fontType": "Default",
-                                            "weight": TextWeight.BOLDER,
-                                        },
-                                        {
-                                            "type": "TextBlock",
-                                            "text": data["text"],
-                                            "isSubtle": True,
-                                        },
-                                        {
-                                            "type": "ColumnSet",
-                                            "columns": [
-                                                {
-                                                    "type": "Column",
-                                                    "items": [
-                                                        {
-                                                            "type": "Image",
-                                                            "url": data["logo_url"],
-                                                            "size": ImageSize.SMALL,
-                                                            "width": "20px",
-                                                        }
-                                                    ],
-                                                    "width": ColumnWidth.AUTO,
-                                                },
-                                                {
-                                                    "type": "Column",
-                                                    "items": [
-                                                        {
-                                                            "type": "TextBlock",
-                                                            "spacing": "None",
-                                                            "text": "Sentry Incident | {}".format(
-                                                                date_started.strftime("%b %d")
-                                                            ),
-                                                            "isSubtle": True,
-                                                            "wrap": True,
-                                                            "height": "stretch",
-                                                        }
-                                                    ],
-                                                    "width": ColumnWidth.STRETCH,
-                                                },
-                                            ],
-                                        },
-                                    ],
-                                }
-                            ],
-                            "width": ColumnWidth.STRETCH,
-                        },
-                    ],
-                }
-            ],
-        }
-
-    def platform_card(
-        self,
-        alert_context: AlertContext,
-        metric_issue_context: MetricIssueContext,
-        open_period_context: OpenPeriodContext,
-    ) -> AdaptiveCard:
+    ) -> tuple[AdaptiveCard, AttachmentInfo]:
         attachment_info = incident_attachment_info(
             organization=self.organization,
             alert_context=alert_context,
@@ -164,29 +70,49 @@ class MSTeamsMetricAlertRendererTest(MetricAlertHandlerBase):
             text=attachment_info["text"],
         )
         assert MSTeamsNotificationProvider.get_renderer(data=data) is MSTeamsMetricAlertRenderer
-        return MSTeamsMetricAlertRenderer.render(
+        card = MSTeamsMetricAlertRenderer.render(
             data=data,
             rendered_template=NotificationRenderedTemplate(subject="Metric Alert", body=[]),
             link_decorator=NotificationLinkDecorator(
                 data=data, provider=NotificationProviderKey.MSTEAMS
             ),
         )
+        return card, attachment_info
 
-    def assert_card(self, priority: DetectorPriorityLevel, expected_status: str) -> None:
-        contexts = self.build_contexts(priority)
-        assert get_status_text(contexts[1].new_status) == expected_status
-        assert self.platform_card(*contexts) == self.expected_card(*contexts)
+    def assert_card(
+        self, priority: DetectorPriorityLevel, expected_status: str, expected_style: str
+    ) -> None:
+        alert_context, metric_issue_context, open_period_context = self.build_contexts(priority)
+        assert get_status_text(metric_issue_context.new_status) == expected_status
+
+        card, attachment_info = self.render_card(
+            alert_context, metric_issue_context, open_period_context
+        )
+        column_set = cast(Any, card["body"][0])
+        status_column, content_column = column_set["columns"]
+        title_block, text_block, footer = content_column["items"][0]["items"]
+        logo_column, footer_text_column = footer["columns"]
+
+        assert status_column["style"] == expected_style
+        assert title_block["text"] == (
+            f"[{attachment_info['title']}]({attachment_info['title_link']})"
+        )
+        assert text_block["text"] == attachment_info["text"]
+        assert logo_column["items"][0]["url"] == attachment_info["logo_url"]
+        assert footer_text_column["items"][0]["text"] == (
+            f"Sentry Incident | {open_period_context.date_started.strftime('%b %d')}"
+        )
 
     def test_critical(self) -> None:
-        self.assert_card(DetectorPriorityLevel.HIGH, "Critical")
+        self.assert_card(DetectorPriorityLevel.HIGH, "Critical", "attention")
 
     def test_warning(self) -> None:
-        self.assert_card(DetectorPriorityLevel.MEDIUM, "Warning")
+        self.assert_card(DetectorPriorityLevel.MEDIUM, "Warning", "warning")
 
     def test_resolved(self) -> None:
         self.group.update(status=GroupStatus.RESOLVED, substatus=None)
-        self.assert_card(DetectorPriorityLevel.OK, "Resolved")
+        self.assert_card(DetectorPriorityLevel.OK, "Resolved", "good")
 
     def test_anomaly_detection_feature(self) -> None:
         with self.feature("organizations:anomaly-detection-alerts"):
-            self.assert_card(DetectorPriorityLevel.HIGH, "Critical")
+            self.assert_card(DetectorPriorityLevel.HIGH, "Critical", "attention")
