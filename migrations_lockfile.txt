@@ -11,7 +11,7 @@ cadence: 0002_next_fire_at_id_index
 
 discover: 0005_add_saved_query_non_user_creator
 
-explore: 0021_add_query_priority_to_explore_saved_query
+explore: 0022_add_attribute_context_non_user_creator
 
 feedback: 0007_cleanup_failed_safe_deletes
 

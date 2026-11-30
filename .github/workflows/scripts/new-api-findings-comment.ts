@@ -18,6 +18,7 @@ interface Finding {
   rule: string;
   title: string;
   fix: string;
+  docs_url: string;
   publish_status: PublishStatus;
 }
 
@@ -68,6 +69,8 @@ interface SyncArgs {
 }
 
 const NEW_API_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS -->';
+const APIS_ARE_PUBLIC_DOCS_URL =
+  'https://develop.sentry.dev/backend/api/design/#apis-are-public';
 
 // keeps the comment well under githubs character limit since a renamed file's
 // findings all show as new
@@ -100,11 +103,15 @@ function findingsBody(
   const blobUrl = `https://github.com/${owner}/${repo}/blob/${sha}`;
   // rule -> path -> line links, in the check's path then line order
   const byRule = new Map<string, Map<string, string[]>>();
-  const ruleInfo = new Map<string, {fix: string; title: string}>();
+  const ruleInfo = new Map<string, Pick<Finding, 'title' | 'fix' | 'docs_url'>>();
   for (const finding of findings.slice(0, MAX_LISTED)) {
     if (!byRule.has(finding.rule)) {
       byRule.set(finding.rule, new Map());
-      ruleInfo.set(finding.rule, {title: finding.title, fix: finding.fix});
+      ruleInfo.set(finding.rule, {
+        title: finding.title,
+        fix: finding.fix,
+        docs_url: finding.docs_url,
+      });
     }
     const byPath = byRule.get(finding.rule)!;
     const links = byPath.get(finding.path) ?? [];
@@ -118,14 +125,21 @@ function findingsBody(
 
   const sections: string[] = [];
   for (const [rule, byPath] of byRule) {
-    const {title, fix} = ruleInfo.get(rule)!;
+    const {title, fix, docs_url} = ruleInfo.get(rule)!;
     const files: string[] = [];
     let count = 0;
     for (const [path, links] of byPath) {
       count += links.length;
       files.push(`- [${path.split('/').pop()}](${blobUrl}/${path}) ${links.join(', ')}`);
     }
-    sections.push(`**${title}** · \`${rule}\` · ${count}`, '', fix, '', ...files, '');
+    sections.push(
+      `**${title}** · \`${rule}\` · ${count}`,
+      '',
+      `${fix} See [the docs on how you can fix it](${docs_url}).`,
+      '',
+      ...files,
+      ''
+    );
   }
   if (findings.length > MAX_LISTED) {
     sections.push(
@@ -134,25 +148,28 @@ function findingsBody(
     );
   }
 
-  const inputs = findings.length === 1 ? '1 API input' : `${findings.length} API inputs`;
-  return [
-    NEW_API_FINDINGS_MARKER,
-    '## New API findings',
-    '',
-    `This PR adds ${inputs} our docs can't see. When an endpoint reads params that its schema doesn't declare, the API docs end up wrong or incomplete, and changes can break customers without anyone noticing. Nothing blocks the merge, this is a heads-up.`,
-    '',
-    ...sections,
-    "Add `# api-exception: <rule> <status> - <reason>` next to the error if it's intentional. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.",
-  ].join('\n');
+  // the fix links go to the publishing docs, so say why a private endpoint is held to them too
+  const privateNote = findings.some(finding => finding.publish_status === 'private')
+    ? `Private endpoints count too: [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}), even if it isn't documented, so the same rules apply.\n\n`
+    : '';
+  return `${NEW_API_FINDINGS_MARKER}
+## New API findings
+
+This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.
+
+${privateNote}${sections.join('\n')}
+If a method reads the same input more than once, every read is listed, since we can't tell which one is new.
+
+Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.
+
+Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling`;
 }
 
 function failedBody(runUrl: string): string {
-  return [
-    NEW_API_FINDINGS_MARKER,
-    '## New API findings',
-    '',
-    `Couldn't run the API findings check, see [the run](${runUrl}).`,
-  ].join('\n');
+  return `${NEW_API_FINDINGS_MARKER}
+## New API findings
+
+Couldn't run the API findings check, see [the run](${runUrl}).`;
 }
 
 export async function syncNewApiFindingsComment({
