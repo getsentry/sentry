@@ -3,7 +3,6 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
 
-from django.db import router, transaction
 from django.db.models.functions import Now
 from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
@@ -85,20 +84,12 @@ def record_progress(
 ) -> None:
     if operation_id is None:
         return
-    try:
-        # Isolate a failed tracking write even when the caller has an open transaction.
-        with transaction.atomic(using=router.db_for_write(model)):
-            model.objects.filter(
-                id=operation_id,
-                project_id=project_id,
-                step=OperationStep.MOVE,
-                status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
-            ).update(status=status, date_updated=Now(), **fields)
-    except Exception:
-        logger.exception(
-            "issue_merge.tracking.update_failed",
-            extra={"model": model.__name__, "project_id": project_id, "operation_id": operation_id},
-        )
+    model.objects.filter(
+        id=operation_id,
+        project_id=project_id,
+        step=OperationStep.MOVE,
+        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+    ).update(status=status, date_updated=Now(), **fields)
 
 
 def record_end_send(
@@ -122,17 +113,17 @@ def record_end_send(
 def record_merge_samples(
     project: Project, operation_id: int, eventstream_state: Mapping[str, Any]
 ) -> None:
+    unsampled = IssueMergeOperation.objects.filter(
+        id=operation_id,
+        project_id=project.id,
+        step=OperationStep.MOVE,
+        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+        sample_event_ids_by_source={},
+    )
+    if not unsampled.exists():
+        return
+    source_ids = eventstream_state["previous_group_ids"]
     try:
-        unsampled = IssueMergeOperation.objects.filter(
-            id=operation_id,
-            project_id=project.id,
-            step=OperationStep.MOVE,
-            status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
-            sample_event_ids_by_source={},
-        )
-        if not unsampled.exists():
-            return
-        source_ids = eventstream_state["previous_group_ids"]
         now = datetime.now(UTC)
         _, start = outside_retention_with_modified_start(
             datetime(1970, 1, 1, tzinfo=UTC), now, project.organization
@@ -172,17 +163,18 @@ def record_merge_samples(
             query_source=QuerySource.SENTRY_BACKEND,
         )["data"]
         samples = {str(row["group_id"]): row["sample"].replace("-", "") for row in rows}
-        # A null entry means the query succeeded and found no retained event on that source.
-        # A redelivered task may see events already on the survivor. Keep the first snapshot.
-        with transaction.atomic(using=router.db_for_write(IssueMergeOperation)):
-            unsampled.update(
-                sample_event_ids_by_source={
-                    str(source_id): samples.get(str(source_id)) for source_id in source_ids
-                },
-                date_updated=Now(),
-            )
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",
             extra={"project_id": project.id, "operation_id": operation_id},
         )
+        return
+
+    # A null entry means the query succeeded and found no retained event on that source.
+    # A redelivered task may see events already on the survivor. Keep the first snapshot.
+    unsampled.update(
+        sample_event_ids_by_source={
+            str(source_id): samples.get(str(source_id)) for source_id in source_ids
+        },
+        date_updated=Now(),
+    )
