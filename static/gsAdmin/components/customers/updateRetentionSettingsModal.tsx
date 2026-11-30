@@ -147,7 +147,11 @@ function UpdateRetentionSettingsModal({
       const detail =
         error instanceof RequestError ? error.responseJSON?.detail : undefined;
       toast.error(
-        typeof detail === 'string' ? detail : 'Failed to update retention settings.'
+        typeof detail === 'string'
+          ? detail
+          : typeof detail === 'object' && typeof detail?.message === 'string'
+            ? detail.message
+            : 'Failed to update retention settings.'
       );
     },
   });
