@@ -974,7 +974,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             {
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
-                "outcome": "declined",
+                "outcome": "declined_quota",
             }
         ]
 
@@ -1003,7 +1003,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             {
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
-                "outcome": "declined",
+                "outcome": "declined_credits",
             }
         ]
 

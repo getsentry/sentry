@@ -554,13 +554,17 @@ def trigger_autofix_agent(
             actor_user_id=actor_user_id,
         )
         return feature_run
-    except (
-        NoSeerQuotaException,
-        SeerOutOfCreditsException,
-        SeerPermissionError,
-        PrIterationNoPullRequestException,
-    ):
-        outcome = "declined"
+    except NoSeerQuotaException:
+        outcome = "declined_quota"
+        raise
+    except SeerOutOfCreditsException:
+        outcome = "declined_credits"
+        raise
+    except SeerPermissionError:
+        outcome = "declined_permission"
+        raise
+    except PrIterationNoPullRequestException:
+        outcome = "declined_no_pr"
         raise
     except BaseException:
         outcome = "error"
