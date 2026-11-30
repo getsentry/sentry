@@ -14,13 +14,15 @@ from sentry.integrations.jira.forge.invocation_token import (
     jira_cloud_id,
     verify_forge_request,
 )
-from sentry.integrations.jira.tasks import record_forge_uninstall, sync_forge_installation
+from sentry.integrations.jira.tasks import (
+    FORGE_SYSTEM_TOKEN_MIN_TTL,
+    record_forge_uninstall,
+    sync_forge_installation,
+)
 from sentry.utils.security.encrypted_field_key_store import FernetKeyStore
 
 from .base import JiraWebhookBase
 
-# Atlassian guarantees a system token is valid for at least this long.
-FORGE_SYSTEM_TOKEN_MIN_TTL = 2 * 60 * 60
 # The manifest's `preUninstall` module, which Forge calls as the app is uninstalled.
 FORGE_PRE_UNINSTALL_MODULE_KEY = "pre-uninstall"
 

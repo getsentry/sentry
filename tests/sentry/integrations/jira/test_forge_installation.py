@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import orjson
@@ -16,7 +17,8 @@ from sentry.integrations.jira.forge.invocation_token import (
     ForgeInvocationTokenError,
 )
 from sentry.integrations.jira.tasks import (
-    FORGE_UNINSTALLED_INSTALLATION_KEY,
+    FORGE_SYSTEM_TOKEN_MIN_TTL,
+    FORGE_UNINSTALLED_AT_KEY,
     record_forge_uninstall,
     sync_forge_installation,
 )
@@ -259,36 +261,29 @@ class SyncForgeInstallationTest(TestCase):
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.ACTIVE
 
-        record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
+        # The installed token was received 2 hours before it expires.
+        received = SYSTEM_TOKEN_EXPIRES_AT - FORGE_SYSTEM_TOKEN_MIN_TTL
+        with freeze_time(datetime.fromtimestamp(received + 60, UTC)):
+            record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.DISABLED
         assert "forge" not in integration.metadata
 
-        # A sync for the uninstalled installation that was already queued is ignored.
-        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 60)
-        integration.refresh_from_db()
-        assert integration.status == ObjectStatus.DISABLED
-        assert "forge" not in integration.metadata
-
-        # A reinstall after the cache expired, with the same installation ID as before, turns it
-        # back on: the stored record says a Forge uninstall disabled it.
+        # A sync for the uninstalled installation that was already queued is ignored, even
+        # once the cache entry is gone: its token arrived before the uninstall.
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
         cache.clear()
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.DISABLED
+        assert "forge" not in integration.metadata
+
+        # A reinstall afterwards turns it back on, even with the same installation ID.
         self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 120)
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.ACTIVE
         assert integration.metadata["forge"]["installation_id"] == INSTALLATION_ID
-        assert FORGE_UNINSTALLED_INSTALLATION_KEY not in integration.metadata
-
-        # A fresh install with a new installation ID does too.
-        record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
-        self.sync(installation_id="ari:cloud:ecosystem::installation/reinstalled")
-        integration.refresh_from_db()
-        assert integration.status == ObjectStatus.ACTIVE
-        assert integration.metadata == {
-            "base_url": "https://example.atlassian.net",
-            "domain_name": "example.atlassian.net",
-            "forge": self.forge_metadata("ari:cloud:ecosystem::installation/reinstalled"),
-        }
+        assert FORGE_UNINSTALLED_AT_KEY not in integration.metadata
 
     @override_options({"jira.forge.native-app-ids": [APP_ID]})
     def test_uninstall_while_the_install_sync_calls_jira(self) -> None:

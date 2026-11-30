@@ -1,3 +1,4 @@
+import time
 from typing import Any
 
 import orjson
@@ -16,9 +17,13 @@ from sentry.taskworker.namespaces import integrations_control_tasks
 from sentry.utils.security.encrypted_field_key_store import FernetKeyStore
 
 FORGE_INSTALLATION_PAYLOAD_TTL = 15 * 60
-# Set when Forge's preUninstall call disabled the integration, so the next real install
-# turns it back on, even if Atlassian reuses the installation ID.
-FORGE_UNINSTALLED_INSTALLATION_KEY = "forge_uninstalled_installation_id"
+# Atlassian guarantees a system token is valid for at least this long, so a token's
+# expiry is set this far past the moment Sentry received it.
+FORGE_SYSTEM_TOKEN_MIN_TTL = 2 * 60 * 60
+# When Forge's preUninstall call disabled the integration. A sync whose token arrived
+# later is a real install and turns it back on, even if Atlassian reuses the
+# installation ID; one whose token arrived earlier was already queued, and is ignored.
+FORGE_UNINSTALLED_AT_KEY = "forge_uninstalled_at"
 # A sync that was already queued or retrying when preUninstall arrived must not put the
 # token back. The installation is noted here for longer than any sync can wait.
 FORGE_UNINSTALLED_CACHE_SECONDS = 60 * 60
@@ -107,7 +112,13 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
         # Checked again under the lock: preUninstall can arrive while this sync waits on Jira.
         if cache.get(_uninstalled_cache_key(forge["installation_id"])):
             return
-        uninstalled = FORGE_UNINSTALLED_INSTALLATION_KEY in integration.metadata
+        uninstalled_at = integration.metadata.get(FORGE_UNINSTALLED_AT_KEY)
+        if (
+            uninstalled_at is not None
+            and forge["system_token_expires_at"] - FORGE_SYSTEM_TOKEN_MIN_TTL <= uninstalled_at
+        ):
+            return
+        uninstalled = uninstalled_at is not None
         existing = integration.metadata.get("forge") or {}
         if existing.get("cloud_id", cloud_id) != cloud_id:
             raise ValueError("Forge cloud ID does not match the existing integration")
@@ -117,9 +128,7 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
         updates: dict[str, Any] = {}
         if existing != forge or uninstalled:
             metadata = {
-                k: v
-                for k, v in integration.metadata.items()
-                if k != FORGE_UNINSTALLED_INSTALLATION_KEY
+                k: v for k, v in integration.metadata.items() if k != FORGE_UNINSTALLED_AT_KEY
             }
             updates["metadata"] = {**metadata, "forge": forge}
         # A Forge uninstall disabled it, or a Connect uninstall did and this is a new
@@ -158,6 +167,6 @@ def record_forge_uninstall(*, cloud_id: str, installation_id: str) -> None:
             return
         metadata = {k: v for k, v in integration.metadata.items() if k != "forge"}
         integration.update(
-            metadata={**metadata, FORGE_UNINSTALLED_INSTALLATION_KEY: installation_id},
+            metadata={**metadata, FORGE_UNINSTALLED_AT_KEY: int(time.time())},
             status=ObjectStatus.DISABLED,
         )
