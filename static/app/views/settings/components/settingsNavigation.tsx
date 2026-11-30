@@ -1,4 +1,4 @@
-import {cloneElement, Fragment} from 'react';
+import {cloneElement} from 'react';
 import {matchPath, useParams as useRouteParams} from 'react-router';
 import {mergeProps} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
@@ -28,6 +28,7 @@ import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
+import type {SecondaryNavigationTab} from 'sentry/views/navigation/secondary/preview';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 import type {NavigationProps, NavigationSection} from 'sentry/views/settings/types';
@@ -52,30 +53,51 @@ type Props = NavigationProps & {
   navigationObjects: NavigationSection[];
 };
 
-export function SettingsNavigation({
-  navigationObjects,
-  hookConfigs,
-  hooks,
-  ...otherProps
-}: Props) {
-  const navWithHooks = navigationObjects.concat(hookConfigs);
-
+export function SettingsNavigation(props: Props) {
   return (
     <ErrorBoundary customComponent={null}>
       <SecondaryNavigation.Header>
         <SettingsNavigationHeader />
       </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
-        {navWithHooks.map((config, index) => (
-          <Fragment key={config.name}>
-            {index > 0 && <SecondaryNavigation.Separator />}
-            <SettingsNavigationGroup {...otherProps} {...config} />
-          </Fragment>
-        ))}
-        {hooks.map((Hook, i) => cloneElement(Hook, {key: `hook-${i}`}))}
-      </SecondaryNavigation.Body>
+      <SettingsNavigationBody {...props} />
     </ErrorBoundary>
   );
+}
+
+function SettingsNavigationBody({
+  navigationObjects,
+  hookConfigs,
+  hooks,
+  ...otherProps
+}: Props) {
+  const tabs = navigationObjects
+    .concat(hookConfigs)
+    .flatMap<SecondaryNavigationTab>(config => {
+      const props = {...otherProps, ...config};
+      const visibleItems = config.items.filter(({show}) =>
+        typeof show === 'function' ? show(props) : (show ?? true)
+      );
+
+      return visibleItems.length > 0
+        ? [
+            {
+              id: config.id,
+              label: config.name,
+              content: <SettingsNavigationGroup {...props} visibleItems={visibleItems} />,
+            },
+          ]
+        : [];
+    });
+
+  if (hooks.length > 0) {
+    tabs.push({
+      id: 'settings-additional',
+      label: t('More Settings'),
+      content: hooks.map((hook, i) => cloneElement(hook, {key: `hook-${i}`})),
+    });
+  }
+
+  return <SecondaryNavigation.Body tabs={tabs} />;
 }
 
 function SettingsNavigationHeader() {
