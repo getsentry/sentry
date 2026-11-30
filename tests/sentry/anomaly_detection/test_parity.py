@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sentry.anomaly_detection.contracts import Metric, SeriesRow, Signal, Urgency
+from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, Signal, Urgency
 from sentry.anomaly_detection.evaluation import organization as pipeline
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
@@ -32,7 +32,7 @@ def _endpoint_rows(
     *, endpoint: str = CHECKOUT, slow_minutes: range = range(0), slow_samples: float = 100.0
 ) -> list[SeriesRow]:
     return [
-        SeriesRow(_at(i), PROJECT, ENV, Signal.ENDPOINTS, metric, endpoint, value)
+        SeriesRow(_at(i), SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, endpoint), value)
         for i in range(MINUTES)
         for metric, value in (
             (Metric.COUNT, 200.0),
@@ -44,7 +44,7 @@ def _endpoint_rows(
 
 def _traffic_rows(drop_minutes: set[int]) -> list[SeriesRow]:
     return [
-        SeriesRow(_at(i), PROJECT, ENV, Signal.REQUESTS, metric, "", value)
+        SeriesRow(_at(i), SeriesKey(PROJECT, ENV, Signal.REQUESTS, metric), value)
         for i in range(MINUTES)
         for metric, value in (
             (Metric.COUNT, 250.0 if i in drop_minutes else 1000.0),
@@ -57,11 +57,7 @@ def _failure_rows(endpoint: str) -> list[SeriesRow]:
     return [
         SeriesRow(
             _at(i),
-            PROJECT,
-            ENV,
-            Signal.ENDPOINTS,
-            Metric.FAILURE_RATE,
-            endpoint,
+            SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, Metric.FAILURE_RATE, endpoint),
             0.09 if 124 <= i < 138 else 0.03,
         )
         for i in range(MINUTES)
@@ -137,7 +133,9 @@ def test_two_metrics_on_one_endpoint_are_not_independent_evidence() -> None:
 def test_registered_projects_keep_independent_slowdown_lifecycles() -> None:
     rows = _endpoint_rows(slow_minutes=range(120, 156))
     other_project = 43
-    other_rows = [row._replace(project_id=other_project, env="staging") for row in rows]
+    other_rows = [
+        row._replace(key=row.key._replace(project_id=other_project, env="staging")) for row in rows
+    ]
     decisions = pipeline.evaluate_org(
         rows=rows + other_rows,
         shapes={},

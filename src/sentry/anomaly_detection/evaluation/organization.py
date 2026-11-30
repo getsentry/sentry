@@ -397,7 +397,7 @@ class OrgEvaluator:
         rows_by_minute: dict[datetime, list[SeriesRow]] = defaultdict(list)
         for row in rows:
             if (
-                row.project_id in self.projects
+                row.key.project_id in self.projects
                 and row.ts < end
                 and (next_minute is None or row.ts >= next_minute)
             ):

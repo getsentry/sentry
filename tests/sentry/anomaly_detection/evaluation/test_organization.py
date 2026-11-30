@@ -56,7 +56,9 @@ class MeasurementStream:
     def step(self, ts: datetime) -> list[EpisodeAction]:
         rows = [
             SeriesRow(
-                ts, key.project_id, key.env, key.signal, key.metric, key.dim_value, values[ts]
+                ts,
+                SeriesKey(key.project_id, key.env, key.signal, key.metric, key.dim_value),
+                values[ts],
             )
             for key, values in self.series.items()
             if ts in values
