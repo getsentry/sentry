@@ -133,6 +133,9 @@ def test_record_replication_times_the_block(mock_timing: Mock) -> None:
 def test_org_auth_token_scope() -> None:
     assert OutboxScope.ORG_AUTH_TOKEN_SCOPE.value == 16
     assert OutboxScope.get_tag_name(OutboxScope.ORG_AUTH_TOKEN_SCOPE) == "org_auth_token_id"
-    assert not OutboxScope.scope_has_category(
+    assert OutboxScope.scope_has_category(
         OutboxScope.ORG_AUTH_TOKEN_SCOPE, OutboxCategory.ORGAUTHTOKEN_UPDATE_USED
+    )
+    assert not OutboxScope.scope_has_category(
+        OutboxScope.ORGANIZATION_SCOPE, OutboxCategory.ORGAUTHTOKEN_UPDATE_USED
     )
