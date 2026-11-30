@@ -64,7 +64,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
-        "PUT": ApiPublishStatus.PUBLIC,
+        "PUT": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (TimeseriesAnnotationPermission,)
 
