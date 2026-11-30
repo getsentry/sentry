@@ -84,12 +84,13 @@ export function Filter({disableValidation, ...props}: FilterProps) {
   const {traceMetric, skipTraceMetricFilter, projectIds, environments, disabled} = props;
   const query = useQueryParamsQuery();
   const setQuery = useSetQueryParamsQuery();
+  const traceMetricFilter = createTraceMetricFilter(traceMetric);
 
   const {data: validatedSearchQueryData} = useValidateMetricsTab({
     enabled:
       !disableValidation &&
       Boolean(query) &&
-      (skipTraceMetricFilter || Boolean(createTraceMetricFilter(traceMetric))) &&
+      (skipTraceMetricFilter || Boolean(traceMetricFilter)) &&
       !disabled,
     projectIds,
     environments,

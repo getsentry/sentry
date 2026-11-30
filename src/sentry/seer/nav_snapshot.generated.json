@@ -102,48 +102,16 @@
       "crumbs": "Issues → Autofix → Overview",
       "path": "/issues/autofix/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "flag": "seer-night-shift-ui"
-          }
-        ]
+        "flag": "seer-night-shift-ui"
       }
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
       "path": "/issues/autofix/recent/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "not": {
-              "flag": "issue-inbox"
-            }
-          }
-        ]
+        "not": {
+          "flag": "issue-inbox"
+        }
       }
     },
     {
@@ -878,10 +846,13 @@
     "sections": {
       "dashboards": [
         "Dashboards",
+        "Dashboards",
         "All Dashboards",
+        "Starred Dashboards",
         "Starred Dashboards"
       ],
       "explore": [
+        "Explore",
         "Explore",
         "Traces",
         "Logs",
@@ -895,28 +866,37 @@
         "Automations",
         "Investigations",
         "Saved Queries",
+        "Saved Queries",
         "Saved Formulas",
         "Starred Queries"
       ],
       "insights": [
         "Insights",
+        "Domains",
         "AI",
+        "AI",
+        "Monitors",
         "Moved",
         "Crons",
         "Moved",
-        "Uptime"
+        "Uptime",
+        "Projects"
       ],
       "issues": [
         "Issues",
         "Feed",
+        "Feed",
         "Inbox",
         "User Feedback",
         "Autofix",
+        "Autofix",
         "Overview",
         "Recently Run",
+        "Views",
         "All Views"
       ],
       "monitors": [
+        "Monitors",
         "Monitors",
         "All Monitors",
         "My Monitors",
@@ -926,6 +906,7 @@
         "Cron",
         "Uptime",
         "Mobile Build",
+        "Alerts",
         "Alerts"
       ],
       "projects": [
@@ -945,6 +926,7 @@
       "Backend Overview",
       "Caches",
       "Domain Details",
+      "Elixir Runtime Metrics",
       "Frontend Assets",
       "Frontend Assets Summary",
       "Frontend Overview",
