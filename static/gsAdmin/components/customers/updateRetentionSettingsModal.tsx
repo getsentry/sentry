@@ -3,7 +3,7 @@ import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {defaultFormOptions, FieldGroup, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
@@ -180,9 +180,9 @@ function UpdateRetentionSettingsModal({
             for the category.
           </Text>
         </Container>
-        <form.AppField name="orgStandard">
-          {field => (
-            <Container padding="xl">
+        <FieldGroup>
+          <form.AppField name="orgStandard">
+            {field => (
               <field.Layout.Row label="Org Retention">
                 <field.Select
                   clearable
@@ -192,15 +192,13 @@ function UpdateRetentionSettingsModal({
                   options={getRetentionOptions(defaultValues.orgStandard)}
                 />
               </field.Layout.Row>
-            </Container>
-          )}
-        </form.AppField>
-        {planCategories.map(({category, label}) => (
-          <Fragment key={category}>
-            {RETENTION_TIERS.map(({tier, label: tierLabel}) => (
-              <form.AppField key={tier} name={`retentions.${category}.${tier}`}>
-                {field => (
-                  <Container padding="xl" borderTop="primary">
+            )}
+          </form.AppField>
+          {planCategories.map(({category, label}) => (
+            <Fragment key={category}>
+              {RETENTION_TIERS.map(({tier, label: tierLabel}) => (
+                <form.AppField key={tier} name={`retentions.${category}.${tier}`}>
+                  {field => (
                     <field.Layout.Row label={`${label} ${tierLabel}`}>
                       <field.Select
                         clearable
@@ -212,12 +210,12 @@ function UpdateRetentionSettingsModal({
                         )}
                       />
                     </field.Layout.Row>
-                  </Container>
-                )}
-              </form.AppField>
-            ))}
-          </Fragment>
-        ))}
+                  )}
+                </form.AppField>
+              ))}
+            </Fragment>
+          ))}
+        </FieldGroup>
       </Body>
       <Footer>
         <Flex gap="md" justify="end">
