@@ -102,48 +102,16 @@
       "crumbs": "Issues → Autofix → Overview",
       "path": "/issues/autofix/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "flag": "seer-night-shift-ui"
-          }
-        ]
+        "flag": "seer-night-shift-ui"
       }
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
       "path": "/issues/autofix/recent/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "not": {
-              "flag": "issue-inbox"
-            }
-          }
-        ]
+        "not": {
+          "flag": "issue-inbox"
+        }
       }
     },
     {
@@ -887,7 +855,6 @@
         "Logs",
         "Metrics",
         "Errors",
-        "Errors",
         "Profiles",
         "Replays",
         "Releases",
@@ -900,11 +867,13 @@
       ],
       "insights": [
         "Insights",
+        "Domains",
         "AI",
+        "Monitors",
         "Moved",
         "Crons",
-        "Moved",
-        "Uptime"
+        "Uptime",
+        "Projects"
       ],
       "issues": [
         "Issues",
@@ -914,6 +883,7 @@
         "Autofix",
         "Overview",
         "Recently Run",
+        "Views",
         "All Views"
       ],
       "monitors": [

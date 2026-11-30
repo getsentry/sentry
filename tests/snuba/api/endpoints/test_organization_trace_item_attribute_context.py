@@ -635,6 +635,21 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert context.item_type == TraceItemTypes.get_id_for_type_name("logs")
         assert context.examples == ["value"]
 
+    def test_returns_200_when_the_only_new_context_is_empty(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.store_log_attribute(my_custom_attr="value")
+        data = {"attributeType": "string", "brief": "My custom attribute"}
+        self.do_request("my_custom_attr", {**data, "dataset": "spans", "examples": ["value"]})
+
+        response = self.do_request(
+            "my_custom_attr", {**data, "datasets": ["spans", "logs"], "brief": ""}
+        )
+
+        assert response.status_code == 200, response.data
+        assert [context["dataset"] for context in response.data["contexts"]] == ["spans"]
+        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
+        assert context.item_type == TraceItemTypes.get_id_for_type_name("spans")
+
     def test_saves_no_context_when_any_dataset_is_rejected(self) -> None:
         self.store_attribute(my_custom_attr="value")
 
