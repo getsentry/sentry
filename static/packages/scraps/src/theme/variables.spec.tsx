@@ -60,7 +60,7 @@ const rules = declarationsByRule(css);
 const references = leaves(themeVariables);
 
 const COLOR_SCHEME = '@layer scraps.tokens > @layer colorScheme';
-const THEME = '@layer scraps.tokens > @layer theme';
+const THEME_VARIANT = '@layer scraps.tokens > @layer themeVariant';
 const OS_DARK = '@media (prefers-color-scheme: dark)';
 
 const schemes = [
@@ -83,8 +83,8 @@ function darkVariantScope(variant: string) {
 
 const darkVariants = ['ash', 'midnight'].map(variant => ({
   variant,
-  dark: `${THEME} > ${darkVariantScope(variant)} > :scope[data-color-scheme='dark'], [data-color-scheme='dark']`,
-  system: `${THEME} > ${OS_DARK} > ${darkVariantScope(variant)} > :scope[data-color-scheme='system'], [data-color-scheme='system']`,
+  dark: `${THEME_VARIANT} > ${darkVariantScope(variant)} > :scope[data-color-scheme='dark'], [data-color-scheme='dark']`,
+  system: `${THEME_VARIANT} > ${OS_DARK} > ${darkVariantScope(variant)} > :scope[data-color-scheme='system'], [data-color-scheme='system']`,
 }));
 
 describe('theme variables', () => {
