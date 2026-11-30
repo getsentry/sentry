@@ -56,27 +56,27 @@ import {useParams} from 'sentry/utils/useParams';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 import {
   toLLMContextProjectFields,
   useSelectedProjectsForLLMContext,
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
+import {BULK_LIMIT} from './actions/constants';
 import {useSelectedGroupSearchView} from './issueViews/useSelectedGroupSeachView';
 import {parseIssuePrioritySearch} from './utils/parseIssuePrioritySearch';
 import {IssueListFilters} from './filters';
 import {IssueListCommandPaletteActions} from './issueListCommandPaletteActions';
 import {IssueListTable} from './issueListTable';
 import {IssuesDataConsentBanner} from './issuesDataConsentBanner';
-import {IssueSelectionProvider} from './issueSelectionContext';
+import {IssueSelectionProvider, useIssueSelectionSummary} from './issueSelectionContext';
 import {IssueViewsHeader} from './issueViewsHeader';
 import type {IssueUpdateData} from './types';
 import {
   DEFAULT_ISSUE_STREAM_SORT,
   DEFAULT_QUERY,
-  FOR_REVIEW_QUERIES,
   getStoredIssueSort,
   setStoredIssueSort,
-  isForReviewQuery,
   IssueSortOptions,
   Query,
 } from './utils';
@@ -87,6 +87,34 @@ const DYNAMIC_COUNTS_STATS_PERIODS = new Set(['14d', '24h', 'auto']);
 // when no explicit period is chosen, follow the global time range selector
 const DEFAULT_GRAPH_STATS_PERIOD = 'auto';
 const MAX_ISSUES_COUNT = 100;
+
+function IssueSeerSelectionContext({
+  groups,
+  total,
+}: {
+  groups: readonly BaseGroup[];
+  total: number;
+}) {
+  const {selectedIdsSet, allInQuerySelected} = useIssueSelectionSummary();
+  useSeerSelectionContext({
+    itemType: 'issue',
+    rows: groups,
+    selectedIds: selectedIdsSet,
+    allSelected: allInQuerySelected,
+    toSummary: issueToSeerSummary,
+    total,
+  });
+  return null;
+}
+
+function issueToSeerSummary(group: BaseGroup) {
+  return {
+    shortId: group.shortId,
+    title: group.title,
+    issueType: group.issueType,
+    project: group.project.slug,
+  };
+}
 
 interface Props {
   headerActions?: ReactNode;
@@ -283,7 +311,7 @@ function IssueListOverviewInner({
       params.statsPeriod = DEFAULT_STATS_PERIOD;
     }
 
-    params.expand = ['owners', 'inbox', ...(hasIssueInbox ? ['derivedData'] : [])];
+    params.expand = ['owners', ...(hasIssueInbox ? ['derivedData'] : [])];
     params.collapse = ['stats', 'unhandled'];
 
     return params;
@@ -649,13 +677,6 @@ function IssueListOverviewInner({
       ...getEndpointParams(),
       ...newParams,
     };
-    if (
-      queryData.sort === IssueSortOptions.INBOX &&
-      !FOR_REVIEW_QUERIES.includes(queryData.query || '')
-    ) {
-      delete queryData.sort;
-    }
-
     navigate({pathname: location.pathname, query: queryData});
   };
 
@@ -732,10 +753,10 @@ function IssueListOverviewInner({
       invalidateIssueCounts();
 
       if (response) {
-        // If on the Ignore or For Review tab, adding back to the GroupStore will make the issue show up
+        // If on the Ignore tab, adding back to the GroupStore will make the issue show up
         // on this page for a second and then be removed (will show up on All Unresolved). This is to
         // stop this from happening and avoid confusion.
-        if (!query.includes('is:ignored') && !isForReviewQuery(query)) {
+        if (!query.includes('is:ignored')) {
           GroupStore.add(groupItems);
         }
         actionTakenRef.current = true;
@@ -755,7 +776,7 @@ function IssueListOverviewInner({
     skipRefetch,
     undo,
   }: {
-    actionType: 'Reviewed' | 'Resolved' | 'Ignored' | 'Archived' | 'Reprioritized';
+    actionType: 'Resolved' | 'Ignored' | 'Archived' | 'Reprioritized';
     itemIds: string[];
     shouldRemove: boolean;
     skipRefetch?: boolean;
@@ -814,10 +835,7 @@ function IssueListOverviewInner({
         onIssueAction({
           itemIds,
           actionType: 'Resolved',
-          shouldRemove:
-            query.includes('is:unresolved') ||
-            query.includes('is:ignored') ||
-            isForReviewQuery(query),
+          shouldRemove: query.includes('is:unresolved') || query.includes('is:ignored'),
           skipRefetch: realtimeActive,
           undo: realtimeActive
             ? undefined
@@ -834,7 +852,7 @@ function IssueListOverviewInner({
         onIssueAction({
           itemIds,
           actionType: 'Archived',
-          shouldRemove: query.includes('is:unresolved') || isForReviewQuery(query),
+          shouldRemove: query.includes('is:unresolved'),
           skipRefetch: realtimeActive,
           undo: realtimeActive
             ? undefined
@@ -846,16 +864,6 @@ function IssueListOverviewInner({
         });
         return;
       }
-    }
-
-    if ('inbox' in data && !data.inbox) {
-      onIssueAction({
-        itemIds,
-        actionType: 'Reviewed',
-        shouldRemove: isForReviewQuery(query),
-        skipRefetch: realtimeActive,
-      });
-      return;
     }
 
     if ('priority' in data && typeof data.priority === 'string') {
@@ -939,6 +947,11 @@ function IssueListOverviewInner({
 
   return (
     <IssueSelectionProvider visibleGroupIds={groupIds}>
+      <IssueSeerSelectionContext
+        groups={groups}
+        // Bulk actions on all matching issues stop at the first BULK_LIMIT.
+        total={Math.min(modifiedQueryCount, BULK_LIMIT)}
+      />
       <Stack flex={1}>
         <IssueListCommandPaletteActions
           groupIds={groupIds}

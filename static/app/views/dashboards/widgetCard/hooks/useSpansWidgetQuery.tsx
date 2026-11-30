@@ -24,6 +24,7 @@ import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEve
 import type {WidgetQueryParams} from 'sentry/views/dashboards/datasetConfig/base';
 import {getTimeseriesRequestQuery} from 'sentry/views/dashboards/datasetConfig/utils/getSeriesRequestData';
 import {spansResponseTransforms} from 'sentry/views/dashboards/datasetConfig/utils/spansResponseTransforms';
+import {useShouldSkipTimeseriesCache} from 'sentry/views/dashboards/skipTimeseriesCache';
 import type {Widget} from 'sentry/views/dashboards/types';
 import {eventViewFromWidget} from 'sentry/views/dashboards/utils';
 import {remapTransformations} from 'sentry/views/dashboards/utils/transformations';
@@ -42,8 +43,8 @@ import {
   getValidAggregatesForRequest,
   hasNoValidAggregatesForRequest,
 } from 'sentry/views/explore/utils/conditionalAggregate';
-import {STARRED_SEGMENT_TABLE_QUERY_KEY} from 'sentry/views/insights/common/components/tableCells/starredSegmentCell';
 import {getRetryDelay} from 'sentry/views/insights/common/utils/retryHandlers';
+import {STARRED_SEGMENT_TABLE_QUERY_KEY} from 'sentry/views/insights/common/utils/useStarredSegment';
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {
@@ -188,6 +189,7 @@ export function useSpansSeriesQuery(
   } = params;
 
   const {queue} = useWidgetQueryQueue();
+  const skipCache = useShouldSkipTimeseriesCache();
 
   // Apply dashboard filters
   const filteredWidget = useMemo(
@@ -220,6 +222,7 @@ export function useSpansSeriesQuery(
         referrer: getReferrer(filteredWidget.displayType),
         widgetInterval,
         sampling: samplingMode,
+        skipCache,
       }
     );
 
@@ -447,10 +450,14 @@ export function useSpansTableQuery(
 
       const baseQueryKey: ApiQueryKey = baseOptions.queryKey;
 
-      // eslint-disable-next-line @tanstack/query/exhaustive-deps
+      // eslint-disable-next-line @tanstack/query/exhaustive-deps -- The queue schedules the request without changing its result.
       return queryOptions({
         ...baseOptions,
-        queryKey: [...baseQueryKey, ...STARRED_SEGMENT_TABLE_QUERY_KEY] as const,
+        // Keep queued Spans requests separate from Transactions widgets.
+        queryKey: [
+          ...baseQueryKey,
+          hasStarredField ? STARRED_SEGMENT_TABLE_QUERY_KEY : 'dashboard-spans-table',
+        ] as const,
         queryFn: (context): Promise<ApiResponse<SpansTableResponse>> => {
           if (queue) {
             return new Promise((resolve, reject) => {
