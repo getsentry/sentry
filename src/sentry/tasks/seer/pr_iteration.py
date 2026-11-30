@@ -14,24 +14,13 @@ from scm.manager import SourceCodeManager
 from scm.types import (
     Author,
     CreatePullRequestCommentProtocol,
-    CreatePullRequestCommentReactionProtocol,
-    CreatePullRequestReviewReactionProtocol,
-    CreateReviewCommentReactionProtocol,
-    DeletePullRequestCommentReactionProtocol,
-    DeletePullRequestReviewReactionProtocol,
-    DeleteReviewCommentReactionProtocol,
     DiffLine,
-    GetAuthenticatedActorProtocol,
-    GetPullRequestCommentReactionsProtocol,
     GetPullRequestProtocol,
     GetPullRequestReviewProtocol,
     GetRepositoryUserPermissionProtocol,
-    GetReviewCommentReactionsProtocol,
     GetReviewCommentsProtocol,
     PaginationParams,
     Reaction,
-    ReactionResult,
-    ResourceId,
     Review,
     ReviewComment,
 )
@@ -61,6 +50,12 @@ from sentry.seer.autofix.feature.dispatch import (
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.pr_iteration.bot_identity import bot_logins_for_feedback
 from sentry.seer.autofix.pr_iteration.cap_exhausted import assign_user_for_exhausted_cap
+from sentry.seer.autofix.pr_iteration.completion_reactions import (
+    _add_comment_reaction,
+    ack_feedback,
+    react_to_feedback_held_for_credits,
+    resume_feedback_after_credits,
+)
 from sentry.seer.autofix.pr_iteration.constants import PR_ITERATION_PROVIDER
 from sentry.seer.autofix.pr_iteration.emit import (
     PrIterationOutcome,
@@ -91,7 +86,6 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.check_suite import (
     MissingCheckSuiteAutofixRun,
 )
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
-    GithubIssueComment,
     GithubPrCommentFeedbackSource,
     GithubPrCommentFeedbackType,
     GithubPrCommentUser,
@@ -1062,6 +1056,10 @@ def _drain_queued_autofix_feedback(
 
     # Work resumed, so the next credit stop gets its own comment.
     clear_out_of_credits_comment(run_id=run_id, organization_id=organization_id)
+    try:
+        resume_feedback_after_credits(group.organization, run_id, state, feedback_items)
+    except Exception:
+        log_ctx.error("autofix.pr_iteration.consume_feedback.resume_reactions_failed")
     log_ctx.info(
         "autofix.pr_iteration.consume_feedback.trigger_agent",
         outcome="started",
@@ -1082,11 +1080,6 @@ def _hold_for_credits(
     denial_reason: SeerCreditDenialReason | None,
 ) -> None:
     """Put a batch refused for credits back, so the next trigger after a top-up runs it."""
-    # Imported here because completion_reactions imports this module.
-    from sentry.seer.autofix.pr_iteration.completion_reactions import (
-        react_to_feedback_held_for_credits,
-    )
-
     requeue_autofix_feedback(run_id, items)
     try:
         bootstrap_iteration(
@@ -1158,138 +1151,6 @@ def _github_commenter_has_repo_write_access(
         return False
 
     return result["data"]["perms"] in ("write", "admin")
-
-
-def _add_comment_reaction(
-    scm: SourceCodeManager,
-    *,
-    source_type: GithubPrCommentFeedbackType,
-    pr_number: int,
-    comment_id: int,
-    reaction: Reaction,
-) -> None:
-    """React to a PR comment via the SCM platform."""
-    try:
-        if source_type == "github-pr-review-comment":
-            if not isinstance(scm, CreateReviewCommentReactionProtocol):
-                logger.warning("autofix.pr_iteration.comment_trigger.unsupported_provider")
-                return
-            scm_actions.create_review_comment_reaction(
-                scm, str(pr_number), str(comment_id), reaction
-            )
-        else:
-            if not isinstance(scm, CreatePullRequestCommentReactionProtocol):
-                logger.warning("autofix.pr_iteration.comment_trigger.unsupported_provider")
-                return
-            scm_actions.create_pull_request_comment_reaction(
-                scm, str(pr_number), str(comment_id), reaction
-            )
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
-
-
-def _delete_own_comment_reactions(
-    scm: SourceCodeManager,
-    *,
-    source_type: GithubPrCommentFeedbackType,
-    pr_number: int,
-    comment_id: int,
-    reactions: tuple[Reaction, ...],
-) -> None:
-    """Remove our own ``reactions`` from a comment, e.g. the trigger-time :eyes: once :tada: lands.
-
-    Both top-level PR comments and inline review comments get the trigger-time
-    :eyes:, so both are cleaned up here. GitHub keeps issue-comment and
-    review-comment reactions in separate namespaces, so the get/delete calls are
-    dispatched off ``source_type``.
-    """
-    if not isinstance(scm, GetAuthenticatedActorProtocol):
-        logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-        return
-
-    def _own_reaction_ids(results: list[ReactionResult], actor_id: ResourceId) -> list[str]:
-        return [
-            str(result["id"])
-            for result in results
-            if result["content"] in reactions
-            and (author := result.get("author")) is not None
-            and author["id"] == actor_id
-        ]
-
-    try:
-        actor = scm_actions.get_authenticated_actor(scm)
-        actor_id = actor["data"]["id"]
-
-        # GitHub keeps issue-comment and review-comment reactions in separate
-        # namespaces, so the get/delete calls are dispatched off ``source_type``.
-        if source_type == "github-pr-review-comment":
-            if not (
-                isinstance(scm, GetReviewCommentReactionsProtocol)
-                and isinstance(scm, DeleteReviewCommentReactionProtocol)
-            ):
-                logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-                return
-            result = scm_actions.get_review_comment_reactions(scm, str(pr_number), str(comment_id))
-            for reaction_id in _own_reaction_ids(result["data"], actor_id):
-                scm_actions.delete_review_comment_reaction(
-                    scm, str(pr_number), str(comment_id), reaction_id
-                )
-        else:
-            if not (
-                isinstance(scm, GetPullRequestCommentReactionsProtocol)
-                and isinstance(scm, DeletePullRequestCommentReactionProtocol)
-            ):
-                logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-                return
-            result = scm_actions.get_pull_request_comment_reactions(
-                scm, str(pr_number), str(comment_id)
-            )
-            for reaction_id in _own_reaction_ids(result["data"], actor_id):
-                scm_actions.delete_pull_request_comment_reaction(
-                    scm, str(pr_number), str(comment_id), reaction_id
-                )
-    except Exception:
-        logger.exception("autofix.pr_iteration.completion_reaction.delete_eyes_failed")
-
-
-def _add_review_reaction(
-    scm: SourceCodeManager,
-    *,
-    pr_number: int,
-    review_id: int,
-    reaction: Reaction,
-) -> None:
-    """React to a submitted PR review's body via the SCM platform."""
-    if not isinstance(scm, CreatePullRequestReviewReactionProtocol):
-        logger.warning("autofix.pr_iteration.review_trigger.unsupported_provider")
-        return
-    try:
-        scm_actions.create_pull_request_review_reaction(
-            scm, str(pr_number), str(review_id), reaction
-        )
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
-
-
-def _delete_own_review_reactions(
-    scm: SourceCodeManager,
-    *,
-    pr_number: int,
-    review_id: int,
-    reactions: tuple[Reaction, ...],
-) -> None:
-    """Remove our own ``reactions`` from a review body, e.g. the trigger-time :eyes:."""
-    if not isinstance(scm, DeletePullRequestReviewReactionProtocol):
-        logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
-        return
-    # GitHub removes a review reaction by its content, so each one is its own call.
-    for reaction in reactions:
-        try:
-            scm_actions.delete_pull_request_review_reaction(
-                scm, str(pr_number), str(review_id), reaction
-            )
-        except Exception:
-            logger.exception("autofix.pr_iteration.completion_reaction.delete_eyes_failed")
 
 
 def _comment_pr_iteration_ineligible(
@@ -1741,12 +1602,12 @@ def _trigger_pr_iteration_from_comment(
     if comment_id is None:
         return None
 
-    _add_comment_reaction(
+    ack_feedback(
         resolved.scm,
-        source_type=source.type,
+        organization_id=organization_id,
+        run_id=agent_state.run_id,
+        source=source,
         pr_number=pr_number,
-        comment_id=comment_id,
-        reaction="eyes",
     )
 
     logger.info(
@@ -2276,21 +2137,16 @@ def _trigger_pr_iteration_from_review(
             source = feedback_obj.source
             if not source.should_consume(agent_state).ok:
                 continue
-            match source:
-                case GithubPrReviewBodyFeedbackSource():
-                    _add_review_reaction(
-                        scm, pr_number=pr_number, review_id=review_id, reaction="eyes"
-                    )
-                case GithubPrReviewCommentFeedbackSource(
-                    comment=GithubIssueComment(id=int() as comment_id)
-                ):
-                    _add_comment_reaction(
-                        scm,
-                        source_type=source.type,
-                        pr_number=pr_number,
-                        comment_id=comment_id,
-                        reaction="eyes",
-                    )
+            if isinstance(
+                source, (GithubPrReviewBodyFeedbackSource, GithubPrReviewCommentFeedbackSource)
+            ):
+                ack_feedback(
+                    scm,
+                    organization_id=organization_id,
+                    run_id=agent_state.run_id,
+                    source=source,
+                    pr_number=pr_number,
+                )
 
     metrics.incr("autofix.pr_iteration.review_trigger.success")
     logger.info("autofix.pr_iteration.review_trigger.success", extra=log_extra)

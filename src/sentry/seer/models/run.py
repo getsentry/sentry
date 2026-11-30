@@ -142,6 +142,38 @@ class SeerRunPrIteration(DefaultFieldsModel):
 
 
 @cell_silo_model
+class SeerRunFeedbackReaction(DefaultFieldsModel):
+    """The reaction Seer last left on one PR comment, review comment or review body."""
+
+    __relocation_scope__ = RelocationScope.Excluded
+
+    seer_run = FlexibleForeignKey(
+        "seer.SeerRun", on_delete=models.CASCADE, related_name="feedback_reactions"
+    )
+    # github-pr-comment, github-pr-review-comment or github-pr-review-body.
+    source_type = models.CharField(max_length=64)
+    # The comment id, or the review id for a review body.
+    external_id = BoundedBigIntegerField()
+    # eyes, confused or hooray; null when Seer has no record of reacting.
+    reaction = models.CharField(max_length=16, null=True)
+    # GitHub's id for that reaction, to remove it without listing the comment's reactions.
+    # Null for review bodies, whose reactions GitHub removes by content.
+    reaction_id = models.CharField(max_length=64, null=True)
+
+    class Meta:
+        app_label = "seer"
+        db_table = "seer_seerrunfeedbackreaction"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["seer_run", "source_type", "external_id"],
+                name="seer_runfeedbackreaction_unique_source",
+            ),
+        ]
+
+    __repr__ = sane_repr("seer_run_id", "source_type", "external_id", "reaction", "reaction_id")
+
+
+@cell_silo_model
 class SeerRunPullRequest(DefaultFieldsModel):
     """Links a Seer run to a pull request it opened.
 

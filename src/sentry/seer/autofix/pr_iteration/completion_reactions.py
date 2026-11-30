@@ -5,8 +5,20 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from typing import TYPE_CHECKING
 
+import sentry_sdk
+from django.db import router, transaction
+from scm import actions as scm_actions
+from scm.errors import ResourceNotFound
 from scm.manager import SourceCodeManager
-from scm.types import Reaction
+from scm.types import (
+    CreatePullRequestCommentReactionProtocol,
+    CreatePullRequestReviewReactionProtocol,
+    CreateReviewCommentReactionProtocol,
+    DeletePullRequestCommentReactionProtocol,
+    DeletePullRequestReviewReactionProtocol,
+    DeleteReviewCommentReactionProtocol,
+    Reaction,
+)
 from sentry_sdk import traces
 
 from sentry.integrations.github.utils import is_github_rate_limit_sensitive
@@ -17,18 +29,19 @@ from sentry.seer.autofix.pr_iteration.feedback import Feedback, parse_feedback
 from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
     GithubIssueComment,
     GithubPrCommentFeedbackSource,
+    GithubPrCommentFeedbackType,
     GithubPrReviewBodyFeedbackSource,
     GithubPrReviewCommentFeedbackSource,
+    PrCommentSource,
+    feedback_id,
 )
-from sentry.seer.autofix.pr_iteration.iterations import get_iterations, iteration_repos
-from sentry.seer.autofix.pr_iteration.out_of_credits import pr_iteration_out_of_credits
+from sentry.seer.autofix.pr_iteration.iterations import Iteration, get_iterations
+from sentry.seer.autofix.pr_iteration.out_of_credits import (
+    out_of_credits_marker,
+    pr_iteration_out_of_credits,
+)
 from sentry.seer.autofix.pr_iteration.run_markers import get_seer_run
-from sentry.tasks.seer.pr_iteration import (
-    _add_comment_reaction,
-    _add_review_reaction,
-    _delete_own_comment_reactions,
-    _delete_own_review_reactions,
-)
+from sentry.seer.models.run import SeerRun, SeerRunFeedbackReaction
 from sentry.utils import metrics
 
 if TYPE_CHECKING:
@@ -36,14 +49,224 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-PrCommentSource = (
-    GithubPrCommentFeedbackSource
-    | GithubPrReviewCommentFeedbackSource
-    | GithubPrReviewBodyFeedbackSource
-)
 
-OUT_OF_CREDITS_REACTION: Reaction = "confused"
-_PENDING_REACTIONS: tuple[Reaction, ...] = ("eyes", OUT_OF_CREDITS_REACTION)
+def _add_comment_reaction(
+    scm: SourceCodeManager,
+    *,
+    source_type: GithubPrCommentFeedbackType,
+    pr_number: int,
+    comment_id: int,
+    reaction: Reaction,
+) -> str | None:
+    """React to a PR comment and return the reaction's id, or None if that failed."""
+    try:
+        if source_type == "github-pr-review-comment":
+            if not isinstance(scm, CreateReviewCommentReactionProtocol):
+                logger.warning("autofix.pr_iteration.comment_trigger.unsupported_provider")
+                return None
+            result = scm_actions.create_review_comment_reaction(
+                scm, str(pr_number), str(comment_id), reaction
+            )
+        else:
+            if not isinstance(scm, CreatePullRequestCommentReactionProtocol):
+                logger.warning("autofix.pr_iteration.comment_trigger.unsupported_provider")
+                return None
+            result = scm_actions.create_pull_request_comment_reaction(
+                scm, str(pr_number), str(comment_id), reaction
+            )
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        return None
+    return str(result["data"]["id"])
+
+
+def _delete_comment_reaction(
+    scm: SourceCodeManager,
+    *,
+    source_type: GithubPrCommentFeedbackType,
+    pr_number: int,
+    comment_id: int,
+    reaction_id: str,
+) -> None:
+    """Remove a reaction Seer added to a PR comment or review comment."""
+    try:
+        # GitHub keeps issue-comment and review-comment reactions in separate namespaces.
+        if source_type == "github-pr-review-comment":
+            if not isinstance(scm, DeleteReviewCommentReactionProtocol):
+                logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
+                return
+            scm_actions.delete_review_comment_reaction(
+                scm, str(pr_number), str(comment_id), reaction_id
+            )
+        else:
+            if not isinstance(scm, DeletePullRequestCommentReactionProtocol):
+                logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
+                return
+            scm_actions.delete_pull_request_comment_reaction(
+                scm, str(pr_number), str(comment_id), reaction_id
+            )
+    except ResourceNotFound:
+        # Someone already removed it.
+        pass
+    except Exception:
+        logger.exception("autofix.pr_iteration.completion_reaction.delete_reaction_failed")
+
+
+def _add_review_reaction(
+    scm: SourceCodeManager,
+    *,
+    pr_number: int,
+    review_id: int,
+    reaction: Reaction,
+) -> None:
+    """React to a submitted PR review's body via the SCM platform."""
+    if not isinstance(scm, CreatePullRequestReviewReactionProtocol):
+        logger.warning("autofix.pr_iteration.review_trigger.unsupported_provider")
+        return
+    try:
+        scm_actions.create_pull_request_review_reaction(
+            scm, str(pr_number), str(review_id), reaction
+        )
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+
+
+def _delete_own_review_reactions(
+    scm: SourceCodeManager,
+    *,
+    pr_number: int,
+    review_id: int,
+    reactions: tuple[Reaction, ...],
+) -> None:
+    """Remove our own ``reactions`` from a review body, e.g. the trigger-time :eyes:."""
+    if not isinstance(scm, DeletePullRequestReviewReactionProtocol):
+        logger.warning("autofix.pr_iteration.completion_reaction.unsupported_provider")
+        return
+    # GitHub removes a review reaction by its content, so each one is its own call.
+    for reaction in reactions:
+        try:
+            scm_actions.delete_pull_request_review_reaction(
+                scm, str(pr_number), str(review_id), reaction
+            )
+        except Exception:
+            logger.exception("autofix.pr_iteration.completion_reaction.delete_reaction_failed")
+
+
+def _add_reaction(
+    scm: SourceCodeManager, source: PrCommentSource, pr_number: int, reaction: Reaction
+) -> str | None:
+    """Add ``reaction`` and return its id. Review bodies have no reaction ids."""
+    match source:
+        case GithubPrReviewBodyFeedbackSource(review_id=int() as review_id):
+            _add_review_reaction(scm, pr_number=pr_number, review_id=review_id, reaction=reaction)
+        case (
+            GithubPrCommentFeedbackSource(comment=GithubIssueComment(id=int() as comment_id))
+            | GithubPrReviewCommentFeedbackSource(
+                comment=GithubIssueComment(id=int() as comment_id)
+            )
+        ):
+            return _add_comment_reaction(
+                scm,
+                source_type=source.type,
+                pr_number=pr_number,
+                comment_id=comment_id,
+                reaction=reaction,
+            )
+    return None
+
+
+def _remove_reaction(
+    scm: SourceCodeManager,
+    source: PrCommentSource,
+    pr_number: int,
+    reaction: Reaction,
+    reaction_id: str | None,
+) -> None:
+    match source:
+        case GithubPrReviewBodyFeedbackSource(review_id=int() as review_id):
+            # GitHub removes a review reaction by its content, not an id.
+            _delete_own_review_reactions(
+                scm, pr_number=pr_number, review_id=review_id, reactions=(reaction,)
+            )
+        case (
+            GithubPrCommentFeedbackSource(comment=GithubIssueComment(id=int() as comment_id))
+            | GithubPrReviewCommentFeedbackSource(
+                comment=GithubIssueComment(id=int() as comment_id)
+            )
+        ) if reaction_id is not None:
+            _delete_comment_reaction(
+                scm,
+                source_type=source.type,
+                pr_number=pr_number,
+                comment_id=comment_id,
+                reaction_id=reaction_id,
+            )
+
+
+def _set_reaction(
+    scm: SourceCodeManager,
+    seer_run: SeerRun,
+    source: PrCommentSource,
+    pr_number: int,
+    new: Reaction,
+    *,
+    replaces: tuple[Reaction | None, ...],
+) -> bool:
+    """Swap Seer's reaction on ``source`` for ``new`` if it's one of ``replaces``.
+
+    None in ``replaces`` means Seer hasn't reacted yet. Without it, feedback Seer has no
+    record of reacting to is left alone.
+    """
+    external_id = feedback_id(source)
+    if external_id is None:
+        return False
+    with transaction.atomic(router.db_for_write(SeerRunFeedbackReaction)):
+        # Locked until the GitHub calls finish, so changes to one comment apply in turn.
+        rows = SeerRunFeedbackReaction.objects.select_for_update()
+        if None in replaces:
+            row, _ = rows.get_or_create(
+                seer_run=seer_run, source_type=source.type, external_id=external_id
+            )
+        else:
+            try:
+                row = rows.get(seer_run=seer_run, source_type=source.type, external_id=external_id)
+            except SeerRunFeedbackReaction.DoesNotExist:
+                return False
+        if row.reaction not in replaces:
+            return False
+        new_id = _add_reaction(scm, source, pr_number, new)
+        if row.reaction:
+            _remove_reaction(scm, source, pr_number, row.reaction, row.reaction_id)
+        row.reaction = new
+        row.reaction_id = new_id
+        row.save(update_fields=["reaction", "reaction_id", "date_updated"])
+    return True
+
+
+def ack_feedback(
+    scm: SourceCodeManager,
+    *,
+    organization_id: int,
+    run_id: int,
+    source: PrCommentSource,
+    pr_number: int,
+) -> None:
+    """React to feedback as it arrives: :eyes:, or :confused: while the run is out of credits."""
+    if is_github_rate_limit_sensitive(Organization.objects.get_from_cache(id=organization_id).slug):
+        return
+    seer_run = get_seer_run(run_id=run_id, organization_id=organization_id)
+    if seer_run is None:
+        # A legacy run has nowhere to record the reaction.
+        logger.warning("autofix.pr_iteration.ack_reaction.no_seer_run", extra={"run_id": run_id})
+        return
+    held = out_of_credits_marker(seer_run) is not None
+    try:
+        _set_reaction(
+            scm, seer_run, source, pr_number, "confused" if held else "eyes", replaces=(None,)
+        )
+    except Exception:
+        # Reactions are best effort; failing here would retry the webhook.
+        logger.exception("autofix.pr_iteration.ack_reaction_failed", extra={"run_id": run_id})
 
 
 def _record_completion_reaction(outcome: str, amount: int = 1) -> None:
@@ -94,8 +317,8 @@ def _reaction_targets(
     state: SeerRunState,
     sources: Iterable[PrCommentSource],
     record: Callable[[str], None],
-) -> Iterator[tuple[PrCommentSource, str, SourceCodeManager, int]]:
-    """Each source with its repo name, SCM client and PR number. Records why any are skipped."""
+) -> Iterator[tuple[PrCommentSource, SourceCodeManager, int]]:
+    """Each source with its SCM client and PR number. Records why any are skipped."""
     scm_by_repo: dict[str, SourceCodeManager] = {}
     for source in sources:
         repo_name = _repo_name_for_feedback(state, source, run_id, organization.id)
@@ -138,7 +361,93 @@ def _reaction_targets(
             record("no_pr_number")
             continue
 
-        yield source, repo_name, scm, pr_state.pr_number
+        yield source, scm, pr_state.pr_number
+
+
+def _react(
+    organization: Organization,
+    run_id: int,
+    state: SeerRunState,
+    sources: Iterable[PrCommentSource],
+    new: Reaction,
+    replaces: tuple[Reaction | None, ...],
+    outcome: str,
+    record: Callable[[str], None],
+) -> None:
+    """Swap each source's reaction for ``new``, recording ``outcome`` for each one changed."""
+    if is_github_rate_limit_sensitive(organization.slug):
+        record("rate_limit_sensitive")
+        return
+    seer_run = get_seer_run(run_id=run_id, organization_id=organization.id)
+    if seer_run is None:
+        record("no_seer_run")
+        return
+    for source, scm, pr_number in _reaction_targets(organization, run_id, state, sources, record):
+        if feedback_id(source) is None:
+            record("no_comment_id")
+            continue
+        try:
+            changed = _set_reaction(scm, seer_run, source, pr_number, new, replaces=replaces)
+        except Exception:
+            # Reactions are best effort; failing here would retry the caller.
+            logger.exception("autofix.pr_iteration.set_reaction_failed", extra={"run_id": run_id})
+            record("failed")
+            continue
+        record(outcome if changed else "unchanged")
+
+
+def _iteration_sources(iteration: Iteration) -> list[PrCommentSource]:
+    raw = (iteration.blocks[0].message.metadata or {}).get("feedback")
+    return _pr_comment_sources(parse_feedback(raw)) if raw else []
+
+
+@traces.trace
+def react_to_feedback_held_for_credits(
+    organization: Organization,
+    run_id: int,
+    state: SeerRunState,
+    feedback: Iterable[Feedback],
+) -> Counter[str]:
+    """Credits refused to run this feedback: :eyes: becomes :confused:."""
+    outcomes: Counter[str] = Counter()
+    # None: the drain can get here before the webhook's ack, while the ack's row isn't saved yet.
+    _react(
+        organization,
+        run_id,
+        state,
+        _pr_comment_sources(feedback),
+        "confused",
+        (None, "eyes"),
+        "reacted_out_of_credits",
+        _recorder(outcomes),
+    )
+    return outcomes
+
+
+@traces.trace
+def resume_feedback_after_credits(
+    organization: Organization,
+    run_id: int,
+    state: SeerRunState,
+    feedback: Iterable[Feedback],
+) -> Counter[str]:
+    """An iteration started, so feedback credits held or stopped gets :eyes: back."""
+    outcomes: Counter[str] = Counter()
+    sources = [
+        *_pr_comment_sources(feedback),
+        *(source for it in get_iterations(state) for source in _iteration_sources(it)),
+    ]
+    _react(
+        organization,
+        run_id,
+        state,
+        sources,
+        "eyes",
+        ("confused",),
+        "reacted_resumed",
+        _recorder(outcomes),
+    )
+    return outcomes
 
 
 def _stopped_on_credits(organization: Organization, run_id: int, state: SeerRunState) -> bool:
@@ -149,79 +458,15 @@ def _stopped_on_credits(organization: Organization, run_id: int, state: SeerRunS
     return out_of_credits is not None and out_of_credits.unfinished_action is not None
 
 
-def _react_out_of_credits(
-    organization: Organization,
-    run_id: int,
-    state: SeerRunState,
-    sources: Iterable[PrCommentSource],
-    record: Callable[[str], None],
-) -> None:
-    """Swap Seer's :eyes: for :confused: on feedback that credits stopped it from addressing."""
-    # Rate-limit-sensitive orgs skip the extra reaction-delete API calls.
-    delete_eyes = not is_github_rate_limit_sensitive(organization.slug)
-
-    for source, _, scm, pr_number in _reaction_targets(
-        organization, run_id, state, sources, record
-    ):
-        match source:
-            case GithubPrReviewBodyFeedbackSource(review_id=int() as review_id):
-                _add_review_reaction(
-                    scm, pr_number=pr_number, review_id=review_id, reaction=OUT_OF_CREDITS_REACTION
-                )
-                if delete_eyes:
-                    _delete_own_review_reactions(
-                        scm, pr_number=pr_number, review_id=review_id, reactions=("eyes",)
-                    )
-            case (
-                GithubPrCommentFeedbackSource(comment=GithubIssueComment(id=int() as comment_id))
-                | GithubPrReviewCommentFeedbackSource(
-                    comment=GithubIssueComment(id=int() as comment_id)
-                )
-            ):
-                _add_comment_reaction(
-                    scm,
-                    source_type=source.type,
-                    pr_number=pr_number,
-                    comment_id=comment_id,
-                    reaction=OUT_OF_CREDITS_REACTION,
-                )
-                if delete_eyes:
-                    _delete_own_comment_reactions(
-                        scm,
-                        source_type=source.type,
-                        pr_number=pr_number,
-                        comment_id=comment_id,
-                        reactions=("eyes",),
-                    )
-            case _:
-                record("no_comment_id")
-                continue
-        record("reacted_out_of_credits")
-
-
-@traces.trace
-def react_to_feedback_held_for_credits(
-    organization: Organization,
-    run_id: int,
-    state: SeerRunState,
-    feedback: Iterable[Feedback],
-) -> Counter[str]:
-    """Mark PR comments whose feedback Seer credits refused to run, so they don't keep :eyes:."""
-    outcomes: Counter[str] = Counter()
-    _react_out_of_credits(
-        organization, run_id, state, _pr_comment_sources(feedback), _recorder(outcomes)
-    )
-    return outcomes
-
-
 @traces.trace
 def react_to_completed_iteration(
     organization: Organization,
     run_id: int,
     state: SeerRunState,
 ) -> Counter[str]:
-    """React to the latest iteration's PR comments once its turn ends: :tada: when its
-    changes are pushed, or :confused: when Seer credits stopped it first."""
+    """React to PR comments once an iteration's turn ends: :tada: when its changes are
+    pushed, or :confused: when Seer credits stopped it first. Comments from earlier
+    iterations still waiting on their changes get the same."""
     outcomes: Counter[str] = Counter()
     record = _recorder(outcomes)
 
@@ -232,83 +477,29 @@ def react_to_completed_iteration(
         return outcomes
 
     iterations = get_iterations(state)
-    raw = (iterations[-1].blocks[0].message.metadata or {}).get("feedback") if iterations else None
-    if not raw:
+    if not iterations or not (iterations[-1].blocks[0].message.metadata or {}).get("feedback"):
         record("no_feedback")
         return outcomes
 
-    sources = _pr_comment_sources(parse_feedback(raw))
-    if not sources:
+    latest = _iteration_sources(iterations[-1])
+    if not latest:
         record("no_pr_comment_sources")
         return outcomes
+    sources = [*latest, *(source for it in iterations[:-1] for source in _iteration_sources(it))]
 
-    if not is_synced:
-        _react_out_of_credits(organization, run_id, state, sources, record)
-        return outcomes
-
-    changed_repos = iteration_repos(iterations[-1])
-
-    # Rate-limit-sensitive orgs skip the extra reaction-delete API calls.
-    delete_pending = not is_github_rate_limit_sensitive(organization.slug)
-
-    for source, repo_name, scm, pr_number in _reaction_targets(
-        organization, run_id, state, sources, record
-    ):
-        match source:
-            case GithubPrReviewBodyFeedbackSource(review_id=int() as review_id):
-                # Same rule as the review's inline comments: :tada: only if this repo changed.
-                if repo_name in changed_repos:
-                    _add_review_reaction(
-                        scm, pr_number=pr_number, review_id=review_id, reaction="hooray"
-                    )
-                    record("reacted")
-                else:
-                    record("react_skipped_no_changes")
-                if delete_pending:
-                    _delete_own_review_reactions(
-                        scm, pr_number=pr_number, review_id=review_id, reactions=_PENDING_REACTIONS
-                    )
-            case GithubPrCommentFeedbackSource(comment=GithubIssueComment(id=int() as comment_id)):
-                _add_comment_reaction(
-                    scm,
-                    source_type=source.type,
-                    pr_number=pr_number,
-                    comment_id=comment_id,
-                    reaction="hooray",
-                )
-                record("reacted")
-                if delete_pending:
-                    _delete_own_comment_reactions(
-                        scm,
-                        source_type=source.type,
-                        pr_number=pr_number,
-                        comment_id=comment_id,
-                        reactions=_PENDING_REACTIONS,
-                    )
-            case GithubPrReviewCommentFeedbackSource(
-                comment=GithubIssueComment(id=int() as comment_id)
-            ):
-                # Inline review comments only get the :tada: if this iteration committed to their repo.
-                if repo_name in changed_repos:
-                    _add_comment_reaction(
-                        scm,
-                        source_type=source.type,
-                        pr_number=pr_number,
-                        comment_id=comment_id,
-                        reaction="hooray",
-                    )
-                    record("reacted")
-                else:
-                    record("react_skipped_no_changes")
-                if delete_pending:
-                    _delete_own_comment_reactions(
-                        scm,
-                        source_type=source.type,
-                        pr_number=pr_number,
-                        comment_id=comment_id,
-                        reactions=_PENDING_REACTIONS,
-                    )
-            case _:
-                record("no_comment_id")
-
+    if is_synced:
+        _react(
+            organization, run_id, state, sources, "hooray", ("eyes", "confused"), "reacted", record
+        )
+    else:
+        _react(
+            organization,
+            run_id,
+            state,
+            sources,
+            "confused",
+            ("eyes",),
+            "reacted_out_of_credits",
+            record,
+        )
     return outcomes
