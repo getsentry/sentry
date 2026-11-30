@@ -21,7 +21,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {timezoneOptions} from 'sentry/data/timezones';
-import {t, tct} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
@@ -54,9 +54,10 @@ import {
 } from './serviceAccountAccess';
 
 /**
- * The most schedules one automation can run on
+ * The most schedules one automation can run on. The backend supports storing
+ * multiple crons but we simplify to 1 cron per config for now.
  */
-const MAX_SCHEDULES = 5;
+const MAX_SCHEDULES = 1;
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -113,7 +114,7 @@ function getSavedSchedule(cronSchedules: WorkflowCronSchedule[] | null) {
     return;
   }
   return {
-    crontabs: cronSchedules.map(schedule => schedule.crontab),
+    crontabs: cronSchedules.slice(0, MAX_SCHEDULES).map(schedule => schedule.crontab),
     timezone: first.timezone,
   };
 }
@@ -372,7 +373,11 @@ export function ScheduledInvestigationForm(
                             disabled={readOnly || atMax}
                             tooltipProps={{
                               title: atMax
-                                ? t('You have reached the maximum number of crontabs.')
+                                ? tn(
+                                    'An automation can have up to %s crontab.',
+                                    'An automation can have up to %s crontabs.',
+                                    MAX_SCHEDULES
+                                  )
                                 : t('Add a crontab'),
                             }}
                             onClick={() => field.pushValue(DEFAULT_CRONTAB)}
