@@ -31,8 +31,7 @@ export function ReplaySummaryContextProvider({
   const organization = useOrganization();
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
   const mobileProject = replay.isVideoReplay();
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
+  const hasAiSummary = areAiFeaturesAllowed;
   const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
 
   const summaryResult = useReplaySummary(replay, {
