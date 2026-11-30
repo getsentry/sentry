@@ -606,7 +606,7 @@ describe('ProjectAttributeDetails', () => {
         url: editingDetailsEndpoint,
         body: {
           ...customAttribute,
-          context: {isCustom: true, brief: 'Items in the cart.'},
+          context: {isCustom: true, isProjectScoped: true, brief: 'Items in the cart.'},
         },
       });
       const save = MockApiClient.addMockResponse({url: contextEndpoint, method: 'PUT'});
@@ -623,7 +623,7 @@ describe('ProjectAttributeDetails', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
       expect(
-        await screen.findByText('Applies to every project in this organization.')
+        await screen.findByText('Applies to this project only.')
       ).toBeInTheDocument();
       expect(save).not.toHaveBeenCalled();
     });
@@ -639,7 +639,9 @@ describe('ProjectAttributeDetails', () => {
       const save = MockApiClient.addMockResponse({
         url: contextEndpoint,
         method: 'PUT',
-        body: {contexts: []},
+        body: {
+          contexts: [{brief: 'Items', additionalContext: null, examples: ['3\n4', '5']}],
+        },
       });
 
       render(<ProjectAttributeDetails />, {
@@ -660,12 +662,17 @@ describe('ProjectAttributeDetails', () => {
       );
     });
 
-    it('says changes apply to this project only while editing', async () => {
+    it('shows organization-wide metadata without copying it into the form when editing', async () => {
       MockApiClient.addMockResponse({
         url: editingDetailsEndpoint,
         body: {
           ...customAttribute,
-          context: {isCustom: true, brief: 'Items in the cart.'},
+          context: {
+            isCustom: true,
+            brief: 'Items in the cart.',
+            details: ['Counted at checkout.'],
+            examples: ['3'],
+          },
         },
       });
 
@@ -676,10 +683,66 @@ describe('ProjectAttributeDetails', () => {
       });
       await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
 
-      expect(screen.getByText('Changes apply to this project only.')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', {name: 'Description'})).toHaveValue('');
+      expect(screen.getByRole('textbox', {name: 'Notes'})).toHaveValue('');
+      expect(screen.getByRole('textbox', {name: 'Examples'})).toHaveValue('');
+      expect(screen.getByText('Items in the cart.')).toBeInTheDocument();
       expect(
-        screen.queryByText('Applies to every project in this organization.')
-      ).not.toBeInTheDocument();
+        screen.getByText(
+          'Changes apply to this project only, and replace all of the organization-wide metadata below.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('shows organization-wide metadata when all project metadata is cleared', async () => {
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {
+          ...customAttribute,
+          context: {
+            isCustom: true,
+            isProjectScoped: true,
+            brief: 'Project cart.',
+            details: ['Counted at checkout.'],
+            examples: ['3'],
+          },
+        },
+      });
+      const save = MockApiClient.addMockResponse({
+        url: contextEndpoint,
+        method: 'PUT',
+        body: {contexts: []},
+      });
+
+      render(<ProjectAttributeDetails />, {
+        organization: editingOrganization,
+        outletContext: {project},
+        initialRouterConfig: routerConfig,
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      await userEvent.clear(screen.getByRole('textbox', {name: 'Description'}));
+      await userEvent.clear(screen.getByRole('textbox', {name: 'Notes'}));
+      await userEvent.clear(screen.getByRole('textbox', {name: 'Examples'}));
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {
+          ...customAttribute,
+          context: {isCustom: true, brief: 'Organization cart.'},
+        },
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      expect(
+        await screen.findByText('Applies to every project in this organization.')
+      ).toBeInTheDocument();
+      expect(screen.getByText('Organization cart.')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Edit'})).toHaveFocus();
+      expect(save).toHaveBeenCalledWith(
+        contextEndpoint,
+        expect.objectContaining({
+          data: expect.objectContaining({brief: '', additionalContext: '', examples: []}),
+        })
+      );
     });
 
     it('shows the field error when the description is rejected', async () => {
@@ -795,7 +858,7 @@ describe('ProjectAttributeDetails', () => {
         url: editingDetailsEndpoint,
         body: {
           ...customAttribute,
-          context: {isCustom: true, brief: 'Items in the cart.'},
+          context: {isCustom: true, isProjectScoped: true, brief: 'Items in the cart.'},
         },
       });
       const save = MockApiClient.addMockResponse({url: contextEndpoint, method: 'PUT'});

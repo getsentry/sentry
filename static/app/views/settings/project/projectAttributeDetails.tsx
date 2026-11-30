@@ -97,17 +97,22 @@ function AttributeDetails({
   );
   const {data: attribute, error, isPending, isError, refetch} = useQuery(detailsOptions);
 
-  function handleSave(context: Attribute['context']) {
-    queryClient.cancelQueries({queryKey: detailsOptions.queryKey, exact: true});
-    queryClient.setQueryData(
-      detailsOptions.queryKey,
-      previous => previous && {...previous, json: {...previous.json, context}}
-    );
+  async function handleSave(context: Attribute['context']) {
     queryClient.invalidateQueries(
       apiOptions.queryFilter(
         '/organizations/$organizationIdOrSlug/trace-items/attributes/merged/',
         {path: {organizationIdOrSlug: organization.slug}}
       )
+    );
+    const detailsFilter = {queryKey: detailsOptions.queryKey, exact: true};
+    if (!context) {
+      await queryClient.invalidateQueries(detailsFilter);
+      return;
+    }
+    queryClient.cancelQueries(detailsFilter);
+    queryClient.setQueryData(
+      detailsOptions.queryKey,
+      previous => previous && {...previous, json: {...previous.json, context}}
     );
   }
 
@@ -224,12 +229,26 @@ function getEditDisabledReason(
   return t("This attribute can't be edited.");
 }
 
+function getEditDescription(context: Attribute['context']) {
+  if (context?.isProjectScoped) {
+    return t(
+      'Changes apply to this project only. Clear every field to go back to any organization-wide metadata.'
+    );
+  }
+  if (context?.isCustom) {
+    return t(
+      'Changes apply to this project only, and replace all of the organization-wide metadata below.'
+    );
+  }
+  return t('Changes apply to this project only.');
+}
+
 function AttributeMetadata({
   attribute,
   onSave,
 }: {
   attribute: AttributeDetailsResponse;
-  onSave: (context: Attribute['context']) => void;
+  onSave: (context: Attribute['context']) => Promise<void>;
 }) {
   const organization = useOrganization();
   const {project} = useProjectSettingsOutlet();
@@ -254,7 +273,7 @@ function AttributeMetadata({
             <Heading as="h3">{t('Metadata')}</Heading>
             {isEditing ? (
               <Text size="sm" variant="muted">
-                {t('Changes apply to this project only.')}
+                {getEditDescription(context)}
               </Text>
             ) : (
               context?.isCustom && (
@@ -280,18 +299,19 @@ function AttributeMetadata({
               </Button>
             )}
         </Flex>
-        {isEditing ? (
+        {(!isEditing || (context?.isCustom && !context.isProjectScoped)) && (
+          <AttributeMetadataDetails context={context} />
+        )}
+        {isEditing && (
           <ProjectAttributeMetadataForm
             attribute={attribute}
             project={project}
             onCancel={stopEditing}
-            onSave={savedContext => {
-              onSave(savedContext);
+            onSave={async savedContext => {
+              await onSave(savedContext);
               stopEditing();
             }}
           />
-        ) : (
-          <AttributeMetadataDetails context={context} />
         )}
       </Stack>
     </Container>

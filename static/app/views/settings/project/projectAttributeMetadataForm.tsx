@@ -44,7 +44,7 @@ interface SavedAttributeContext {
 }
 
 function toAttributeContext(saved: SavedAttributeContext): Attribute['context'] {
-  const context: NonNullable<Attribute['context']> = {};
+  const context: Attribute['context'] = {isCustom: true, isProjectScoped: true};
   if (saved.brief) {
     context.brief = saved.brief;
   }
@@ -54,9 +54,7 @@ function toAttributeContext(saved: SavedAttributeContext): Attribute['context'] 
   if (saved.examples.length) {
     context.examples = saved.examples;
   }
-  return Object.keys(context).length
-    ? {...context, isCustom: true, isProjectScoped: true}
-    : {};
+  return context;
 }
 
 function parseExamples(examples: string) {
@@ -78,11 +76,11 @@ export function ProjectAttributeMetadataForm({
 }: {
   attribute: Attribute;
   onCancel: () => void;
-  onSave: (context: Attribute['context']) => void;
+  onSave: (context: Attribute['context']) => Promise<void>;
   project: Project;
 }) {
   const organization = useOrganization();
-  const {context} = attribute;
+  const context = attribute.context?.isProjectScoped ? attribute.context : undefined;
 
   const mutation = useMutation({
     mutationFn: (payload: AttributeContextPayload) =>
@@ -99,14 +97,14 @@ export function ProjectAttributeMetadataForm({
           ...payload,
         },
       }),
-    onSuccess: ({contexts}) => {
+    onSuccess: async ({contexts}) => {
       trackAnalytics('settings.attribute_metadata.changed', {
         organization,
         attribute_type: attribute.attributeType,
       });
       toast.success(t('Saved attribute metadata.'));
       const [saved] = contexts;
-      onSave(saved ? toAttributeContext(saved) : {});
+      await onSave(saved && toAttributeContext(saved));
     },
   });
 
