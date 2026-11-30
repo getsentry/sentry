@@ -170,6 +170,28 @@ describe('ConnectScmModal after the install', () => {
   });
 });
 
+it('offers Cursor Origin when Seer supports it for the org', async () => {
+  const org = OrganizationFixture({features: ['seer-cursor-origin-support']});
+  MockApiClient.addMockResponse({
+    url: `/organizations/${org.slug}/config/integrations/`,
+    body: {
+      providers: [
+        GitHubIntegrationProviderFixture(),
+        GitHubIntegrationProviderFixture({key: 'cursor_origin', name: 'Cursor Origin'}),
+      ],
+    },
+  });
+  mockRepoAccess('no_scm_integration');
+  renderGlobalModal({organization: org});
+  act(() => openConnectScmModal({organization: org, repoName: 'acme/app'}));
+
+  await userEvent.click(await screen.findByRole('button', {name: 'More providers'}));
+
+  expect(
+    await screen.findByRole('menuitemradio', {name: 'Cursor Origin'})
+  ).toBeInTheDocument();
+});
+
 describe('useConnectScmModalFromUrl', () => {
   beforeEach(() => {
     MockApiClient.addMockResponse({
