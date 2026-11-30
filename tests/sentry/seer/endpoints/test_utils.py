@@ -7,19 +7,16 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
+from sentry.auth.access import from_user
 from sentry.seer.endpoints.utils import (
     ResolvedSeerRun,
     record_manual_continuation,
     resolve_seer_run,
 )
-from sentry.seer.models.run import SeerRunMirrorStatus
-from sentry.testutils.cases import TestCase
-from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
-from sentry.auth.access import from_user
-from sentry.seer.endpoints.utils import ResolvedSeerRun, resolve_seer_run
 from sentry.seer.models.run import SeerAgentRun, SeerRunMirrorStatus
 from sentry.testutils.cases import TestCase
 from sentry.users.models.user import User
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 
 class TestRecordManualContinuation:
@@ -73,6 +70,7 @@ class TestRecordManualContinuation:
             record_manual_continuation(request, run_id=456)
 
         mock_count.assert_not_called()
+
 
 class ResolveSeerRunTest(TestCase):
     """Branch matrix for ``resolve_seer_run``.
