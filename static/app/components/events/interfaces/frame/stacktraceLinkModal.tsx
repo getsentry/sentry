@@ -3,14 +3,13 @@ import {IconOpen} from '@sentry/icons/open';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
-import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
@@ -42,7 +41,7 @@ type RepoPathParsingResponse = {
   stackRoot: string;
 };
 
-const schema = z.object({sourceUrl: z.string()});
+const schema = z.object({sourceUrl: z.url(t('Enter a valid URL'))});
 
 function firstMessage(value: unknown) {
   return Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined;
@@ -198,6 +197,26 @@ export function StacktraceLinkModal({
       });
       return configData;
     },
+    onError: error => {
+      const message = getSubmitErrorMessage(error);
+      toast.error(
+        message === 'Could not find repo'
+          ? tct(
+              'We can’t access this repository. [link:Add it] or use a URL from a connected repository.',
+              {
+                link: (
+                  <Link
+                    onClick={onManualSetup}
+                    to={`/settings/${organization.slug}/repos/`}
+                  />
+                ),
+              }
+            )
+          : message.includes('blank')
+            ? t('URL is required.')
+            : message
+      );
+    },
     onSuccess: (configData, fileUrl) => {
       toast.success(t('Stack trace configuration saved.'));
       trackAnalytics('integrations.stacktrace_complete_setup', {
@@ -227,35 +246,14 @@ export function StacktraceLinkModal({
     },
   });
 
-  const error = mutation.error ? getSubmitErrorMessage(mutation.error) : null;
-
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        <h4>{t('Set up Code Mapping')}</h4>
+        <Heading as="h4">{t('Set up Code Mapping')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
-          {error && (
-            <Alert variant="danger">
-              {error === 'Could not find repo'
-                ? tct(
-                    'We can’t access this repository. [link:Add it] or use a URL from a connected repository.',
-                    {
-                      link: (
-                        <Link
-                          onClick={onManualSetup}
-                          to={`/settings/${organization.slug}/repos/`}
-                        />
-                      ),
-                    }
-                  )
-                : error.includes('blank')
-                  ? t('URL is required.')
-                  : error}
-            </Alert>
-          )}
-          <div>
+          <Text as="p" trim={false}>
             {hasOneSourceCodeIntegration
               ? tct(
                   'We couldn’t find the source file automatically. Paste its [provider] URL so we can link to the source and identify suspect commits.',
@@ -264,7 +262,7 @@ export function StacktraceLinkModal({
               : t(
                   'We couldn’t find the source file automatically. Paste its URL so we can link to the source and identify suspect commits.'
                 )}
-          </div>
+          </Text>
           <StyledList symbol="colored-numeric">
             <li>
               <Stack
@@ -274,7 +272,7 @@ export function StacktraceLinkModal({
                 gap="md"
                 maxWidth="calc(100% - 25px - 8px)"
               >
-                <div>
+                <Text as="div" trim={false}>
                   {hasOneSourceCodeIntegration ? (
                     <ExternalLink href={sourceUrl}>
                       <Flex as="span" align="center" gap="xs">
@@ -289,7 +287,7 @@ export function StacktraceLinkModal({
                   ) : (
                     t('Open your source code provider')
                   )}
-                </div>
+                </Text>
               </Stack>
             </li>
             <li>
@@ -300,7 +298,9 @@ export function StacktraceLinkModal({
                 gap="md"
                 maxWidth="calc(100% - 25px - 8px)"
               >
-                <div>{t('Find the repository containing this file')}</div>
+                <Text as="div" trim={false}>
+                  {t('Find the repository containing this file')}
+                </Text>
                 <Grid
                   columns="minmax(0, 1fr) auto"
                   align="start"
@@ -328,27 +328,29 @@ export function StacktraceLinkModal({
                 gap="md"
                 maxWidth="calc(100% - 25px - 8px)"
               >
-                <div>
+                <Text as="div" trim={false}>
                   {suggestions.length
                     ? t('Copy a suggested URL or paste the file URL')
                     : t('Paste the file URL')}
-                </div>
+                </Text>
                 {suggestions.length ? (
-                  <Suggestions>
+                  <Stack background="secondary" radius="md" padding="md md md xl">
                     {suggestions.map((suggestion, i) => {
                       return (
-                        <div key={i} style={{display: 'flex', alignItems: 'center'}}>
-                          <SuggestionOverflow>{suggestion}</SuggestionOverflow>
+                        <Flex key={i} align="center">
+                          <Text ellipsis dir="rtl" trim={false}>
+                            {suggestion}
+                          </Text>
                           <CopyToClipboardButton
                             variant="transparent"
                             text={suggestion}
                             size="xs"
                             aria-label={t('Copy suggestion to clipboard')}
                           />
-                        </div>
+                        </Flex>
                       );
                     })}
-                  </Suggestions>
+                  </Stack>
                 ) : null}
 
                 <form.AppField name="sourceUrl">
@@ -389,20 +391,4 @@ const StyledList = styled(List)`
     position: relative;
     min-width: 25px;
   }
-`;
-
-const Suggestions = styled('div')`
-  background-color: ${p => p.theme.colors.surface200};
-  border-radius: ${p => p.theme.radius.md};
-  padding: ${p => p.theme.space.md} ${p => p.theme.space.md} ${p => p.theme.space.md}
-    ${p => p.theme.space.xl};
-`;
-
-const SuggestionOverflow = styled('div')`
-  display: block;
-  width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  direction: rtl;
 `;
