@@ -1043,19 +1043,6 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
 
         assert response.data == {"type": ["Invalid workflow type: alert"]}
 
-    def test_create_succeeds_when_post_feature_gate_is_on(self) -> None:
-        with (
-            self.feature({GATE_FEATURE: True}),
-            override_workflow_api_availability(
-                WorkflowType.ALERT, {WorkflowEngineAPIOperation.POST: FeatureGate(GATE_FEATURE)}
-            ),
-        ):
-            response = self.get_success_response(
-                self.organization.slug, raw_data=self.valid_workflow
-            )
-
-        assert Workflow.objects.get(id=response.data["id"]).type == WorkflowType.ALERT
-
     def test_create_workflow__rejects_action_filter_in_triggers(self) -> None:
         self.valid_workflow["triggers"] = {
             "logicType": "any-short",

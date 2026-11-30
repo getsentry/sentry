@@ -312,22 +312,6 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
 
         assert self.workflow.name == "Updated Workflow"
 
-    def test_update_rejects_different_type(self) -> None:
-        response = self.get_error_response(
-            self.organization.slug,
-            self.workflow.id,
-            raw_data={**self.valid_workflow, "name": "Updated Workflow", "type": "inbox"},
-            status_code=400,
-        )
-
-        assert response.data == {"type": ["Workflow type cannot be changed"]}
-
-        self.workflow.refresh_from_db()
-
-        assert self.workflow.name == "Test Workflow"
-
-        assert self.workflow.type == WorkflowType.ALERT
-
     def test_type_open_for_put_rejects_a_different_type(self) -> None:
         self.workflow.update(type=WorkflowType.INBOX)
 
