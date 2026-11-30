@@ -84,14 +84,14 @@ describe('getNextCronFiring', () => {
     ).toBe('2026-11-02T14:00:00.000Z');
   });
 
-  it('skips a time that daylight saving removes', () => {
-    // 2:30 AM does not exist in New York on March 8th 2026
+  it('fires a time that daylight saving removes when the clocks change', () => {
+    // 2:30 AM does not exist in New York on March 8th 2026, so it fires at 3:00 AM
     expect(
       getNextCronFiring(
         {crontab: '30 2 * * *', timezone: 'America/New_York'},
         new Date('2026-03-08T05:00:00Z')
       )?.toISOString()
-    ).toBe('2026-03-09T06:30:00.000Z');
+    ).toBe('2026-03-08T07:00:00.000Z');
   });
 });
 

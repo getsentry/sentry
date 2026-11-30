@@ -144,6 +144,9 @@ function parseCrontab(crontab: string) {
     daysOfWeek,
     // When both day fields are restricted, a day matching either one fires
     matchesEitherDay: !dayOfMonth.startsWith('*') && !dayOfWeek.startsWith('*'),
+    // A schedule with a fixed minute and hour still fires on a day when daylight
+    // saving skips its time. The backend scheduler follows the same rule
+    shiftsSkippedTimes: !minute.startsWith('*') && !hour.startsWith('*'),
   };
 }
 
@@ -156,7 +159,8 @@ export function getNextCronFiring(
   now: Date
 ): Date | undefined {
   const parsed = parseCrontab(schedule.crontab);
-  if (!parsed || !moment.tz.zone(schedule.timezone)) {
+  const zone = moment.tz.zone(schedule.timezone);
+  if (!parsed || !zone) {
     return undefined;
   }
 
@@ -178,12 +182,18 @@ export function getNextCronFiring(
           {year: day.year(), month: day.month(), date: day.date(), hour, minute},
           schedule.timezone
         );
-        // A time skipped by daylight saving does not exist on this day
+        let firingTime: number | undefined = firing.valueOf();
+        // A time skipped by daylight saving does not exist on this day. Moment
+        // returns a later time instead, e.g. 03:30 when asked for 02:30, so a
+        // different hour or minute means the time was skipped
         if (firing.hour() !== hour || firing.minute() !== minute) {
-          continue;
+          // It fires at the moment the clocks change, e.g. 02:30 fires at 03:00
+          firingTime = parsed.shiftsSkippedTimes
+            ? zone.untils.findLast(until => until <= firing.valueOf())
+            : undefined;
         }
-        if (firing.valueOf() > now.getTime()) {
-          return firing.toDate();
+        if (firingTime !== undefined && firingTime > now.getTime()) {
+          return new Date(firingTime);
         }
       }
     }
