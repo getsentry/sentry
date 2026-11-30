@@ -274,11 +274,10 @@ class TestCollection(TestCase):
             with pytest.raises(SnubaError, match="query failure"):
                 collect(self.organization, [self.project], START, START + MINUTE, "1m")
 
-        # LIMIT BY caps null and empty environments as separate partitions, but
-        # both are the "" scope, so together they can exceed its slice bound.
+        # LIMIT BY caps null and empty environments as separate partitions, so
+        # more rows than both partitions allow means the bound was not applied.
         slices = [
-            *({"environment": None, "transaction": f"/null-{i}"} for i in range(MAX_SLICES)),
-            {"environment": "", "transaction": "/empty"},
+            {"environment": None, "transaction": f"/null-{i}"} for i in range(2 * MAX_SLICES + 1)
         ]
         with (
             mock.patch(RAW_SNQL, return_value={"data": []}),
@@ -292,6 +291,42 @@ class TestCollection(TestCase):
         ):
             with pytest.raises(IncompleteCollection, match="partition limit"):
                 collect(self.organization, [self.project], START, START + MINUTE, "1m")
+
+    def test_merges_null_and_empty_environment_slices(self) -> None:
+        # Null and empty environments are separate LIMIT BY partitions of the ""
+        # scope. Together they exceed its slice bound, so the busiest merged
+        # slices are kept: "/null-9" ranks first on its combined count, and
+        # "/empty" ties "/null-5" but sorts first, leaving out "/null-8".
+        slices: list[dict[str, Any]] = [
+            *(
+                {"environment": None, "transaction": f"/null-{i}", "count()": 100 - i}
+                for i in range(MAX_SLICES)
+            ),
+            {"environment": "", "transaction": "/null-9", "count()": 50},
+            {"environment": "", "transaction": "/empty", "count()": 95},
+        ]
+
+        def discover(
+            *, query_string: str, selected_columns: list[str], **kwargs: object
+        ) -> dict[str, list[dict[str, Any]]]:
+            if selected_columns == ["environment", "count()"]:
+                if query_string == REQUEST_QUERY:
+                    return {"data": [{"environment": None, "count()": 5}]}
+                return {"data": []}
+            return {"data": slices}
+
+        with (
+            mock.patch(RAW_SNQL, return_value={"data": []}),
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_table_query", side_effect=discover) as table,
+            mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
+        ):
+            rows = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+
+        assert table.call_args_list[1].kwargs["limit"] == 2 * MAX_SLICES + 1
+        endpoints = {row.dim_value for row in rows if row.signal == Signal.ENDPOINTS}
+        assert endpoints == {f"/null-{i}" for i in range(MAX_SLICES) if i != 8} | {"/empty"}
+        assert {row.env for row in rows if row.signal == Signal.ENDPOINTS} == {""}
 
     def test_hourly_request_and_reject_foreign_project(self) -> None:
         foreign = self.create_project(organization=self.create_organization())
