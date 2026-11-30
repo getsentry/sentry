@@ -1107,12 +1107,10 @@ class MergeGroupsTest(TestCase):
         force_authenticate(http_request, user=self.user)
         update_groups(Request(http_request), group_list, data={"merge": 1})
 
-        call_args = mock_handle_merge.call_args.args
-
-        # Have to convert to ids because first argument is a queryset
-        assert [group.id for group in call_args[0]] == group_ids
-        assert call_args[1] == {project.id: project}
-        assert mock_handle_merge.call_args.kwargs["creator"]["created_by_id"] == self.user.id
+        groups, project_lookup, creator = mock_handle_merge.call_args.args
+        assert [group.id for group in groups] == group_ids
+        assert project_lookup == {project.id: project}
+        assert creator["created_by_id"] == self.user.id
 
     @patch("sentry.api.helpers.group_index.update.handle_merge")
     def test_multiple_projects(self, mock_handle_merge: MagicMock) -> None:
