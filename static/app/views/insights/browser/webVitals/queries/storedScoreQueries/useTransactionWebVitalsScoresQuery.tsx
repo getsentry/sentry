@@ -171,7 +171,7 @@ export const useTransactionWebVitalsScoresQuery = ({
     },
     Referrer.WEB_VITAL_TRANSACTIONS_SCORES
   );
-  // The opportunity is each page's missing score over the scores of every page
+  // Total scores across every page, the denominator of each page's opportunity
   const metricsTotals = useTraceMetrics(
     {enabled: metricsEnabled, search: metricsSearch, limit: 1, fields: [scoreCountField]},
     Referrer.WEB_VITAL_TRANSACTIONS_SCORES
