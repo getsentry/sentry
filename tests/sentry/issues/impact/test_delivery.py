@@ -87,8 +87,8 @@ class DeliverImpactAssessmentTest(TestCase):
             )
 
         mock_trigger.assert_called_once()
-        group, action = mock_trigger.call_args.args
-        assert group == self.group
+        assert mock_trigger.call_args.kwargs["group"] == self.group
+        action = mock_trigger.call_args.kwargs["action"]
         assert isinstance(action, ImpactAssessmentAction)
         assert action.score == 85
 

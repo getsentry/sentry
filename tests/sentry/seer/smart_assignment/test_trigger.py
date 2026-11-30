@@ -643,6 +643,7 @@ class TriggerSmartAssignmentTest(TestCase):
     @patch(CLIENT_PATH)
     def test_smart_assignment_for_impact(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
+        other_group = self.create_group()
         with (
             self.feature(RUN_FEATURES),
             self.options({"seer.smart_assignment.min_impact_score": 80.0}),
@@ -650,9 +651,9 @@ class TriggerSmartAssignmentTest(TestCase):
             trigger_smart_assignment_for_impact(self.group, self._impact(79))
             mock_client_cls.return_value.start_feature_run.assert_not_called()
             trigger_smart_assignment_for_impact(self.group, self._impact(80))
-            trigger_smart_assignment_for_impact(self.group, self._impact(85.0))
+            trigger_smart_assignment_for_impact(other_group, self._impact(85.0))
 
-        mirrors = self._mirrors()
+        mirrors = self._mirrors() + self._mirrors(other_group)
         assert len(mirrors) == 2
         for mirror in mirrors:
             assert mirror.extras["trigger"] == GroupActionType.IMPACT_ASSESSMENT.name
