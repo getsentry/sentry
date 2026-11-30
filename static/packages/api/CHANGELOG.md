@@ -1,3 +1,7 @@
+## 3.9.0
+
+- No documented changes.
+
 ## 3.8.0
 
 - No documented changes.
