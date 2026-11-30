@@ -1,10 +1,10 @@
 import styled from '@emotion/styled';
 import {usePress} from '@react-aria/interactions';
-import {IconHide} from '@sentry/icons/hide';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {CrossedOutIcon} from 'sentry/components/seer/markdown/embeds/crossedOutIcon';
 import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {t} from 'sentry/locale';
 import {
@@ -52,7 +52,7 @@ export function SeerSelectionPill({
   onToggle,
 }: SeerSelectionPillProps) {
   const {pressProps} = usePress({onPress: onToggle});
-  const Icon = isIncluded ? SEER_EMBED_ICONS[itemType] : IconHide;
+  const Icon = SEER_EMBED_ICONS[itemType];
 
   return (
     <Tooltip
@@ -70,7 +70,7 @@ export function SeerSelectionPill({
         aria-pressed={isIncluded}
         aria-label={t('Include %s in context', label)}
         variant={isIncluded ? 'info' : 'muted'}
-        icon={<Icon />}
+        icon={isIncluded ? <Icon /> : <CrossedOutIcon icon={Icon} />}
       >
         {label}
       </TogglePill>

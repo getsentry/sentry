@@ -80,4 +80,12 @@ describe('Seer composer toolbar', () => {
   it.snapshot('replay selection turned off', () => (
     <ComposerWithSelection isIncluded={false} itemType="replay" label="3 replays" />
   ));
+
+  it.snapshot('monitor selection turned off', () => (
+    <ComposerWithSelection isIncluded={false} itemType="monitor" label="2 monitors" />
+  ));
+
+  it.snapshot('alert selection turned off', () => (
+    <ComposerWithSelection isIncluded={false} itemType="alert" label="4 alerts" />
+  ));
 });

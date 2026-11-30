@@ -1,5 +1,4 @@
 import {Fragment, type ComponentType} from 'react';
-import {IconHide} from '@sentry/icons/hide';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
@@ -48,6 +47,10 @@ function iconPath(Icon: ComponentType<SVGIconProps>) {
 
 function shownIconPath(toggle: HTMLElement) {
   return toggle.querySelector('path')?.getAttribute('d');
+}
+
+function crossOut(toggle: HTMLElement) {
+  return toggle.querySelector('[data-test-id="cross-out"]');
 }
 
 const ONE_ISSUE: Selection = {itemType: 'issue', count: 1};
@@ -113,7 +116,7 @@ describe('SeerSelectionToggle', () => {
     expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS[selection.itemType]));
   });
 
-  it('shows the hidden icon when turned off, and the item icon again when turned on', async () => {
+  it('crosses out the item icon when turned off, and shows it plain again when turned on', async () => {
     render(
       <Fragment>
         <Publisher selection={THREE_ISSUES} />
@@ -126,15 +129,18 @@ describe('SeerSelectionToggle', () => {
     });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS.issue));
+    expect(crossOut(toggle)).not.toBeInTheDocument();
 
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(shownIconPath(toggle)).toBe(iconPath(IconHide));
+    expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS.issue));
+    expect(crossOut(toggle)).toBeInTheDocument();
     expect(toggle).toHaveTextContent('3 issues');
 
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     expect(shownIconPath(toggle)).toBe(iconPath(SEER_EMBED_ICONS.issue));
+    expect(crossOut(toggle)).not.toBeInTheDocument();
   });
 
   it('is a single focusable toggle that the keyboard can press', async () => {
