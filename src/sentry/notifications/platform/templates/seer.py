@@ -495,6 +495,57 @@ class SeerInvestigationStatusTemplate(NotificationTemplate[SeerInvestigationStat
         )
 
 
+class SeerInvestigationAnnouncement(NotificationData):
+    """The channel message Seer opens a thread with when an investigation is worth following."""
+
+    headline: str
+    investigation_url: str
+    source: NotificationSource = NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT
+
+
+@template_registry.register(NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT)
+class SeerInvestigationAnnouncementTemplate(NotificationTemplate[SeerInvestigationAnnouncement]):
+    category = NotificationCategory.SEER
+    example_data = SeerInvestigationAnnouncement(
+        organization_id=1,
+        headline="Investigating Checkout p95 latency",
+        investigation_url="https://sentry.io/organizations/example/seer/investigations/1/",
+    )
+    hide_from_debugger = True
+
+    def render(self, data: SeerInvestigationAnnouncement) -> NotificationRenderedTemplate:
+        return NotificationRenderedTemplate(
+            subject=data.headline,
+            body=[],
+            actions=[
+                NotificationRenderedAction(label="View investigation", link=data.investigation_url)
+            ],
+        )
+
+
+class SeerInvestigationUpdate(NotificationData):
+    """A finding Seer judged worth a reply in an announced investigation's thread."""
+
+    text: str
+    source: NotificationSource = NotificationSource.SEER_INVESTIGATION_UPDATE
+
+
+@template_registry.register(NotificationSource.SEER_INVESTIGATION_UPDATE)
+class SeerInvestigationUpdateTemplate(NotificationTemplate[SeerInvestigationUpdate]):
+    category = NotificationCategory.SEER
+    example_data = SeerInvestigationUpdate(
+        organization_id=1,
+        text="Ruled out the 14:00 deploy: latency started climbing 6 minutes before it shipped.",
+    )
+    hide_from_debugger = True
+
+    def render(self, data: SeerInvestigationUpdate) -> NotificationRenderedTemplate:
+        return NotificationRenderedTemplate(
+            subject="Seer investigation update",
+            body=[ParagraphSection(blocks=[PlainTextBlock(text=data.text)])],
+        )
+
+
 class SeerInvestigationConclusion(NotificationData):
     """The summary of a finished Seer investigation, posted in the alert's Slack thread."""
 
