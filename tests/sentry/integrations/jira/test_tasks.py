@@ -116,7 +116,9 @@ class FindStaleForgeTokensTest(TestCase):
 
         find_stale_forge_tokens()
 
-        assert sorted(call.kwargs["tags"]["kind"] for call in mock_metrics.incr.call_args_list) == [
-            "connect",
-            "forge",
-        ]
+        mock_metrics.incr.assert_any_call(
+            "jira.forge.stale_token", amount=1, tags={"kind": "forge"}
+        )
+        mock_metrics.incr.assert_any_call(
+            "jira.forge.stale_token", amount=1, tags={"kind": "connect"}
+        )

@@ -1,5 +1,6 @@
 import logging
 import time
+from collections import Counter
 
 import orjson
 from django.db import router, transaction
@@ -119,9 +120,11 @@ def find_stale_forge_tokens() -> None:
     """
     Counts active Jira integrations whose Forge token expired more than a day ago. Forge
     doesn't promise an uninstall event, so a site that stopped sending hourly tokens has
-    most likely uninstalled the app. This only reports them for now.
+    most likely uninstalled the app. It isn't proof, though: Forge doesn't retry a failed
+    trigger, so an outage on our side looks the same. This only reports them for now.
     """
     stale_before = time.time() - FORGE_STALE_TOKEN_AGE
+    stale = Counter({"connect": 0, "forge": 0})
     for integration in RangeQuerySetWrapper(
         Integration.objects.filter(provider="jira", status=ObjectStatus.ACTIVE)
     ):
@@ -129,8 +132,10 @@ def find_stale_forge_tokens() -> None:
         if not forge or forge.get("system_token_expires_at", 0) > stale_before:
             continue
         kind = "connect" if "shared_secret" in integration.metadata else "forge"
-        metrics.incr("jira.forge.stale_token", tags={"kind": kind})
+        stale[kind] += 1
         logger.info(
             "jira.forge.stale_token",
             extra={"integration_id": integration.id, "kind": kind},
         )
+    for kind, count in stale.items():
+        metrics.incr("jira.forge.stale_token", amount=count, tags={"kind": kind})
