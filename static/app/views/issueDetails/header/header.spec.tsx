@@ -7,7 +7,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {IssueCategory, ProgressState} from 'sentry/types/group';
+import {IssueCategory, IssueType, ProgressState} from 'sentry/types/group';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
 import {ReprocessingStatus} from 'sentry/views/issueDetails/utils';
@@ -164,6 +164,85 @@ describe('GroupHeader', () => {
         await screen.findByRole('button', {name: 'Copy Issue Short-ID'})
       ).toBeInTheDocument();
       expect(screen.getByText(group.shortId)).toBeInTheDocument();
+    });
+
+    it('hides the stats for issue types without event and user counts', async () => {
+      const metricGroup = GroupFixture({
+        ...group,
+        issueCategory: IssueCategory.METRIC,
+        issueType: IssueType.METRIC_ISSUE,
+      });
+      render(
+        <GroupDataContextProvider group={metricGroup} project={metricGroup.project}>
+          <GroupHeader
+            {...defaultProps}
+            group={metricGroup}
+            project={project}
+            event={null}
+          />
+        </GroupDataContextProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByRole('heading', {name: /^Issue, /})).toBeInTheDocument();
+      expect(screen.queryByRole('list', {name: 'Issue stats'})).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('link', {name: 'Events (total)'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the upsampling tag only for projects that upsample errors', async () => {
+      const upsampledProject = ProjectFixture({
+        ...project,
+        features: [...project.features, 'error-upsampling'],
+      });
+      const {unmount} = render(
+        <GroupDataContextProvider group={group} project={group.project}>
+          <GroupHeader {...defaultProps} group={group} project={project} event={null} />
+        </GroupDataContextProvider>,
+        {organization}
+      );
+
+      expect(
+        await screen.findByRole('link', {name: 'Events (total)'})
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Errors Upsampled')).not.toBeInTheDocument();
+      unmount();
+
+      render(
+        <GroupDataContextProvider group={group} project={group.project}>
+          <GroupHeader
+            {...defaultProps}
+            group={group}
+            project={upsampledProject}
+            event={null}
+          />
+        </GroupDataContextProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByText('Errors Upsampled')).toBeInTheDocument();
+    });
+
+    it('drops the sort from the issues breadcrumb', async () => {
+      render(
+        <GroupDataContextProvider group={group} project={group.project}>
+          <GroupHeader {...defaultProps} group={group} project={project} event={null} />
+        </GroupDataContextProvider>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
+              query: {project: '1', sort: 'freq'},
+            },
+          },
+        }
+      );
+
+      const issuesLink = await screen.findByRole('link', {name: 'Issues'});
+      expect(issuesLink).toHaveAttribute('href', expect.stringContaining('project=1'));
+      expect(issuesLink).not.toHaveAttribute('href', expect.stringContaining('sort='));
     });
 
     it('renders the title without escape codes and the message in color when given ANSI metadata', async () => {
