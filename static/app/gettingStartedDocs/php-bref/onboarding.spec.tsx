@@ -31,9 +31,7 @@ describe('bref onboarding docs', () => {
   });
 
   it('renders the Symfony setup', () => {
-    renderWithOnboardingLayout(docs, {
-      selectedOptions: {framework: Framework.SYMFONY},
-    });
+    renderWithOnboardingLayout(docs, {selectedOptions: {framework: Framework.SYMFONY}});
 
     expect(
       screen.getByText(textWithMarkupMatcher(/composer require sentry\/sentry-symfony/))
@@ -49,9 +47,7 @@ describe('bref onboarding docs', () => {
   });
 
   it('renders the plain PHP setup', () => {
-    renderWithOnboardingLayout(docs, {
-      selectedOptions: {framework: Framework.PHP},
-    });
+    renderWithOnboardingLayout(docs, {selectedOptions: {framework: Framework.PHP}});
 
     expect(
       screen.getByText(textWithMarkupMatcher(/composer require sentry\/sentry$/))
