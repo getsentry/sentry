@@ -40,7 +40,11 @@ import {
   usePageReferrer,
 } from 'sentry/views/seerExplorer/utils';
 
-import {SEND_MESSAGE_MUTATION_KEY, useIsSeerChatBusy} from './useIsSeerChatBusy';
+import {
+  SEND_MESSAGE_MUTATION_KEY,
+  useIsSeerChatBusy,
+  useIsSendingToSeerChat,
+} from './useIsSeerChatBusy';
 import {usePageContextCapture} from './usePageContextCapture';
 
 type SeerExplorerChatResponse = {
@@ -449,6 +453,7 @@ export const useSeerExplorer = () => {
   const pollingState = runId === null ? undefined : chatStates[runId]?.polling;
   const isPolling = pollingState === 'polling' || pollingState === 'polling-with-backoff';
   const isTimedOut = pollingState === 'timed-out';
+  const isSendingToCurrentRun = useIsSendingToSeerChat(runId);
   const isBusy = useIsSeerChatBusy(runId);
 
   const {
@@ -768,7 +773,7 @@ export const useSeerExplorer = () => {
     /** The session itself came back errored with nothing to render. */
     hasSessionLoadError,
     errorStatusCode,
-    isTimedOut,
+    isTimedOut: isTimedOut && !isSendingToCurrentRun,
     sendMessage,
     /** Set when the last chat message or user-input response failed, until a later request succeeds. */
     requestError: currentRequestError,
