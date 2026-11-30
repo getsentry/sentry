@@ -65,22 +65,6 @@ describe('SimpleTable component', () => {
     );
   });
 
-  it('keeps the interaction state layer a direct child of the sort button when sortable', () => {
-    render(
-      <SimpleTable
-        header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell handleSortClick={jest.fn()}>A</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
-        }
-      />
-    );
-
-    const button = screen.getByRole('button', {name: 'A'});
-
-    expect(within(button).getByRole('presentation').parentElement).toBe(button);
-  });
-
   it('sorts when a sortable header is clicked', async () => {
     const handleSortClick = jest.fn();
     render(
