@@ -555,10 +555,10 @@ def trigger_autofix_agent(
         )
         return feature_run
     except NoSeerQuotaException:
-        outcome = "declined_quota"
+        outcome = "declined_no_quota"
         raise
     except SeerOutOfCreditsException:
-        outcome = "declined_credits"
+        outcome = "declined_out_of_credits"
         raise
     except SeerPermissionError:
         outcome = "declined_permission"
