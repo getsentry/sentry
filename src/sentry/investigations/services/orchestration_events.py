@@ -72,6 +72,7 @@ _REPORT_EXECUTION_NAMESPACE = UUID("7100c312-c3cf-4ba6-92e4-baa54ec227e3")
 _CONTROL_KEY = "_sentryControl"
 _REPLACED_BLOCK_IDS_KEY = "reportReplacedBlockIds"
 _TERMINAL_STATUSES = {"completed", "failed", "cancelled"}
+NOTIFICATION_REQUESTED = "notification_requested"
 _NOTEBOOK_EVENT_TYPES = {
     "report_clear",
     "report_block_started",
@@ -976,6 +977,9 @@ def _apply_generation_event(
         run.error = deepcopy(payload.get("error"))
         if _fail_report_executions(run, revision=_report_revision(run)):
             _bump_notebook(run, writes)
+    elif event.type == NOTIFICATION_REQUESTED:
+        # The stored event is the record; entrypoints read it once the run is saved.
+        pass
     else:
         return False, "unsupported_event_type"
 
@@ -1048,6 +1052,7 @@ def _apply_available_events(
 
     database = router.db_for_write(InvestigationOrchestrationRun)
     projection_applied = False
+    notification_applied = False
     with transaction.atomic(using=database):
         run = _lock_run_after_investigation(orchestration_run_id)
         delivered = InvestigationOrchestrationEvent.objects.get(id=delivered_event_id)
@@ -1137,6 +1142,8 @@ def _apply_available_events(
                     )
                     if applied and _event_carries_projection(next_event):
                         projection_applied = True
+                    if applied and next_event.type == NOTIFICATION_REQUESTED:
+                        notification_applied = True
                 run.last_event_sequence = next_event.sequence
 
         run.date_updated = timezone.now()
@@ -1155,7 +1162,7 @@ def _apply_available_events(
                 "date_updated",
             ]
         )
-        if projection_applied:
+        if projection_applied or notification_applied:
             schedule_investigation_updates(run.investigation_id, database)
         delivered.refresh_from_db()
         return _OrchestrationEventApplication(

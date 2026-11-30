@@ -1038,6 +1038,44 @@ class InvestigationOrchestrationEventTest(InvestigationOrchestrationEventTestBas
         mock_delay.assert_not_called()
 
     @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
+    def test_notification_request_is_stored_and_schedules_investigation_updates(
+        self, mock_delay: Mock
+    ) -> None:
+        payload = {
+            "key": "update:3",
+            "text": "Likely cause: the payments-db connection pool is exhausted.",
+            "decision": {"model": "clef", "probability": 0.9},
+        }
+
+        receipt = self.deliver(self.make_event(1, "notification_requested", payload))
+
+        assert receipt.application_status == InvestigationOrchestrationEventStatus.APPLIED
+        event = InvestigationOrchestrationEvent.objects.get(
+            orchestration_run=self.orchestration_run
+        )
+        assert event.payload["payload"] == payload
+        mock_delay.assert_called_once_with(investigation_id=self.investigation.id)
+
+    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
+    def test_notification_request_from_a_superseded_generation_is_ignored(
+        self, mock_delay: Mock
+    ) -> None:
+        self.orchestration_run.update(
+            generation=2, projection=self.projection(workflow_version=2, generation=2)
+        )
+
+        receipt = self.deliver(
+            self.make_event(1, "notification_requested", {"key": "k", "text": "Late."})
+        )
+
+        assert receipt.application_status == InvestigationOrchestrationEventStatus.IGNORED
+        mock_delay.assert_not_called()
+
+    def test_notification_request_needs_a_key(self) -> None:
+        with pytest.raises(serializers.ValidationError):
+            self.deliver(self.make_event(1, "notification_requested", {"text": "No key."}))
+
+    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
     def test_notebook_event_does_not_schedule_investigation_updates(self, mock_delay: Mock) -> None:
         self.deliver(self.make_event(1, "report_clear", {"reportRevision": 1}))
         self.deliver(

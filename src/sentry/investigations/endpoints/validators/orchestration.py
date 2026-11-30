@@ -30,6 +30,7 @@ ORCHESTRATION_EVENT_TYPES = (
     "action_withdrawn",
     "rerun_updated",
     "workflow_failed",
+    "notification_requested",
 )
 
 
