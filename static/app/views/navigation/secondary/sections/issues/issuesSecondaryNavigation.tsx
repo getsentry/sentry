@@ -57,138 +57,155 @@ function IssuesSecondaryNavigationImpl() {
     issueTypes: visibleIssueTypes.map(({key, label, badge}) => ({key, label, badge})),
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>{t('Issues')}</SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
-        <SecondaryNavigation.Section id="issues-feed">
-          <SecondaryNavigation.List>
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/`}
-                end
-                analyticsItemName="issues_feed"
-              >
-                {t('Feed')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-            {hasIssueInbox && (
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Issues')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'issues-feed',
+      label: t('Feed'),
+      content: (
+        <Fragment>
+          <SecondaryNavigation.Section id="issues-feed">
+            <SecondaryNavigation.List>
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={`${baseUrl}/inbox/`}
+                  to={`${baseUrl}/`}
                   end
-                  analyticsItemName="issues_inbox"
+                  analyticsItemName="issues_feed"
+                >
+                  {t('Feed')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
+              {hasIssueInbox && (
+                <SecondaryNavigation.ListItem>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/inbox/`}
+                    end
+                    analyticsItemName="issues_inbox"
+                    leadingItems={
+                      settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
+                    }
+                    trailingItems={
+                      <Fragment>
+                        <InboxCountBadge />
+                        {settingsV3 ? null : (
+                          <SecondaryNavigation.FeatureBadge type="new" />
+                        )}
+                      </Fragment>
+                    }
+                  >
+                    {t('Inbox')}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+              )}
+            </SecondaryNavigation.List>
+          </SecondaryNavigation.Section>
+          <SecondaryNavigation.Separator />
+          <SecondaryNavigation.Section id="issues-types">
+            <SecondaryNavigation.List>
+              {visibleIssueTypes.map(({key, label, badge}) => (
+                <SecondaryNavigation.ListItem key={key}>
+                  <SecondaryNavigation.Link
+                    to={`${baseUrl}/${key}/`}
+                    end
+                    analyticsItemName={`issues_types_${key}`}
+                    leadingItems={
+                      settingsV3 && badge ? (
+                        <SecondaryNavigation.FeatureBadge type={badge} />
+                      ) : null
+                    }
+                    trailingItems={
+                      !settingsV3 && badge ? (
+                        <SecondaryNavigation.FeatureBadge type={badge} />
+                      ) : null
+                    }
+                  >
+                    {label}
+                  </SecondaryNavigation.Link>
+                </SecondaryNavigation.ListItem>
+              ))}
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/feedback/`}
+                  analyticsItemName="issues_feedback"
+                >
+                  {t('User Feedback')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
+            </SecondaryNavigation.List>
+          </SecondaryNavigation.Section>
+        </Fragment>
+      ),
+    },
+    hasAutofixSection && {
+      id: 'issues-autofix',
+      label: t('Autofix'),
+      content: (
+        <SecondaryNavigation.Section id="issues-autofix" title={t('Autofix')}>
+          <SecondaryNavigation.List>
+            {hasSeerNightShift && (
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/autofix/`}
+                  analyticsItemName="issues_autofix_overview"
+                  end
                   leadingItems={
                     settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
                   }
                   trailingItems={
-                    <Fragment>
-                      <InboxCountBadge />
-                      {settingsV3 ? null : (
-                        <SecondaryNavigation.FeatureBadge type="new" />
-                      )}
-                    </Fragment>
+                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="new" />
                   }
                 >
-                  {t('Inbox')}
+                  {t('Overview')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
+            )}
+            {!hasIssueInbox && (
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/autofix/recent/`}
+                  analyticsItemName="issues_autofix"
+                  end
+                >
+                  {t('Recently Run')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
             )}
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
-        <SecondaryNavigation.Section id="issues-types">
-          <SecondaryNavigation.List>
-            {visibleIssueTypes.map(({key, label, badge}) => (
-              <SecondaryNavigation.ListItem key={key}>
+      ),
+    },
+    {
+      id: 'issues-views-all',
+      label: t('Views'),
+      content: (
+        <Fragment>
+          <SecondaryNavigation.Section id="issues-views-all">
+            <SecondaryNavigation.List>
+              <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={`${baseUrl}/${key}/`}
+                  to={`${baseUrl}/views/`}
+                  analyticsItemName="issues_all_views"
                   end
-                  analyticsItemName={`issues_types_${key}`}
-                  leadingItems={
-                    settingsV3 && badge ? (
-                      <SecondaryNavigation.FeatureBadge type={badge} />
-                    ) : null
-                  }
-                  trailingItems={
-                    !settingsV3 && badge ? (
-                      <SecondaryNavigation.FeatureBadge type={badge} />
-                    ) : null
-                  }
                 >
-                  {label}
+                  {t('All Views')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
-            ))}
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/feedback/`}
-                analyticsItemName="issues_feedback"
-              >
-                {t('User Feedback')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-          </SecondaryNavigation.List>
-        </SecondaryNavigation.Section>
-        {(hasSeerNightShift || !hasIssueInbox) && (
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <SecondaryNavigation.Section id="issues-autofix" title={t('Autofix')}>
-              <SecondaryNavigation.List>
-                {hasSeerNightShift && (
-                  <SecondaryNavigation.ListItem>
-                    <SecondaryNavigation.Link
-                      to={`${baseUrl}/autofix/`}
-                      analyticsItemName="issues_autofix_overview"
-                      end
-                      leadingItems={
-                        settingsV3 ? (
-                          <SecondaryNavigation.FeatureBadge type="new" />
-                        ) : null
-                      }
-                      trailingItems={
-                        settingsV3 ? null : (
-                          <SecondaryNavigation.FeatureBadge type="new" />
-                        )
-                      }
-                    >
-                      {t('Overview')}
-                    </SecondaryNavigation.Link>
-                  </SecondaryNavigation.ListItem>
-                )}
-                {!hasIssueInbox && (
-                  <SecondaryNavigation.ListItem>
-                    <SecondaryNavigation.Link
-                      to={`${baseUrl}/autofix/recent/`}
-                      analyticsItemName="issues_autofix"
-                      end
-                    >
-                      {t('Recently Run')}
-                    </SecondaryNavigation.Link>
-                  </SecondaryNavigation.ListItem>
-                )}
-              </SecondaryNavigation.List>
-            </SecondaryNavigation.Section>
-          </Fragment>
-        )}
-        <SecondaryNavigation.Separator />
-        <SecondaryNavigation.Section id="issues-views-all">
-          <SecondaryNavigation.List>
-            <SecondaryNavigation.ListItem>
-              <SecondaryNavigation.Link
-                to={`${baseUrl}/views/`}
-                analyticsItemName="issues_all_views"
-                end
-              >
-                {t('All Views')}
-              </SecondaryNavigation.Link>
-            </SecondaryNavigation.ListItem>
-          </SecondaryNavigation.List>
-        </SecondaryNavigation.Section>
-        <IssueViews />
-      </SecondaryNavigation.Body>
+            </SecondaryNavigation.List>
+          </SecondaryNavigation.Section>
+          <IssueViews />
+        </Fragment>
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }
