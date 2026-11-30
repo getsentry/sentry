@@ -3,11 +3,11 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
 
-from django.db import router, transaction
 from django.db.models.functions import Now
 from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
 from sentry import features
+from sentry.api.helpers.creator import CreatorReference
 from sentry.constants import ALLOWED_FUTURE_DELTA
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.models.issuemergeoperation import (
@@ -41,9 +41,7 @@ def record_merge_request(
     project: Project,
     source_ids: list[int],
     destination_id: int,
-    actor_id: int | None,
-    *,
-    service_account_id: int | None,
+    creator: CreatorReference,
 ) -> int | None:
     if not features.has("organizations:issue-merge-operation-tracking", project.organization):
         return None
@@ -53,14 +51,14 @@ def record_merge_request(
         project=project,
         source_group_ids=source_ids,
         destination_group_id=destination_id,
-        actor_id=actor_id,
-        service_account_id=service_account_id,
+        actor_id=creator["created_by_id"],
+        service_account_id=creator["created_by_service_account_id"],
         source_hashes_at_acceptance=list(hashes.values_list("hash", flat=True)),
     ).id
 
 
 def record_unmerge_request(
-    source: Group, hashes: Sequence[str], actor_id: int | None, *, service_account_id: int | None
+    source: Group, hashes: Sequence[str], creator: CreatorReference
 ) -> int | None:
     if source.issue_category != GroupCategory.ERROR or not features.has(
         "organizations:issue-merge-operation-tracking", source.project.organization
@@ -71,8 +69,8 @@ def record_unmerge_request(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
-        actor_id=actor_id,
-        service_account_id=service_account_id,
+        actor_id=creator["created_by_id"],
+        service_account_id=creator["created_by_service_account_id"],
     ).id
 
 
@@ -86,20 +84,12 @@ def record_progress(
 ) -> None:
     if operation_id is None:
         return
-    try:
-        # Isolate a failed tracking write even when the caller has an open transaction.
-        with transaction.atomic(using=router.db_for_write(model)):
-            model.objects.filter(
-                id=operation_id,
-                project_id=project_id,
-                step=OperationStep.MOVE,
-                status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
-            ).update(status=status, date_updated=Now(), **fields)
-    except Exception:
-        logger.exception(
-            "issue_merge.tracking.update_failed",
-            extra={"model": model.__name__, "project_id": project_id, "operation_id": operation_id},
-        )
+    model.objects.filter(
+        id=operation_id,
+        project_id=project_id,
+        step=OperationStep.MOVE,
+        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+    ).update(status=status, date_updated=Now(), **fields)
 
 
 def record_end_send(
@@ -167,29 +157,30 @@ def get_sample_event_ids_by_group(project: Project, group_ids: Sequence[int]) ->
 def record_merge_samples(
     project: Project, operation_id: int, eventstream_state: Mapping[str, Any]
 ) -> None:
+    unsampled = IssueMergeOperation.objects.filter(
+        id=operation_id,
+        project_id=project.id,
+        step=OperationStep.MOVE,
+        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+        sample_event_ids_by_source={},
+    )
+    if not unsampled.exists():
+        return
+    source_ids = eventstream_state["previous_group_ids"]
     try:
-        unsampled = IssueMergeOperation.objects.filter(
-            id=operation_id,
-            project_id=project.id,
-            step=OperationStep.MOVE,
-            status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
-            sample_event_ids_by_source={},
-        )
-        if not unsampled.exists():
-            return
-        source_ids = eventstream_state["previous_group_ids"]
         samples = get_sample_event_ids_by_group(project, source_ids)
-        # A null entry means the query succeeded and found no retained event on that source.
-        # A redelivered task may see events already on the survivor. Keep the first snapshot.
-        with transaction.atomic(using=router.db_for_write(IssueMergeOperation)):
-            unsampled.update(
-                sample_event_ids_by_source={
-                    str(source_id): samples.get(str(source_id)) for source_id in source_ids
-                },
-                date_updated=Now(),
-            )
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",
             extra={"project_id": project.id, "operation_id": operation_id},
         )
+        return
+
+    # A null entry means the query succeeded and found no retained event on that source.
+    # A redelivered task may see events already on the survivor. Keep the first snapshot.
+    unsampled.update(
+        sample_event_ids_by_source={
+            str(source_id): samples.get(str(source_id)) for source_id in source_ids
+        },
+        date_updated=Now(),
+    )

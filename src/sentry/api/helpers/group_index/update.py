@@ -21,10 +21,11 @@ from rest_framework.response import Response
 from sentry import analytics, features
 from sentry.analytics.events.manual_issue_assignment import ManualIssueAssignment
 from sentry.api.exceptions import UserRequired
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
-from sentry.auth.principal import RequestPrincipal, has_user
+from sentry.auth.principal import has_user
 from sentry.deletions.tasks.groups import discard_group
 from sentry.exceptions import InvalidSearchQuery
 from sentry.hybridcloud.rpc import coerce_id_from
@@ -39,7 +40,7 @@ from sentry.issues.action_log.request import resolve_action_actor, resolve_actio
 from sentry.issues.action_log.types import MergeIntoOtherAction
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.ignored import handle_archived_until_escalating, handle_ignored
-from sentry.issues.merge import MergedGroup, handle_merge
+from sentry.issues.merge import handle_merge
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
 from sentry.issues.update_inbox import update_inbox
@@ -322,7 +323,7 @@ def update_groups(
             groups,
             project_lookup,
             projects,
-            user,
+            acting_user,
             data,
             res_type,
             request.META.get("HTTP_REFERER", ""),
@@ -699,12 +700,7 @@ def process_group_resolution(
         )
 
 
-def merge_groups(
-    group_list: Sequence[Group],
-    project_lookup: Mapping[int, Project],
-    principal: RequestPrincipal,
-    referer: str,
-) -> MergedGroup:
+def record_merge_metric(group: Group, referer: str) -> None:
     issue_stream_regex = r"^(\/organizations\/[^/]+)?\/issues\/$"
     similar_issues_tab_regex = r"^(\/organizations\/[^/]+)?\/issues\/\d+\/similar\/$"
 
@@ -713,8 +709,8 @@ def merge_groups(
         sample_rate=1.0,
         tags={
             # We assume that if someone's merging groups, they're from the same platform
-            "platform": group_list[0].platform or "unknown",
-            "sdk": group_list[0].sdk or "unknown",
+            "platform": group.platform or "unknown",
+            "sdk": group.sdk or "unknown",
             # TODO: It's probably cleaner to just send this value from the front end
             "referer": (
                 "issue stream"
@@ -727,7 +723,6 @@ def merge_groups(
             ),
         },
     )
-    return handle_merge(group_list, project_lookup, principal)
 
 
 def handle_other_status_updates(
@@ -793,13 +788,12 @@ def prepare_response(
     group_list: Sequence[Group],
     project_lookup: Mapping[int, Project],
     projects: Sequence[Project],
-    principal: RequestPrincipal,
+    acting_user: RpcUser | User | None,
     data: Mapping[str, Any],
     res_type: int | None,
     referer: str,
     organization: Organization | None = None,
 ) -> Response:
-    acting_user = principal if has_user(principal) else None
     # XXX (ahmed): hack to get the activities to work properly on issues page. Not sure of
     # what performance impact this might have & this possibly should be moved else where
     try:
@@ -858,11 +852,9 @@ def prepare_response(
             return Response(
                 {"detail": "Merging across multiple projects is not supported"}, status=400
             )
-        result["merge"] = merge_groups(
-            group_list,
-            project_lookup,
-            principal,
-            urlparse(referer).path,
+        record_merge_metric(group_list[0], urlparse(referer).path)
+        result["merge"] = handle_merge(
+            group_list, project_lookup, creator=get_creator_reference(request)
         )
         ctx = get_action_context()
         if ctx is not None and isinstance(result["merge"], dict):

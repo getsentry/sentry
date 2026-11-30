@@ -1,3 +1,4 @@
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.issues.merge import handle_merge
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
@@ -7,6 +8,7 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.models.grouphash import GroupHash
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.requests import drf_request_from_request
 
 
 class TrackedMergeTest(TestCase, SnubaTestCase):
@@ -36,12 +38,18 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
             )
         )
         with self.feature("organizations:issue-merge-operation-tracking"), self.tasks():
-            result = handle_merge([survivor, *sources], {self.project.id: self.project}, self.user)
+            request = drf_request_from_request(self.make_request(user=self.user))
+            result = handle_merge(
+                [survivor, *sources],
+                {self.project.id: self.project},
+                creator=get_creator_reference(request),
+            )
 
         operation = IssueMergeOperation.objects.get(project=self.project)
         assert result["parent"] == str(survivor.id)
         assert operation.destination_group_id == survivor.id
         assert operation.actor_id == self.user.id
+        assert operation.service_account_id is None
         assert set(operation.source_group_ids) == {source.id for source in sources}
         assert set(operation.source_hashes_at_acceptance) == hashes
         assert operation.batch_cursor == {"completed_source_id": operation.source_group_ids[-1]}

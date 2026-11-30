@@ -4824,6 +4824,10 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         )
         assert operation.actor_id is None
         assert operation.service_account_id == service_account.id
+        activity = Activity.objects.get(
+            group_id=operation.destination_group_id, type=ActivityType.MERGE.value
+        )
+        assert activity.user_id is None
 
     @patch("sentry.issues.merge.uuid4")
     @patch("sentry.issues.merge.start_merge_groups")
@@ -4848,6 +4852,8 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             qs_params={"id": [group1.id, group2.id, group3.id]}, merge="1"
         )
         assert response.data["merge"]["parent"] == str(group2.id)
+        activity = Activity.objects.get(group=group2, type=ActivityType.MERGE.value)
+        assert activity.user_id == self.user.id
         assert sorted(response.data["merge"]["children"]) == sorted(
             [str(group1.id), str(group3.id)]
         )
