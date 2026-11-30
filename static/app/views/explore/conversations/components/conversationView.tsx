@@ -204,8 +204,8 @@ export function ConversationViewContent({
                 hasReachedPageLimit={hasReachedPageLimit}
                 isLoadingMore={isLoading || isFetchingNextPage}
                 loadMore={loadNextPage}
-                onSelectMatch={(spanId, element) => {
-                  centerOnSelect(spanId, element);
+                onSelectMatch={(spanId, range) => {
+                  centerOnSelect(spanId, range);
                   onSelectSpan(spanId);
                 }}
               />
@@ -216,6 +216,7 @@ export function ConversationViewContent({
                   isLoading={isLoading}
                   nodes={nodes}
                   messages={messages}
+                  nodeTraceMap={nodeTraceMap}
                   selectedNodeId={displayedNode?.id ?? null}
                   onSelectNode={handleSelectAndOpenDetail}
                   onViewTimeline={onViewTimeline}
