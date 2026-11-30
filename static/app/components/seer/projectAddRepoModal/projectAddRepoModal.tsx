@@ -123,13 +123,21 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
       onDynamic: formSchema,
     },
     onSubmit: ({value, formApi}) => {
+      const parsed = formSchema.parse(value);
       return saveMutation
-        .mutateAsync(formSchema.parse(value), {
-          onSuccess: () => {
-            toast.success(t('Project saved successfully'));
-            closeModal();
+        .mutateAsync(
+          {
+            ...parsed,
+            // The field is hidden, so leave the project's automation settings alone.
+            stoppingPoint: showAutomationSteps ? parsed.stoppingPoint : undefined,
           },
-        })
+          {
+            onSuccess: () => {
+              toast.success(t('Project saved successfully'));
+              closeModal();
+            },
+          }
+        )
         .catch(error => {
           // Surface failures on the affected fields instead of a toast. The
           // modal stays open so the user can adjust and retry (both writes are
