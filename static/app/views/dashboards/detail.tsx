@@ -34,6 +34,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
@@ -895,19 +896,35 @@ class DashboardDetail extends Component<Props, State> {
             },
             error => {
               // Currently only runs for seer-generated dashboards
-              if (seerRunIdParam !== null) {
-                Sentry.withScope(scope => {
-                  scope.setFingerprint(['generated-dashboard-save-failed']);
-                  scope.setTag('seer.run_id', String(seerRunIdParam));
-                  scope.setLevel('error');
-                  Sentry.captureMessage('Generated dashboard failed to save', {
-                    extra: {
-                      dashboard_title: newModifiedDashboard.title,
-                      error_message: error instanceof Error ? error.message : undefined,
-                    },
-                  });
-                });
+              if (seerRunIdParam === null) {
+                return;
               }
+              // 4xx responses are expected (invalid generated widgets, missing
+              // permissions), so log them instead of reporting an error.
+              if (
+                error instanceof RequestError &&
+                error.status !== undefined &&
+                error.status >= 400 &&
+                error.status < 500
+              ) {
+                Sentry.logger.warn('Generated dashboard failed to save', {
+                  seer_run_id: seerRunIdParam,
+                  status: error.status,
+                  response: JSON.stringify(error.responseJSON),
+                });
+                return;
+              }
+              Sentry.withScope(scope => {
+                scope.setFingerprint(['generated-dashboard-save-failed']);
+                scope.setTag('seer.run_id', String(seerRunIdParam));
+                scope.setLevel('error');
+                Sentry.captureMessage('Generated dashboard failed to save', {
+                  extra: {
+                    dashboard_title: newModifiedDashboard.title,
+                    error_message: error instanceof Error ? error.message : undefined,
+                  },
+                });
+              });
             }
           );
         }

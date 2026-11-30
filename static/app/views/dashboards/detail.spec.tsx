@@ -1278,8 +1278,8 @@ describe('Dashboards > Detail', () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/',
         method: 'POST',
-        statusCode: 400,
-        body: {detail: 'Invalid dashboard'},
+        statusCode: 500,
+        body: {detail: 'Internal error'},
       });
       render(<CreateDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1300,6 +1300,40 @@ describe('Dashboards > Detail', () => {
       });
       expect(setTagSpy).toHaveBeenCalledWith('seer.run_id', '123');
       setTagSpy.mockRestore();
+    });
+
+    it('logs instead of reporting an error when a generated dashboard save returns a 4xx', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 400,
+        body: {detail: 'Invalid dashboard'},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.logger.warn).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            seer_run_id: 123,
+            status: 400,
+            response: JSON.stringify({detail: 'Invalid dashboard'}),
+          }
+        );
+      });
+      expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
     });
 
     it('opens the widget viewer with saved dashboard filters', async () => {
