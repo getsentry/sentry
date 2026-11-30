@@ -1146,9 +1146,11 @@ class SetCommitsTestCase(TestCase):
         with self.feature("organizations:release-commit-coauthors"):
             authors, bot = self._set_coauthor_commit(self._COAUTHORS_MESSAGE)
 
-        assert authors == [str(bot.id), str(by_email.id), str(by_login.id)]
-        # A trailer never creates an author.
-        assert not CommitAuthor.objects.filter(email="stranger@example.com").exists()
+        stranger = CommitAuthor.objects.get(
+            organization_id=self.organization.id, email="stranger@example.com"
+        )
+        assert stranger.name == "Stranger"
+        assert authors == [str(bot.id), str(by_email.id), str(by_login.id), str(stranger.id)]
 
     def test_coauthors_ignored_without_feature(self) -> None:
         self._create_commit_author("coauthor@example.com")
@@ -1156,6 +1158,36 @@ class SetCommitsTestCase(TestCase):
         authors, bot = self._set_coauthor_commit(self._COAUTHORS_MESSAGE)
 
         assert authors == [str(bot.id)]
+        assert not CommitAuthor.objects.filter(email="stranger@example.com").exists()
+
+    def test_coauthor_created_when_unknown(self) -> None:
+        with self.feature("organizations:release-commit-coauthors"):
+            authors, bot = self._set_coauthor_commit(
+                "feat: Do a thing\n\nCo-authored-by: Octo Cat <456+OctoCat@users.noreply.github.com>"
+            )
+            again, _ = self._set_coauthor_commit(
+                "feat: Do another thing\n\nCo-authored-by: Octo Cat <456+octocat@users.noreply.github.com>"
+            )
+
+        created = CommitAuthor.objects.get(
+            organization_id=self.organization.id, email="456+octocat@users.noreply.github.com"
+        )
+        assert created.name == "Octo Cat"
+        assert authors == [str(bot.id), str(created.id)]
+        # A later trailer for the same person reuses the author.
+        assert again == [str(bot.id), str(created.id)]
+
+    def test_coauthors_capped_per_commit(self) -> None:
+        trailers = "\n".join(
+            f"Co-authored-by: Person {i} <person{i}@example.com>" for i in range(12)
+        )
+
+        with self.feature("organizations:release-commit-coauthors"):
+            authors, _ = self._set_coauthor_commit(f"feat: Do a thing\n\n{trailers}")
+
+        assert authors is not None
+        assert len(authors) == 11
+        assert not CommitAuthor.objects.filter(email="person10@example.com").exists()
 
     def test_coauthor_noreply_author_replaced_by_resolved_login(self) -> None:
         self._create_commit_author("456+octocat@users.noreply.github.com")
