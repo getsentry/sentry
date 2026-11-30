@@ -4,7 +4,7 @@ import styled from '@emotion/styled';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import type {TooltipProps} from '@sentry/scraps/tooltip';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -67,37 +67,42 @@ export function CheckInTooltip<Status extends string>({
           </Fragment>
         )}
       </Flex>
-      <StatusCountTable columns={COLUMNS}>
+      <StatusCountTable columns={COLUMNS} customSections density="comfortable">
         <VisuallyHiddenHead>
-          <TableCore.Row>
-            <TableCore.HeadCell>{t('Status')}</TableCore.HeadCell>
-            <TableCore.HeadCell>{t('Count')}</TableCore.HeadCell>
-            <TableCore.HeadCell>{t('Unit')}</TableCore.HeadCell>
-          </TableCore.Row>
+          <Table.Row>
+            <Table.CustomHeaderCell>{t('Status')}</Table.CustomHeaderCell>
+            <Table.CustomHeaderCell>{t('Count')}</Table.CustomHeaderCell>
+            <Table.CustomHeaderCell>{t('Unit')}</Table.CustomHeaderCell>
+          </Table.Row>
         </VisuallyHiddenHead>
-        <TableCore.Body>
+        <Table.Body>
           {(Object.entries(stats) as Array<[Status, number]>).map(
             ([status, count]) =>
               count > 0 && (
-                <TableCore.Row key={status}>
-                  <TableCore.Cell
+                <Table.Row key={status}>
+                  <Table.RowCell
+                    padding="0"
                     style={{
                       color:
                         labelColors[status]?.labelColor ?? theme.tokens.content.disabled,
                     }}
                   >
                     {statusLabel[status]}
-                  </TableCore.Cell>
-                  <TableCore.Cell>
-                    <Text tabular>{count}</Text>
-                  </TableCore.Cell>
-                  <TableCore.Cell>
-                    <Text variant="muted">{makeUnit(count)}</Text>
-                  </TableCore.Cell>
-                </TableCore.Row>
+                  </Table.RowCell>
+                  <Table.RowCell padding="0">
+                    <Text tabular trim={false}>
+                      {count}
+                    </Text>
+                  </Table.RowCell>
+                  <Table.RowCell padding="0">
+                    <Text trim={false} variant="muted">
+                      {makeUnit(count)}
+                    </Text>
+                  </Table.RowCell>
+                </Table.Row>
               )
           )}
-        </TableCore.Body>
+        </Table.Body>
       </StatusCountTable>
     </Stack>
   );
@@ -109,11 +114,15 @@ export function CheckInTooltip<Status extends string>({
   );
 }
 
-const StatusCountTable = styled(TableCore)`
+const StatusCountTable = styled(Table)`
+  background: none;
+  border: 0;
+  border-radius: 0;
   column-gap: ${p => p.theme.space.md};
   text-align: left;
+  width: auto;
 `;
 
-const VisuallyHiddenHead = styled(TableCore.Head)`
+const VisuallyHiddenHead = styled(Table.Head)`
   ${p => p.theme.visuallyHidden}
 `;
