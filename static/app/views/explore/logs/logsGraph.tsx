@@ -184,12 +184,6 @@ function Graph({
   const groupBys = useQueryParamsGroupBys();
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval();
-  const {droppedData, layerControl, showConfidence} = useChartLayers({
-    dataset: DiscoverDatasets.OURLOGS,
-    interval: chartInterval,
-    source: 'explore',
-    hidden: tableIsEmpty || tableIsPending,
-  });
 
   // Invalid `_if` filters skip the backend request; surface that as a chart error
   // instead of an empty/no-data state.
@@ -249,6 +243,13 @@ function Graph({
   ]);
 
   const plottables = useChartVisualizationPlottables(chartInfo);
+  const {droppedData, layerControl, showConfidence} = useChartLayers({
+    dataset: DiscoverDatasets.OURLOGS,
+    interval: chartInterval,
+    plottables,
+    source: 'explore',
+    hidden: tableIsEmpty || tableIsPending,
+  });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
 
   const Title = (
