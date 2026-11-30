@@ -66,6 +66,7 @@ const schema = z.object({
       z
         .string()
         .trim()
+        .max(64, t('A crontab schedule can be at most 64 characters.'))
         .refine(isValidCrontab, {
           message: t('Enter a valid crontab schedule, e.g. 0 0 * * *'),
         })
@@ -106,7 +107,7 @@ const DEFAULT_TIMEZONE = 'UTC';
  * timezone for every crontab, so it uses the first schedule's. Returns undefined
  * when there are no saved schedules.
  */
-function getSavedSchedule(cronSchedules?: WorkflowCronSchedule[]) {
+function getSavedSchedule(cronSchedules?: WorkflowCronSchedule[] | null) {
   const [first] = cronSchedules ?? [];
   if (!cronSchedules || !first) {
     return;

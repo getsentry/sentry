@@ -152,9 +152,10 @@ export type SeerWorkflowConfigResponse = {
    */
   createdBy?: string;
   /**
-   * When a scheduled automation runs. Not returned by the API yet
+   * When a scheduled automation runs. Null when it has no saved schedules. Not
+   * returned by the API yet
    */
-  cronSchedules?: WorkflowCronSchedule[];
+  cronSchedules?: WorkflowCronSchedule[] | null;
   /**
    * When the latest visible run started. Omitted if there are none
    */
