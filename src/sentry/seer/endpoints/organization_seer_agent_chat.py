@@ -81,6 +81,7 @@ _CHAT_REFERRER_RE = re.compile(r"[a-z0-9_]+(?:\.[a-z0-9_]+)*")
 class SeerAgentChatStateResponse(BaseModel):
     session: SeerRunState
     sentry_run_id: str | None
+    owner_only: bool
     feature_id: str | None = None
 
 
@@ -378,6 +379,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 SeerAgentChatStateResponse(
                     session=session,
                     sentry_run_id=resolved.uuid,
+                    owner_only=resolved.owner_only,
                     feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
                 ).dict()
             )
