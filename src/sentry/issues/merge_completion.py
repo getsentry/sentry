@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from django.db.models.functions import Now
-from snuba_sdk import Column, Condition, Entity, Flags, Limit, Op, Query, Request
+from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
 from sentry import quotas
 from sentry.constants import ALLOWED_FUTURE_DELTA
@@ -61,19 +61,30 @@ def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
         # Without a sampling result for each source, we can't tell whether the merge has finished.
         return OperationStatus.NEEDS_ATTENTION
 
-    expected = sorted(sample for sample in samples.values() if sample is not None)
-    if not expected:
+    nonempty = [sample for sample in samples.values() if sample is not None]
+    if not nonempty:
         return OperationStatus.COMPLETE
+
+    event_ids = sorted(
+        sample if isinstance(sample, str) else sample["event_id"] for sample in nonempty
+    )
+    conditions = [Condition(Column("event_id"), Op.IN, event_ids)]
+    # Older operations saved only event IDs. Narrow the search when every sample has a day.
+    if all(isinstance(sample, dict) for sample in nonempty):
+        days = sorted(
+            {datetime.fromisoformat(sample["event_day"]).replace(tzinfo=UTC) for sample in nonempty}
+        )
+        conditions.append(Condition(Function("toStartOfDay", [Column("timestamp")]), Op.IN, days))
 
     found = _count_event_matches(
         operation.project,
         operation.destination_group_id,
-        [Condition(Column("event_id"), Op.IN, expected)],
-        limit=len(expected),
+        conditions,
+        limit=len(event_ids),
         distinct=True,
         referrer=Referrer.ISSUES_MERGE_COMPLETION,
     )
-    return OperationStatus.COMPLETE if found == len(expected) else OperationStatus.RUNNING
+    return OperationStatus.COMPLETE if found == len(event_ids) else OperationStatus.RUNNING
 
 
 def _unmerge_poll_status(operation: IssueUnmergeOperation, cutoff: datetime) -> OperationStatus:

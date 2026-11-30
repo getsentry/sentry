@@ -3,13 +3,14 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from snuba_sdk import Column, Condition, Function, Op
 
 from sentry.issues.merge_completion import complete_if_events_moved
 from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
 from sentry.models.grouphash import GroupHash
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
-from sentry.utils.snuba import SnubaError
+from sentry.utils.snuba import SnubaError, raw_snql_query
 
 
 class MergeCompletionTest(TestCase, SnubaTestCase):
@@ -20,7 +21,12 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             data={"message": "source was empty at sampling"}, project_id=self.project.id
         )
         assert late_event.group_id
-        first = self.store_event(data={"message": "survivor"}, project_id=self.project.id)
+        second_day = before_now(days=1).replace(hour=0, minute=0, second=0, microsecond=0)
+        first_day = second_day - timedelta(days=2)
+        first = self.store_event(
+            data={"message": "survivor", "timestamp": first_day.isoformat()},
+            project_id=self.project.id,
+        )
         assert first.group_id
         second_event_id = uuid4().hex
         operation = self.create_issue_merge_operation(
@@ -30,20 +36,40 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
             sample_event_ids_by_source={
-                str(first_source.id): first.event_id,
-                str(second_source.id): second_event_id,
+                str(first_source.id): {
+                    "event_id": first.event_id,
+                    "event_day": first_day.date().isoformat(),
+                },
+                str(second_source.id): {
+                    "event_id": second_event_id,
+                    "event_day": second_day.date().isoformat(),
+                },
                 str(late_event.group_id): None,
             },
         )
         assert not complete_if_events_moved(operation)
         second = self.store_event(
-            data={"event_id": second_event_id, "message": "survivor"},
+            data={
+                "event_id": second_event_id,
+                "message": "survivor",
+                "timestamp": second_day.isoformat(),
+            },
             project_id=self.project.id,
         )
         assert second.group_id == first.group_id
         # Model the next poll so Snuba can return a fresh query result.
-        with freeze_time(before_now() + timedelta(minutes=5)):
+        with (
+            freeze_time(before_now() + timedelta(minutes=5)),
+            patch("sentry.issues.merge_completion.raw_snql_query", wraps=raw_snql_query) as poll,
+        ):
             assert complete_if_events_moved(operation)
+        poll.assert_called_once()
+        assert (
+            Condition(
+                Function("toStartOfDay", [Column("timestamp")]), Op.IN, [first_day, second_day]
+            )
+            in poll.call_args.args[0].query.where
+        )
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
