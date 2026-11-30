@@ -22,6 +22,7 @@ from sentry.utils.snuba import raw_snql_query
 def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
     """Return True only when this check marks a waiting operation complete.
 
+    A merge with missing sampling results is marked as needing attention.
     Query errors propagate so the caller can distinguish a failed check from a
     move still in progress. Either leaves the operation available for another poll.
     """
@@ -33,11 +34,12 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
         return False
 
     if isinstance(operation, IssueMergeOperation):
-        moved = _merge_is_visible(operation)
+        status = _merge_poll_status(operation)
+        if status == OperationStatus.RUNNING:
+            return False
+    elif _unmerge_is_visible(operation, operation.historical_cutoff):
+        status = OperationStatus.COMPLETE
     else:
-        moved = _unmerge_is_visible(operation, operation.historical_cutoff)
-
-    if not moved:
         return False
     updated = (
         type(operation)
@@ -47,20 +49,21 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
         )
-        .update(status=OperationStatus.COMPLETE, date_updated=Now())
+        .update(status=status, date_updated=Now())
     )
-    return updated == 1
+    return updated == 1 and status == OperationStatus.COMPLETE
 
 
-def _merge_is_visible(operation: IssueMergeOperation) -> bool:
+def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
     samples = operation.sample_event_ids_by_source
     sources = operation.source_group_ids
     if not sources or samples.keys() != {str(source) for source in sources}:
-        return False
+        # Only the start worker can sample a source before its issue row is deleted.
+        return OperationStatus.NEEDS_ATTENTION
 
     expected = sorted(sample for sample in samples.values() if sample is not None)
     if not expected:
-        return True
+        return OperationStatus.COMPLETE
 
     found = _matching_event_ids(
         operation.project,
@@ -70,7 +73,7 @@ def _merge_is_visible(operation: IssueMergeOperation) -> bool:
         distinct=True,
         referrer=Referrer.ISSUES_MERGE_COMPLETION,
     )
-    return len(found) == len(expected)
+    return OperationStatus.COMPLETE if len(found) == len(expected) else OperationStatus.RUNNING
 
 
 def _unmerge_is_visible(operation: IssueUnmergeOperation, cutoff: datetime) -> bool:

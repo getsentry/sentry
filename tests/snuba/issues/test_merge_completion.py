@@ -67,22 +67,27 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
 
-    def test_unsampled_source_keeps_merge_pending(self) -> None:
+    def test_missing_sampling_result_needs_attention_on_first_poll(self) -> None:
         unsampled = self.create_group()
         empty = self.create_group()
-        operation = self.create_issue_merge_operation(
-            [empty.id, unsampled.id],
-            self.create_group().id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
-            historical_cutoff=before_now(),
-            sample_event_ids_by_source={str(empty.id): None},
-        )
-        assert not complete_if_events_moved(operation)
-        operation.refresh_from_db()
-        assert operation.status == OperationStatus.RUNNING
+        destination = self.create_group()
+        for samples in ({}, {str(empty.id): None}):
+            operation = self.create_issue_merge_operation(
+                [empty.id, unsampled.id],
+                destination.id,
+                status=OperationStatus.RUNNING,
+                step=OperationStep.WAIT_FOR_SNUBA,
+                historical_cutoff=before_now(),
+                sample_event_ids_by_source=samples,
+            )
+            with patch("sentry.issues.merge_completion.raw_snql_query") as query:
+                assert not complete_if_events_moved(operation)
+                operation.refresh_from_db()
+                assert operation.status == OperationStatus.NEEDS_ATTENTION
+                assert not complete_if_events_moved(operation)
+            query.assert_not_called()
 
-    def test_missing_expired_or_unmoved_sample_stays_pending(self) -> None:
+    def test_expired_or_unmoved_sample_stays_pending(self) -> None:
         sample = self.store_event(data={"message": "still on source"}, project_id=self.project.id)
         assert sample.group_id
         destination = self.create_group()
@@ -92,11 +97,8 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
+            sample_event_ids_by_source={str(sample.group_id): sample.event_id},
         )
-        with patch("sentry.issues.merge_completion.raw_snql_query") as query:
-            assert not complete_if_events_moved(operation)
-        query.assert_not_called()
-        operation.update(sample_event_ids_by_source={str(sample.group_id): sample.event_id})
         assert not complete_if_events_moved(operation)
         operation.update(sample_event_ids_by_source={str(sample.group_id): uuid4().hex})
         assert not complete_if_events_moved(operation)
