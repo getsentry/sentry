@@ -8,13 +8,12 @@ import rest_framework
 
 from sentry import eventstream
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.auth.principal import RequestPrincipal, acting_user_id
+from sentry.auth.principal import RequestPrincipal, acting_service_account_id, acting_user_id
 from sentry.issues.grouptype import GroupCategory
 from sentry.issues.merge_tracking import operation_kwargs, record_merge_request
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
-from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.tasks.merge import start_merge_groups
 from sentry.types.activity import ActivityType
 
@@ -60,11 +59,7 @@ def handle_merge(
         group_ids_to_merge,
         primary_group.id,
         user_id,
-        service_account_id=(
-            acting_user.service_account_id
-            if isinstance(acting_user, ServiceAccountPrincipal)
-            else None
-        ),
+        service_account_id=acting_service_account_id(acting_user),
     )
     Group.objects.filter(id__in=group_ids_to_merge).update(
         status=GroupStatus.PENDING_MERGE, substatus=None

@@ -28,7 +28,7 @@ from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.event_examples import EventExamples
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, IssueParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import acting_user_id
+from sentry.auth.principal import acting_service_account_id, acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
 from sentry.issues.merge_tracking import operation_kwargs, record_unmerge_request
@@ -179,11 +179,7 @@ class GroupHashesEndpoint(GroupEndpoint):
             group,
             grouphashes,
             actor_id,
-            service_account_id=(
-                request.user.service_account_id
-                if isinstance(request.user, ServiceAccountPrincipal)
-                else None
-            ),
+            service_account_id=acting_service_account_id(request.user),
         )
         start_unmerge.delay(
             group.project_id,

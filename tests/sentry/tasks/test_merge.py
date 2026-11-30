@@ -73,6 +73,34 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         assert operation.step == OperationStep.MOVE
         assert operation.historical_cutoff is None
 
+    def test_final_merge_redelivery_keeps_original_samples(self) -> None:
+        survivor = self.create_group()
+        source = self.create_group()
+        source_id = source.id
+        samples = {str(source_id): "a" * 32}
+        operation = self.create_issue_merge_operation(
+            [source_id],
+            survivor.id,
+            status=OperationStatus.RUNNING,
+            sample_event_ids_by_source=samples,
+        )
+        # The final task deleted the source and sent end_merge before it could record the cutoff.
+        source.delete()
+        state = {"previous_group_ids": [source_id]}
+        with (
+            patch("sentry.issues.merge_tracking.raw_snql_query") as query,
+            patch.object(eventstream.backend, "end_merge", return_value=before_now()) as send,
+        ):
+            merge_groups(
+                [source_id], survivor.id, eventstream_state=state, operation_id=operation.id
+            )
+
+        send.assert_called_once_with(state)
+        query.assert_not_called()
+        operation.refresh_from_db()
+        assert operation.sample_event_ids_by_source == samples
+        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+
     @patch("sentry.tasks.merge.current_task")
     def test_selfchain_skips_when_already_spawned(self, mock_current_task: MagicMock) -> None:
         # A prior delivery of this activation already spawned its continuation.
