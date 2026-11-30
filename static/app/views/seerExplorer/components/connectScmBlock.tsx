@@ -22,7 +22,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useTimeout} from 'sentry/utils/useTimeout';
 import type {
   ConnectScmData,
   PendingUserInput,
@@ -31,8 +30,6 @@ import type {
 
 import {openConnectScmModal} from './connectScmModal';
 import {
-  REPO_ACCESS_POLL_INTERVAL_MS,
-  REPO_ACCESS_WAIT_MS,
   repoAccessInstallScope,
   repoAccessQueryOptions,
   type RepoAccess,
@@ -59,10 +56,6 @@ function autoResumeOptions(orgSlug: string, pauseId: string) {
     enabled: false,
     gcTime: Infinity,
   });
-}
-
-function isSettled(status: RepoAccess['status']) {
-  return status === 'found' || status === 'unknown' || status === 'repo_ambiguous';
 }
 
 type Problem = {body: string} & (
@@ -258,8 +251,8 @@ function getTitles(repoName: string | null) {
 interface Prompt {
   /**
    * The buttons before Correct repo name and Continue without code. The first is the way
-   * forward: Check again when it couldn't check, where to fix the problem (or, for a member,
-   * asking the owners to), or Continue when Sentry can't say what's wrong.
+   * forward: where to fix the problem (or, for a member, asking the owners to), or Continue when
+   * Sentry can't say what's wrong.
    */
   actions: PromptAction[];
   /** Null while it's checking, when placeholders stand in for the text and the buttons. */
@@ -268,7 +261,6 @@ interface Prompt {
   variant: 'muted' | 'warning';
   /** Under the body: how a member gets the problem fixed. */
   hint?: string;
-  note?: string;
   /**
    * A member has asked the owners to connect this repo, so the popup stops offering to correct
    * its name.
@@ -276,23 +268,21 @@ interface Prompt {
   requested?: boolean;
 }
 
-/** What to say, given this pause's latest answer (if any) and whether it's still checking. */
+/** What to say, given this pause's latest answer (if any) and whether the check failed. */
 function getPrompt({
   access,
-  isWatching,
+  checkFailed,
   repoName,
   orgSlug,
   canInstall,
   requestedMessages,
-  onCheckAgain,
   onConnect,
   onContinue,
 }: {
   access: RepoAccess | undefined;
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
-  isWatching: boolean;
-  onCheckAgain: () => void;
+  checkFailed: boolean;
   onConnect: () => void;
   onContinue: () => void;
   orgSlug: string;
@@ -301,46 +291,36 @@ function getPrompt({
   /** The messages of the member's requests to the owners during this pause. */
   requestedMessages: string[];
 }): Prompt {
-  const checkAgain = {label: t('Check again'), onClick: onCheckAgain};
   const continueRun = {label: t('Continue'), onClick: onContinue};
   const titles = getTitles(repoName);
 
   if (!access) {
-    // No answer for this pause yet, so whatever was wrong may already be fixed. That holds while
-    // checks fail too: a failure says nothing about the repo.
-    if (isWatching) {
+    // No answer for this pause yet, so whatever was wrong may already be fixed.
+    if (!checkFailed) {
       return {title: titles.checking, variant: 'muted', body: null, actions: []};
     }
     return {
       title: titles.couldntCheck,
       variant: 'warning',
-      body: t('Check again, or continue and Seer will try again.'),
-      actions: [checkAgain, continueRun],
+      body: t('Continue and Seer will try again.'),
+      actions: [continueRun],
     };
   }
 
   if (access.status === 'repos_syncing') {
     if (!repoName) {
-      return isWatching
-        ? {
-            title: t("Source control is connected. Getting this organization's repos."),
-            variant: 'muted',
-            body: null,
-            actions: [],
-          }
-        : {
-            title: t("Sentry is still getting this organization's repos"),
-            variant: 'warning',
-            body: t('Check again, or continue and Seer will try again.'),
-            actions: [checkAgain, continueRun],
-          };
+      return {
+        title: t("Source control is connected. Getting this organization's repos."),
+        variant: 'muted',
+        body: null,
+        actions: [],
+      };
     }
     return {
       title: titles.checking,
       variant: 'muted',
       body: t('Sentry is importing repositories.'),
-      note: isWatching ? undefined : t('Stopped checking every few seconds.'),
-      actions: isWatching ? [] : [checkAgain],
+      actions: [],
     };
   }
   if (access.status === 'repo_ambiguous') {
@@ -381,18 +361,6 @@ function getPrompt({
       )
     : undefined;
 
-  // Checking again could still help, but the popup has stopped doing it every few seconds.
-  if (!isWatching && !isSettled(access.status)) {
-    return {
-      title: titles.cant,
-      variant: 'warning',
-      body: problem.body,
-      hint,
-      note: t('Stopped checking every few seconds.'),
-      requested,
-      actions: [fix, checkAgain],
-    };
-  }
   return {
     title: titles.cant,
     variant: 'warning',
@@ -418,7 +386,7 @@ interface ConnectScmBlockProps {
  * Sentry's answer to "can Seer open this repo now?" (or "is source control connected now?"),
  * which it checks until the answer is yes. Until this pause's first answer it shows that it's
  * checking, and a failed check keeps whatever it showed last, since it can't say anything new. If
- * it stops checking without an answer, it says it couldn't check. The run resumes on one of its
+ * a check fails before the first answer, it says it couldn't check. The run resumes on one of its
  * actions, on the user's next message, or by itself once the answer is yes. It resumes by itself
  * once per pause.
  */
@@ -440,39 +408,15 @@ export function ConnectScmBlock({
   const {data: integrationId} = useQuery(
     repoAccessInstallScope(organization.slug, pendingInput.id)
   );
-  const [stoppedWatchingFor, setStoppedWatchingFor] = useState<string | null>();
-  const isWatching = stoppedWatchingFor !== integrationId;
-  const {start: startWatching} = useTimeout({
-    timeMs: REPO_ACCESS_WAIT_MS,
-    onTimeout: () => setStoppedWatchingFor(integrationId),
-  });
   // A failed check keeps the last answer, so this is this pause's latest answer.
-  const {data: access, refetch} = useQuery({
+  const {data: access, isError: checkFailed} = useQuery({
     ...repoAccessQueryOptions({
       orgSlug: organization.slug,
       repoName,
       integrationId: integrationId ?? undefined,
       checkId: pendingInput.id,
     }),
-    // The fix happens in another tab, so coming back to this one is when to check again.
-    refetchOnWindowFocus: query => query.state.data?.json.status !== 'found',
-    // That other tab hides this one, and a popped-out chat stays on screen while it does, so keep
-    // checking while it's hidden.
-    refetchIntervalInBackground: true,
-    refetchInterval: query => {
-      const status = query.state.data?.json.status;
-      if (!isWatching || (status && isSettled(status))) {
-        return false;
-      }
-      return REPO_ACCESS_POLL_INTERVAL_MS;
-    },
   });
-
-  useEffect(() => {
-    if (stoppedWatchingFor !== integrationId) {
-      startWatching();
-    }
-  }, [integrationId, stoppedWatchingFor, startWatching]);
 
   const canAccess = access?.status === 'found';
   const queryClient = useQueryClient();
@@ -502,10 +446,6 @@ export function ConnectScmBlock({
     }
   }, [canAccess]);
 
-  function checkAgain() {
-    refetch({cancelRefetch: false});
-  }
-
   const {pipWindow, closePipWindow} = usePictureInPicture();
 
   function openConnectModal() {
@@ -531,12 +471,11 @@ export function ConnectScmBlock({
       }
     : getPrompt({
         access,
-        isWatching,
+        checkFailed,
         repoName,
         orgSlug: organization.slug,
         canInstall: canManageIntegrations(organization),
         requestedMessages,
-        onCheckAgain: checkAgain,
         onConnect: openConnectModal,
         onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
       });
@@ -555,11 +494,6 @@ export function ConnectScmBlock({
                 <Text size="sm">{prompt.body}</Text>
               )}
               {prompt.hint && <Text size="sm">{prompt.hint}</Text>}
-              {prompt.note && (
-                <Text size="sm" variant="muted">
-                  {prompt.note}
-                </Text>
-              )}
             </Stack>
             {isChecking ? (
               <Placeholder height="28px" width="160px" />

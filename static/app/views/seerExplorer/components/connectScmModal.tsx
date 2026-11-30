@@ -24,15 +24,9 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useTimeout} from 'sentry/utils/useTimeout';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
-import {
-  REPO_ACCESS_POLL_INTERVAL_MS,
-  REPO_ACCESS_WAIT_MS,
-  repoAccessInstallScope,
-  repoAccessQueryOptions,
-} from './repoAccessQuery';
+import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
 
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
@@ -260,20 +254,7 @@ function ReposStep({
   const organization = useOrganization();
   const standaloneCheckId = useId();
   const provider = integration.provider.name;
-  const [timedOut, setTimedOut] = useState(false);
-  const {start: startWaiting} = useTimeout({
-    timeMs: REPO_ACCESS_WAIT_MS,
-    onTimeout: () => setTimedOut(true),
-  });
-  useEffect(() => {
-    startWaiting();
-  }, [startWaiting]);
-
-  const {
-    data: access,
-    isError,
-    refetch,
-  } = useQuery({
+  const {data: access, isError} = useQuery({
     ...repoAccessQueryOptions({
       orgSlug: organization.slug,
       repoName,
@@ -281,11 +262,6 @@ function ReposStep({
       checkId: inputId ?? standaloneCheckId,
     }),
     enabled: !inputId,
-    refetchIntervalInBackground: true,
-    refetchInterval: query =>
-      !timedOut && query.state.data?.json.status === 'repos_syncing'
-        ? REPO_ACCESS_POLL_INTERVAL_MS
-        : false,
   });
 
   const canAccess = access?.status === 'found';
@@ -297,21 +273,13 @@ function ReposStep({
   }, [canAccess, onAccess, closeModal]);
 
   const isWaiting =
-    !isError &&
-    (!access || canAccess || (access.status === 'repos_syncing' && !timedOut));
+    !isError && (!access || canAccess || access.status === 'repos_syncing');
   const message = isWaiting ? (
     <LoadingIndicator>
       {t('Getting your repos from %s. This usually takes a few seconds.', provider)}
     </LoadingIndicator>
   ) : (
-    <Alert
-      variant="warning"
-      trailingItems={
-        <Alert.Button onClick={() => refetch({cancelRefetch: false})}>
-          {t('Check again')}
-        </Alert.Button>
-      }
-    >
+    <Alert variant="warning">
       {repoName
         ? tct(
             "Seer still can't access [repo]. On [provider], check that Sentry has access to it.",

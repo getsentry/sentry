@@ -1,3 +1,4 @@
+import {focusManager} from '@tanstack/react-query';
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
@@ -79,9 +80,13 @@ describe('ConnectScmModal after the install', () => {
     await finishInstall();
 
     expect(await screen.findByText(/Seer still can't access/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Check again'})).not.toBeInTheDocument();
+
     mockRepoAccess('found');
-    await userEvent.click(screen.getByRole('button', {name: 'Check again'}));
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    focusManager.setFocused(undefined);
   });
 
   it('with no repo, closes once Seer can re-list the repos', async () => {

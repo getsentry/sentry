@@ -2,9 +2,7 @@ import {queryOptions} from '@tanstack/react-query';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
-
-export const REPO_ACCESS_POLL_INTERVAL_MS = 5_000;
-export const REPO_ACCESS_WAIT_MS = 10 * 60_000;
+import {isRetryableRequestError} from 'sentry/utils/queryClientConfig';
 
 export interface RepoAccess {
   connectedAccounts: string[];
@@ -17,6 +15,20 @@ export interface RepoAccess {
     | 'scm_account_not_connected'
     | 'unknown';
   syncFailure?: string;
+}
+
+const REPO_ACCESS_POLL_INTERVAL_MS = 5_000;
+
+interface RepoAccessCheck {
+  state: {error: unknown; data?: {json: RepoAccess}};
+}
+
+function canStillChange({state}: RepoAccessCheck) {
+  const status = state.data?.json.status;
+  if (status === 'found' || status === 'unknown' || status === 'repo_ambiguous') {
+    return false;
+  }
+  return !state.error || isRetryableRequestError(state.error);
 }
 
 export function repoAccessQueryOptions({
@@ -40,7 +52,14 @@ export function repoAccessQueryOptions({
   );
   const baseKey: ApiQueryKey = options.queryKey;
   const queryKey: ApiQueryKey = checkId ? [...baseKey, {checkId}] : baseKey;
-  return {...options, queryKey, retry: false as const};
+  return {
+    ...options,
+    queryKey,
+    retry: false as const,
+    refetchInterval: (query: RepoAccessCheck) =>
+      canStillChange(query) ? REPO_ACCESS_POLL_INTERVAL_MS : false,
+    refetchOnWindowFocus: canStillChange,
+  };
 }
 
 export function repoAccessInstallScope(orgSlug: string, pauseId: string) {

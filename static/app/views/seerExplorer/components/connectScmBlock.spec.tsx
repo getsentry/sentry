@@ -474,18 +474,22 @@ describe('ConnectScmBlock', () => {
       }
     });
 
-    it('keeps checking while the tab is hidden', async () => {
+    it('pauses while the tab is hidden, and checks once it comes back', async () => {
       mockRepoAccess('repo_not_in_sentry');
-      renderBlock({failureReason: 'repo_not_in_sentry'});
+      const respondToUserInput = renderBlock({failureReason: 'repo_not_in_sentry'});
       expect(await screen.findByText("Seer can't access acme/app")).toBeInTheDocument();
 
       // The user is fixing it in another tab, and the repo reaches Sentry.
       act(() => focusManager.setFocused(false));
       MockApiClient.clearMockResponses();
-      mockRepoAccess('found');
-      await act(() => jest.advanceTimersByTimeAsync(5_000));
+      const check = mockRepoAccess('found');
+      await act(() => jest.advanceTimersByTimeAsync(60_000));
+      expect(check).not.toHaveBeenCalled();
 
+      act(() => focusManager.setFocused(true));
       await waitFor(expectPopupGone);
+      expect(check).toHaveBeenCalledTimes(1);
+      expect(respondToUserInput).toHaveBeenCalledTimes(1);
     });
 
     it('checks again until Seer can access the repo, then resumes the run', async () => {
@@ -517,11 +521,8 @@ describe('ConnectScmBlock', () => {
 
       expect(failed).toHaveBeenCalledTimes(1);
       expect(
-        screen.getByText('Checking whether Seer can access acme/app')
+        screen.getByText("Couldn't check whether Seer can access acme/app")
       ).toBeInTheDocument();
-      expect(
-        screen.queryByRole('button', {name: 'Continue without code'})
-      ).not.toBeInTheDocument();
 
       // The check works again.
       MockApiClient.clearMockResponses();
@@ -550,53 +551,18 @@ describe('ConnectScmBlock', () => {
       ).toBeInTheDocument();
     });
 
-    it('stops checking after 10 minutes', async () => {
-      const check = mockRepoAccess('repo_not_in_sentry');
+    it("stops checking when checking again can't help", async () => {
+      const failed = MockApiClient.addMockResponse({
+        url: REPO_ACCESS_URL,
+        statusCode: 403,
+      });
       renderBlock({failureReason: 'repo_not_in_sentry'});
-      expect(await screen.findByText("Seer can't access acme/app")).toBeInTheDocument();
-
-      await act(() => jest.advanceTimersByTimeAsync(10 * 60_000 + 5_000));
-      const checks = check.mock.calls.length;
       await act(() => jest.advanceTimersByTimeAsync(60_000));
 
-      expect(check).toHaveBeenCalledTimes(checks);
-      expect(screen.getByText('Stopped checking every few seconds.')).toBeInTheDocument();
-    });
-
-    it('checks again on Check again after it stopped', async () => {
-      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
-      mockRepoAccess('repo_not_in_sentry');
-      const respondToUserInput = renderBlock({failureReason: 'repo_not_in_sentry'});
-      expect(await screen.findByText("Seer can't access acme/app")).toBeInTheDocument();
-      await act(() => jest.advanceTimersByTimeAsync(10 * 60_000 + 5_000));
-
-      // The repo reached Sentry after the popup stopped checking.
-      MockApiClient.clearMockResponses();
-      const check = mockRepoAccess('found');
-      await user.click(screen.getByRole('button', {name: 'Check again'}));
-
-      await waitFor(expectPopupGone);
-      expect(check).toHaveBeenCalledTimes(1);
-      expect(respondToUserInput).toHaveBeenCalledTimes(1);
+      expect(failed).toHaveBeenCalledTimes(1);
       expect(
-        screen.queryByText('Stopped checking every few seconds.')
-      ).not.toBeInTheDocument();
-    });
-
-    it('checks once without restarting polling after Check again', async () => {
-      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
-      const check = mockRepoAccess('repo_not_in_sentry');
-      renderBlock({failureReason: 'repo_not_in_sentry'});
-      expect(await screen.findByText("Seer can't access acme/app")).toBeInTheDocument();
-      await act(() => jest.advanceTimersByTimeAsync(10 * 60_000 + 5_000));
-
-      await user.click(screen.getByRole('button', {name: 'Check again'}));
-      await act(() => jest.advanceTimersByTimeAsync(0));
-      const checks = check.mock.calls.length;
-      await act(() => jest.advanceTimersByTimeAsync(5_000));
-
-      expect(check).toHaveBeenCalledTimes(checks);
-      expect(screen.getByRole('button', {name: 'Check again'})).toBeInTheDocument();
+        screen.getByText("Couldn't check whether Seer can access acme/app")
+      ).toBeInTheDocument();
     });
 
     it('keeps checking while Sentry gets the repos, then resumes the run', async () => {
@@ -626,24 +592,6 @@ describe('ConnectScmBlock', () => {
         )
       );
       expect(screen.queryByText(/this organization's repos/)).not.toBeInTheDocument();
-    });
-
-    it('offers Check again when Sentry is still getting the repos after 10 minutes', async () => {
-      mockSourceControl('repos_syncing');
-      renderBlock({repoName: null});
-      expect(
-        await screen.findByText(
-          "Source control is connected. Getting this organization's repos."
-        )
-      ).toBeInTheDocument();
-
-      await act(() => jest.advanceTimersByTimeAsync(10 * 60_000 + 5_000));
-
-      expect(
-        screen.getByText("Sentry is still getting this organization's repos")
-      ).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Check again'})).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
     });
 
     it("lets a member request again when what's wrong changes", async () => {
@@ -679,14 +627,14 @@ describe('ConnectScmBlock', () => {
       expect(request).toHaveBeenCalledTimes(1);
     });
 
-    describe('when it stops without an answer', () => {
+    describe('when a check fails before an answer', () => {
       beforeEach(() => {
         MockApiClient.addMockResponse({url: REPO_ACCESS_URL, statusCode: 500});
       });
 
       it("says it couldn't check", async () => {
         renderBlock({failureReason: 'repo_not_in_sentry'});
-        await act(() => jest.advanceTimersByTimeAsync(10 * 60_000 + 5_000));
+        await act(() => jest.advanceTimersByTimeAsync(1_000));
 
         expect(
           screen.getByText("Couldn't check whether Seer can access acme/app")
@@ -694,7 +642,10 @@ describe('ConnectScmBlock', () => {
         expect(
           screen.queryByText('Checking whether Seer can access acme/app')
         ).not.toBeInTheDocument();
-        expect(screen.getByRole('button', {name: 'Check again'})).toBeInTheDocument();
+        expect(
+          screen.queryByRole('button', {name: 'Check again'})
+        ).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Continue'})).toBeInTheDocument();
         expect(
           screen.getByRole('button', {name: 'Correct repo name'})
         ).toBeInTheDocument();
@@ -706,25 +657,11 @@ describe('ConnectScmBlock', () => {
       it('retries on Continue', async () => {
         const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
         const respondToUserInput = renderBlock({failureReason: 'repo_not_in_sentry'});
-        await act(() => jest.advanceTimersByTimeAsync(10 * 60_000 + 5_000));
+        await act(() => jest.advanceTimersByTimeAsync(1_000));
 
         await user.click(screen.getByRole('button', {name: 'Continue'}));
 
         expect(respondToUserInput).toHaveBeenCalledWith('input-id', {decision: 'retry'});
-      });
-
-      it('checks again on Check again', async () => {
-        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
-        renderBlock({failureReason: 'repo_not_in_sentry'});
-        await act(() => jest.advanceTimersByTimeAsync(10 * 60_000 + 5_000));
-
-        // The check works again.
-        MockApiClient.clearMockResponses();
-        const check = mockRepoAccess('found');
-        await user.click(screen.getByRole('button', {name: 'Check again'}));
-
-        await waitFor(expectPopupGone);
-        expect(check).toHaveBeenCalledTimes(1);
       });
     });
   });
