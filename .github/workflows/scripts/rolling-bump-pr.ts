@@ -40,13 +40,22 @@ export interface RollingBumpArgs {
         ) => Promise<{data: {sha: string}}>;
         getCommit: (
           params: Repo & {commit_sha: string}
-        ) => Promise<{data: {message: string; tree: {sha: string}}}>;
-        getRef: (
-          params: Repo & {ref: string}
-        ) => Promise<{data: {object: {sha: string}}}>;
+        ) => Promise<{data: {tree: {sha: string}}}>;
         updateRef: (
           params: Repo & {force: boolean; ref: string; sha: string}
         ) => Promise<unknown>;
+      };
+      repos: {
+        compareCommits: (
+          params: Repo & {base: string; head: string}
+        ) => Promise<{
+          data: {
+            commits: Array<{
+              commit: {message: string; tree: {sha: string}};
+              parents: unknown[];
+            }>;
+          };
+        }>;
       };
       pulls: {
         create: (
@@ -141,18 +150,26 @@ export async function publishRollingBump({
   const pr = open[0];
 
   if (pr) {
-    const {data: ref} = await github.rest.git.getRef({...repo, ref: `heads/${branch}`});
-    const {data: head} = await github.rest.git.getCommit({
+    const {
+      data: {commits},
+    } = await github.rest.repos.compareCommits({
       ...repo,
-      commit_sha: ref.object.sha,
+      base: context.sha,
+      head: branch,
     });
-    if (!head.message.startsWith(titleFor(packageName, ''))) {
+    // Merging master into the PR, such as with GitHub's "Update branch", adds
+    // nothing the rebuild would lose, so merges don't count.
+    const foreign = commits.filter(
+      ({commit, parents}) =>
+        parents.length < 2 && !commit.message.startsWith(titleFor(packageName, ''))
+    );
+    if (foreign.length > 0) {
       core.warning(
         `#${pr.number} has a commit that isn't a bot bump, so ${branch} is left alone`
       );
       return;
     }
-    if (head.tree.sha === tree.sha) {
+    if (commits.at(-1)?.commit.tree.sha === tree.sha) {
       core.info(`#${pr.number} already has ${packageName} ${version}`);
       return;
     }

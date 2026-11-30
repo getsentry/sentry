@@ -16,6 +16,20 @@ import {
 const PACKAGE = 'sentry-protos';
 const BRANCH = branchFor(PACKAGE);
 
+function botCommit(tree: string) {
+  return {
+    commit: {message: titleFor(PACKAGE, '0.131.0'), tree: {sha: tree}},
+    parents: [{}],
+  };
+}
+
+function mergeCommit(tree: string) {
+  return {
+    commit: {message: "Merge branch 'master' into bot/rolling-bump", tree: {sha: tree}},
+    parents: [{}, {}],
+  };
+}
+
 function writeWorkspace(): string {
   const dir = mkdtempSync(join(tmpdir(), 'rolling-bump-'));
   for (const path of FILES) {
@@ -28,8 +42,7 @@ function makeGithub({
   newTree = 'new-tree',
   branchExists = true,
   openPrs = [] as number[],
-  headMessage = titleFor(PACKAGE, '0.131.0'),
-  headTree = 'old-bump-tree',
+  branchCommits = [botCommit('old-bump-tree')],
 } = {}) {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const record =
@@ -41,12 +54,7 @@ function makeGithub({
   const github = {
     rest: {
       git: {
-        getCommit: record('getCommit', params =>
-          params.commit_sha === 'master-sha'
-            ? {data: {message: 'master', tree: {sha: 'base-tree'}}}
-            : {data: {message: headMessage, tree: {sha: headTree}}}
-        ),
-        getRef: record('getRef', () => ({data: {object: {sha: 'branch-head'}}})),
+        getCommit: record('getCommit', () => ({data: {tree: {sha: 'base-tree'}}})),
         createTree: record('createTree', () => ({data: {sha: newTree}})),
         createCommit: record('createCommit', () => ({data: {sha: 'new-commit'}})),
         updateRef: record('updateRef', () => {
@@ -56,6 +64,11 @@ function makeGithub({
           return {};
         }),
         createRef: record('createRef', () => ({})),
+      },
+      repos: {
+        compareCommits: record('compareCommits', () => ({
+          data: {commits: branchCommits},
+        })),
       },
       pulls: {
         list: record('list', () => ({data: openPrs.map(number => ({number}))})),
@@ -147,34 +160,60 @@ describe('publishRollingBump', () => {
       'getCommit',
       'createTree',
       'list',
-      'getRef',
-      'getCommit',
+      'compareCommits',
       'createCommit',
       'updateRef',
       'update',
     ]);
     const params = Object.fromEntries(calls);
-    assert.equal(params.getRef!.ref, `heads/${BRANCH}`);
+    assert.equal(params.compareCommits!.base, 'master-sha');
+    assert.equal(params.compareCommits!.head, BRANCH);
     assert.equal(params.update!.pull_number, 123);
     assert.equal(params.update!.title, 'ref: bump sentry-protos to 0.132.0');
   });
 
   it('leaves the open PR alone when its branch already has the bump', async () => {
-    const {github, names} = makeGithub({openPrs: [123], headTree: 'new-tree'});
+    const {github, names} = makeGithub({
+      openPrs: [123],
+      branchCommits: [botCommit('new-tree')],
+    });
     await run(github);
 
-    assert.deepEqual(names(), ['getCommit', 'createTree', 'list', 'getRef', 'getCommit']);
+    assert.deepEqual(names(), ['getCommit', 'createTree', 'list', 'compareCommits']);
   });
 
   it('leaves the branch alone when someone pushed their own commit', async () => {
     warnings.length = 0;
     const {github, names} = makeGithub({
       openPrs: [123],
-      headMessage: 'fix: handle the removed proto field',
+      branchCommits: [
+        botCommit('old-bump-tree'),
+        {
+          commit: {
+            message: 'fix: handle the removed proto field',
+            tree: {sha: 'fix-tree'},
+          },
+          parents: [{}],
+        },
+        mergeCommit('merged-tree'),
+      ],
     });
     await run(github);
 
-    assert.deepEqual(names(), ['getCommit', 'createTree', 'list', 'getRef', 'getCommit']);
+    assert.deepEqual(names(), ['getCommit', 'createTree', 'list', 'compareCommits']);
     assert.equal(warnings.length, 1);
+  });
+
+  it('rebuilds the branch when master was merged into it', async () => {
+    warnings.length = 0;
+    const {github, names} = makeGithub({
+      openPrs: [123],
+      branchCommits: [botCommit('old-bump-tree'), mergeCommit('merged-tree')],
+    });
+    await run(github);
+
+    assert.ok(names().includes('createCommit'));
+    assert.ok(names().includes('update'));
+    assert.equal(warnings.length, 0);
   });
 });
