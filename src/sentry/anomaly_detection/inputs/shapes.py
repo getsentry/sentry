@@ -35,7 +35,9 @@ from sentry.anomaly_detection.evaluation.series import Series, build
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.query import project_map
 from sentry.anomaly_detection.state import client, org_key
+from sentry.locks import locks
 from sentry.utils import metrics
+from sentry.utils.locking import UnableToAcquireLock
 
 if TYPE_CHECKING:
     from sentry.models.organization import Organization
@@ -48,8 +50,8 @@ USER_DAYS = 15  # Hourly history behind a day's new failure thresholds.
 # Hourly history a build collects: the day before needs its own full history.
 LOOKBACK = DAY + timedelta(days=max(SHAPE_DAYS, USER_DAYS))
 SHAPE_TTL = timedelta(days=2)
-# How long one build request for an organization and day stands, about one build's run.
-BUILD_CLAIM_TTL = timedelta(minutes=5)
+# Bounds a crashed build's hold on its lock; a finished or failed build releases it at once.
+BUILD_LOCK_DURATION = timedelta(minutes=5)
 _COVERED_HOURS = 48
 _MIN_VALUES = 3
 _STEPS_PER_DOUBLING = 16
@@ -214,8 +216,11 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
 
 def build_shapes(
     organization: Organization, projects: Sequence[Project], day: datetime
-) -> DailyShapes:
+) -> DailyShapes | None:
     """Collect the hourly history behind `day` and store the organization's shapes.
+
+    One build of an organization's day runs at a time: this returns None while another
+    holds it, and the stored shapes when they already cover `projects`.
 
     Every series and service belongs to one project, so projects are shaped one at a time
     and merged: the result is the same, but a build holds one project's history at once.
@@ -223,16 +228,28 @@ def build_shapes(
     by_id = project_map(organization, projects)
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
-    for project in by_id.values():
-        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
-        shapes.series.update(part.series)
-        for covered, medians in part.users.items():
-            shapes.users[covered].update(medians)
-    store(organization.id, shapes)
+    lock = locks.get(
+        f"anomaly-detection:shape-build:{organization.id}:{day.date().isoformat()}",
+        duration=int(BUILD_LOCK_DURATION.total_seconds()),
+        name="anomaly_detection_shape_build",
+    )
+    try:
+        acquired = lock.acquire()
+    except UnableToAcquireLock:
+        if not lock.locked():
+            raise
+        metrics.incr("anomaly_detection.shapes.build_running")
+        return None
+    with acquired:
+        stored = load(organization.id, day)
+        if stored is not None and stored.projects >= shapes.projects:
+            return stored
+        for project in by_id.values():
+            part = compute(
+                build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ()
+            )
+            shapes.series.update(part.series)
+            for covered, medians in part.users.items():
+                shapes.users[covered].update(medians)
+        store(organization.id, shapes)
     return shapes
-
-
-def claim_build(organization_id: int, day: datetime) -> bool:
-    """Whether the caller may request a build of `day`: one request stands at a time."""
-    key = org_key(organization_id, "shape-build", "v1", day_of(day).date().isoformat())
-    return bool(client().set(key, b"1", nx=True, ex=BUILD_CLAIM_TTL))

@@ -18,7 +18,6 @@ and multi-key reads (`MGET`, `PFCOUNT`, `MULTI`) work across them:
 
     anomaly-detection:{<org_id>}:state:v1                 this module: next minute + checkpoint
     anomaly-detection:{<org_id>}:shape:v1:<date>          inputs.shapes: daily hour-of-day shapes
-    anomaly-detection:{<org_id>}:shape-build:v1:<date>    inputs.shapes: claim on a day's build
     anomaly-detection:{<org_id>}:environments:v1:...      inputs.measurements: scope inventory
 
 These are reserved for the storage layout the minute path will need:

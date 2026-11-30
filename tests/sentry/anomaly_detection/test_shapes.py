@@ -14,7 +14,6 @@ from sentry.anomaly_detection.inputs.shapes import (
     LOOKBACK,
     SHAPE_TTL,
     build_shapes,
-    claim_build,
     compute,
     load,
     store,
@@ -104,13 +103,6 @@ def test_unreadable_shapes_load_as_missing() -> None:
     metrics.incr.assert_called_once_with("anomaly_detection.shapes.unreadable")
 
 
-def test_one_build_claim_per_organization_and_day() -> None:
-    assert claim_build(1, DAY0)
-    assert not claim_build(1, DAY0 + 3 * HOUR)
-    assert claim_build(1, DAY0 + DAY)
-    assert claim_build(2, DAY0)
-
-
 class BuildShapesTest(TestCase):
     def test_collects_the_hourly_lookback_and_stores_it(self) -> None:
         rows = [
@@ -120,6 +112,7 @@ class BuildShapesTest(TestCase):
         with mock.patch.object(shapes, "collect", return_value=rows) as collect:
             built = build_shapes(self.organization, [self.project], DAY0)
 
+        assert built is not None
         collect.assert_called_once_with(
             self.organization, [self.project], DAY0 - LOOKBACK, DAY0, "1h"
         )
@@ -152,6 +145,7 @@ class BuildShapesTest(TestCase):
         with mock.patch.object(shapes, "collect", side_effect=history) as collect:
             built = build_shapes(self.organization, [self.project, other], DAY0)
 
+        assert built is not None
         assert [call.args[1] for call in collect.call_args_list] == [[self.project], [other]]
         assert built.projects == {self.project.id, other.id}
         assert set(built.series) == {
@@ -165,3 +159,38 @@ class BuildShapesTest(TestCase):
         services = {Service(self.project.id, "prod"): 2.0, Service(other.id, "prod"): 2.0}
         assert built.users == {DAY0 - DAY: services, DAY0: services}
         assert load(self.organization.id, DAY0) == built
+
+    def test_a_build_already_running_is_skipped(self) -> None:
+        def history(*args: object) -> list[SeriesRow]:
+            # Another request for the day while this build runs.
+            assert build_shapes(self.organization, [self.project], DAY0) is None
+            return []
+
+        with mock.patch.object(shapes, "collect", side_effect=history) as collect:
+            assert build_shapes(self.organization, [self.project], DAY0) is not None
+
+        collect.assert_called_once()
+
+    def test_a_failed_build_can_be_retried_at_once(self) -> None:
+        with mock.patch.object(shapes, "collect", side_effect=RuntimeError("snuba")):
+            with pytest.raises(RuntimeError):
+                build_shapes(self.organization, [self.project], DAY0)
+        with mock.patch.object(shapes, "collect", return_value=[]):
+            built = build_shapes(self.organization, [self.project], DAY0)
+
+        assert built is not None
+        assert load(self.organization.id, DAY0) == built
+
+    def test_stored_shapes_are_rebuilt_only_for_new_projects(self) -> None:
+        other = self.create_project(organization=self.organization)
+        with mock.patch.object(shapes, "collect", return_value=[]) as collect:
+            first = build_shapes(self.organization, [self.project, other], DAY0)
+            assert build_shapes(self.organization, [self.project], DAY0) == first
+            assert collect.call_count == 2
+
+            newer = self.create_project(organization=self.organization)
+            rebuilt = build_shapes(self.organization, [self.project, newer], DAY0)
+
+        assert collect.call_count == 4
+        assert rebuilt is not None
+        assert rebuilt.projects == {self.project.id, newer.id}
