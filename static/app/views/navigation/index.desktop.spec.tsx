@@ -2379,6 +2379,7 @@ describe('desktop navigation', () => {
         expect(feed.getByRole('link', {name: 'User Feedback'})).toBeInTheDocument();
         expect(feed.getByRole('separator')).toBeInTheDocument();
         expect(preview.queryByRole('tab', {name: 'Issue Types'})).not.toBeInTheDocument();
+        expect(preview.getByRole('tab', {name: 'Autofix'})).toBeInTheDocument();
 
         await userEvent.click(preview.getByRole('tab', {name: 'Views'}));
         const views = within(preview.getByRole('tabpanel', {name: 'Views'}));
@@ -2413,6 +2414,24 @@ describe('desktop navigation', () => {
           preview.queryByRole('tab', {name: 'By Monitor Type'})
         ).not.toBeInTheDocument();
         expect(preview.getByRole('tab', {name: 'Alerts'})).toBeInTheDocument();
+      });
+
+      it('shows the AI section as its own tab in the Insights preview', async () => {
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+          </PrimaryNavigationContextProvider>,
+          navigationContext({organization: navPeek})
+        );
+
+        await userEvent.hover(screen.getByRole('link', {name: 'Insights'}));
+
+        const preview = within(
+          await screen.findByRole('dialog', {name: 'Navigation preview'})
+        );
+        await userEvent.click(preview.getByRole('tab', {name: 'AI'}));
+        const ai = within(preview.getByRole('tabpanel', {name: 'AI'}));
+        expect(ai.getByRole('link', {name: 'Agents'})).toBeInTheDocument();
       });
 
       it('keeps the preview open while hovering across primary items', async () => {

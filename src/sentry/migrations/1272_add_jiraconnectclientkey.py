@@ -24,7 +24,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1270_set_explicit_db_defaults"),
+        ("sentry", "1271_issue_merge_and_unmerge_operations"),
     ]
 
     operations = [

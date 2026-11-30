@@ -1,4 +1,4 @@
-import {cloneElement} from 'react';
+import {cloneElement, Fragment} from 'react';
 import {matchPath, useParams as useRouteParams} from 'react-router';
 import {mergeProps} from '@react-aria/utils';
 import {IconAdd} from '@sentry/icons/add';
@@ -28,7 +28,7 @@ import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
-import type {SecondaryNavigationTab} from 'sentry/views/navigation/secondary/preview';
+import {useSecondaryNavigationPreview} from 'sentry/views/navigation/secondary/preview';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 import type {NavigationProps, NavigationSection} from 'sentry/views/settings/types';
@@ -36,7 +36,7 @@ import {useSettingsProjectSwitchTemplate} from 'sentry/views/settings/useSetting
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
 import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
-import {SettingsNavigationGroup} from './settingsNavigationGroup';
+import {isItemVisible, SettingsNavigationGroup} from './settingsNavigationGroup';
 
 type Props = NavigationProps & {
   /**
@@ -53,51 +53,54 @@ type Props = NavigationProps & {
   navigationObjects: NavigationSection[];
 };
 
-export function SettingsNavigation(props: Props) {
-  return (
-    <ErrorBoundary customComponent={null}>
-      <SecondaryNavigation.Header>
-        <SettingsNavigationHeader />
-      </SecondaryNavigation.Header>
-      <SettingsNavigationBody {...props} />
-    </ErrorBoundary>
-  );
-}
-
-function SettingsNavigationBody({
+export function SettingsNavigation({
   navigationObjects,
   hookConfigs,
   hooks,
   ...otherProps
 }: Props) {
-  const tabs = navigationObjects
-    .concat(hookConfigs)
-    .flatMap<SecondaryNavigationTab>(config => {
-      const props = {...otherProps, ...config};
-      const visibleItems = config.items.filter(({show}) =>
-        typeof show === 'function' ? show(props) : (show ?? true)
-      );
+  const isPreview = useSecondaryNavigationPreview() !== null;
+  const navWithHooks = navigationObjects.concat(hookConfigs);
+  const hookElements = hooks.map((Hook, i) => cloneElement(Hook, {key: `hook-${i}`}));
 
-      return visibleItems.length > 0
-        ? [
-            {
-              id: config.id,
-              label: config.name,
-              content: <SettingsNavigationGroup {...props} visibleItems={visibleItems} />,
+  return (
+    <ErrorBoundary customComponent={null}>
+      <SecondaryNavigation.Header>
+        <SettingsNavigationHeader />
+      </SecondaryNavigation.Header>
+      {isPreview ? (
+        <SecondaryNavigation.Body
+          tabs={[
+            // Categories without visible items render nothing, so they get no tab.
+            ...navWithHooks
+              .filter(config =>
+                config.items.some(item => isItemVisible(item, {...otherProps, ...config}))
+              )
+              .map(config => ({
+                id: config.id,
+                label: config.name,
+                content: <SettingsNavigationGroup {...otherProps} {...config} />,
+              })),
+            hookElements.length > 0 && {
+              id: 'settings-additional',
+              label: t('More Settings'),
+              content: hookElements,
             },
-          ]
-        : [];
-    });
-
-  if (hooks.length > 0) {
-    tabs.push({
-      id: 'settings-additional',
-      label: t('More Settings'),
-      content: hooks.map((hook, i) => cloneElement(hook, {key: `hook-${i}`})),
-    });
-  }
-
-  return <SecondaryNavigation.Body tabs={tabs} />;
+          ]}
+        />
+      ) : (
+        <SecondaryNavigation.Body>
+          {navWithHooks.map((config, index) => (
+            <Fragment key={config.name}>
+              {index > 0 && <SecondaryNavigation.Separator />}
+              <SettingsNavigationGroup {...otherProps} {...config} />
+            </Fragment>
+          ))}
+          {hookElements}
+        </SecondaryNavigation.Body>
+      )}
+    </ErrorBoundary>
+  );
 }
 
 function SettingsNavigationHeader() {
