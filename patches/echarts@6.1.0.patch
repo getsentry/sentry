@@ -1,0 +1,30 @@
+Subject: don't crash disposing an inside dataZoom view that never rendered
+
+InsideZoomView._clear() passes this.api to roams.disposeCoordSysRecordIfNeeded,
+but this.api is only assigned in DataZoomView.render(). setOption creates
+component views in prepare() before rendering them in update(), so a view can
+exist without ever having rendered (e.g. the update threw or was interrupted).
+Disposing the chart then throws "Cannot read properties of undefined (reading
+'__ec_inner_N')" from the React unmount path. Skip the roam cleanup when the
+view never rendered; nothing was registered for it.
+
+Drop this patch once echarts ships a guard for this case.
+---
+diff --git a/lib/component/dataZoom/InsideZoomView.js b/lib/component/dataZoom/InsideZoomView.js
+index 06469b2aa7c5917087fe505035a0f7a4c80527b7..a5ea826ec4f57bb7b3f051c8404e462a7c6ebac6 100644
+--- a/lib/component/dataZoom/InsideZoomView.js
++++ b/lib/component/dataZoom/InsideZoomView.js
+@@ -75,7 +75,12 @@ var InsideZoomView = /** @class */function (_super) {
+     _super.prototype.dispose.apply(this, arguments);
+   };
+   InsideZoomView.prototype._clear = function () {
+-    roams.disposeCoordSysRecordIfNeeded(this.api, this.dataZoomModel);
++    // `this.api` is only assigned in `render`. A view created by `prepare` but
++    // never rendered (e.g. the update threw or was interrupted) has nothing
++    // registered in roams, and `inner(undefined)` would throw on dispose.
++    if (this.api) {
++      roams.disposeCoordSysRecordIfNeeded(this.api, this.dataZoomModel);
++    }
+     this.range = null;
+   };
+   InsideZoomView.type = 'dataZoom.inside';
