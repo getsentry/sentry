@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useRef} from 'react';
+import {Outlet, useMatches} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {
@@ -8,31 +9,34 @@ import {
   type UseInfiniteQueryResult,
 } from '@tanstack/react-query';
 
+import {FeatureBadge} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
+import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
 import {useResizable} from 'sentry/utils/useResizable';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {inboxItemsApiOptions, updateInboxItemsMutationOptions} from './inboxApiOptions';
 import {InboxItemList} from './inboxItemList';
-import {InboxItemPreview} from './inboxItemPreview';
 import {InboxListHeader} from './inboxListHeader';
-import type {InboxFilters, InboxItem, InboxSubject} from './types';
+import {
+  INBOX_SUBJECT_TYPES,
+  type InboxFilters,
+  type InboxItem,
+  type InboxSubjectRef,
+} from './types';
 import {useInboxFilters, type SetInboxFilters} from './useInboxFilters';
-import {getInboxSubjectFromPath, hasInboxFilters} from './utils';
+import {hasInboxFilters} from './utils';
 
 const INBOX_LIST_SIZE_STORAGE_KEY = 'universal-inbox-list-size';
 const INBOX_LIST_DEFAULT_SIZE = 480;
@@ -42,7 +46,7 @@ const INBOX_LIST_MAX_SIZE = 640;
 interface UseMarkInboxItemReadOnViewOptions {
   isPending: boolean;
   item: InboxItem | undefined;
-  subject: InboxSubject | null;
+  subject: InboxSubjectRef | null;
 }
 
 function useMarkInboxItemReadOnView({
@@ -66,7 +70,7 @@ function useMarkInboxItemReadOnView({
   const lastActivityAt = item?.lastActivityAt;
 
   useEffect(() => {
-    const subjectKey = subject ? `${subject.subjectType}:${subject.subjectId}` : null;
+    const subjectKey = subject ? `${subject.type}:${subject.id}` : null;
     if (attemptedRef.current?.subjectKey !== subjectKey) {
       attemptedRef.current = null;
     }
@@ -89,12 +93,13 @@ function useMarkInboxItemReadOnView({
 
 interface InboxListProps {
   filters: InboxFilters;
-  selectedSubject: InboxSubject | null;
+  selectedSubject: InboxSubjectRef | null;
   setFilters: SetInboxFilters;
 }
 
 function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
   const organization = useOrganization();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const queryOptions = inboxItemsApiOptions(organization, filters);
   const query = useInfiniteQuery(queryOptions);
   const items = query.data?.pages.flatMap(page => page.json) ?? [];
@@ -102,8 +107,8 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
   const selectedItem = selectedSubject
     ? items.find(
         item =>
-          item.subjectType === selectedSubject.subjectType &&
-          item.subjectId === selectedSubject.subjectId
+          item.subject.type === selectedSubject.type &&
+          item.subject.id === selectedSubject.id
       )
     : undefined;
   useMarkInboxItemReadOnView({
@@ -116,15 +121,18 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
     <ListItemCheckboxProvider
       hits={items.length}
       knownIds={items.map(item => item.id)}
-      endpointOptions={safeParseQueryKey(queryOptions.queryKey)?.options}
+      endpointOptions={parseQueryKey(queryOptions.queryKey).options}
     >
       <InboxListHeader filters={filters} setFilters={setFilters} />
-      <Container flex={1} overflowY="auto" minHeight={0}>
+      <Container ref={scrollContainerRef} flex={1} overflowY="auto" minHeight={0}>
         <InboxListBody
+          scrollContainerRef={scrollContainerRef}
           query={query}
           items={items}
           filters={filters}
-          onClearFilters={() => void setFilters({subjectType: null, eventType: null})}
+          onClearFilters={() =>
+            void setFilters({subjectType: null, eventType: null, recipient: null})
+          }
           selectedItemId={selectedItem?.id ?? null}
         />
       </Container>
@@ -137,29 +145,62 @@ interface InboxListBodyProps {
   items: InboxItem[];
   onClearFilters: () => void;
   query: UseInfiniteQueryResult;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
   selectedItemId: string | null;
 }
 
 function InboxListBody({
   query,
+  scrollContainerRef,
   items,
   filters,
   onClearFilters,
   selectedItemId,
 }: InboxListBodyProps) {
-  const {isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage} =
-    query;
+  const {
+    data,
+    isPending,
+    isError,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = query;
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
+  // Recheck the footer after each page, even if the fetch finished between renders.
+  useEffect(() => {
+    const footer = loadMoreRef.current;
+    if (
+      !footer ||
+      !data ||
+      isFetching ||
+      isFetchNextPageError ||
+      !('IntersectionObserver' in window)
+    ) {
+      return;
+    }
 
-  if (isError && items.length === 0) {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          void fetchNextPage({cancelRefetch: false});
+        }
+      },
+      {root: scrollContainerRef.current, rootMargin: '0px 0px 200px'}
+    );
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, [data, isFetching, isFetchNextPageError, fetchNextPage, scrollContainerRef]);
+
+  if (isError && !isFetchNextPageError && items.length === 0) {
     return <LoadingError onRetry={refetch} />;
   }
 
   // Loaded pages can be emptied by removals while later pages still have items
-  if (items.length === 0 && !hasNextPage) {
+  if (!isPending && items.length === 0 && !hasNextPage) {
     return hasInboxFilters(filters) ? (
       <EmptyState
         padding="2xl"
@@ -181,17 +222,29 @@ function InboxListBody({
 
   return (
     <Fragment>
-      <InboxItemList items={items} selectedItemId={selectedItemId} filters={filters} />
+      <InboxItemList
+        items={items}
+        selectedItemId={selectedItemId}
+        filters={filters}
+        isLoading={isPending || isFetchingNextPage}
+      />
       {hasNextPage && (
-        <Flex justify="center" padding="md xl">
-          <Button
-            size="sm"
-            busy={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-            icon={<IconChevron direction="down" />}
-          >
-            {t('Show more')}
-          </Button>
+        <Flex ref={loadMoreRef} justify="center" padding="md xl">
+          {isFetchNextPageError ? (
+            <LoadingError
+              message={t('Unable to load more inbox items.')}
+              onRetry={() => void fetchNextPage({cancelRefetch: false})}
+            />
+          ) : (
+            <Button
+              size="sm"
+              busy={isFetchingNextPage}
+              onClick={() => void fetchNextPage({cancelRefetch: false})}
+              icon={<IconChevron direction="down" />}
+            >
+              {t('Show more')}
+            </Button>
+          )}
         </Flex>
       )}
     </Fragment>
@@ -200,8 +253,15 @@ function InboxListBody({
 
 function InboxContent() {
   const [filters, setFilters] = useInboxFilters();
-  const {id} = useParams<{id?: string}>();
-  const location = useLocation();
+  const previewMatch = useMatches().at(-1);
+  const handle = previewMatch?.handle;
+  const subjectType =
+    handle && typeof handle === 'object' && 'inboxSubjectType' in handle
+      ? INBOX_SUBJECT_TYPES.find(type => type === handle.inboxSubjectType)
+      : undefined;
+  const subjectId = previewMatch?.params.id;
+  const selectedSubject =
+    subjectType && subjectId ? {type: subjectType, id: subjectId} : null;
   const listContainerRef = useRef<HTMLDivElement>(null);
   const [storedSize, setStoredSize] = useSyncedLocalStorageState(
     INBOX_LIST_SIZE_STORAGE_KEY,
@@ -214,8 +274,6 @@ function InboxContent() {
     maxWidth: INBOX_LIST_MAX_SIZE,
     onResizeEnd: setStoredSize,
   });
-
-  const selectedSubject = getInboxSubjectFromPath(location.pathname, id);
 
   return (
     <Grid columns="max-content minmax(0, 1fr)" flex={1} minHeight={0}>
@@ -246,17 +304,15 @@ function InboxContent() {
         </Container>
       </Stack>
       {/* Keyed so that selecting another item starts the preview scrolled to the top */}
-      <Container
-        key={
-          selectedSubject
-            ? `${selectedSubject.subjectType}:${selectedSubject.subjectId}`
-            : undefined
-        }
+      <Stack
+        key={selectedSubject ? `${subjectType}:${subjectId}` : undefined}
         overflowY="auto"
         minHeight={0}
       >
-        <InboxItemPreview subject={selectedSubject} />
-      </Container>
+        <AnalyticsArea name="inbox.preview" overrideParent>
+          <Outlet />
+        </AnalyticsArea>
+      </Stack>
     </Grid>
   );
 }
@@ -270,7 +326,14 @@ export default function Inbox() {
 
   return (
     <SentryDocumentTitle title={t('Inbox')} orgSlug={organization.slug}>
-      <TopBar.Slot name="breadcrumbs" title={{type: 'page-title', label: t('Inbox')}} />
+      <TopBar.Slot
+        name="breadcrumbs"
+        title={{
+          type: 'page-title',
+          label: t('Inbox'),
+          trailingActions: {type: 'badge', element: <FeatureBadge type="alpha" />},
+        }}
+      />
       <Stack flex={1} minHeight={0} background="primary" overflow="hidden" contain="size">
         <InboxContent />
       </Stack>

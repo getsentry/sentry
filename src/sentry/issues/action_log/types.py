@@ -92,6 +92,7 @@ class GroupActionType(IntEnum):
     FIRST_SEEN = 34
     IMPACT_ASSESSMENT = 35
     INVESTIGATION_LINKED = 36
+    INVESTIGATION_STARTED = 37
 
     # Certain GroupActions are mirrors of Activity records.
     # (See ACTIVITY_TYPE_TO_GROUP_ACTION_TYPE for the mapping.)
@@ -135,6 +136,7 @@ class GroupActionType(IntEnum):
     SEER_ITERATION_COMPLETED = 1037
     SEER_PR_READY_FOR_REVIEW = 1038
     SMART_ASSIGNMENT_COMPLETED = 1043
+    SEER_STOPPED = 1045
 
 
 class ActionSource(StrEnum):
@@ -654,6 +656,9 @@ class ImpactAssessmentAction(GroupAction):
     description: str
     citations: list[ImpactCitation]
     source_event_id: str
+    # Null for assessments delivered before these were recorded.
+    run_uuid: str | None = None
+    prompt_version: str | None = None
 
     @classmethod
     def get_type(cls) -> GroupActionType:
@@ -682,6 +687,22 @@ class InvestigationLinkedAction(GroupAction):
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.INVESTIGATION_LINKED
+
+
+class InvestigationStartedAction(GroupAction):
+    """A Seer investigation started directly from this group.
+
+    Published once, when the investigation is created. The actor is whoever started it:
+    a user from the issue page or Slack, or the system for an automation.
+    """
+
+    user_visible = True
+
+    notebook_id: int  # notebooks.Notebook ID; the notebook may since have been deleted
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.INVESTIGATION_STARTED
 
 
 class GroupActionLogPayload(TypedDict):
@@ -929,6 +950,17 @@ class SeerPRReadyForReviewAction(GroupAction):
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.SEER_PR_READY_FOR_REVIEW
+
+
+class SeerStoppedAction(GroupAction):
+    user_visible = True
+    run_id: Optional[int] = None
+    reason: Optional[str] = Field(None, description="Why Seer stopped instead of fixing the issue")
+    suggestion: Optional[str] = Field(None, description="What Seer suggests doing instead")
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.SEER_STOPPED
 
 
 class SeerIterationStartedAction(GroupAction):

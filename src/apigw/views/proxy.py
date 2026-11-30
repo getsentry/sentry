@@ -9,7 +9,12 @@ from ..dsl import (
     get_cell_for_organization,
     get_cell_from_dsn,
 )
-from ..proxy import ProxyLatencyPipe, ProxyTimeoutPipe, proxy_cell_request, proxy_control_request
+from ..proxy import (
+    ProxyLatencyPipe,
+    ProxyTimeoutPipe,
+    proxy_cell_request,
+    proxy_control_request,
+)
 from ..utils import abort_with_json
 
 proxy = app.module(__name__, "proxy")
@@ -208,7 +213,6 @@ async def proxy_cell_from_dsn_qp() -> Any:
         "/api/0/groups/<str:p1>/plugins(/<any:p2>)?",
         "/api/0/groups/<str:p1>/related-issues",
         "/api/0/groups/<str:p1>/reprocessing",
-        "/api/0/groups/<str:p1>/similar-issues-embeddings",
         "/api/0/groups/<str:p1>/similar",
         "/api/0/groups/<str:p1>/stats",
         "/api/0/groups/<str:p1>/summarize",
@@ -230,7 +234,6 @@ async def proxy_cell_from_dsn_qp() -> Any:
         "/api/0/issues/<str:p1>/plugins(/<any:p2>)?",
         "/api/0/issues/<str:p1>/related-issues",
         "/api/0/issues/<str:p1>/reprocessing",
-        "/api/0/issues/<str:p1>/similar-issues-embeddings",
         "/api/0/issues/<str:p1>/similar",
         "/api/0/issues/<str:p1>/stats",
         "/api/0/issues/<str:p1>/summarize",
@@ -282,6 +285,14 @@ proxy.route(
     pipeline=[db.pipe_ctx],
     name="proxy_cell_from_org_legacy_shortlinks",
 )(proxy_cell_from_org)
+
+
+@proxy.route(
+    "/extensions/<any:p>",
+    methods=["get", "post", "put", "patch", "delete", "head", "options"],
+)
+async def proxy_control_integrations(**kwargs: Any) -> Any:
+    return await proxy_control_request(request, "integrations")
 
 
 @proxy.route(

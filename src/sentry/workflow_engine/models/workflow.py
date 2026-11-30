@@ -11,6 +11,7 @@ from django.db import models
 from sentry.backup.scopes import RelocationScope
 from sentry.constants import ObjectStatus
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model, sane_repr
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.db.models.manager.base import BaseManager
 from sentry.db.models.manager.base_query_set import BaseQuerySet
@@ -47,7 +48,7 @@ class WorkflowManager(BaseManager["Workflow"]):
 
 
 @cell_silo_model
-class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
+class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfigBase):
     """
     A workflow is a way to execute actions in a specified order.
 
@@ -69,6 +70,9 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
 
         # A hidden workflow to support inbox notifications
         INBOX = "inbox"
+
+        # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
+        SEER_INVESTIGATION = "seer_investigation"
 
     name = models.CharField(max_length=256)
     organization = FlexibleForeignKey("sentry.Organization")
@@ -93,8 +97,15 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
 
     environment = FlexibleForeignKey("sentry.Environment", null=True, blank=True)
 
+    # Redeclared only to keep blank=True, which the shared fields don't set.
     created_by_id = HybridCloudForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete="SET_NULL"
+    )
+    created_by_service_account_id = HybridCloudForeignKey(
+        "service_accounts.ServiceAccount", null=True, blank=True, on_delete="SET_NULL"
+    )
+    created_by_org_auth_token_id = HybridCloudForeignKey(
+        "sentry.OrgAuthToken", null=True, blank=True, on_delete="SET_NULL"
     )
 
     DEFAULT_FREQUENCY = 30
@@ -123,6 +134,7 @@ class Workflow(DefaultFieldsModel, OwnerModel, JSONConfigBase):
                 fields=["when_condition_group_id"],
                 name="workflow_engine_workflow_when_condition_group_id_11d9ba05_uniq",
             ),
+            single_creator_constraint("workflow_engine_workflow_single_creator"),
         ]
         indexes = [
             models.Index(fields=["type", "organization"], name="workflow_type_org_idx"),

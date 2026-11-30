@@ -18,7 +18,13 @@ from rest_framework.request import Request
 
 # Reexport sentry_sdk just in case we ever have to write another shim like we
 # did for raven
-from sentry_sdk import Scope, capture_exception, capture_message, isolation_scope, traces
+from sentry_sdk import (
+    Scope,
+    capture_exception,
+    capture_message,
+    isolation_scope,
+    traces,
+)
 from sentry_sdk.client import get_options
 from sentry_sdk.integrations.django.transactions import LEGACY_RESOLVER
 from sentry_sdk.transport import make_transport
@@ -90,6 +96,7 @@ SAMPLED_TASKS = {
     "sentry.profiles.task.process_profile_from_kafka_raw": 0.1
     * settings.SENTRY_BACKEND_APM_SAMPLING,
     "sentry.monitors.tasks.clock_pulse": 1.0,
+    "sentry.cadence.tasks.cadence_tick": 0.5,
     # The scheduler's decision propagates to every per-org run, and each run
     # fans out into many snuba queries. Keep both rates equal.
     "sentry.dynamic_sampling.per_org.run_calculations_per_org": 0.001,
@@ -267,6 +274,11 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
     return None
 
 
+# Metric name -> metrics per second each process keeps for window sampling.
+# Metrics not in this list are untouched (though there are possibly side effects from the new batcher which gets used when this is turned on).
+METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 0.2}
+
+
 class Dsns(NamedTuple):
     backend: str | None
 
@@ -285,6 +297,7 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
+        metrics_target_per_second=METRICS_TARGET_PER_SECOND,
     )
 
     # Remove legacy keys to avoid cross-deploy problems.
@@ -563,7 +576,8 @@ _AMBIGUOUS_ORG_CUTOFF = 50
 
 
 def bind_ambiguous_org_context(
-    orgs: Sequence[Organization] | Sequence[RpcOrganization] | list[str], source: str | None = None
+    orgs: Sequence[Organization] | Sequence[RpcOrganization] | list[str],
+    source: str | None = None,
 ) -> None:
     """
     Add org context information to the scope in the case where the current org might be one of a

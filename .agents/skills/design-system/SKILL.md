@@ -41,7 +41,7 @@ Base layout component that supports all common layout properties. Flex, Grid, an
 - `border`, `borderTop`, `borderBottom`, `borderLeft`, `borderRight`: BorderVariant tokens
 - `radius`: RadiusSize tokens
 - `overflow`, `overflowX`, `overflowY`: "visible" | "hidden" | "scroll" | "auto"
-- `background`: SurfaceVariant ("primary" | "secondary" | "tertiary")
+- `background`: BackgroundToken (a path into `tokens.background`)
 - `display`: Various display types
 - Flex item props: `flex`, `flexGrow`, `flexShrink`, `flexBasis`, `alignSelf`, `order`
 - Grid item props: `area`, `row`, `column`
@@ -336,7 +336,7 @@ import {InfoText} from '@sentry/scraps/info';
 
 ## Creating Thin Abstractions
 
-> **⚠️ CRITICAL: ALWAYS prompt the user for confirmation before creating abstractions over layout primitives (`Container`, `Flex`, `Grid`, `Stack`, `Text`, `Heading`) when the intent is to DRY (Don't Repeat Yourself) repeated props.**
+> Ask the user before creating an abstraction over layout primitives (`Container`, `Flex`, `Grid`, `Stack`, `Text`, `Heading`) whose purpose is to DRY up repeated props.
 
 You can create thin abstractions over primitives with the purpose of improving the semantic structure by using meaningful names (e.g., `TableCell` vs generic `Flex`) and with the purpose of providing some default props. It is very important that you do this sparingly, and only when it is a net gain for readability. For example, if there are only two instances of the duplicated props, and they are placed next to each other, the price of the abstraction outweights the terseness.
 
@@ -478,9 +478,13 @@ Use these for `gap`, `padding`:
 
 ### Border Tokens (BorderVariant)
 
-Use these for `border` prop:
+Use these for the `border` props. A value is a path into `tokens.border`, matching the theme's token names:
 
-- `"primary"`, `"muted"`, `"accent"`, `"danger"`, `"promotion"`, `"success"`, `"warning"`
+- `"primary"`, `"secondary"`
+- `"<color>.muted"`, `"<color>.moderate"`, `"<color>.vibrant"`, where `<color>` is `neutral`, `accent`, `promotion`, `danger`, `warning` or `success` (e.g. `"accent.moderate"`)
+- `"transparent.<color>.<step>"` with the same colors and steps (e.g. `"transparent.neutral.muted"`)
+- `"onVibrant.light"`, `"onVibrant.dark"`
+- `"none"` removes a border, e.g. at a breakpoint or on one side
 
 ### Radius Tokens (RadiusSize)
 
@@ -493,11 +497,13 @@ Use these for `radius` prop:
 - **TextSize**: "xs" | "sm" | "md" | "lg" | "xl" | "2xl"
 - **HeadingSize**: "xs" | "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl"
 
-### Surface Variant Tokens (SurfaceVariant)
+### Background Tokens (BackgroundToken)
 
-Use these for `background` prop on layout components:
+Use these for the `background` prop on layout components. A value is a path into `tokens.background`, matching the theme's token names:
 
-- `"primary"`, `"secondary"`, `"tertiary"`
+- `"primary"`, `"secondary"`, `"tertiary"`, `"overlay"`
+- `"<color>.vibrant"`, where `<color>` is `accent`, `promotion`, `danger`, `warning` or `success` (e.g. `"accent.vibrant"`)
+- `"transparent.<color>.muted"`, where `<color>` is `neutral`, `accent`, `promotion`, `danger`, `warning` or `success` (e.g. `"transparent.neutral.muted"`)
 
 ### Content Variant Tokens (ContentVariant)
 
@@ -613,7 +619,7 @@ import {CustomIcon} from "./customIcon"
 import {IconExclamation} from "@sentry/icons/exclamation"
 ```
 
-All images belong inside `static/app/images` and must be imported via the webpack loader (the `sentry-images` alias), never referenced by static path.
+All images belong inside `static/images` and must be imported via the `sentry-images` alias (defined in `rsbuild.config.ts`), never referenced by static path.
 
 ```tsx
 // ✅ Images are imported from sentry-images alias
@@ -623,7 +629,7 @@ function Component() {
   return <Image src={image} />;
 }
 
-// ❌ All images need to be imported using the webpack loader!
+// ❌ All images need to be imported using the sentry-images alias!
 function Component() {
   return <Image src="/path/to/image.png" />;
 }
