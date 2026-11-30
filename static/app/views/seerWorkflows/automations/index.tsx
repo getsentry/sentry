@@ -141,7 +141,7 @@ function AutomationCard({
     : config.projects
         .map(id => projects.find(p => p.id === String(id))?.slug)
         .filter((slug): slug is string => slug !== undefined);
-  const nextFiring = getNextCronFiringBulk(config.crons, config.timezone);
+  const nextFiring = getNextCronFiringBulk(config.cronSchedules);
 
   return (
     <Container as="li" display="grid">

@@ -29,6 +29,7 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
+import type {WorkflowCronSchedule} from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
   getAutomationsPath,
@@ -100,6 +101,22 @@ const DEFAULT_CRONTAB = '0 0 * * *';
 
 const DEFAULT_TIMEZONE = 'UTC';
 
+/**
+ * The form's schedule fields for an automation's saved schedules. The form has one
+ * timezone for every crontab, so it uses the first schedule's. Returns undefined
+ * when there are no saved schedules.
+ */
+function getSavedSchedule(cronSchedules?: WorkflowCronSchedule[]) {
+  const [first] = cronSchedules ?? [];
+  if (!cronSchedules || !first) {
+    return;
+  }
+  return {
+    crontabs: cronSchedules.map(schedule => schedule.crontab),
+    timezone: first.timezone,
+  };
+}
+
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 
 /**
@@ -130,9 +147,9 @@ export function ScheduledInvestigationForm(
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
         };
 
-  // The saved schedule. Missing until the API returns it, and when creating
-  const savedCrons = props.mode === 'edit' ? props.config.crons : undefined;
-  const savedTimezone = props.mode === 'edit' ? props.config.timezone : undefined;
+  // Missing when creating, and until the API returns the schedules
+  const savedSchedule =
+    props.mode === 'edit' ? getSavedSchedule(props.config.cronSchedules) : undefined;
 
   // Keeps a saved environment outside the presets selectable
   const currEnvironment =
@@ -150,8 +167,7 @@ export function ScheduledInvestigationForm(
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
   const saveConfig = async (value: z.infer<typeof schema>) => {
     const fields = {
-      crons: value.crontabs,
-      timezone: value.timezone,
+      cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
       projectIds: value.projects.allProjects
         ? [ALL_ACCESS_PROJECTS]
         : value.projects.projectIds.map(Number),
@@ -198,8 +214,8 @@ export function ScheduledInvestigationForm(
         props.mode === 'create'
           ? t('Scheduled Investigation')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
-      crontabs: savedCrons?.length ? savedCrons : [DEFAULT_CRONTAB],
-      timezone: savedTimezone ?? DEFAULT_TIMEZONE,
+      crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
+      timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
@@ -219,9 +235,9 @@ export function ScheduledInvestigationForm(
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
-            // Shows what was saved once the API returns the schedule
-            crontabs: config.crons?.length ? config.crons : value.crontabs,
-            timezone: config.timezone ?? value.timezone,
+            // Shows what was saved once the API returns the schedules
+            crontabs: getSavedSchedule(config.cronSchedules)?.crontabs ?? value.crontabs,
+            timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
             serviceAccountProjects: getServiceAccountProjectSelection(

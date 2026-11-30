@@ -3,6 +3,8 @@ import moment from 'moment-timezone';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import type {WorkflowCronSchedule} from './types';
+
 /**
  * How often automation data refetches on its own while the tab is visible
  */
@@ -148,21 +150,20 @@ function parseCrontab(crontab: string) {
 }
 
 /**
- * The next time after `now` that a crontab fires when evaluated in the given IANA
- * timezone. Returns undefined when either can't be read or the crontab never fires.
+ * The next time after `now` that a schedule fires, with its crontab evaluated in
+ * its timezone. Returns undefined when the schedule can't be read or never fires.
  */
 export function getNextCronFiring(
-  crontab: string,
-  timezone: string,
+  schedule: WorkflowCronSchedule,
   now: Date
 ): Date | undefined {
-  const parsed = parseCrontab(crontab);
-  const zone = moment.tz.zone(timezone);
+  const parsed = parseCrontab(schedule.crontab);
+  const zone = moment.tz.zone(schedule.timezone);
   if (!parsed || !zone) {
     return undefined;
   }
 
-  const today = moment.tz(now, timezone).startOf('day');
+  const today = moment.tz(now, schedule.timezone).startOf('day');
   for (let daysAhead = 0; daysAhead <= MAX_DAYS_AHEAD; daysAhead++) {
     const day = today.clone().add(daysAhead, 'days');
     const matchesDayOfMonth = parsed.daysOfMonth.includes(day.date());
@@ -178,7 +179,7 @@ export function getNextCronFiring(
       for (const minute of parsed.minutes) {
         const firing = moment.tz(
           {year: day.year(), month: day.month(), date: day.date(), hour, minute},
-          timezone
+          schedule.timezone
         );
         let firingTime: number | undefined = firing.valueOf();
         // A time skipped by daylight saving does not exist on this day. Moment
@@ -200,17 +201,16 @@ export function getNextCronFiring(
 }
 
 /**
- * The closest upcoming firing across several crontabs, all evaluated in the same
- * timezone. A missing timezone means UTC. The result is an absolute time (UTC).
- * Undefined when there are no crontabs or none will fire.
+ * The closest upcoming firing across several schedules. Each crontab is evaluated
+ * in its own timezone, and the result is an absolute time (UTC). Undefined when
+ * there are no schedules or none will fire.
  */
 export function getNextCronFiringBulk(
-  crontabs?: string[],
-  timezone = 'UTC'
+  cronSchedules?: WorkflowCronSchedule[]
 ): Date | undefined {
   const now = new Date();
-  const firings = (crontabs ?? [])
-    .map(crontab => getNextCronFiring(crontab, timezone, now))
+  const firings = (cronSchedules ?? [])
+    .map(schedule => getNextCronFiring(schedule, now))
     .filter(firing => firing !== undefined);
   return firings.length > 0
     ? new Date(Math.min(...firings.map(firing => firing.getTime())))
