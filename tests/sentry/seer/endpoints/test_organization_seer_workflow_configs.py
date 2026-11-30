@@ -141,7 +141,6 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "id": str(config.id),
             "strategy": "scheduled_investigation",
             "enabled": False,
-            "schedule": "daily",
             "version": 4,
             "projects": [project.id],
             "monitorIds": [],
@@ -161,7 +160,13 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
 
     @freeze_time("2024-03-09 12:00:00")
     def test_includes_next_run_of_scheduled_configs(self) -> None:
-        scheduled = self.create_config()
+        scheduled = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+                }
+            }
+        )
         with SeerWorkflow(
             config_id=scheduled.id, organization_id=scheduled.organization_id
         ).update_config() as update:
@@ -540,7 +545,13 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
     @freeze_time("2024-03-09 12:00:00")
     def test_returns_next_run_of_scheduled_config(self) -> None:
-        config = self.create_config()
+        config = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+                }
+            }
+        )
         with SeerWorkflow(
             config_id=config.id, organization_id=config.organization_id
         ).update_config() as update:
@@ -1636,7 +1647,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "id": str(config.id),
             "strategy": "scheduled_investigation",
             "enabled": False,
-            "schedule": "daily",
             "version": 1,
             "projects": [],
             "monitorIds": [],
@@ -2145,7 +2155,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data["monitorIds"] == []
         assert response.data["projects"] == []
 
-    def test_breached_metric_rejects_project_ids_and_schedule(self) -> None:
+    def test_breached_metric_rejects_project_ids(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
             strategy="breached_metric_investigation",
@@ -2154,16 +2164,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         )
         assert response.data == {
             "projectIds": ["Metric automation projects are selected by connecting monitors."]
-        }
-
-        response = self.get_error_response(
-            self.organization.slug,
-            strategy="breached_metric_investigation",
-            schedule="daily",
-            status_code=400,
-        )
-        assert response.data == {
-            "schedule": ["Metric automations run when a monitor breaches, not on a schedule."]
         }
 
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
