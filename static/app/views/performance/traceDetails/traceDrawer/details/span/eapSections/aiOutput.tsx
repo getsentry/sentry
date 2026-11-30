@@ -157,34 +157,37 @@ export function hasAIOutputAttribute(
  * (parts, content, {messages: ...}, plain string) works on any attribute.
  * When neither structured attribute yields data, the dedicated
  * `gen_ai.response.object` / `gen_ai.response.tool_calls` fields are used as
- * supplementary fallbacks.
+ * supplementary fallbacks. Tool results and other parts don't count as data,
+ * so an output of only those still falls back, and they are kept either way.
  */
 export function getAIOutputData(
   node: EapSpanNode,
   attributes?: TraceItemResponseAttribute[],
   event?: EventTransaction
 ): AIOutputData {
+  let otherParts: string | null = null;
+  let toolResults: string | null = null;
   for (const key of OUTPUT_ATTRIBUTES) {
     const raw = getTraceNodeAttribute(key, node, event, attributes);
     if (!raw) {
       continue;
     }
     const extracted = extractAssistantOutput(raw.toString(), {defaultRole: 'assistant'});
+    otherParts ??= extracted.otherParts;
+    toolResults ??= extracted.toolResults;
     if (
       extracted.reasoningText ||
       extracted.responseText ||
       extracted.responseObject ||
-      extracted.toolCalls ||
-      extracted.toolResults ||
-      extracted.otherParts
+      extracted.toolCalls
     ) {
       return {
-        otherParts: extracted.otherParts,
+        otherParts,
         reasoningText: extracted.reasoningText,
         responseText: extracted.responseText,
         responseObject: extracted.responseObject,
         toolCalls: extracted.toolCalls,
-        toolResults: extracted.toolResults,
+        toolResults,
       };
     }
   }
@@ -203,12 +206,12 @@ export function getAIOutputData(
   );
 
   return {
-    otherParts: null,
+    otherParts,
     reasoningText: null,
     responseText: null,
     responseObject: responseObject?.toString() ?? null,
     toolCalls: toolCalls?.toString() ?? null,
-    toolResults: null,
+    toolResults,
   };
 }
 

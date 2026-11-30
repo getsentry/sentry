@@ -112,6 +112,23 @@ describe('AIOutputSection', () => {
     expect(screen.getByText(/return 42/)).toBeInTheDocument();
   });
 
+  it('falls back to gen_ai.response.text when output messages only have other parts', () => {
+    render(
+      <AIOutputSection
+        node={makeAiNodeWithAttributes({
+          'gen_ai.output.messages': JSON.stringify([
+            {role: 'assistant', parts: [{type: 'compaction', id: 'compact_1'}]},
+          ]),
+          'gen_ai.response.text': 'The answer is 42',
+        })}
+      />
+    );
+
+    expect(screen.getByText('Response')).toBeInTheDocument();
+    expect(screen.getByText('The answer is 42')).toBeVisible();
+    expect(screen.getByText('Other Parts')).toBeInTheDocument();
+  });
+
   it('renders only the output from an input/output result envelope', () => {
     render(
       <AIOutputSection
