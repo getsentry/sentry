@@ -1,4 +1,3 @@
-import {Fragment} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconClose} from '@sentry/icons/close';
 import {useMutation, useQuery} from '@tanstack/react-query';
@@ -9,7 +8,7 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Spinner} from '@sentry/scraps/spinner';
-import {Text} from '@sentry/scraps/text';
+import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {AvatarChooser} from 'sentry/components/avatarChooser';
@@ -143,13 +142,9 @@ export function DocIntegrationModal(props: Props) {
   return (
     <form.AppForm form={form}>
       <Header closeButton>
-        {docIntegration ? (
-          <Fragment>
-            Edit <Text bold>{docIntegration.name}</Text>
-          </Fragment>
-        ) : (
-          'Add New Doc Integration'
-        )}
+        <Heading as="h2">
+          {docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
+        </Heading>
       </Header>
       <Body>
         <Stack gap="xl">
@@ -323,7 +318,10 @@ export function DocIntegrationModal(props: Props) {
         </Stack>
       </Body>
       <Footer>
-        <form.SubmitButton>{docIntegration ? 'Update' : 'Create'}</form.SubmitButton>
+        <Flex gap="md" justify="end">
+          <Button onClick={closeModal}>Cancel</Button>
+          <form.SubmitButton>{docIntegration ? 'Update' : 'Create'}</form.SubmitButton>
+        </Flex>
       </Footer>
     </form.AppForm>
   );

@@ -23,6 +23,22 @@ describe('DocIntegrationModal', () => {
     MockApiClient.addMockResponse({url: '/integration-features/', body: FEATURES});
   });
 
+  it('closes without submitting when cancelled', async () => {
+    const createRequest = MockApiClient.addMockResponse({
+      url: '/doc-integrations/',
+      method: 'POST',
+      body: DocIntegrationFixture({}),
+    });
+
+    renderGlobalModal();
+    act(() => openModal(deps => <DocIntegrationModal {...deps} />));
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Cancel'}));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createRequest).not.toHaveBeenCalled();
+  });
+
   it('creates a doc integration with numeric popularity and resource rows', async () => {
     const createRequest = MockApiClient.addMockResponse({
       url: '/doc-integrations/',
