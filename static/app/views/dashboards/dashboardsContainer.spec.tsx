@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
@@ -21,15 +22,20 @@ describe('DashboardsContainer', () => {
     });
 
     expect(screen.getByText('Dashboards list')).toBeInTheDocument();
+    expect(Sentry.logger.info).not.toHaveBeenCalled();
   });
 
   it('shows a permission message to billing-only users', () => {
     render(<DashboardsContainer />, {
-      organization: OrganizationFixture({access: ['org:billing']}),
+      organization: OrganizationFixture({access: ['org:billing'], orgRole: 'billing'}),
       initialRouterConfig,
     });
 
     expect(screen.getByText("You don't have access to this feature")).toBeInTheDocument();
     expect(screen.queryByText('Dashboards list')).not.toBeInTheDocument();
+    expect(Sentry.logger.info).toHaveBeenCalledWith('Dashboards access denied', {
+      org_role: 'billing',
+      access: 'org:billing',
+    });
   });
 });
