@@ -29,29 +29,85 @@ describe('OrganizationDataForwardingSetup', () => {
   });
 
   it.each([
-    {scenario: 'all providers available', providers: []},
+    {
+      scenario: 'all providers available',
+      providers: [],
+      tab: 'Splunk',
+      field: 'Instance URL',
+    },
     {
       scenario: 'only Splunk available',
       providers: [DataForwarderProviderSlug.SEGMENT, DataForwarderProviderSlug.SQS],
+      tab: 'Splunk',
+      field: 'Instance URL',
     },
-  ])('shows the selected Splunk form with $scenario', async ({providers}) => {
+    {
+      scenario: 'Splunk already configured',
+      providers: [DataForwarderProviderSlug.SPLUNK],
+      tab: 'Segment',
+      field: 'Write Key',
+    },
+    {
+      scenario: 'only SQS available',
+      providers: [DataForwarderProviderSlug.SPLUNK, DataForwarderProviderSlug.SEGMENT],
+      tab: 'Amazon SQS',
+      field: 'Queue URL',
+    },
+  ])(
+    'shows the first available form on load with $scenario',
+    async ({providers, tab, field}) => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/forwarding/`,
+        body: providers.map(dataForwarder),
+      });
+      render(<OrganizationDataForwardingSetup />, {organization});
+
+      await waitFor(() => {
+        const disabledTabs = screen
+          .getAllByRole('tab')
+          .filter(providerTab => providerTab.getAttribute('aria-disabled') === 'true');
+        expect(disabledTabs).toHaveLength(providers.length);
+      });
+      expect(await screen.findByRole('tab', {name: tab})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(await screen.findByRole('textbox', {name: field})).toBeEnabled();
+    }
+  );
+  it('switches forms when selecting another provider', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/forwarding/`,
-      body: providers.map(dataForwarder),
+      body: [],
     });
     render(<OrganizationDataForwardingSetup />, {organization});
 
-    await waitFor(() => {
-      const disabledTabs = screen
-        .getAllByRole('tab')
-        .filter(tab => tab.getAttribute('aria-disabled') === 'true');
-      expect(disabledTabs).toHaveLength(providers.length);
-    });
-    const splunk = await screen.findByRole('tab', {name: 'Splunk'});
-    expect(splunk).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
-    await userEvent.click(splunk);
-
     expect(await screen.findByRole('textbox', {name: 'Instance URL'})).toBeEnabled();
+    await userEvent.click(screen.getByRole('tab', {name: 'Segment'}));
+    expect(await screen.findByRole('textbox', {name: 'Write Key'})).toBeEnabled();
+    expect(screen.queryByRole('textbox', {name: 'Instance URL'})).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Amazon SQS'}));
+    expect(await screen.findByRole('textbox', {name: 'Queue URL'})).toBeEnabled();
+    await userEvent.click(screen.getByRole('tab', {name: 'Splunk'}));
+    expect(await screen.findByRole('textbox', {name: 'Instance URL'})).toBeEnabled();
+  });
+
+  it('shows a warning without a form when all providers are configured', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/forwarding/`,
+      body: Object.values(DataForwarderProviderSlug).map(dataForwarder),
+    });
+    render(<OrganizationDataForwardingSetup />, {organization});
+
+    expect(
+      await screen.findByText(
+        'Cannot create any more forwarders, manage your existing ones instead.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).toHaveAttribute('aria-disabled', 'true');
+    }
   });
 });

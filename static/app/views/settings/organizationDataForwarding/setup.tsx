@@ -46,9 +46,11 @@ export default function OrganizationDataForwardingSetup() {
   );
 
   const {projects} = useProjects({orgId: organization.slug});
-  const [provider, setProvider] = useState<DataForwarderProviderSlug | undefined>(
-    undefined
-  );
+  const [selectedProvider, setSelectedProvider] = useState<
+    DataForwarderProviderSlug | undefined
+  >(undefined);
+  const provider =
+    selectedProvider ?? PROVIDER_TAB_ORDER.find(key => !disabledProviders.has(key));
   const {mutate: createDataForwarder} = useMutateDataForwarder({
     params: {orgSlug: organization.slug},
     onSuccess: df => {
@@ -110,7 +112,10 @@ export default function OrganizationDataForwardingSetup() {
                   features={features}
                 />
               )}
-              <Tabs value={provider ?? PROVIDER_TAB_ORDER[0]} onChange={setProvider}>
+              <Tabs
+                value={provider ?? PROVIDER_TAB_ORDER[0]}
+                onChange={setSelectedProvider}
+              >
                 {({TabList}) => (
                   <TabList variant="floating">
                     {PROVIDER_TAB_ORDER.map(key => (
