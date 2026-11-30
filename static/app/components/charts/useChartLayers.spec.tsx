@@ -358,10 +358,6 @@ describe('useChartLayers', () => {
         url: `/organizations/${annotationsOrganization.slug}/releases/stats/`,
         body: [release],
       });
-      flagLogRequest = MockApiClient.addMockResponse({
-        url: `/organizations/${annotationsOrganization.slug}/flags/logs/`,
-        body: {data: [flagChange]},
-      });
       annotationsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${annotationsOrganization.slug}/timeseries-annotations/`,
         body: [change],
@@ -385,7 +381,6 @@ describe('useChartLayers', () => {
       );
       expect(result.current.annotations).toBeUndefined();
       expect(releasesRequest).not.toHaveBeenCalled();
-      expect(flagLogRequest).not.toHaveBeenCalled();
       expect(annotationsRequest).not.toHaveBeenCalled();
     });
   });
