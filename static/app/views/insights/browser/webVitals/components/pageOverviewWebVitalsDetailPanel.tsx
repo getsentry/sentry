@@ -6,11 +6,15 @@ import {useQueryState} from 'nuqs';
 
 import {DrawerHeader} from '@sentry/scraps/drawer';
 import {getDuration} from '@sentry/scraps/duration';
-import {Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {
+  EventDrawerBody,
+  EventDrawerContainer,
+  EventNavigator,
+} from 'sentry/components/events/eventDrawer';
 import {ColumnLabel} from 'sentry/components/tables/columnLabel';
 import {
   DataGrid,
@@ -48,10 +52,6 @@ import {WEB_VITAL_TO_FIELD} from 'sentry/views/insights/browser/webVitals/types'
 import {getBrowserTypesFromDashboardFilters} from 'sentry/views/insights/browser/webVitals/utils/getBrowserTypesFromDashboardFilters';
 import {decode as decodeBrowserTypes} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
 import {useProfileExists} from 'sentry/views/insights/browser/webVitals/utils/useProfileExists';
-import {
-  SampleDrawerBody,
-  SampleDrawerContainer,
-} from 'sentry/views/insights/common/components/sampleDrawerBody';
 import {useDomainViewFilters} from 'sentry/views/insights/pages/useFilters';
 import {SpanFields, type SubregionCode} from 'sentry/views/insights/types';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
@@ -362,15 +362,16 @@ export function PageOverviewWebVitalsDetailPanel({
 
   return (
     <PageAlertProvider>
-      <SampleDrawerContainer>
+      <EventDrawerContainer>
         <DrawerHeader />
-
-        <SampleDrawerBody>
-          {canSelectDeviceType && (
-            <Flex justify="end">
+        {canSelectDeviceType && (
+          <EventNavigator
+            leadingItems={
               <DeviceTypeSelector value={deviceType} onChange={setDeviceType} />
-            </Flex>
-          )}
+            }
+          />
+        )}
+        <EventDrawerBody>
           {webVital && (
             <WebVitalDetailHeader
               value={
@@ -413,8 +414,8 @@ export function PageOverviewWebVitalsDetailPanel({
             />
           </TableContainer>
           <PageAlert />
-        </SampleDrawerBody>
-      </SampleDrawerContainer>
+        </EventDrawerBody>
+      </EventDrawerContainer>
     </PageAlertProvider>
   );
 }

@@ -34,7 +34,7 @@ export function DeviceTypeSelector({
   return (
     <SegmentedControl<DeviceType>
       aria-label={t('Device type')}
-      size="xs"
+      size="sm"
       value={value}
       onChange={onChange}
     >
