@@ -98,6 +98,8 @@ const schema = z.object({
  */
 const DEFAULT_CRONTAB = '0 0 * * *';
 
+const DEFAULT_TIMEZONE = 'UTC';
+
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 
 /**
@@ -127,6 +129,10 @@ export function ScheduledInvestigationForm(
           allProjects: hasAllProjectsAccess,
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
         };
+
+  // The saved schedule. Missing until the API returns it, and when creating
+  const savedCrons = props.mode === 'edit' ? props.config.crons : undefined;
+  const savedTimezone = props.mode === 'edit' ? props.config.timezone : undefined;
 
   // Keeps a saved environment outside the presets selectable
   const currEnvironment =
@@ -192,8 +198,8 @@ export function ScheduledInvestigationForm(
         props.mode === 'create'
           ? t('Scheduled Investigation')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
-      crontabs: [DEFAULT_CRONTAB],
-      timezone: 'UTC',
+      crontabs: savedCrons?.length ? savedCrons : [DEFAULT_CRONTAB],
+      timezone: savedTimezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
@@ -213,8 +219,9 @@ export function ScheduledInvestigationForm(
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
-            crontabs: value.crontabs,
-            timezone: value.timezone,
+            // Shows what was saved once the API returns the schedule
+            crontabs: config.crons?.length ? config.crons : value.crontabs,
+            timezone: config.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
             serviceAccountProjects: getServiceAccountProjectSelection(

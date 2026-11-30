@@ -637,7 +637,7 @@ describe('ScheduledInvestigationForm', () => {
           `${configsUrl}42/`,
           expect.objectContaining({
             data: {
-              crons: ['0 0 * * *'],
+              crons: ['0 10,22 * * *'],
               timezone: 'UTC',
               name: 'Checkout triage',
               projectIds: [1, 2],
