@@ -6,6 +6,7 @@ from django.db.models import Value
 
 from sentry.constants import ObjectStatus
 from sentry.issues.grouptype import FeedbackGroup
+from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.types import FallthroughChoiceType
@@ -37,6 +38,9 @@ class TestActionDeduplication(TestCase):
         self.organization = self.create_organization(owner=self.user)
         self.project = self.create_project(organization=self.organization)
         self.group: Group = self.create_group(project=self.project, type=FeedbackGroup.type_id)
+        self.event_data = WorkflowEventData(
+            event=Activity(project=self.project, group=self.group), group=self.group
+        )
 
         self.slack_integration = self.create_integration(
             organization=self.organization,
@@ -77,7 +81,7 @@ class TestActionDeduplication(TestCase):
             id__in=[self.slack_action.id, email_action.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they're different types
         result_ids = list(result.values_list("id", flat=True))
@@ -97,7 +101,7 @@ class TestActionDeduplication(TestCase):
             id__in=[self.slack_action.id, email_action.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
         # The inactive action should be filtered out
@@ -122,7 +126,7 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
         result_ids = list(result.values_list("id", flat=True))
@@ -151,7 +155,7 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they target different channels
         result_ids = list(result.values_list("id", flat=True))
@@ -177,7 +181,7 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
         result_ids = list(result.values_list("id", flat=True))
@@ -211,7 +215,7 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different data
         result_ids = list(result.values_list("id", flat=True))
@@ -248,7 +252,7 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different data
         result_ids = list(result.values_list("id", flat=True))
@@ -276,7 +280,7 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
         result_ids = list(result.values_list("id", flat=True))
@@ -299,7 +303,7 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different targets
         result_ids = list(result.values_list("id", flat=True))
@@ -323,7 +327,7 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different targets
         result_ids = list(result.values_list("id", flat=True))
@@ -351,7 +355,7 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different targets
         result_ids = list(result.values_list("id", flat=True))
@@ -386,7 +390,7 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
         result_ids = list(result.values_list("id", flat=True))
@@ -415,7 +419,7 @@ class TestActionDeduplication(TestCase):
             id__in=[sentry_app_action_1.id, sentry_app_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
         result_ids = list(result.values_list("id", flat=True))
@@ -442,7 +446,7 @@ class TestActionDeduplication(TestCase):
             id__in=[webhook_action_1.id, webhook_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
         result_ids = list(result.values_list("id", flat=True))
@@ -457,7 +461,7 @@ class TestActionDeduplication(TestCase):
             id__in=[plugin_action_1.id, plugin_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # One action should remain since its a plugin action
         result_ids = list(result.values_list("id", flat=True))
@@ -489,7 +493,7 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action.id, pagerduty_action.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they're for different integrations
         result_ids = list(result.values_list("id", flat=True))
@@ -526,7 +530,7 @@ class TestActionDeduplication(TestCase):
             id__in=[jira_action_1.id, jira_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since ticketing actions are deduplicated by integration_id and dynamic form field data
         result_ids = list(result.values_list("id", flat=True))
@@ -562,7 +566,7 @@ class TestActionDeduplication(TestCase):
             id__in=[jira_action_1.id, jira_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only 1 action should remain
         result_ids = list(result.values_list("id", flat=True))
@@ -572,7 +576,7 @@ class TestActionDeduplication(TestCase):
         """Test deduplication with empty queryset."""
         actions_queryset = Action.objects.none()
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Should return empty queryset
         assert list(result) == []
@@ -585,7 +589,7 @@ class TestActionDeduplication(TestCase):
             workflow_id=Value(1, output_field=models.IntegerField())
         )
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Should return the single action
         result_ids = list(result.values_list("id", flat=True))
@@ -628,7 +632,7 @@ class TestActionDeduplication(TestCase):
             )
         )
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain; we don't take workflow into account for deduplication
         result_ids = list(result.values_list("id", flat=True))
@@ -637,9 +641,10 @@ class TestActionDeduplication(TestCase):
     def test_group_less_dispatch_excludes_unsupported_handlers(self) -> None:
         source = OrganizationEvent(organization_id=self.organization.id, event_id=uuid4())
         event_data = WorkflowEventData(event=source, organization=self.organization)
-        with patch(
-            "sentry.workflow_engine.processors.action.trigger_action.apply_async"
-        ) as enqueue:
+        with (
+            self.assertNumQueries(1),  # Read candidate actions once, even when a handler rejects.
+            patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
+        ):
             fire_actions(
                 Action.objects.filter(id=self.slack_action.id),
                 event_data,

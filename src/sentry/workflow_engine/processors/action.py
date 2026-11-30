@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -214,19 +215,32 @@ def update_workflow_action_group_statuses(
     )
 
 
+def get_supported_actions(
+    actions: Iterable[Action], event_data: WorkflowEventData
+) -> Iterator[Action]:
+    # Check organization ownership even when every handler rejects the event.
+    event_data.get_organization()
+    for action in actions:
+        try:
+            action.get_handler().validate_event_data(event_data)
+        except UnsupportedActionEvent:
+            metrics.incr(
+                "workflow_engine.action.unsupported_event", tags={"action_type": action.type}
+            )
+        else:
+            yield action
+
+
 def get_unique_active_actions(
     actions_queryset: BaseQuerySet[Action],
-    group: Group | None,
+    event_data: WorkflowEventData,
 ) -> BaseQuerySet[Action]:
-    """
-    Returns a queryset of unique active actions based on their handler's dedup_key method.
-    Group is used for logging only.
-    """
+    """Return one active, supported action per handler deduplication key."""
     dedup_key_to_action_id: dict[str, int] = {}
 
     dropped = defaultdict[str, set[int]](set)
 
-    for action in actions_queryset:
+    for action in get_supported_actions(actions_queryset, event_data):
         # We only want to fire active actions
         if action.status != ObjectStatus.ACTIVE:
             continue
@@ -237,6 +251,7 @@ def get_unique_active_actions(
             dropped[dedup_key].add(previous_action_id)
         dedup_key_to_action_id[dedup_key] = action.id
 
+    group = event_data.group
     for dedup_key, action_ids in dropped.items():
         group_type = group.issue_type.slug if group is not None else "none"
         logger.info(
@@ -256,27 +271,6 @@ def get_unique_active_actions(
     return actions_queryset.filter(id__in=dedup_key_to_action_id.values())
 
 
-def get_supported_actions(
-    actions: BaseQuerySet[Action], event_data: WorkflowEventData
-) -> BaseQuerySet[Action]:
-    organization = event_data.get_organization()
-    unsupported_ids = []
-    for action in actions:
-        try:
-            action.get_handler().validate_event_data(event_data)
-        except UnsupportedActionEvent:
-            unsupported_ids.append(action.id)
-            logger.info(
-                "workflow_engine.action.unsupported_event",
-                extra={
-                    "action_id": action.id,
-                    "organization_id": organization.id,
-                    "event_id": event_data.event_id,
-                },
-            )
-    return actions.exclude(id__in=unsupported_ids) if unsupported_ids else actions
-
-
 @scopedstats.timer()
 def fire_actions(
     actions: BaseQuerySet[Action],
@@ -284,8 +278,7 @@ def fire_actions(
     workflow_uuid_map: dict[WorkflowId, str],
     action_to_workflow_id: dict[ActionId, WorkflowId],
 ) -> None:
-    supported_actions = get_supported_actions(actions, event_data)
-    deduped_actions = get_unique_active_actions(supported_actions, event_data.group)
+    deduped_actions = get_unique_active_actions(actions, event_data)
 
     for action in deduped_actions:
         workflow_id = action_to_workflow_id[action.id]

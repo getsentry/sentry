@@ -382,8 +382,8 @@ deduplicated or an external handler failed.
 
 ### Event-level deduplication
 
-`get_unique_active_actions` first removes actions whose status is not active, then keeps
-one concrete action for each `Action.get_dedup_key()`. This is an implementation key,
+`get_unique_active_actions` keeps one active action that supports the event for each
+`Action.get_dedup_key()`. This is an implementation key,
 not a guarantee that every semantically equivalent external side effect is recognized.
 Invocation attribution comes from the concrete action retained for the key and does not
 imply Workflow execution order.
