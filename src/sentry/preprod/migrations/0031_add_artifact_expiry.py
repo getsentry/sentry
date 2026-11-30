@@ -22,7 +22,6 @@ class Migration(CheckedMigration):
 
     dependencies = [
         ("preprod", "0001_squashed_0030_add_images_errored_to_snapshot_comparison"),
-        ("sentry", "1264_debugidartifactbundle_source_file_type_nullable"),
     ]
 
     operations = [
