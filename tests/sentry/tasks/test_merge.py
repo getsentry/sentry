@@ -47,14 +47,15 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         with (
             self.tasks(),
             patch(
-                "sentry.issues.merge_tracking.raw_snql_query",
+                "sentry.issues.merge_tracking.bulk_get_latest_event_ids",
                 side_effect=RuntimeError("unavailable"),
-            ),
+            ) as sample,
             patch.object(eventstream.backend, "end_merge", return_value=cutoff) as send,
         ):
-            merge_groups(
+            start_merge_groups(
                 [source.id], survivor.id, eventstream_state=state, operation_id=operation.id
             )
+        sample.assert_called_once()
         send.assert_called_once_with(state)
         operation.refresh_from_db()
         assert operation.step == OperationStep.WAIT_FOR_SNUBA
@@ -72,34 +73,6 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         assert operation.status == OperationStatus.NEEDS_ATTENTION
         assert operation.step == OperationStep.MOVE
         assert operation.historical_cutoff is None
-
-    def test_final_merge_redelivery_keeps_original_samples(self) -> None:
-        survivor = self.create_group()
-        source = self.create_group()
-        source_id = source.id
-        samples = {str(source_id): "a" * 32}
-        operation = self.create_issue_merge_operation(
-            [source_id],
-            survivor.id,
-            status=OperationStatus.RUNNING,
-            sample_event_ids_by_source=samples,
-        )
-        # The final task deleted the source and sent end_merge before it could record the cutoff.
-        source.delete()
-        state = {"previous_group_ids": [source_id]}
-        with (
-            patch("sentry.issues.merge_tracking.raw_snql_query") as query,
-            patch.object(eventstream.backend, "end_merge", return_value=before_now()) as send,
-        ):
-            merge_groups(
-                [source_id], survivor.id, eventstream_state=state, operation_id=operation.id
-            )
-
-        send.assert_called_once_with(state)
-        query.assert_not_called()
-        operation.refresh_from_db()
-        assert operation.sample_event_ids_by_source == samples
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
 
     @patch("sentry.tasks.merge.current_task")
     def test_selfchain_skips_when_already_spawned(self, mock_current_task: MagicMock) -> None:
@@ -397,6 +370,31 @@ class MergeGroupTest(TestCase, SnubaTestCase):
 
 
 class StartMergeGroupsTest(TestCase):
+    def test_saves_samples_before_first_batch_and_reuses_them_on_redelivery(self) -> None:
+        source = self.create_group()
+        survivor = self.create_group()
+        operation = self.create_issue_merge_operation([source.id], survivor.id)
+        state = {"previous_group_ids": [source.id]}
+        event_id = "a" * 32
+        with (
+            patch.object(merge_groups, "delay") as dispatch,
+            patch(
+                "sentry.issues.merge_tracking.bulk_get_latest_event_ids",
+                return_value={source.id: (source.project_id, event_id)},
+            ) as sample,
+        ):
+            start_merge_groups(
+                [source.id], survivor.id, eventstream_state=state, operation_id=operation.id
+            )
+            dispatch.assert_called_once()
+            operation.refresh_from_db()
+            assert operation.sample_event_ids_by_source == {str(source.id): event_id}
+
+            start_merge_groups(
+                [source.id], survivor.id, eventstream_state=state, operation_id=operation.id
+            )
+            sample.assert_called_once()
+
     def test_delegates_to_merge_groups(self) -> None:
         group1 = self.create_group(self.project)
         group2 = self.create_group(self.project)

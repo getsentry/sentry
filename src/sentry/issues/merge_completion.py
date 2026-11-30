@@ -1,9 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from django.db.models.functions import Now
 from snuba_sdk import Column, Condition, Entity, Flags, Limit, Op, Query, Request
 
-from sentry.issues.merge_tracking import retained_event_conditions
+from sentry.constants import ALLOWED_FUTURE_DELTA
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
@@ -15,6 +15,7 @@ from sentry.models.project import Project
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer
+from sentry.utils.dates import outside_retention_with_modified_start
 from sentry.utils.snuba import raw_snql_query
 
 
@@ -119,6 +120,11 @@ def _matching_event_ids(
     referrer: Referrer,
     distinct: bool = False,
 ) -> set[str]:
+    now = datetime.now(UTC)
+    _, start = outside_retention_with_modified_start(
+        datetime(1970, 1, 1, tzinfo=UTC), now, project.organization
+    )
+    end = now + ALLOWED_FUTURE_DELTA + timedelta(seconds=1)
     event_id = Column("event_id")
     request = Request(
         dataset=Dataset.Events.value,
@@ -127,7 +133,9 @@ def _matching_event_ids(
             match=Entity("events"),
             select=[event_id],
             where=[
-                *retained_event_conditions(project, datetime.now(UTC)),
+                Condition(Column("project_id"), Op.EQ, project.id),
+                Condition(Column("timestamp"), Op.GTE, start),
+                Condition(Column("timestamp"), Op.LT, end),
                 Condition(Column("group_id"), Op.IN, group_ids),
                 *conditions,
             ],
