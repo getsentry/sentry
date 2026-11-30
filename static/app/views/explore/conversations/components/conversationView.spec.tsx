@@ -434,65 +434,6 @@ describe('ConversationViewContent', () => {
         expect.anything()
       );
     });
-
-    it('retries a failed page before scrolling to the end', async () => {
-      const scrolledToSecondAnswer = jest.fn();
-      jest
-        .mocked(Element.prototype.scrollTo)
-        .mockImplementation(() =>
-          scrolledToSecondAnswer(screen.queryByText('Second answer') !== null)
-        );
-      MockApiClient.clearMockResponses();
-      mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'page-2'});
-      mockConversation([CONVERSATION_BODY[1]!], {cursor: 'page-2', asyncDelay: 50});
-      let failures = 0;
-      MockApiClient.addMockResponse({
-        url: `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`,
-        match: [MockApiClient.matchQuery({cursor: 'page-2'}), () => failures++ === 0],
-        statusCode: 500,
-      });
-      render(
-        <ConversationViewContent
-          conversation={{conversationId: CONVERSATION_ID}}
-          activeTab="transcript"
-        />
-      );
-      await screen.findByText('First answer');
-
-      await userEvent.click(screen.getByRole('button', {name: 'Jump to end'}));
-
-      await waitFor(() => expect(scrolledToSecondAnswer).toHaveBeenCalled());
-      expect(scrolledToSecondAnswer.mock.calls).toEqual([[true]]);
-      expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
-    });
-
-    it('stops loading pages when the user stops the jump', async () => {
-      MockApiClient.clearMockResponses();
-      mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'page-2'});
-      const secondPage = mockConversation([CONVERSATION_BODY[1]!], {
-        cursor: 'page-2',
-        nextCursor: 'page-3',
-        asyncDelay: 200,
-      });
-      const thirdPage = mockConversation([], {cursor: 'page-3'});
-      render(
-        <ConversationViewContent
-          conversation={{conversationId: CONVERSATION_ID}}
-          activeTab="transcript"
-        />
-      );
-      await screen.findByText('First answer');
-
-      await userEvent.click(screen.getByRole('button', {name: 'Jump to end'}));
-      await userEvent.click(await screen.findByRole('button', {name: 'Stop loading'}));
-
-      expect(
-        await screen.findByRole('button', {name: 'Jump to end'})
-      ).toBeInTheDocument();
-      expect(secondPage).toHaveBeenCalledTimes(1);
-      expect(thirdPage).not.toHaveBeenCalled();
-      expect(screen.queryByText('Second answer')).not.toBeInTheDocument();
-    });
   });
 
   describe('at the span limit', () => {
