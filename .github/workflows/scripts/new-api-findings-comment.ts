@@ -143,6 +143,8 @@ function findingsBody(
     '',
     ...sections,
     "Add `# api-exception: <rule> <status> - <reason>` next to the error if it's intentional. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.",
+    '',
+    "Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling",
   ].join('\n');
 }
 
