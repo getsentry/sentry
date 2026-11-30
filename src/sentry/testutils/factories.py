@@ -2459,7 +2459,6 @@ class Factories:
         scope_list: Sequence[str] = ("org:read",),
         created_by: User | None = None,
     ) -> tuple[ServiceAccountToken, str]:
-        """A token of the service account, and its plaintext for an Authorization header."""
         org_slug = OrganizationMapping.objects.get(
             organization_id=service_account.organization_id
         ).slug

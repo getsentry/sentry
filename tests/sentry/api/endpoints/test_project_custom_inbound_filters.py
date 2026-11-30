@@ -144,8 +144,6 @@ class CustomInboundFiltersTest(APITestCase):
             "dataType": "all",
             "conditions": [{"type": "release", "value": ["1.*"]}],
             "legacyFilter": None,
-            # Nobody is recorded on a row not saved through the API.
-            "updatedBy": None,
         }
         assert second_data == {
             "id": str(second_filter.id),
@@ -154,7 +152,6 @@ class CustomInboundFiltersTest(APITestCase):
             "dataType": "error",
             "conditions": [{"type": "error_message", "value": ["TypeError*"]}],
             "legacyFilter": None,
-            "updatedBy": None,
         }
 
     def test_post(self) -> None:
@@ -1584,7 +1581,11 @@ class CustomInboundFilterAnnotationTest(APITestCase):
 class CustomInboundFilterUpdatedByTest(APITestCase):
     """Who last saved a filter, as the list, detail, create and update responses return it."""
 
-    features = ["organizations:inbound-filters-v2", "projects:custom-inbound-filters"]
+    features = [
+        "organizations:inbound-filters-v2",
+        "projects:custom-inbound-filters",
+        "organizations:inbound-filters-updated-by",
+    ]
     conditions = [{"type": "release", "operator": "starts_with", "value": ["1."]}]
 
     def setUp(self) -> None:
@@ -1592,6 +1593,31 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
         self.organization = self.create_organization(owner=self.user)
         self.team = self.create_team(organization=self.organization)
         self.project = self.create_project(organization=self.organization, teams=[self.team])
+
+    def test_updated_by_is_omitted_without_the_flag(self) -> None:
+        self.login_as(user=self.user)
+        created = self.create_filter()
+        without_flag = [f for f in self.features if f != "organizations:inbound-filters-updated-by"]
+
+        with self.feature(without_flag):
+            listed = self.client.get(self.list_url(), format="json")
+            detail = self.client.get(self.detail_url(created["id"]), format="json")
+            created_response = self.client.post(
+                self.list_url(),
+                data={"name": "Other", "dataType": "all", "conditions": self.conditions},
+                format="json",
+            )
+            updated = self.client.put(
+                self.detail_url(created["id"]), data={"name": "Renamed"}, format="json"
+            )
+
+        assert "updatedBy" in created
+        for response in (listed, detail, created_response, updated):
+            assert response.status_code in (200, 201), response.content
+        assert all("updatedBy" not in f for f in listed.data)
+        assert "updatedBy" not in detail.data
+        assert "updatedBy" not in created_response.data
+        assert "updatedBy" not in updated.data
 
     def list_url(self) -> str:
         return reverse(
