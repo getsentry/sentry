@@ -103,7 +103,7 @@ export class GranularityLadder {
   }
 
   getInterval(minutes: number): string {
-    if (minutes < 0) {
+    if (minutes < 0 || !Number.isFinite(minutes)) {
       // Sometimes this happens, in unknown circumstances. See the `getIntervalForMetricFunction` function span in Sentry for more info, the reason might appear there. For now, a reasonable fallback in these rare cases is to return the finest granularity, since it'll either fulfill the request or time out.
       error(
         fmt`Invalid duration supplied to interval function. (minutes: ${String(minutes)})`
