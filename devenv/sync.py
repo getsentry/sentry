@@ -7,6 +7,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -253,7 +254,33 @@ exec {binroot}/node-env/bin/pnpm "$@"
     )
 
 
+def getsentry_root(reporoot: str) -> str | None:
+    """The ../getsentry checkout whose ../sentry is this checkout, if there is one."""
+    getsentry = os.path.realpath(f"{reporoot}/../getsentry")
+    if not os.path.isfile(f"{getsentry}/devenv/sync.py"):
+        return None
+    # A sentry worktree shares ../getsentry with the main checkout, but getsentry's sync
+    # would use the main checkout's venv, not this one.
+    if os.path.realpath(f"{getsentry}/../sentry") != os.path.realpath(reporoot):
+        return None
+    return getsentry
+
+
 def main(context: dict[str, str]) -> int:
+    rc = sync_sentry(context)
+    if rc != 0:
+        return rc
+
+    getsentry = getsentry_root(context["reporoot"])
+    if getsentry is None:
+        return 0
+
+    print(f"\n⏳ getsentry ({getsentry})\n")
+    sys.stdout.flush()
+    return subprocess.call((sys.executable, "-m", "devenv", "sync"), cwd=getsentry)
+
+
+def sync_sentry(context: dict[str, str]) -> int:
     reporoot = context["reporoot"]
     cfg = config.get_repo(reporoot)
 

@@ -112,3 +112,39 @@ def test_the_silo_devserver_databases_are_the_ones_checked(sync: ModuleType) -> 
 
         os.environ["SENTRY_SILO_DEVSERVER"] = "1"
         assert sync.migrated_databases() == ("region", "control")
+
+
+def _checkout(path: Path) -> str:
+    (path / "devenv").mkdir(parents=True)
+    (path / "devenv/sync.py").write_text("")
+    return str(path)
+
+
+def test_getsentry_is_synced_only_beside_its_own_sentry(sync: ModuleType, tmp_path: Path) -> None:
+    sentry = _checkout(tmp_path / "sentry")
+    worktree = _checkout(tmp_path / "sentry-worktree")
+    assert sync.getsentry_root(sentry) is None
+
+    getsentry = _checkout(tmp_path / "getsentry")
+    assert sync.getsentry_root(sentry) == os.path.realpath(getsentry)
+    assert sync.getsentry_root(worktree) is None
+
+
+@pytest.mark.parametrize("sentry_rc", [0, 1], ids=["sentry synced", "sentry failed"])
+def test_getsentry_syncs_after_sentry_succeeds(
+    sync: ModuleType, tmp_path: Path, sentry_rc: int
+) -> None:
+    sentry = _checkout(tmp_path / "sentry")
+    getsentry = _checkout(tmp_path / "getsentry")
+    with (
+        mock.patch.object(sync, "sync_sentry", return_value=sentry_rc),
+        mock.patch.object(subprocess, "call", return_value=0) as call,
+    ):
+        assert sync.main({"reporoot": sentry}) == sentry_rc
+
+    if sentry_rc:
+        call.assert_not_called()
+    else:
+        (cmd,), kwargs = call.call_args
+        assert cmd[-3:] == ("-m", "devenv", "sync")
+        assert kwargs["cwd"] == os.path.realpath(getsentry)
