@@ -8,6 +8,7 @@ import pytest
 from fixtures.sdk_crash_detection.crash_event_android import (
     get_apex_crash_event,
     get_crash_event,
+    get_crash_event_with_frames,
     get_exception,
     get_frames,
 )
@@ -461,21 +462,9 @@ def _pass_through_frames(
             "attachInfo",
         ),
         (
-            "io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
-            "dispatchTouchEvent",
-            "com.android.internal.policy.DecorView",
-            "dispatchTouchEvent",
-        ),
-        (
             "io.sentry.android.replay.util.FixedWindowCallback",
             "dispatchTouchEvent",
             "com.android.internal.policy.DecorView",
-            "dispatchTouchEvent",
-        ),
-        (
-            "io.sentry.android.core.internal.gestures.SentryWindowCallback",
-            "dispatchTouchEvent",
-            "androidx.appcompat.view.WindowCallbackWrapper",
             "dispatchTouchEvent",
         ),
         (
@@ -542,6 +531,105 @@ def test_pass_through_sdk_frames_not_detected(
     frames = _pass_through_frames(sdk_module, sdk_function, system_module, system_function)
 
     assert _java_detector(configs).is_sdk_crash(frames) is False
+
+
+@pytest.mark.parametrize(
+    ["sdk_module", "system_module", "system_function"],
+    [
+        (
+            "io.sentry.android.core.internal.gestures.SentryWindowCallback",
+            "androidx.appcompat.view.WindowCallbackWrapper",
+            "dispatchTouchEvent",
+        ),
+        (
+            "io.sentry.android.core.internal.gestures.SentryWindowCallback",
+            "android.view.MotionEvent",
+            "recycle",
+        ),
+        (
+            "io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
+            "com.android.internal.policy.DecorView",
+            "dispatchTouchEvent",
+        ),
+    ],
+)
+@django_db_all
+def test_super_call_sdk_frames_detected_as_super_call(
+    configs: Sequence[SDKCrashDetectionConfig],
+    sdk_module: str,
+    system_module: str,
+    system_function: str,
+) -> None:
+    frames = _pass_through_frames(sdk_module, "dispatchTouchEvent", system_module, system_function)
+    detector = _java_detector(configs)
+
+    assert detector.is_sdk_crash(frames) is True
+    assert detector.is_super_call_sdk_crash(frames) is True
+
+
+@django_db_all
+def test_sdk_frame_called_by_super_call_frame_not_super_call(
+    configs: Sequence[SDKCrashDetectionConfig],
+) -> None:
+    frames = [
+        {"function": "main", "module": "android.app.ActivityThread", "in_app": False},
+        {
+            "function": "dispatchTouchEvent",
+            "module": "io.sentry.android.core.internal.gestures.SentryWindowCallback",
+            "in_app": False,
+        },
+        {
+            "function": "handleTouchEvent",
+            "module": "io.sentry.android.core.internal.gestures.SentryWindowCallback",
+            "in_app": False,
+        },
+    ]
+    detector = _java_detector(configs)
+
+    assert detector.is_sdk_crash(frames) is True
+    assert detector.is_super_call_sdk_crash(frames) is False
+
+
+@decorators
+def test_super_call_sdk_crash_is_reported_with_tag(
+    mock_sdk_crash_reporter: MagicMock,
+    mock_random: MagicMock,
+    store_event: Callable[..., Event],
+    configs: Sequence[SDKCrashDetectionConfig],
+) -> None:
+    frames = [
+        {"function": "main", "module": "android.app.ActivityThread"},
+        {
+            "function": "dispatchTouchEvent",
+            "module": "io.sentry.android.core.internal.gestures.SentryWindowCallback",
+        },
+        {"function": "dispatchTouchEvent", "module": "com.android.internal.policy.DecorView"},
+    ]
+    event = store_event(data=get_crash_event_with_frames(frames))
+    configs[1].organization_allowlist = [event.project.organization_id]
+
+    sdk_crash_detection.detect_sdk_crash(event=event, configs=configs)
+
+    assert mock_sdk_crash_reporter.report.call_count == 1
+    reported_event_data = mock_sdk_crash_reporter.report.call_args.args[0]
+    assert reported_event_data["tags"] == [("sdk_crash_type", "super-call")]
+
+
+@decorators
+def test_sdk_crash_is_reported_without_super_call_tag(
+    mock_sdk_crash_reporter: MagicMock,
+    mock_random: MagicMock,
+    store_event: Callable[..., Event],
+    configs: Sequence[SDKCrashDetectionConfig],
+) -> None:
+    event = store_event(data=get_crash_event())
+    configs[1].organization_allowlist = [event.project.organization_id]
+
+    sdk_crash_detection.detect_sdk_crash(event=event, configs=configs)
+
+    assert mock_sdk_crash_reporter.report.call_count == 1
+    reported_event_data = mock_sdk_crash_reporter.report.call_args.args[0]
+    assert "tags" not in reported_event_data
 
 
 @pytest.mark.parametrize(

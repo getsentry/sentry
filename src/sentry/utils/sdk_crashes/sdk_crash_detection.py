@@ -214,16 +214,19 @@ class SDKCrashDetection:
             sdk_version = get_path(sdk_crash_event_data, "sdk", "version")
             set_path(sdk_crash_event_data, "release", value=sdk_version)
 
+            tags: list[tuple[str, str]] = []
             if hybrid_sdk is not None:
                 hybrid_sdk_name, hybrid_sdk_version = hybrid_sdk
-                set_path(
-                    sdk_crash_event_data,
-                    "tags",
-                    value=[
+                tags.extend(
+                    [
                         ("hybrid_sdk_name", hybrid_sdk_name),
                         ("hybrid_sdk_version", hybrid_sdk_version),
-                    ],
+                    ]
                 )
+            if sdk_crash_detector.is_super_call_sdk_crash(frames):
+                tags.append(("sdk_crash_type", "super-call"))
+            if tags:
+                set_path(sdk_crash_event_data, "tags", value=tags)
 
             # So Sentry can tell how many projects are impacted by this SDK crash
             set_path(sdk_crash_event_data, "user", "id", value=event.project.id)

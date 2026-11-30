@@ -117,6 +117,11 @@ class SDKCrashDetectionConfig:
     sdk_crash_ignore_when_only_sdk_frame_matchers: set[FunctionAndModulePattern] = field(
         default_factory=set
     )
+    """The function and module patterns of SDK frames that mostly only call super or forward the
+    call to a delegate. When the SDK frame closest to the crash matches, the crash is still
+    reported, but tagged with sdk_crash_type:super-call, because it most likely stems from the
+    code the SDK frame calls and not from the SDK."""
+    sdk_crash_super_call_matchers: set[FunctionAndModulePattern] = field(default_factory=set)
     """Matcher groups evaluated against the full stacktrace. The crash is ignored when every
     pattern of any group matches some frame in the stacktrace (and, when a group sets
     require_sdk_frame_after, its last pattern is directly followed by an SDK frame). Use this for
@@ -533,17 +538,6 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                     module_pattern="io.sentry.android.core.SentryPerformanceProvider",
                     function_pattern="attachInfo",
                 ),
-                # Our window callbacks record a copy of the touch event and then forward it to the
-                # next callback in the chain. A crash while copying or recycling the event would
-                # also be ignored, but that is extremely unlikely.
-                FunctionAndModulePattern(
-                    module_pattern="io.sentry.android.core.internal.gestures.SentryWindowCallback",
-                    function_pattern="dispatchTouchEvent",
-                ),
-                FunctionAndModulePattern(
-                    module_pattern="io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
-                    function_pattern="dispatchTouchEvent",
-                ),
                 # FixedWindowCallback just forwards the calls to the next callback in the chain.
                 FunctionAndModulePattern(
                     module_pattern="io.sentry.android.replay.util.FixedWindowCallback",
@@ -556,6 +550,19 @@ def build_sdk_crash_detection_configs() -> Sequence[SDKCrashDetectionConfig]:
                         function_pattern=log_function,
                     )
                     for log_function in ("v", "d", "i", "w", "e", "wtf")
+                ),
+            },
+            sdk_crash_super_call_matchers={
+                # Our window callbacks record a copy of the touch event and then forward it to the
+                # next callback in the chain. A crash while copying or recycling the event is
+                # extremely unlikely, so these crashes are most likely not SDK crashes.
+                FunctionAndModulePattern(
+                    module_pattern="io.sentry.android.core.internal.gestures.SentryWindowCallback",
+                    function_pattern="dispatchTouchEvent",
+                ),
+                FunctionAndModulePattern(
+                    module_pattern="io.sentry.android.replay.gestures.GestureRecorder$SentryReplayGestureRecorder",
+                    function_pattern="dispatchTouchEvent",
                 ),
             },
         )
