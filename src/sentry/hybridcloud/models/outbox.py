@@ -101,6 +101,12 @@ class OutboxBase(Model):
             return self.shard_identifier in options.get(
                 "hybrid_cloud.authentication.disabled_user_shards"
             )
+        if self.shard_scope == OutboxScope.ORG_AUTH_TOKEN_SCOPE:
+            # Sharded by token, so match the org from the payload to keep the org switch working.
+            organization_id = (self.payload or {}).get("organization_id")
+            return organization_id is not None and organization_id in options.get(
+                "hybrid_cloud.authentication.disabled_organization_shards"
+            )
         return False
 
     @classmethod
