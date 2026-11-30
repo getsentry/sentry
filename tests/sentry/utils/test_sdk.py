@@ -87,7 +87,7 @@ def test_before_send_log_keeps_other_messages() -> None:
 def test_metrics_target_per_second() -> None:
     sdk_options, _ = sdk._get_sdk_options()
     assert sdk_options["_experiments"]["metrics_target_per_second"] == {
-        "viewer_context.observation": 0.2
+        "viewer_context.observation": 1.0
     }
 
 

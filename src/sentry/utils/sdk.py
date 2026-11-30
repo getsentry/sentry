@@ -269,8 +269,8 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
 
 
 # Metric name -> metrics per second each process keeps, passed to the SDK as
-# `metrics_target_per_second`. 0.2 is the SDK's floor: one per 5s window.
-METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 0.2}
+# `metrics_target_per_second`. 1.0 keeps five per 5s window.
+METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 1.0}
 
 
 class Dsns(NamedTuple):
