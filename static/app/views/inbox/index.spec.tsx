@@ -292,29 +292,100 @@ describe('Inbox', () => {
     ).toBeInTheDocument();
   });
 
-  it('loads more items', async () => {
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/inbox/',
-      body: [issueItem, notebookItem],
-      headers: {
-        Link: `<http://localhost/?cursor=${encodeURIComponent(NEXT_CURSOR)}>; rel="next"; results="true"; cursor="${NEXT_CURSOR}"`,
-      },
-    });
-    const nextPageRequest = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/inbox/',
+  describe('infinite scrolling', () => {
+    const OriginalIntersectionObserver = window.IntersectionObserver;
+    let setFooterInView: (isIntersecting: boolean) => void;
+    const nextPage = {
+      url: inboxPath,
       match: [MockApiClient.matchQuery({cursor: NEXT_CURSOR})],
-      body: [readNotebookItem],
+    };
+
+    beforeEach(() => {
+      let footerInView = false;
+      window.IntersectionObserver = class extends OriginalIntersectionObserver {
+        constructor(private callback: IntersectionObserverCallback) {
+          super(callback);
+        }
+
+        override observe(target: Element) {
+          setFooterInView = isIntersecting => {
+            footerInView = isIntersecting;
+            this.callback([{target, isIntersecting} as IntersectionObserverEntry], this);
+          };
+          setFooterInView(footerInView);
+        }
+      };
+      MockApiClient.addMockResponse({
+        url: inboxPath,
+        body: [issueItem],
+        headers: {
+          Link: `<http://localhost/?cursor=${encodeURIComponent(NEXT_CURSOR)}>; rel="next"; results="true"; cursor="${NEXT_CURSOR}"`,
+        },
+      });
     });
 
-    render(<Inbox />, {organization, initialRouterConfig: INBOX_ROUTER_CONFIG});
+    afterEach(() => {
+      window.IntersectionObserver = OriginalIntersectionObserver;
+    });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Show more'}));
+    it('appends pages while the footer is in view', async () => {
+      const nextPageRequest = MockApiClient.addMockResponse({
+        ...nextPage,
+        body: [notebookItem],
+        headers: {
+          Link: '<http://localhost/?cursor=last>; rel="next"; results="true"; cursor="last"',
+        },
+      });
+      const lastPageRequest = MockApiClient.addMockResponse({
+        url: inboxPath,
+        match: [MockApiClient.matchQuery({cursor: 'last'})],
+        body: [readNotebookItem],
+      });
+      render(<Inbox />, {organization, initialRouterConfig: INBOX_ROUTER_CONFIG});
 
-    expect(
-      await screen.findByRole('link', {name: /Checkout latency regression/})
-    ).toBeInTheDocument();
-    expect(nextPageRequest).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('button', {name: 'Show more'})).not.toBeInTheDocument();
+      await screen.findByRole('button', {name: 'Show more'});
+      act(() => setFooterInView(false));
+      expect(nextPageRequest).not.toHaveBeenCalled();
+      act(() => {
+        setFooterInView(true);
+        setFooterInView(true);
+      });
+
+      expect(
+        await screen.findByRole('link', {name: readNotebookItem.subject.title})
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {name: issueItem.subject.title})
+      ).toBeInTheDocument();
+      expect(nextPageRequest).toHaveBeenCalledTimes(1);
+      expect(lastPageRequest).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('button', {name: 'Show more'})).not.toBeInTheDocument();
+    });
+
+    it('keeps loaded items visible and retries a failed page on request', async () => {
+      const failedPageRequest = MockApiClient.addMockResponse({
+        ...nextPage,
+        statusCode: 500,
+        body: {detail: 'Internal Error'},
+      });
+      render(<Inbox />, {organization, initialRouterConfig: INBOX_ROUTER_CONFIG});
+
+      await screen.findByRole('button', {name: 'Show more'});
+      act(() => setFooterInView(true));
+      expect(
+        await screen.findByText('Unable to load more inbox items.')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', {name: issueItem.subject.title})
+      ).toBeInTheDocument();
+      expect(failedPageRequest).toHaveBeenCalledTimes(1);
+
+      MockApiClient.addMockResponse({...nextPage, body: [readNotebookItem]});
+      await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+      expect(
+        await screen.findByRole('link', {name: readNotebookItem.subject.title})
+      ).toBeInTheDocument();
+    });
   });
 
   it('selects an item from the list', async () => {
