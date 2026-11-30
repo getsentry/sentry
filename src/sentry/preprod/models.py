@@ -241,10 +241,6 @@ class PreprodArtifact(DefaultFieldsModel):
     installable_app_error_message = models.TextField(null=True)
     # Null only on artifacts created before the column existed that are not backfilled yet.
     date_expires = models.DateTimeField(null=True)
-
-    # When the artifact's size analysis expires. Set like `date_expires`, from the Size
-    # Analysis retention, which can be shorter than the one of Build Distribution: the
-    # artifact then stays installable after its size analysis can no longer be read.
     # Always null on snapshot artifacts, which have no size analysis, and null on builds
     # created before the column existed that are not backfilled yet.
     date_size_analysis_expires = models.DateTimeField(null=True)
