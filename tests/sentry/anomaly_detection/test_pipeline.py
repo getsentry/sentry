@@ -31,7 +31,7 @@ PROJECT = 42
 
 
 def _db_row(t: datetime, metric: Metric, value: float) -> SeriesRow:
-    return SeriesRow(t, PROJECT, "prod", Signal.OUTBOUND_DB, metric, "primary", value)
+    return SeriesRow(t, SeriesKey(PROJECT, "prod", Signal.OUTBOUND_DB, metric, "primary"), value)
 
 
 def latency_rows(
@@ -163,11 +163,7 @@ def _key_latency_rows(key: SeriesKey, p95s: list[float], samples: float) -> list
             rows.append(
                 SeriesRow(
                     T0 + i * MINUTE,
-                    key.project_id,
-                    key.env,
-                    key.signal,
-                    metric,
-                    key.dim_value,
+                    SeriesKey(key.project_id, key.env, key.signal, metric, key.dim_value),
                     value,
                 )
             )
@@ -395,7 +391,9 @@ def _error_step_rows() -> list[SeriesRow]:
             (Signal.REQUESTS, Metric.COUNT_SAMPLE, 5000.0),
             (Signal.ERRORS, Metric.COUNT, errors),
         ):
-            rows.append(SeriesRow(T0 + i * MINUTE, PROJECT, "prod", signal, metric, "", value))
+            rows.append(
+                SeriesRow(T0 + i * MINUTE, SeriesKey(PROJECT, "prod", signal, metric), value)
+            )
     return rows
 
 
