@@ -95,24 +95,23 @@ function AttributeDetails({
       staleTime: 0,
     }
   );
-  const {data: attribute, error, isPending, isError, refetch} = useQuery(detailsOptions);
+  const {data: attribute, error, isPending, refetch} = useQuery(detailsOptions);
 
-  async function handleSave(context: Attribute['context']) {
+  function handleSave(context: NonNullable<Attribute['context']>) {
+    const detailsFilter = {queryKey: detailsOptions.queryKey, exact: true};
+    queryClient.cancelQueries(detailsFilter);
+    queryClient.setQueryData(
+      detailsOptions.queryKey,
+      previous => previous && {...previous, json: {...previous.json, context}}
+    );
+    if (!context.isProjectScoped) {
+      queryClient.invalidateQueries(detailsFilter);
+    }
     queryClient.invalidateQueries(
       apiOptions.queryFilter(
         '/organizations/$organizationIdOrSlug/trace-items/attributes/merged/',
         {path: {organizationIdOrSlug: organization.slug}}
       )
-    );
-    const detailsFilter = {queryKey: detailsOptions.queryKey, exact: true};
-    if (!context) {
-      await queryClient.invalidateQueries(detailsFilter);
-      return;
-    }
-    queryClient.cancelQueries(detailsFilter);
-    queryClient.setQueryData(
-      detailsOptions.queryKey,
-      previous => previous && {...previous, json: {...previous.json, context}}
     );
   }
 
@@ -120,7 +119,7 @@ function AttributeDetails({
     return <LoadingIndicator />;
   }
 
-  if (isError) {
+  if (!attribute) {
     return error instanceof RequestError && error.status === 404 ? (
       <AttributeNotFound />
     ) : (
@@ -248,15 +247,15 @@ function AttributeMetadata({
   onSave,
 }: {
   attribute: AttributeDetailsResponse;
-  onSave: (context: Attribute['context']) => Promise<void>;
+  onSave: (context: NonNullable<Attribute['context']>) => void;
 }) {
   const organization = useOrganization();
   const {project} = useProjectSettingsOutlet();
-  const [isEditing, setIsEditing] = useState(false);
+  const [editingAttribute, setEditingAttribute] = useState<AttributeDetailsResponse>();
   const editButtonRef = useRef<HTMLButtonElement>(null);
-  const {context} = attribute;
+  const {context} = editingAttribute ?? attribute;
   function stopEditing() {
-    flushSync(() => setIsEditing(false));
+    flushSync(() => setEditingAttribute(undefined));
     editButtonRef.current?.focus();
   }
 
@@ -271,7 +270,7 @@ function AttributeMetadata({
         <Flex justify="between" align="center" gap="md">
           <Stack gap="xs">
             <Heading as="h3">{t('Metadata')}</Heading>
-            {isEditing ? (
+            {editingAttribute ? (
               <Text size="sm" variant="muted">
                 {getEditDescription(context)}
               </Text>
@@ -286,29 +285,29 @@ function AttributeMetadata({
             )}
           </Stack>
           {organization.features.includes('data-browsing-attribute-context') &&
-            !isEditing && (
+            !editingAttribute && (
               <Button
                 ref={editButtonRef}
                 size="xs"
                 icon={<IconEdit />}
                 disabled={editDisabledReason !== undefined}
                 tooltipProps={{title: editDisabledReason}}
-                onClick={() => setIsEditing(true)}
+                onClick={() => setEditingAttribute(attribute)}
               >
                 {t('Edit')}
               </Button>
             )}
         </Flex>
-        {(!isEditing || (context?.isCustom && !context.isProjectScoped)) && (
+        {(!editingAttribute || (context?.isCustom && !context.isProjectScoped)) && (
           <AttributeMetadataDetails context={context} />
         )}
-        {isEditing && (
+        {editingAttribute && (
           <ProjectAttributeMetadataForm
-            attribute={attribute}
+            attribute={editingAttribute}
             project={project}
             onCancel={stopEditing}
-            onSave={async savedContext => {
-              await onSave(savedContext);
+            onSave={savedContext => {
+              onSave(savedContext);
               stopEditing();
             }}
           />

@@ -43,7 +43,10 @@ interface SavedAttributeContext {
   examples: string[];
 }
 
-function toAttributeContext(saved: SavedAttributeContext): Attribute['context'] {
+function toAttributeContext(saved: SavedAttributeContext | undefined) {
+  if (!saved) {
+    return {};
+  }
   const context: Attribute['context'] = {isCustom: true, isProjectScoped: true};
   if (saved.brief) {
     context.brief = saved.brief;
@@ -76,7 +79,7 @@ export function ProjectAttributeMetadataForm({
 }: {
   attribute: Attribute;
   onCancel: () => void;
-  onSave: (context: Attribute['context']) => Promise<void>;
+  onSave: (context: NonNullable<Attribute['context']>) => void;
   project: Project;
 }) {
   const organization = useOrganization();
@@ -97,14 +100,13 @@ export function ProjectAttributeMetadataForm({
           ...payload,
         },
       }),
-    onSuccess: async ({contexts}) => {
+    onSuccess: ({contexts}) => {
       trackAnalytics('settings.attribute_metadata.changed', {
         organization,
         attribute_type: attribute.attributeType,
       });
       toast.success(t('Saved attribute metadata.'));
-      const [saved] = contexts;
-      await onSave(saved && toAttributeContext(saved));
+      onSave(toAttributeContext(contexts[0]));
     },
   });
 

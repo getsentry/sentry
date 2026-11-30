@@ -1,8 +1,17 @@
+import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {makeTestQueryClient} from 'sentry-test/queryClient';
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import ProjectAttributeDetails from './projectAttributeDetails';
 
@@ -743,6 +752,135 @@ describe('ProjectAttributeDetails', () => {
           data: expect.objectContaining({brief: '', additionalContext: '', examples: []}),
         })
       );
+    });
+
+    it('shows no metadata when details fail to refetch after all project metadata is cleared', async () => {
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {
+          ...customAttribute,
+          context: {isCustom: true, isProjectScoped: true, brief: 'Project cart.'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: contextEndpoint,
+        method: 'PUT',
+        body: {contexts: []},
+      });
+
+      render(<ProjectAttributeDetails />, {
+        organization: editingOrganization,
+        outletContext: {project},
+        initialRouterConfig: routerConfig,
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      await userEvent.clear(screen.getByRole('textbox', {name: 'Description'}));
+      const refetch = MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        statusCode: 500,
+        body: {},
+      });
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      expect(await screen.findByRole('button', {name: 'Edit'})).toHaveFocus();
+      await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText('Project cart.')).not.toBeInTheDocument();
+      expect(screen.queryByText('Applies to this project only.')).not.toBeInTheDocument();
+    });
+
+    it('shows only the form when project metadata is edited', async () => {
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {
+          ...customAttribute,
+          context: {
+            isCustom: true,
+            isProjectScoped: true,
+            brief: 'Project cart.',
+            details: ['Counted at checkout.'],
+          },
+        },
+      });
+
+      render(<ProjectAttributeDetails />, {
+        organization: editingOrganization,
+        outletContext: {project},
+        initialRouterConfig: routerConfig,
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+
+      expect(screen.getByRole('textbox', {name: 'Description'})).toHaveValue(
+        'Project cart.'
+      );
+      expect(
+        screen.queryByText('Counted at checkout.', {selector: 'p'})
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Changes apply to this project only. Clear every field to go back to any organization-wide metadata.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('saves nothing when project metadata loads while an unchanged form is open', async () => {
+      const queryClient = makeTestQueryClient();
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {
+          ...customAttribute,
+          context: {isCustom: true, brief: 'Organization cart.'},
+        },
+      });
+      const save = MockApiClient.addMockResponse({url: contextEndpoint, method: 'PUT'});
+
+      render(<ProjectAttributeDetails />, {
+        organization: editingOrganization,
+        outletContext: {project},
+        initialRouterConfig: routerConfig,
+        additionalWrapper: ({children}) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      await userEvent.tab();
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {
+          ...customAttribute,
+          context: {isCustom: true, isProjectScoped: true, brief: 'Project cart.'},
+        },
+      });
+      await act(() => queryClient.refetchQueries());
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      expect(await screen.findByText('Project cart.')).toBeInTheDocument();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('keeps unsaved changes when a background refetch fails', async () => {
+      const queryClient = makeTestQueryClient();
+      MockApiClient.addMockResponse({url: editingDetailsEndpoint, body: customAttribute});
+
+      render(<ProjectAttributeDetails />, {
+        organization: editingOrganization,
+        outletContext: {project},
+        initialRouterConfig: routerConfig,
+        additionalWrapper: ({children}) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      await userEvent.type(screen.getByRole('textbox', {name: 'Description'}), 'Draft');
+      const refetch = MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        statusCode: 500,
+        body: {},
+      });
+      await act(() => queryClient.refetchQueries());
+      await userEvent.type(screen.getByRole('textbox', {name: 'Description'}), ' two');
+
+      expect(refetch).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('textbox', {name: 'Description'})).toHaveValue('Draft two');
     });
 
     it('shows the field error when the description is rejected', async () => {
