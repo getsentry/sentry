@@ -35,7 +35,6 @@ import {
 } from './sortableHeaderCell';
 import {
   TableBody,
-  TableCell,
   TableGrid,
   TableHead,
   TableHeadCell,
@@ -135,7 +134,7 @@ export function useTableElement() {
 
 const EMPTY_COLUMNS: TableColumnConfig[] = [];
 
-export interface TableCoreProps extends Omit<
+interface TableCoreProps extends Omit<
   HTMLAttributes<HTMLTableElement>,
   'children' | 'onResize'
 > {
@@ -337,10 +336,6 @@ function Row(props: ComponentProps<typeof TableRow>) {
   return <TableRow role="row" {...props} />;
 }
 
-function Cell(props: ComponentProps<typeof TableCell>) {
-  return <TableCell role="cell" {...props} />;
-}
-
 interface HeadCellProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align'> {
   align?: ColumnAlign;
   /**
@@ -448,18 +443,8 @@ function Status({children, ...props}: TdHTMLAttributes<HTMLTableCellElement>) {
   );
 }
 
-function StatusBody(props: TdHTMLAttributes<HTMLTableCellElement>) {
-  return (
-    <Body>
-      <Status {...props} />
-    </Body>
-  );
-}
-
 TableCore.Body = Body;
-TableCore.Cell = Cell;
 TableCore.Head = Head;
 TableCore.HeadCell = HeadCell;
 TableCore.Row = Row;
 TableCore.Status = Status;
-TableCore.StatusBody = StatusBody;
