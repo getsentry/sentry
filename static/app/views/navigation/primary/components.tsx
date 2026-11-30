@@ -173,8 +173,8 @@ function PrimaryNavigationLink({unreadCount = 0, ...props}: PrimaryNavigationLin
     [NAVIGATION_PRIMARY_LINK_DATA_ATTRIBUTE]: true,
   };
 
-  const desktopChildren = (
-    <Fragment>
+  return (
+    <DesktopNavigationLink {...sharedLinkProps}>
       <Flex
         as="span"
         position="relative"
@@ -192,15 +192,7 @@ function PrimaryNavigationLink({unreadCount = 0, ...props}: PrimaryNavigationLin
       <Text size="xs" bold variant="muted" style={{letterSpacing: '-0.05em'}}>
         {props.label}
       </Text>
-    </Fragment>
-  );
-
-  return (
-    <Tooltip title={label} disabled={unreadCount <= 0} position="right" skipWrapper>
-      <DesktopNavigationLink {...sharedLinkProps}>
-        {desktopChildren}
-      </DesktopNavigationLink>
-    </Tooltip>
+    </DesktopNavigationLink>
   );
 }
 
