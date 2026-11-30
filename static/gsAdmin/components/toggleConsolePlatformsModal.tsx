@@ -48,6 +48,7 @@ const schema = z.object({
   [ConsolePlatform.XBOX]: z.boolean(),
   newConsoleSdkInviteQuota: z
     .number({error: INVITE_QUOTA_ERROR})
+    .int(INVITE_QUOTA_ERROR)
     .min(0, INVITE_QUOTA_ERROR),
 });
 
