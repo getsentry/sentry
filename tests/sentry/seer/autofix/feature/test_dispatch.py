@@ -37,7 +37,7 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
 )
 from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY
 from sentry.seer.autofix.steps import AutofixStep
-from sentry.seer.autofix.utils import AutofixStoppingPoint
+from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION, AutofixStoppingPoint
 from sentry.seer.credits import SeerOperation
 from sentry.seer.models import SeerPermissionError
 from sentry.testutils.cases import TestCase
@@ -303,6 +303,30 @@ class TestTriggerAutofixFeature(TestCase):
         assert start_kwargs["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
         mock_quotas.backend.check_seer_quota.assert_not_called()
         mock_quotas.backend.record_seer_run.assert_not_called()
+
+    @with_feature("organizations:seer-agentic-triage-cohort-gating")
+    def test_cohort_gating_free_cohort_skips_quota_check(self) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, "free")
+        fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
+
+        with (
+            patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as MockClient,
+            patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
+        ):
+            MockClient.return_value.start_feature_run.return_value = fake_run
+
+            run = trigger_autofix_feature(
+                self.group,
+                AutofixFeatureArgs(
+                    referrer=AutofixReferrer.AGENTIC_TRIAGE,
+                    step=AutofixStep.ROOT_CAUSE,
+                    step_args=RCAStepArgs(),
+                    allow_free_cohort=True,
+                ),
+            )
+
+        assert run is fake_run
+        mock_quotas.backend.check_seer_quota.assert_not_called()
 
     def test_non_free_cohort_org_checks_quota_and_records_usage(self) -> None:
         fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
