@@ -17,8 +17,10 @@ from sentry.dashboards.models.generate_dashboard_artifact import (
     GeneratedWidgetQuery,
 )
 from sentry.models.apikey import ApiKey
+from sentry.models.dashboard_widget import DashboardWidgetDisplayTypes, DashboardWidgetTypes
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.search.eap.types import SupportedTraceItemType
 from sentry.search.events.constants import (
     TIMEOUT_ERROR_MESSAGE,
     TIMEOUT_RPC_ERROR_MESSAGE,
@@ -54,17 +56,29 @@ QUERY_TIMEOUT_DETAILS = frozenset(
 )
 
 # Datasets the frontend queries for each widget type. Issue widgets query the issues endpoint.
-WIDGET_TYPE_DATASETS: dict[str, str] = {
-    "error-events": "errors",
-    "spans": "spans",
-    "logs": "logs",
-    "tracemetrics": "tracemetrics",
+WIDGET_TYPE_DATASETS: dict[int, str] = {
+    DashboardWidgetTypes.ERROR_EVENTS: "errors",
+    DashboardWidgetTypes.SPANS: SupportedTraceItemType.SPANS.value,
+    DashboardWidgetTypes.LOGS: SupportedTraceItemType.LOGS.value,
+    DashboardWidgetTypes.TRACEMETRICS: SupportedTraceItemType.TRACEMETRICS.value,
 }
 
 # Mirrors usesTimeSeriesData in static/app/views/dashboards/utils.tsx: chart widgets
 # query events-timeseries, and table-style widgets query events.
-TIMESERIES_DISPLAY_TYPES = frozenset({"line", "area", "bar"})
-TABLE_DISPLAY_TYPES = frozenset({"table", "big_number", "categorical_bar"})
+TIMESERIES_DISPLAY_TYPES = frozenset(
+    {
+        DashboardWidgetDisplayTypes.LINE_CHART,
+        DashboardWidgetDisplayTypes.AREA_CHART,
+        DashboardWidgetDisplayTypes.BAR_CHART,
+    }
+)
+TABLE_DISPLAY_TYPES = frozenset(
+    {
+        DashboardWidgetDisplayTypes.TABLE,
+        DashboardWidgetDisplayTypes.BIG_NUMBER,
+        DashboardWidgetDisplayTypes.CATEGORICAL_BAR_CHART,
+    }
+)
 
 
 def _format_serializer_errors(errors: dict[str, Any]) -> str:
@@ -150,24 +164,24 @@ def _validate_with_serializer(
 
 
 def _build_events_request(
-    widget: GeneratedWidget, query: GeneratedWidgetQuery, dataset: str
+    widget: GeneratedWidget, query: GeneratedWidgetQuery, display_type: int | None, dataset: str
 ) -> tuple[str, dict[str, Any]] | None:
     """
     Build the events or events-timeseries request the frontend sends for one widget query.
     Returns None for display types the dry run does not cover, such as heatmaps.
     """
     params: dict[str, Any] = {"dataset": dataset, "query": query.conditions}
-    if dataset == "spans":
+    if dataset == SupportedTraceItemType.SPANS:
         params["sampling"] = "NORMAL"
 
-    if widget.display_type in TABLE_DISPLAY_TYPES:
+    if display_type in TABLE_DISPLAY_TYPES:
         params["field"] = [*query.columns, *query.aggregates]
         params["per_page"] = 1
         if query.orderby:
             params["sort"] = query.orderby
         return "events", params
 
-    if widget.display_type in TIMESERIES_DISPLAY_TYPES:
+    if display_type in TIMESERIES_DISPLAY_TYPES:
         params["yAxis"] = query.aggregates
         params["interval"] = DRY_RUN_INTERVAL
         if query.columns:
@@ -189,8 +203,10 @@ def _build_events_request(
 def _build_widget_request(
     widget: GeneratedWidget, query: GeneratedWidgetQuery
 ) -> tuple[str, dict[str, Any]] | None:
-    if widget.widget_type == "issue":
-        if widget.display_type in TIMESERIES_DISPLAY_TYPES:
+    display_type = DashboardWidgetDisplayTypes.get_id_for_type_name(widget.display_type)
+    widget_type = DashboardWidgetTypes.get_id_for_type_name(widget.widget_type or "")
+    if widget_type == DashboardWidgetTypes.ISSUE:
+        if display_type in TIMESERIES_DISPLAY_TYPES:
             # issues-timeseries ignores the search conditions, so a filter the issues
             # endpoint rejects can't break the chart and must not be reported.
             return "issues-timeseries", {
@@ -204,10 +220,10 @@ def _build_widget_request(
             params["sort"] = query.orderby
         return "issues", params
 
-    dataset = WIDGET_TYPE_DATASETS.get(widget.widget_type or "")
+    dataset = WIDGET_TYPE_DATASETS.get(widget_type) if widget_type is not None else None
     if dataset is None:
         return None
-    return _build_events_request(widget, query, dataset)
+    return _build_events_request(widget, query, display_type, dataset)
 
 
 def _get_run_owner(organization: Organization, run_id: int) -> RpcUser | None:
