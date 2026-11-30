@@ -3,7 +3,7 @@ from unittest.mock import Mock, call, patch
 import pytest
 
 from sentry.hybridcloud.models.outbox import OutboxFlushError
-from sentry.hybridcloud.outbox.category import OutboxCategory, _record_replication
+from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope, _record_replication
 from sentry.models.authprovider import AuthProvider
 from sentry.silo.base import SiloMode
 from sentry.testutils.factories import Factories
@@ -127,4 +127,12 @@ def test_record_replication_times_the_block(mock_timing: Mock) -> None:
     assert duration >= 0
     assert timing_tags == _tags(
         "USER_UPDATE", "control_to_cell", action="replicate", result="success"
+    )
+
+
+def test_org_auth_token_scope() -> None:
+    assert OutboxScope.ORG_AUTH_TOKEN_SCOPE.value == 16
+    assert OutboxScope.get_tag_name(OutboxScope.ORG_AUTH_TOKEN_SCOPE) == "org_auth_token_id"
+    assert not OutboxScope.scope_has_category(
+        OutboxScope.ORG_AUTH_TOKEN_SCOPE, OutboxCategory.ORGAUTHTOKEN_UPDATE_USED
     )

@@ -399,6 +399,8 @@ class OutboxScope(IntEnum):
             OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED,
         },
     )
+    # Sharded per token so org writers don't drain token last-used updates inline.
+    ORG_AUTH_TOKEN_SCOPE = scope_categories(16, set())
 
     def __str__(self) -> str:
         return self.name
@@ -427,6 +429,8 @@ class OutboxScope(IntEnum):
             return "group_id"
         if scope == OutboxScope.SERVICE_ACCOUNT_SCOPE:
             return "organization_id"
+        if scope == OutboxScope.ORG_AUTH_TOKEN_SCOPE:
+            return "org_auth_token_id"
 
         return "shard_identifier"
 
