@@ -9,7 +9,7 @@
 - **Build Tool**: Rsbuild (powered by Rspack)
 - **Package management**: pnpm
 - **State Management**: React Query (TanStack Query), Zustand
-- **Styling**: Emotion (CSS-in-JS), Less
+- **Styling**: Emotion (CSS-in-JS)
 - **Testing**: Jest, React Testing Library
 
 ## Important Files and Directories
@@ -129,7 +129,7 @@ Use core primitives from `@sentry/scraps` instead of hand-rolling styled compone
 - **Avatars**: use `<UserAvatar/>`/`<TeamAvatar/>`/`<ProjectAvatar/>`/etc. from `static/app/components/core/avatar` (and `<AvatarList>` for lists) — never raw `<img>`.
 - **Disclosure**: use the core `<Disclosure>` component — don't hand-roll expand/collapse.
 - **Icons**: import SVG icons from explicit `@sentry/icons` subpaths (for example, `@sentry/icons/add`). Keep SvgIcon-based icons in `static/packages/icons/src`; keep app asset wrappers in `static/app/icons`. The icons package must not depend on scraps or app code. Never inline SVGs. Optimize with svgo/svgomg.
-- **Images**: import via the `sentry-images` alias (webpack loader); keep them in `static/app/images`, never reference by static path.
+- **Images**: import via the `sentry-images` alias (defined in `rsbuild.config.ts`); keep them in `static/images`, never reference by static path.
 
 For worked examples of all of the above, use the **`design-system`** skill.
 
@@ -140,6 +140,8 @@ For worked examples of all of the above, use the **`design-system`** skill.
 `pnpm test` uses one Jest watcher for app, lint, and test-support tests. `pnpm test-all` runs all workspace test scripts once with watch mode disabled.
 
 Writing or editing frontend tests (`*.spec.tsx`, RTL, `MockApiClient`, routing/network tests) → use the **`react-testing`** skill for the full guide (query priority, no hook mocking, fixtures, async assertions, mocking network requests).
+
+Call `render(<Component />)` directly in each test. Do not wrap it in a `renderFoo()` helper: the helper hides what each test renders.
 
 Appearance changes (colors, spacing, sizing, responsive layout) are covered by visual snapshots, not RTL → see the **`react-testing`** skill for the rule and **`generate-snapshot-tests`** for writing them.
 

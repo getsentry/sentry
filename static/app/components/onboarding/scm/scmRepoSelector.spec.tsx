@@ -103,11 +103,7 @@ describe('ScmRepoSelector', () => {
 
     await userEvent.click(screen.getByRole('textbox'));
 
-    expect(
-      await screen.findByText(
-        'No repositories found. Check your installation permissions to ensure your integration has access.'
-      )
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No repositories found.')).toBeInTheDocument();
   });
 
   it('shows error message on API failure', async () => {

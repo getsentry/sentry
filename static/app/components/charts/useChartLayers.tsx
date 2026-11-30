@@ -8,7 +8,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
-import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {AnnotationItem, AnnotationKind} from './annotations/types';
@@ -17,7 +17,18 @@ import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
 const RELEASES_LAYER = 'releases';
 const FLAGS_LAYER = 'flags';
+const CONFIDENCE_LAYER = 'confidence';
 const CHANGES_LAYER = 'changes';
+
+// Logs and Metrics charts don't offer releases, flags, or changes yet.
+const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
+
+// Only sampled, extrapolated datasets have low-confidence data points.
+const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
 
 interface UseChartLayersParams {
   dataset: DiscoverDatasets;
@@ -29,7 +40,8 @@ interface UseChartLayersParams {
 
 /**
  * The context layers drawn on a time series chart, and the single Layers
- * control that toggles them.
+ * control that toggles them. The dataset and the organization's feature flags
+ * decide which layers the chart offers.
  */
 export function useChartLayers({
   dataset,
@@ -40,7 +52,9 @@ export function useChartLayers({
 }: UseChartLayersParams) {
   const organization = useOrganization();
   const areAnnotationsEnabled =
-    enabled && organization.features.includes('timeseries-annotations');
+    enabled &&
+    ANNOTATION_DATASETS.has(dataset) &&
+    organization.features.includes('timeseries-annotations');
   const {
     release: releaseItems,
     flag: flagItems,
@@ -70,6 +84,12 @@ export function useChartLayers({
     ],
     [isReleasesLayerSelected, isFlagsLayerSelected, isChangesLayerSelected]
   );
+
+  const isConfidenceEnabled =
+    enabled &&
+    CONFIDENCE_DATASETS.has(dataset) &&
+    organization.features.includes('data-browsing-time-series-confidence');
+  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
@@ -114,6 +134,10 @@ export function useChartLayers({
         }
       : undefined;
 
+  const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
+    ? {value: CONFIDENCE_LAYER, label: t('Confidence'), selected: isConfidenceLayerOn}
+    : undefined;
+
   const changesLayer: ChartLayer | undefined =
     areAnnotationsEnabled && defined(changeItems)
       ? {
@@ -127,6 +151,7 @@ export function useChartLayers({
 
   const layers = [
     ...(droppedData.layerControl?.layers ?? []),
+    confidenceLayer,
     releasesLayer,
     flagsLayer,
     changesLayer,
@@ -135,6 +160,14 @@ export function useChartLayers({
   function onLayerChange(value: string, selected: boolean) {
     if (value === DROPPED_DATA_LAYER) {
       droppedData.layerControl?.onChange(value, selected);
+    } else if (value === CONFIDENCE_LAYER) {
+      setIsConfidenceLayerOn(selected);
+      trackAnalytics('explore.confidence.layer_toggled', {
+        organization,
+        dataset,
+        source,
+        selected,
+      });
     } else if (value === RELEASES_LAYER) {
       setIsReleasesLayerOn(selected);
       trackAnalytics('releases.bubbles_legend', {organization, selected});
@@ -161,5 +194,11 @@ export function useChartLayers({
     [openContextDrawer]
   );
 
-  return {droppedData, annotations, layerControl, onAnnotationClick};
+  return {
+    droppedData,
+    annotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence: isConfidenceEnabled && isConfidenceLayerOn,
+  };
 }

@@ -24,6 +24,7 @@ import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {useFetchAllPages, type ApiResponse} from 'sentry/utils/api/apiFetch';
@@ -181,10 +182,6 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
       return providerId !== undefined && !isGitHubDotComProvider(providerId);
     });
 
-  const manageRepositoriesLink = (
-    <ExternalLink href={`/settings/${organization.slug}/repos/`} />
-  );
-
   return (
     <Fragment>
       <Header closeButton>
@@ -193,17 +190,16 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
       <form.AppForm form={form}>
         <Body>
           <Stack gap="xl">
-            <Text size="md">
-              {isTokenBilledSeerEnabled(organization)
-                ? tct(
-                    "Seer uses the repositories linked to your project. If you don't see the repositories you expect, [manage_repositories_link:manage your repository connections].",
-                    {manage_repositories_link: manageRepositoriesLink}
-                  )
-                : tct(
-                    "Autofix requires you to attach one or more repositories to your project in order to run. If you don't see the repositories you expect, [manage_repositories_link:manage your repository connections].",
-                    {manage_repositories_link: manageRepositoriesLink}
-                  )}
-            </Text>
+            <Stack gap="xs">
+              <Text size="md">
+                {isTokenBilledSeerEnabled(organization)
+                  ? t('Seer uses the repositories linked to your project.')
+                  : t(
+                      'Autofix requires you to attach one or more repositories to your project in order to run.'
+                    )}
+              </Text>
+              <RepoAccessHint />
+            </Stack>
 
             <Separator orientation="horizontal" />
 
