@@ -166,9 +166,9 @@ def _routine_slowdown_with_gap_rows(
     for row in _routine_slowdown_rows():
         if gap_start <= row.ts < healthy_return:
             continue
-        if row.ts == healthy_return and row.metric == Metric.P95_DURATION:
+        if row.ts == healthy_return and row.key.metric == Metric.P95_DURATION:
             row = row._replace(value=30.0)
-        elif row.ts == unsupported_return and row.metric == Metric.COUNT_SAMPLE:
+        elif row.ts == unsupported_return and row.key.metric == Metric.COUNT_SAMPLE:
             row = row._replace(value=1.0)
         rows.append(row)
     return rows

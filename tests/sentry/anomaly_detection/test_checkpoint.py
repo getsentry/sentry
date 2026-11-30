@@ -66,7 +66,7 @@ def _endpoint_rows(
     start: int, stop: int, *, slow_until: int = 156, normal: float = 100.0
 ) -> list[SeriesRow]:
     return [
-        SeriesRow(_at(i), PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT, value)
+        SeriesRow(_at(i), SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
         for i in range(start, stop)
         for metric, value in (
             (Metric.COUNT_SAMPLE, 100.0),
@@ -83,7 +83,7 @@ def _shapes(rows: Sequence[SeriesRow]) -> dict[SeriesKey, SeriesShape]:
 def _endpoint_shapes() -> dict[SeriesKey, SeriesShape]:
     return _shapes(
         [
-            SeriesRow(ts, PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT, value)
+            SeriesRow(ts, SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
             for hour in range(12, 16)
             for day in range(1, 15)
             for ts in [START.replace(hour=hour) - timedelta(days=day)]
@@ -157,7 +157,7 @@ def test_restored_slowdown_keeps_its_shape_when_daily_top_slices_change(
     # The normal level changes from 100 to 250 at 15:00. A fixed-scale
     # fallback would still see normal 15:00 latency as a slowdown.
     hourly: list[SeriesRow] = [
-        SeriesRow(ts, PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT, value)
+        SeriesRow(ts, SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, metric, ENDPOINT), value)
         for hour in range(12, 16)
         for day in range(1, 16)  # Includes an out-of-window day.
         for ts in [START.replace(hour=hour) - timedelta(days=day)]
@@ -171,11 +171,10 @@ def test_restored_slowdown_keeps_its_shape_when_daily_top_slices_change(
     # The next day's build collects another slice, and this one only if collected again,
     # by then with a new 15:00 level.
     fresh = [
-        SeriesRow(ts, project, env, signal, metric, "/other", value)
-        for ts, project, env, signal, metric, _, value in hourly
+        SeriesRow(ts, key._replace(dim_value="/other"), value) for ts, key, value in hourly
     ] + [
         row._replace(value=recovery_level)
-        if row.metric == Metric.P95_DURATION and row.ts.hour == 15
+        if row.key.metric == Metric.P95_DURATION and row.ts.hour == 15
         else row
         for row in hourly
         if collected_again
@@ -217,7 +216,7 @@ def test_split_during_change_point_persistence_and_open_episode() -> None:
     def rows(start: int, stop: int) -> list[SeriesRow]:
         # A 1.45x increase is large enough for CP without opening a 1.5x spike.
         return [
-            SeriesRow(_at(i), PROJECT, ENV, signal, metric, "", value)
+            SeriesRow(_at(i), SeriesKey(PROJECT, ENV, signal, metric), value)
             for i in range(start, stop)
             for signal, metric, value in (
                 (Signal.REQUESTS, Metric.COUNT, 10000.0),
@@ -323,10 +322,10 @@ def test_minute_support_is_bounded_without_losing_the_episode_anchor_window() ->
     values = {_at(0): 100.0, _at(1): -0.0, _at(70): None, _at(1569): 1 / 3}
     _, checkpoint = advance_org(
         rows=[
-            SeriesRow(ts, PROJECT, ENV, Signal.REQUESTS, Metric.COUNT, "", value)
+            SeriesRow(ts, SeriesKey(PROJECT, ENV, Signal.REQUESTS, Metric.COUNT), value)
             for ts, value in values.items()
         ]
-        + [SeriesRow(_at(0), PROJECT, "staging", Signal.REQUESTS, Metric.COUNT, "", 100.0)],
+        + [SeriesRow(_at(0), SeriesKey(PROJECT, "staging", Signal.REQUESTS, Metric.COUNT), 100.0)],
         shapes={},
         start=START,
         end=_at(1570),
@@ -394,11 +393,9 @@ def test_rotating_full_slice_cohorts_bound_checkpoint_state() -> None:
             rows=[
                 SeriesRow(
                     _at(batch),
-                    PROJECT,
-                    f"env-{env}",
-                    Signal.ENDPOINTS,
-                    metric,
-                    f"/route/{batch}/{dim}",
+                    SeriesKey(
+                        PROJECT, f"env-{env}", Signal.ENDPOINTS, metric, f"/route/{batch}/{dim}"
+                    ),
                     value,
                 )
                 for env in range(MAX_ENVIRONMENTS)
@@ -451,11 +448,7 @@ def test_live_slice_and_samples_survive_two_full_rotations() -> None:
             rows=[
                 SeriesRow(
                     _at(minute),
-                    PROJECT,
-                    f"env-{env}",
-                    Signal.ENDPOINTS,
-                    metric,
-                    f"/{cohort}/{dim}",
+                    SeriesKey(PROJECT, f"env-{env}", Signal.ENDPOINTS, metric, f"/{cohort}/{dim}"),
                     value,
                 )
                 for env in range(MAX_ENVIRONMENTS)
@@ -522,11 +515,15 @@ def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:
     total = SeriesKey(PROJECT, ENV, Signal.REQUESTS, Metric.COUNT)
     _, checkpoint = advance_org(
         rows=[
-            SeriesRow(START, PROJECT, ENV, stale.signal, stale.metric, stale.dim_value, 0.1),
             SeriesRow(
-                START, PROJECT, ENV, stale.signal, Metric.COUNT_SAMPLE, stale.dim_value, 100.0
+                START, SeriesKey(PROJECT, ENV, stale.signal, stale.metric, stale.dim_value), 0.1
             ),
-            SeriesRow(START, PROJECT, ENV, total.signal, total.metric, "", 100.0),
+            SeriesRow(
+                START,
+                SeriesKey(PROJECT, ENV, stale.signal, Metric.COUNT_SAMPLE, stale.dim_value),
+                100.0,
+            ),
+            SeriesRow(START, SeriesKey(PROJECT, ENV, total.signal, total.metric), 100.0),
         ],
         shapes={},
         start=START,
@@ -540,7 +537,9 @@ def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:
     _, checkpoint = advance_org(
         rows=[
             SeriesRow(
-                _at(1569), PROJECT, ENV, current.signal, current.metric, current.dim_value, None
+                _at(1569),
+                SeriesKey(PROJECT, ENV, current.signal, current.metric, current.dim_value),
+                None,
             )
         ],
         shapes={},
@@ -624,7 +623,11 @@ def test_unmeasured_open_slice_expires_without_claiming_recovery() -> None:
     opened, checkpoint = _unobserved_open_slice()
 
     decisions, checkpoint = advance_org(
-        rows=[SeriesRow(_at(1569), PROJECT, ENV, LATENCY.signal, LATENCY.metric, ENDPOINT, None)],
+        rows=[
+            SeriesRow(
+                _at(1569), SeriesKey(PROJECT, ENV, LATENCY.signal, LATENCY.metric, ENDPOINT), None
+            )
+        ],
         shapes={},
         start=_at(1569),
         end=_at(1570),
@@ -763,7 +766,7 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     evaluator.state.next_minute = _at(32)
 
     decisions, checkpoint = advance_org(
-        rows=[SeriesRow(_at(32), disabled, ENV, Signal.REQUESTS, Metric.COUNT, "", 100.0)],
+        rows=[SeriesRow(_at(32), SeriesKey(disabled, ENV, Signal.REQUESTS, Metric.COUNT), 100.0)],
         shapes={},
         start=_at(32),
         end=_at(33),
