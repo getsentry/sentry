@@ -47,6 +47,7 @@ DRY_RUN_API_KEY_SCOPES = ["org:read", "project:read", "event:read"]
 # Seer gives the completion hook RPC a 15 second read timeout and retries it when it
 # runs over, so the dry run stops starting queries well before that.
 DRY_RUN_TIME_BUDGET_SECONDS = 8.0
+DRY_RUN_UNKNOWN_ERROR = "The query was rejected. Check its fields, conditions, and sort."
 # Some query timeouts come back as a 400 with one of these details.
 QUERY_TIMEOUT_DETAILS = frozenset(
     (TIMEOUT_ERROR_MESSAGE, TIMEOUT_RPC_ERROR_MESSAGE, TIMEOUT_SPAN_ERROR_MESSAGE)
@@ -248,14 +249,14 @@ def _dry_run_widget_queries(
         shared_params["environment"] = artifact.environment
 
     requests = [
-        (widget_idx, widget, query_idx, request)
+        (widget_idx, query_idx, request)
         for widget_idx, widget in enumerate(artifact.widgets)
         for query_idx, query in enumerate(widget.queries)
         if (request := _build_widget_request(widget, query)) is not None
     ]
     deadline = time.monotonic() + DRY_RUN_TIME_BUDGET_SECONDS
     errors: list[str] = []
-    for checked, (widget_idx, widget, query_idx, (endpoint, params)) in enumerate(requests):
+    for checked, (widget_idx, query_idx, (endpoint, params)) in enumerate(requests):
         if time.monotonic() >= deadline:
             logger.warning(
                 "dashboards.on_completion_hook.dry_run_budget_exhausted",
@@ -285,10 +286,10 @@ def _dry_run_widget_queries(
                     },
                 )
                 continue
-            errors.append(
-                f"Widget {widget_idx} ({widget.title!r}), query {query_idx}: "
-                f"{detail if detail is not None else error.body}"
-            )
+            # Only the endpoint's validation message goes back to the agent: it names
+            # what to fix in the agent's own query. Other response bodies stay here.
+            message = detail if isinstance(detail, str) else DRY_RUN_UNKNOWN_ERROR
+            errors.append(f"Widget {widget_idx}, query {query_idx}: {message}")
     return errors
 
 
@@ -405,12 +406,13 @@ class DashboardOnCompletionHook(AgentOnCompletionHook):
         else:
             query_errors = _dry_run_widget_queries(artifact, organization, owner)
         if query_errors:
+            # The errors can quote search values from the queries, so only count them.
             logger.info(
                 "dashboards.on_completion_hook.query_dry_run_failed",
                 extra={
                     "run_id": run_id,
                     "organization_id": organization.id,
-                    "errors": query_errors,
+                    "error_count": len(query_errors),
                 },
             )
 

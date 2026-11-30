@@ -12,6 +12,7 @@ from sentry.dashboards.models.generate_dashboard_artifact import (
     GeneratedWidgetQuery,
 )
 from sentry.dashboards.on_completion_hook import (
+    DRY_RUN_UNKNOWN_ERROR,
     FIX_PROMPT,
     FIX_PROMPT_SECONDARY,
     MAX_VALIDATION_RETRIES,
@@ -26,6 +27,7 @@ from sentry.seer.agent.client_models import Artifact, MemoryBlock, Message, Seer
 from sentry.seer.models.run import SeerRun
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.users.services.user.service import user_service
+from sentry.utils import snuba
 
 
 def _make_state(
@@ -344,7 +346,7 @@ class DryRunWidgetQueriesTest(TestCase, SnubaTestCase):
 
         assert _validate_with_serializer(artifact, self.organization) is None
         assert _dry_run_widget_queries(artifact, self.organization, self.owner) == [
-            "Widget 0 ('Recent logs'), query 0: orderby must also be in the selected columns or groupby"
+            "Widget 0, query 0: orderby must also be in the selected columns or groupby"
         ]
 
     def test_invalid_issue_search_value_is_reported(self) -> None:
@@ -357,7 +359,7 @@ class DryRunWidgetQueriesTest(TestCase, SnubaTestCase):
 
         assert _validate_with_serializer(artifact, self.organization) is None
         assert _dry_run_widget_queries(artifact, self.organization, self.owner) == [
-            "Widget 0 ('ANRs'), query 0: Error parsing search query: Invalid category value of 'anr'"
+            "Widget 0, query 0: Error parsing search query: Invalid category value of 'anr'"
         ]
 
     def test_grouped_chart_sorted_by_unselected_aggregate_passes(self) -> None:
@@ -386,6 +388,53 @@ class DryRunWidgetQueriesTest(TestCase, SnubaTestCase):
 
         # A user outside the org gets a 403, not the query's 400, so nothing is reported.
         assert _dry_run_widget_queries(artifact, self.organization, outsider) == []
+
+    def test_restricted_projects_are_not_queried_for_a_member_without_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        restricted = self.create_project(
+            organization=self.organization, teams=[self.create_team(organization=self.organization)]
+        )
+        member_user = self.create_user()
+        self.create_member(user=member_user, organization=self.organization, role="member")
+        member = user_service.get_user(user_id=member_user.id)
+        assert member is not None
+        events_widget = _make_artifact(display_type="table", widget_type="error-events").widgets[0]
+        issues_widget = _make_artifact(
+            display_type="table",
+            widget_type="issue",
+            queries=[{"conditions": "is:unresolved", "orderby": "freq"}],
+        ).widgets[0]
+        artifact = GeneratedDashboard(
+            title="Dashboard", projects=[restricted.id], widgets=[events_widget, issues_widget]
+        )
+
+        with (
+            patch(
+                "sentry.utils.snuba._bulk_snuba_query", wraps=snuba._bulk_snuba_query
+            ) as mock_snuba_query,
+            patch("sentry.dashboards.on_completion_hook.logger") as mock_logger,
+        ):
+            assert _dry_run_widget_queries(artifact, self.organization, member) == []
+            mock_snuba_query.assert_not_called()
+
+            # The owner can access the project, so the same queries reach Snuba.
+            assert _dry_run_widget_queries(artifact, self.organization, self.owner) == []
+            assert mock_snuba_query.called
+
+        assert [
+            (call.kwargs["extra"]["endpoint"], call.kwargs["extra"]["status_code"])
+            for call in mock_logger.warning.call_args_list
+        ] == [("events", 403), ("issues", 403)]
+
+    def test_rejections_without_a_detail_use_a_generic_message(self) -> None:
+        with patch(
+            "sentry.dashboards.on_completion_hook.ApiClient.get",
+            side_effect=ApiError(400, {"query": ["internal detail"]}),
+        ):
+            assert _dry_run_widget_queries(_make_artifact(), self.organization, self.owner) == [
+                f"Widget 0, query 0: {DRY_RUN_UNKNOWN_ERROR}"
+            ]
 
     def test_non_400_failures_are_skipped(self) -> None:
         with patch(
@@ -554,7 +603,7 @@ class DashboardOnCompletionHookTest(TestCase):
         """An artifact that passes both validators but fails when its queries run should trigger a fix."""
         mock_fetch.return_value = _make_state(artifact_data=VALID_ARTIFACT)
         self.mock_dry_run.return_value = [
-            "Widget 0 ('Error Count'), query 0: Invalid characters in field total_delay_ms,number"
+            "Widget 0, query 0: Invalid characters in field total_delay_ms,number"
         ]
 
         with patch.object(DashboardOnCompletionHook, "_request_fix") as mock_fix:
@@ -562,7 +611,7 @@ class DashboardOnCompletionHookTest(TestCase):
             mock_fix.assert_called_once_with(
                 self.organization,
                 1,
-                "Widget 0 ('Error Count'), query 0: Invalid characters in field total_delay_ms,number",
+                "Widget 0, query 0: Invalid characters in field total_delay_ms,number",
             )
 
     @patch("sentry.dashboards.on_completion_hook.fetch_run_status")
