@@ -365,6 +365,14 @@ class Columns(Enum):
         issue_platform_name="contexts[device.charging]",
         alias="device.charging",
     )
+    DEVICE_ID = Column(
+        group_name="events.contexts[device.id]",
+        event_name="contexts[device.id]",
+        transaction_name="contexts[device.id]",
+        discover_name="contexts[device.id]",
+        issue_platform_name="contexts[device.id]",
+        alias="device.id",
+    )
     DEVICE_LOCALE = Column(
         group_name="events.contexts[device.locale]",
         event_name="contexts[device.locale]",

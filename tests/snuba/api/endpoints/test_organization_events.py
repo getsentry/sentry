@@ -4174,6 +4174,8 @@ class OrganizationEventsEndpointTest(OrganizationEventsEndpointTestBase, Perform
         event_data["transaction"] = "/failure_rate/1"
         event_data["timestamp"] = self.ten_mins_ago.isoformat()
         event_data["start_timestamp"] = before_now(minutes=10, seconds=5).isoformat()
+        device_id = "a1b2c3d4-0000-4000-8000-000000000000"
+        event_data["contexts"]["device"]["id"] = device_id
         event_data["user"]["geo"] = {"country_code": "US", "region": "CA", "city": "San Francisco"}
         self.store_event(event_data, project_id=self.project.id)
         event_data["type"] = "error"
@@ -4187,6 +4189,7 @@ class OrganizationEventsEndpointTest(OrganizationEventsEndpointTestBase, Perform
             # "device.battery_level",
             "device.brand",
             "device.charging",
+            "device.id",
             "device.locale",
             "device.model_id",
             "device.name",
@@ -4197,8 +4200,14 @@ class OrganizationEventsEndpointTest(OrganizationEventsEndpointTestBase, Perform
         ]
 
         data = [
-            {"field": fields + ["location", "count()"], "query": "event.type:error"},
-            {"field": fields + ["duration", "count()"], "query": "event.type:transaction"},
+            {
+                "field": fields + ["location", "count()"],
+                "query": f"event.type:error device.id:{device_id}",
+            },
+            {
+                "field": fields + ["duration", "count()"],
+                "query": f"event.type:transaction device.id:{device_id}",
+            },
         ]
 
         for datum in data:
