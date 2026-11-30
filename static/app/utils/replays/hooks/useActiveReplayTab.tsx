@@ -47,14 +47,11 @@ const tabKeyParser = createParser<TabKey>({
 export function useActiveReplayTab({isVideoReplay = false}: {isVideoReplay?: boolean}) {
   const organization = useOrganization();
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
-  const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
   const hasAiSummary =
     organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
 
-  const isAiTabAvailable = hasAiSummary && (!isVideoReplay || hasMobileSummary);
-
   const defaultTab =
-    defined(areAiFeaturesAllowed) && areAiFeaturesAllowed && isAiTabAvailable
+    defined(areAiFeaturesAllowed) && areAiFeaturesAllowed && hasAiSummary
       ? TabKey.AI
       : TabKey.BREADCRUMBS;
 

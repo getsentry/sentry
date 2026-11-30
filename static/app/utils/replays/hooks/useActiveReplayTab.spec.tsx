@@ -56,24 +56,13 @@ describe('useActiveReplayTab', () => {
         });
       });
 
-      it('should use AI as default for video replays when replay-ai-summaries-mobile is enabled', () => {
-        const {result} = renderHookWithProviders(useActiveReplayTab, {
-          initialProps: {isVideoReplay: true},
-          organization: OrganizationFixture({
-            features: ['replay-ai-summaries', 'replay-ai-summaries-mobile'],
-          }),
-        });
-
-        expect(result.current.getActiveTab()).toBe(TabKey.AI);
-      });
-
-      it('should use Breadcrumbs as default for video replays when replay-ai-summaries-mobile is NOT enabled', () => {
+      it('should use AI as default for video replays', () => {
         const {result} = renderHookWithProviders(useActiveReplayTab, {
           initialProps: {isVideoReplay: true},
           organization: OrganizationFixture({features: ['replay-ai-summaries']}),
         });
 
-        expect(result.current.getActiveTab()).toBe(TabKey.BREADCRUMBS);
+        expect(result.current.getActiveTab()).toBe(TabKey.AI);
       });
     });
   });
