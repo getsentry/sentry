@@ -87,8 +87,7 @@ def get_snapshot_expiry(organization: Organization, date_added: datetime) -> dat
     """
     The `date_expires` of a snapshot created at `date_added` under the organization's
     current retention. A snapshot has no size analysis, so it has no
-    `date_size_analysis_expires`. Call this once, when the snapshot is created, and store
-    the result on it with the same `date_added`.
+    `date_size_analysis_expires`.
 
     It covers only the snapshot's row and its manifests. Its images are shared with other
     snapshots and expire on their own in Objectstore.
