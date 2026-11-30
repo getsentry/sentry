@@ -1,6 +1,5 @@
 const v8 = require('node:v8');
 
-require('./exitWithParent.cjs');
 const wrapWithStructuredClone = require('./wrapWithStructuredClone.cjs');
 
 // Once V8 TurboFan-optimizes a hot async function shared across vm contexts

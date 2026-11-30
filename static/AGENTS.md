@@ -137,7 +137,7 @@ For worked examples of all of the above, use the **`design-system`** skill.
 
 `test-ci` runs each workspace with its scoped Jest config, one workspace at a time. File arguments select tests across workspaces. App, lint, and test-support suites share the global CI test list and load balancing. Standalone packages run once on shard 0 in CI. New small standalone suites can use `runOnFirstShard` from `scripts/jestSingleShard.js`; larger suites can use the shared scoped config. Balance reports are written per workspace under `.artifacts/jest-balance/` and merged by CI.
 
-Local runs limit workers and memory in `scripts/jestLimits.js`, even when `CI=true` or `--maxWorkers` is higher. Start Jest through `test-ci` or `sentry-test` rather than directly, so these limits apply.
+Local runs limit the number of Jest workers and each worker's heap in `scripts/jestLimits.js`, even when `CI=true` or `--maxWorkers` is higher. Start Jest through `test-ci` or `sentry-test` rather than directly, so these limits apply.
 
 `pnpm test` uses one Jest watcher for app, lint, and test-support tests. `pnpm test-all` runs all workspace test scripts once with watch mode disabled.
 

@@ -436,6 +436,18 @@ test('local runs limit workers by memory, cores, and the last requested value', 
     [['-w', '50%'], ['--maxWorkers=4']],
     [['-w=3'], ['--maxWorkers=3']],
     [['--maxWorkers=nope'], ['--maxWorkers=4']],
+    [['--maxWorkers=5%'], ['--maxWorkers=1']],
+    [['--runInBand'], ['--runInBand']],
+    [['-iu'], ['-iu']],
+    [
+      ['-i', '--maxWorkers=2', 'a.spec.tsx'],
+      ['-i', 'a.spec.tsx'],
+    ],
+    [['--runInBand=false'], ['--maxWorkers=4', '--runInBand=false']],
+    [
+      ['--', '-i'],
+      ['--maxWorkers=4', '--', '-i'],
+    ],
     [
       ['--', '--maxWorkers=50'],
       ['--maxWorkers=4', '--', '--maxWorkers=50'],
@@ -463,35 +475,36 @@ test('GitHub Actions keeps its worker and heap settings', () => {
   );
 });
 
-test('local runs replace only the heap limit in NODE_OPTIONS', () => {
+test('local runs override the heap limit in NODE_OPTIONS', () => {
   assert.equal(limitHeap('', true), '--max-old-space-size=2048');
   assert.equal(
     limitHeap('--max-old-space-size=5120 --inspect-brk', true),
-    '--inspect-brk --max-old-space-size=2048'
+    '--max-old-space-size=5120 --inspect-brk --max-old-space-size=2048'
   );
-  assert.equal(limitHeap('--max_old_space_size 8192', true), '--max-old-space-size=2048');
 });
 
-test('stopping the runner kills processes outside its process group', async t => {
+test('stopping the runner stops its workspace scripts without starting the next one', async t => {
   const {directory, write, env} = fixture(t);
-  const pids = path.join(directory, 'pids.json');
+  const pids = path.join(directory, 'pids');
+  write('pnpm-workspace.yaml', 'packages:\n  - packages/*\nverifyDepsBeforeRun: false\n');
   write(
-    'bin/pnpm',
-    `#!${process.execPath}
-import {spawn} from 'node:child_process';
-import {writeFileSync} from 'node:fs';
-process.on('SIGTERM', () => {});
-const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {detached: true, stdio: 'ignore'});
-writeFileSync(${JSON.stringify(pids)}, JSON.stringify([process.pid, child.pid]));
-setInterval(() => {}, 1000);
-`
+    'run.cjs',
+    `require('node:fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');
+setTimeout(() => {}, 20000);`
   );
-  chmodSync(path.join(directory, 'bin/pnpm'), 0o755);
+  for (const name of ['first', 'second']) {
+    write(
+      `packages/${name}/package.json`,
+      JSON.stringify({name, private: true, scripts: {test: 'node ../../run.cjs'}})
+    );
+  }
   const runner = spawn(process.execPath, [path.join(root, 'scripts/testCi.js')], {
     cwd: directory,
-    env: {...env, PATH: path.join(directory, 'bin') + ':' + env.PATH},
+    env,
     stdio: 'ignore',
   });
+  const readPids = () =>
+    existsSync(pids) ? readFileSync(pids, 'utf8').trim().split('\n').map(Number) : [];
   const isRunning = (pid: number) => {
     try {
       process.kill(pid, 0);
@@ -500,26 +513,21 @@ setInterval(() => {}, 1000);
       return false;
     }
   };
-  let started: number[] = [];
-  t.after(() => {
-    for (const pid of started.filter(isRunning)) {
-      process.kill(pid, 'SIGKILL');
-    }
-    runner.kill('SIGKILL');
-  });
-  for (let attempt = 0; attempt < 100 && !existsSync(pids); attempt++) {
+  t.after(() => runner.kill('SIGKILL'));
+  for (let attempt = 0; attempt < 200 && !readPids().length; attempt++) {
     await delay(50);
   }
-  await delay(50);
-  started = JSON.parse(readFileSync(pids, 'utf8'));
-  assert.ok(started.every(isRunning));
+  assert.equal(readPids().filter(isRunning).length, 1);
 
   const exited = new Promise(resolve => runner.once('exit', resolve));
   runner.kill('SIGTERM');
-  assert.equal(await exited, 143);
-  for (let attempt = 0; attempt < 100 && started.some(isRunning); attempt++) {
+  const status = await exited;
+  for (let attempt = 0; attempt < 100 && readPids().some(isRunning); attempt++) {
     await delay(50);
   }
+  await delay(500);
 
-  assert.deepEqual(started.filter(isRunning), []);
+  assert.equal(status, 143);
+  assert.equal(readPids().length, 1);
+  assert.deepEqual(readPids().filter(isRunning), []);
 });

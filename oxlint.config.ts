@@ -167,6 +167,7 @@ const config = defineConfig({
       {
         category: 'test',
         pattern: [
+          'scripts/testCi.test.ts',
           'static/**/*.spec.{js,jsx,ts,tsx}',
           'static/**/*.test.{js,jsx,ts,tsx}',
           'static/**/*.snapshots.{js,jsx,ts,tsx}',
@@ -178,6 +179,7 @@ const config = defineConfig({
         category: 'test-support',
         pattern: [
           'jest.config.mjs',
+          'scripts/jestLimits.js',
           'scripts/testCi.js',
           'static/{app,gsApp,gsAdmin}/jest.config.mjs',
           'static/oxlint/*/jest.config.mjs',
@@ -336,10 +338,6 @@ const config = defineConfig({
               {to: {element: {type: 'test'}}},
               {to: {file: {categories: {anyOf: ['test', 'test-support']}}}},
             ],
-          },
-          {
-            from: {element: {type: ['scripts', 'test']}},
-            allow: {to: {element: {type: 'scripts'}}},
           },
           // Deny every Scraps implementation file first. The public-interface
           // and Scraps-internal policies below selectively reopen intended paths.
@@ -534,7 +532,6 @@ const config = defineConfig({
         'tests/js/jest-pegjs-transform.js',
         'tests/js/sentry-test/jest-environment.cjs',
         'tests/js/sentry-test/jest-environment-node.cjs',
-        'tests/js/sentry-test/exitWithParent.cjs',
         'tests/js/sentry-test/wrapWithStructuredClone.cjs',
         'tests/js/sentry-test/mocks/*',
         'tests/js/sentry-test/loadFixtures.ts',

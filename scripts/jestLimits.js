@@ -7,14 +7,10 @@ const MEMORY_SHARE = 0.3;
 /**
  * `CI` isn't enough: people and agents set it locally to turn off watch mode.
  */
-function isLocalRun(env = process.env) {
-  return env.GITHUB_ACTIONS !== 'true';
-}
+const isLocalRun = process.env.GITHUB_ACTIONS !== 'true';
 
-export function getLocalWorkerLimit({
-  cores = os.availableParallelism(),
-  memory = os.totalmem(),
-} = {}) {
+/** @param {{cores: number, memory: number}} machine */
+export function getLocalWorkerLimit({cores, memory}) {
   return Math.max(
     1,
     Math.min(
@@ -26,6 +22,7 @@ export function getLocalWorkerLimit({
 
 /**
  * Jest joins repeated `--maxWorkers` values, so `75%` and `2` become 75 workers.
+ * It also rejects `--maxWorkers` alongside `--runInBand`.
  *
  * @param {string[]} args
  * @param {{cores?: number, fallback?: string, local?: boolean, memory?: number}} [options]
@@ -35,13 +32,14 @@ export function limitWorkers(
   {
     cores = os.availableParallelism(),
     fallback,
-    local = isLocalRun(),
+    local = isLocalRun,
     memory = os.totalmem(),
   } = {}
 ) {
   const end = args.includes('--') ? args.indexOf('--') : args.length;
   const options = [];
   let requested = fallback;
+  let runInBand = false;
 
   for (let index = 0; index < end; index++) {
     const arg = args[index] ?? '';
@@ -51,8 +49,13 @@ export function limitWorkers(
     } else if (/^(?:--max-?workers|-w)$/i.test(arg)) {
       requested = args[++index];
     } else {
+      runInBand ||= /^(?:-[befou]*i[befou]*|--run-?in-?band)(?:=true)?$/i.test(arg);
       options.push(arg);
     }
+  }
+
+  if (runInBand) {
+    return [...options, ...args.slice(end)];
   }
 
   if (local) {
@@ -61,7 +64,9 @@ export function limitWorkers(
     const workers = requested?.trim().endsWith('%')
       ? Math.floor((amount / 100) * cores)
       : amount;
-    requested = String(workers > 0 ? Math.min(workers, limit) : limit);
+    requested = String(
+      Number.isNaN(workers) ? limit : Math.min(Math.max(workers, 1), limit)
+    );
   }
 
   return [
@@ -75,14 +80,9 @@ export function limitWorkers(
  * V8 rarely collects garbage until it nears its heap limit, so each worker grows to
  * whatever limit it's given. `.envrc` sets a large one for builds.
  */
-export function limitHeap(nodeOptions = '', local = isLocalRun()) {
+export function limitHeap(nodeOptions = '', local = isLocalRun) {
   if (!local) {
     return nodeOptions;
   }
-  return [
-    nodeOptions.replace(/--max[-_]old[-_]space[-_]size(?:=|\s+)\S+/g, '').trim(),
-    `--max-old-space-size=${WORKER_HEAP_MB}`,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  return `${nodeOptions} --max-old-space-size=${WORKER_HEAP_MB}`.trim();
 }

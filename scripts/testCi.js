@@ -45,59 +45,33 @@ if (
 
 let running = /** @type {import('node:child_process').ChildProcess | null} */ (null);
 
-/** @param {number} rootPid */
-function listProcessTree(rootPid) {
-  const {stdout} = spawnSync('ps', ['-axo', 'pid=,ppid='], {encoding: 'utf8'});
-  const processes = stdout
-    .trim()
-    .split('\n')
-    .map(line => line.trim().split(/\s+/).map(Number));
-  const tree = new Set([rootPid]);
-  for (let size = 0; size !== tree.size;) {
-    size = tree.size;
-    for (const [pid, parent] of processes) {
-      if (pid && parent && tree.has(parent)) {
-        tree.add(pid);
-      }
-    }
-  }
-  return tree;
-}
-
 /**
- * @param {Iterable<number>} pids
- * @param {NodeJS.Signals} signal
- */
-function signalAll(pids, signal) {
-  for (const pid of pids) {
-    try {
-      process.kill(pid, signal);
-    } catch {
-      // It already exited.
-    }
-  }
-}
-
-/**
- * pnpm runs each script in its own process group and starts the next workspace when
- * one is killed, so pause the whole tree before killing any of it.
+ * In a terminal, killing pnpm leaves its scripts running. Kill parents first so pnpm
+ * can't start the next workspace.
  *
- * @param {number} rootPid
+ * @param {number} code
  */
-function killProcessTree(rootPid) {
-  let tree = new Set([rootPid]);
-  for (let size = 0; size !== tree.size;) {
-    size = tree.size;
-    signalAll(tree, 'SIGSTOP');
-    tree = new Set([...tree, ...listProcessTree(rootPid)]);
-  }
-  signalAll(tree, 'SIGKILL');
-}
-
-/** @param {number} code */
 function stop(code) {
   if (running?.pid) {
-    killProcessTree(running.pid);
+    const {stdout} = spawnSync('ps', ['-axo', 'pid=,ppid='], {encoding: 'utf8'});
+    const processes = String(stdout)
+      .split('\n')
+      .map(line => line.trim().split(/\s+/).map(Number));
+    const tree = new Set([running.pid]);
+    for (const ancestor of tree) {
+      for (const [pid, parent] of processes) {
+        if (pid && parent === ancestor) {
+          tree.add(pid);
+        }
+      }
+    }
+    for (const pid of tree) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // It already exited.
+      }
+    }
   }
   process.exit(code);
 }
