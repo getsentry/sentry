@@ -337,6 +337,10 @@ const config = defineConfig({
               {to: {file: {categories: {anyOf: ['test', 'test-support']}}}},
             ],
           },
+          {
+            from: {element: {type: ['scripts', 'test']}},
+            allow: {to: {element: {type: 'scripts'}}},
+          },
           // Deny every Scraps implementation file first. The public-interface
           // and Scraps-internal policies below selectively reopen intended paths.
           {
@@ -530,6 +534,7 @@ const config = defineConfig({
         'tests/js/jest-pegjs-transform.js',
         'tests/js/sentry-test/jest-environment.cjs',
         'tests/js/sentry-test/jest-environment-node.cjs',
+        'tests/js/sentry-test/exitWithParent.cjs',
         'tests/js/sentry-test/wrapWithStructuredClone.cjs',
         'tests/js/sentry-test/mocks/*',
         'tests/js/sentry-test/loadFixtures.ts',
