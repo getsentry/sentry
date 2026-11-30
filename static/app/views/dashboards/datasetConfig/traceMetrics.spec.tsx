@@ -864,5 +864,36 @@ describe('TraceMetricsConfig', () => {
         })
       );
     });
+
+    it('scopes attribute suggestions to the source metric of a web vital score', () => {
+      render(
+        <WidgetBuilderProvider>
+          <SearchBarDataProviderProbe widgetQuery={defaultWidgetQuery} />
+        </WidgetBuilderProvider>,
+        {
+          initialRouterConfig: {
+            location: {
+              pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME,
+              query: {
+                yAxis: [
+                  'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+                ],
+                dataset: WidgetType.TRACEMETRICS,
+                displayType: DisplayType.LINE,
+              },
+            },
+          },
+        }
+      );
+
+      expect(mockUseTraceItemSearchQueryBuilderProps).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attributeQuery: createTraceMetricFilter({
+            name: 'browser.web_vital.lcp',
+            type: 'distribution',
+          }),
+        })
+      );
+    });
   });
 });
