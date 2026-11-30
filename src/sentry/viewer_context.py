@@ -129,10 +129,10 @@ def observe_viewer_context_propagation(
     )
 
     # testing internal sampling on high volume metrics, not yet public api
-    if random() < 0.001:
+    if random() < 0.01:
         attributes_with_sampling: dict[str, str | float] = {
             **attributes,
-            "sentry.client_sample_rate": 0.001,
+            "sentry.client_sample_rate": 0.01,
         }
         sentry_sdk.metrics.count(
             "viewer_context.observation", 1, attributes=attributes_with_sampling
