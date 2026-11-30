@@ -144,9 +144,8 @@ function parseCrontab(crontab: string) {
     daysOfWeek,
     // When both day fields are restricted, a day matching either one fires
     matchesEitherDay: !dayOfMonth.startsWith('*') && !dayOfWeek.startsWith('*'),
-    // A schedule with a fixed minute and hour still fires on a day when daylight
-    // saving skips its time. The backend scheduler follows the same rule
-    shiftsSkippedTimes: !minute.startsWith('*') && !hour.startsWith('*'),
+    // Schedule should still fire on a day when daylight saving skips its time.
+    firesAtClockChange: !minute.startsWith('*') && !hour.startsWith('*'),
   };
 }
 
@@ -188,7 +187,7 @@ export function getNextCronFiring(
         // different hour or minute means the time was skipped
         if (firing.hour() !== hour || firing.minute() !== minute) {
           // It fires at the moment the clocks change, e.g. 02:30 fires at 03:00
-          firingTime = parsed.shiftsSkippedTimes
+          firingTime = parsed.firesAtClockChange
             ? zone.untils.findLast(until => until <= firing.valueOf())
             : undefined;
         }
