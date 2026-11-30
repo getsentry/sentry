@@ -899,7 +899,8 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                 setattr(custom_filter, field, new_value)
 
         if changes:
-            editor = editor_columns(editing_actor(request))
+            actor = editing_actor(request)
+            editor = editor_columns(actor)
             for column, value in editor.items():
                 setattr(custom_filter, column, value)
             update_fields = [*changes.keys(), "date_updated", *editor.keys()]
@@ -975,7 +976,7 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                 project,
                 legacy_filter_lists.filter_type_of(custom_filter.legacy_filter),
                 [],
-                actor=get_actor_reference(request),
+                actor=editing_actor(request),
             )
         else:
             custom_filter.delete()

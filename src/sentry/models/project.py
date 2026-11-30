@@ -54,12 +54,12 @@ from sentry.utils.snowflake import save_with_snowflake_id, snowflake_id_model
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from sentry.api.helpers.creator import ActorReference
     from sentry.auth.principal import RequestPrincipal
     from sentry.models.options.project_option import ProjectOptionManager
     from sentry.models.organization import Organization
     from sentry.models.organizationmember import OrganizationMember
     from sentry.users.models.user import User
+    from sentry.viewer_context import ActorId
 
 # NOTE:
 # - When you modify this list, ensure that the platform IDs listed in "sentry/static/app/data/platforms.tsx" match.
@@ -866,7 +866,7 @@ class Project(Model):
     def get_lock_key(self) -> str:
         return f"project_token:{self.id}"
 
-    def copy_settings_from(self, project_id: int, *, actor: ActorReference) -> bool:
+    def copy_settings_from(self, project_id: int, *, actor: ActorId | None) -> bool:
         """
         Copies project level settings of the inputted project
         - General Settings
