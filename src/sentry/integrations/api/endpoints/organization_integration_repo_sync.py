@@ -45,7 +45,7 @@ class OrganizationIntegrationRepoSyncEndpoint(OrganizationIntegrationBaseEndpoin
 
         record_sync_requested(organization.id, integration.id, RepoSyncTrigger.MANUAL)
         sync_repos_for_org.apply_async(
-            kwargs={"organization_integration_id": org_integration.id},
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True},
         )
 
         return self.respond(status=202)

@@ -722,7 +722,9 @@ class GitHubEnterpriseIntegrationProvider(GitHubIntegrationProvider):
             return
 
         record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        sync_repos_for_org.apply_async(kwargs={"organization_integration_id": org_integration.id})
+        sync_repos_for_org.apply_async(
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
+        )
 
     def _get_ghe_installation_info(
         self,

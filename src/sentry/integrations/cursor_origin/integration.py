@@ -318,7 +318,9 @@ class CursorOriginIntegrationProvider(IntegrationProvider):
             return
 
         record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        sync_repos_for_org.apply_async(kwargs={"organization_integration_id": org_integration.id})
+        sync_repos_for_org.apply_async(
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
+        )
 
     def setup(self) -> None:
         from sentry.plugins.base import bindings

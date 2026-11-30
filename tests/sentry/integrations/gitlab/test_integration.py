@@ -1553,7 +1553,9 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         org_integration = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration=integration
         )
-        sync.assert_called_once_with(organization_integration_id=org_integration.id)
+        sync.assert_called_once_with(
+            organization_integration_id=org_integration.id, track_status=True
+        )
         with (
             assume_test_silo_mode(SiloMode.CELL),
             patch("sentry.integrations.gitlab.tasks.update_project_webhook.delay") as update,
@@ -1626,7 +1628,9 @@ class GitLabIntegrationApiPipelineTest(APITestCase):
         new_org_integration = OrganizationIntegration.objects.get(
             organization_id=self.organization.id, integration=integration
         )
-        sync.assert_called_once_with(organization_integration_id=new_org_integration.id)
+        sync.assert_called_once_with(
+            organization_integration_id=new_org_integration.id, track_status=True
+        )
         update.assert_called_once_with(
             organization_id=self.organization.id, integration_id=integration.id, force=True
         )

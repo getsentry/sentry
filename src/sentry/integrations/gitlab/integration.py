@@ -670,7 +670,7 @@ class GitlabIntegrationProvider(IntegrationProvider):
         )
         # Discover and relink repositories without waiting for the daily sync cycle.
         record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
-        sync_repos_for_org.delay(organization_integration_id=org_integration.id)
+        sync_repos_for_org.delay(organization_integration_id=org_integration.id, track_status=True)
 
         # A recent settings save must not suppress repair of retained hooks on reinstall.
         repository_service.schedule_update_gitlab_project_webhooks(

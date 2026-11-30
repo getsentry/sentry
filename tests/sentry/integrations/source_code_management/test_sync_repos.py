@@ -857,7 +857,7 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
         record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
 
         with patch.object(create_repos_batch, "apply_async") as mock_create_repos_batch:
-            sync_repos_for_org(self.oi.id)
+            sync_repos_for_org(self.oi.id, track_status=True)
 
         assert get_status(self.organization.id, self.integration.id) == RepoSyncOk(
             state="syncing", trigger=RepoSyncTrigger.MANUAL
@@ -880,10 +880,25 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
         )
         record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
 
-        sync_repos_for_org(self.oi.id)
+        sync_repos_for_org(self.oi.id, track_status=True)
 
         assert get_status(self.organization.id, self.integration.id) == RepoSyncFailed(
             trigger=RepoSyncTrigger.MANUAL, reason="rate_limited"
+        )
+
+    @with_feature(FEATURE)
+    @responses.activate
+    def test_daily_sync_batch_does_not_finish_a_requested_sync(self, _: MagicMock) -> None:
+        self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
+        record_sync_requested(self.organization.id, self.integration.id, RepoSyncTrigger.MANUAL)
+        with patch.object(create_repos_batch, "apply_async") as mock_create_repos_batch:
+            sync_repos_for_org(self.oi.id, track_status=True)
+
+        batch = mock_create_repos_batch.call_args.kwargs["kwargs"]
+        create_repos_batch(**{**batch, "track_status": False})
+
+        assert get_status(self.organization.id, self.integration.id) == RepoSyncOk(
+            state="syncing", trigger=RepoSyncTrigger.MANUAL
         )
 
     @responses.activate
