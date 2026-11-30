@@ -88,12 +88,6 @@ export function DocIntegrationModal(props: Props) {
         // PUT is not partial: an omitted is_draft defaults to true and unpublishes.
         data: docIntegration ? {...data, is_draft: docIntegration.isDraft} : data,
       }),
-    onMutate: () => {
-      toast.loading('Saving changes…');
-    },
-    onSettled: () => {
-      toast.dismiss();
-    },
     onSuccess: newDocIntegration => {
       propsOnSubmit?.(newDocIntegration);
       if (docIntegration) {
