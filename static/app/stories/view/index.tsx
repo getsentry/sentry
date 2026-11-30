@@ -13,12 +13,10 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {OrganizationContainer} from 'sentry/views/organizationContainer';
 import {RouteAnalyticsContextProvider} from 'sentry/views/routeAnalyticsContextProvider';
 
-import {handleExpressiveCodeCopyClick} from './expressiveCodeCopy';
 import {StoryLanding} from './landing';
 import {StoryExports} from './storyExports';
 import {StoryHeader} from './storyHeader';
 import {StorySidebar} from './storySidebar';
-import {StoryTableOfContents} from './storyTableOfContents';
 import {StoryTreeNode, useFlatStoryList, type StoryCategory} from './storyTree';
 import {useStoryDarkModeTheme} from './useStoriesDarkMode';
 import {useStoriesLoader} from './useStoriesLoader';
@@ -93,26 +91,11 @@ function StoryDetail() {
           </Alert.Container>
         </Container>
       ) : story.isSuccess ? (
-        <Grid
-          key={story.data[0]?.filename}
-          area="main"
-          columns="minmax(0, 1fr) auto"
-          containerType="inline-size"
-          rows="minmax(0, 1fr)"
-        >
-          <StoryMainContainer
-            as="main"
-            gap="xl"
-            overflowY="auto"
-            paddingBottom="3xl"
-            onClick={handleExpressiveCodeCopyClick}
-          >
-            {story.data.map(s => {
-              return <StoryExports key={s.filename} story={s} />;
-            })}
-          </StoryMainContainer>
-          <StoryTableOfContents />
-        </Grid>
+        <StoryMainContainer area="main" containerType="inline-size" minHeight="0">
+          {story.data.map(s => (
+            <StoryExports key={s.filename} story={s} />
+          ))}
+        </StoryMainContainer>
       ) : (
         <Container as="main" area="main" padding="xl" overflowY="auto">
           <strong>The file you selected does not export a story.</strong>

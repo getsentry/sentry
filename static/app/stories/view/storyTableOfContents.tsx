@@ -105,7 +105,7 @@ function useActiveSection(entries: Entry[]): [string, (id: string) => void] {
             return false;
           });
       },
-      {rootMargin: '0px 0px -35% 0px'}
+      {root: entries[0]?.ref.closest('main'), rootMargin: '0px 0px -35% 0px'}
     );
 
     entries.forEach(entry => observer.observe(entry.ref));
@@ -174,8 +174,13 @@ export function StoryTableOfContents() {
     <Container
       as={hasEntries ? 'nav' : 'div'}
       aria-label={hasEntries ? 'On this page' : undefined}
+      area="contents"
+      alignSelf="start"
       display={STORY_INDEX_DISPLAY}
       width="256px"
+      position="sticky"
+      top="0"
+      maxHeight="calc(100cqh - var(--visible-story-title-height, 0px))"
       overflowY="auto"
       overscrollBehavior="contain"
       padding="xl"
