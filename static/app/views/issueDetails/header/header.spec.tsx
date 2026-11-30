@@ -7,7 +7,6 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {mockTour} from 'sentry/components/tours/testUtils';
 import {IssueCategory, ProgressState} from 'sentry/types/group';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
@@ -16,11 +15,6 @@ import {ReprocessingStatus} from 'sentry/views/issueDetails/utils';
 import {GroupHeader} from './header';
 
 jest.mock('sentry/utils/useFeedbackForm', () => ({useFeedbackForm: () => jest.fn()}));
-
-jest.mock('sentry/views/issueDetails/issueDetailsTour', () => ({
-  ...jest.requireActual('sentry/views/issueDetails/issueDetailsTour'),
-  useIssueDetailsTour: () => mockTour(),
-}));
 
 describe('GroupHeader', () => {
   const baseUrl = 'BASE_URL/';
@@ -73,13 +67,15 @@ describe('GroupHeader', () => {
         {organization}
       );
 
-      expect(screen.getByText('RequestError')).toBeInTheDocument();
-      expect(screen.getByText('Unhandled')).toBeInTheDocument();
-      expect(await screen.findByRole('link', {name: 'View events'})).toBeInTheDocument();
-      expect(screen.getByText(formatAbbreviatedNumber(group.count))).toBeInTheDocument();
       expect(
-        await screen.findByRole('link', {name: 'View affected users'})
+        screen.getByRole('heading', {name: 'Issue, RequestError'})
       ).toBeInTheDocument();
+      expect(screen.getByText('Unhandled')).toBeInTheDocument();
+      expect(
+        await screen.findByRole('link', {name: 'Events (total)'})
+      ).toBeInTheDocument();
+      expect(screen.getByText(formatAbbreviatedNumber(group.count))).toBeInTheDocument();
+      expect(screen.getByRole('link', {name: 'Users (90d)'})).toBeInTheDocument();
       expect(
         screen.getByText(formatAbbreviatedNumber(group.userCount))
       ).toBeInTheDocument();
@@ -170,7 +166,7 @@ describe('GroupHeader', () => {
       expect(screen.getByText(group.shortId)).toBeInTheDocument();
     });
 
-    it('renders colored title and message without escape codes when given ANSI metadata', async () => {
+    it('renders the title without escape codes and the message in color when given ANSI metadata', async () => {
       const ansiGroup = GroupFixture({
         ...group,
         metadata: {
@@ -191,10 +187,9 @@ describe('GroupHeader', () => {
         {organization}
       );
 
-      expect(await screen.findByRole('link', {name: 'View events'})).toBeInTheDocument();
-      expect(screen.getByText('RequestError').style.color).toContain(
-        'color-mix(in srgb,'
-      );
+      expect(
+        await screen.findByRole('heading', {name: 'Issue, RequestError'})
+      ).toHaveTextContent(/^RequestError$/);
       expect(screen.getByText('GET').style.color).toContain('color-mix(in srgb,');
       expect(screen.getByText('GET').parentElement).toHaveTextContent(
         /^GET \/api failed$/
