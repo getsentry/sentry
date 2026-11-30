@@ -102,48 +102,16 @@
       "crumbs": "Issues → Autofix → Overview",
       "path": "/issues/autofix/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "flag": "seer-night-shift-ui"
-          }
-        ]
+        "flag": "seer-night-shift-ui"
       }
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
       "path": "/issues/autofix/recent/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "not": {
-              "flag": "issue-inbox"
-            }
-          }
-        ]
+        "not": {
+          "flag": "issue-inbox"
+        }
       }
     },
     {
@@ -880,6 +848,7 @@
         "Dashboards",
         "Dashboards",
         "All Dashboards",
+        "Starred Dashboards",
         "Starred Dashboards"
       ],
       "explore": [
@@ -899,12 +868,12 @@
         "Saved Queries",
         "Saved Queries",
         "Saved Formulas",
-        "Starred Queries",
-        "Saved Queries"
+        "Starred Queries"
       ],
       "insights": [
         "Insights",
         "Domains",
+        "AI",
         "AI",
         "Monitors",
         "Moved",
@@ -918,8 +887,8 @@
         "Feed",
         "Feed",
         "Inbox",
-        "Feed",
         "User Feedback",
+        "Autofix",
         "Autofix",
         "Overview",
         "Recently Run",
@@ -932,7 +901,6 @@
         "All Monitors",
         "My Monitors",
         "By Monitor Type",
-        "Monitors",
         "Error",
         "Metric",
         "Cron",

@@ -2,8 +2,8 @@ import {
   Fragment,
   type PropsWithChildren,
   type RefObject,
+  useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -68,7 +68,6 @@ import {PrimaryNavigationWhatsNew} from './primary/whatsNew';
 import {SecondaryNavigation} from './secondary/components';
 import {SecondaryNavigationContent} from './secondary/content';
 import {
-  NAVIGATION_SECONDARY_SIDEBAR_DATA_ATTRIBUTE,
   NAVIGATION_SIDEBAR_SECONDARY_WIDTH_LOCAL_STORAGE_KEY,
   PRIMARY_SIDEBAR_WIDTH,
   SECONDARY_SIDEBAR_WIDTH,
@@ -110,18 +109,12 @@ function NavigationImpl() {
   const {focusWithinProps} = useFocusWithin({onFocusWithinChange: setHeaderFocused});
   // Expanding unmounts the Expand tab, so focus would otherwise fall to the body.
   const focusSidebarOnExpandRef = useRef(false);
-  useLayoutEffect(() => {
-    if (isCollapsed || !focusSidebarOnExpandRef.current) {
-      return;
-    }
-    focusSidebarOnExpandRef.current = false;
-    const sidebar = document.querySelector<HTMLElement>(
-      `[${NAVIGATION_SECONDARY_SIDEBAR_DATA_ATTRIBUTE}]`
-    );
-    if (sidebar) {
+  const focusSidebarOnExpand = useCallback((sidebar: HTMLDivElement | null) => {
+    if (sidebar && focusSidebarOnExpandRef.current) {
+      focusSidebarOnExpandRef.current = false;
       (getFocusableTreeWalker(sidebar).firstChild() as HTMLElement | null)?.focus();
     }
-  }, [isCollapsed]);
+  }, []);
 
   useLLMContext({
     contextHint: isSettingsNavigation
@@ -150,7 +143,7 @@ function NavigationImpl() {
   );
 
   const secondarySidebar = (
-    <SecondaryNavigation.Sidebar>
+    <SecondaryNavigation.Sidebar ref={focusSidebarOnExpand}>
       <SecondaryNavigationContent group={activeGroup} />
     </SecondaryNavigation.Sidebar>
   );

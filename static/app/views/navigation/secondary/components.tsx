@@ -3,6 +3,7 @@ import {
   Fragment,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -29,7 +30,7 @@ import {
 import {CSS} from '@dnd-kit/utilities';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {mergeProps, useObjectRef} from '@react-aria/utils';
+import {mergeProps, mergeRefs, useObjectRef} from '@react-aria/utils';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconClose} from '@sentry/icons/close';
 import {IconGrabbable} from '@sentry/icons/grabbable';
@@ -79,8 +80,7 @@ import {
   isPreviewNavigationClick,
   SecondaryNavigationPreviewBody,
   SecondaryNavigationPreviewContext,
-  SecondaryNavigationPreviewTab,
-  useIsHiddenBetweenPreviewTabs,
+  type SecondaryNavigationTab,
   useSecondaryNavigationPreview,
 } from './preview';
 import {useSecondaryNavigationToggle} from './useSecondaryNavigationToggle';
@@ -94,9 +94,10 @@ const ITEM_PADDING_X = 'md';
 
 interface SecondarySidebarProps {
   children: ReactNode;
+  ref?: React.Ref<HTMLDivElement>;
 }
 
-function SecondarySidebar({children}: SecondarySidebarProps) {
+function SecondarySidebar({children, ref}: SecondarySidebarProps) {
   const {currentStepId} = useNavigationTour();
   const stepId = currentStepId ?? NavigationTour.ISSUES;
 
@@ -106,8 +107,8 @@ function SecondarySidebar({children}: SecondarySidebarProps) {
       description={NAVIGATION_TOUR_CONTENT[stepId].description}
       title={NAVIGATION_TOUR_CONTENT[stepId].title}
     >
-      {({ref, ...props}) => (
-        <SecondarySidebarPanel {...props} tourRef={ref}>
+      {({ref: tourRef, ...props}) => (
+        <SecondarySidebarPanel {...props} tourRef={tourRef} sidebarRef={ref}>
           {children}
         </SecondarySidebarPanel>
       )}
@@ -120,18 +121,22 @@ interface SecondarySidebarPanelProps {
   tourRef: React.Ref<HTMLDivElement>;
   'aria-expanded'?: boolean;
   className?: string;
+  sidebarRef?: React.Ref<HTMLDivElement>;
 }
 
 function SecondarySidebarPanel({
   children,
   tourRef,
+  sidebarRef,
   'aria-expanded': _ariaExpanded,
   ...props
 }: SecondarySidebarPanelProps) {
   // One stable ref for both the resizer and the tour. The tour keeps this element
   // in state, so a new ref on every render would detach and reattach it, which
   // re-renders the tour and can hit React's update depth limit.
-  const containerRef = useObjectRef(tourRef);
+  const containerRef = useObjectRef(
+    useMemo(() => mergeRefs(tourRef, sidebarRef), [tourRef, sidebarRef])
+  );
   const resizeHandleRef = useRef<HTMLDivElement>(null);
   const {layout, activeGroup, hoverBehavior} = usePrimaryNavigation();
   // Group switches only animate to smooth over hover swaps, which previews replace.
@@ -395,18 +400,21 @@ function SecondaryNavigationToggle() {
   );
 }
 
-interface SecondaryNavigationBodyProps {
-  children: ReactNode;
-}
+type SecondaryNavigationBodyProps =
+  | {children: ReactNode; tabs?: never}
+  | {tabs: ReadonlyArray<SecondaryNavigationTab | false>; children?: never};
 
 function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
   const {layout} = usePrimaryNavigation();
   const settingsV3 = useSettingsV3();
   const preview = useSecondaryNavigationPreview();
+  const tabs = props.tabs?.filter(tab => tab !== false);
 
   if (preview) {
     return (
-      <SecondaryNavigationPreviewBody>{props.children}</SecondaryNavigationPreviewBody>
+      <SecondaryNavigationPreviewBody tabs={tabs}>
+        {props.children}
+      </SecondaryNavigationPreviewBody>
     );
   }
 
@@ -422,35 +430,15 @@ function SecondaryNavigationBody(props: SecondaryNavigationBodyProps) {
             : undefined
       }
     >
-      {props.children}
+      {tabs
+        ? tabs.map(({id, content}, index) => (
+            <Fragment key={id}>
+              {index > 0 && <SecondaryNavigationSeparator />}
+              {content}
+            </Fragment>
+          ))
+        : props.children}
     </Container>
-  );
-}
-
-interface SecondaryNavigationSectionGroupProps {
-  children: ReactNode;
-  id: string;
-  tabLabel: string;
-}
-
-/**
- * Shows the sections inside it as one tab of a navigation preview, such as the
- * sections that another component renders. Sections that take a `tabLabel`
- * directly share a tab when their labels match.
- */
-function SecondaryNavigationSectionGroup({
-  children,
-  id,
-  tabLabel,
-}: SecondaryNavigationSectionGroupProps) {
-  return (
-    <SecondaryNavigationPreviewTab
-      id={id}
-      label={tabLabel}
-      separator={<SecondaryNavigationSeparator />}
-    >
-      {children}
-    </SecondaryNavigationPreviewTab>
   );
 }
 
@@ -567,7 +555,6 @@ function SectionTitle(props: SectionTitleProps) {
 interface SecondaryNavigationSectionProps {
   children: ReactNode;
   id: string;
-  tabLabel?: string;
   /**
    * The title is the collapse toggle, so only titled sections can collapse.
    */
@@ -586,28 +573,20 @@ function SecondaryNavigationSection(props: SecondaryNavigationSectionProps) {
   const isCollapsed = canCollapse ? isCollapsedState : false;
 
   return (
-    <SecondaryNavigationPreviewTab
-      id={props.id}
-      label={
-        props.tabLabel ?? (typeof props.title === 'string' ? props.title : undefined)
-      }
-      separator={<SecondaryNavigationSeparator />}
-    >
-      <Container padding={settingsV3 ? '0' : 'md sm'} data-nav-section>
-        {props.title && !isPreview ? (
-          <SectionTitle
-            canCollapse={canCollapse}
-            isCollapsed={isCollapsed}
-            setIsCollapsed={setIsCollapsedState}
-          >
-            {props.title}
-          </SectionTitle>
-        ) : null}
-        <Collapsible collapsed={isCollapsed} disabled={!canCollapse}>
-          {props.children}
-        </Collapsible>
-      </Container>
-    </SecondaryNavigationPreviewTab>
+    <Container padding={settingsV3 ? '0' : 'md sm'} data-nav-section>
+      {props.title && !isPreview ? (
+        <SectionTitle
+          canCollapse={canCollapse}
+          isCollapsed={isCollapsed}
+          setIsCollapsed={setIsCollapsedState}
+        >
+          {props.title}
+        </SectionTitle>
+      ) : null}
+      <Collapsible collapsed={isCollapsed} disabled={!canCollapse}>
+        {props.children}
+      </Collapsible>
+    </Container>
   );
 }
 
@@ -727,10 +706,16 @@ function SecondaryNavigationLeadingSlot(props: SecondaryNavigationLeadingSlotPro
 
 function SecondaryNavigationSeparator() {
   const settingsV3 = useSettingsV3();
-  const isHiddenBetweenTabs = useIsHiddenBetweenPreviewTabs();
+  const isPreview = useSecondaryNavigationPreview() !== null;
 
-  if (isHiddenBetweenTabs) {
-    return null;
+  // Preview sections have no titles to indent under, so the separator spans the
+  // full width of the links, like the tab list border above them.
+  if (isPreview) {
+    return (
+      <Container padding="md 0">
+        <Separator orientation="horizontal" border="secondary" />
+      </Container>
+    );
   }
 
   if (settingsV3) {
@@ -1439,7 +1424,6 @@ const LegacySidebarNavigationLink = styled(Link)`
 
 export const SecondaryNavigation = {
   Preview: SecondaryNavigationPreviewContext,
-  SectionGroup: SecondaryNavigationSectionGroup,
   Header: SecondaryNavigationHeader,
   HeaderTitle: SecondaryNavigationHeaderTitle,
   Body: SecondaryNavigationBody,
