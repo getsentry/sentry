@@ -14,6 +14,7 @@ from snuba_sdk import Column, Function, Op
 
 from sentry.anomaly_detection.contracts import (
     Metric,
+    SeriesKey,
     SeriesRow,
     Signal,
 )
@@ -82,8 +83,8 @@ class TestCollection(TestCase):
             (START, Signal.ERRORS_BY_RELEASE, "prod,blue", "service,2", 0.0, 0.0),
             (START + MINUTE, Signal.ERRORS_BY_RELEASE, "prod,blue", "service,2", 4.0, 2.0),
         ]
-        assert {row[:-1]: row[-1] for row in rows} == {
-            (ts, project, env, signal, metric, dimension): value
+        assert {(row.ts, row.key): row.value for row in rows} == {
+            (ts, SeriesKey(project, env, signal, metric, dimension)): value
             for ts, signal, env, dimension, count, users in expected
             for metric, value in [(Metric.COUNT, count), (Metric.COUNT_UNIQUE_USER, users)]
         }
@@ -209,37 +210,40 @@ class TestCollection(TestCase):
         assert len(rpc.call_args_list) == 5
         project = self.project.id
         requests, failed = Signal.REQUESTS, Signal.FAILED_REQUESTS
-        assert SeriesRow(START, project, env, requests, Metric.COUNT, "", 1000.0) in rows
-        assert SeriesRow(START, project, env, requests, Metric.COUNT_SAMPLE, "", 100.0) in rows
+        assert SeriesRow(START, SeriesKey(project, env, requests, Metric.COUNT), 1000.0) in rows
+        assert (
+            SeriesRow(START, SeriesKey(project, env, requests, Metric.COUNT_SAMPLE), 100.0) in rows
+        )
         for metric in (Metric.COUNT, Metric.COUNT_SAMPLE):
-            assert SeriesRow(START, project, env, failed, metric, "", 0.0) in rows
-            assert SeriesRow(START + MINUTE, project, env, requests, metric, "", 0.0) in rows
-            assert SeriesRow(START + 2 * MINUTE, project, env, requests, metric, "", 0.0) in rows
-        assert all(ts == START for ts, _, _, signal, *_ in rows if signal == Signal.FAILED_REQUESTS)
+            assert SeriesRow(START, SeriesKey(project, env, failed, metric), 0.0) in rows
+            assert SeriesRow(START + MINUTE, SeriesKey(project, env, requests, metric), 0.0) in rows
+            assert (
+                SeriesRow(START + 2 * MINUTE, SeriesKey(project, env, requests, metric), 0.0)
+                in rows
+            )
+        assert all(ts == START for ts, key, _ in rows if key.signal == Signal.FAILED_REQUESTS)
         assert (
             SeriesRow(
                 START,
-                project,
-                env,
-                Signal.ENDPOINTS,
-                Metric.FAILURE_RATE,
-                dimensions["transaction"],
+                SeriesKey(
+                    project, env, Signal.ENDPOINTS, Metric.FAILURE_RATE, dimensions["transaction"]
+                ),
                 0.0,
             )
             in rows
         )
         assert (
-            SeriesRow(START, project, env, Signal.OUTBOUND_DB, Metric.P95_DURATION, "primary", 30.0)
+            SeriesRow(
+                START,
+                SeriesKey(project, env, Signal.OUTBOUND_DB, Metric.P95_DURATION, "primary"),
+                30.0,
+            )
             in rows
         )
         assert (
             SeriesRow(
                 START + MINUTE,
-                project,
-                env,
-                Signal.OUTBOUND_HTTP,
-                Metric.P95_DURATION,
-                "example.com",
+                SeriesKey(project, env, Signal.OUTBOUND_HTTP, Metric.P95_DURATION, "example.com"),
                 None,
             )
             in rows
@@ -247,7 +251,7 @@ class TestCollection(TestCase):
         # A covered slice with no traffic in a bucket counts 0, without latency or failures.
         empty = [
             (metric, value)
-            for ts, _, _, _, metric, dim, value in rows
+            for ts, (_, _, _, metric, dim), value in rows
             if ts in (START + MINUTE, START + 2 * MINUTE) and dim
         ]
         assert {metric for metric, _ in empty} == {
@@ -324,9 +328,9 @@ class TestCollection(TestCase):
             rows = collect(self.organization, [self.project], START, START + MINUTE, "1m")
 
         assert table.call_args_list[1].kwargs["limit"] == 2 * MAX_SLICES + 1
-        endpoints = {row.dim_value for row in rows if row.signal == Signal.ENDPOINTS}
+        endpoints = {row.key.dim_value for row in rows if row.key.signal == Signal.ENDPOINTS}
         assert endpoints == {f"/null-{i}" for i in range(MAX_SLICES) if i != 8} | {"/empty"}
-        assert {row.env for row in rows if row.signal == Signal.ENDPOINTS} == {""}
+        assert {row.key.env for row in rows if row.key.signal == Signal.ENDPOINTS} == {""}
 
     def test_null_and_empty_environments_leave_room_for_another_scope(self) -> None:
         ranked: list[dict[str, Any]] = [
@@ -352,7 +356,7 @@ class TestCollection(TestCase):
         ):
             rows = collect(self.organization, [self.project], START, START + MINUTE, "1m")
 
-        assert {row.env for row in rows if row.signal == Signal.ERRORS} == {"", "prod"}
+        assert {row.key.env for row in rows if row.key.signal == Signal.ERRORS} == {"", "prod"}
 
     def test_hourly_request_and_reject_foreign_project(self) -> None:
         foreign = self.create_project(organization=self.create_organization())
@@ -383,8 +387,10 @@ class TestCollection(TestCase):
             )
         project = self.project.id
         assert rows == [
-            SeriesRow(START, project, "test", Signal.ERRORS, Metric.COUNT, "", 0.0),
-            SeriesRow(START, project, "test", Signal.ERRORS, Metric.COUNT_UNIQUE_USER, "", 0.0),
+            SeriesRow(START, SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT), 0.0),
+            SeriesRow(
+                START, SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT_UNIQUE_USER), 0.0
+            ),
         ]
         assert raw.call_args.args[0].query.granularity.granularity == 3600
 
@@ -418,9 +424,15 @@ class TestCollection(TestCase):
             )
 
         # Request scopes also keep their errors measurable, so errors show the ranking.
-        assert {row.env for row in first if row.signal == Signal.ERRORS} == {"prod", "stage"}
+        assert {row.key.env for row in first if row.key.signal == Signal.ERRORS} == {
+            "prod",
+            "stage",
+        }
         # The cached inventory is merged with the current window, busiest first.
-        assert {row.env for row in second if row.signal == Signal.ERRORS} == {"prod", "preview"}
+        assert {row.key.env for row in second if row.key.signal == Signal.ERRORS} == {
+            "prod",
+            "preview",
+        }
         request_windows = [
             (call.kwargs["params"].start, call.kwargs["params"].end)
             for call in table.call_args_list
@@ -476,7 +488,9 @@ class TestCollection(TestCase):
 
         # The cache hit counts preview's 5 minutes since the build, as a fresh scan
         # would, not just the current minute.
-        assert [{row.env for row in rows if row.signal == Signal.ERRORS} for rows in runs] == [
+        assert [
+            {row.key.env for row in rows if row.key.signal == Signal.ERRORS} for rows in runs
+        ] == [
             {"prod", "stage"},
             {"prod", "preview"},
             {"prod", "stage"},

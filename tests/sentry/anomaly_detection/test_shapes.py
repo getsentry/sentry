@@ -114,7 +114,7 @@ def test_one_build_claim_per_organization_and_day() -> None:
 class BuildShapesTest(TestCase):
     def test_collects_the_hourly_lookback_and_stores_it(self) -> None:
         rows = [
-            SeriesRow(hour, self.project.id, "prod", Signal.REQUESTS, Metric.COUNT, "", 10.0)
+            SeriesRow(hour, SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT), 10.0)
             for hour in _hourly(DAY0, lambda _: None)
         ]
         with mock.patch.object(shapes, "collect", return_value=rows) as collect:
@@ -138,9 +138,13 @@ class BuildShapesTest(TestCase):
                 row
                 for hour in _hourly(DAY0, lambda _: None)
                 for row in (
-                    SeriesRow(hour, project.id, "prod", Signal.REQUESTS, Metric.COUNT, "", 10.0),
                     SeriesRow(
-                        hour, project.id, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER, "", 2.0
+                        hour, SeriesKey(project.id, "prod", Signal.REQUESTS, Metric.COUNT), 10.0
+                    ),
+                    SeriesRow(
+                        hour,
+                        SeriesKey(project.id, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
+                        2.0,
                     ),
                 )
             ]

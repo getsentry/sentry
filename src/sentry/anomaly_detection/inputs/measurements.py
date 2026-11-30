@@ -418,14 +418,14 @@ class _ErrorCollector:
             seen.add((timestamp, group))
             values = {Metric.COUNT: row.get("count()"), Metric.COUNT_UNIQUE_USER: row.get("users")}
             for metric in ERROR_METRICS:
-                yield SeriesRow(timestamp, *group.series(metric), number(values[metric]))
+                yield SeriesRow(timestamp, group.series(metric), number(values[metric]))
 
         for timestamp in buckets:
             for group in sorted(query.slices):
                 if (timestamp, group) in seen:
                     continue
                 for metric in ERROR_METRICS:
-                    yield SeriesRow(timestamp, *group.series(metric), 0.0)
+                    yield SeriesRow(timestamp, group.series(metric), 0.0)
 
 
 # Spans
@@ -504,9 +504,9 @@ class _SpanCollector:
         yield from requests
         # Failed requests only count zero where requests were actually served.
         served = frozenset(
-            (row.ts, row.env)
+            (row.ts, row.key.env)
             for row in requests
-            if row.metric == Metric.COUNT and row.value is not None and row.value > 0
+            if row.key.metric == Metric.COUNT and row.value is not None and row.value > 0
         )
         yield from self._series(FAILED_REQUESTS, self._totals(FAILED_REQUESTS), served=served)
         for signal in SPAN_SLICES:
@@ -592,7 +592,7 @@ class _SpanCollector:
                     continue
                 for metric in query.signal.metrics:
                     value = 0.0 if metric.is_count else None
-                    yield SeriesRow(timestamp, *group.series(metric), value)
+                    yield SeriesRow(timestamp, group.series(metric), value)
 
     def _fetch_points(self, chunk: _Window, query: _SpanQuery) -> dict[SeriesSlice, list[SnubaRow]]:
         """Query the chunk's time series and return each slice's measured points in it."""
@@ -671,7 +671,7 @@ class _SpanCollector:
                 value = number(point[aggregate])
                 if metric in _SAMPLED_METRICS and not has_samples:
                     value = None
-                yield SeriesRow(timestamp, *group.series(metric), value)
+                yield SeriesRow(timestamp, group.series(metric), value)
 
 
 # Entry point
