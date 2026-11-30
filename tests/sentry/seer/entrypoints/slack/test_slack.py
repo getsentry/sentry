@@ -80,6 +80,7 @@ from sentry.seer.entrypoints.slack.entrypoint import (
     prepare_slack_thread_for_autofix_updates,
 )
 from sentry.seer.entrypoints.slack.investigation import (
+    SlackInstalls,
     SlackInvestigationCachePayload,
     SlackInvestigationEntrypoint,
     SlackInvestigationThreadState,
@@ -2851,6 +2852,19 @@ class SlackInvestigationEntrypointTest(TestCase):
         assert self._get_state()["started_sent"] is True
         assert self._get_state()["status_message_ts"] == self.status_ts
         assert self._get_state("CALERT0002") == {"started_sent": True}
+
+    def test_one_update_looks_the_slack_install_up_once(self) -> None:
+        self._use_open_period()
+        cache_payload = self._set_cache(status_message_ts=None, started_sent=False)
+        self._alert_thread("CALERT0002")
+
+        with patch.object(
+            SlackInstalls, "_look_up", autospec=True, side_effect=SlackInstalls._look_up
+        ) as mock_look_up:
+            self._update_alert_threads(cache_payload)
+
+        assert [kind for _, _, kind in self._posts()] == ["started", "started", "status"]
+        assert mock_look_up.call_count == 1
 
     def test_update_then_click_shares_started_delivery_state(self) -> None:
         self._use_open_period()

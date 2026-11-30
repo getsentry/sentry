@@ -193,16 +193,22 @@ class SlackInvestigationEntrypoint(
             organization_id=run.investigation.organization_id,
         ).capture() as lifecycle:
             lifecycle.add_extras({"investigation_id": investigation_id})
+            installs = SlackInstalls(run.investigation.organization_id)
             try:
                 with lock.blocking_acquire(initial_delay=0.1, timeout=10):
                     SlackInvestigationEntrypoint._send_started_to_alert_threads(
-                        cache_payload=cache_payload, run=run
+                        cache_payload=cache_payload, run=run, installs=installs
                     )
                     if cache_payload is not None:
                         SlackInvestigationEntrypoint._update_investigation_status(
-                            cache_payload=cache_payload, run_id=run.id, lifecycle=lifecycle
+                            cache_payload=cache_payload,
+                            run_id=run.id,
+                            lifecycle=lifecycle,
+                            installs=installs,
                         )
-                    SlackInvestigationEntrypoint._send_conclusion_to_alert_threads(run_id=run.id)
+                    SlackInvestigationEntrypoint._send_conclusion_to_alert_threads(
+                        run_id=run.id, installs=installs
+                    )
             except UnableToAcquireLock as e:
                 lifecycle.record_halt(halt_reason=e)
                 # The holder may have read an older run, so retry once it lets go.
@@ -259,7 +265,10 @@ class SlackInvestigationEntrypoint(
 
     @staticmethod
     def _send_started_to_alert_threads(
-        *, cache_payload: SlackInvestigationCachePayload | None, run: InvestigationOrchestrationRun
+        *,
+        cache_payload: SlackInvestigationCachePayload | None,
+        run: InvestigationOrchestrationRun,
+        installs: SlackInstalls,
     ) -> None:
         try:
             run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
@@ -288,13 +297,8 @@ class SlackInvestigationEntrypoint(
                     )
 
         organization_id = run.investigation.organization_id
-        installs: dict[int, SlackIntegration | None] = {}
         for (integration_id, channel_id, thread_ts), slack_user_id in destinations.items():
-            if integration_id not in installs:
-                installs[integration_id] = _get_install(
-                    integration_id=integration_id, organization_id=organization_id
-                )
-            install = installs[integration_id]
+            install = installs.get(integration_id)
             if install is None:
                 with SlackEntrypointEventLifecycleMetric(
                     interaction_type=SlackEntrypointInteractionType.SEND_INVESTIGATION_STARTED,
@@ -312,7 +316,11 @@ class SlackInvestigationEntrypoint(
 
     @staticmethod
     def _update_investigation_status(
-        *, cache_payload: SlackInvestigationCachePayload, run_id: int, lifecycle: EventLifecycle
+        *,
+        cache_payload: SlackInvestigationCachePayload,
+        run_id: int,
+        lifecycle: EventLifecycle,
+        installs: SlackInstalls,
     ) -> None:
         try:
             run = InvestigationOrchestrationRun.objects.select_related("investigation").get(
@@ -342,10 +350,7 @@ class SlackInvestigationEntrypoint(
         if fingerprint == state.get("last_sent_state") and not send_conclusion:
             return
 
-        install = _get_install(
-            integration_id=cache_payload["integration_id"],
-            organization_id=cache_payload["organization_id"],
-        )
+        install = installs.get(cache_payload["integration_id"])
         if install is None:
             lifecycle.record_halt(halt_reason="integration_not_found")
             return
@@ -423,7 +428,7 @@ class SlackInvestigationEntrypoint(
             )
 
     @staticmethod
-    def _send_conclusion_to_alert_threads(*, run_id: int) -> None:
+    def _send_conclusion_to_alert_threads(*, run_id: int, installs: SlackInstalls) -> None:
         """
         Posts the conclusion of a completed metric open period run in each Slack alert thread
         that doesn't have it yet.
@@ -446,7 +451,6 @@ class SlackInvestigationEntrypoint(
         if not threads or data is None:
             return
 
-        installs: dict[int, SlackIntegration | None] = {}
         for thread in threads:
             integration_id = thread.integration_id
             if integration_id is None:
@@ -468,11 +472,7 @@ class SlackInvestigationEntrypoint(
                 lifecycle.add_extras(
                     {"investigation_id": run.investigation_id, "notification_thread_id": thread.id}
                 )
-                if integration_id not in installs:
-                    installs[integration_id] = _get_install(
-                        integration_id=integration_id, organization_id=organization_id
-                    )
-                install = installs[integration_id]
+                install = installs.get(integration_id)
                 if install is None:
                     lifecycle.record_halt(halt_reason="integration_not_found")
                     continue
@@ -551,16 +551,28 @@ def _get_investigation_thread(
     )
 
 
-def _get_install(*, integration_id: int, organization_id: int) -> SlackIntegration | None:
-    from sentry.integrations.slack.integration import SlackIntegration
+class SlackInstalls:
+    """An organization's Slack installs, each looked up once."""
 
-    active = integration_service.organization_context(
-        integration_id=integration_id, organization_id=organization_id
-    ).active()
-    if active is None:
-        return None
-    integration, _ = active
-    return SlackIntegration(model=integration, organization_id=organization_id)
+    def __init__(self, organization_id: int) -> None:
+        self.organization_id = organization_id
+        self._installs: dict[int, SlackIntegration | None] = {}
+
+    def get(self, integration_id: int) -> SlackIntegration | None:
+        if integration_id not in self._installs:
+            self._installs[integration_id] = self._look_up(integration_id)
+        return self._installs[integration_id]
+
+    def _look_up(self, integration_id: int) -> SlackIntegration | None:
+        from sentry.integrations.slack.integration import SlackIntegration
+
+        active = integration_service.organization_context(
+            integration_id=integration_id, organization_id=self.organization_id
+        ).active()
+        if active is None:
+            return None
+        integration, _ = active
+        return SlackIntegration(model=integration, organization_id=self.organization_id)
 
 
 def _post_conclusion(
