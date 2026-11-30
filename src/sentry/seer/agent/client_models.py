@@ -89,6 +89,21 @@ class FilePatch(BaseModel):
     class Config:
         extra = "ignore"
 
+    @property
+    def is_noop(self) -> bool:
+        """Whether the file's net change is nothing, e.g. a scratch file created and deleted again.
+
+        Seer leaves these out of a new PR, so a repo with only these gets none. Matches Seer's
+        ``FilePatch.is_noop``.
+        """
+        return (
+            self.type == "M"
+            and self.added == 0
+            and self.removed == 0
+            and not self.hunks
+            and self.source_file == self.target_file == self.path
+        )
+
 
 class AgentFilePatch(BaseModel):
     """A file patch associated with a repository."""
@@ -494,6 +509,20 @@ class SeerRunState(BaseModel):
             by_repo[fp.repo_name].append(fp)
         return by_repo
 
+    def get_repos_to_push(self) -> list[str]:
+        """Repos with changes that Seer pushes: those with a net change, and those with a PR.
+
+        Matches Seer's ``get_repos_to_push``. A repo whose edits all cancelled out, e.g. a scratch
+        file created and deleted again, gets no PR, so Sentry must not wait for one. Once it has
+        a PR, Seer still pushes it, e.g. to revert the PR's changes.
+        """
+        return [
+            repo
+            for repo, patches in self.get_diffs_by_repo().items()
+            if any(not fp.patch.is_noop for fp in patches)
+            or ((pr_state := self.repo_pr_states.get(repo)) is not None and pr_state.branch_name)
+        ]
+
     def get_pr_state(self, repo_name: str) -> RepoPRState | None:
         """Get PR state for a specific repository."""
         return self.repo_pr_states.get(repo_name)
@@ -543,17 +572,17 @@ class SeerRunState(BaseModel):
 
         Returns:
             (has_changes, all_changes_pushed):
-            - has_changes: True if any file patches exist
+            - has_changes: True if any repo has changes for Seer to push
             - all_changes_pushed: True if the current state of changes across all repos have all been pushed to PRs.
         """
-        diffs_by_repo = self.get_diffs_by_repo()
-        has_changes = len(diffs_by_repo) > 0
+        repos = self.get_repos_to_push()
+        has_changes = len(repos) > 0
 
         if not has_changes:
             return (False, True)
 
         # Check if all repos with changes are synced
-        all_changes_pushed = all(self._is_repo_synced(repo) for repo in diffs_by_repo.keys())
+        all_changes_pushed = all(self._is_repo_synced(repo) for repo in repos)
         return (has_changes, all_changes_pushed)
 
 
