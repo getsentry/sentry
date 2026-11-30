@@ -315,7 +315,6 @@ class OutboxScope(IntEnum):
             OutboxCategory.PROJECT_UPDATE,
             OutboxCategory.ORGANIZATION_INTEGRATION_UPDATE,
             OutboxCategory.SEND_SIGNAL,
-            OutboxCategory.ORGAUTHTOKEN_UPDATE_USED,
             OutboxCategory.POST_ORGANIZATION_PROVISION,
             OutboxCategory.ORGANIZATION_PROVISION_ANALYTICS,
             OutboxCategory.DISABLE_AUTH_PROVIDER,
@@ -393,7 +392,7 @@ class OutboxScope(IntEnum):
         {OutboxCategory.SERVICE_ACCOUNT_CREATE, OutboxCategory.SERVICE_ACCOUNT_GRANT_UPDATE},
     )
     # Sharded per token so org writers don't drain token last-used updates inline.
-    ORG_AUTH_TOKEN_SCOPE = scope_categories(16, set())
+    ORG_AUTH_TOKEN_SCOPE = scope_categories(16, {OutboxCategory.ORGAUTHTOKEN_UPDATE_USED})
 
     def __str__(self) -> str:
         return self.name

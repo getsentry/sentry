@@ -39,8 +39,8 @@ class OutboxBackedOrgAuthTokenService(OrgAuthTokenService):
         project_last_used_id: int | None = None,
     ) -> None:
         CellOutbox(
-            shard_scope=OutboxScope.ORGANIZATION_SCOPE,
-            shard_identifier=organization_id,
+            shard_scope=OutboxScope.ORG_AUTH_TOKEN_SCOPE,
+            shard_identifier=org_auth_token_id,
             category=OutboxCategory.ORGAUTHTOKEN_UPDATE_USED,
             object_identifier=org_auth_token_id,
             payload={
