@@ -277,8 +277,9 @@ def create_preprod_artifact(
                 if install_groups:
                     extras["install_groups"] = install_groups
 
-            date_added = timezone.now()
-            expiry = get_artifact_expiry(organization, date_added)
+            # `date_added` is set by Django on insert, so it is a few milliseconds
+            # later than this.
+            expiry = get_artifact_expiry(organization, timezone.now())
             preprod_artifact, _ = PreprodArtifact.objects.get_or_create(
                 project=project,
                 build_configuration=build_config,
@@ -286,7 +287,6 @@ def create_preprod_artifact(
                 commit_comparison=commit_comparison,
                 extras=extras,
                 defaults={
-                    "date_added": date_added,
                     "date_expires": expiry.date_expires,
                     "date_size_analysis_expires": expiry.date_size_analysis_expires,
                 },
