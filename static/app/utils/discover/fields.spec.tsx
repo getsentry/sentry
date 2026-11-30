@@ -554,7 +554,7 @@ describe('prettifyParsedFunction', () => {
         name: 'avg_if',
         arguments: [
           '`release:1.0`',
-          'tags[score.ratio.lcp,number]',
+          'tags[score.ratio.lcp,percentage]',
           'browser.web_vital.lcp',
           'distribution',
           'millisecond',
