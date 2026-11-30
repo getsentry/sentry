@@ -20,7 +20,7 @@ from sentry.utils.hashlib import md5_text
 # Dashboard line/area/bar widgets use this prefix.
 DASHBOARD_TIMESERIES_REFERRER_PREFIX = "api.dashboards.widget."
 
-INCREMENTAL_CACHE_TTL = int(timedelta(hours=1).total_seconds())
+INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
 # We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, so the actual max is closer to one
 # million, doing 500k so we have room to grow
 MAX_CACHE_LENGTH = 500_000
