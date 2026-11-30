@@ -16,6 +16,7 @@ from sentry.seer.agent.client_models import (
     FilePatch,
     MemoryBlock,
     Message,
+    PushLogEntry,
     RepoPRState,
     SeerRunState,
 )
@@ -48,6 +49,7 @@ from sentry.seer.autofix.pr_iteration.completion_reactions import (
     react_to_completed_iteration,
 )
 from sentry.seer.autofix.pr_iteration.constants import REVIEW_REQUEST_FLAG
+from sentry.seer.autofix.pr_iteration.details_store import get_iteration
 from sentry.seer.autofix.pr_iteration.emit import (
     PrIterationOutcome,
     bootstrap_iteration,
@@ -949,6 +951,23 @@ class TestPrIterationCompletionHook(TestCase):
         )
         return outcome is None
 
+    def _record_push(
+        self, state: SeerRunState, queued_at: str, status: str, source: str = "pr_iteration"
+    ) -> None:
+        state.pr_push_log = [
+            PushLogEntry.parse_obj(
+                {
+                    "request": {
+                        "repo_name": "test-repo",
+                        "action": "update",
+                        "source": source,
+                        "queued_at": queued_at,
+                    },
+                    "outcome": {"status": status},
+                }
+            )
+        ]
+
     def _webhook(self, state: SeerRunState) -> None:
         iteration_fields = iteration_completed_webhook_fields(
             self.organization,
@@ -1078,6 +1097,59 @@ class TestPrIterationCompletionHook(TestCase):
 
         assert pushed is False
         mock_push.assert_not_called()
+
+    @patch(f"{COMPLETION_PATH}.complete_pr_iteration_details")
+    @patch(f"{COMPLETION_PATH}.consume_queued_feedback")
+    @patch(f"{COMPLETION_PATH}.trigger_push_changes")
+    @patch(f"{HOOK_PATH}.broadcast_webhooks_for_organization.delay")
+    def test_a_push_that_found_nothing_finishes_the_iteration(
+        self,
+        mock_broadcast: MagicMock,
+        mock_push: MagicMock,
+        mock_consume: MagicMock,
+        mock_complete: MagicMock,
+    ) -> None:
+        """Edits that cancel out make no commit, so the commit SHA never catches up. The push's
+        outcome ends the iteration instead of queueing the same push again, forever."""
+        state = self._unsynced()
+        self._record_push(state, "2026-02-10T00:01:00Z", "no_changes")
+
+        AutofixOnCompletionHook._complete_pr_iteration(
+            self.organization, state.run_id, state, self.group.id, AutofixReferrer.GITHUB_PR_COMMENT
+        )
+
+        mock_push.assert_not_called()
+        mock_consume.assert_called_once()
+        assert mock_complete.call_args.kwargs["outcome"] == PrIterationOutcome.NO_CODE_CHANGES.value
+        assert (
+            mock_broadcast.call_args.kwargs["event_name"]
+            == SeerActionType.ITERATION_COMPLETED.value
+        )
+
+    @patch(f"{COMPLETION_PATH}.trigger_push_changes")
+    def test_an_empty_push_by_the_agent_does_not_cover_its_edits(
+        self, mock_push: MagicMock
+    ) -> None:
+        """The agent can push mid-step and keep editing, so its edits may be newer than the push."""
+        state = self._unsynced()
+        self._record_push(state, "2026-02-10T00:01:00Z", "no_changes", source="agent")
+
+        assert self._push(state) is True
+        mock_push.assert_called_once()
+
+    @patch(f"{COMPLETION_PATH}.trigger_push_changes")
+    def test_a_push_that_found_nothing_does_not_cover_later_edits(
+        self, mock_push: MagicMock
+    ) -> None:
+        state = self._unsynced()
+        self._record_push(state, "2026-02-10T00:01:00Z", "no_changes")
+        later_block = pr_iteration_memory_block(iteration_index=2)
+        later_block.id = "block-next-iteration"
+        later_block.timestamp = "2026-02-10T00:02:00Z"
+        state.blocks.append(later_block)
+
+        assert self._push(state) is True
+        mock_push.assert_called_once()
 
     @patch(f"{COMPLETION_PATH}.trigger_push_changes")
     def test_an_iteration_that_changed_nothing_does_not_push(self, mock_push: MagicMock) -> None:
@@ -1477,14 +1549,14 @@ class TestPrIterationCompletionHook(TestCase):
             run=run, source=LEGACY_FEATURE_ID, group=self.group, project=self.project
         )
         state = self._branch_moved()
+        error = SeerApiError("unavailable", 503)
 
         with (
             self.feature("organizations:autofix-pr-iteration-pin-to-pr-head"),
             patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as mock_client_cls,
+            patch(f"{COMPLETION_PATH}.record_pr_iteration_push_error") as mock_record_push_error,
         ):
-            mock_client_cls.return_value.continue_feature_run.side_effect = SeerApiError(
-                "unavailable", 503
-            )
+            mock_client_cls.return_value.continue_feature_run.side_effect = error
             outcome = pr_iteration_push_outcome(
                 iteration_log_context(self.organization, self.group, state),
                 self.group,
@@ -1494,6 +1566,7 @@ class TestPrIterationCompletionHook(TestCase):
             )
 
         assert outcome == PrIterationOutcome.PR_CREATION_ERRORED
+        assert mock_record_push_error.call_args.kwargs["error"] is error
 
     @patch(
         "sentry.seer_credit.backend.check_seer_credits",
@@ -1620,6 +1693,39 @@ class TestPrIterationCompletionHook(TestCase):
         )
 
         assert mock_complete.call_args.kwargs["outcome"] == PrIterationOutcome.PUSH_FAILED.value
+
+    def test_a_failed_push_records_the_trigger_exception_on_the_iteration(self) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        log_ctx = bootstrap_iteration(
+            logger=MagicMock(),
+            run_state=run_state(),
+            organization_id=self.organization.id,
+            group_id=self.group.id,
+        )
+        iteration_id = trigger_pr_iteration_details(
+            log_ctx=log_ctx,
+            run_id=123,
+            organization_id=self.organization.id,
+            trigger_source="feedback",
+        )
+        assert iteration_id is not None
+        state = self._unsynced()
+        state.blocks[0].message.metadata = {
+            **(state.blocks[0].message.metadata or {}),
+            "iteration_id": str(iteration_id),
+        }
+
+        with (
+            patch(f"{HOOK_PATH}.fetch_run_status", return_value=state),
+            patch(f"{COMPLETION_PATH}.trigger_push_changes", side_effect=ValueError("boom")),
+            # Keep the row so we can check what the hook wrote before emission removes it.
+            patch(f"{COMPLETION_PATH}.complete_pr_iteration_details"),
+        ):
+            AutofixOnCompletionHook.execute(self.organization, 123)
+
+        row = get_iteration(run, iteration_id)
+        assert row is not None
+        assert row.data["push_trigger_exception_type"] == "ValueError"
 
     @patch(f"{COMPLETION_PATH}.complete_pr_iteration_details")
     @patch(f"{COMPLETION_PATH}.consume_queued_feedback")
