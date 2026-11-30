@@ -80,6 +80,10 @@ class TestDeleteReplays(ReplaysSnubaTestCase):
         self.default_end_time = datetime.datetime.utcnow() + datetime.timedelta(seconds=5)
         self.small_batch_size = 10
 
+        seer_delete_patcher = patch("sentry.replays.scripts.delete_replays.delete_seer_replay_data")
+        seer_delete_patcher.start()
+        self.addCleanup(seer_delete_patcher.stop)
+
     def test_deletion_replays_basic(self) -> None:
         # store replay to be deleted
         to_delete = uuid4().hex
