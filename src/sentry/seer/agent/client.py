@@ -633,6 +633,10 @@ class SeerAgentClient:
             agent_run_options=resolved_agent_run_options,
             user_org_context=user_org_context,
             proxy_headers=proxy_headers,
+            monitoring_providers=[
+                connection.dict()
+                for connection in get_monitoring_provider_connections(self.organization, None)
+            ],
         )
 
         response = make_feature_run_request(body, viewer_context=self.viewer_context)
@@ -817,13 +821,12 @@ class SeerAgentClient:
             chat_body["ui_tools"] = ui_tools
 
         monitoring_user_id = self._user_id
-        monitoring_provider_connections = get_monitoring_provider_connections(
-            self.organization, monitoring_user_id
-        )
-        if monitoring_provider_connections:
-            chat_body["monitoring_providers"] = [
-                connection.dict() for connection in monitoring_provider_connections
-            ]
+        chat_body["monitoring_providers"] = [
+            connection.dict()
+            for connection in get_monitoring_provider_connections(
+                self.organization, monitoring_user_id
+            )
+        ]
 
         if monitoring_user_id is not None:
             available_monitoring_providers = get_available_monitoring_providers(

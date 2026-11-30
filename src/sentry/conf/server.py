@@ -946,6 +946,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.issues.action_log.tasks",
     "sentry.issues.derived.tasks",
     "sentry.issues.escalating.forecasts",
+    "sentry.issues.impact.tasks",
     "sentry.middleware.integrations.tasks",
     "sentry.models.counter",
     "sentry.monitors.tasks.clock_pulse",
@@ -1247,6 +1248,11 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "seer:sentry.tasks.seer.night_shift.schedule_night_shift",
         # Run every 12 hours, at 10:00 and 22:00 UTC
         "schedule": crontab("0", "10,22", "*", "*", "*"),
+    },
+    "issues-scheduled-impact-assessments": {
+        "task": "seer:sentry.issues.impact.tasks.schedule_impact_assessments",
+        # Every hour, on the hour
+        "schedule": crontab("0", "*", "*", "*", "*"),
     },
     "seer-autofix-issue-data-judging": {
         "task": "seer:sentry.tasks.seer.autofix_issue_data.schedule_judging",
@@ -2084,8 +2090,6 @@ GRANULAR_SCOPES = frozenset(
         "dashboard:write",
         "saved_query:read",
         "saved_query:write",
-        "user_preference:read",
-        "user_preference:write",
         # Accepted by endpoints, but not granted by any role yet.
         "membership:read",
         "membership:write",
@@ -2106,35 +2110,26 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
             "dashboard:write",
             "saved_query:read",
             "saved_query:write",
-            # Recent searches and prompt activity accept org:read today, including writes.
-            "user_preference:read",
-            "user_preference:write",
         ]
     ),
-    # Starring and starred order accept member:read today, including writes.
     "member:read": frozenset(
         [
             # Removed once member:read has a full 1:1 translation to granular scopes.
             "member:read",
             # Org and team membership reads.
             "membership:read",
-            "user_preference:read",
-            "user_preference:write",
         ]
     ),
     # Membership scopes don't imply each other, and each endpoint method accepts only the one
     # it needs. So each member scope translates to the membership scope of every method that
     # accepts that member scope today, e.g. member:write can read and invite as well as write.
     "member:invite": frozenset(["member:invite", "membership:invite"]),
-    # Starring and starred order accept member:write too, like member:read.
     "member:write": frozenset(
         [
             "member:write",
             "membership:read",
             "membership:invite",
             "membership:write",
-            "user_preference:read",
-            "user_preference:write",
         ]
     ),
     "member:admin": frozenset(
@@ -2279,6 +2274,12 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "team:read",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "user_preference:read",
+            "user_preference:write",
             "seer:read",
             "seer:write",
         },
@@ -2314,6 +2315,12 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "org:integrations",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "user_preference:read",
+            "user_preference:write",
             "seer:read",
             "seer:write",
         },
@@ -2343,6 +2350,12 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "org:integrations",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "user_preference:read",
+            "user_preference:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2381,6 +2394,12 @@ SENTRY_ROLES: tuple[RoleDict, ...] = (
             "event:admin",
             "alerts:read",
             "alerts:write",
+            "dashboard:read",
+            "dashboard:write",
+            "saved_query:read",
+            "saved_query:write",
+            "user_preference:read",
+            "user_preference:write",
             "seer:read",
             "seer:write",
             "service_account:read",
@@ -2860,7 +2879,6 @@ SENTRY_PROFILES_FILE_STORAGE_CONFIG: dict[str, Any] = {
 }
 SENTRY_CONTROL_FILE_STORAGE_BACKEND = ""
 SENTRY_CONTROL_FILE_STORAGE_CONFIG: dict[str, Any] = {}
-SENTRY_CONFIGURED_OPTION_SETTINGS: frozenset[str] = frozenset()
 SENTRY_AUTH_FLY_CLIENT_SECRET = ""
 SENTRY_AUTH_GOOGLE_CLIENT_SECRET = ""
 SENTRY_AWS_LAMBDA_SECRET_ACCESS_KEY = ""
@@ -3024,7 +3042,7 @@ SENTRY_BUILTIN_SOURCES = {
         "id": "sentry:microsoft",
         "name": "Microsoft",
         "layout": {"type": "symstore"},
-        "filters": {"filetypes": ["pe", "pdb", "portablepdb"]},
+        "filters": {"filetypes": ["pe", "pdb", "portablepdb", "elf_code", "elf_debug"]},
         "url": "https://msdl.microsoft.com/download/symbols/",
         "is_public": True,
     },
@@ -3693,12 +3711,6 @@ USE_ROLE_SWAPPING_IN_TESTS = True
 
 # Threshold for the number of timeouts needed in a day to disable an integration
 BROKEN_TIMEOUT_THRESHOLD = 1000
-
-# This webhook url can be configured to log the changes made to runtime options as they
-# are changed by sentry configoptions.
-OPTIONS_AUTOMATOR_SLACK_WEBHOOK_URL: str | None = None
-
-OPTIONS_AUTOMATOR_HMAC_SECRET: str | None = None
 
 # Controls whether the SDK will send the metrics upstream to the S4S transport.
 SENTRY_SDK_UPSTREAM_METRICS_ENABLED = False

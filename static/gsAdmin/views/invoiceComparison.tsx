@@ -377,9 +377,9 @@ export function InvoiceComparison() {
     pinnedWindow,
   ]);
 
-  // The endpoint returns rows pre-sorted by |delta_pct| desc; this component
-  // does not re-sort. See AdminInvoiceComparisonEndpoint and its test_sort_*
-  // tests for the contract.
+  // The endpoint returns rows pre-sorted (mismatches first, then |delta_pct|
+  // desc); this component does not re-sort. See AdminInvoiceComparisonEndpoint
+  // and its test_*sort* tests for the contract.
   const rows = data?.rows ?? [];
 
   const setRowsPage = (page: number) => {
@@ -438,8 +438,8 @@ export function InvoiceComparison() {
         the window; in production milestone-1 those are equivalent to both-sided since{' '}
         <code>InvoicerService</code> only generates platform invoices for orgs with a{' '}
         <code>Contract</code> (which already have a legacy counterpart). The table
-        compares the migrated orgs, sorted by absolute % delta (relative to legacy),
-        largest first.
+        compares the migrated orgs. Mismatches come first, then rows are sorted by
+        absolute % delta (relative to legacy), largest first.
       </p>
 
       <Panel>
@@ -568,7 +568,8 @@ export function InvoiceComparison() {
 
           <Panel>
             <PanelHeader>
-              Rows (sorted by |delta|, biggest first) — queried {data.summary.queried_at}
+              Rows (mismatches first, then by |delta|, biggest first) — queried{' '}
+              {data.summary.queried_at}
             </PanelHeader>
             <PanelBody>
               <Paginator

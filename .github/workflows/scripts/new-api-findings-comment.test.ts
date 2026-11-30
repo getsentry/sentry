@@ -18,6 +18,8 @@ const FINDING = {
   rule: 'S026',
   title: 'Params read straight off the request',
   fix: 'Read them through a serializer.',
+  docs_url: 'https://develop.sentry.dev/backend/api/public/',
+  publish_status: 'public',
 };
 
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
@@ -87,6 +89,29 @@ describe('syncNewApiFindingsComment', () => {
     );
   });
 
+  it('tags the lines of endpoints that are not public', async () => {
+    const calls = await run(
+      writeFindings([
+        FINDING,
+        {...FINDING, line: 15, publish_status: 'public_experimental'},
+      ])
+    );
+
+    assert.ok(calls.create[0]!.body!.includes('#L12), [L15]('));
+    assert.ok(calls.create[0]!.body!.includes('#L15) (public experimental)'));
+  });
+
+  it('explains why private endpoints count only when there is one', async () => {
+    const whyLink = 'https://develop.sentry.dev/backend/api/design/#apis-are-public';
+    const publicOnly = await run(writeFindings([FINDING]));
+    const withPrivate = await run(
+      writeFindings([FINDING, {...FINDING, line: 15, publish_status: 'private'}])
+    );
+
+    assert.ok(!publicOnly.create[0]!.body!.includes(whyLink));
+    assert.ok(withPrivate.create[0]!.body!.includes(whyLink));
+  });
+
   it('groups the lines of each file under its rule', async () => {
     const calls = await run(
       writeFindings([
@@ -107,6 +132,7 @@ describe('syncNewApiFindingsComment', () => {
       body.includes('**The whole query string or body passed into a call** · `S028` · 1')
     );
     assert.ok(body.includes('#L12), [L15]('));
+    assert.ok(body.includes('(https://develop.sentry.dev/backend/api/public/)'));
   });
 
   it('updates the existing comment', async () => {
