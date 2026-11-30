@@ -85,14 +85,14 @@ class ResolveSeerRunTest(TestCase):
 
         result = resolve_seer_run("555", self.organization)
 
-        assert result == ResolvedSeerRun(555, str(run.uuid))
+        assert result == ResolvedSeerRun(555, str(run.uuid), owner_only=False)
 
     def test_numeric_id_without_row_passes_through(self) -> None:
         # Legacy run created before SeerRun mirroring: no row exists, so we fall
         # back to a bare passthrough with a None uuid.
         result = resolve_seer_run("555", self.organization)
 
-        assert result == ResolvedSeerRun(555, None)
+        assert result == ResolvedSeerRun(555, None, owner_only=True)
 
     def test_numeric_id_from_other_org_passes_through(self) -> None:
         # A numeric id scoped to another org does NOT 404 here — the numeric path
@@ -103,7 +103,7 @@ class ResolveSeerRunTest(TestCase):
 
         result = resolve_seer_run("555", self.organization)
 
-        assert result == ResolvedSeerRun(555, None)
+        assert result == ResolvedSeerRun(555, None, owner_only=True)
 
     def test_uuid_resolves_when_mirrored(self) -> None:
         run = self.create_seer_run(
@@ -114,7 +114,7 @@ class ResolveSeerRunTest(TestCase):
 
         result = resolve_seer_run(str(run.uuid), self.organization)
 
-        assert result == ResolvedSeerRun(555, str(run.uuid))
+        assert result == ResolvedSeerRun(555, str(run.uuid), owner_only=False)
 
     def test_user_scope_rejects_unmirrored_numeric_run(self) -> None:
         result = resolve_seer_run("555", self.organization, user_id=self.user.id)
@@ -316,6 +316,16 @@ class AuthorizeSeerRunTest(TestCase):
         assert isinstance(
             self._authorize(self.owner, scopes=seer_only, publish=True), ResolvedSeerRun
         )
+
+    def test_owned_run_with_deleted_group_is_owner_only(self) -> None:
+        self._issue_run(self.owner.id)
+        SeerAgentRun.objects.filter(run__seer_run_state_id=555).update(group_id=10**12)
+
+        result = resolve_seer_run("555", self.organization)
+
+        assert isinstance(result, ResolvedSeerRun)
+        assert result.owner_only
+        self._assert_forbidden(self._authorize(self.teammate))
 
     def test_personal_chat_owner_only(self) -> None:
         self.create_seer_run(seer_run_state_id=555, user_id=self.owner.id)

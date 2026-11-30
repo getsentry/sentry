@@ -1,6 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
+import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -8,12 +9,23 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {markLowConfidence} from 'sentry/utils/timeSeries/fixtures/markLowConfidence';
+import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
+import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 
 import type {TimeseriesAnnotation} from './annotations/timeseriesAnnotation';
 import type {AnnotationItem} from './annotations/types';
+import type {ChartLayer} from './chartLayersControl';
 import {useChartLayers} from './useChartLayers';
 
 jest.mock('sentry/utils/analytics');
+
+const sampledValues: TimeSeriesItem[] = [
+  {timestamp: 1, value: 1, sampleRate: 0.5},
+  {timestamp: 2, value: 2, sampleRate: 0.5},
+  {timestamp: 3, value: 3, sampleRate: 0.5},
+];
 
 const organization = OrganizationFixture({
   features: ['explore-data-fidelity-annotations'],
@@ -40,6 +52,7 @@ describe('useChartLayers', () => {
         useChartLayers({
           dataset: DiscoverDatasets.SPANS,
           interval: '1h',
+          plottables: [],
           source: 'explore',
         }),
       {organization}
@@ -56,7 +69,13 @@ describe('useChartLayers', () => {
     'toggles the dropped data band and tracks it with the %s source',
     async source => {
       const {result} = renderHookWithProviders(
-        () => useChartLayers({dataset: DiscoverDatasets.SPANS, interval: '1h', source}),
+        () =>
+          useChartLayers({
+            dataset: DiscoverDatasets.SPANS,
+            interval: '1h',
+            plottables: [],
+            source,
+          }),
         {organization}
       );
 
@@ -80,6 +99,7 @@ describe('useChartLayers', () => {
         useChartLayers({
           dataset: DiscoverDatasets.SPANS,
           interval: '1h',
+          plottables: [],
           source: 'explore',
           hidden: true,
         }),
@@ -195,6 +215,7 @@ describe('useChartLayers', () => {
           useChartLayers({
             dataset: DiscoverDatasets.SPANS,
             interval: '1h',
+            plottables: [],
             source: 'explore',
           }),
         {organization: hookOrganization}
@@ -368,6 +389,7 @@ describe('useChartLayers', () => {
           useChartLayers({
             dataset: DiscoverDatasets.OURLOGS,
             interval: '1h',
+            plottables: [],
             source: 'explore',
           }),
         {organization: logsOrganization}
@@ -391,6 +413,7 @@ describe('useChartLayers', () => {
         useChartLayers({
           dataset: DiscoverDatasets.SPANS,
           interval: '1h',
+          plottables: [],
           source: 'explore',
           enabled: false,
         }),
@@ -401,40 +424,90 @@ describe('useChartLayers', () => {
     expect(droppedDataRequest).not.toHaveBeenCalled();
   });
 
-  it('toggles and tracks low-confidence markers from the Confidence layer', async () => {
+  describe('confidence', () => {
     const confidenceOrganization = OrganizationFixture({
       features: [
         'explore-data-fidelity-annotations',
         'data-browsing-time-series-confidence',
       ],
     });
-    const {result} = renderHookWithProviders(
-      () =>
-        useChartLayers({
-          dataset: DiscoverDatasets.SPANS,
-          interval: '1h',
-          source: 'explore',
-        }),
-      {organization: confidenceOrganization}
-    );
+    const lowConfidencePlottables = [
+      new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [2])),
+    ];
+    const highConfidencePlottables = [
+      new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [])),
+    ];
 
-    await waitFor(() =>
-      expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-        'dropped-data',
-        'confidence',
-      ])
-    );
-    expect(result.current.showConfidence).toBe(true);
+    function renderConfidenceHook(plottables: Plottable[]) {
+      return renderHookWithProviders(
+        props =>
+          useChartLayers({
+            dataset: DiscoverDatasets.SPANS,
+            interval: '1h',
+            plottables: props.plottables,
+            source: 'explore',
+          }),
+        {organization: confidenceOrganization, initialProps: {plottables}}
+      );
+    }
 
-    act(() => result.current.layerControl!.onChange('confidence', false));
+    function getConfidenceLayer(layers: ChartLayer[] | undefined) {
+      return layers?.find(layer => layer.value === 'confidence');
+    }
 
-    expect(result.current.showConfidence).toBe(false);
-    expect(result.current.droppedData.band).toBeDefined();
-    expect(trackAnalytics).toHaveBeenCalledWith('explore.confidence.layer_toggled', {
-      organization: confidenceOrganization,
-      dataset: DiscoverDatasets.SPANS,
-      source: 'explore',
-      selected: false,
+    it('toggles and tracks low-confidence markers from the Confidence layer', async () => {
+      const {result} = renderConfidenceHook(lowConfidencePlottables);
+
+      await waitFor(() =>
+        expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
+          'dropped-data',
+          'confidence',
+        ])
+      );
+      expect(result.current.showConfidence).toBe(true);
+
+      act(() => result.current.layerControl!.onChange('confidence', false));
+
+      expect(result.current.showConfidence).toBe(false);
+      expect(result.current.droppedData.band).toBeDefined();
+      expect(trackAnalytics).toHaveBeenCalledWith('explore.confidence.layer_toggled', {
+        organization: confidenceOrganization,
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        selected: false,
+      });
+    });
+
+    it('disables the Confidence layer when no data is low confidence', async () => {
+      const {result} = renderConfidenceHook(highConfidencePlottables);
+
+      await waitFor(() =>
+        expect(getConfidenceLayer(result.current.layerControl?.layers)).toEqual({
+          value: 'confidence',
+          label: 'Confidence',
+          selected: false,
+          disabled: true,
+          tooltip: 'No low-confidence data in this chart',
+        })
+      );
+      expect(result.current.showConfidence).toBe(false);
+    });
+
+    it('selects the Confidence layer once low-confidence data arrives', async () => {
+      const {result, rerender} = renderConfidenceHook([]);
+
+      await waitFor(() =>
+        expect(getConfidenceLayer(result.current.layerControl?.layers)?.disabled).toBe(
+          true
+        )
+      );
+
+      rerender({plottables: lowConfidencePlottables});
+
+      expect(getConfidenceLayer(result.current.layerControl?.layers)).toEqual(
+        expect.objectContaining({selected: true, disabled: false})
+      );
+      expect(result.current.showConfidence).toBe(true);
     });
   });
 });

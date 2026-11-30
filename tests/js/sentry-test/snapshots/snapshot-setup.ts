@@ -29,7 +29,6 @@ if (globalThis.window === undefined) {
     navigator: {userAgent: ''},
     addEventListener: () => {},
     removeEventListener: () => {},
-    // framer-motion's reduced-motion check (e.g. IconSeer) listens with addEventListener.
     matchMedia: () => ({
       matches: false,
       addListener: () => {},
