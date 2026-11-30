@@ -87,7 +87,7 @@ describe('AutomationDetail', () => {
       SeerWorkflowConfigFixture({
         id: '42',
         strategy: 'scheduled_strategy',
-        crontabs: ['0 10 * * *'],
+        crons: ['0 10 * * *'],
         timezone: 'UTC',
       })
     );
@@ -97,11 +97,7 @@ describe('AutomationDetail', () => {
 
   it('hides the next run for configs without cron schedules', async () => {
     mockConfig(
-      SeerWorkflowConfigFixture({
-        id: '42',
-        strategy: 'unscheduled_strategy',
-        crontabs: [],
-      })
+      SeerWorkflowConfigFixture({id: '42', strategy: 'unscheduled_strategy', crons: []})
     );
     renderDetail();
     await findLoadedPage();

@@ -155,7 +155,7 @@ export type SeerWorkflowConfigResponse = {
    * Five field crontab expressions a scheduled automation runs on, e.g.
    * `0 0 * * *`. Not returned by the API yet
    */
-  crontabs?: string[];
+  crons?: string[];
   /**
    * When the latest visible run started. Omitted if there are none
    */
@@ -194,7 +194,7 @@ export type SeerWorkflowConfigCreateRequest = {
   /**
    * Five field crontab expressions, e.g. `0 0 * * *`
    */
-  crontabs?: string[];
+  crons?: string[];
   enabled?: boolean;
   /**
    * Empty means all environments
@@ -223,7 +223,7 @@ export type SeerWorkflowConfigUpdateRequest = {
   /**
    * Five field crontab expressions. Omitted leaves them unchanged, [] clears them
    */
-  crontabs?: string[];
+  crons?: string[];
   enabled?: boolean;
   /**
    * Empty means all environments

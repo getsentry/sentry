@@ -144,7 +144,7 @@ export function ScheduledInvestigationForm(
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
   const saveConfig = async (value: z.infer<typeof schema>) => {
     const fields = {
-      crontabs: value.crontabs,
+      crons: value.crontabs,
       timezone: value.timezone,
       projectIds: value.projects.allProjects
         ? [ALL_ACCESS_PROJECTS]

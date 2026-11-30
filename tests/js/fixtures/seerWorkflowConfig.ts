@@ -7,7 +7,7 @@ export function SeerWorkflowConfigFixture(
     id: '1',
     strategy: 'agentic_triage',
     enabled: true,
-    crontabs: ['0 10,22 * * *'],
+    crons: ['0 10,22 * * *'],
     timezone: 'UTC',
     version: 1,
     projects: [],
