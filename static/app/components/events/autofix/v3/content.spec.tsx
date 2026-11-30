@@ -365,6 +365,39 @@ describe('SeerDrawerContent', () => {
         screen.queryByText(/Seer failed to generate a root cause/)
       ).not.toBeInTheDocument();
     });
+
+    it.each([
+      ['processing', undefined, /^done$/, 0],
+      ['error', undefined, /Seer failed to generate a root cause/, 1],
+      ['error', 'out_of_credits', /Seer stopped before finishing the root cause/, 1],
+    ] as const)(
+      'replaces an old stop when the run is %s (%s)',
+      (status, failure_reason, message, retryCount) => {
+        render(
+          <SeerDrawerContent
+            aiConfig={makeAiConfig()}
+            autofix={makeAutofix({
+              runState: {
+                ...singleRun,
+                status,
+                failure_reason,
+                blocks: singleRun.blocks.map(block => ({
+                  ...block,
+                  artifacts: [stopArtifact],
+                })),
+              },
+            })}
+            group={GroupFixture()}
+          />
+        );
+
+        expect(screen.getByText(message)).toBeInTheDocument();
+        expect(screen.queryAllByRole('button', {name: 'Re-run'})).toHaveLength(
+          retryCount
+        );
+        expect(screen.queryByTestId('autofix-single-run-stop')).not.toBeInTheDocument();
+      }
+    );
   });
 
   it('hides Add Context without autofix-single-run', () => {

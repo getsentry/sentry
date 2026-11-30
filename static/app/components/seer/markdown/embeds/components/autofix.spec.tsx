@@ -565,6 +565,24 @@ describe('AutofixRef embed', () => {
       );
       expect(screen.queryByTestId('seer-autofix-embed')).not.toBeInTheDocument();
     });
+
+    it.each([
+      ['processing', undefined, /Finding the root cause/, 0],
+      ['error', undefined, /This one is on us/, 1],
+      ['error', 'out_of_credits', /Seer stopped before finishing the root cause/, 1],
+    ] as const)(
+      'replaces an old stop when the run is %s (%s)',
+      async (status, failure_reason, message, retryCount) => {
+        mockRun({...makeStoppedRun([stopArtifact]), status, failure_reason});
+
+        render(<AutofixRefFor step="root_cause" />, {organization});
+        await expandAll(1);
+
+        expect(await screen.findByText(message)).toBeInTheDocument();
+        expect(getButtons('Try again')).toHaveLength(retryCount);
+        expect(screen.queryByTestId('autofix-single-run-stop')).not.toBeInTheDocument();
+      }
+    );
   });
 
   describe('out of credits', () => {
