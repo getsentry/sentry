@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Self
 from urllib.parse import urlsplit
 
 from sentry import roles
@@ -140,18 +140,28 @@ class IssueMentionedData(InboxEventData):
 
 @dataclass(frozen=True, kw_only=True)
 class IssuePRReadyForReviewData(InboxEventData):
-    activity_id: int
-    pr_urls: list[str]
     seer_run_id: int  # Seer DbRunState ID.
+    # Events recorded before activity_id and pr_urls existed stored a single pr_url and no
+    # activity, so both have defaults to keep those retained events readable.
+    activity_id: int | None = None
+    pr_urls: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, object]) -> Self:
+        if "pr_urls" not in payload and isinstance(legacy_pr_url := payload.get("pr_url"), str):
+            payload = {**payload, "pr_urls": [legacy_pr_url]}
+        return super().from_payload(payload)
 
     def serialize(self) -> IssuePRReadyForReviewDataResponse:
         return {
-            "activityId": str(self.activity_id),
+            "activityId": str(self.activity_id) if self.activity_id is not None else None,
             "prUrls": self.pr_urls,
             "seerRunId": str(self.seer_run_id),
         }
 
     def get_url(self, subject_url: str) -> str:
+        if self.activity_id is None:
+            return subject_url
         return urlsplit(subject_url)._replace(fragment=f"activity-{self.activity_id}").geturl()
 
 
@@ -173,7 +183,14 @@ class IssueActivityNotifier[DataT: InboxEventData](InboxNotifier[Group, DataT]):
         return build_activity_notification_data(activity, target=target, inbox_url=url)
 
 
-def _get_activity_id(data: IssueAssignedData | IssuePRReadyForReviewData) -> int:
+def _get_activity_id(data: IssueAssignedData) -> int:
+    return data.activity_id
+
+
+def _get_pr_ready_activity_id(data: IssuePRReadyForReviewData) -> int:
+    # Only legacy recorded payloads lack an activity; new events are always created with one.
+    if data.activity_id is None:
+        raise ValueError("PR ready for review event has no activity_id")
     return data.activity_id
 
 
@@ -224,7 +241,9 @@ ISSUE_PR_READY_FOR_REVIEW = InboxEventType(
     item_type=ISSUE,
     data_class=IssuePRReadyForReviewData,
     notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-    notifier=IssueActivityNotifier[IssuePRReadyForReviewData](get_activity_id=_get_activity_id),
+    notifier=IssueActivityNotifier[IssuePRReadyForReviewData](
+        get_activity_id=_get_pr_ready_activity_id
+    ),
 )
 
 inbox_item_event_type_registry.register(ISSUE_USER_ASSIGNED.event_type)(ISSUE_USER_ASSIGNED)

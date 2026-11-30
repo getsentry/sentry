@@ -21,7 +21,10 @@ class IssueMentionedDataResponse(TypedDict):
 
 
 class IssuePRReadyForReviewDataResponse(TypedDict):
-    activityId: Annotated[str, ApiDescription("The issue activity ID")]
+    activityId: Annotated[
+        str | None,
+        ApiDescription("The issue activity ID, or null for events recorded without one"),
+    ]
     prUrls: Annotated[list[str], ApiDescription("The pull request URLs")]
     seerRunId: Annotated[str, ApiDescription("The Seer run ID")]
 

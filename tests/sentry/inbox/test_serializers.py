@@ -63,6 +63,11 @@ from sentry.utils.registry import NoRegistrationExistsError
             },
             "#activity-789",
         ),
+        (
+            "issue.pr_ready_for_review",
+            {"pr_url": "https://github.com/example/repo/pull/1", "seer_run_id": 123},
+            "",
+        ),
     ],
 )
 @django_db_all
@@ -230,6 +235,14 @@ class InboxItemSerializerTest(TestCase):
 
         with pytest.raises(NoRegistrationExistsError, match="removed.event"):
             serialize(item, self.user, InboxItemSerializer())
+
+    def test_latest_event_that_fails_to_serialize(self) -> None:
+        item = self.create_inbox_item(subject_id=str(self.group.id))
+        self.create_inbox_item_event(
+            inbox_item=item, type="issue.pr_ready_for_review", data={"pr_urls": []}
+        )
+
+        assert serialize(item, self.user, InboxItemSerializer()) is None
 
     def test_unregistered_subject_type(self) -> None:
         item = self.create_inbox_item(subject_type="removed.type", subject_id=str(self.group.id))
@@ -463,6 +476,11 @@ class InboxItemEventSerializerTest(TestCase):
             {"activityId": "123", "seerRunId": "456", "prUrls": ["https://example.com/pr/1"]},
         ),
         (
+            "issue.pr_ready_for_review",
+            {"pr_url": "https://example.com/pr/1", "seer_run_id": 456},
+            {"activityId": None, "seerRunId": "456", "prUrls": ["https://example.com/pr/1"]},
+        ),
+        (
             "notebook.completed",
             {"seer_run_id": 456, "generation": 2},
             {"seerRunId": "456", "generation": 2},
@@ -489,6 +507,7 @@ class InboxItemEventSerializerTest(TestCase):
         "unknown-fields",
         "string-id",
         "pull-request",
+        "legacy-pull-request",
         "completed-investigation",
         "default-block-id",
         "block-comment",

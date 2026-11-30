@@ -133,15 +133,19 @@ class InboxItemSerializer(Serializer[InboxItemResponse | None]):
         subject: InboxSubject | None = attrs.get("subject")
         if subject is None:
             return None
+        latest_event: InboxItemEventResponse | None = attrs["latest_event"]
+        if latest_event is None:
+            # The latest event failed to serialize; that failure is already logged.
+            return None
         return {
             "id": str(obj.id),
             "subject": subject.serialize(),
             "url": attrs["url"],
-            "subtitle": attrs["latest_event"]["summary"],
+            "subtitle": latest_event["summary"],
             "eventTypes": attrs["event_types"],
             "eventCount": attrs["event_count"],
             "unreadEventCount": attrs["unread_event_count"],
-            "latestEvent": attrs["latest_event"],
+            "latestEvent": latest_event,
             "isUnread": obj.last_read_at is None or obj.last_read_at < obj.last_activity_at,
             "lastActivityAt": obj.last_activity_at,
             "lastReadAt": obj.last_read_at,
