@@ -5,6 +5,7 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
 
 import {Duration} from 'sentry/components/duration';
+import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
 import {t, tct, tn} from 'sentry/locale';
 import type {
   GroupActivity,
@@ -24,7 +25,6 @@ import {getProviderName} from './activityItem/provider';
 import {getResolvedInReleaseDetails} from './activityItem/releaseDetails';
 import {CommitChip} from './chips/commitChip';
 import {ExternalIssueChip} from './chips/externalIssueChip';
-import {ImpactChip} from './chips/impactChip';
 import {getIntegrationChip} from './chips/integrationChip';
 import {InvestigationChip} from './chips/investigationChip';
 import {ActivityPriorityChip} from './chips/priorityChip';
@@ -617,7 +617,7 @@ function getActivityItemContent({
       }
       return {
         title: t('Impact assessed'),
-        details: tct('as [impact]', {impact: <ImpactChip level={level} score={score} />}),
+        details: tct('as [impact]', {impact: <ImpactBadge impact={{level, score}} />}),
       };
     }
     case GroupActivityType.INVESTIGATION_LINKED: {
@@ -629,6 +629,16 @@ function getActivityItemContent({
         ) : (
           t('a deleted investigation')
         ),
+      };
+    }
+    case GroupActivityType.INVESTIGATION_STARTED: {
+      const {investigation} = activity.data;
+      if (!investigation) {
+        return {title: t('Started an investigation'), details: t('that was deleted')};
+      }
+      return {
+        title: t('Started investigation'),
+        details: <InvestigationChip investigation={investigation} />,
       };
     }
   }

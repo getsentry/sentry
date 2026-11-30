@@ -96,18 +96,19 @@ function collectDescendantIds(
 function buildTree(
   nodes: LLMContextState['nodes'],
   nodeData: Map<string, unknown>,
+  excludedNodeIds: ReadonlySet<string>,
   parentId: string | undefined
 ): LLMContextNodeSnapshot[] {
   const children: LLMContextNodeSnapshot[] = [];
   for (const [id, node] of nodes) {
-    if (node.parentId === parentId) {
+    if (node.parentId === parentId && !excludedNodeIds.has(id)) {
       const raw = nodeData.has(id) ? nodeData.get(id) : {};
       const {priority, data} = extractPriorityAndData(raw);
       children.push({
         nodeType: node.nodeType,
         priority,
         data,
-        children: buildTree(nodes, nodeData, id),
+        children: buildTree(nodes, nodeData, excludedNodeIds, id),
       });
     }
   }
@@ -169,13 +170,14 @@ function readLocation(route: RouteIdentity | null): LLMContextLocation | undefin
 function serializeState(
   state: LLMContextState,
   nodeData: Map<string, unknown>,
+  excludedNodeIds: ReadonlySet<string>,
   route: RouteIdentity | null,
   fromNodeId?: string
 ): LLMContextSnapshot {
   const location = readLocation(route);
   if (fromNodeId) {
     const node = state.nodes.get(fromNodeId);
-    if (!node) {
+    if (!node || excludedNodeIds.has(fromNodeId)) {
       return {version: state.version, nodes: [], location};
     }
     const raw = nodeData.has(fromNodeId) ? nodeData.get(fromNodeId) : {};
@@ -187,7 +189,7 @@ function serializeState(
           nodeType: node.nodeType,
           priority,
           data,
-          children: buildTree(state.nodes, nodeData, fromNodeId),
+          children: buildTree(state.nodes, nodeData, excludedNodeIds, fromNodeId),
         },
       ],
       location,
@@ -195,7 +197,7 @@ function serializeState(
   }
   return {
     version: state.version,
-    nodes: buildTree(state.nodes, nodeData, undefined),
+    nodes: buildTree(state.nodes, nodeData, excludedNodeIds, undefined),
     location,
   };
 }
@@ -216,6 +218,7 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
   const routeRef = useRef<RouteIdentity | null>(null);
   const listenersRef = useRef(new Set<() => void>());
   const loadingNodeIdsRef = useRef(new Set<string>());
+  const excludedNodeIdsRef = useRef(new Set<string>());
 
   const notifyListeners = useCallback(() => {
     for (const listener of listenersRef.current) {
@@ -232,6 +235,7 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
     return serializeState(
       stateRef.current,
       nodeDataRef.current,
+      excludedNodeIdsRef.current,
       routeRef.current,
       fromNodeId
     );
@@ -260,6 +264,7 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
         newNodes.delete(id);
         nodeDataRef.current.delete(id);
         loadingNodeIdsRef.current.delete(id);
+        excludedNodeIdsRef.current.delete(id);
       }
       stateRef.current = {nodes: newNodes, version: prev.version + 1};
       notifyListeners();
@@ -280,6 +285,29 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
       notifyListeners();
     },
     [notifyListeners]
+  );
+
+  // Lets the user keep a node out of what Seer receives without the component
+  // that registered it knowing. Cleared when the node unregisters.
+  const setNodeExcluded = useCallback(
+    (nodeId: string, excluded: boolean) => {
+      if (excludedNodeIdsRef.current.has(nodeId) === excluded) {
+        return;
+      }
+      if (excluded) {
+        excludedNodeIdsRef.current.add(nodeId);
+      } else {
+        excludedNodeIdsRef.current.delete(nodeId);
+      }
+      stateRef.current = {...stateRef.current, version: stateRef.current.version + 1};
+      notifyListeners();
+    },
+    [notifyListeners]
+  );
+
+  const isNodeExcluded = useCallback(
+    (nodeId: string) => excludedNodeIdsRef.current.has(nodeId),
+    []
   );
 
   const subscribe = useCallback((listener: () => void) => {
@@ -316,8 +344,10 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
     () => ({
       getOverlayNodes,
       getSnapshot,
+      isNodeExcluded,
       isNodeReady,
       registerNode,
+      setNodeExcluded,
       subscribe,
       unregisterNode,
       updateNodeData,
@@ -325,8 +355,10 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
     [
       getOverlayNodes,
       getSnapshot,
+      isNodeExcluded,
       isNodeReady,
       registerNode,
+      setNodeExcluded,
       subscribe,
       unregisterNode,
       updateNodeData,

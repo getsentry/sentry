@@ -6,6 +6,7 @@ from unittest.mock import ANY, MagicMock, Mock, call, patch
 
 from django.test import override_settings
 from django.utils import timezone
+from rest_framework.response import Response
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
     SEER_BILLING_FEATURE_AUTOFIX_HEADLESS,
@@ -312,6 +313,39 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
         assert response.status_code == 200, response.data
         assert response.data["autofix"]["failure_reason"] == "timeout"
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
+    def test_get_returns_credit_denial_reason_when_out_of_credits(
+        self, mock_get_explorer_state: MagicMock
+    ) -> None:
+        group = self.create_group()
+        mock_get_explorer_state.return_value = SeerRunState(
+            run_id=888,
+            blocks=[],
+            status="error",
+            failure_reason="out_of_credits",
+            credit_denial_reason="daily_cap_exceeded",
+            repo_pr_states={
+                "owner/repo": RepoPRState(
+                    repo_name="owner/repo",
+                    pr_creation_status="error",
+                    pr_creation_error_code="out_of_credits",
+                    # A PR keeps the reason from its own push, which can differ from the run's.
+                    credit_denial_reason="not_enough_credits",
+                )
+            },
+            updated_at="2023-07-18T12:00:00Z",
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.get(self._get_url(group.id), format="json")
+
+        assert response.status_code == 200, response.data
+        autofix = response.data["autofix"]
+        assert autofix["credit_denial_reason"] == "daily_cap_exceeded"
+        assert autofix["repo_pr_states"]["owner/repo"]["credit_denial_reason"] == (
+            "not_enough_credits"
+        )
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_agent_state")
     def test_get_reports_pr_iteration_paused(self, mock_get_explorer_state: MagicMock) -> None:
@@ -829,11 +863,52 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         mock_trigger_explorer.assert_not_called()
 
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_seer_write_token_single_run_ignores_project_open_pr(
+    def test_post_seer_write_token_single_run_on_open_pr_project_needs_publish_scope(
         self, mock_trigger_explorer: MagicMock
     ) -> None:
         group = self.create_group()
         group.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+        group.project.update_option("sentry:autofix_automation_tuning", "medium")
+
+        with self.feature("organizations:autofix-single-run"):
+            response = self.client.post(
+                self._get_url(group.id),
+                data={},
+                format="json",
+                HTTP_AUTHORIZATION=self._seer_write_bearer(),
+            )
+
+        assert response.status_code == 403, response.data
+        assert (
+            response["WWW-Authenticate"] == 'Bearer error="insufficient_scope", scope="event:write"'
+        )
+        mock_trigger_explorer.assert_not_called()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_member_single_run_on_open_pr_project_starts(
+        self, mock_trigger_explorer: MagicMock
+    ) -> None:
+        group = self.create_group()
+        group.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+        group.project.update_option("sentry:autofix_automation_tuning", "medium")
+        mock_trigger_explorer.return_value = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=123
+        )
+
+        self.login_as(user=self.user)
+        with self.feature("organizations:autofix-single-run"):
+            response = self.client.post(self._get_url(group.id), data={}, format="json")
+
+        assert response.status_code == 202, response.data
+        mock_trigger_explorer.assert_called_once()
+
+    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
+    def test_post_seer_write_token_single_run_on_open_pr_project_with_automation_off(
+        self, mock_trigger_explorer: MagicMock
+    ) -> None:
+        group = self.create_group()
+        group.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+        group.project.update_option("sentry:autofix_automation_tuning", "off")
         mock_trigger_explorer.return_value = self.create_seer_run(
             organization=self.organization, seer_run_state_id=123
         )
@@ -874,32 +949,6 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
 
         assert response.status_code == 202, response.data
         assert response.data["feature_id"] == AUTOFIX_FEATURE_ID
-
-    @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_seer_write_token_handoff_project_manual_run_needs_no_publish_scope(
-        self, mock_trigger_explorer: MagicMock
-    ) -> None:
-        # Manual runs don't hand off, so the project's open_pr setting doesn't apply.
-        group = self.create_group()
-        group.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
-        group.project.update_option("sentry:seer_automation_handoff_point", "root_cause")
-        group.project.update_option(
-            "sentry:seer_automation_handoff_target", "cursor_background_agent"
-        )
-        group.project.update_option("sentry:seer_automation_handoff_integration_id", 456)
-        mock_trigger_explorer.return_value = self.create_seer_run(
-            organization=self.organization, seer_run_state_id=123
-        )
-
-        with self.feature("organizations:autofix-single-run"):
-            response = self.client.post(
-                self._get_url(group.id),
-                data={},
-                format="json",
-                HTTP_AUTHORIZATION=self._seer_write_bearer(),
-            )
-
-        assert response.status_code == 202, response.data
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_run_state")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
@@ -1162,8 +1211,11 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.data["detail"]["code"] == "user-required"
         mock_trigger_explorer.assert_not_called()
 
+    @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
-    def test_post_kickoff_returns_sentry_run_id(self, mock_trigger_explorer: MagicMock) -> None:
+    def test_post_kickoff_returns_sentry_run_id(
+        self, mock_trigger_explorer: MagicMock, mock_count: MagicMock
+    ) -> None:
         group = self.create_group()
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=777)
         mock_trigger_explorer.return_value = run
@@ -1179,11 +1231,15 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
             "sentry_run_id": str(run.uuid),
             "feature_id": AUTOFIX_FEATURE_ID,
         }
+        assert not any(
+            c.args[0] == "seer.run.manual_continuation" for c in mock_count.call_args_list
+        )
 
+    @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_run_state")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_continue_with_sentry_run_id_resolves_to_numeric_id(
-        self, mock_trigger_explorer: MagicMock, mock_run_state: MagicMock
+        self, mock_trigger_explorer: MagicMock, mock_run_state: MagicMock, mock_count: MagicMock
     ) -> None:
         group = self.create_group()
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=555)
@@ -1211,6 +1267,11 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
             "feature_id": AUTOFIX_FEATURE_ID,
         }
         assert mock_trigger_explorer.call_args.kwargs["run_id"] == 555
+        mock_count.assert_any_call(
+            "seer.run.manual_continuation",
+            1,
+            attributes={"org_id": str(self.organization.id), "run_id": "555"},
+        )
         assert (
             mock_trigger_explorer.call_args.kwargs["billing_feature"]
             == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
@@ -1248,10 +1309,11 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         }
         assert mock_trigger_explorer.call_args.kwargs["run_id"] == 321
 
+    @patch("sentry.seer.endpoints.utils.sentry_sdk.metrics.count")
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_run_state")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
     def test_post_continue_while_processing_returns_409_with_the_run_in_flight(
-        self, mock_trigger_explorer: MagicMock, mock_run_state: MagicMock
+        self, mock_trigger_explorer: MagicMock, mock_run_state: MagicMock, mock_count: MagicMock
     ) -> None:
         """A step posted while one is still running is refused, and names the live run.
 
@@ -1280,6 +1342,9 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         assert response.data["run_id"] == 555
         assert response.data["sentry_run_id"] == str(run.uuid)
         mock_trigger_explorer.assert_not_called()
+        assert not any(
+            c.args[0] == "seer.run.manual_continuation" for c in mock_count.call_args_list
+        )
 
     @patch("sentry.seer.endpoints.group_ai_autofix.get_autofix_run_state")
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_autofix_agent")
@@ -2161,6 +2226,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         mock_handoff.assert_called_once()
         assert mock_handoff.call_args.kwargs["referrer"] == AutofixReferrer.GROUP_AUTOFIX_ENDPOINT
 
+    @patch.object(Response, "__class_getitem__", None, create=True)
     @patch("sentry.seer.endpoints.group_ai_autofix.trigger_coding_agent_handoff")
     def test_post_coding_agent_handoff_auto_creates_pr_by_default(
         self, mock_handoff: MagicMock
@@ -2180,6 +2246,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         )
 
         assert response.status_code == 202, response.data
+        assert response.data == mock_handoff.return_value
         mock_handoff.assert_called_once_with(
             group=group,
             run_id=123,

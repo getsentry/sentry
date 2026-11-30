@@ -15,6 +15,8 @@ import {AnsiText} from 'sentry/components/ansiText';
 import {Count} from 'sentry/components/count';
 import {EventMessage} from 'sentry/components/events/eventMessage';
 import {useFeedbackSDKIntegration} from 'sentry/components/feedbackButton/useFeedbackSDKIntegration';
+import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
+import {useAssessedImpact} from 'sentry/components/issues/impact/utils';
 import {TourElement} from 'sentry/components/tours/components';
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -71,6 +73,7 @@ export function GroupHeader({event, group, project}: GroupHeaderProps) {
   const issueTypeConfig = getConfigForIssueType(group, project);
 
   const issueItem = useIssueIdBreadcrumbItem({project, group});
+  const impact = useAssessedImpact(group);
 
   return (
     <Fragment>
@@ -223,6 +226,12 @@ export function GroupHeader({event, group, project}: GroupHeaderProps) {
                   <Text variant="muted">{t('Priority')}</Text>
                   <GroupPriority group={group} />
                 </Flex>
+                {impact && (
+                  <Flex align="center" gap="xs">
+                    <Text variant="muted">{t('Impact')}</Text>
+                    <ImpactBadge impact={impact} group={group} hovercard />
+                  </Flex>
+                )}
                 <Flex align="center" gap="xs">
                   <Text variant="muted">{t('Assignee')}</Text>
                   <GroupHeaderAssigneeSelector
