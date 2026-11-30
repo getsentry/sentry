@@ -73,6 +73,8 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "tracemetrics",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
         timeseries = response.data["timeSeries"][0]
@@ -144,6 +146,8 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "tracemetrics",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 

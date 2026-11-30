@@ -267,6 +267,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
         timeseries = response.data["timeSeries"][0]
@@ -316,6 +318,13 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         )
 
         assert response.status_code == 200, response.content
+        assert response.data["meta"] == {
+            "dataset": "spans",
+            "start": self.start.timestamp() * 1000,
+            "end": (self.start + timedelta(hours=4)).timestamp() * 1000,
+            "queryStart": start.timestamp() * 1000,
+            "queryEnd": end.timestamp() * 1000,
+        }
         (timeseries,) = response.data["timeSeries"]
         assert timeseries["values"] == build_expected_timeseries(
             self.start,
@@ -324,6 +333,29 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             ignore_accuracy=True,
             exceeds_query_range=[0, 3],
         )
+
+    def test_query_end_does_not_exceed_now(self) -> None:
+        now = self.start + timedelta(hours=2, minutes=30)
+        with freeze_time(now):
+            response = self._do_request(
+                data={
+                    "start": self.start,
+                    "end": self.start + timedelta(hours=4),
+                    "interval": "1h",
+                    "yAxis": "count()",
+                    "project": self.project.id,
+                    "dataset": "spans",
+                },
+            )
+
+        assert response.status_code == 200, response.content
+        assert response.data["meta"] == {
+            "dataset": "spans",
+            "start": self.start.timestamp() * 1000,
+            "end": (self.start + timedelta(hours=4)).timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": now.timestamp() * 1000,
+        }
 
     def test_debug_param(self) -> None:
         self.user = self.create_user("user@example.com", is_superuser=False)
@@ -434,6 +466,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": rounded_start.timestamp() * 1000,
             "end": rounded_end.timestamp() * 1000,
+            "queryStart": seven_days_ago.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 4
         timeseries = response.data["timeSeries"][0]
@@ -551,6 +585,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
         timeseries = response.data["timeSeries"][0]
@@ -595,6 +631,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
         timeseries = response.data["timeSeries"][0]
@@ -645,6 +683,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -721,6 +761,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 3
 
@@ -913,6 +955,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 3
 
@@ -1003,6 +1047,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -1071,6 +1117,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -1139,6 +1187,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 6
 
@@ -1278,6 +1328,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 3
 
@@ -1367,6 +1419,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 3
 
@@ -1490,6 +1544,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -1558,6 +1614,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 "dataset": "spans",
                 "start": self.start.timestamp() * 1000,
                 "end": self.end.timestamp() * 1000,
+                "queryStart": self.start.timestamp() * 1000,
+                "queryEnd": self.end.timestamp() * 1000,
             }
             assert len(response.data["timeSeries"]) == 1
 
@@ -1614,6 +1672,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -1682,6 +1742,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 3
 
@@ -1739,6 +1801,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -1790,6 +1854,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -1870,6 +1936,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 "dataset": "spans",
                 "start": self.start.timestamp() * 1000,
                 "end": self.end.timestamp() * 1000,
+                "queryStart": self.start.timestamp() * 1000,
+                "queryEnd": self.end.timestamp() * 1000,
             }
             assert len(response.data["timeSeries"]) == 1
 
@@ -1936,6 +2004,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
                 "dataset": "spans",
                 "start": self.start.timestamp() * 1000,
                 "end": self.end.timestamp() * 1000,
+                "queryStart": self.start.timestamp() * 1000,
+                "queryEnd": self.end.timestamp() * 1000,
             }
             assert len(response.data["timeSeries"]) == 1
 
@@ -1996,6 +2066,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 0
 
@@ -2066,6 +2138,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2128,6 +2202,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2178,6 +2254,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2227,6 +2305,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2260,6 +2340,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2314,6 +2396,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2353,6 +2437,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -2405,6 +2491,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2455,6 +2543,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -2505,6 +2595,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -2605,6 +2697,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2655,6 +2749,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 2
 
@@ -2745,6 +2841,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 3
 
@@ -2838,6 +2936,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2892,6 +2992,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 
@@ -2953,6 +3055,8 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             "dataset": "spans",
             "start": self.start.timestamp() * 1000,
             "end": self.end.timestamp() * 1000,
+            "queryStart": self.start.timestamp() * 1000,
+            "queryEnd": self.end.timestamp() * 1000,
         }
         assert len(response.data["timeSeries"]) == 1
 

@@ -766,6 +766,20 @@ class RPCBase:
             )
 
     @classmethod
+    def get_query_time_range(cls, params: SnubaParams) -> tuple[int, int]:
+        """The [start, end) range, in seconds, that update_timestamps filters timeseries queries on.
+
+        update_timestamps widens the params themselves to whole buckets, so call this before the query runs.
+        """
+        # Doing this via timestamps as its the most direct and matches how its stored under the hood
+        start = int(params.start_date.replace(tzinfo=None).timestamp())
+        end = min(
+            int(params.end_date.replace(tzinfo=None).timestamp()),
+            int(timezone.now().replace(tzinfo=None).timestamp()),
+        )
+        return start, end
+
+    @classmethod
     def update_timestamps(
         cls, params: SnubaParams, resolver: SearchResolver
     ) -> tuple[TraceItemFilter | None, SnubaParams]:
@@ -785,12 +799,7 @@ class RPCBase:
             and params.end is not None
             and params.granularity_secs is not None
         ):
-            # Doing this via timestamps as its the most direct and matches how its stored under the hood
-            start = int(params.start.replace(tzinfo=None).timestamp())
-            end = min(
-                int(params.end.replace(tzinfo=None).timestamp()),
-                int(timezone.now().replace(tzinfo=None).timestamp()),
-            )
+            start, end = cls.get_query_time_range(params)
             timeseries_definition, _ = resolver.resolve_attribute("timestamp")
             # Need timestamp as a double even though that's not how resolver does it so we can pass the timestamp in directly
             timeseries_column = AttributeKey(name=timeseries_definition.internal_name, type=DOUBLE)

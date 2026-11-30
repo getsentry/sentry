@@ -50,10 +50,34 @@ class StatsMeta(TypedDict):
     dataset: Annotated[str, ApiDescription("Dataset that was queried")]
     start: Annotated[
         float,
-        ApiDescription("Start of the queried time range, in milliseconds since the Unix epoch"),
+        ApiDescription(
+            "Start of the time range that the buckets cover, in milliseconds since the Unix epoch. "
+            "Can be earlier than `queryStart` when the requested start is not aligned to the interval"
+        ),
     ]
     end: Annotated[
-        float, ApiDescription("End of the queried time range, in milliseconds since the Unix epoch")
+        float,
+        ApiDescription(
+            "End of the time range that the buckets cover, in milliseconds since the Unix epoch. "
+            "Can be later than `queryEnd` when the requested end is not aligned to the interval or is in the future"
+        ),
+    ]
+    queryStart: NotRequired[
+        Annotated[
+            float,
+            ApiDescription(
+                "Start of the time range that was queried, inclusive, in milliseconds since the Unix epoch"
+            ),
+        ]
+    ]
+    queryEnd: NotRequired[
+        Annotated[
+            float,
+            ApiDescription(
+                "End of the time range that was queried, exclusive, in milliseconds since the Unix epoch. "
+                "Never later than the time of the query"
+            ),
+        ]
     ]
     ingestion: NotRequired[IngestionMeta]
     isCached: NotRequired[

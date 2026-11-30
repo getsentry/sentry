@@ -325,7 +325,12 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             self.validate_comparison_delta(comparison_delta, snuba_params, organization)
             rollup = self.get_rollup(request, snuba_params, top_events, use_rpc)
             snuba_params.granularity_secs = rollup
-            query_range = (snuba_params.start_date, snuba_params.end_date)
+            # Read the range before the query runs, as RPC datasets widen snuba_params to whole buckets.
+            query_range = (
+                dataset.get_query_time_range(snuba_params)
+                if use_rpc
+                else (snuba_params.start_date.timestamp(), snuba_params.end_date.timestamp())
+            )
             axes = request.GET.getlist("yAxis", ["count()"])
             include_measured_ingestion_delay_metadata = features.has(
                 "organizations:measured-ingestion-delay-metadata",
@@ -375,6 +380,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     dataset,
                     organization,
                     query_range,
+                    use_rpc,
                     ingestion_delay_status,
                 ),
                 status=200,
@@ -634,7 +640,8 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         rollup: int,
         dataset: ModuleType,
         organization: Organization,
-        query_range: tuple[datetime, datetime],
+        query_range: tuple[float, float],
+        use_rpc: bool,
         ingestion_delay_status: IngestionDelayStatus | None = None,
     ) -> StatsResponse:
         # We need the current timestamp for the Ingestion Delay incomplete reason
@@ -645,6 +652,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             start=snuba_params.start_date.timestamp() * 1000,
             end=snuba_params.end_date.timestamp() * 1000,
         )
+        if use_rpc:
+            stats_meta["queryStart"] = query_range[0] * 1000
+            stats_meta["queryEnd"] = query_range[1] * 1000
         if snuba_params.debug:
             debug_info = None
             if isinstance(result, SnubaTSResult) and "debug_info" in result.data["meta"]:
@@ -670,8 +680,8 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             retention_start=now - timedelta(days=retention_days).total_seconds()
             if retention_days
             else None,
-            query_start=query_range[0].timestamp(),
-            query_end=query_range[1].timestamp(),
+            query_start=query_range[0],
+            query_end=query_range[1],
         )
 
         response = StatsResponse(
