@@ -63,6 +63,7 @@ export function AgentHandoffProductPrompt({
           context={context}
           onCopyPrompt={copyPrompt}
           onSelect={onSelect}
+          revealedCode={handoff.revealedCode}
         />
 
         <Flex align="center" gap="md">
@@ -93,11 +94,7 @@ export function AgentHandoffProductPrompt({
           </Flex>
         </Flex>
 
-        <HandoffPromptAlerts
-          useIpPinning={useIpPinning}
-          error={handoff.error}
-          fallbackPrompt={handoff.fallbackPrompt}
-        />
+        <HandoffPromptAlerts useIpPinning={useIpPinning} error={handoff.error} />
       </Stack>
 
       <Stack gap="xs">

@@ -25,6 +25,7 @@ interface Handoff {
 }
 
 interface PreparedPrompt {
+  code: string;
   handoffId: string;
   text: string;
 }
@@ -64,26 +65,68 @@ function isHandoffStale<Flow extends AgentHandoffFlow>(
 }
 
 /**
- * Carries the minted prompt so the UI can let the user copy it by hand when the
- * browser blocks clipboard writes.
+ * Carries the handoff code so the prompt box can show it when every way to write the
+ * clipboard failed, leaving the user to copy the prompt by hand.
  */
-export class ClipboardBlockedError extends Error {
-  readonly prompt: string;
+class ClipboardBlockedError extends Error {
+  readonly code: string;
 
-  constructor(prompt: string) {
+  constructor(code: string) {
     super(
       t(
-        'Unable to copy your agent prompt. Allow clipboard access and try again, or show the prompt and copy it yourself.'
+        'Unable to copy your agent prompt. Select the prompt above and copy it yourself, or allow clipboard access and try again.'
       )
     );
     this.name = 'ClipboardBlockedError';
-    this.prompt = prompt;
+    this.code = code;
+  }
+}
+
+/**
+ * The legacy copy command writes through a copy event, so no temporary text field is
+ * needed to hold a selection. Some browsers still allow it when the async clipboard API is
+ * missing or blocked.
+ */
+function legacyCopy(text: string): boolean {
+  let copied = false;
+  const handleCopy = (event: ClipboardEvent) => {
+    if (!event.clipboardData) {
+      return;
+    }
+    event.clipboardData.setData('text/plain', text);
+    event.preventDefault();
+    // The prompt box turns its own copy events into a new copyPrompt call.
+    event.stopImmediatePropagation();
+    copied = true;
+  };
+
+  document.addEventListener('copy', handleCopy, {capture: true});
+  try {
+    return document.execCommand('copy') && copied;
+  } catch {
+    return false;
+  } finally {
+    document.removeEventListener('copy', handleCopy, {capture: true});
+  }
+}
+
+/**
+ * writeText works in browsers that lack ClipboardItem, and the legacy command covers some
+ * permission policies that block the async clipboard API.
+ */
+async function fallbackCopy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return legacyCopy(text);
   }
 }
 
 /**
  * Mints short-lived handoff codes and copies a prompt containing them without exposing
- * the code in the UI unless the clipboard write fails. Valid codes are cached until their
+ * the code in the UI. Only when the clipboard can't be written does it expose the code, as
+ * revealedCode, so the user can copy the prompt by hand. Valid codes are cached until their
  * context changes or they approach expiration, and concurrent copy requests share the same
  * operation. Call copyPrompt directly from the user gesture that authorizes clipboard
  * access.
@@ -111,6 +154,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
     const cachedHandoff = handoff.current;
     if (cachedHandoff && !isHandoffStale(cachedHandoff, promptContext)) {
       return {
+        code: cachedHandoff.code,
         handoffId: cachedHandoff.handoffId,
         text: formatPrompt(cachedHandoff.code, flow, options.context),
       };
@@ -131,6 +175,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
       handoff.current = {...minted, ...promptContext};
 
       return {
+        code: minted.code,
         handoffId: minted.handoffId,
         text: formatPrompt(minted.code, flow, options.context),
       };
@@ -156,21 +201,22 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
         }),
       ]);
     } catch {
-      // Insecure contexts and older browsers lack the async clipboard API entirely.
+      // Insecure contexts and older browsers lack navigator.clipboard or ClipboardItem.
       clipboardWrite = Promise.reject(new Error('Clipboard API unavailable'));
     }
 
     return Promise.allSettled([preparedPrompt, clipboardPayload, clipboardWrite]).then(
-      ([promptResult, , clipboardResult]) => {
+      async ([promptResult, , clipboardResult]) => {
         if (promptResult.status === 'rejected') {
           throw promptResult.reason;
         }
 
-        if (clipboardResult.status === 'rejected') {
-          throw new ClipboardBlockedError(promptResult.value.text);
+        const {code, handoffId, text} = promptResult.value;
+        if (clipboardResult.status === 'rejected' && !(await fallbackCopy(text))) {
+          throw new ClipboardBlockedError(code);
         }
 
-        return promptResult.value.handoffId;
+        return handoffId;
       }
     );
   }
@@ -196,9 +242,12 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
   return {
     copyPrompt,
     error: mutation.error,
-    /** The full prompt, available only after the browser refused the clipboard write. */
-    fallbackPrompt:
-      mutation.error instanceof ClipboardBlockedError ? mutation.error.prompt : null,
+    /**
+     * Tied to the mutation error, so a retry or reset hides the code again and it can't
+     * drift from the cached handoff.
+     */
+    revealedCode:
+      mutation.error instanceof ClipboardBlockedError ? mutation.error.code : null,
     isPending: mutation.isPending,
     isSuccess: mutation.isSuccess,
     reset: mutation.reset,

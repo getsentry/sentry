@@ -49,6 +49,7 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
         context={context}
         onCopyPrompt={copyPrompt}
         onSelect={onSelect}
+        revealedCode={handoff.revealedCode}
         topRightAction={
           <Button
             aria-label={t('Copy agent prompt')}
@@ -88,11 +89,7 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
         </Flex>
       </Flex>
 
-      <HandoffPromptAlerts
-        useIpPinning={useIpPinning}
-        error={handoff.error}
-        fallbackPrompt={handoff.fallbackPrompt}
-      />
+      <HandoffPromptAlerts useIpPinning={useIpPinning} error={handoff.error} />
     </Stack>
   );
 }

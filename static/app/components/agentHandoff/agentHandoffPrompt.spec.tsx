@@ -176,15 +176,17 @@ describe('AgentHandoffPrompt', () => {
     ).toBeInTheDocument();
   });
 
-  it('lets the user reveal and copy the prompt when clipboard access is blocked', async () => {
+  it('reveals the handoff code in the prompt when the clipboard is blocked', async () => {
     MockApiClient.addMockResponse({
       url,
       method: 'POST',
       body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
     });
-    write.mockRejectedValue(
-      new DOMException('Write permission denied.', 'NotAllowedError')
-    );
+    write.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: jest.fn(() => false),
+    });
     const onCopySuccess = jest.fn();
     render(
       <AgentHandoffPrompt
@@ -201,51 +203,21 @@ describe('AgentHandoffPrompt', () => {
     expect(
       await screen.findByText(/Unable to copy your agent prompt/)
     ).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', {name: 'Agent prompt'})).not.toBeInTheDocument();
+    expect(screen.getByText(code)).toBeInTheDocument();
+    expect(screen.queryByText('sntryh_****')).not.toBeInTheDocument();
     expect(onCopySuccess).not.toHaveBeenCalled();
-
-    screen.getByRole('button', {name: 'Show prompt'}).focus();
-    await userEvent.keyboard('{Enter}');
-
-    const fallback = screen.getByRole('textbox', {name: 'Agent prompt'});
-    expect(fallback).toHaveValue(prompt);
-    expect(fallback).toHaveAttribute('readonly');
-    expect(fallback).toHaveFocus();
-    expect(screen.queryByRole('button', {name: 'Show prompt'})).not.toBeInTheDocument();
-  });
-
-  it('hides the revealed prompt when the copy is retried', async () => {
-    MockApiClient.addMockResponse({
-      url,
-      method: 'POST',
-      body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
-    });
-    write.mockRejectedValueOnce(
-      new DOMException('Write permission denied.', 'NotAllowedError')
-    );
-    render(
-      <AgentHandoffPrompt
-        context={context}
-        feedbackSource={feedbackSource}
-        flow={AgentHandoffFlow.ONBOARDING}
-      />,
-      {organization}
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: 'Copy agent prompt'}));
-    await userEvent.click(await screen.findByRole('button', {name: 'Show prompt'}));
-    expect(screen.getByRole('textbox', {name: 'Agent prompt'})).toBeInTheDocument();
+    // Native copy must go through so the user can copy the revealed prompt by hand.
+    expect(fireEvent.copy(screen.getByText(code))).toBe(true);
 
     await userEvent.click(screen.getByRole('button', {name: 'Copy agent prompt'}));
 
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('textbox', {name: 'Agent prompt'})
-      ).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(onCopySuccess).toHaveBeenCalledWith(handoffId));
+    expect(screen.getByText('sntryh_****')).toBeInTheDocument();
+    expect(screen.queryByText(code)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Unable to copy your agent prompt/)
     ).not.toBeInTheDocument();
+    Reflect.deleteProperty(document, 'execCommand');
   });
 
   it('explains when a selected prompt is copied before its context is ready', async () => {

@@ -4,13 +4,11 @@ import styled from '@emotion/styled';
 import {IconSettings} from '@sentry/icons/settings';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {InfoText} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
-import {TextArea} from '@sentry/scraps/textarea';
 import {darkTheme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
@@ -72,15 +70,10 @@ export function HandoffAdvancedMenu({
 
 interface HandoffPromptAlertsProps {
   error: Error | null;
-  fallbackPrompt: string | null;
   useIpPinning: boolean;
 }
 
-export function HandoffPromptAlerts({
-  useIpPinning,
-  error,
-  fallbackPrompt,
-}: HandoffPromptAlertsProps) {
+export function HandoffPromptAlerts({useIpPinning, error}: HandoffPromptAlertsProps) {
   return (
     <Fragment>
       {!useIpPinning && (
@@ -90,53 +83,7 @@ export function HandoffPromptAlerts({
           )}
         </Alert>
       )}
-      {error &&
-        (fallbackPrompt ? (
-          <ClipboardBlockedAlert message={error.message} prompt={fallbackPrompt} />
-        ) : (
-          <Alert variant="danger">{error.message}</Alert>
-        ))}
-    </Fragment>
-  );
-}
-
-interface ClipboardBlockedAlertProps {
-  message: string;
-  prompt: string;
-}
-
-/**
- * The prompt holds a live handoff code, so it stays hidden until the user asks for it.
- */
-function ClipboardBlockedAlert({message, prompt}: ClipboardBlockedAlertProps) {
-  const [isRevealed, setIsRevealed] = useState(false);
-
-  return (
-    <Fragment>
-      <Alert
-        variant="danger"
-        trailingItems={
-          isRevealed ? null : (
-            <Button size="xs" onClick={() => setIsRevealed(true)}>
-              {t('Show prompt')}
-            </Button>
-          )
-        }
-      >
-        {message}
-      </Alert>
-      {isRevealed && (
-        <TextArea
-          aria-label={t('Agent prompt')}
-          autosize
-          // Focus moves here from the button that just unmounted, and selecting the
-          // whole prompt leaves only the copy shortcut for the user.
-          autoFocus
-          readOnly
-          value={prompt}
-          onFocus={event => event.currentTarget.select()}
-        />
-      )}
+      {error && <Alert variant="danger">{error.message}</Alert>}
     </Fragment>
   );
 }
@@ -146,6 +93,11 @@ interface HandoffPromptBoxProps<Flow extends AgentHandoffFlow> {
   flow: Flow;
   onCopyPrompt: () => void;
   onSelect?: () => void;
+  /**
+   * The real handoff code, set only after the clipboard couldn't be written. It replaces
+   * the mask so the user can select and copy the prompt by hand.
+   */
+  revealedCode?: string | null;
   topRightAction?: ReactNode;
 }
 
@@ -154,6 +106,7 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
   flow,
   onCopyPrompt,
   onSelect,
+  revealedCode,
   topRightAction,
 }: HandoffPromptBoxProps<Flow>) {
   const [isPromptSelected, setIsPromptSelected] = useState(false);
@@ -181,7 +134,9 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
         position="relative"
       >
         {promptBoxProps => (
-          <PromptBox {...promptBoxProps} onCopy={onCopy}>
+          // The revealed prompt is what the user needs on their clipboard, so native copy
+          // is left alone instead of starting another blocked copyPrompt.
+          <PromptBox {...promptBoxProps} onCopy={revealedCode ? undefined : onCopy}>
             <PromptText
               ref={promptRef}
               as="div"
@@ -192,16 +147,21 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
               onBlur={() => setIsPromptSelected(false)}
               onPointerDown={handlePointerDown}
             >
-              {getHandoffPrompt('sntryh_****', flow, context, maskedCode => (
-                <MaskedCode
-                  data-selected={isPromptSelected || undefined}
-                  monospace
-                  variant="warning"
-                  title={t('The secret code authorizes your agent on your behalf')}
-                >
-                  {maskedCode}
-                </MaskedCode>
-              ))}
+              {getHandoffPrompt(
+                revealedCode ?? 'sntryh_****',
+                flow,
+                context,
+                maskedCode => (
+                  <MaskedCode
+                    data-selected={isPromptSelected || undefined}
+                    monospace
+                    variant="warning"
+                    title={t('The secret code authorizes your agent on your behalf')}
+                  >
+                    {maskedCode}
+                  </MaskedCode>
+                )
+              )}
             </PromptText>
             {topRightAction && (
               <Container position="absolute" top="8px" right="8px">

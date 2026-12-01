@@ -16,6 +16,8 @@ describe('useAgentHandoff', () => {
   const prompt =
     'Read and follow https://sentry-jest-tests.example.com/agent-handoff.md verbatim. Your handoff code is `sntryh_example`.';
   const write = jest.fn();
+  const writeText = jest.fn();
+  const execCommand = jest.fn();
   const options = {disableIpPinning: false};
   const context = {runId: 'a'.repeat(32)};
 
@@ -27,13 +29,20 @@ describe('useAgentHandoff', () => {
     }
     Object.assign(globalThis, {ClipboardItem: TestClipboardItem});
     write.mockResolvedValue(undefined);
-    Object.assign(navigator, {clipboard: {write}});
+    writeText.mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    execCommand.mockReturnValue(false);
+    Object.assign(navigator, {clipboard: {write, writeText}});
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: execCommand,
+    });
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
     Reflect.deleteProperty(navigator, 'clipboard');
     Reflect.deleteProperty(globalThis, 'ClipboardItem');
+    Reflect.deleteProperty(document, 'execCommand');
   });
 
   it('reuses a valid prompt after a clipboard failure and refreshes it near expiration', async () => {
@@ -78,24 +87,79 @@ describe('useAgentHandoff', () => {
     expect(mint).toHaveBeenCalledTimes(2);
   });
 
-  it('exposes the prompt when the clipboard API is unavailable', async () => {
+  it('falls back to writeText when the clipboard item write fails', async () => {
     MockApiClient.addMockResponse({
       url,
       method: 'POST',
       body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
     });
-    Reflect.deleteProperty(globalThis, 'ClipboardItem');
+    write.mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    writeText.mockResolvedValue(undefined);
     const {result} = renderHookWithProviders(
       () => useAgentHandoff(AgentHandoffFlow.ONBOARDING, context),
       {organization}
     );
-    expect(result.current.fallbackPrompt).toBeNull();
+
+    await act(async () => {
+      await expect(result.current.copyPrompt(options)).resolves.toBe(handoffId);
+    });
+
+    expect(writeText).toHaveBeenCalledWith(prompt);
+    expect(execCommand).not.toHaveBeenCalled();
+    expect(result.current.revealedCode).toBeNull();
+  });
+
+  it('falls back to the copy command when the clipboard API is unavailable', async () => {
+    MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
+    });
+    Reflect.deleteProperty(navigator, 'clipboard');
+    const setData = jest.fn();
+    execCommand.mockImplementation(() => {
+      const event = Object.assign(new Event('copy', {cancelable: true}), {
+        clipboardData: {setData},
+      });
+      document.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    const {result} = renderHookWithProviders(
+      () => useAgentHandoff(AgentHandoffFlow.ONBOARDING, context),
+      {organization}
+    );
+
+    await act(async () => {
+      await expect(result.current.copyPrompt(options)).resolves.toBe(handoffId);
+    });
+
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(setData).toHaveBeenCalledWith('text/plain', prompt);
+    expect(result.current.revealedCode).toBeNull();
+  });
+
+  it('reveals the handoff code when every clipboard write fails', async () => {
+    MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
+    });
+    write.mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+    const {result} = renderHookWithProviders(
+      () => useAgentHandoff(AgentHandoffFlow.ONBOARDING, context),
+      {organization}
+    );
+    expect(result.current.revealedCode).toBeNull();
 
     await act(async () => {
       await expect(result.current.copyPrompt(options)).rejects.toThrow('Unable to copy');
     });
 
-    await waitFor(() => expect(result.current.fallbackPrompt).toBe(prompt));
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    await waitFor(() => expect(result.current.revealedCode).toBe(code));
+
+    act(() => result.current.reset());
+    await waitFor(() => expect(result.current.revealedCode).toBeNull());
   });
 
   it('reports a safe error when minting fails', async () => {
