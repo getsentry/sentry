@@ -42,7 +42,7 @@ export function useSeerAutoReloadModalLink(organization: Organization) {
     // the modal.
     if (hasSeerWallet && !hasOpenedRef.current) {
       hasOpenedRef.current = true;
-      openSeerAutoTopUpModal({organization, denialReason});
+      openSeerAutoTopUpModal({organization, denialReason, source: 'link'});
     }
     // Clear the hash so a refresh doesn't open the modal again. The modal
     // only closes when the path changes, so it stays open.

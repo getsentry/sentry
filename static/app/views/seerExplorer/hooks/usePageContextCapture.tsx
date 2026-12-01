@@ -36,8 +36,6 @@ const STRUCTURED_CONTEXT_ROUTES = new Set([
   '/issues/:groupId/events/:eventId/',
   '/issues/:groupId/replays/',
   '/issues/:groupId/attachments/',
-  '/issues/:groupId/distributions/',
-  '/issues/:groupId/distributions/:tagKey/',
   '/monitors/',
   '/monitors/:detectorId/',
   '/monitors/:detectorId/edit/',
@@ -69,8 +67,6 @@ const PAGE_CONTEXT_READY_NODES = new Map<string, LLMContextNodeType[]>([
   ['/issues/:groupId/events/:eventId/', ['issue-detail']],
   ['/issues/:groupId/replays/', ['issue-detail']],
   ['/issues/:groupId/attachments/', ['issue-detail']],
-  ['/issues/:groupId/distributions/', ['issue-detail']],
-  ['/issues/:groupId/distributions/:tagKey/', ['issue-detail']],
   ['/seer/investigations/:investigationId/', ['investigation']],
 ]);
 
