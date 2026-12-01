@@ -4854,6 +4854,15 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Store the heal scheduler state in the Django cache as a plain dict instead of a pickled pydantic
+# model, so the cached bytes survive a pydantic major-version change in either direction.
+register(
+    "issues.derived.heal-state.store-as-dict",
+    default=False,
+    type=Bool,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Issues derived data — generate_project_derived_data task
 # Number of groups per batch task when fanning out project-wide processing.
 register(

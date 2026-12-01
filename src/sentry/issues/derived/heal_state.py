@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
+from sentry import options
+from sentry.utils import metrics
 from sentry.workflow_engine.caches.mapping import CacheMapping
+
+logger = logging.getLogger(__name__)
 
 # Sliding TTL, refreshed whenever state is saved (any mark or hash change). Continuous
 # processing keeps state alive; once it goes quiet, expiry schedules a fresh discovery
@@ -25,19 +30,52 @@ class HealSchedulerState(BaseModel):
     discovered_at: datetime | None = None
 
 
-_state_cache = CacheMapping[Literal["state"], HealSchedulerState](
+# The Django cache pickles its values, and a pickled pydantic model does not load across pydantic
+# major versions (INC-835). With the option on, store plain data and rebuild the model on read.
+_STORE_AS_DICT_OPTION = "issues.derived.heal-state.store-as-dict"
+
+_state_cache = CacheMapping[Literal["state"], HealSchedulerState | dict[str, Any]](
     lambda key: key,
     namespace="issues-derived-heal",
     ttl_seconds=_STATE_TTL_SECONDS,
 )
 
 
+def _to_plain(state: HealSchedulerState) -> dict[str, Any]:
+    # Built by hand so this reads the same under pydantic 1 and 2.
+    return {
+        "version": state.version,
+        "head_hash": state.head_hash,
+        "stale": dict(state.stale),
+        "discovered_at": state.discovered_at,
+    }
+
+
 def load_state() -> HealSchedulerState | None:
-    state = _state_cache.get("state")
-    if not isinstance(state, HealSchedulerState) or state.version != CURRENT_STATE_VERSION:
+    try:
+        value = _state_cache.get("state")
+    except Exception:
+        # An entry pickled by another pydantic version can fail to unpickle in arbitrary ways.
+        # Treat it as a miss: discovery reruns and rewrites the state.
+        logger.warning("heal_state.unreadable_cache_entry", exc_info=True)
+        metrics.incr("issues.derived.heal_state.unreadable_cache_entry")
         return None
-    return state
+
+    state: HealSchedulerState | None
+    if isinstance(value, dict):
+        try:
+            state = HealSchedulerState(**value)
+        except (ValidationError, TypeError):
+            return None
+    elif isinstance(value, HealSchedulerState):
+        state = value
+    else:
+        return None
+    return state if state.version == CURRENT_STATE_VERSION else None
 
 
 def save_state(state: HealSchedulerState) -> None:
-    _state_cache.set("state", state)
+    if options.get(_STORE_AS_DICT_OPTION):
+        _state_cache.set("state", _to_plain(state))
+    else:
+        _state_cache.set("state", state)
