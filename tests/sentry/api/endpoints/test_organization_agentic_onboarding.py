@@ -122,7 +122,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
                     "stage": "create_project",
                     "status": "completed",
                     "eventNote": "Project already existed.",
-                    "extra": {"projectSlugs": ["frontend", "backend"]},
+                    "extra": {"projectSlugs": ["frontend", "backend", "frontend"]},
                 },
             )
 
@@ -655,7 +655,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
             token,
             stage="receive_verification_error",
             status="active",
-            extra={"issueIds": [f"0{issue.id}", short_id.lower()]},
+            extra={"issueIds": [f"0{issue.id}", str(issue.id), short_id.lower(), short_id]},
         )
 
         assert response.status_code == 200, response.content

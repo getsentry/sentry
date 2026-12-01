@@ -141,6 +141,9 @@ class CreateProjectExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
         child=serializers.SlugField(), max_length=MAX_STAGE_EXTRA_VALUES
     )
 
+    def validate_project_slugs(self, project_slugs: list[str]) -> list[str]:
+        return list(dict.fromkeys(project_slugs))
+
 
 class VerificationErrorExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
     issue_ids = serializers.ListField(
@@ -149,7 +152,7 @@ class VerificationErrorExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
     )
 
     def validate_issue_ids(self, issue_ids: list[str]) -> list[str]:
-        return [_canonical_issue_id(issue_id) for issue_id in issue_ids]
+        return list(dict.fromkeys(_canonical_issue_id(issue_id) for issue_id in issue_ids))
 
 
 EXTRA_SERIALIZER_BY_STAGE = {
