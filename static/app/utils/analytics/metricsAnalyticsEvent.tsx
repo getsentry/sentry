@@ -59,6 +59,7 @@ export type MetricsAnalyticsEventParameters = {
     save_type: 'save_new_query';
     ui_source: string;
   };
+  'metrics.table.row_json_viewed': {metric_id: string; organization: Organization};
 };
 
 type MetricsAnalyticsEventKey = keyof MetricsAnalyticsEventParameters;
@@ -73,4 +74,5 @@ export const metricsAnalyticsEventMap: Record<MetricsAnalyticsEventKey, string |
     'Metrics Explore Empty State (Onboarding) - Platform Docs Viewed',
   'metrics.save_as': 'Metrics Save As',
   'metrics.save_query_modal': 'Metrics Save Query Modal',
+  'metrics.table.row_json_viewed': 'Metrics Row JSON Viewed',
 };
