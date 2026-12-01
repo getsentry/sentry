@@ -32,6 +32,20 @@ class NotificationTaskTests(TestCase):
         assert notification.call_args.args == (self.organization, "some_value")
         notification.return_value.send.assert_called_once_with()
 
+    @patch(
+        "sentry.testutils.helpers.notifications.AnotherDummyNotification",
+    )
+    def test_end_to_end_with_rpc_user(self, notification: MagicMock) -> None:
+        # An API token's user is a bare RpcUser, not one in a SimpleLazyObject.
+        rpc_user = serialize_generic_user(self.user)
+        assert rpc_user
+        notification.__name__ = "AnotherDummyNotification"
+        register()(notification)
+        with self.tasks():
+            async_send_notification(AnotherDummyNotification, self.organization, rpc_user)
+
+        assert notification.call_args.args == (self.organization, rpc_user)
+
     @patch("sentry.notifications.utils.tasks._send_notification.delay")
     def test_call_task(self, mock_delay: MagicMock) -> None:
         register()(AnotherDummyNotification)

@@ -1,6 +1,34 @@
+import subprocess
+import sys
+
 from sentry.integrations.types import ExternalProviders
 from sentry.notifications.platform.types import NotificationProviderKey, NotificationSource
 from sentry.testutils.cases import TestCase
+
+# A task worker configures Django but never loads the URLconf, which is what imports the
+# request endpoints. The worker resolves the notification class by name from the registry.
+TASK_WORKER_SCRIPT = """
+import sys
+
+from sentry.runner import configure
+
+configure()
+
+from sentry.notifications.class_manager import get
+
+for name in (
+    "IntegrationRequestNotification",
+    "InviteRequestNotification",
+    "JoinRequestNotification",
+):
+    get(name)
+
+assert "sentry.core.endpoints.organization_member_requests_join" not in sys.modules
+"""
+
+
+def test_task_worker_resolves_organization_request_notifications() -> None:
+    subprocess.check_call([sys.executable, "-c", TASK_WORKER_SCRIPT])
 
 
 class NotificationsDjangoAppTest(TestCase):
