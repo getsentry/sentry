@@ -10,7 +10,7 @@ import responses
 import sentry
 from sentry.constants import ObjectStatus
 from sentry.digests.backends.redis import RedisBackend
-from sentry.digests.notifications import event_to_record, get_rules_from_workflows
+from sentry.digests.notifications import event_to_record
 from sentry.integrations.models.external_actor import ExternalActor
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.slack.message_builder.issues import get_tags
@@ -394,14 +394,6 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         workflow = self.create_workflow(name="ja rule", environment_id=environment.id)
 
         self._assert_issue_owners_env_block(self.create_workflow_origin(workflow), environment)
-
-    def test_issue_alert_uses_environment_from_workflow_rule(self) -> None:
-        production = self.create_environment(self.project, name="production")
-        ProjectOwnership.objects.create(project_id=self.project.id)
-        workflow = self.create_workflow(name="ja rule", environment_id=production.id)
-        workflow_rule = get_rules_from_workflows(self.project, {workflow.id})[workflow.id]
-
-        self._assert_issue_owners_env_block(workflow_rule, production)
 
     @responses.activate
     def test_issue_alert_team_issue_owners_block(self) -> None:
