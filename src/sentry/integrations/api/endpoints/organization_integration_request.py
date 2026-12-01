@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -52,6 +54,42 @@ def get_provider_name(provider_type: str, provider_slug: str) -> str | _StrPromi
     return None
 
 
+class OrganizationIntegrationRequestSerializer(serializers.Serializer[dict[str, str | None]]):
+    # allows null and blank since post() did, so no request that worked starts 400ing
+    providerType = serializers.ChoiceField(
+        choices=["first_party", "plugin", "sentry_app", CATEGORY_PROVIDER_TYPE],
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text="The kind of provider that providerSlug names.",
+    )
+    providerSlug = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            "Unique string that identifies the integration, or with providerType category, an "
+            "integrations directory category such as source code management. Leave it and "
+            "providerType out to request any integration."
+        ),
+    )
+    message = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text="Optional message from the requester to the owners.",
+    )
+    repoName = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            "Repo to connect source control for. Only used with the source code management "
+            "category."
+        ),
+    )
+
+
 @cell_silo_endpoint
 class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
     owner = ApiOwner.INTEGRATION_PLATFORM
@@ -59,6 +97,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         "POST": ApiPublishStatus.PRIVATE,
     }
 
+    @extend_schema(request=OrganizationIntegrationRequestSerializer)
     def post(self, request: Request, organization: Organization) -> Response:
         """
         Email the organization owners asking them to install an integration.
@@ -66,26 +105,19 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         When a non-owner user views integrations in the integrations directory,
         they lack the ability to install them themselves. POSTing to this API
         alerts users with permission that there is demand for this integration.
-
-        :param string providerSlug: Unique string that identifies the integration, or with
-                                    providerType "category", an integrations directory
-                                    category such as "source code management". Leave it and
-                                    providerType out to request any integration.
-        :param string providerType: One of: first_party, plugin, sentry_app, category.
-        :param string message: Optional message from the requester to the owners.
-        :param string repoName: With the "source code management" category, the repo source
-                                control is needed for. The email's button then opens the modal
-                                that connects source control for it.
         """
-
-        provider_type = request.data.get("providerType")
-        provider_slug = request.data.get("providerSlug")
-        message_option = request.data.get("message", "").strip()
-        repo_name = request.data.get("repoName")
 
         requester = request.user
         if any(is_acting_user(requester, user.id) for user in organization.get_owners()):
             return Response({"detail": "User can install integration"}, status=200)
+
+        serializer = OrganizationIntegrationRequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+        provider_type = serializer.validated_data.get("providerType")
+        provider_slug = serializer.validated_data.get("providerSlug")
+        message_option = serializer.validated_data.get("message") or ""
+        repo_name = serializer.validated_data.get("repoName")
 
         provider_name = None
         if provider_slug is not None or provider_type is not None:
@@ -96,7 +128,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
                 return Response({"detail": f"Provider {provider_slug} not found"}, status=400)
 
         if (
-            not isinstance(repo_name, str)
+            repo_name is None
             or provider_type != CATEGORY_PROVIDER_TYPE
             or provider_slug != SCM_CATEGORY
             or not features.has(

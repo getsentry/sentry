@@ -654,7 +654,7 @@ def generate_autofix_handoff_prompt(
     single_run_root_cause = artifacts.get(SINGLE_RUN_ROOT_CAUSE_KEY)
     if single_run_root_cause and single_run_root_cause.data:
         parts.append("## Root Cause Analysis")
-        for field in ("headline", "cause"):
+        for field in ("headline", "cause", "details"):
             if single_run_root_cause.data.get(field):
                 parts.append(single_run_root_cause.data[field])
 
