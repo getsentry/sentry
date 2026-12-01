@@ -323,7 +323,11 @@ def _entry_investigations(
         for row in notebooks
     }
     return {
-        item: details.get((organization_ids.get(item.project_id), item.data["notebook_id"]))
+        item: (
+            details.get((organization_ids[item.project_id], item.data["notebook_id"]))
+            if item.project_id in organization_ids
+            else None
+        )
         for item in links
     }
 
