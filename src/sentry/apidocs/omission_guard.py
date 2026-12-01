@@ -223,7 +223,7 @@ def _claimed(
             return False
         if _claimed_in_typed_dict(key[3:], old, new, declared):
             return True
-        if _claimed_typed_dict_deprecation(key[2], key[3:], declared, before, after):
+        if _claimed_typed_dict_deprecation(key[3:], old, new, declared):
             return True
         if len(key) >= 5 and key[3] == "properties" and key[4] in declared.deprecated:
             # Compared as a whole property: drf-spectacular wraps a deprecated $ref in allOf.
@@ -255,29 +255,18 @@ def _claimed_in_typed_dict(rest: tuple[str, ...], old: Any, new: Any, declared: 
 
 
 def _claimed_typed_dict_deprecation(
-    component: str,
-    rest: tuple[str, ...],
-    declared: Declared,
-    before: Mapping[str, Any],
-    after: Mapping[str, Any],
+    rest: tuple[str, ...], old: Any, new: Any, declared: Declared
 ) -> bool:
-    """A TypedDict's deprecation only adds deprecated: true to its own fields at its own pointer,
-    so each field is compared as a whole."""
+    """A TypedDict's deprecation only adds deprecated: true to its own fields at its own pointer.
+
+    Anything that changes inside the field (i.e a nested TypedDict's omission) is checked at that TypedDict's own pointer."""
     for pointer, deprecated in declared.nested_deprecated.items():
         if rest[: len(pointer)] != pointer:
             continue
         inner = rest[len(pointer) :]
-        if len(inner) >= 2 and inner[0] == "properties" and inner[1] in deprecated:
-            spot = (*pointer, "properties", inner[1])
-            return _marked_deprecated(
-                _at(_component(before, component), spot), _at(_component(after, component), spot)
-            )
+        if len(inner) == 3 and inner[0] == "properties" and inner[1] in deprecated:
+            return inner[2] == "deprecated" and old is _ABSENT and new is True
     return False
-
-
-def _component(document: Mapping[str, Any], name: str) -> Mapping[str, Any]:
-    """The component schema called `name`, or an empty one when it isn't in `document`."""
-    return document.get("components", {}).get("schemas", {}).get(name) or {}
 
 
 def _body_requirement_followed(

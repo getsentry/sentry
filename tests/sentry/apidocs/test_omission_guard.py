@@ -395,6 +395,70 @@ def test_a_typed_dict_deprecation_that_changes_a_sibling_field_fails_the_build()
     assert "name" in str(exc.value)
 
 
+@sentry_schema_serializer(deprecate={"child": "Use name."})
+class DeprecatesAnOmittingChild(TypedDict):
+    name: str
+    child: GuardedItem
+
+
+@sentry_schema_serializer(deprecate={"child": "Use name."})
+class DeprecatesADeprecatingChild(TypedDict):
+    name: str
+    child: DeprecatingItem
+
+
+class DeprecatesAnOmittingChildSerializer(ResponseSerializer):
+    def serialize(
+        self, obj: Any, attrs: Any, user: Any, **kwargs: Any
+    ) -> DeprecatesAnOmittingChild:
+        raise NotImplementedError
+
+
+class DeprecatesADeprecatingChildSerializer(ResponseSerializer):
+    def serialize(
+        self, obj: Any, attrs: Any, user: Any, **kwargs: Any
+    ) -> DeprecatesADeprecatingChild:
+        raise NotImplementedError
+
+
+class DeprecatesAnOmittingChildEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="deprecatesAnOmittingChild",
+        responses={200: DeprecatesAnOmittingChildSerializer},
+    )
+    def get(self, request: HttpRequest) -> None:
+        pass
+
+
+class DeprecatesADeprecatingChildEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="deprecatesADeprecatingChild",
+        responses={200: DeprecatesADeprecatingChildSerializer},
+    )
+    def get(self, request: HttpRequest) -> None:
+        pass
+
+
+def test_a_deprecated_field_whose_type_omits_a_field_passes_the_guard() -> None:
+    result = _build_typed(DeprecatesAnOmittingChildEndpoint)
+
+    child = result["components"]["schemas"]["DeprecatesAnOmittingChild"]["properties"]["child"]
+    assert child["deprecated"] is True
+    assert "secret" not in child["properties"]
+
+
+def test_a_deprecated_field_whose_type_deprecates_a_field_passes_the_guard() -> None:
+    result = _build_typed(DeprecatesADeprecatingChildEndpoint)
+
+    child = result["components"]["schemas"]["DeprecatesADeprecatingChild"]["properties"]["child"]
+    assert child["deprecated"] is True
+    assert child["properties"]["legacy"]["deprecated"] is True
+
+
 def test_deprecating_a_nested_serializer_field_passes_the_guard() -> None:
     """drf-spectacular wraps a deprecated $ref as allOf, so it is not a leaf change."""
     patterns = [url_path("nested/", DeprecatedNestedEndpoint.as_view())]
