@@ -54,16 +54,41 @@ DAILY_WINDOW_SECONDS = 60 * 60 * 24
     processing_deadline_duration=60,
 )
 def schedule_impact_assessments(**kwargs: Any) -> None:
-    if not options.get("issues.impact.scheduled.enable"):
+    enabled = options.get("issues.impact.scheduled.enable")
+    organization_ids = [int(oid) for oid in options.get("issues.impact.scheduled.organization_ids")]
+    project_ids = [int(pid) for pid in options.get("issues.impact.scheduled.project_ids")]
+    projects = get_scheduled_projects(organization_ids, project_ids) if enabled else []
+    # TODO(Leander): Trim this once I figure out why it's not running for my test org
+    metrics.incr(
+        "issues.impact.scheduled.tick",
+        tags={
+            "enabled": enabled,
+            "has_listed": bool(organization_ids or project_ids),
+            "has_projects": bool(projects),
+        },
+        sample_rate=1.0,
+    )
+    logger.info(
+        "issues.impact.scheduled.tick",
+        extra={
+            "enabled": enabled,
+            "listed_organization_ids": organization_ids,
+            "listed_project_ids": project_ids,
+            "scheduled_project_ids": [project.id for project in projects],
+        },
+    )
+    if not projects:
         return
 
     projects_by_org: dict[Organization, list[Project]] = defaultdict(list)
-    for project in get_scheduled_projects():
+    for project in projects:
         projects_by_org[project.organization].append(project)
-    if not projects_by_org:
-        return
 
     flagged = features.batch_has_for_organizations(IMPACT_FEATURE_FLAG, list(projects_by_org))
+    logger.info(
+        "issues.impact.scheduled.feature_check",
+        extra={"batch_check_failed": flagged is None, "results": flagged},
+    )
     for organization, projects in projects_by_org.items():
         # Even if the batch check errors out, queue anyway since we check again on the project task
         if flagged is not None and not flagged.get(f"organization:{organization.id}", False):
@@ -79,9 +104,9 @@ def schedule_impact_assessments(**kwargs: Any) -> None:
             metrics.incr("issues.impact.scheduled.project_dispatched", sample_rate=1.0)
 
 
-def get_scheduled_projects() -> list[Project]:
-    organization_ids = [int(oid) for oid in options.get("issues.impact.scheduled.organization_ids")]
-    project_ids = [int(pid) for pid in options.get("issues.impact.scheduled.project_ids")]
+def get_scheduled_projects(
+    organization_ids: Sequence[int], project_ids: Sequence[int]
+) -> list[Project]:
     if not organization_ids and not project_ids:
         return []
 
