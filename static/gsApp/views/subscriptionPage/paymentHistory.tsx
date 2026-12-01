@@ -171,7 +171,7 @@ const USAGE_COLUMNS: TableColumnConfig[] = [
 ];
 
 /**
- * The accepted usage of the period that a receipt billed, as its usage CSV shows it.
+ * The accepted usage of the receipt's period, as its usage CSV shows it.
  */
 function ReceiptUsage({invoiceId}: {invoiceId: string}) {
   const organization = useOrganization();
