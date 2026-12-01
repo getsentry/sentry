@@ -38,6 +38,8 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.silo.util import (
     PROXY_BASE_PATH,
+    PROXY_ERROR_HEADER,
+    PROXY_ERROR_INVALID_IDENTITY,
     PROXY_OI_HEADER,
     PROXY_SIGNATURE_HEADER,
     encode_subnet_signature,
@@ -507,6 +509,7 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
 
         assert proxy_response.status_code == 400
         assert proxy_response.data is None
+        assert proxy_response.headers[PROXY_ERROR_HEADER] == PROXY_ERROR_INVALID_IDENTITY
 
         self.assert_metric_count(
             metric_name=IntegrationProxySuccessMetricType.INITIALIZE,

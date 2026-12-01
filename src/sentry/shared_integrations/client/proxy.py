@@ -12,21 +12,25 @@ import sentry_sdk
 import urllib3
 from django.conf import settings
 from django.utils.encoding import force_str
-from requests import PreparedRequest
+from requests import PreparedRequest, Response
 from requests.adapters import Retry
 
 from sentry import options
+from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.http import build_session
 from sentry.integrations.client import ApiClient
 from sentry.integrations.services.integration.service import integration_service
 from sentry.net.http import SafeSession
+from sentry.shared_integrations.client.base import SessionSettings
 from sentry.silo.base import SiloMode, control_silo_function
 from sentry.silo.util import (
     DEFAULT_REQUEST_BODY,
     PROXY_BASE_PATH,
     PROXY_BASE_URL_HEADER,
+    PROXY_ERROR_HEADER,
+    PROXY_ERROR_INVALID_IDENTITY,
     PROXY_KEYID_HEADER,
     PROXY_OI_HEADER,
     PROXY_PATH,
@@ -185,6 +189,24 @@ class IntegrationProxyClient(ApiClient):
                 retry_after_max=max_retry_sleep,
             )
         )
+
+    def _do_send(
+        self, session: SafeSession, request: PreparedRequest, session_settings: SessionSettings
+    ) -> Response:
+        response = super()._do_send(session, request, session_settings)
+        if (
+            self._should_proxy_to_control
+            and response.status_code == 400
+            and response.headers.get(PROXY_ERROR_HEADER) == PROXY_ERROR_INVALID_IDENTITY
+        ):
+            # The control silo could not authorize the request because the integration's
+            # credentials are no longer valid (e.g. a revoked refresh token). Raise the same
+            # exception the client would raise when not proxying.
+            response.close()
+            raise IdentityNotValid(
+                "The integration's credentials are no longer valid. Reauthorize the integration."
+            )
+        return response
 
     @staticmethod
     def determine_whether_should_proxy_to_control() -> bool:
