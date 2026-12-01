@@ -286,7 +286,12 @@ export function SeerExplorerContent({
     sessionData.owner_user_id.toString() !== user.id;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
+  const canRetry =
+    sessionData?.status === 'processing' || sessionData?.status === 'error';
   const retryTarget = useMemo(() => {
+    if (!canRetry) {
+      return null;
+    }
     const insertIndex = blocks.findLastIndex(block => block.message.role === 'user');
     const block = blocks[insertIndex];
     if (!block?.message.content?.trim()) {
@@ -298,7 +303,7 @@ export function SeerExplorerContent({
       query: block.message.content,
       chatPrompt: getBlockChatPrompt(block),
     };
-  }, [blocks]);
+  }, [blocks, canRetry]);
   const isAwaitingUserInput = sessionData?.status === 'awaiting_user_input';
   const pendingInput = sessionData?.pending_user_input ?? null;
   const isAgentWriteApprovalPending =

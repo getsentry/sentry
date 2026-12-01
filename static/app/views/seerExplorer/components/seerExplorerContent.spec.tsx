@@ -1171,6 +1171,45 @@ describe('SeerExplorerContent', () => {
       expect(startNewSession).toHaveBeenCalledTimes(1);
     });
 
+    it.each(['completed', 'awaiting_user_input'] as const)(
+      'hides Retry when a timed out run is %s',
+      async status => {
+        jest
+          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+          .mockReturnValue({
+            ...defaultHookReturn,
+            isTimedOut: true,
+            runId: 123,
+            sessionData: {
+              blocks: [
+                {
+                  id: 'user-1',
+                  message: {role: 'user', content: 'Fix it'},
+                  timestamp: '2024-01-01T00:00:00Z',
+                },
+              ],
+              status,
+              updated_at: '2024-01-01T00:01:00Z',
+            },
+          });
+
+        render(
+          <PictureInPictureProvider>
+            <SeerExplorerSessionsProvider>
+              <SeerExplorerContent
+                getPageReferrer={mockGetPageReferrer}
+                onClose={() => {}}
+              />
+            </SeerExplorerSessionsProvider>
+          </PictureInPictureProvider>,
+          {organization}
+        );
+
+        expect(await screen.findByText('Response timed out.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+      }
+    );
+
     it('shows the question a message answered and resends it on retry', async () => {
       const sendMessage = jest.fn();
       jest
@@ -1195,9 +1234,8 @@ describe('SeerExplorerContent', () => {
                 timestamp: '2024-01-01T00:00:00Z',
               },
             ],
-            status: 'error',
+            status: 'processing',
             updated_at: '2024-01-01T00:01:00Z',
-            failure_reason: 'timeout',
           },
         });
 
