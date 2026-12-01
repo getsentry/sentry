@@ -318,8 +318,9 @@ const BORDER_SIDES = [
 ] as const;
 
 /**
- * Draws a solid `primary` edge, then applies the responsive color on top so
- * breakpoints without a value (or an empty object) still draw the edge.
+ * Draws a solid edge, then applies the responsive color on top so breakpoints
+ * without a value (or an empty object) still draw the edge in the color it
+ * already has.
  */
 function getBorderEdge(
   property: string,
@@ -327,7 +328,7 @@ function getBorderEdge(
   theme: Theme
 ): Array<string | undefined> {
   return [
-    `${property}-style: solid; ${property}-color: ${theme.tokens.border.primary};`,
+    `${property}-style: solid;`,
     rc(`${property}-style`, value, theme, getBorderStyle),
     rc(`${property}-color`, value, theme, getBorderColor),
   ];
@@ -349,7 +350,9 @@ export function getBorderStyles(props: BorderProps, theme: Theme): string | unde
     return undefined;
   }
 
-  const declarations: Array<string | undefined> = [];
+  const declarations: Array<string | undefined> = [
+    `border-color: ${theme.tokens.border.primary};`,
+  ];
 
   if (drawsAllSides) {
     declarations.push(...getBorderEdge('border', props.borderColor, theme));

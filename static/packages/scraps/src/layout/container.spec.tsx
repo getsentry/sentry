@@ -110,6 +110,15 @@ describe('Container', () => {
       });
     });
 
+    it('keeps the full border color on a side whose responsive color is empty', () => {
+      expect(
+        renderBorder({borderColor: 'accent.vibrant', borderTopColor: {}})
+      ).toHaveStyle({
+        borderTopStyle: 'solid',
+        borderTopColor: tokens.border.accent.vibrant,
+      });
+    });
+
     it('overrides one side of a full border', () => {
       expect(
         renderBorder({borderColor: 'primary', borderTopColor: 'danger.vibrant'})
