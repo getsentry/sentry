@@ -151,7 +151,7 @@ describe('TimeSeriesWidgetVisualization', () => {
 
     expect(fromAnnotations).toBe(fromDroppedData);
     expect(fromAnnotations).toContain('Dropped Spans');
-    expect(fromAnnotations).toContain('Releases');
+    expect(fromAnnotations).toContain('Release');
   });
 
   describe('confidence', () => {
