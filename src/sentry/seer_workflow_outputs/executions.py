@@ -88,16 +88,13 @@ def link_workflow_run_output(
     Call this after starting a workflow run on the investigation platform for an automation
     run's execution. A workflow run with no notebook leaves nothing to wait on, so the
     execution finishes now.
+
+    Raises WorkflowRun.DoesNotExist when no workflow run has that request ID, leaving the
+    execution unfinished.
     """
-    workflow_run = WorkflowRun.objects.get_or_none(
-        organization_id=organization_id, request_id=request_id
-    )
-    binding = (
-        NotebookWorkflowRun.objects.get_or_none(
-            organization_id=organization_id, run_id=workflow_run.uuid
-        )
-        if workflow_run is not None
-        else None
+    workflow_run = WorkflowRun.objects.get(organization_id=organization_id, request_id=request_id)
+    binding = NotebookWorkflowRun.objects.get_or_none(
+        organization_id=organization_id, run_id=workflow_run.uuid
     )
     if binding is not None:
         SeerWorkflowOutputLink.objects.get_or_create(
