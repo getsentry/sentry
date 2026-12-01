@@ -2,11 +2,13 @@ from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from rest_framework.response import Response
 
 from sentry.constants import ObjectStatus
+from sentry.investigations.services.workflow_runtime import create_run
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowRun,
@@ -71,11 +73,34 @@ class StartAnomalyInvestigationTest(TestCase):
                 }
             )
 
-    def seer(self, status: int = 201) -> AbstractContextManager[object]:
+    def seer(self, status: int = 201, *, save_run: bool = True) -> AbstractContextManager[object]:
         def respond(method: str, path: str, *, operation: str, data: Any) -> Response:
             viewer = get_viewer_context()
             assert viewer is not None
             self.requests.append({"data": data, "viewer": viewer})
+            if status < 300 and save_run:
+                # Seer saves the workflow run in Sentry before it answers.
+                create_run(
+                    self.organization,
+                    {
+                        "id": str(uuid4()),
+                        "request_id": data["requestId"],
+                        "workflow_id": str(uuid4()),
+                        "input": {},
+                        "organization_id": self.organization.id,
+                        # create_run doesn't take service account owners yet.
+                        "execution_identity": {
+                            "actor_type": "user",
+                            "actor_id": self.user.id,
+                            "organization_id": self.organization.id,
+                        },
+                        "max_attempts": 1,
+                        "status": "running",
+                    },
+                    {"name": "Example", "nodes": {"scan": {}}, "output": "$scan"},
+                    [],
+                    {"projectIds": []},
+                )
             return Response({"id": "run"}, status=status)
 
         return patch(
@@ -189,6 +214,31 @@ class StartAnomalyInvestigationTest(TestCase):
         assert len(self.requests) == 1
         run = SeerWorkflowRun.objects.get(workflow_config=self.automation())
         assert run.status == SeerWorkflowRunStatus.FAILED
+
+    def test_retries_when_seer_has_not_saved_the_run(self) -> None:
+        with self.seer(save_run=False), pytest.raises(SeerUnavailable):
+            self.start()
+        run = SeerWorkflowRun.objects.get(workflow_config=self.automation())
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+
+        with self.seer():
+            self.start()
+
+        run.refresh_from_db()
+        assert run.status == SeerWorkflowRunStatus.COMPLETE
+
+    def test_skips_an_automation_deleted_while_starting(self) -> None:
+        with (
+            self.seer(),
+            patch(
+                "sentry.seer.workflows.anomaly_investigation.lock_config",
+                side_effect=SeerWorkflowConfig.DoesNotExist,
+            ),
+        ):
+            self.start()
+
+        assert self.requests == []
+        assert not SeerWorkflowRun.objects.exists()
 
 
 def test_workflow_input_windows() -> None:

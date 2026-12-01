@@ -29,6 +29,7 @@ from sentry.anomaly_detection.inputs.measurements import (
     SPAN_SLICES,
 )
 from sentry.constants import ObjectStatus
+from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.locks import locks
@@ -261,35 +262,39 @@ def _admit(
     Returns the run and the execution to send, or why there is nothing to send.
     """
     definition = AnomalyInvestigationDefinition()
-    with lock_config(organization_id, config_id) as config:
-        if not definition.is_enabled(config):
-            return SkipReason.AUTOMATION_DISABLED
-        if not definition.covers(config, inputs.project_id, inputs.environment):
-            return SkipReason.OUT_OF_SCOPE
-        admitted = definition.admit_run(
-            config,
-            trigger_key=trigger_key_for(inputs.detector_id, inputs.occurrence_id),
-            source=SeerWorkflowRunSource.DETECTOR,
-            inputs=inputs,
-        )
-        if admitted.rejection is not None:
-            return SkipReason.QUOTA_EXCEEDED
-        run = admitted.lifecycle
-        if admitted.created:
-            run.start()
-            (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
-            run.start_execution(execution.id)
-            return run, execution.id
-        # A retry: send again only if the earlier attempt never finished.
-        # A run has a single execution.
-        unfinished = list(
-            run.get_run()
-            .executions.filter(status=SeerWorkflowExecutionStatus.RUNNING)
-            .values_list("id", flat=True)
-        )
-        if not unfinished:
-            return SkipReason.DUPLICATE
-        return run, unfinished[0]
+    try:
+        with lock_config(organization_id, config_id) as config:
+            if not definition.is_enabled(config):
+                return SkipReason.AUTOMATION_DISABLED
+            if not definition.covers(config, inputs.project_id, inputs.environment):
+                return SkipReason.OUT_OF_SCOPE
+            admitted = definition.admit_run(
+                config,
+                trigger_key=trigger_key_for(inputs.detector_id, inputs.occurrence_id),
+                source=SeerWorkflowRunSource.DETECTOR,
+                inputs=inputs,
+            )
+            if admitted.rejection is not None:
+                return SkipReason.QUOTA_EXCEEDED
+            run = admitted.lifecycle
+            if admitted.created:
+                run.start()
+                (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
+                run.start_execution(execution.id)
+                return run, execution.id
+            # A retry: send again only if the earlier attempt never finished.
+            # A run has a single execution.
+            unfinished = list(
+                run.get_run()
+                .executions.filter(status=SeerWorkflowExecutionStatus.RUNNING)
+                .values_list("id", flat=True)
+            )
+            if not unfinished:
+                return SkipReason.DUPLICATE
+            return run, unfinished[0]
+    except SeerWorkflowConfig.DoesNotExist:
+        # Deleted since it was loaded; the next anomaly creates it again.
+        return SkipReason.AUTOMATION_UNAVAILABLE
 
 
 @instrumented_task(
@@ -461,10 +466,25 @@ def _send(
         _record("skipped", SkipReason.REJECTED)
         return
     # The execution finishes when the workflow run writing the investigation does.
-    link_workflow_run_output(
-        run.get_run().executions.get(id=execution_id),
-        organization_id=run.organization_id,
-        request_id=UUID(workflow_request_id(detector_id, occurrence_id)),
-    )
+    try:
+        link_workflow_run_output(
+            run.get_run().executions.get(id=execution_id),
+            organization_id=run.organization_id,
+            request_id=UUID(workflow_request_id(detector_id, occurrence_id)),
+        )
+    except WorkflowRun.DoesNotExist:
+        # Seer should save the run before it answers. A retry sends the
+        # same request ID, which Seer answers with the run it already has.
+        if not _is_last_attempt():
+            raise SeerUnavailable("Seer accepted the run but it is not saved")
+        logger.warning("seer.anomaly_investigation.run_not_saved", extra=extra)
+        run.complete_execution(
+            execution_id,
+            error=WorkflowRunError(
+                code="dispatch_failed", message="Could not start the investigation."
+            ),
+        )
+        _record("failed", SkipReason.SEER_UNAVAILABLE)
+        return
     logger.info("seer.anomaly_investigation.started", extra=extra)
     _record("started")
