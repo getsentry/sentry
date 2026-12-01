@@ -64,7 +64,10 @@ describe('syncTypeCoverageComment', () => {
     assert.equal(calls.create.length, 0);
     assert.equal(calls.update.length, 1);
     assert.equal(calls.update[0]!.comment_id, 99);
-    assert.match(calls.update[0]!.body, /^<!-- TYPE_COVERAGE_DIFF -->\n.*✅ no issues found$/s);
+    assert.match(
+      calls.update[0]!.body,
+      /^<!-- TYPE_COVERAGE_DIFF -->\n.*✅ no issues found$/s
+    );
   });
 
   it('does nothing when the report is empty and there is no comment', async () => {
