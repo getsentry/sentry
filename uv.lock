@@ -2166,7 +2166,7 @@ wheels = [
 
 [[package]]
 name = "sentry"
-version = "0.0.0"
+version = "26.12.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "asyncpg" },
@@ -2271,7 +2271,6 @@ dependencies = [
     { name = "structlog" },
     { name = "symbolic" },
     { name = "taskbroker-client" },
-    { name = "tiktoken" },
     { name = "tldextract" },
     { name = "tokenizers" },
     { name = "toronado" },
@@ -2428,7 +2427,7 @@ requires-dist = [
     { name = "sentry-kafka-schemas", specifier = ">=3.0.2" },
     { name = "sentry-ophio", specifier = ">=1.3.1" },
     { name = "sentry-options", specifier = ">=1.2.15" },
-    { name = "sentry-protos", specifier = ">=0.129.0" },
+    { name = "sentry-protos", specifier = ">=0.132.0" },
     { name = "sentry-redis-tools", specifier = ">=0.5.0" },
     { name = "sentry-relay", specifier = ">=0.10.3" },
     { name = "sentry-scm", specifier = ">=4.2.0" },
@@ -2444,7 +2443,6 @@ requires-dist = [
     { name = "structlog", specifier = ">=22.1.0" },
     { name = "symbolic", specifier = ">=14.0.0a4" },
     { name = "taskbroker-client", specifier = ">=0.20.38" },
-    { name = "tiktoken", specifier = ">=0.8.0" },
     { name = "tldextract", specifier = ">=5.1.2" },
     { name = "tokenizers", specifier = ">=0.22.0" },
     { name = "toronado", specifier = ">=0.1.0" },
@@ -2609,7 +2607,7 @@ wheels = [
 
 [[package]]
 name = "sentry-protos"
-version = "0.129.0"
+version = "0.132.0"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "grpc-stubs" },
@@ -2617,7 +2615,7 @@ dependencies = [
     { name = "protobuf" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.129.0-py3-none-any.whl", hash = "sha256:e2346f3e98faf13c02a28429b900309354584de4087ff571a190532618bd2834" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_protos-0.132.0-py3-none-any.whl", hash = "sha256:aad2caa5d45b57854b460b0558c8ffcda57d5e1b884f89929a8aab3231594528" },
 ]
 
 [[package]]
@@ -2868,21 +2866,6 @@ dependencies = [
 ]
 wheels = [
     { url = "https://pypi.devinfra.sentry.io/wheels/textual-0.89.1-py3-none-any.whl", hash = "sha256:0a5d214df6e951b4a2c421e13d0b608482882471c1e34ea74a3631adede8054f" },
-]
-
-[[package]]
-name = "tiktoken"
-version = "0.8.0"
-source = { registry = "https://pypi.devinfra.sentry.io/simple" }
-dependencies = [
-    { name = "regex" },
-    { name = "requests" },
-]
-wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:02be1666096aff7da6cbd7cdaa8e7917bfed3467cd64b38b1f112e96d3b06a24" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:c94ff53c5c74b535b2cbf431d907fc13c678bbd009ee633a2aca269a04389f9a" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:6b231f5e8982c245ee3065cd84a4712d64692348bc609d84467c57b4b72dcbc5" },
-    { url = "https://pypi.devinfra.sentry.io/wheels/tiktoken-0.8.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4177faa809bd55f699e88c96d9bb4635d22e3f59d635ba6fd9ffedf7150b9953" },
 ]
 
 [[package]]

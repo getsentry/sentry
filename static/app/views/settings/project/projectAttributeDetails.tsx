@@ -195,7 +195,7 @@ function AttributeMetadata({attribute}: {attribute: Attribute}) {
   const {context} = attribute;
 
   return (
-    <Container border="primary" radius="md" padding="lg">
+    <Container borderColor="primary" radius="md" padding="lg">
       <Stack gap="lg">
         <Heading as="h3">{t('Metadata')}</Heading>
         <DescriptionList gap="md lg">
@@ -264,7 +264,7 @@ function AttributeSidebar({attribute}: {attribute: AttributeDetailsResponse}) {
 
   return (
     <Stack gap="xl">
-      <Container border="primary" radius="md" padding="lg">
+      <Container borderColor="primary" radius="md" padding="lg">
         <DescriptionList gap="md lg">
           <DescriptionList.Term>{t('Source')}</DescriptionList.Term>
           <DescriptionList.Details>
@@ -309,7 +309,7 @@ function AttributeSidebar({attribute}: {attribute: AttributeDetailsResponse}) {
         </DescriptionList>
       </Container>
       {changelog?.length ? (
-        <Container border="primary" radius="md" padding="lg">
+        <Container borderColor="primary" radius="md" padding="lg">
           <Stack gap="lg">
             <Heading as="h3">{t('Changelog')}</Heading>
             <Stack gap="md">

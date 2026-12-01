@@ -239,6 +239,7 @@ def test_new_findings_are_written_for_the_pr_comment(pr: tuple[Path, str]) -> No
             "rule": "S026",
             "title": s026.title,
             "fix": s026.fix,
+            "docs_url": s026.docs_url,
             "publish_status": "public",
         },
         {
@@ -247,6 +248,7 @@ def test_new_findings_are_written_for_the_pr_comment(pr: tuple[Path, str]) -> No
             "rule": "S026",
             "title": s026.title,
             "fix": s026.fix,
+            "docs_url": s026.docs_url,
             "publish_status": "public",
         },
     ]

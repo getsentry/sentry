@@ -303,6 +303,22 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
             {"caseInsensitive": False, "fields": [], "mode": "samples"}
         ]
 
+    def test_put_prebuilt_query(self) -> None:
+        self.model.prebuilt_id = 1
+        self.model.prebuilt_version = 1
+        self.model.save(update_fields=["prebuilt_id", "prebuilt_version"])
+        url = reverse(
+            "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
+        )
+
+        with self.feature(self.feature_name):
+            response = self.client.put(url, {"name": "Updated query"})
+
+        assert response.status_code == 400, response.content
+        assert response.data == {"detail": "Cannot modify prebuilt queries"}
+        self.model.refresh_from_db()
+        assert self.model.name == "Test query"
+
     def test_put_transformations(self) -> None:
         queries: list[tuple[str, QueryResponseType]] = [
             ("spans", {"mode": "aggregate"}),
@@ -703,6 +719,21 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
             assert response.status_code == 204
 
             assert self.client.get(url).status_code == 404
+
+    def test_delete_prebuilt_query(self) -> None:
+        self.model.prebuilt_id = 1
+        self.model.prebuilt_version = 1
+        self.model.save(update_fields=["prebuilt_id", "prebuilt_version"])
+        url = reverse(
+            "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
+        )
+
+        with self.feature(self.feature_name):
+            response = self.client.delete(url)
+
+        assert response.status_code == 400, response.content
+        assert response.data == {"detail": "Cannot delete prebuilt queries"}
+        assert ExploreSavedQuery.objects.filter(id=self.query_id).exists()
 
     def test_delete_removes_projects(self) -> None:
         with self.feature(self.feature_name):
