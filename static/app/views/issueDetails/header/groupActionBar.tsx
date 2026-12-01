@@ -49,7 +49,7 @@ export function GroupActionBar({event, group, project}: GroupActionBarProps) {
             wrap="wrap"
             paddingTop="md"
             paddingBottom="md"
-            borderBottom="primary"
+            borderBottomColor="primary"
             position="relative"
             background={isComplete ? undefined : 'primary'}
             role="banner"
