@@ -217,7 +217,7 @@ jobs:
         run: ./.github/workflows/scripts/jest-test-config.sh
 
       - name: Upload jest test file list
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # 4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jest-test-files
           path: jest-test-files.json
