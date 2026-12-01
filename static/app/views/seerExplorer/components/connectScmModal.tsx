@@ -203,8 +203,7 @@ function ReposStep({
     }
   }, [canAccess, closeModal]);
 
-  const isWaiting =
-    !isError && (!access || canAccess || access.status === 'repos_syncing');
+  const isWaiting = access ? canAccess || access.status === 'repos_syncing' : !isError;
   const message = isWaiting ? (
     <LoadingIndicator>
       {t('Getting your repos from %s. This usually takes a few seconds.', provider)}

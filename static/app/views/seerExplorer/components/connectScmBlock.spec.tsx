@@ -491,6 +491,51 @@ describe('ConnectScmBlock', () => {
       expect(respondToUserInput).toHaveBeenCalledTimes(1);
     });
 
+    it.each(['the next poll', 'returning to the tab'] as const)(
+      'resumes after a failed import is fixed and detected by %s',
+      async trigger => {
+        MockApiClient.addMockResponse({
+          url: REPO_ACCESS_URL,
+          body: {status: 'unknown', connectedAccounts: [], syncFailure: 'failed'},
+          match: [MockApiClient.matchQuery({repoName: 'acme/app'})],
+        });
+        const respondToUserInput = jest.fn();
+        const pendingInput: PendingUserInput = {
+          id: 'input-id',
+          input_type: 'connect_scm',
+          data: {repo_name: 'acme/app', failure_reason: 'repo_not_in_sentry'},
+        };
+        render(
+          <ConnectScmBlock
+            pendingInput={pendingInput}
+            respondToUserInput={respondToUserInput}
+          />,
+          {organization, additionalWrapper: PictureInPictureProvider}
+        );
+
+        expect(
+          await screen.findByText("Sentry couldn't finish importing repositories.")
+        ).toBeInTheDocument();
+
+        if (trigger === 'returning to the tab') {
+          act(() => focusManager.setFocused(false));
+        }
+        mockRepoAccess('found');
+        if (trigger === 'returning to the tab') {
+          act(() => focusManager.setFocused(true));
+        } else {
+          await act(() => jest.advanceTimersByTimeAsync(5_000));
+        }
+
+        await waitFor(expectPopupGone);
+        expect(respondToUserInput).toHaveBeenCalledWith(
+          'input-id',
+          {decision: 'retry'},
+          {onError: expect.any(Function)}
+        );
+      }
+    );
+
     it('keeps checking while checks fail before the first answer', async () => {
       const failed = MockApiClient.addMockResponse({
         url: REPO_ACCESS_URL,

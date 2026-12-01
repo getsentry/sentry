@@ -5,6 +5,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
   act,
+  cleanup,
   render,
   renderGlobalModal,
   screen,
@@ -53,14 +54,40 @@ describe('ConnectScmModal after the install', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
   }
 
-  it('waits while the repos sync', async () => {
-    mockRepoAccess('repos_syncing');
-    renderGlobalModal({organization});
-    act(() => openConnectScmModal({repoName: 'acme/app'}));
+  describe('while the repos sync', () => {
+    afterEach(() => {
+      try {
+        cleanup();
+        act(() => jest.runOnlyPendingTimers());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
 
-    await finishInstall();
+    it('keeps waiting after a transient refetch error', async () => {
+      jest.useFakeTimers();
+      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+      const initialCheck = mockRepoAccess('repos_syncing');
+      renderGlobalModal({organization});
+      act(() => openConnectScmModal({repoName: 'acme/app'}));
 
-    expect(await screen.findByText(/Getting your repos from GitHub/)).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', {name: 'Add GitHub'}));
+      await user.click(screen.getByRole('button', {name: 'Finish install'}));
+      await act(() => jest.advanceTimersByTimeAsync(1_000));
+      expect(initialCheck).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Getting your repos from GitHub/)).toBeInTheDocument();
+
+      const failedCheck = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/repo-access/`,
+        statusCode: 500,
+        match: [MockApiClient.matchQuery({repoName: 'acme/app'})],
+      });
+      await act(() => jest.advanceTimersByTimeAsync(5_000));
+
+      expect(failedCheck).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Getting your repos from GitHub/)).toBeInTheDocument();
+      expect(screen.queryByText(/check that Sentry has access/)).not.toBeInTheDocument();
+    });
   });
 
   it('shows an error instead of suggesting a permissions change for an ambiguous repo', async () => {

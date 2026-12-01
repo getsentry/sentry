@@ -24,8 +24,12 @@ interface RepoAccessCheck {
 }
 
 function canStillChange({state}: RepoAccessCheck) {
-  const status = state.data?.json.status;
-  if (status === 'found' || status === 'unknown' || status === 'repo_ambiguous') {
+  const access = state.data?.json;
+  if (
+    access?.status === 'found' ||
+    access?.status === 'repo_ambiguous' ||
+    (access?.status === 'unknown' && !access.syncFailure)
+  ) {
     return false;
   }
   return !state.error || isRetryableRequestError(state.error);
