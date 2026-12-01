@@ -217,10 +217,7 @@ class TimeseriesCache:
 
 
 def update_result_with_cache(
-    loaded: TimeseriesCache,
-    result: Any,
-    snuba_params: SnubaParams,
-    complete_through: float | None = None,
+    loaded: TimeseriesCache, result: Any, snuba_params: SnubaParams
 ) -> None:
     if not loaded.candidate or loaded.cache_key is None:
         return
@@ -299,15 +296,20 @@ def update_result_with_cache(
         processed.sampling_rate = sampling_rate
         processed.confidence = confidence
     default_cache.set(cache_key, cached, timeout=INCREMENTAL_CACHE_TTL)
-    if complete_through is None:
-        complete_through = datetime.now(tz=timezone.utc).timestamp() - INGESTION_DELAY
-    default_cache.set(
-        complete_through_cache_key(cache_key),
-        complete_through,
-        timeout=INCREMENTAL_CACHE_TTL,
-    )
     result.data["data"] = final_result
     result.data["is_cached"] = bool(loaded.cached) and loaded.merge_from is not None
+
+
+def update_complete_through_cache(loaded: TimeseriesCache, complete_through: float | None) -> None:
+    """Store the cutoff measured alongside the series just written, or clear it when the
+    measurement gave none. Only call this when a measurement was attempted."""
+    if not loaded.candidate or loaded.cache_key is None:
+        return
+    key = complete_through_cache_key(loaded.cache_key)
+    if complete_through is None:
+        default_cache.delete(key)
+    else:
+        default_cache.set(key, complete_through, timeout=INCREMENTAL_CACHE_TTL)
 
 
 def read_timeseries_cache(

@@ -1,5 +1,6 @@
+import functools
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from datetime import datetime, timedelta
 from types import ModuleType
@@ -46,6 +47,7 @@ from sentry.api.helpers.timeseries_cache import (
     add_cache_time_filter,
     is_dashboard_chart_referrer,
     read_timeseries_cache,
+    update_complete_through_cache,
     update_result_with_cache,
 )
 from sentry.api.helpers.timeseries_transformations import Transformation, get_transformations
@@ -155,20 +157,15 @@ def _get_ingestion_delay_status_in_thread(
             connections.close_all()
 
 
-def _complete_through_from_future(
-    ingestion_delay_future: Future[IngestionDelayStatus | None] | None,
-) -> float | None:
-    """Get the ingestion delay from the Future"""
-    if ingestion_delay_future is None:
-        return None
+def _wait_for_ingestion_delay_status(
+    ingestion_delay_future: Future[IngestionDelayStatus | None],
+) -> IngestionDelayStatus | None:
+    """Wait for the background ingestion delay lookup. It is non-critical, so failures return None."""
     try:
-        status = ingestion_delay_future.result(timeout=INGESTION_DELAY_TIMEOUT)
+        return ingestion_delay_future.result(timeout=INGESTION_DELAY_TIMEOUT)
     except Exception:
         logger.warning("Failed to fetch ingestion delay status", exc_info=True)
         return None
-    if status is not None and status.complete_through is not None:
-        return status.complete_through.timestamp()
-    return None
 
 
 def null_zero(value: float) -> float | None:
@@ -359,6 +356,15 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     and issubclass(dataset, RPCBase)
                     else None
                 )
+                # Memoized so the cache write and the response share one wait and one answer,
+                # even when the lookup times out.
+                wait_for_ingestion_delay = (
+                    functools.cache(
+                        functools.partial(_wait_for_ingestion_delay_status, ingestion_delay_future)
+                    )
+                    if ingestion_delay_future is not None
+                    else None
+                )
                 events_stats = self.get_event_stats(
                     request,
                     organization,
@@ -371,17 +377,11 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     comparison_delta,
                     additional_queries,
                     transformations,
-                    ingestion_delay_future,
+                    wait_for_ingestion_delay,
                 )
-                ingestion_delay_status = None
-                if ingestion_delay_future is not None:
-                    # Ingestion delay is non-critical, so don't fail the request if it fails.
-                    try:
-                        ingestion_delay_status = ingestion_delay_future.result(
-                            timeout=INGESTION_DELAY_TIMEOUT
-                        )
-                    except Exception:
-                        logger.warning("Failed to fetch ingestion delay status", exc_info=True)
+                ingestion_delay_status = (
+                    wait_for_ingestion_delay() if wait_for_ingestion_delay is not None else None
+                )
             finally:
                 pool.shutdown(wait=False)
             return Response(
@@ -481,7 +481,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         comparison_delta: timedelta | None,
         additional_queries: AdditionalQueries,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
-        ingestion_delay_future: Future[IngestionDelayStatus | None] | None = None,
+        wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None = None,
     ) -> SnubaTSResult | dict[str, SnubaTSResult]:
         allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
         include_other = request.GET.get("excludeOther") != "1"
@@ -626,14 +626,17 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 transformations=transformations,
                 search_resolver=search_resolver,
             )
-            update_result_with_cache(
-                loaded_cache,
-                result,
-                snuba_params,
-                complete_through=_complete_through_from_future(ingestion_delay_future)
-                if loaded_cache.candidate
-                else None,
-            )
+            update_result_with_cache(loaded_cache, result, snuba_params)
+            # Only touch the stored cutoff when a measurement was attempted. Without one,
+            # no cutoff is ever written, so there is nothing to clear.
+            if loaded_cache.candidate and wait_for_ingestion_delay is not None:
+                status = wait_for_ingestion_delay()
+                update_complete_through_cache(
+                    loaded_cache,
+                    status.complete_through.timestamp()
+                    if status is not None and status.complete_through is not None
+                    else None,
+                )
             record_dashboard_timeseries_result_size(referrer, dataset_label, result)
             return result
 
