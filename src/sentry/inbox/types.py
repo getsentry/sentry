@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import hashlib
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from enum import StrEnum
 from functools import partial
 from random import random
 from typing import TYPE_CHECKING, Literal
@@ -105,16 +104,18 @@ class InboxItemType[SubjectT](ABC):
         """The given users who are allowed to see the subject."""
 
 
-class InboxEventSummary(StrEnum):
-    ISSUE_USER_ASSIGNED = "Assigned to you"
-    ISSUE_TEAM_ASSIGNED = "Assigned to your team"
-    ISSUE_USER_MENTIONED = "Mentioned you in a comment"
-    ISSUE_TEAM_MENTIONED = "Mentioned your team in a comment"
-    ISSUE_PR_READY_FOR_REVIEW = "Pull request ready for review"
-    NOTEBOOK_COMPLETED = "Investigation completed"
-    NOTEBOOK_USER_MENTIONED = "Mentioned you"
-    NOTEBOOK_TEAM_MENTIONED = "Mentioned your team"
-    NOTEBOOK_PARTICIPANT_ADDED = "Added you"
+# Builds an event's summary from its data and the acting user's display name. The name is None
+# when Sentry is the actor.
+type InboxEventSummary[DataT] = Callable[[DataT, str | None], str]
+
+
+def fixed_summary(text: str) -> InboxEventSummary[object]:
+    """A summary that is the same for every event of a type."""
+
+    def summary(data: object, actor_name: str | None) -> str:
+        return text
+
+    return summary
 
 
 class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
@@ -137,7 +138,7 @@ class InboxEventType[SubjectT, DataT: InboxEventData]:
     """Keep event_type stable so retained events can be looked up."""
 
     event_type: str
-    summary: InboxEventSummary
+    summary: InboxEventSummary[DataT]
     item_type: InboxItemType[SubjectT]
     data_class: type[DataT]
     # Personal notification setting category that controls email and Slack for this event.

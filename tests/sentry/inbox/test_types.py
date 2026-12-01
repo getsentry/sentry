@@ -30,10 +30,10 @@ from sentry.inbox.response_types import (
 from sentry.inbox.types import (
     SYSTEM_ACTOR,
     InboxActor,
-    InboxEventSummary,
     InboxEventType,
     InboxItemType,
     InboxSubject,
+    fixed_summary,
 )
 from sentry.issues.comments import create_comment
 from sentry.models.group import Group
@@ -123,7 +123,9 @@ def test_idempotency_key_uses_only_event_data() -> None:
     data = IssueMentionedData(comment_id=123)
     key = ISSUE_USER_MENTIONED.get_idempotency_key(data=data)
 
-    event_type = replace(ISSUE_USER_MENTIONED, summary=InboxEventSummary.ISSUE_TEAM_MENTIONED)
+    event_type = replace(
+        ISSUE_USER_MENTIONED, summary=fixed_summary("Mentioned your team in a comment")
+    )
     assert key == event_type.get_idempotency_key(data=data)
     assert key != ISSUE_USER_MENTIONED.get_idempotency_key(data=replace(data, comment_id=456))
 
@@ -131,7 +133,7 @@ def test_idempotency_key_uses_only_event_data() -> None:
 def test_idempotency_key_sorts_nested_data() -> None:
     event_type = InboxEventType(
         event_type="test.structured",
-        summary=InboxEventSummary.NOTEBOOK_USER_MENTIONED,
+        summary=fixed_summary("Mentioned you"),
         item_type=StubItemType[Group]("test.issue"),
         data_class=StructuredData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -160,14 +162,14 @@ def test_event_url() -> None:
     item_type = LinkedItemType("test.reference")
     plain = InboxEventType(
         event_type="test.reference.mentioned",
-        summary=InboxEventSummary.ISSUE_USER_MENTIONED,
+        summary=fixed_summary("Mentioned you in a comment"),
         item_type=item_type,
         data_class=MentionedData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     )
     linked = InboxEventType(
         event_type="test.reference.linked",
-        summary=InboxEventSummary.ISSUE_USER_MENTIONED,
+        summary=fixed_summary("Mentioned you in a comment"),
         item_type=item_type,
         data_class=LinkedMentionData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -227,14 +229,14 @@ def test_register_types() -> None:
     reference_type = StubItemType[SubjectReference]("test.reference")
     issue_event = InboxEventType(
         event_type="test.issue.user_mentioned",
-        summary=InboxEventSummary.ISSUE_USER_MENTIONED,
+        summary=fixed_summary("Mentioned you in a comment"),
         item_type=issue_type,
         data_class=MentionedData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
     )
     reference_event = InboxEventType(
         event_type="test.reference.mentioned",
-        summary=InboxEventSummary.NOTEBOOK_USER_MENTIONED,
+        summary=fixed_summary("Mentioned you"),
         item_type=reference_type,
         data_class=MentionedData,
         notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -699,7 +701,7 @@ class RecordTest(TestCase):
         item_type = ReferenceItemType("test.reference")
         event_type = InboxEventType(
             event_type="test.reference.updated",
-            summary=InboxEventSummary.ISSUE_USER_MENTIONED,
+            summary=fixed_summary("Mentioned you in a comment"),
             item_type=item_type,
             data_class=EmptyData,
             notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -871,7 +873,7 @@ class RecordTest(TestCase):
 
         event_type = CommentEventType(
             event_type="test.comment",
-            summary=InboxEventSummary.ISSUE_USER_MENTIONED,
+            summary=fixed_summary("Mentioned you in a comment"),
             item_type=ISSUE_USER_MENTIONED.item_type,
             data_class=IssueMentionedData,
             notification_setting=NotificationSettingEnum.INBOX_MENTIONS,

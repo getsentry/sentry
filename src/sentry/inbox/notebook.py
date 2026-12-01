@@ -9,7 +9,7 @@ from sentry.inbox.event_data import (
 )
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxNotebookSubjectResponse
-from sentry.inbox.types import InboxEventSummary, InboxEventType, InboxItemType, InboxSubject
+from sentry.inbox.types import InboxEventType, InboxItemType, InboxSubject, fixed_summary
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import NOTEBOOK_SCOPES, has_notebooks_access
@@ -92,14 +92,14 @@ inbox_item_type_registry.register(NOTEBOOK.subject_type)(NOTEBOOK)
 
 NOTEBOOK_COMPLETED = InboxEventType(
     event_type="notebook.completed",
-    summary=InboxEventSummary.NOTEBOOK_COMPLETED,
+    summary=fixed_summary("Investigation completed"),
     item_type=NOTEBOOK,
     data_class=NotebookCompletedData,
     notification_setting=NotificationSettingEnum.INBOX_COMPLETION_STATUS,
 )
 NOTEBOOK_USER_MENTIONED = InboxEventType(
     event_type="notebook.user_mentioned",
-    summary=InboxEventSummary.NOTEBOOK_USER_MENTIONED,
+    summary=fixed_summary("Mentioned you"),
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -107,14 +107,14 @@ NOTEBOOK_USER_MENTIONED = InboxEventType(
 NOTEBOOK_TEAM_MENTIONED = InboxEventType(
     recipient="team",
     event_type="notebook.team_mentioned",
-    summary=InboxEventSummary.NOTEBOOK_TEAM_MENTIONED,
+    summary=fixed_summary("Mentioned your team"),
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
 )
 NOTEBOOK_PARTICIPANT_ADDED = InboxEventType(
     event_type="notebook.participant_added",
-    summary=InboxEventSummary.NOTEBOOK_PARTICIPANT_ADDED,
+    summary=fixed_summary("Added you"),
     item_type=NOTEBOOK,
     data_class=NotebookParticipantAddedData,
     notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,

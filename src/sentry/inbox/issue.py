@@ -21,6 +21,7 @@ from sentry.inbox.types import (
     InboxItemType,
     InboxNotifier,
     InboxSubject,
+    fixed_summary,
 )
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.group import Group
@@ -115,6 +116,15 @@ class IssueItemType(InboxItemType[Group]):
         ]
 
 
+# Why Sentry assigned the issue, for assignments made automatically.
+_AUTOMATIC_ASSIGNMENT_REASONS: dict[ActivityIntegration, str] = {
+    ActivityIntegration.CODEOWNERS: "via Codeowners",
+    ActivityIntegration.PROJECT_OWNERSHIP: "via ownership rules",
+    ActivityIntegration.SUSPECT_COMMITTER: "via suspect commit",
+    ActivityIntegration.SEER_SUGGESTED: "via Seer",
+}
+
+
 @dataclass(frozen=True, kw_only=True)
 class IssueAssignedData(InboxEventData):
     assignment_source: ActivityIntegration | None
@@ -125,6 +135,20 @@ class IssueAssignedData(InboxEventData):
 
     def get_url(self, subject_url: str) -> str:
         return urlsplit(subject_url)._replace(fragment=f"activity-{self.activity_id}").geturl()
+
+
+def _assigned_summary(assignee: str) -> InboxEventSummary[IssueAssignedData]:
+    """Summary for an assignment to `assignee`, such as "you" or "your team"."""
+
+    def summary(data: IssueAssignedData, actor_name: str | None) -> str:
+        source = data.assignment_source
+        if source is not None and (reason := _AUTOMATIC_ASSIGNMENT_REASONS.get(source)):
+            return f"Assigned to {assignee} {reason}"
+        if actor_name is None:
+            return f"Assigned to {assignee}"
+        return f"Assigned to {assignee} by {actor_name}"
+
+    return summary
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -186,7 +210,7 @@ inbox_item_type_registry.register(ISSUE.subject_type)(ISSUE)
 
 ISSUE_USER_ASSIGNED = InboxEventType(
     event_type="issue.user_assigned",
-    summary=InboxEventSummary.ISSUE_USER_ASSIGNED,
+    summary=_assigned_summary("you"),
     item_type=ISSUE,
     data_class=IssueAssignedData,
     notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,
@@ -195,7 +219,7 @@ ISSUE_USER_ASSIGNED = InboxEventType(
 ISSUE_TEAM_ASSIGNED = InboxEventType(
     recipient="team",
     event_type="issue.team_assigned",
-    summary=InboxEventSummary.ISSUE_TEAM_ASSIGNED,
+    summary=_assigned_summary("your team"),
     item_type=ISSUE,
     data_class=IssueAssignedData,
     notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,
@@ -203,7 +227,7 @@ ISSUE_TEAM_ASSIGNED = InboxEventType(
 )
 ISSUE_USER_MENTIONED = InboxEventType(
     event_type="issue.user_mentioned",
-    summary=InboxEventSummary.ISSUE_USER_MENTIONED,
+    summary=fixed_summary("Mentioned you in a comment"),
     item_type=ISSUE,
     data_class=IssueMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -212,7 +236,7 @@ ISSUE_USER_MENTIONED = InboxEventType(
 ISSUE_TEAM_MENTIONED = InboxEventType(
     recipient="team",
     event_type="issue.team_mentioned",
-    summary=InboxEventSummary.ISSUE_TEAM_MENTIONED,
+    summary=fixed_summary("Mentioned your team in a comment"),
     item_type=ISSUE,
     data_class=IssueMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
@@ -220,7 +244,7 @@ ISSUE_TEAM_MENTIONED = InboxEventType(
 )
 ISSUE_PR_READY_FOR_REVIEW = InboxEventType(
     event_type="issue.pr_ready_for_review",
-    summary=InboxEventSummary.ISSUE_PR_READY_FOR_REVIEW,
+    summary=fixed_summary("Pull request ready for review"),
     item_type=ISSUE,
     data_class=IssuePRReadyForReviewData,
     notification_setting=NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
