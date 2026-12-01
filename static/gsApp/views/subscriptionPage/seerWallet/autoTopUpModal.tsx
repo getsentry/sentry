@@ -60,6 +60,10 @@ interface AutoTopUpModalOptions {
    * has one, since the link may be old.
    */
   denialReason?: SeerCreditDenialReason | null;
+  /**
+   * What opened the modal, for analytics.
+   */
+  source?: string;
 }
 
 type AutoTopUpModalProps = AutoTopUpModalOptions & ModalRenderProps;
@@ -371,6 +375,13 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
   );
 }
 
+function getAutoReloadChange(wasEnabled: boolean, enabled: boolean) {
+  if (wasEnabled === enabled) {
+    return 'updated';
+  }
+  return enabled ? 'turned_on' : 'turned_off';
+}
+
 function AutoTopUpForm({
   Header,
   Body,
@@ -381,6 +392,7 @@ function AutoTopUpForm({
   balanceCredits,
   creditPriceCents,
   purchased,
+  source,
 }: AutoTopUpFormProps) {
   const queryClient = useQueryClient();
   // The daily usage limit applies whether or not auto-reload is on, so the form
@@ -439,8 +451,10 @@ function AutoTopUpForm({
     onSuccess: data => {
       trackGetsentryAnalytics('seer_credits.auto_reload_saved', {
         organization,
+        change: getAutoReloadChange(autoTopUp.enabled, data.enabled),
         enabled: data.enabled,
         result: 'success',
+        source,
       });
       refreshWallet();
       if (data.enabled === autoTopUp.enabled) {
@@ -454,15 +468,17 @@ function AutoTopUpForm({
     },
     onError: (err, settings) => {
       const payment = getPendingPayment(err, settings);
-      trackGetsentryAnalytics('seer_credits.auto_reload_saved', {
-        organization,
-        enabled: settings.enabled,
-        result: payment ? 'payment_pending' : 'error',
-      });
       if (payment) {
         setPendingPayment(payment);
         return;
       }
+      trackGetsentryAnalytics('seer_credits.auto_reload_saved', {
+        organization,
+        change: getAutoReloadChange(autoTopUp.enabled, settings.enabled),
+        enabled: settings.enabled,
+        result: 'error',
+        source,
+      });
       const fieldErrors = err instanceof RequestError ? err.responseJSON : undefined;
       setIsConfirmingTurnOff(false);
       setError(

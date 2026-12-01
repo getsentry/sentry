@@ -202,7 +202,7 @@ export function SeerOutOfCreditsNotice({
   useEffect(() => {
     trackGetsentryAnalytics('seer_credits.notice_viewed', {
       organization,
-      surface: reason,
+      reason,
       escalation,
       denial_reason: denialReason ?? null,
     });
@@ -237,11 +237,7 @@ export function SeerOutOfCreditsNotice({
               : t('Configure auto-reload')
           }
           size={buttonSize}
-          analyticsParams={{
-            surface: reason,
-            escalation,
-            denial_reason: denialReason ?? null,
-          }}
+          analyticsParams={{reason, escalation, denial_reason: denialReason ?? null}}
           {...actionProps}
         />
       </Stack>

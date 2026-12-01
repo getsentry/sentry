@@ -38,7 +38,7 @@ type OnDemandBudgetUpdate = Partial<Record<OnDemandCategory, number>> & {
 type SeerCreditsNoticeEvent = {
   denial_reason: SeerCreditDenialReason | null;
   escalation: SeerOutOfCreditsEscalation;
-  surface: SeerOutOfCreditsReason;
+  reason: SeerOutOfCreditsReason;
 };
 
 export type ProductUnavailableUpsellAlert = {
@@ -134,8 +134,10 @@ type GetsentryEventParameters = {
   'product_unavailable_upsell_alert_button.clicked': ProductUnavailableUpsellAlert;
   'quota_alert.clicked_snooze': QuotaAlert;
   'seer_credits.auto_reload_saved': {
+    change: 'turned_on' | 'turned_off' | 'updated';
     enabled: boolean;
-    result: 'success' | 'payment_pending' | 'error';
+    result: 'success' | 'error';
+    source?: string;
   };
   'seer_credits.notice_viewed': SeerCreditsNoticeEvent;
   'spend_allocations.open_form': {create_or_edit: string} & HasSub;
