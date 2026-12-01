@@ -11,7 +11,6 @@ import {
 } from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 import {formatTraceMetricsFunction} from 'sentry/views/dashboards/datasetConfig/formatTraceMetricsFunction';
 import {webVitalP75Field} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
@@ -19,6 +18,7 @@ import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {SpanFields} from 'sentry/views/insights/types';
 import {
@@ -242,8 +242,8 @@ function useWebVitalsVisualization({
 }: WebVitalsVisualizationOptions) {
   const {legendSelection, onLegendSelectionChange} = useUrlLegendSelection();
   const {selection} = usePageFilters();
-  const organization = useOrganization();
-  const isMetrics = organization.features.includes('dashboards-web-vitals-trace-metrics');
+  const dataset = useWebVitalsDataset();
+  const isMetrics = dataset === DiscoverDatasets.TRACEMETRICS;
 
   const {releases: releasesWithDate} = useReleaseStats(selection);
   const releases =
@@ -260,7 +260,7 @@ function useWebVitalsVisualization({
     isPending: isSeriesPending,
     isError: isSeriesError,
   } = useFetchEventsTimeSeries(
-    isMetrics ? DiscoverDatasets.TRACEMETRICS : DiscoverDatasets.SPANS,
+    dataset,
     {
       yAxis: EAP_WEB_VITALS.map(vital =>
         isMetrics
