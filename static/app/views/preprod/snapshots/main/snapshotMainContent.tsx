@@ -596,7 +596,6 @@ function SingleViewLayout({
               </Tooltip>
               <Tooltip title={t('Next (↓)')} skipWrapper>
                 <Button
-                  // oxlint-disable-next-line react/refs
                   ref={navButtonRefs.next}
                   size="sm"
                   icon={<IconArrow direction="down" />}

@@ -68,7 +68,7 @@ export function StatusBreakdown({eventView, location, organization}: Props) {
           }
           const points = tableData.data.map(row => ({
             label: String(row[statusAttribute]),
-            value: parseInt(String(row['count()']), 10),
+            value: Math.trunc(Number(row['count()'])),
             onClick: () => {
               const query = new MutableSearch(eventView.query);
 

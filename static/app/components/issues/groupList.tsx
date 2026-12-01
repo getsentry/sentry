@@ -145,7 +145,7 @@ export function GroupList({
   const handleCursorChange = useCallback(
     (cursor: string | undefined, pageDiff: -1 | 1) => {
       const {pathname: path, query: queryParam} = location;
-      const queryPageInt = parseInt(String(queryParam.page), 10);
+      const queryPageInt = parseInt(queryParam.page?.toString() ?? '', 10);
       let nextPage: number | undefined = isNaN(queryPageInt)
         ? pageDiff
         : queryPageInt + pageDiff;

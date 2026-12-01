@@ -135,7 +135,6 @@ function SplitView({
               align="center"
               width="100%"
               height="100%"
-              // oxlint-disable-next-line react/refs
               style={zoomTransformStyle(zoom1.transform)}
             >
               {displayBaseUrl && (
@@ -162,7 +161,6 @@ function SplitView({
               align="center"
               width="100%"
               height="100%"
-              // oxlint-disable-next-line react/refs
               style={zoomTransformStyle(zoom2.transform)}
             >
               {displayHeadUrl && (
