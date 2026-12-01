@@ -74,13 +74,10 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
     if operation is None or operation.historical_cutoff is None:
         return
 
-    status = complete_if_events_moved(operation)
-    if status == OperationStatus.COMPLETE:
+    if complete_if_events_moved(operation):
         metrics.timing(
             "issue_merge.completion_check.time_to_completion",
             (timezone.now() - operation.historical_cutoff).total_seconds(),
             tags={"kind": kind},
             sample_rate=1.0,
         )
-    elif status == OperationStatus.RUNNING:
-        metrics.incr("issue_merge.completion_check.running", tags={"kind": kind}, sample_rate=1.0)

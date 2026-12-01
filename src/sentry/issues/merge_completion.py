@@ -24,12 +24,10 @@ logger = logging.getLogger(__name__)
 MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 
 
-def complete_if_events_moved(
-    operation: IssueMergeOperation | IssueUnmergeOperation,
-) -> OperationStatus | None:
-    """Return RUNNING while waiting, or COMPLETE or NEEDS_ATTENTION if this poll set it.
+def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
+    """Return True only when this check marks a waiting operation complete.
 
-    Return None if the operation is no longer waiting or another poll finished it first.
+    Missing merge samples or a move still unconfirmed after 25 hours need attention.
     Query errors propagate and leave the operation available for another poll.
     """
     if (
@@ -37,7 +35,7 @@ def complete_if_events_moved(
         or operation.step != OperationStep.WAIT_FOR_SNUBA
         or operation.historical_cutoff is None
     ):
-        return None
+        return False
 
     if isinstance(operation, IssueMergeOperation):
         status = _merge_poll_status(operation)
@@ -45,7 +43,7 @@ def complete_if_events_moved(
         status = _unmerge_poll_status(operation, operation.historical_cutoff)
     if status == OperationStatus.RUNNING:
         if datetime.now(UTC) < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
-            return OperationStatus.RUNNING
+            return False
         status = OperationStatus.NEEDS_ATTENTION
 
     updated = (
@@ -58,9 +56,7 @@ def complete_if_events_moved(
         )
         .update(status=status, date_updated=Now())
     )
-    if not updated:
-        return None
-    if status == OperationStatus.NEEDS_ATTENTION:
+    if updated and status == OperationStatus.NEEDS_ATTENTION:
         logger.warning(
             "issue_merge.completion_check.needs_attention",
             extra={
@@ -70,7 +66,7 @@ def complete_if_events_moved(
                 "historical_cutoff": operation.historical_cutoff.isoformat(),
             },
         )
-    return status
+    return updated == 1 and status == OperationStatus.COMPLETE
 
 
 def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:
