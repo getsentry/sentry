@@ -4,6 +4,8 @@ on:
   # from GHA in getsentry/security-as-code on changes there.
 
   workflow_dispatch:
+permissions: {}
+
 jobs:
   release:
     permissions:

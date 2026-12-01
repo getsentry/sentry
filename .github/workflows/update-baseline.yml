@@ -7,6 +7,8 @@ on:
     # 1st of every month at 10am SF time (17:00 UTC)
     - cron: '0 17 1 * *'
 
+permissions: {}
+
 jobs:
   update:
     runs-on: ubuntu-latest
