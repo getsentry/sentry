@@ -8,7 +8,7 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
 import {t} from 'sentry/locale';
 
-import type {AnnotationCategory, AnnotationKind} from './types';
+import type {AnnotationCategory, AnnotationItem, AnnotationKind} from './types';
 
 export const ANNOTATION_KINDS: AnnotationKind[] = [
   'release',
@@ -37,3 +37,12 @@ export const ANNOTATION_CATEGORIES: Record<AnnotationCategory, AnnotationCategor
     sdk_update: {label: t('SDK update'), icon: IconLightning},
     custom: {label: t('Custom'), icon: IconLightning},
   };
+
+export function annotationCategoriesIn(
+  items: readonly AnnotationItem[]
+): AnnotationCategory[] {
+  const categories = new Set(items.map(item => item.category));
+  return (Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[]).filter(category =>
+    categories.has(category)
+  );
+}

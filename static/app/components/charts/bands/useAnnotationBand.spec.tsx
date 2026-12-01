@@ -146,7 +146,7 @@ describe('useAnnotationBand', () => {
     expect(band.tooltipSection?.(bar(20))).toBeNull();
 
     const {unmount} = render(band.tooltipSection!(bar(5))!);
-    expect(screen.getByText('Releases')).toBeInTheDocument();
+    expect(screen.getByText('Release')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     unmount();
 
@@ -209,7 +209,7 @@ describe('useAnnotationBand', () => {
     expect(onClick).toHaveBeenCalledWith([ongoing]);
   });
 
-  it('counts each kind in the band on its own tooltip row', () => {
+  it('counts each category in the band on its own tooltip row', () => {
     const flag: AnnotationItem = {
       id: 'flag-1',
       kind: 'flag',
@@ -226,10 +226,10 @@ describe('useAnnotationBand', () => {
 
     render(result.current!.tooltipSection!(bar(5))!);
 
-    expect(screen.getByText('Releases')).toBeInTheDocument();
+    expect(screen.getByText('Release')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('Flags')).toBeInTheDocument();
+    expect(screen.getByText('Feature flag change')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('Changes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sentry outage')).not.toBeInTheDocument();
   });
 });
