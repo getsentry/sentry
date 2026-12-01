@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from django.db.models import OuterRef, Subquery
+
 from sentry.investigations.models import (
     InvestigationOrchestrationRun,
     InvestigationOrchestrationStatus,
@@ -32,11 +34,20 @@ WORKFLOW_RUN_STATUSES = {
 def _workflow_run_statuses(
     execution: SeerWorkflowRunExecution, organization_id: int
 ) -> set[InvestigationOrchestrationStatus]:
-    """The statuses of the workflow runs writing to the execution's notebooks."""
-    run_ids = NotebookWorkflowRun.objects.filter(
-        organization_id=organization_id,
-        notebook__workflow_output_links__execution_id=execution.id,
-    ).values("run_id")
+    """The statuses of the workflow runs writing to the execution's notebooks.
+
+    A notebook keeps the bindings of runs it has had before, and only its latest one writes.
+    """
+    latest_run_id = (
+        NotebookWorkflowRun.objects.filter(
+            organization_id=organization_id, notebook_id=OuterRef("notebook_id")
+        )
+        .order_by("-id")
+        .values("run_id")[:1]
+    )
+    run_ids = SeerWorkflowOutputLink.objects.filter(
+        execution_id=execution.id, notebook__organization_id=organization_id
+    ).values(run_id=Subquery(latest_run_id))
     return {
         WORKFLOW_RUN_STATUSES.get(status, InvestigationOrchestrationStatus.PROCESSING)
         for status in WorkflowRun.objects.filter(
