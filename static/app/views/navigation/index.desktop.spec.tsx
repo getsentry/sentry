@@ -151,7 +151,7 @@ function setupMocks() {
     body: [],
   });
   MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dashboards/',
+    url: '/organizations/org-slug/dashboards/starred/',
     body: [
       // This ensures that we test the "All Projects", "My projects", "multiple projects" icons
       DashboardListItemFixture({id: '1', title: 'All projects', projects: []}),
@@ -494,7 +494,7 @@ describe('desktop navigation', () => {
           'group-search-views/starred',
           'issues-count',
           'explore/all-queries',
-          'dashboards',
+          'dashboards/starred',
           'inbox/count',
         ]) {
           MockApiClient.addMockResponse({
@@ -2480,7 +2480,7 @@ describe('desktop navigation', () => {
 
       it('shows a single-section preview without a tab list', async () => {
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [],
         });
 
@@ -2580,7 +2580,7 @@ describe('desktop navigation', () => {
       it('adds a late tab without moving focus from the keyboard-opened preview', async () => {
         let loadDashboards!: () => void;
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [DashboardListItemFixture({id: '1', title: 'Starred dashboard'})],
           asyncDelay: new Promise<void>(resolve => (loadDashboards = resolve)),
         });

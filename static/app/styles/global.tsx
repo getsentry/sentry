@@ -195,6 +195,19 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
     `
   }
 
+  /* With data-color-scheme, theme.css picks the colors. These selectors outrank the
+  body class rules above and the fixed dark colors that base.css sets. theme.css loads
+  after React mounts, so fall back to the default theme until it arrives. */
+  [data-color-scheme] body.theme-dark,
+  [data-color-scheme] body.theme-system {
+    background: var(--scraps-background-primary, ${theme.tokens.background.primary});
+    color: var(--scraps-content-primary, ${theme.tokens.content.primary});
+  }
+  /* Override the dark background that shared-components.css sets */
+  [data-color-scheme] .theme-dark .loading .loading-indicator {
+    background: transparent;
+  }
+
   abbr {
     text-decoration: underline;
     text-decoration-thickness: 0.75px;

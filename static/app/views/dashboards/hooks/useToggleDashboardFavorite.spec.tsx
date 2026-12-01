@@ -9,10 +9,7 @@ import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions
 import {getStarredDashboardsQueryKey} from './useGetStarredDashboards';
 import {useToggleDashboardFavorite} from './useToggleDashboardFavorite';
 
-const organization = OrganizationFixture({
-  slug: 'org-slug',
-  features: ['dashboards-starred'],
-});
+const organization = OrganizationFixture({slug: 'org-slug'});
 
 const starredQueryKey = getStarredDashboardsQueryKey(organization);
 const tableQueryKey = dashboardsApiOptions(organization, {

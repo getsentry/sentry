@@ -15,7 +15,6 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
-import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   toChatPromptMetadata,
@@ -123,10 +122,6 @@ export const useSeerExplorer = () => {
   const capturePageContext = usePageContextCapture();
   const {getPageReferrer} = usePageReferrer();
   const timezone = useTimezone();
-  const [overrideBashModeEnabled, setOverrideBashModeEnabled] = useLocalStorageState(
-    'seer-explorer.override.bash-mode',
-    false
-  );
 
   const {runId, chatStates, chatPrompt: pendingChatPrompt} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
@@ -251,7 +246,6 @@ export const useSeerExplorer = () => {
       chatPrompt: ChatPrompt | null;
       insertIndex: number;
       orgSlug: string;
-      overrideBashModeEnabled: boolean;
       pageLocation: LLMContextLocation | undefined;
       pageName: string;
       /** The pending prompt this send took from chat state, put back if it fails. */
@@ -281,7 +275,6 @@ export const useSeerExplorer = () => {
           page_name: params.pageName,
           page_location: params.pageLocation,
           sent_at: params.sentAt,
-          override_bash_mode_enabled: params.overrideBashModeEnabled,
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
         },
@@ -584,7 +577,6 @@ export const useSeerExplorer = () => {
           moment().utc().format(),
         ],
         screenshot,
-        overrideBashModeEnabled,
       });
     },
     [
@@ -595,7 +587,6 @@ export const useSeerExplorer = () => {
       dispatch,
       getPageReferrer,
       organization,
-      overrideBashModeEnabled,
       pendingChatPrompt,
       sendMessageMutate,
       setLastSentMessage,
@@ -780,7 +771,5 @@ export const useSeerExplorer = () => {
     interruptRun,
     hasSentInterrupt,
     respondToUserInput,
-    overrideBashModeEnabled,
-    setOverrideBashModeEnabled,
   };
 };
