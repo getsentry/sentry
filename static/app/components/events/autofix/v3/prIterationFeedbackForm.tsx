@@ -61,7 +61,7 @@ export function PrIterationFeedbackForm({
   let disabledTooltip: string | undefined;
   if (isPaused) {
     disabledTooltip = PR_ITERATION_PAUSED_TOOLTIP;
-  } else if (!creditCheck.hasEnoughCredits) {
+  } else if (creditCheck.hasCheckedSinceMount && !creditCheck.hasEnoughCredits) {
     disabledTooltip = getPrIterationRefusedTooltip(creditCheck.denialReason);
   }
 
