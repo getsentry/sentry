@@ -195,7 +195,7 @@ describe('getBackground', () => {
         const path = prefix ? `${prefix}.${key}` : key;
         if (typeof value === 'string') {
           paths.push(path as BackgroundToken);
-          expect(getBackground(path as BackgroundToken, undefined, t)).toBe(value);
+          expect(getBackground(path as BackgroundToken, t)).toBe(value);
         } else {
           collect(value as Record<string, unknown>, path);
         }
@@ -206,7 +206,7 @@ describe('getBackground', () => {
   });
 
   it('returns undefined when omitted', () => {
-    expect(getBackground(undefined, undefined, theme)).toBeUndefined();
+    expect(getBackground(undefined, theme)).toBeUndefined();
   });
 });
 
@@ -214,20 +214,18 @@ describe('getBorderWidth', () => {
   it('resolves every border width token', () => {
     const entries = Object.entries(theme.border) as Array<[BorderWidthToken, string]>;
     for (const [token, value] of entries) {
-      expect(getBorderWidth(token, undefined, theme)).toBe(value);
+      expect(getBorderWidth(token, theme)).toBe(value);
     }
   });
 
   it('returns undefined when omitted', () => {
-    expect(getBorderWidth(undefined, undefined, theme)).toBeUndefined();
+    expect(getBorderWidth(undefined, theme)).toBeUndefined();
   });
 });
 
 describe('getBorder', () => {
   it('resolves a border variant to a full declaration', () => {
-    expect(getBorder('primary', undefined, theme)).toBe(
-      `1px solid ${theme.tokens.border.primary}`
-    );
+    expect(getBorder('primary', theme)).toBe(`1px solid ${theme.tokens.border.primary}`);
   });
 
   it.each([lightTheme, darkTheme])('resolves every border token path', t => {
@@ -237,7 +235,7 @@ describe('getBorder', () => {
         const path = prefix ? `${prefix}.${key}` : key;
         if (typeof value === 'string') {
           paths.push(path as BorderToken);
-          expect(getBorder(path as BorderToken, undefined, t)).toBe(`1px solid ${value}`);
+          expect(getBorder(path as BorderToken, t)).toBe(`1px solid ${value}`);
         } else {
           collect(value as Record<string, unknown>, path);
         }
@@ -248,11 +246,11 @@ describe('getBorder', () => {
   });
 
   it('returns "none" so a border can be turned off responsively', () => {
-    expect(getBorder('none', undefined, theme)).toBe('none');
+    expect(getBorder('none', theme)).toBe('none');
   });
 
   it('returns undefined when omitted', () => {
-    expect(getBorder(undefined, undefined, theme)).toBeUndefined();
+    expect(getBorder(undefined, theme)).toBeUndefined();
   });
 
   it('lets a responsive border move sides across breakpoints', () => {

@@ -22,28 +22,18 @@ import type {
   Theme,
 } from '@sentry/scraps/theme';
 
-// A responsive prop resolves against two independent axes with their own scales:
-// - the container axis (bare keys like `md`) → `@container`, `theme.container`
-// - the viewport axis (`screen:`-prefixed keys) → `@media`, `theme.breakpoints`
-// The breakpoint passed to a resolver can come from either scale.
-type ResponsiveBreakpoint = BreakpointSize | ContainerBreakpointSize;
-
 // It is unfortunate, but Emotion seems to use the fn callback name in the classname, so lets keep it short.
 export function rc<T>(
   property: string,
   value: Responsive<T> | undefined,
   theme: Theme,
   // Optional resolver function to transform the value before it is applied to the CSS property.
-  resolver?: (
-    value: T | undefined,
-    breakpoint: ResponsiveBreakpoint | undefined,
-    theme: Theme
-  ) => string | undefined
+  resolver?: (value: T | undefined, theme: Theme) => string | undefined
 ): string | undefined {
   // Most values are unlikely to be responsive, so we can resolve
   // them directly and return early.
   if (!isResponsive(value)) {
-    const resolvedValue = resolver ? resolver(value, undefined, theme) : value;
+    const resolvedValue = resolver ? resolver(value, theme) : value;
 
     // A resolver can return undefined to indicate that the value should be omitted.
     if (resolvedValue === undefined) {
@@ -65,16 +55,10 @@ export function rc<T>(
   const declarations: string[] = [];
 
   // `propKey` is read straight from the prop as the consumer wrote it (bare for
-  // the container axis, `screen:`-prefixed for the viewport axis). `breakpoint`
-  // is the bare token handed to the resolver and used for the min-width lookup.
-  const emit = (
-    propKey: string,
-    breakpoint: ResponsiveBreakpoint,
-    atRule: '@container' | '@media',
-    size: string
-  ) => {
+  // the container axis, `screen:`-prefixed for the viewport axis).
+  const emit = (propKey: string, atRule: '@container' | '@media', size: string) => {
     const v = (value as Partial<Record<string, T>>)[propKey];
-    const resolvedValue = resolver ? resolver(v, breakpoint, theme) : v;
+    const resolvedValue = resolver ? resolver(v, theme) : v;
 
     // A resolver can return undefined to indicate that the value should be omitted.
     if (resolvedValue === undefined) {
@@ -95,10 +79,10 @@ export function rc<T>(
   };
 
   for (const breakpoint of CONTAINER_ORDER) {
-    emit(breakpoint, breakpoint, '@container', theme.container[breakpoint]);
+    emit(breakpoint, '@container', theme.container[breakpoint]);
   }
   for (const {key, token} of VIEWPORT_ORDER) {
-    emit(key, token, '@media', theme.breakpoints[token]);
+    emit(key, '@media', theme.breakpoints[token]);
   }
 
   return declarations.join('');
@@ -226,7 +210,6 @@ function resolveMargin(sizeComponent: Margin, theme: Theme) {
 
 export function getBackground(
   background: BackgroundToken | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (background === undefined) {
@@ -250,7 +233,6 @@ function borderValue(path: BorderToken, theme: Theme): string {
 
 export function getBorder(
   border: BorderVariant | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (border === undefined) {
@@ -269,7 +251,6 @@ export function getBorder(
 
 export function getBorderWidth(
   borderWidth: BorderWidthToken | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (borderWidth === undefined) {
@@ -279,11 +260,7 @@ export function getBorderWidth(
   return theme.border[borderWidth];
 }
 
-function getBorderStyle(
-  border: BorderVariant | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
-  _theme: Theme
-): string | undefined {
+function getBorderStyle(border: BorderVariant | undefined): string | undefined {
   if (border === undefined) {
     return undefined;
   }
@@ -292,7 +269,6 @@ function getBorderStyle(
 
 function getBorderColor(
   border: BorderVariant | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (border === undefined) {
@@ -382,7 +358,6 @@ export function getBorderStyles(props: BorderProps, theme: Theme): string | unde
 
 export function getRadius(
   radius: Shorthand<RadiusSize, 4> | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (radius === undefined) {
@@ -402,7 +377,6 @@ export function getRadius(
 
 export function getSpacing(
   spacing: Shorthand<SpaceSize, 4> | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
   if (spacing === undefined) {
@@ -420,11 +394,7 @@ export function getSpacing(
     .join(' ');
 }
 
-export function getMargin(
-  margin: Shorthand<Margin, 4> | undefined,
-  _breakpoint: ResponsiveBreakpoint | undefined,
-  theme: Theme
-) {
+export function getMargin(margin: Shorthand<Margin, 4> | undefined, theme: Theme) {
   if (margin === undefined) {
     return;
   }
