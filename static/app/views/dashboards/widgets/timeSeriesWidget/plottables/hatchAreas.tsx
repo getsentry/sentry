@@ -16,7 +16,8 @@ import type {
 
 type HatchAreasConfig = {
   /**
-   * Color of the stripes
+   * Color of the stripes. Use the chart's background color, so the stripes
+   * vanish over empty space and only lighten the data under them
    */
   color: string;
   /**
@@ -25,11 +26,6 @@ type HatchAreasConfig = {
    * axis the chart already has
    */
   dataType: PlottableTimeSeriesValueType;
-  /**
-   * Color of the translucent wash under the stripes. Use the chart's background
-   * color, so the data fades toward it without changing its hue
-   */
-  fadeColor: string;
   /**
    * Identifies the plottable. It becomes the ECharts series ID and name, so it
    * must be unique among the chart's plottables
@@ -47,10 +43,11 @@ type HatchAreasPlottingOptions = {
 
 /**
  * Hatched areas that span the full height of the plot over stretches of time,
- * drawn over the data. A translucent wash fades the data under them, so series
- * colors don't clash with the stripes, and the stripes run unbroken across data
- * and empty space alike. Canvas patterns are anchored to the chart's origin, so
- * the stripes line up across areas, bars, and gaps without any offsets.
+ * drawn over the data. The stripes blend with the overlay blend mode, which
+ * lightens the data under them without washing out its hue, and leaves empty
+ * space the same color as the background. Canvas patterns are anchored to the
+ * chart's origin, so the stripes line up across areas, bars, and gaps without
+ * any offsets.
  *
  * Unlike time series plottables, it has no data of its own, so it never takes
  * up a Y axis, a legend item, or a tooltip row.
@@ -115,6 +112,9 @@ export class HatchAreas implements Plottable {
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: this.renderItem,
+        // ECharts overwrites the `blend` style of every element with the
+        // series' blend mode, so it can't be set on the elements themselves
+        blendMode: 'overlay',
         // Line and area series default to 3, and each element sets a `z2`
         // that puts the hatch over them
         z: BAND_Z - 1,
@@ -138,43 +138,30 @@ export class HatchAreas implements Plottable {
     }
 
     const {y, height} = params.coordSys as CartesianCoordSys;
-    const shape = {x: left, y, width: right - left, height};
 
-    // A decal copies its element's opacity, so the wash and the stripes need
-    // separate elements to have different opacities
     return {
-      type: 'group',
-      children: [
-        {
-          type: 'rect',
-          silent: true,
-          z2: HATCH_Z2,
-          shape,
-          style: {fill: this.config.fadeColor, opacity: WASH_OPACITY},
+      type: 'rect',
+      silent: true,
+      z2: HATCH_Z2,
+      shape: {x: left, y, width: right - left, height},
+      style: {
+        // A decal only draws over a fill
+        fill: 'transparent',
+        opacity: STRIPE_OPACITY,
+        decal: {
+          symbol: 'rect',
+          symbolSize: 1,
+          dashArrayX: [1, 0],
+          dashArrayY: [STRIPE_WIDTH, STRIPE_GAP],
+          rotation: STRIPE_ROTATION,
+          color: this.config.color,
         },
-        {
-          type: 'rect',
-          silent: true,
-          z2: HATCH_Z2,
-          shape,
-          style: {
-            // A decal only draws over a fill
-            fill: 'transparent',
-            opacity: STRIPE_OPACITY,
-            decal: {
-              symbol: 'rect',
-              symbolSize: 1,
-              dashArrayX: [1, 0],
-              dashArrayY: [2, 2],
-              rotation: -Math.PI / 4,
-              color: this.config.color,
-            },
-          },
-        },
-      ],
+      },
     };
   };
 }
 
-const WASH_OPACITY = 0.5;
-const STRIPE_OPACITY = 0.6;
+const STRIPE_WIDTH = 6;
+const STRIPE_GAP = 2;
+const STRIPE_ROTATION = -Math.PI / 6;
+const STRIPE_OPACITY = 0.46;
