@@ -873,7 +873,7 @@ class ExhaustiveFixtures(Fixtures):
             attribute_type=TraceItemAttributeTypes.STRING,
             brief="The HTTP method of the request",
             examples=["GET", "POST"],
-            created_by_id=owner_id,
+            created_by_service_account_id=service_account.id,
             updated_by_id=owner_id,
         )
 
@@ -884,7 +884,7 @@ class ExhaustiveFixtures(Fixtures):
             attribute_type=TraceMetricTypes.COUNTER,
             item_type=TraceItemTypes.TRACEMETRICS,
             brief="Total number of widgets processed",
-            created_by_id=owner_id,
+            created_by_service_account_id=service_account.id,
             updated_by_id=owner_id,
         )
 

@@ -176,6 +176,68 @@ describe('ProjectAddRepoModal', () => {
     );
   });
 
+  it('leaves automation settings alone when Automation Steps is hidden', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/repos/`,
+      method: 'PUT',
+    });
+    const settingsPut = MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/settings/`,
+      method: 'PUT',
+      body: {},
+    });
+
+    openAddRepoModal(OrganizationFixture({features: ['token-billed-seer-enabled']}));
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Select Project'}));
+    await userEvent.click(await screen.findByRole('option', {name: /project-slug/}));
+    await addRepository(/getsentry\/sentry/);
+    expect(screen.queryByText('Automation Steps')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Project'}));
+
+    await waitFor(() => expect(settingsPut).toHaveBeenCalled());
+    const {data} = settingsPut.mock.calls[0][1];
+    expect(data).toEqual(expect.objectContaining({agent: 'seer'}));
+    expect(data).not.toHaveProperty('automationTuning');
+    expect(data).not.toHaveProperty('stoppingPoint');
+    expect(data).not.toHaveProperty('autoCreatePr');
+  });
+
+  it('saves automation settings when Automation Steps is shown', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/repos/`,
+      method: 'PUT',
+    });
+    const settingsPut = MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/settings/`,
+      method: 'PUT',
+      body: {},
+    });
+
+    openAddRepoModal(
+      OrganizationFixture({
+        features: ['token-billed-seer-enabled'],
+        agenticTriageCohort: 'seat',
+      })
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Select Project'}));
+    await userEvent.click(await screen.findByRole('option', {name: /project-slug/}));
+    await addRepository(/getsentry\/sentry/);
+    expect(screen.getByText('Automation Steps')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Project'}));
+
+    await waitFor(() => expect(settingsPut).toHaveBeenCalled());
+    expect(settingsPut).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({automationTuning: 'medium'}),
+      })
+    );
+  });
+
   it('tells token-billed orgs that Seer uses linked repositories', async () => {
     openAddRepoModal(OrganizationFixture({features: ['token-billed-seer-enabled']}));
 

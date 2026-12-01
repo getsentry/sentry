@@ -1738,7 +1738,10 @@ function buildRoutes(): RouteObject[] {
       ],
     },
   ];
-  const dashboardRoutes: SentryRouteObject = {children: dashboardChildren};
+  const dashboardRoutes: SentryRouteObject = {
+    component: make(() => import('sentry/views/dashboards/dashboardsContainer')),
+    children: dashboardChildren,
+  };
 
   const alertChildRoutes = (forCustomerDomain: boolean): SentryRouteObject[] => [
     {
