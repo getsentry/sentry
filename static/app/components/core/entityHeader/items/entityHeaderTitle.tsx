@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import styled from '@emotion/styled';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -157,6 +159,7 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
   // comma is what gives a screen reader its pause; visually hidden text inside
   // the heading would read as one run.
   const accessibleName = `${props.label}, ${props.value}`;
+  const [isOverflowing, setIsOverflowing] = useState(false);
   if (props.isLoading) {
     // The heading stays in the tree, carrying the label the caller already has.
     // Dropping it would make the page's structure change as the data lands, so
@@ -184,16 +187,20 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
     .filter(entry => entry.tag !== null);
 
   const heading = (
-    <Heading
+    <TitleHeading
       as="h2"
       size="lg"
       density="comfortable"
       ellipsis
       variant={props.type === 'link' ? 'accent' : undefined}
       aria-label={accessibleName}
+      // A truncated text title becomes a tab stop so a keyboard user can open
+      // the tooltip with its full value. A link title is reached through its
+      // anchor instead, which would otherwise hold a second stop inside it.
+      tabIndex={props.type === 'text' && isOverflowing ? 0 : undefined}
     >
       {props.value}
-    </Heading>
+    </TitleHeading>
   );
 
   return (
@@ -207,18 +214,28 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
         <Container minWidth={0}>
           {containerProps => (
             // Named like the heading, so a links list reads "Replay user,
-            // anonymous@example.com" rather than a bare address.
-            <EntityHeaderDestinationLink
-              destination={toLinkDestination(props)}
-              aria-label={accessibleName}
-              {...containerProps}
-            >
-              {heading}
-            </EntityHeaderDestinationLink>
+            // anonymous@example.com" rather than a bare address. The overflow
+            // check reaches the truncated heading inside the anchor.
+            <Tooltip title={props.value} showOnlyOnOverflow skipWrapper>
+              <EntityHeaderDestinationLink
+                destination={toLinkDestination(props)}
+                aria-label={accessibleName}
+                {...containerProps}
+              >
+                {heading}
+              </EntityHeaderDestinationLink>
+            </Tooltip>
           )}
         </Container>
       ) : (
-        heading
+        <Tooltip
+          title={props.value}
+          showOnlyOnOverflow
+          onOverflowChange={setIsOverflowing}
+          skipWrapper
+        >
+          {heading}
+        </Tooltip>
       )}
       {visibleTags.length > 0 && (
         <Flex align="center" gap="xs" flexShrink={0}>
@@ -230,3 +247,13 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
     </Flex>
   );
 }
+
+// The ring sits on the heading itself, since `ellipsis` clips anything drawn
+// by its children.
+const TitleHeading = styled(Heading)`
+  outline: none;
+
+  &:focus-visible {
+    ${p => p.theme.focusRing()}
+  }
+`;
