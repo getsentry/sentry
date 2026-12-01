@@ -29,24 +29,18 @@ export function shouldCloseIssueDrawer({
 }
 
 /**
- * A location that opens `drawer` on top of the page in `location`, or on top
- * of `pathname` when given.
+ * A location that opens `drawer` on top of the page in `location`.
  */
 export function makeIssueDrawerLocation({
   drawer,
   location,
-  pathname,
   query,
 }: {
   drawer: IssueDrawer;
   location: Pick<Location, 'pathname' | 'query'>;
-  pathname?: string;
   query?: Record<string, string | undefined>;
 }): LocationDescriptorObject {
-  return {
-    pathname: pathname ?? location.pathname,
-    query: {...location.query, ...query, drawer},
-  };
+  return {pathname: location.pathname, query: {...location.query, ...query, drawer}};
 }
 
 /**

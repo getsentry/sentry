@@ -144,7 +144,6 @@ function EventTagsTreeRowDropdown({
       key: 'tag-details',
       label: t('Tag breakdown'),
       hidden: !isIssueDetailsRoute,
-      // Only shown on issue details, so the drawer opens on top of the current page.
       to: makeDistributionsDrawerLocation({location, tagKey: originalTag.key}),
     },
     {

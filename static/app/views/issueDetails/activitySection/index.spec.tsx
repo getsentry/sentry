@@ -1192,7 +1192,6 @@ describe('ActivitySection', () => {
     expect(screen.getByRole('button', {name: 'View all activity'})).toHaveTextContent(
       'Expand'
     );
-    // Off the issue page, the link goes to the issue with the drawer open.
     expect(screen.getByRole('button', {name: 'View all activity'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/issues/1338/?drawer=activity'

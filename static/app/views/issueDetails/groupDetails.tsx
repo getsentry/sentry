@@ -178,8 +178,7 @@ function getReprocessingNewRoute({
     ) {
       return makeIssueDrawerLocation({
         drawer: IssueDrawer.ACTIVITY,
-        location,
-        pathname: baseUrl,
+        location: {pathname: baseUrl, query: location.query},
         query: {groupId: nextGroupId},
       });
     }
@@ -204,8 +203,7 @@ function getReprocessingNewRoute({
   ) {
     return makeIssueDrawerLocation({
       drawer: IssueDrawer.ACTIVITY,
-      location,
-      pathname: baseUrl,
+      location: {pathname: baseUrl, query: location.query},
     });
   }
 
@@ -664,14 +662,10 @@ function GroupDetailsContentInner({
 
   const {hasAutofixQuota} = useAiConfig(group, project);
 
-  // Drawers render the issue they were opened with. Close them when moving to
-  // another issue, such as after merging similar issues, and let the effect
-  // below reopen them for the new issue.
-  useEffect(
-    () => closeDrawer,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-    [group.id, closeDrawer]
-  );
+  // Drawers render the issue they were opened with. This component is keyed on
+  // the issue, so moving to another issue, such as after merging similar
+  // issues, closes them here and the effect below reopens them for the new one.
+  useEffect(() => closeDrawer, [closeDrawer]);
 
   useEffect(() => {
     if (isAnyDrawerOpen) {
@@ -867,6 +861,7 @@ function GroupDetailsPageContent(props: GroupDetailsPageContentProps) {
       >
         <IssueDetailsTourModal />
         <GroupDetailsContent
+          key={props.group.id}
           project={projectWithFallback}
           group={props.group}
           event={props.event}

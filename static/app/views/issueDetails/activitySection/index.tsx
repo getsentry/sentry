@@ -126,10 +126,11 @@ export function ActivitySection({
   const isStandalone = variant === 'standalone';
   const activityLink = makeIssueDrawerLocation({
     drawer: IssueDrawer.ACTIVITY,
-    location,
     // Open the drawer on top of the current issue page, or go to the issue
     // when this section is shown elsewhere, such as an issue preview.
-    pathname: location.pathname.startsWith(baseUrl) ? undefined : baseUrl,
+    location: location.pathname.startsWith(baseUrl)
+      ? location
+      : {pathname: baseUrl, query: location.query},
     query: {cursor: undefined},
   });
   const commentsLink = {
