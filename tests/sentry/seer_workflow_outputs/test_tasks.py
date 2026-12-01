@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
+import pytest
+
 from sentry.investigations.models import InvestigationOrchestrationStatus, WorkflowRun
 from sentry.investigations.services.workflow_runtime import create_run, update_checkpoint
 from sentry.notebooks.models import Notebook, NotebookWorkflowRun
@@ -182,3 +184,17 @@ class FinishWorkflowRunExecutionsTest(TestCase):
         self.finish_workflow("succeeded", later_run)
         self.execution.refresh_from_db()
         assert self.execution.status == SeerWorkflowExecutionStatus.COMPLETE
+
+    def test_unknown_workflow_run_leaves_the_execution_open(self) -> None:
+        execution = Factories.create_seer_workflow_run_execution(
+            self.automation_run, status=SeerWorkflowExecutionStatus.RUNNING
+        )
+
+        with pytest.raises(WorkflowRun.DoesNotExist):
+            link_workflow_run_output(
+                execution, organization_id=self.organization.id, request_id=uuid4()
+            )
+
+        execution.refresh_from_db()
+        assert execution.status == SeerWorkflowExecutionStatus.RUNNING
+        assert not execution.output_links.exists()
