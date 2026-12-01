@@ -17,7 +17,6 @@ const CHIPS = {
   widget: {type: 'widget', id: '1', title: 'p95 latency', data: {}},
   investigation: {type: 'investigation', id: '1', title: 'Checkout latency', data: {}},
   hypothesis: {type: 'hypothesis', id: '1', title: 'The cache is cold', data: {}},
-  hypotheses: {type: 'hypothesis', id: '1:all', count: 4, data: {}},
   block: {type: 'investigation-block', id: '1', title: 'Latency query', data: {}},
   autofixStep: {
     type: 'autofix-step',
@@ -28,6 +27,17 @@ const CHIPS = {
   },
 } satisfies Record<string, ContextChip>;
 
+const THREE_WIDGETS: ContextChip[] = [
+  CHIPS.widget,
+  {...CHIPS.widget, id: '2', title: 'Error rate'},
+  {...CHIPS.widget, id: '3', title: 'Throughput'},
+];
+
+const FOUR_HYPOTHESES: ContextChip[] = ['1', '2', '3', '4'].map(id => ({
+  ...CHIPS.hypothesis,
+  id,
+}));
+
 function ComposerWithSelection({
   isIncluded,
   itemType = 'issue',
@@ -37,7 +47,8 @@ function ComposerWithSelection({
   showSelection = true,
 }: {
   isIncluded: boolean;
-  chips?: ContextChip[];
+  /** The attached items of each chip. */
+  chips?: ContextChip[][];
   countLabel?: string;
   itemType?: SeerSelectionItemType;
   label?: string;
@@ -82,12 +93,8 @@ function ComposerWithSelection({
                   onToggle={() => {}}
                 />
               )}
-              {chips.map(chip => (
-                <SeerContextChip
-                  key={`${chip.type}:${chip.id}`}
-                  chip={chip}
-                  onRemove={() => {}}
-                />
+              {chips.map(items => (
+                <SeerContextChip key={items[0]?.type} items={items} onRemove={() => {}} />
               ))}
             </Flex>
           </Fragment>
@@ -143,12 +150,24 @@ describe('Seer composer toolbar', () => {
   it.snapshot.each(Object.keys(CHIPS) as Array<keyof typeof CHIPS>)(
     '%s context chip',
     name => (
-      <ComposerWithSelection isIncluded showSelection={false} chips={[CHIPS[name]]} />
+      <ComposerWithSelection isIncluded showSelection={false} chips={[[CHIPS[name]]]} />
     )
   );
 
-  it.snapshot('selection with context chips', () => (
-    <ComposerWithSelection isIncluded chips={[CHIPS.widget, CHIPS.hypotheses]} />
+  it.snapshot('context chip counting 3 widgets', () => (
+    <ComposerWithSelection isIncluded showSelection={false} chips={[THREE_WIDGETS]} />
+  ));
+
+  it.snapshot(
+    'context chip dismiss hovered',
+    () => (
+      <ComposerWithSelection isIncluded showSelection={false} chips={[THREE_WIDGETS]} />
+    ),
+    {interaction: {hover: '[aria-label="Remove 3 widgets from context"]'}}
+  );
+
+  it.snapshot('selection with combined context chips', () => (
+    <ComposerWithSelection isIncluded chips={[THREE_WIDGETS, FOUR_HYPOTHESES]} />
   ));
 
   it.snapshot(
@@ -156,7 +175,7 @@ describe('Seer composer toolbar', () => {
     () => (
       <ComposerWithSelection
         isIncluded
-        chips={[CHIPS.widget, CHIPS.investigation, CHIPS.block]}
+        chips={[THREE_WIDGETS, [CHIPS.investigation], [CHIPS.block]]}
       />
     ),
     {viewport: 320}

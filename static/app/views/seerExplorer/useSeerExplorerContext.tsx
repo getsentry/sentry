@@ -8,15 +8,15 @@ type SeerExplorerSessionState = 'inactive' | 'thinking' | 'done-thinking';
 
 export type SeerExplorerContextValue = {
   /**
-   * Opens Explorer with `chip` attached to the composer draft, then focuses the
-   * composer. Sends nothing: the chip goes out with the user's next message.
+   * Opens Explorer with the items attached to the composer draft, then focuses
+   * the composer. Sends nothing: they go out with the user's next message.
    */
-  addContextChip: (chip: ContextChip) => void;
+  addContextChip: (chips: ContextChip | ContextChip[]) => void;
   closeSeerExplorer: () => void;
   isOpen: boolean;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
-  /** Detaches the chip with this key, from `getContextChipKey`. */
-  removeContextChip: (key: string) => void;
+  /** Detaches the chip for this type, with every item it counts. */
+  removeContextChip: (type: ContextChip['type']) => void;
   sessionState: SeerExplorerSessionState;
   /**
    * Persisted sidebar dock preference. Only meaningful in sidebar mode.

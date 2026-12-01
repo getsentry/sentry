@@ -216,7 +216,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   );
 
   const addContextChip = useCallback(
-    (chip: ContextChip) => {
+    (chips: ContextChip | ContextChip[]) => {
       // A chip joins the conversation on screen. With Explorer closed, the last
       // run may be unrelated, so it starts a new chat. Shared chat state reaches
       // the popped-out window.
@@ -224,8 +224,11 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
         dispatch({type: 'set run id', payload: null});
       }
       dispatch({
-        type: 'add context chip',
-        payload: {...chip, data: toContextChipData(chip.data)},
+        type: 'add context chips',
+        payload: (Array.isArray(chips) ? chips : [chips]).map(chip => ({
+          ...chip,
+          data: toContextChipData(chip.data),
+        })),
       });
       openSeerExplorer();
     },
@@ -233,7 +236,8 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   );
 
   const removeContextChip = useCallback(
-    (key: string) => dispatch({type: 'remove context chip', payload: key}),
+    (type: ContextChip['type']) =>
+      dispatch({type: 'remove context chips', payload: type}),
     [dispatch]
   );
 

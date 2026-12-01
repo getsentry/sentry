@@ -28,7 +28,13 @@ async function getSeerExplorerInput() {
 }
 
 /** An "Ask Seer" entry point that attaches what it's about to the next message. */
-function AttachEntryPoint({chip, label}: {chip: ContextChip; label: string}) {
+function AttachEntryPoint({
+  chip,
+  label,
+}: {
+  chip: ContextChip | ContextChip[];
+  label: string;
+}) {
   const addContextChip = useAddContextChip();
   if (!addContextChip) {
     return null;
@@ -247,7 +253,13 @@ describe('addContextChip', () => {
   }
 
   // One per "Ask Seer" entry point, shaped as that entry point builds it.
-  const entryPointChips: Array<[string, ContextChip, string]> = [
+  const hypotheses: ContextChip[] = ['a', 'b', 'c', 'd'].map(id => ({
+    type: 'hypothesis',
+    id: `hypothesis-${id}`,
+    title: `Hypothesis ${id}`,
+    data: {hypothesis: {id}},
+  }));
+  const entryPointChips: Array<[string, ContextChip | ContextChip[], string]> = [
     [
       'dashboard widget',
       {type: 'widget', id: '7', title: 'p95 latency', data: {title: 'p95 latency'}},
@@ -273,16 +285,7 @@ describe('addContextChip', () => {
       },
       '1 hypothesis',
     ],
-    [
-      'hypotheses panel',
-      {
-        type: 'hypothesis',
-        id: 'investigation-1:all',
-        count: 4,
-        data: {hypotheses: [{id: 'a'}, {id: 'b'}, {id: 'c'}, {id: 'd'}]},
-      },
-      '4 hypotheses',
-    ],
+    ['hypotheses panel', hypotheses, '4 hypotheses'],
     [
       'investigation block',
       {
@@ -318,7 +321,7 @@ describe('addContextChip', () => {
       expect(postChat).not.toHaveBeenCalled();
     });
 
-    it("sends the chip's node in the page context with the next message, then clears it", async () => {
+    it("sends each item's node in the page context with the next message, then clears it", async () => {
       renderPage(<AttachEntryPoint chip={chip} label="attach" />);
 
       await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
@@ -331,21 +334,19 @@ describe('addContextChip', () => {
       // Chip context only travels as page context nodes.
       expect(rest).not.toHaveProperty('chat_prompt');
       expect(rest).not.toHaveProperty('chat_prompt_context');
-      expect(getAttachedNodes(on_page_context)).toEqual([
-        expect.objectContaining({
-          // As JSON, which leaves out a chip's unset title or count.
-          data: expect.objectContaining(
-            JSON.parse(
-              JSON.stringify({
-                itemType: chip.type,
-                title: chip.title,
-                count: chip.count,
-                data: chip.data,
-              })
-            )
-          ),
-        }),
-      ]);
+      expect(getAttachedNodes(on_page_context)).toEqual(
+        [chip]
+          .flat()
+          .map(item =>
+            expect.objectContaining({
+              data: expect.objectContaining({
+                itemType: item.type,
+                title: item.title,
+                data: item.data,
+              }),
+            })
+          )
+      );
       await waitFor(() =>
         expect(screen.queryByRole('group', {name: label})).not.toBeInTheDocument()
       );
@@ -362,7 +363,7 @@ describe('addContextChip', () => {
       expect(getAttachedNodes(postRun.mock.calls[0][1].data.on_page_context)).toEqual([]);
     });
 
-    it('removes the chip and its node', async () => {
+    it('removes the chip and its nodes', async () => {
       renderPage(<AttachEntryPoint chip={chip} label="attach" />);
 
       await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
@@ -386,7 +387,7 @@ describe('addContextChip', () => {
   it("sends an autofix step's chip under that step's node on the autofix page", async () => {
     mockRoute('/issues/:groupId/autofix/');
     const [, autofixStep, label] = entryPointChips.find(
-      ([, chip]) => chip.type === 'autofix-step'
+      ([name]) => name === 'autofix rethink button'
     )!;
     render(
       tree(
@@ -446,31 +447,111 @@ describe('addContextChip', () => {
     expect(screen.queryByRole('button', {name: 'attach'})).not.toBeInTheDocument();
   });
 
-  it('shows the same item once, and different items side by side', async () => {
-    const [, widget] = entryPointChips[0]!;
-    const [, block] = entryPointChips[4]!;
+  const widget: ContextChip = {
+    type: 'widget',
+    id: '7',
+    title: 'p95 latency',
+    data: {title: 'p95 latency'},
+  };
+  const otherWidget: ContextChip = {
+    type: 'widget',
+    id: '8',
+    title: 'Error rate',
+    data: {title: 'Error rate'},
+  };
+  const block: ContextChip = {
+    type: 'investigation-block',
+    id: 'block-2',
+    title: 'Latency query',
+    data: {block: {id: 'block-2'}},
+  };
+
+  function getAttachedItemData(onPageContext: string) {
+    return getAttachedNodes(onPageContext).map(
+      (node: LLMContextNodeSnapshot) => (node.data as {data: unknown}).data
+    );
+  }
+
+  it('counts items of the same type on one chip, and the same item once', async () => {
     renderPage(
       <Fragment>
         <AttachEntryPoint chip={widget} label="attach-widget" />
+        <AttachEntryPoint chip={otherWidget} label="attach-other-widget" />
         <AttachEntryPoint chip={block} label="attach-block" />
       </Fragment>
     );
 
     await userEvent.click(await screen.findByRole('button', {name: 'attach-widget'}));
     await userEvent.click(screen.getByRole('button', {name: 'attach-widget'}));
+    expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'attach-other-widget'}));
     await userEvent.click(screen.getByRole('button', {name: 'attach-block'}));
 
-    expect(await screen.findAllByRole('group', {name: '1 widget'})).toHaveLength(1);
+    expect(await screen.findByRole('group', {name: '2 widgets'})).toBeInTheDocument();
+    expect(screen.queryByRole('group', {name: '1 widget'})).not.toBeInTheDocument();
     expect(screen.getByRole('group', {name: '1 block'})).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {name: 'Remove 2 widgets from context'})
+    ).toBeInTheDocument();
 
+    // Seer still gets one node per item.
     await userEvent.type(await getSeerExplorerInput(), 'compare them');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(postChat).toHaveBeenCalled());
-    expect(
-      getAttachedNodes(postChat.mock.calls[0][1].data.on_page_context).map(
-        (node: LLMContextNodeSnapshot) => (node.data as {itemType: string}).itemType
-      )
-    ).toEqual(['widget', 'investigation-block']);
+    expect(getAttachedItemData(postChat.mock.calls[0][1].data.on_page_context)).toEqual([
+      widget.data,
+      otherWidget.data,
+      block.data,
+    ]);
+  });
+
+  it('adds all hypotheses to the hypothesis chip, counting each once', async () => {
+    renderPage(
+      <Fragment>
+        <AttachEntryPoint chip={hypotheses[0]!} label="attach-hypothesis" />
+        <AttachEntryPoint chip={hypotheses} label="attach-hypotheses" />
+      </Fragment>
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach-hypothesis'}));
+    expect(await screen.findByRole('group', {name: '1 hypothesis'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'attach-hypotheses'}));
+
+    expect(await screen.findByRole('group', {name: '4 hypotheses'})).toBeInTheDocument();
+    expect(screen.getAllByRole('group', {name: /hypothes/})).toHaveLength(1);
+
+    await userEvent.type(await getSeerExplorerInput(), 'which one?');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(postChat).toHaveBeenCalled());
+    expect(getAttachedItemData(postChat.mock.calls[0][1].data.on_page_context)).toEqual(
+      hypotheses.map(hypothesis => hypothesis.data)
+    );
+  });
+
+  it('removes every item of the chip and their nodes, leaving other chips', async () => {
+    renderPage(
+      <Fragment>
+        <AttachEntryPoint chip={[widget, otherWidget]} label="attach-widgets" />
+        <AttachEntryPoint chip={block} label="attach-block" />
+      </Fragment>
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'attach-widgets'}));
+    await userEvent.click(screen.getByRole('button', {name: 'attach-block'}));
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Remove 2 widgets from context'})
+    );
+
+    expect(screen.queryByRole('group', {name: '2 widgets'})).not.toBeInTheDocument();
+    expect(screen.getByRole('group', {name: '1 block'})).toBeInTheDocument();
+
+    await userEvent.type(await getSeerExplorerInput(), 'why?');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(postChat).toHaveBeenCalled());
+    expect(getAttachedItemData(postChat.mock.calls[0][1].data.on_page_context)).toEqual([
+      block.data,
+    ]);
   });
 
   it('drops the chip when the page it was attached from goes away', async () => {
@@ -488,29 +569,28 @@ describe('addContextChip', () => {
   });
 
   it('puts the chips back when the message fails to send', async () => {
-    const [, chip] = entryPointChips[0]!;
     const postFailing = MockApiClient.addMockResponse({
       url: chatUrl,
       method: 'POST',
       statusCode: 500,
       body: {detail: 'Failed to start or continue chat session'},
     });
-    renderPage(<AttachEntryPoint chip={chip} label="attach" />);
+    renderPage(<AttachEntryPoint chip={[widget, otherWidget]} label="attach" />);
 
     await userEvent.click(await screen.findByRole('button', {name: 'attach'}));
     await userEvent.type(await getSeerExplorerInput(), 'why?');
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(postFailing).toHaveBeenCalledTimes(1));
 
-    expect(await screen.findByRole('group', {name: '1 widget'})).toBeInTheDocument();
+    expect(await screen.findByRole('group', {name: '2 widgets'})).toBeInTheDocument();
 
-    // The retry carries the chip's node again.
+    // The retry carries both items' nodes again.
     await userEvent.click(await getSeerExplorerInput());
     await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(postFailing).toHaveBeenCalledTimes(2));
-    expect(getAttachedNodes(postFailing.mock.calls[1][1].data.on_page_context)).toEqual([
-      expect.objectContaining({data: expect.objectContaining({itemType: 'widget'})}),
-    ]);
+    expect(
+      getAttachedItemData(postFailing.mock.calls[1][1].data.on_page_context)
+    ).toEqual([widget.data, otherWidget.data]);
   });
 
   describe('with an earlier run in this tab', () => {

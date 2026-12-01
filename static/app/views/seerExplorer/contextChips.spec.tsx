@@ -3,6 +3,7 @@ import {
   getContextChipLabel,
   getContextChipNodeData,
   getContextChipNodeId,
+  groupContextChips,
   toContextChipData,
   type ContextChip,
 } from './contextChips';
@@ -22,14 +23,20 @@ describe('context chips', () => {
   });
 
   it('labels a chip with how many items it stands for', () => {
-    expect(getContextChipLabel(widget)).toBe('1 widget');
-    expect(getContextChipLabel({...widget, type: 'hypothesis', count: 4})).toBe(
-      '4 hypotheses'
-    );
-    expect(getContextChipLabel({...widget, type: 'investigation-block'})).toBe('1 block');
-    expect(
-      getContextChipLabel({...widget, type: 'autofix-step', step: 'root_cause'})
-    ).toBe('1 autofix step');
+    expect(getContextChipLabel('widget', 1)).toBe('1 widget');
+    expect(getContextChipLabel('widget', 3)).toBe('3 widgets');
+    expect(getContextChipLabel('hypothesis', 4)).toBe('4 hypotheses');
+    expect(getContextChipLabel('investigation-block', 1)).toBe('1 block');
+    expect(getContextChipLabel('autofix-step', 2)).toBe('2 autofix steps');
+  });
+
+  it('groups items by type, in the order each type was first attached', () => {
+    const block: ContextChip = {...widget, type: 'investigation-block', id: '1'};
+    const otherWidget: ContextChip = {...widget, id: '8'};
+    expect(groupContextChips([widget, block, otherWidget])).toEqual([
+      {type: 'widget', items: [widget, otherWidget]},
+      {type: 'investigation-block', items: [block]},
+    ]);
   });
 
   it('copies data as plain JSON and drops what cannot be serialized', () => {
@@ -46,7 +53,6 @@ describe('context chips', () => {
       contextHint: expect.stringContaining('attached this widget'),
       itemType: 'widget',
       title: 'p95 latency',
-      count: undefined,
       data: {title: 'p95 latency'},
     });
   });

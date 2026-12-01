@@ -3927,25 +3927,43 @@ describe('Investigation detail', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Actions for hypotheses'}));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
 
+    // One item per hypothesis, so each joins the hypothesis chip on its own.
     expect(addContextChip).toHaveBeenCalledTimes(1);
-    const {type, id, count, data: context} = addContextChip.mock.calls[0][0];
-    expect(type).toBe('hypothesis');
-    expect(id).toBe('investigation-1:all');
-    expect(count).toBe(3);
-    expect(context.investigation).toEqual({
+    const investigation = {
       id: 'investigation-1',
       title: 'Investigate database latency',
       version: 1,
-    });
-    expect(context.hypotheses).toEqual([
+    };
+    expect(addContextChip).toHaveBeenCalledWith([
       expect.objectContaining({
+        type: 'hypothesis',
         id: 'hypothesis-1',
-        number: 1,
-        statement: 'Database or cache degradation delayed the response',
-        isConclusion: true,
+        title: 'Database or cache degradation delayed the response',
+        data: {
+          investigation,
+          hypothesis: expect.objectContaining({
+            id: 'hypothesis-1',
+            number: 1,
+            isConclusion: true,
+          }),
+        },
       }),
-      expect.objectContaining({id: 'hypothesis-2', number: 2, isConclusion: undefined}),
-      expect.objectContaining({id: 'hypothesis-3', number: 3, isConclusion: undefined}),
+      expect.objectContaining({
+        type: 'hypothesis',
+        id: 'hypothesis-2',
+        data: {
+          investigation,
+          hypothesis: expect.objectContaining({id: 'hypothesis-2', number: 2}),
+        },
+      }),
+      expect.objectContaining({
+        type: 'hypothesis',
+        id: 'hypothesis-3',
+        data: {
+          investigation,
+          hypothesis: expect.objectContaining({id: 'hypothesis-3', number: 3}),
+        },
+      }),
     ]);
   });
 

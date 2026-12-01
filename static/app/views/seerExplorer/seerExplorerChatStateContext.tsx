@@ -28,9 +28,9 @@ type PendingRestart = {onSubmit: (userContext: string) => Promise<void>};
 
 type SeerExplorerChatState = {
   chatStates: Record<SeerExplorerRunId, ChatState>;
-  /** What "Ask Seer" entry points attached to the next message. Never persisted. */
+  /** The items "Ask Seer" entry points attached to the next message. Never persisted. */
   contextChips: ContextChip[];
-  /** Bumped on each attach, so the composer takes focus even for a chip it already has. */
+  /** Bumped on each attach, so the composer takes focus even for an item it already has. */
   contextChipsFocusKey: number;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
@@ -42,8 +42,9 @@ type ChatStateAction =
   /** The unsaved chat on screen was created on the server; it's the same conversation. */
   | {payload: SeerExplorerRunId; type: 'set created run id'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
-  | {payload: ContextChip; type: 'add context chip'}
-  | {payload: string; type: 'remove context chip'}
+  | {payload: ContextChip[]; type: 'add context chips'}
+  /** Detaches every item of a type, which is what its chip stands for. */
+  | {payload: ContextChip['type']; type: 'remove context chips'}
   | {payload: ContextChip[]; type: 'set context chips'}
   /** Puts back the chips of a failed send, ahead of any attached since. */
   | {payload: ContextChip[]; type: 'restore context chips'};
@@ -73,7 +74,7 @@ function initState(): SeerExplorerChatState {
   };
 }
 
-/** Adds chips, replacing one with the same key in place so it isn't listed twice. */
+/** Adds items, replacing one with the same key in place so it isn't counted twice. */
 function mergeContextChips(
   chips: ContextChip[],
   added: readonly ContextChip[]
@@ -123,19 +124,17 @@ function chatStateReducer(
     case 'set pending restart': {
       return {...state, pendingRestart: action.payload};
     }
-    case 'add context chip': {
+    case 'add context chips': {
       return {
         ...state,
-        contextChips: mergeContextChips(state.contextChips, [action.payload]),
+        contextChips: mergeContextChips(state.contextChips, action.payload),
         contextChipsFocusKey: state.contextChipsFocusKey + 1,
       };
     }
-    case 'remove context chip': {
+    case 'remove context chips': {
       return {
         ...state,
-        contextChips: state.contextChips.filter(
-          chip => getContextChipKey(chip) !== action.payload
-        ),
+        contextChips: state.contextChips.filter(chip => chip.type !== action.payload),
       };
     }
     case 'set context chips': {

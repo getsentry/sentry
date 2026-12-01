@@ -23,13 +23,18 @@ import {hasStructuredPageContext} from './usePageContextCapture';
  * LLM context node the entry point sits in. Undefined on pages whose page
  * context is an ASCII rendering, which can't carry the chip to Seer.
  */
-export function useAddContextChip(): ((chip: ContextChip) => void) | undefined {
+export function useAddContextChip():
+  | ((chips: ContextChip | ContextChip[]) => void)
+  | undefined {
   const {addContextChip} = useSeerExplorerContext();
   const parentNodeId = useContext(LLMNodeContext);
   const route = usePageRouteString();
 
   const add = useCallback(
-    (chip: ContextChip) => addContextChip({...chip, parentNodeId}),
+    (chips: ContextChip | ContextChip[]) => {
+      const withParent = (chip: ContextChip) => ({...chip, parentNodeId});
+      addContextChip(Array.isArray(chips) ? chips.map(withParent) : withParent(chips));
+    },
     [addContextChip, parentNodeId]
   );
 

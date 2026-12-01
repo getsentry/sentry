@@ -11,20 +11,19 @@ import {tn} from 'sentry/locale';
 type ContextChipBase = {
   /** JSON describing the item, as the entry point captured it. */
   data: unknown;
-  /** Unique within the chip's type, so attaching the same item twice keeps one chip. */
+  /** Unique within the item's type, so attaching the same item twice counts it once. */
   id: string;
-  /** How many items the chip stands for, like every hypothesis on a panel. */
-  count?: number;
-  /** The LLM context node the entry point sits in, which the chip's node goes under. */
+  /** The LLM context node the entry point sits in, which the item's node goes under. */
   parentNodeId?: string;
   /** What the item is called, for the chip's tooltip. */
   title?: string;
 };
 
 /**
- * Something an "Ask Seer" entry point attached to the composer draft. While
+ * One item an "Ask Seer" entry point attached to the composer draft. While
  * attached, it's an `attached-context` node of the page's LLM context, so it
- * goes out with the next message the user sends.
+ * goes out with the next message the user sends. The composer shows one chip
+ * per type, counting the items of that type.
  */
 export type ContextChip =
   | (ContextChipBase & {
@@ -36,9 +35,8 @@ export function getContextChipKey(chip: ContextChip): string {
   return `${chip.type}:${chip.id}`;
 }
 
-export function getContextChipLabel(chip: ContextChip): string {
-  const count = chip.count ?? 1;
-  switch (chip.type) {
+export function getContextChipLabel(type: ContextChip['type'], count: number): string {
+  switch (type) {
     case 'widget':
       return tn('%s widget', '%s widgets', count);
     case 'investigation':
@@ -65,6 +63,22 @@ export const CONTEXT_CHIP_ICONS: Record<
   hypothesis: IconLab,
   'investigation-block': IconSeer,
 };
+
+/** The attached items grouped by type, in the order each type was first attached. */
+export function groupContextChips(
+  chips: readonly ContextChip[]
+): Array<{items: ContextChip[]; type: ContextChip['type']}> {
+  const groups = new Map<ContextChip['type'], ContextChip[]>();
+  for (const chip of chips) {
+    const group = groups.get(chip.type);
+    if (group) {
+      group.push(chip);
+    } else {
+      groups.set(chip.type, [chip]);
+    }
+  }
+  return Array.from(groups, ([type, items]) => ({type, items}));
+}
 
 /**
  * Copies a chip's data as plain JSON when it's attached, so it can't change
@@ -93,7 +107,6 @@ export function getContextChipNodeData(chip: ContextChip) {
       'When they refer to "this" or "it", they most likely mean it.',
     itemType: chip.type,
     title: chip.title,
-    count: chip.count,
     data: chip.data,
   };
 }

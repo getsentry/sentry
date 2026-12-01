@@ -88,9 +88,13 @@ export function SeerSelectionPill({
 }
 
 /** The pill the composer toolbar shows what Seer gets with a message in. */
-export const ComposerPill = styled(Tag)`
+export const ComposerPill = styled(Tag, {
+  shouldForwardProp: prop => prop !== 'hasTrailingControl',
+})<{hasTrailingControl?: boolean}>`
   height: 24px;
   user-select: none;
+  /* A control at the pill's end fills it, and brings its own padding. */
+  ${p => p.hasTrailingControl && 'padding-right: 0;'}
 `;
 
 // The tag is the toggle itself: a Scraps Tag has no button form, and wrapping it
