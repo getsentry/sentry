@@ -295,10 +295,12 @@ function getBorderColor(
   _breakpoint: ResponsiveBreakpoint | undefined,
   theme: Theme
 ): string | undefined {
-  if (border === undefined || border === 'none') {
+  if (border === undefined) {
     return undefined;
   }
-  return borderValue(border, theme);
+  // `none` resets the color instead of skipping the breakpoint, so a later
+  // color stays at its own breakpoint rather than becoming the base value.
+  return borderValue(border === 'none' ? 'primary' : border, theme);
 }
 
 interface BorderProps {
@@ -358,8 +360,16 @@ export function getBorderStyles(props: BorderProps, theme: Theme): string | unde
     declarations.push(...getBorderEdge('border', props.borderColor, theme));
   }
 
-  for (const [side, prop] of sides) {
-    declarations.push(...getBorderEdge(`border-${side}`, props[prop], theme));
+  // The doubled class outranks the full border's rules at every breakpoint, so
+  // a side keeps its own value where only `borderColor` changes.
+  if (sides.length > 0) {
+    declarations.push(
+      '&&{',
+      ...sides.flatMap(([side, prop]) =>
+        getBorderEdge(`border-${side}`, props[prop], theme)
+      ),
+      '}'
+    );
   }
 
   declarations.push(
