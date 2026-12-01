@@ -1,5 +1,5 @@
 import {useCallback} from 'react';
-import {parseAsString, useQueryStates} from 'nuqs';
+import {useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
@@ -15,12 +15,6 @@ import {
 } from 'sentry/views/issueDetails/issueDrawer';
 import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
-// Cleared with the drawer when it closes.
-const similarIssuesDrawerQueryParsers = {
-  ...issueDrawerQueryParsers,
-  cursor: parseAsString,
-};
-
 export function useSimilarIssuesDrawer({
   group,
   project,
@@ -30,7 +24,7 @@ export function useSimilarIssuesDrawer({
 }) {
   const {openDrawer} = useDrawer();
   const organization = useOrganization();
-  const [, setDrawerQuery] = useQueryStates(similarIssuesDrawerQueryParsers);
+  const [, setDrawerQuery] = useQueryStates(issueDrawerQueryParsers);
 
   const openSimilarIssuesDrawer = useCallback(() => {
     trackAnalytics('issue_details.similar_issues.drawer_opened', {

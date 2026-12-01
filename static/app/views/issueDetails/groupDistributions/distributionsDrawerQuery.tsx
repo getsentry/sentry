@@ -14,6 +14,7 @@ import {IssueDrawer} from 'sentry/views/issueDetails/types';
 export const distributionsDrawerQueryParsers = {
   tagKey: parseAsString,
   tagDrawerSort: parseAsString,
+  tagDrawerCursor: parseAsString,
   tab: parseAsString,
   flagDrawerCursor: parseAsString,
 };
