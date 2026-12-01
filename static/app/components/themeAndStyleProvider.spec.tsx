@@ -186,6 +186,17 @@ describe('ThemeAndStyleProvider', () => {
       expect(document.documentElement).not.toHaveAttribute('data-theme-dark');
     });
 
+    it('keeps a rendered dark theme until the organization loads', () => {
+      document.documentElement.dataset.themeDark = 'ash';
+      ConfigStore.set('user', userWithDarkTheme('ash'));
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+      expect(document.documentElement).toHaveAttribute('data-theme-dark', 'ash');
+
+      act(() => OrganizationStore.onUpdate(OrganizationFixture({features: []})));
+      expect(document.documentElement).not.toHaveAttribute('data-theme-dark');
+    });
+
     it('does not set the attribute without theme-variants', () => {
       OrganizationStore.onUpdate(OrganizationFixture({features: []}));
       ConfigStore.set('user', userWithDarkTheme('ash'));

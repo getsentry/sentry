@@ -83,10 +83,11 @@ export function ThemeAndStyleProvider({children}: Props) {
   useLayoutEffect(() => {
     if (themeDark) {
       document.documentElement.dataset.themeDark = themeDark;
-    } else {
+    } else if (!organizationLoading) {
+      // Like data-color-scheme, keep a rendered attribute until the organization loads.
       delete document.documentElement.dataset.themeDark;
     }
-  }, [themeDark]);
+  }, [themeDark, organizationLoading]);
 
   const theme = colorMode === 'dark' ? darkTheme : lightTheme;
 
