@@ -147,6 +147,14 @@ class TestGetMonitoringProviderConnections(TestCase):
         ).user_is_active
         assert get_monitoring_provider_connections(self.organization, user.id) == []
 
+    def test_skips_suspended_user(self) -> None:
+        user = self._connect_member()
+
+        with assume_test_silo_mode_of(User):
+            User.objects.filter(id=user.id).update(is_suspended=True)
+
+        assert get_monitoring_provider_connections(self.organization, user.id) == []
+
     def test_skips_identity_missing_access_token(self) -> None:
         idp = self.create_identity_provider(type="datadog", external_id="org-1")
         identity = self.create_identity(

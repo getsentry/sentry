@@ -80,7 +80,10 @@ class DatabaseBackedIdentityService(IdentityService):
         org_identities = OrganizationIdentity.objects.filter(
             organization_id=organization_id,
             identity__user_id__in=OrganizationMemberMapping.objects.filter(
-                organization_id=organization_id, user_id=user_id, user__is_active=True
+                organization_id=organization_id,
+                user_id=user_id,
+                user__is_active=True,
+                user__is_suspended=False,
             ).values("user_id"),
             identity__idp__type=provider_type,
         ).select_related("identity")
