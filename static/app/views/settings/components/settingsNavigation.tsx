@@ -147,7 +147,7 @@ function SettingsProjectSelector() {
       {containerProps => (
         <CompactSelect
           {...containerProps}
-          size="md"
+          size="sm"
           position="bottom-start"
           // Same max width as the environment page filter menu
           menuWidth="24em"
@@ -227,9 +227,6 @@ function SettingsHeaderSelectTrigger({
       {buttonProps => (
         <OverlayTrigger.Button
           {...mergeProps(buttonProps, triggerProps)}
-          // Matches the 32px header title and collapse toggle; the menu itself
-          // keeps the select's md size, like the organization menu.
-          size="sm"
           variant="transparent"
           aria-label={ariaLabel}
           icon={icon}
@@ -297,7 +294,7 @@ function SettingsOrganizationSelector() {
       {containerProps => (
         <CompactSelect
           {...containerProps}
-          size="md"
+          size="sm"
           position="bottom-start"
           menuWidth="24em"
           preventOverflowOptions={{boundary: 'clippingAncestors'}}
