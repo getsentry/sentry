@@ -227,6 +227,9 @@ function SettingsHeaderSelectTrigger({
       {buttonProps => (
         <OverlayTrigger.Button
           {...mergeProps(buttonProps, triggerProps)}
+          // Matches the 32px header title and collapse toggle; the menu itself
+          // keeps the select's md size, like the organization menu.
+          size="sm"
           variant="transparent"
           aria-label={ariaLabel}
           icon={icon}
@@ -256,10 +259,10 @@ function SettingsOrganizationHeader() {
     <Flex
       align="center"
       gap="md"
-      height="36px"
+      height="32px"
       minWidth="0"
-      paddingLeft="xl"
-      paddingRight="xl"
+      paddingLeft="lg"
+      paddingRight="lg"
     >
       <Flex flexShrink={0}>
         <OrganizationAvatar organization={organization} size={16} />
