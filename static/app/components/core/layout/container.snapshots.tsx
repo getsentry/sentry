@@ -64,15 +64,15 @@ describe('Container', () => {
     'border sides',
     () => (
       <Gallery>
-        <Swatch borderTopColor="primary">top</Swatch>
-        <Swatch borderRightColor="primary">right</Swatch>
-        <Swatch borderBottomColor="primary">bottom</Swatch>
-        <Swatch borderLeftColor="primary">left</Swatch>
+        <Swatch borderTopColor="primary">top only</Swatch>
+        <Swatch borderRightColor="primary">right only</Swatch>
+        <Swatch borderBottomColor="primary">bottom only</Swatch>
+        <Swatch borderLeftColor="primary">left only</Swatch>
         <Swatch borderColor="primary" borderTopColor="danger.vibrant">
-          danger top
+          gray, red top
         </Swatch>
         <Swatch borderColor="primary" borderBottomColor="none">
-          no bottom
+          gray, no bottom
         </Swatch>
       </Gallery>
     ),
@@ -85,24 +85,24 @@ describe('Container', () => {
     'responsive borders at %s',
     () => (
       <Flex gap="md" padding="md" wrap="wrap" width="100%" background="primary">
-        <Swatch borderColor={{zero: 'primary', md: 'danger.vibrant'}}>
-          primary → danger
+        <Swatch borderColor={{zero: 'primary', md: 'danger.vibrant'}}>gray → red</Swatch>
+        <Swatch borderBottomColor={{zero: 'primary', md: 'none'}}>
+          gray bottom → none
         </Swatch>
-        <Swatch borderBottomColor={{zero: 'primary', md: 'none'}}>bottom → none</Swatch>
         <Swatch
           borderColor={{zero: 'primary', md: 'danger.vibrant'}}
           borderTopColor="accent.vibrant"
         >
-          top stays accent
+          gray → red, purple top
         </Swatch>
         <Swatch
           borderColor={{zero: 'primary', md: 'danger.vibrant'}}
           borderTopColor={{zero: 'none', lg: 'accent.vibrant'}}
         >
-          top none → accent
+          gray, no top → red, purple top
         </Swatch>
         <Swatch borderColor={{zero: 'none', md: 'danger.vibrant'}} borderTopColor={{}}>
-          top only → danger
+          gray top → red
         </Swatch>
       </Flex>
     ),
