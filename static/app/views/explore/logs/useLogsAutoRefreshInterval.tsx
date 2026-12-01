@@ -129,6 +129,7 @@ export function useLogsAutoRefreshInterval({
           errorReason: 'auto-refresh',
           organization: organizationRef.current.slug,
         });
+        // oxlint-disable-next-line react/invariant
         Sentry.captureException(error);
       });
       setAutoRefresh('error');

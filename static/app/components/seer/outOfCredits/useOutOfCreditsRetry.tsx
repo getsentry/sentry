@@ -3,7 +3,7 @@ import {
   type AutofixAction,
 } from 'sentry/components/events/autofix/autofixCredits';
 
-import {OUT_OF_CREDITS_RETRY_TOOLTIP} from './messages';
+import {getRefusedRetryTooltip} from './messages';
 
 interface UseOutOfCreditsRetryOptions {
   /**
@@ -11,6 +11,7 @@ interface UseOutOfCreditsRetryOptions {
    * checked otherwise.
    */
   enabled: boolean;
+  billingFeature?: number | null;
 }
 
 /**
@@ -18,17 +19,20 @@ interface UseOutOfCreditsRetryOptions {
  * out of Seer credits. The retry stays on screen, disabled while the
  * organization can't afford `action`, and comes back once it can.
  *
- * Fails open like `useSeerCreditCheck`: without `seer-credit-checks` the retry
- * is enabled and the backend decides.
+ * Fails open like `useSeerCreditCheck`: without `token-billed-seer-enabled` the
+ * retry is enabled and the backend decides.
  */
 export function useOutOfCreditsRetry(
   action: AutofixAction,
-  {enabled}: UseOutOfCreditsRetryOptions
+  options: UseOutOfCreditsRetryOptions
 ) {
-  const {disabled, hasEnoughCredits} = useAutofixCreditCheck(action, {enabled});
+  const {disabled, hasEnoughCredits, denialReason} = useAutofixCreditCheck(
+    action,
+    options
+  );
 
   return {
     disabled,
-    tooltip: hasEnoughCredits ? undefined : OUT_OF_CREDITS_RETRY_TOOLTIP,
+    tooltip: hasEnoughCredits ? undefined : getRefusedRetryTooltip(denialReason),
   };
 }

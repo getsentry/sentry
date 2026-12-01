@@ -20,35 +20,21 @@ const rootDir = path.resolve(import.meta.dirname, '../..');
 
 const swcConfig: SwcOptions = {
   isModule: true,
-  module: {
-    type: 'commonjs',
-  },
+  module: {type: 'commonjs'},
   sourceMaps: 'inline',
   jsc: {
     target: 'esnext',
-    parser: {
-      syntax: 'typescript',
-      tsx: true,
-      dynamicImport: true,
-    },
+    parser: {syntax: 'typescript', tsx: true, dynamicImport: true},
     transform: {
-      react: {
-        runtime: 'automatic',
-        importSource: '@emotion/react',
-      },
-      optimizer: {
-        globals: {vars: {'import.meta.hot': 'undefined'}},
-      },
+      react: {runtime: 'automatic', importSource: '@emotion/react'},
+      optimizer: {globals: {vars: {'import.meta.hot': 'undefined'}}},
     },
     experimental: {
       plugins: [
         [fileURLToPath(import.meta.resolve('@swc-contrib/mut-cjs-exports')), {}],
         [
           fileURLToPath(import.meta.resolve('@swc/plugin-emotion')),
-          {
-            sourceMap: false,
-            autoLabel: 'never',
-          },
+          {sourceMap: false, autoLabel: 'never'},
         ],
       ],
     },
@@ -121,6 +107,7 @@ const config: Config.InitialOptions = {
       '<rootDir>/static/app/components/core/$1',
     ],
     '^sentry-locale/(.*)': '<rootDir>/src/sentry/locale/$1',
+    '^sentry-images/(.*\\.svg)$': '<rootDir>/static/images/$1',
     '\\.(svg)$': '<rootDir>/tests/js/sentry-test/mocks/svgMock.js',
     '^echarts/(.*)': '<rootDir>/tests/js/sentry-test/mocks/echartsMock.js',
     '^zrender/(.*)': '<rootDir>/tests/js/sentry-test/mocks/echartsMock.js',
@@ -132,6 +119,7 @@ const config: Config.InitialOptions = {
   },
 
   transform: {
+    '\\.svg$': '<rootDir>/tests/js/sentry-test/snapshots/svgTransform.js',
     '^.+\\.[mc]?[jt]sx?$': [fileURLToPath(import.meta.resolve('@swc/jest')), swcConfig],
     '^.+\\.pegjs?$': '<rootDir>/tests/js/jest-pegjs-transform.js',
   },

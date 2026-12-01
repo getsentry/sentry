@@ -29,7 +29,7 @@ describe('uptime/edit', () => {
   });
 
   it('displays the edit form', async () => {
-    const {organization, project, routerProps} = initializeOrg();
+    const {organization, project} = initializeOrg();
     OrganizationStore.onUpdate(organization);
 
     const uptimeRule = UptimeRuleFixture();
@@ -44,7 +44,6 @@ describe('uptime/edit', () => {
 
     render(
       <UptimeRulesEdit
-        {...routerProps}
         onChangeTitle={handleChangeTitle}
         organization={organization}
         params={{projectId: project.slug, ruleId: uptimeRule.id}}
@@ -64,7 +63,7 @@ describe('uptime/edit', () => {
   });
 
   it('can delete rule', async () => {
-    const {organization, project, routerProps} = initializeOrg();
+    const {organization, project} = initializeOrg();
     OrganizationStore.onUpdate(organization);
 
     const uptimeRule = UptimeRuleFixture();
@@ -79,7 +78,6 @@ describe('uptime/edit', () => {
 
     render(
       <UptimeRulesEdit
-        {...routerProps}
         onChangeTitle={handleChangeTitle}
         organization={organization}
         params={{projectId: project.slug, ruleId: uptimeRule.id}}

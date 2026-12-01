@@ -2,6 +2,7 @@ from collections import defaultdict
 from typing import TypedDict
 
 from drf_spectacular.utils import extend_schema
+from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
@@ -44,9 +45,6 @@ class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
         },
     )
     def get(self, request: Request, organization: Organization) -> Response:
-        if not self.has_feature(organization, request):
-            return Response(status=404)
-
         try:
             snuba_params = self.get_snuba_params(request, organization)
         except NoProjects:
@@ -58,13 +56,17 @@ class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
             )
 
         dataset = self.get_dataset(request, organization)
+        get_facets = getattr(dataset, "get_facets", None)
+        if get_facets is None:
+            dataset_label = request.GET.get("dataset")
+            raise ParseError(detail=f"Facets are not supported for dataset {dataset_label}.")
 
         def data_fn(offset: int, limit: int) -> list[_KeyTopValues]:
             with traces.start_span(
                 name="discover_query", attributes={"sentry.op": "discover.endpoint"}
             ):
                 with handle_query_errors():
-                    facets = dataset.get_facets(
+                    facets = get_facets(
                         query=request.GET.get("query"),
                         snuba_params=snuba_params,
                         referrer="api.organization-events-facets.top-tags",

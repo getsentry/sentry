@@ -33,6 +33,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import * as analytics from 'sentry/utils/analytics';
 import {RouteAnalyticsContext} from 'sentry/views/routeAnalyticsContextProvider';
 
+import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';
 import {DEFAULT_ISSUE_ALERT_OPTIONS_VALUES} from './issueAlertOptions';
 import {PlatformDocHeader} from './platformDocHeader';
 import {ScmCreateProject} from './scmCreateProject';
@@ -207,9 +208,7 @@ describe('ScmCreateProject', () => {
     for (const repository of repositories) {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/repos/${repository.id}/platforms/`,
-        body: {
-          platforms: [DetectedPlatformFixture({platform: 'python'})],
-        },
+        body: {platforms: [DetectedPlatformFixture({platform: 'python'})]},
       });
     }
     return MockApiClient.addMockResponse({
@@ -227,16 +226,7 @@ describe('ScmCreateProject', () => {
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/${slackIntegration.id}/channels/`,
-      body: {
-        results: [
-          {
-            id: 'C123',
-            name: 'alerts',
-            display: '#alerts',
-            type: 'text',
-          },
-        ],
-      },
+      body: {results: [{id: 'C123', name: 'alerts', display: '#alerts', type: 'text'}]},
     });
   }
 
@@ -283,10 +273,7 @@ describe('ScmCreateProject', () => {
       {
         organization,
         initialRouterConfig: {
-          location: {
-            pathname: '/organizations/org-slug/projects/new/',
-            query,
-          },
+          location: {pathname: '/organizations/org-slug/projects/new/', query},
         },
       }
     );
@@ -938,10 +925,7 @@ describe('ScmCreateProject', () => {
     await waitFor(() => {
       expect(projectDeletionRequest).toHaveBeenCalledWith(
         `/projects/${organization.slug}/${project.slug}/`,
-        expect.objectContaining({
-          method: 'DELETE',
-          data: {origin: 'getting_started'},
-        })
+        expect.objectContaining({method: 'DELETE', data: {origin: 'getting_started'}})
       );
     });
   });
@@ -1058,10 +1042,7 @@ describe('ScmCreateProject', () => {
             environment: null,
             config: {frequency: 1440},
             detectorIds: [detector.id],
-            triggers: {
-              logicType: 'any-short',
-              conditions: [],
-            },
+            triggers: {logicType: 'any-short', conditions: []},
             actionFilters: [
               {
                 logicType: 'all',
@@ -1275,7 +1256,7 @@ describe('ScmCreateProject', () => {
         await screen.findByRole('textbox', {name: 'Project name'})
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole('heading', {name: 'Let your agent set up Sentry'})
+        screen.queryByRole('heading', {name: 'Set up Sentry using your coding agent'})
       ).not.toBeInTheDocument();
       expect(request).not.toHaveBeenCalled();
     });
@@ -1291,7 +1272,9 @@ describe('ScmCreateProject', () => {
       render(<ScmCreateProject />, {organization: agentOrganization});
 
       expect(
-        await screen.findByRole('heading', {name: 'Let your agent set up Sentry'})
+        await screen.findByRole('heading', {
+          name: 'Set up Sentry using your coding agent',
+        })
       ).toBeInTheDocument();
       await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
       const session = request.mock.calls[0]?.[1]?.data;
@@ -1299,12 +1282,33 @@ describe('ScmCreateProject', () => {
       expect(session.clientRunId).not.toBe(onboardingSession.agenticProgressClientRunId);
       expect(session.onboardingCode).toBeUndefined();
       expect(
-        screen.getByText('Detects your stack and installs the Sentry CLI')
+        screen.getByText('Detects your stack and adds the right SDK')
       ).toBeInTheDocument();
       expect(JSON.parse(sessionStorage.getItem('onboarding') ?? '{}')).toEqual(
         onboardingSession
       );
       expect(sessionStorage.getItem(WIZARD_KEY)).toBeNull();
+    });
+
+    it('uses the same page heading for agent and manual setup', async () => {
+      const request = mockAgentRun();
+      render(<ScmCreateProject />, {organization: agentOrganization});
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+      expect(
+        screen.getByRole('heading', {level: 1, name: 'Create a project'})
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: /Set up manually/}));
+      expect(
+        await screen.findByRole('textbox', {name: 'Project name'})
+      ).toBeInTheDocument();
+      // The agent view stays mounted (hidden) after switching, so both h1s exist.
+      const headings = screen.getAllByRole('heading', {level: 1});
+      expect(headings.map(heading => heading.textContent)).toEqual([
+        'Create a project',
+        'Create a project',
+      ]);
     });
 
     it('keeps the run and manual form choices when switching setup methods', async () => {
@@ -1320,7 +1324,9 @@ describe('ScmCreateProject', () => {
       );
 
       expect(
-        await screen.findByRole('heading', {name: 'Let your agent set up Sentry'})
+        await screen.findByRole('heading', {
+          name: 'Set up Sentry using your coding agent',
+        })
       ).toBeInTheDocument();
       expect(request).toHaveBeenCalledTimes(1);
       await userEvent.click(screen.getByRole('button', {name: /Set up manually/}));
@@ -1366,16 +1372,12 @@ describe('ScmCreateProject', () => {
         origin: 'project_creation',
       });
 
-      await user.click(screen.getByRole('button', {name: 'Copy agent prompt'}));
+      await user.click(screen.getByRole('button', {name: 'Copy prompt'}));
       await waitFor(() =>
         expect(handoffRequest).toHaveBeenCalledWith(
           `/organizations/${agentOrganization.slug}/agent-handoff/prompts/`,
           expect.objectContaining({
-            data: {
-              context: {runId: run.runId},
-              disableIpPinning: false,
-              flow: 'create_project',
-            },
+            data: {context: {runId: run.runId}, flow: 'create_project'},
           })
         )
       );
@@ -1558,7 +1560,7 @@ describe('ScmCreateProject', () => {
         await screen.findByRole('textbox', {name: 'Project name'})
       ).toBeInTheDocument();
       expect(
-        screen.queryByRole('heading', {name: 'Let your agent set up Sentry'})
+        screen.queryByRole('heading', {name: 'Set up Sentry using your coding agent'})
       ).not.toBeInTheDocument();
       expect(request).not.toHaveBeenCalled();
     });
@@ -1615,7 +1617,9 @@ describe('ScmCreateProject', () => {
         persistWizardSession({
           projectDetailsForm: {projectName: 'restored-name', teamSlug: adminTeam.slug},
         });
-        router.navigate('/organizations/org-slug/projects/python/getting-started/');
+        router.navigate('/organizations/org-slug/projects/python/getting-started/', {
+          state: FROM_PROJECT_CREATION_STATE,
+        });
         await waitFor(() => expect(overviewRequest).toHaveBeenCalled());
 
         router.navigate(-1);

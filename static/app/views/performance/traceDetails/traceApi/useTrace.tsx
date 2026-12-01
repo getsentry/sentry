@@ -30,11 +30,7 @@ const loadTraceQueryParams = createLoader({
   timestamp: parseAsString,
 });
 
-type TraceQueryParamOptions = {
-  limit?: number;
-  targetId?: string;
-  timestamp?: number;
-};
+type TraceQueryParamOptions = {limit?: number; targetId?: string; timestamp?: number};
 
 function getTargetIdParams(
   options: TraceQueryParamOptions,
@@ -160,6 +156,7 @@ export function useTrace(options: UseTraceOptions): TraceQueryResult {
   const hasValidTrace = Boolean(options.traceSlug && organization.slug);
 
   const queryParams = useMemo(() => {
+    // oxlint-disable-next-line react/memo-dependencies
     return getTraceQueryParams(query, filters.selection, {
       limit: options.limit,
       timestamp: options.timestamp,
@@ -201,10 +198,7 @@ export function useTrace(options: UseTraceOptions): TraceQueryResult {
     ...apiOptions.as<TraceTree.EAPTrace>()(
       '/organizations/$organizationIdOrSlug/trace/$traceId/',
       {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          traceId: options.traceSlug ?? '',
-        },
+        path: {organizationIdOrSlug: organization.slug, traceId: options.traceSlug ?? ''},
         query: {
           ...queryParams,
           project: -1,
@@ -227,10 +221,7 @@ export function useTrace(options: UseTraceOptions): TraceQueryResult {
     ...apiOptions.as<TraceTree.EAPTrace>()(
       '/organizations/$organizationIdOrSlug/trace/$traceId/',
       {
-        path: {
-          organizationIdOrSlug: organization.slug,
-          traceId: options.traceSlug ?? '',
-        },
+        path: {organizationIdOrSlug: organization.slug, traceId: options.traceSlug ?? ''},
         query: {
           ...fallbackQueryParams,
           project: -1,
