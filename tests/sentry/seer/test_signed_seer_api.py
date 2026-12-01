@@ -490,9 +490,12 @@ def test_oneshot_request_encodes_integers_beyond_64_bits(mock_seer_request: Magi
 @patch("sentry.seer.signed_seer_api.make_signed_seer_api_request")
 def test_oneshot_request_uses_orjson_for_regular_payloads(mock_seer_request: MagicMock) -> None:
     make_oneshot_request(
-        {"oneshot_id": "test", "payload": {"a": 1, 2: "b"}},
+        {"oneshot_id": "test", "payload": {"a": 1, "nested": {2: "b"}}},
         viewer_context=SeerViewerContext(organization_id=1),
     )
 
     body = mock_seer_request.call_args.kwargs["body"]
-    assert orjson.loads(body) == {"oneshot_id": "test", "payload": {"a": 1, "2": "b"}}
+    assert orjson.loads(body) == {
+        "oneshot_id": "test",
+        "payload": {"a": 1, "nested": {"2": "b"}},
+    }
