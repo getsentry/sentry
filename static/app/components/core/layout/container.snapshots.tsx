@@ -29,6 +29,9 @@ function isBorderToken(path: string): path is BorderToken {
 
 const BORDER_COLORS = tokenPaths(lightTheme.tokens.border).filter(isBorderToken);
 
+type SnapshotWidth = 480 | 800;
+const SNAPSHOT_WIDTHS: SnapshotWidth[] = [480, 800];
+
 function Swatch({children, ...props}: ContainerProps & {children: ReactNode}) {
   return (
     <Container padding="md" radius="md" minWidth="96px" {...props}>
@@ -69,10 +72,10 @@ describe('Container', () => {
         <Swatch borderBottomColor="primary">bottom only</Swatch>
         <Swatch borderLeftColor="primary">left only</Swatch>
         <Swatch borderColor="primary" borderTopColor="danger.vibrant">
-          gray, red top
+          default, red top
         </Swatch>
         <Swatch borderColor="primary" borderBottomColor="none">
-          gray, no bottom
+          default, no bottom
         </Swatch>
       </Gallery>
     ),
@@ -80,31 +83,31 @@ describe('Container', () => {
   );
 
   // The snapshot body is the query container: narrower than `md` (576px) at 480
-  // and wider at 800.
-  it.snapshot.each([480, 800])(
+  // and wider than `lg` (640px) at 800.
+  it.snapshot.each(SNAPSHOT_WIDTHS)(
     'responsive borders at %s',
     width => (
       <Flex gap="md" padding="md" wrap="wrap" width="100%" background="primary">
         <Swatch borderColor={{zero: 'primary', md: 'danger.vibrant'}}>
-          {width < 576 ? 'gray' : 'red'}
+          {{480: 'default', 800: 'red'}[width]}
         </Swatch>
         <Swatch borderBottomColor={{zero: 'primary', md: 'none'}}>
-          {width < 576 ? 'gray bottom' : 'no border'}
+          {{480: 'default bottom', 800: 'no border'}[width]}
         </Swatch>
         <Swatch
           borderColor={{zero: 'primary', md: 'danger.vibrant'}}
           borderTopColor="accent.vibrant"
         >
-          {width < 576 ? 'gray, purple top' : 'red, purple top'}
+          {{480: 'default, purple top', 800: 'red, purple top'}[width]}
         </Swatch>
         <Swatch
           borderColor={{zero: 'primary', md: 'danger.vibrant'}}
           borderTopColor={{zero: 'none', lg: 'accent.vibrant'}}
         >
-          {width < 576 ? 'gray, no top' : 'red, purple top'}
+          {{480: 'default, no top', 800: 'red, purple top'}[width]}
         </Swatch>
         <Swatch borderColor={{zero: 'none', md: 'danger.vibrant'}} borderTopColor={{}}>
-          {width < 576 ? 'gray top' : 'red'}
+          {{480: 'default top', 800: 'red'}[width]}
         </Swatch>
       </Flex>
     ),

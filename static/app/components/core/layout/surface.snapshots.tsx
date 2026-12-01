@@ -7,13 +7,13 @@ describe('Surface', () => {
     () => (
       <Flex gap="md" padding="md" wrap="wrap" width="560px" background="secondary">
         <Surface variant="overlay" padding="md">
-          <Text size="sm">gray</Text>
+          <Text size="sm">default</Text>
         </Surface>
         <Surface variant="overlay" padding="md" borderWidth="xl">
-          <Text size="sm">thick gray</Text>
+          <Text size="sm">thick default</Text>
         </Surface>
         <Surface variant="overlay" padding="md" borderTopColor="danger.vibrant">
-          <Text size="sm">gray, red top</Text>
+          <Text size="sm">default, red top</Text>
         </Surface>
       </Flex>
     ),

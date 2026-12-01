@@ -42,7 +42,7 @@ describe('Container', () => {
     () => (
       <Gallery>
         <Swatch borderColor="accent.vibrant">purple</Swatch>
-        <Swatch borderWidth="xl">thick gray</Swatch>
+        <Swatch borderWidth="xl">thick default</Swatch>
         <Swatch borderBottomColor="accent.vibrant" borderWidth="2xl">
           thick purple bottom
         </Swatch>
@@ -59,13 +59,13 @@ describe('Container', () => {
     () => (
       <Gallery>
         <Swatch borderColor="primary" borderTopColor="danger.vibrant">
-          gray, red top
+          default, red top
         </Swatch>
         <Swatch borderColor="primary" borderBottomColor="none">
-          gray, no bottom
+          default, no bottom
         </Swatch>
         <Swatch borderWidth="xl" borderTopColor={{}}>
-          thick gray top
+          thick default top
         </Swatch>
         <Swatch borderColor="accent.vibrant" borderTopColor={{}}>
           purple
