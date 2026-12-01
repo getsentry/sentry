@@ -99,10 +99,15 @@ describe('TracingEmptyState', () => {
     {platform: 'javascript-react', supportsPerformance: true},
     {platform: 'elixir', supportsPerformance: false},
   ] as const)(
-    'tracks the view with the project and the agent handoff variant for $platform',
+    'tracks the view once, with the project and the agent handoff variant, for $platform',
     async ({platform, supportsPerformance}) => {
       const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+      const countTracked = (eventKey: string) =>
+        trackAnalytics.mock.calls.filter(([key]) => key === eventKey).length;
       const project = ProjectFixture({platform});
+      const settledText = supportsPerformance
+        ? 'Tracing in Sentry'
+        : 'Go to Documentation';
 
       MockApiClient.addMockResponse({
         url: '/projects/org-slug/project-slug/',
@@ -110,7 +115,9 @@ describe('TracingEmptyState', () => {
         body: project,
       });
 
-      render(<TracingEmptyState organization={organization} project={project} />);
+      const {rerender} = render(
+        <TracingEmptyState organization={organization} project={project} />
+      );
 
       await waitFor(() =>
         expect(trackAnalytics).toHaveBeenCalledWith('trace.tracing_onboarding', {
@@ -121,6 +128,18 @@ describe('TracingEmptyState', () => {
           supports_performance: supportsPerformance,
           variant: 'agent_handoff',
         })
+      );
+      expect(await screen.findByText(settledText)).toBeInTheDocument();
+
+      // Polling for the first trace replaces the project object. The same project
+      // must not count as a second view.
+      rerender(<TracingEmptyState organization={organization} project={{...project}} />);
+
+      expect(await screen.findByText(settledText)).toBeInTheDocument();
+      expect(countTracked('trace.tracing_onboarding')).toBe(1);
+      // Unsupported platforms never reach the agent setup card.
+      expect(countTracked('product_empty_state.agent_setup_viewed')).toBe(
+        supportsPerformance ? 1 : 0
       );
     }
   );
