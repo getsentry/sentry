@@ -1229,9 +1229,6 @@ importers:
       '@sentry/icons':
         specifier: workspace:*
         version: link:../icons
-      '@sentry/react':
-        specifier: 11.20.0
-        version: 11.20.0(react-router@8.4.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       '@tanstack/react-hotkeys':
         specifier: 0.18.0
         version: 0.18.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

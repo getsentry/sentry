@@ -431,10 +431,18 @@ register(
     default=False,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Tight timeout: decode is sub-second, so a slow teapot should fail fast.
+# Covers the decode (seconds for a page fault dump) and the shader binary lookups;
+# teapot gets this minus 2 s as its budget (`sentry.lang.native.teapot`).
 register(
     "teapot.timeout-seconds",
-    default=5,
+    default=15,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Sends teapot the project's debug-files source, so that it looks up the shader
+# binaries of a GPU crash itself (with the system token).
+register(
+    "teapot.shader-sources.enabled",
+    default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # Retries only on transient 5xx; low so a slow teapot can't pile up work.
@@ -2668,6 +2676,12 @@ register("features.error.capture_rate", default=0.1, flags=FLAG_AUTOMATOR_MODIFI
 # Retry controls
 register("hybridcloud.regionsiloclient.retries", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("hybridcloud.rpc.retries", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
+# Seconds a pooled RPC session may sit idle before it is replaced; 0 disables.
+register(
+    "hybridcloud.rpc.connection_max_idle_seconds",
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 register("hybridcloud.integrationproxy.retries", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
 register(
     "hybridcloud.integrationproxy.retry_max_sleep",
