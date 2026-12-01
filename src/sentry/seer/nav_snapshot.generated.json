@@ -956,7 +956,6 @@
     ],
     "flags": [
       "dashboards-prebuilt-insights-dashboards",
-      "dashboards-starred",
       "discover-basic",
       "explore-errors",
       "explore-saved-formulas",
