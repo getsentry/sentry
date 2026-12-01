@@ -10,6 +10,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
 )
+from sentry.seer_workflow_outputs.executions import link_workflow_run_output
 from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
@@ -97,12 +98,12 @@ class FinishWorkflowRunExecutionsTest(TestCase):
         self.execution = Factories.create_seer_workflow_run_execution(
             self.automation_run, status=SeerWorkflowExecutionStatus.RUNNING
         )
-        run_id = str(uuid4())
+        self.request_id = uuid4()
         self.run, _ = create_run(
             self.organization,
             {
-                "id": run_id,
-                "request_id": str(uuid4()),
+                "id": str(uuid4()),
+                "request_id": str(self.request_id),
                 "workflow_id": str(uuid4()),
                 "input": {},
                 "organization_id": self.organization.id,
@@ -119,7 +120,9 @@ class FinishWorkflowRunExecutionsTest(TestCase):
             {"projectIds": []},
         )
         self.notebook_id = self.run.checkpoint["notebook_id"]
-        Factories.create_seer_workflow_output_link(self.execution, notebook_id=self.notebook_id)
+        link_workflow_run_output(
+            self.execution, organization_id=self.organization.id, request_id=self.request_id
+        )
 
     def finish_workflow(self, status: str) -> None:
         self.run.refresh_from_db()
@@ -132,6 +135,11 @@ class FinishWorkflowRunExecutionsTest(TestCase):
                     "nodes": [],
                 },
             )
+
+    def test_links_the_workflow_runs_notebook(self) -> None:
+        assert list(self.execution.output_links.values_list("notebook_id", flat=True)) == [
+            self.notebook_id
+        ]
 
     def test_running_workflow_keeps_the_execution_open(self) -> None:
         finish_investigation_executions(investigation_id=self.notebook_id)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from sentry.investigations.models import (
     InvestigationOrchestrationRun,
     InvestigationOrchestrationStatus,
@@ -8,6 +10,7 @@ from sentry.investigations.models import (
 from sentry.notebooks.models import NotebookWorkflowRun
 from sentry.seer.models.workflow import SeerWorkflowRunExecution, WorkflowRunError
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
+from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 
 TERMINAL_INVESTIGATION_STATUSES = frozenset(
     {
@@ -64,3 +67,29 @@ def finish_execution_if_outputs_done(
     SeerWorkflowRunLifecycle(
         run_id=execution.run_id, organization_id=organization_id
     ).complete_execution(execution.id, error=error)
+
+
+def link_workflow_run_output(
+    execution: SeerWorkflowRunExecution, *, organization_id: int, request_id: UUID
+) -> None:
+    """Link the notebook a workflow run writes to, so the execution finishes with that run.
+
+    Call this after starting a workflow run on the investigation platform for an automation
+    run's execution. A workflow run with no notebook leaves nothing to wait on, so the
+    execution finishes now.
+    """
+    workflow_run = WorkflowRun.objects.get_or_none(
+        organization_id=organization_id, request_id=request_id
+    )
+    binding = (
+        NotebookWorkflowRun.objects.get_or_none(
+            organization_id=organization_id, run_id=workflow_run.uuid
+        )
+        if workflow_run is not None
+        else None
+    )
+    if binding is not None:
+        SeerWorkflowOutputLink.objects.get_or_create(
+            execution=execution, notebook_id=binding.notebook_id
+        )
+    finish_execution_if_outputs_done(execution, organization_id=organization_id)
