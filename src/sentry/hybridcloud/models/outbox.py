@@ -403,6 +403,7 @@ class OutboxBase(Model):
                             "synchronous": int(is_synchronous_flush),
                             **coalesced._silo_and_type_tags(),
                         },
+                        sample_rate=1.0,
                     ),
                     traces.start_span(
                         name="outbox.process", attributes={"sentry.op": "outbox.process"}
