@@ -48,7 +48,7 @@ def test_S038_rejects_new_legacy_option_access() -> None:
         "from sentry.options import default_store as store\nstore.model.objects.all()",
         "from sentry.options import default_manager as manager\nmanager.store.model.objects.all()",
         "from sentry.options.store import OptionsStore",
-        'cursor.execute(\'SELECT * FROM "public"."SENTRY_OPTION"\')',
+        """cursor.execute('SELECT * FROM "public"."SENTRY_OPTION"')""",
         'apps.get_model("sentry", "ControlOption")',
         'apps.get_model("sentry.controloption")',
         'import_string("sentry.models.options.ControlOption")',

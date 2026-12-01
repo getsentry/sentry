@@ -59,6 +59,7 @@ _S038_MODEL_MODULES = {
     "sentry.models.options.option",
 }
 _S038_MODEL_NAMES = {"Option", "ControlOption"}
+_S038_STORE_MODULES = {"sentry.options", "sentry.options.store"}
 _S038_STORE_MEMBERS = {"model", "get_store", "set_store", "delete_store", "get_last_update_channel"}
 _S038_ORM_MEMBERS = {"objects", "_default_manager", "_base_manager"}
 _S038_REFERENCE_ATTRIBUTES = (
@@ -67,7 +68,7 @@ _S038_REFERENCE_ATTRIBUTES = (
     | _S038_ORM_MEMBERS
     | {"default_store", "OptionsStore", "store"}
 )
-_S038_IMPORT_MODULES = _S038_MODEL_MODULES | {"sentry", "sentry.options", "sentry.options.store"}
+_S038_IMPORT_MODULES = _S038_MODEL_MODULES | _S038_STORE_MODULES | {"sentry"}
 _S038_LEGACY_LITERAL = re.compile(
     r"\b(?:sentry_(?:control)?option|sentry\.(?:models\.options\.(?:option\.)?)?(?:control)?option)\b",
     re.IGNORECASE,
@@ -76,7 +77,7 @@ _S038_ALLOWLIST: dict[str, dict[str, int]] = {
     "src/sentry/api/endpoints/system_options.py": {"default_store": 1, "default_store.model": 1},
     "src/sentry/backup/dependencies.py": {"legacy model or table name": 2},
     "src/sentry/migrations/0001_squashed_1118_add_group_derived_data.py": {
-        "legacy model or table name": 2
+        "legacy model or table name": 2,
     },
     "src/sentry/models/options/__init__.py": {"import ControlOption": 1, "import Option": 1},
     "src/sentry/models/options/option.py": {"legacy model or table name": 2},
@@ -1824,16 +1825,15 @@ class SentryVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
-        if node.attr in _S038_REFERENCE_ATTRIBUTES and isinstance(
-            node.value, (ast.Attribute, ast.Name)
-        ):
+        is_legacy_member = node.attr in _S038_REFERENCE_ATTRIBUTES
+        if is_legacy_member and isinstance(node.value, (ast.Attribute, ast.Name)):
             receiver = self._s038_imported_name(node.value)
             module, _, name = receiver.rpartition(".")
             if receiver in _S038_MODEL_MODULES and node.attr in _S038_MODEL_NAMES:
                 self._s038_record(node, node.attr)
             elif receiver == "sentry.options" and node.attr == "default_store":
                 self._s038_record(node, "default_store")
-            elif receiver in {"sentry.options", "sentry.options.store"} and node.attr == "OptionsStore":
+            elif receiver in _S038_STORE_MODULES and node.attr == "OptionsStore":
                 self._s038_record(node, "OptionsStore")
             elif receiver == "sentry.options.default_manager" and node.attr == "store":
                 self._s038_record(node, "default_manager.store")
