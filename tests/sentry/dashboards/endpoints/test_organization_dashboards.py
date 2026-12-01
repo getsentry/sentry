@@ -989,6 +989,18 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.data[0].get("environment") == ["alpha"]
         assert response.data[0].get("filters") == {"release": ["v1"]}
 
+    def test_get_with_null_environment_filter(self) -> None:
+        Dashboard.objects.create(
+            title="Dashboard with null environment",
+            organization=self.organization,
+            created_by_id=self.user.id,
+            filters={"environment": None},
+        )
+        response = self.client.get(self.url, data={"query": "Dashboard with null environment"})
+        assert response.status_code == 200, response.content
+        assert len(response.data) == 1
+        assert response.data[0]["environment"] == []
+
     def test_get_last_visited_field_without_reordering_flag(self) -> None:
         # Clean up existing dashboards setup for this test.
         Dashboard.objects.all().delete()
