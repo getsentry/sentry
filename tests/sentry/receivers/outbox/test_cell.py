@@ -1,4 +1,6 @@
+import itertools
 import json  # noqa: S003 - urllib3 raises stdlib JSONDecodeError, not simplejson's
+import time
 from typing import Any
 from unittest.mock import Mock, patch
 
@@ -6,19 +8,27 @@ import orjson
 import pytest
 from cryptography.fernet import Fernet
 from django.test import override_settings
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 from urllib3.response import HTTPResponse
 
 from sentry.constants import ObjectStatus
+from sentry.hybridcloud.models.outbox import CellOutbox
+from sentry.hybridcloud.outbox.category import OutboxCategory
+from sentry.hybridcloud.tasks.deliver_from_outbox import process_outbox_batch
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.receivers.outbox.cell import backfill_scm_integration_config, handle_seer_run_create
-from sentry.seer.models.run import SeerRunMirrorStatus, SeerRunType
+from sentry.seer.agent.client_utils import enqueue_seer_run
+from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
+from sentry.seer.signed_seer_api import SeerViewerContext
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.viewer_context import (
     Actor,
     ActorType,
+    SuperuserAccess,
     ViewerContext,
     decode_viewer_context,
     get_viewer_context,
@@ -512,3 +522,151 @@ class HandleSeerRunCreateTest(TestCase):
         run.refresh_from_db()
         assert run.seer_run_state_id == 99
         assert run.mirror_status == SeerRunMirrorStatus.LIVE
+
+
+@override_settings(
+    SEER_API_SHARED_SECRET="viewer-context-test-secret",
+    SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY,
+)
+@with_feature("organizations:seer-infra-telemetry")
+@with_feature("organizations:seer-infra-telemetry-user-level-auth")
+class SeerRunCreateActorTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.identity = self.create_identity(
+            user=self.user,
+            identity_provider=self.create_identity_provider(
+                type="datadog", external_id="dd-org-uuid"
+            ),
+            external_id="dd-user",
+            data={"access_token": "access-token", "site": "datadoghq.com"},
+        )
+        self.create_organization_identity(organization=self.organization, identity=self.identity)
+        self.service_account = ViewerContext(
+            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=910001),
+            organization_id=self.organization.id,
+        )
+        self.owner = ViewerContext(
+            actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+            organization_id=self.organization.id,
+        )
+
+        run_ids = itertools.count(1)
+        urlopen = patch(
+            "sentry.seer.agent.client_utils.agent_connection_pool.urlopen",
+            side_effect=lambda *args, **kwargs: HTTPResponse(
+                orjson.dumps({"run_id": next(run_ids)}), status=200
+            ),
+        )
+        self.urlopen = urlopen.start()
+        self.addCleanup(urlopen.stop)
+
+    def _start(
+        self, viewer: ViewerContext | None, *, user_id: int | None = None, flush: bool = True
+    ) -> SeerRun:
+        with viewer_context_scope(viewer):
+            return enqueue_seer_run(
+                organization=self.organization,
+                run_type=SeerRunType.EXPLORER,
+                body={},
+                viewer_context=SeerViewerContext(
+                    organization_id=self.organization.id, user_id=user_id
+                ),
+                user_id=user_id,
+                flush=flush,
+            )
+
+    def _drain(self, viewer: ViewerContext | None) -> None:
+        row = CellOutbox.objects.get(category=OutboxCategory.SEER_RUN_CREATE)
+        with viewer_context_scope(viewer):
+            process_outbox_batch(row.id + 1, row.id, CellOutbox)
+
+    def _start_with_background_drain_first(
+        self, viewer: ViewerContext | None, *, drain_viewer: ViewerContext | None
+    ) -> None:
+        inline_drain = CellOutbox._drain_shard_with_metrics
+
+        def background_drain_first(row: CellOutbox) -> None:
+            self._drain(drain_viewer)
+            inline_drain(row)
+
+        with patch.object(CellOutbox, "_drain_shard_with_metrics", new=background_drain_first):
+            self._start(viewer, user_id=self.user.id)
+
+    def _requests(self) -> list[tuple[Actor, list[int | None]]]:
+        requests = []
+        for call in self.urlopen.call_args_list:
+            viewer = decode_viewer_context(
+                call.kwargs["headers"]["X-Viewer-Context"], key="viewer-context-test-secret"
+            )
+            providers = orjson.loads(call.kwargs["body"]).get("monitoring_providers", [])
+            requests.append((viewer.actor, [p["identity_id"] for p in providers]))
+        return requests
+
+    def test_background_drain_sends_as_starting_actor(self) -> None:
+        system = ViewerContext(actor=Actor(type=ActorType.SYSTEM))
+        other_user = ViewerContext(
+            actor=Actor(type=ActorType.USER, actor_id=self.create_user().id),
+            organization_id=self.organization.id,
+        )
+        for drain_viewer in (None, system, other_user):
+            with self.subTest(drain_viewer=drain_viewer):
+                self.urlopen.reset_mock()
+                self._start_with_background_drain_first(
+                    self.service_account, drain_viewer=drain_viewer
+                )
+                assert self._requests() == [(self.service_account.actor, [])]
+
+    def test_resend_after_deadline_keeps_starting_actor(self) -> None:
+        respond = self.urlopen.side_effect
+        self.urlopen.side_effect = ProcessingDeadlineExceeded("deadline")
+        with pytest.raises(ProcessingDeadlineExceeded):
+            self._start(self.service_account, user_id=self.user.id)
+
+        self.urlopen.side_effect = respond
+        self._drain(None)
+
+        assert self._requests() == [(self.service_account.actor, [])] * 2
+
+    def test_null_context_ignores_drain_actor(self) -> None:
+        self._start_with_background_drain_first(None, drain_viewer=self.service_account)
+
+        assert self._requests() == [(self.owner.actor, [self.identity.id])]
+
+    def test_background_only_run_does_not_save_starting_actor(self) -> None:
+        self._start(self.service_account, flush=False)
+        self._drain(self.owner)
+
+        assert self._requests() == [(Actor(type=ActorType.SYSTEM), [])]
+
+    def test_malformed_saved_context_marks_failed_without_dispatch(self) -> None:
+        run = self.create_seer_run(type=SeerRunType.EXPLORER, user_id=self.user.id)
+
+        handle_seer_run_create(
+            object_identifier=run.id,
+            payload={"body": {}, "ambient_viewer_context": {}},
+            shard_identifier=run.id,
+        )
+
+        run.refresh_from_db()
+        assert run.mirror_status == SeerRunMirrorStatus.FAILED
+        self.urlopen.assert_not_called()
+
+    def test_expired_superuser_access_is_dropped(self) -> None:
+        run = self.create_seer_run(type=SeerRunType.EXPLORER)
+        saved = ViewerContext(
+            actor=Actor(
+                type=ActorType.USER,
+                actor_id=self.user.id,
+                superuser=SuperuserAccess(expires_at=int(time.time()) - 60),
+            ),
+            organization_id=self.organization.id,
+        )
+
+        handle_seer_run_create(
+            object_identifier=run.id,
+            payload={"body": {}, "ambient_viewer_context": saved.serialize()},
+            shard_identifier=run.id,
+        )
+
+        assert self._requests() == [(self.owner.actor, [])]

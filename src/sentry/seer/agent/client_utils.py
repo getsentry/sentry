@@ -46,6 +46,7 @@ from sentry.users.services.user_option import user_option_service
 from sentry.users.services.user_option.service import get_option_from_list
 from sentry.utils import metrics
 from sentry.utils.strings import strip_lone_surrogates
+from sentry.viewer_context import get_viewer_context
 
 logger = logging.getLogger(__name__)
 
@@ -300,6 +301,7 @@ def enqueue_seer_run(
     (mirror -> FAILED, raises SeerApiError, no retry). flush=False: leave the row
     for the async outbox runner to drain and retry.
     """
+    ambient_viewer_context = get_viewer_context() if flush else None
     try:
         with outbox_context(transaction.atomic(using=router.db_for_write(SeerRun)), flush=flush):
             run = SeerRun.objects.create(
@@ -320,6 +322,9 @@ def enqueue_seer_run(
                     {
                         "body": dict(body),
                         "viewer_context": dict(viewer_context) if viewer_context else None,
+                        "ambient_viewer_context": (
+                            ambient_viewer_context.serialize() if ambient_viewer_context else None
+                        ),
                     }
                 ),
             ).save()

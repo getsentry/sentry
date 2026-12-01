@@ -8,9 +8,10 @@ and perform RPC calls to propagate changes to Control Silo.
 
 from __future__ import annotations
 
-import contextlib
 import json  # noqa: S003 - urllib3 raises stdlib JSONDecodeError, not simplejson's
 import logging
+import time
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, assert_never, cast
 
@@ -309,33 +310,35 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
             raise TypeError("payload['body'] is not a dict")
         body = {**raw_body, "external_idempotency_key": str(run.uuid)}
         viewer_context = payload.get("viewer_context")
+        saved_viewer = payload.get("ambient_viewer_context")
+        if saved_viewer is None:
+            viewer = None if "ambient_viewer_context" in payload else get_viewer_context()
+        else:
+            viewer = ViewerContext.deserialize(saved_viewer)
+            superuser = viewer.actor.superuser
+            if superuser is not None and superuser.expires_at <= time.time():
+                viewer = replace(viewer, actor=replace(viewer.actor, superuser=None))
         run_type = SeerRunType(run.type)
     except (KeyError, TypeError, ValueError) as e:
         _mark_seer_run_failed(run, "seer_run_create.invalid_payload", error=str(e))
         return
 
-    scope: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
-    viewer = get_viewer_context()
     if viewer is None:
-        scope = viewer_context_scope(
-            ViewerContext(
-                actor=Actor(
-                    type=ActorType.USER if run.user_id is not None else ActorType.SYSTEM,
-                    actor_id=run.user_id,
-                ),
-                organization_id=run.organization_id,
-            )
+        viewer = ViewerContext(
+            actor=Actor(
+                type=ActorType.USER if run.user_id is not None else ActorType.SYSTEM,
+                actor_id=run.user_id,
+            ),
+            organization_id=run.organization_id,
         )
 
-    with scope:
+    with viewer_context_scope(viewer):
         match run_type:
             case SeerRunType.EXPLORER:
                 organization = _get_organization(run)
                 if organization is not None:
                     monitoring_user_id = (
-                        None
-                        if viewer is not None and viewer.actor.type == ActorType.SERVICE_ACCOUNT
-                        else run.user_id
+                        None if viewer.actor.type == ActorType.SERVICE_ACCOUNT else run.user_id
                     )
                     monitoring_provider_connections = get_monitoring_provider_connections(
                         organization, monitoring_user_id
