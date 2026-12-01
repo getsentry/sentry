@@ -43,10 +43,7 @@ interface SavedAttributeContext {
   examples: string[];
 }
 
-function toAttributeContext(saved: SavedAttributeContext | undefined) {
-  if (!saved) {
-    return {};
-  }
+function toAttributeContext(saved: SavedAttributeContext) {
   const context: Attribute['context'] = {isCustom: true, isProjectScoped: true};
   if (saved.brief) {
     context.brief = saved.brief;
@@ -86,12 +83,29 @@ export function ProjectAttributeMetadataForm({
   const context = attribute.context?.isProjectScoped ? attribute.context : undefined;
 
   const mutation = useMutation({
-    mutationFn: (payload: AttributeContextPayload) =>
-      fetchMutation<{contexts: SavedAttributeContext[]}>({
-        url: getApiUrl(
-          '/organizations/$organizationIdOrSlug/trace-items/attributes/$key/context/',
-          {path: {organizationIdOrSlug: organization.slug, key: attribute.name}}
-        ),
+    mutationFn: async (
+      payload: AttributeContextPayload
+    ): Promise<NonNullable<Attribute['context']>> => {
+      const url = getApiUrl(
+        '/organizations/$organizationIdOrSlug/trace-items/attributes/$key/context/',
+        {path: {organizationIdOrSlug: organization.slug, key: attribute.name}}
+      );
+      if (!payload.brief && !payload.additionalContext && !payload.examples.length) {
+        await fetchMutation({
+          url,
+          method: 'DELETE',
+          options: {
+            query: {
+              project: project.id,
+              dataset: attribute.datasets,
+              attributeType: attribute.attributeType,
+            },
+          },
+        });
+        return {};
+      }
+      const {contexts} = await fetchMutation<{contexts: SavedAttributeContext[]}>({
+        url,
         method: 'PUT',
         options: {query: {project: project.id}},
         data: {
@@ -99,14 +113,16 @@ export function ProjectAttributeMetadataForm({
           attributeType: attribute.attributeType,
           ...payload,
         },
-      }),
-    onSuccess: ({contexts}) => {
+      });
+      return toAttributeContext(contexts[0]!);
+    },
+    onSuccess: savedContext => {
       trackAnalytics('settings.attribute_metadata.changed', {
         organization,
         attribute_type: attribute.attributeType,
       });
       toast.success(t('Saved attribute metadata.'));
-      onSave(toAttributeContext(contexts[0]));
+      onSave(savedContext);
     },
   });
 

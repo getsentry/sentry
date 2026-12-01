@@ -717,10 +717,10 @@ describe('ProjectAttributeDetails', () => {
           },
         },
       });
-      const save = MockApiClient.addMockResponse({
+      const deleteContext = MockApiClient.addMockResponse({
         url: contextEndpoint,
-        method: 'PUT',
-        body: {contexts: []},
+        method: 'DELETE',
+        statusCode: 204,
       });
 
       render(<ProjectAttributeDetails />, {
@@ -746,10 +746,14 @@ describe('ProjectAttributeDetails', () => {
       ).toBeInTheDocument();
       expect(screen.getByText('Organization cart.')).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Edit'})).toHaveFocus();
-      expect(save).toHaveBeenCalledWith(
+      expect(deleteContext).toHaveBeenCalledWith(
         contextEndpoint,
         expect.objectContaining({
-          data: expect.objectContaining({brief: '', additionalContext: '', examples: []}),
+          query: {
+            project: project.id,
+            dataset: customAttribute.datasets,
+            attributeType: customAttribute.attributeType,
+          },
         })
       );
     });
@@ -764,8 +768,8 @@ describe('ProjectAttributeDetails', () => {
       });
       MockApiClient.addMockResponse({
         url: contextEndpoint,
-        method: 'PUT',
-        body: {contexts: []},
+        method: 'DELETE',
+        statusCode: 204,
       });
 
       render(<ProjectAttributeDetails />, {
