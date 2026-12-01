@@ -42,6 +42,8 @@ class Declared:
     defaults: set[str] = field(default_factory=set)
     # Fields omitted by a TypedDict inlined at each pointer within the location.
     nested: dict[Pointer, set[str]] = field(default_factory=dict)
+    # Fields deprecated by a TypedDict inlined at each pointer within the location.
+    nested_deprecated: dict[Pointer, set[str]] = field(default_factory=dict)
 
 
 class _Disabled:
@@ -134,6 +136,13 @@ def record_typed_dict(typed_dict: str, omitted: Set[str]) -> None:
         declared.nested.setdefault(_pointer.get(), set()).update(omitted)
 
 
+def record_typed_dict_deprecations(typed_dict: str, deprecated: Set[str]) -> None:
+    """Note the fields a TypedDict deprecates, at the pointer it is being inlined at."""
+    declared = _declared_here(typed_dict, bool(deprecated))
+    if declared is not None:
+        declared.nested_deprecated.setdefault(_pointer.get(), set()).update(deprecated)
+
+
 def _declared_here(declaring: str, declares: bool) -> Declared | None:
     recorded = _mode.get()
     if not isinstance(recorded, dict) or not declares:
@@ -214,6 +223,8 @@ def _claimed(
             return False
         if _claimed_in_typed_dict(key[3:], old, new, declared):
             return True
+        if _claimed_typed_dict_deprecation(key[2], key[3:], declared, before, after):
+            return True
         if len(key) >= 5 and key[3] == "properties" and key[4] in declared.deprecated:
             # Compared as a whole property: drf-spectacular wraps a deprecated $ref in allOf.
             return _marked_deprecated(
@@ -241,6 +252,32 @@ def _claimed_in_typed_dict(rest: tuple[str, ...], old: Any, new: Any, declared: 
             current = set(new) if isinstance(new, list) else set()
             return bool(previous & omitted) and current == previous - omitted
     return False
+
+
+def _claimed_typed_dict_deprecation(
+    component: str,
+    rest: tuple[str, ...],
+    declared: Declared,
+    before: Mapping[str, Any],
+    after: Mapping[str, Any],
+) -> bool:
+    """A TypedDict's deprecation only adds deprecated: true to its own fields at its own pointer,
+    so each field is compared as a whole."""
+    for pointer, deprecated in declared.nested_deprecated.items():
+        if rest[: len(pointer)] != pointer:
+            continue
+        inner = rest[len(pointer) :]
+        if len(inner) >= 2 and inner[0] == "properties" and inner[1] in deprecated:
+            spot = (*pointer, "properties", inner[1])
+            return _marked_deprecated(
+                _at(_component(before, component), spot), _at(_component(after, component), spot)
+            )
+    return False
+
+
+def _component(document: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    """The component schema called `name`, or an empty one when it isn't in `document`."""
+    return document.get("components", {}).get("schemas", {}).get(name) or {}
 
 
 def _body_requirement_followed(
@@ -366,6 +403,11 @@ def _missing(after: Mapping[str, Any], recorded: Mapping[Location, Declared]) ->
                 present = omitted & set((node or {}).get("properties", {}))
                 for field_name in sorted(present):
                     yield f"{where}/{'/'.join(pointer)}: {field_name} is still present"
+            for pointer, deprecated in sorted(declared.nested_deprecated.items()):
+                properties = (_at(component, pointer) or {}).get("properties", {})
+                for field_name in sorted(deprecated & set(properties)):
+                    if not (properties[field_name] or {}).get("deprecated"):
+                        yield f"{where}/{'/'.join(pointer)}: {field_name} is not marked deprecated"
             schemas = dict(component.get("properties", {}))
             required = component.get("required", [])
             marked = {
