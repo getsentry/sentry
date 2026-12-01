@@ -50,8 +50,6 @@ USER_DAYS = 15  # Hourly history behind a day's new failure thresholds.
 # Hourly history a build collects: the day before needs its own full history.
 LOOKBACK = DAY + timedelta(days=max(SHAPE_DAYS, USER_DAYS))
 SHAPE_TTL = timedelta(days=2)
-# Bounds a crashed build's hold on its lock; a finished or failed build releases it at once.
-BUILD_LOCK_DURATION = timedelta(minutes=5)
 _COVERED_HOURS = 48
 _MIN_VALUES = 3
 _STEPS_PER_DOUBLING = 16
@@ -228,16 +226,16 @@ def build_shapes(
     by_id = project_map(organization, projects)
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
+    # The lock is released when the build ends, failed or not; its duration only bounds
+    # a worker that dies mid-build, and outlasts the build task's 240s deadline.
     lock = locks.get(
         f"anomaly-detection:shape-build:{organization.id}:{day.date().isoformat()}",
-        duration=int(BUILD_LOCK_DURATION.total_seconds()),
+        duration=300,
         name="anomaly_detection_shape_build",
     )
     try:
         acquired = lock.acquire()
     except UnableToAcquireLock:
-        if not lock.locked():
-            raise
         metrics.incr("anomaly_detection.shapes.build_running")
         return None
     with acquired:
