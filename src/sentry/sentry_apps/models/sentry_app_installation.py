@@ -72,6 +72,7 @@ class SentryAppInstallationForProviderManager(ParanoidManager["SentryAppInstalla
 class SentryAppInstallation(ReplicatedControlModel, ParanoidModel):
     __relocation_scope__ = RelocationScope.Global
     category = OutboxCategory.SENTRY_APP_INSTALLATION_UPDATE
+    default_flush = True
 
     sentry_app = FlexibleForeignKey("sentry.SentryApp", related_name="installations")
 

@@ -89,6 +89,7 @@ class ProjectKey(ReplicatedCellModel):
     __relocation_scope__ = RelocationScope.Organization
 
     category = OutboxCategory.PROJECT_KEY_UPDATE
+    default_flush = True
 
     project = FlexibleForeignKey("sentry.Project", related_name="key_set")
     label = models.CharField(max_length=64, blank=True, null=True)

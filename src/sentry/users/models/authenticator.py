@@ -163,6 +163,7 @@ class Authenticator(ControlOutboxProducingModel):
     # It only makes sense to import/export this data when doing a full global backup/restore, so it
     # lives in the `Global` scope, even though it only depends on the `User` model.
     __relocation_scope__ = RelocationScope.Global
+    default_flush = True
 
     id = BoundedAutoField(primary_key=True)
     user = FlexibleForeignKey("sentry.User", db_index=True)
