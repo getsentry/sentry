@@ -2,7 +2,11 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {webVitalScoreField} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
+import {
+  webVitalScoreCountField,
+  webVitalScoreField,
+} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
+import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
 
 import {EAPSidebarCharts} from './eapSidebarCharts';
 
@@ -99,7 +103,16 @@ describe('EAPSidebarCharts', () => {
     MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
     const eventsMock = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {data: []},
+      body: {
+        data: [
+          Object.fromEntries(
+            ORDER.flatMap(vital => [
+              [webVitalScoreField(vital), 0.9],
+              [webVitalScoreCountField(vital), 100],
+            ])
+          ),
+        ],
+      },
     });
 
     render(<EAPSidebarCharts transactionName="test-txn" hasWebVitals />, {
@@ -120,5 +133,6 @@ describe('EAPSidebarCharts', () => {
         })
       );
     });
+    expect(await screen.findByText('90')).toBeInTheDocument();
   });
 });

@@ -101,7 +101,9 @@ function WebVitalsWidget({transactionName}: {transactionName: string}) {
             if (loading || errorMessage) {
               return <TimeSeriesWidgetVisualization.LoadingPlaceholder />;
             }
-            return <WheelWidgetVisualization tableResults={tableResults} />;
+            return (
+              <WheelWidgetVisualization tableResults={tableResults} widget={widget} />
+            );
           }}
         </WidgetCardDataLoader>
       }
