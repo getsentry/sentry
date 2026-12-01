@@ -364,19 +364,38 @@ def call_snuba(settings: LazySettings) -> Callable[[str], requests.Response]:
     return inner
 
 
-@pytest.fixture
-def reset_snuba(call_snuba: Callable[[str], requests.Response]) -> None:
-    init_endpoints = [
-        "/tests/events_analytics_platform/drop",
-        "/tests/events/drop",
-        "/tests/functions/drop",
-        "/tests/groupedmessage/drop",
-        "/tests/transactions/drop",
-        "/tests/metrics/drop",
-        "/tests/search_issues/drop",
-        "/tests/group_attributes/drop",
-    ]
+_SNUBA_RESET_DATASETS = (
+    "events_analytics_platform",
+    "events",
+    "functions",
+    "groupedmessage",
+    "transactions",
+    "metrics",
+    "search_issues",
+    "group_attributes",
+)
+# Set to False the first time Snuba rejects /tests/reset as an unknown route (404
+# or 405), which an image from before getsentry/snuba#8767 does.
+_snuba_has_batched_reset = True
 
+
+@pytest.fixture
+def reset_snuba(settings: LazySettings, call_snuba: Callable[[str], requests.Response]) -> None:
+    global _snuba_has_batched_reset
+    if _snuba_has_batched_reset:
+        # One request that truncates only the tables that have data, instead of
+        # one request per dataset that truncates all of them.
+        response = requests.post(
+            settings.SENTRY_SNUBA + "/tests/reset",
+            json={"datasets": _SNUBA_RESET_DATASETS},
+            timeout=30,
+        )
+        if response.status_code not in (404, 405):
+            assert response.status_code == 200, response.text
+            return
+        _snuba_has_batched_reset = False
+
+    init_endpoints = [f"/tests/{dataset}/drop" for dataset in _SNUBA_RESET_DATASETS]
     assert all(
         response.status_code == 200
         for response in ThreadPoolExecutor(len(init_endpoints)).map(call_snuba, init_endpoints)
