@@ -202,10 +202,6 @@ class OrganizationTraceItemAttributeDetailsEndpointTest(
                 "attributeType": "string",
                 "statsPeriod": "14d",
             },
-            features={
-                **self.feature_flags,
-                "organizations:data-browsing-attribute-context": True,
-            },
         )
 
         assert response.status_code == 200, response.content
@@ -226,16 +222,6 @@ class OrganizationTraceItemAttributeDetailsEndpointTest(
             "lastSeen": log_timestamp.isoformat(),
             "isEditable": True,
         }
-
-    def test_returns_not_editable_when_attribute_context_is_disabled(self) -> None:
-        self._store_span({"shared.attribute": "span"})
-
-        response = self.do_request(
-            query={"attributeName": "shared.attribute", "attributeType": "string"}
-        )
-
-        assert response.status_code == 200, response.content
-        assert response.data["isEditable"] is False
 
     def test_returns_404_when_only_longer_names_contain_the_attribute_name(self) -> None:
         self._store_span({"cart.id": "a"})

@@ -105,8 +105,7 @@ class TraceItemAttributeDetails(MergedTraceItemAttribute, TraceItemAttributeConv
         ApiDescription(
             "Whether custom context for the attribute can be edited under its own name: a "
             "custom string, number, or boolean attribute that Sentry doesn't define or rename "
-            "in any of its datasets. Always false without the `data-browsing-attribute-context` "
-            "feature. Saving also needs write access to events in the project"
+            "in any of its datasets. Saving also needs write access to events in the project"
         ),
     ]
 
@@ -309,10 +308,7 @@ class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttribu
             **match,
             "stats": stats,
             "lastSeen": last_seen.isoformat() if last_seen is not None else None,
-            "isEditable": features.has(
-                "organizations:data-browsing-attribute-context", organization, actor=request.user
-            )
-            and is_editable(match, snuba_params),
+            "isEditable": is_editable(match, snuba_params),
             **build_convention_details(metadata),
         }
         return Response(details)
