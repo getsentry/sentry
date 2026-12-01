@@ -10,7 +10,6 @@ import {apiOptions} from './api/apiOptions';
 import {getApiUrl} from './api/getApiUrl';
 import {fetchMutation} from './queryClient';
 import {removeBodyTheme} from './removeBodyTheme';
-import {useUser} from './useUser';
 type UpdateUserOptionsVariables = Partial<User['options']>;
 
 /**
@@ -18,7 +17,6 @@ type UpdateUserOptionsVariables = Partial<User['options']>;
  * `AutoSaveForm` as `mutationOptions`.
  */
 export function useUserOptionsMutationOptions() {
-  const user = useUser();
   const queryClient = useQueryClient();
   return mutationOptions({
     mutationFn: (options: UpdateUserOptionsVariables) => {
@@ -29,16 +27,26 @@ export function useUserOptionsMutationOptions() {
       });
     },
     onMutate: (options: UpdateUserOptionsVariables) => {
+      // Read the store instead of the rendered user so that overlapping saves
+      // build on each other's optimistic updates
+      const current = ConfigStore.get('user');
       if (
         options.theme &&
-        user.options.theme !== options.theme &&
+        current.options.theme !== options.theme &&
         options.theme !== 'system'
       ) {
         ConfigStore.set('theme', options.theme);
         removeBodyTheme();
       }
-      ConfigStore.set('user', merge({}, user, {options}));
-      return {user};
+      // Keep keys the user didn't have yet so a rollback clears them too
+      const previous = Object.fromEntries(
+        Object.keys(options).map(key => [
+          key,
+          current.options[key as keyof User['options']],
+        ])
+      ) as UpdateUserOptionsVariables;
+      ConfigStore.set('user', merge({}, current, {options}));
+      return {previous};
     },
     onSuccess: () => {
       // Pages that fetch the user, like account settings, would otherwise keep
@@ -49,7 +57,12 @@ export function useUserOptionsMutationOptions() {
     },
     onError: (_error, _options, context) => {
       if (context) {
-        ConfigStore.set('user', context.user);
+        // Roll back only the failed keys, so other saves made meanwhile survive
+        const current = ConfigStore.get('user');
+        ConfigStore.set('user', {
+          ...current,
+          options: {...current.options, ...context.previous},
+        });
       }
       toast.error('Failed to save user preference');
     },
