@@ -19,7 +19,11 @@ from sentry.auth.principal import acting_user_id
 from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.notebooks.access import has_notebooks_access, service_account_reaches
+from sentry.notebooks.access import (
+    has_notebooks_access,
+    service_account_reaches,
+    service_account_reaches_notebook,
+)
 from sentry.notebooks.endpoints.schema import NotebookSchema
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookComment
 from sentry.notebooks.services import (
@@ -85,10 +89,10 @@ def require_project_access(request: Request, project_ids: Collection[int]) -> No
 
 
 def require_notebook_project_access(request: Request, notebook: Notebook) -> None:
-    if isinstance(request.access, ServiceAccountAccess):
-        require_project_access(request, list(notebook.projects.values_list("id", flat=True)))
-        if (evidence := notebook.workflow_evidence_project_ids()) is not None:
-            require_project_access(request, evidence)
+    if isinstance(request.access, ServiceAccountAccess) and not service_account_reaches_notebook(
+        request.access, notebook
+    ):
+        raise PermissionDenied
 
 
 def require_notebook_writer(request: Request, notebook: Notebook | None = None) -> int | None:
