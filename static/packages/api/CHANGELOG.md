@@ -1,3 +1,35 @@
+## 3.13.0
+
+- No documented changes.
+
+## 3.12.0
+
+- No documented changes.
+
+## 3.11.0
+
+- No documented changes.
+
+## 3.10.0
+
+- No documented changes.
+
+## 3.9.0
+
+- No documented changes.
+
+## 3.8.0
+
+- No documented changes.
+
+## 3.7.0
+
+- No documented changes.
+
+## 3.6.0
+
+- No documented changes.
+
 ## 3.5.0
 
 - No documented changes.

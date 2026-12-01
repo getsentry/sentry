@@ -5,13 +5,14 @@ import color from 'color';
 import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
+import {useAssessedImpact} from 'sentry/components/issues/impact/utils';
 import {TourElement} from 'sentry/components/tours/components';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {GroupActions} from 'sentry/views/issueDetails/actions/index';
-import {GroupImpactBadge, useAssessedImpact} from 'sentry/views/issueDetails/groupImpact';
 import {GroupPriority} from 'sentry/views/issueDetails/groupPriority';
 import {
   IssueDetailsTour,
@@ -28,7 +29,7 @@ interface GroupActionBarProps {
 
 export function GroupActionBar({event, group, project}: GroupActionBarProps) {
   const isComplete = group.status === 'resolved' || group.status === 'ignored';
-  const hasImpact = useAssessedImpact(group) !== null;
+  const impact = useAssessedImpact(group);
 
   return (
     <TourElement<IssueDetailsTour>
@@ -59,10 +60,10 @@ export function GroupActionBar({event, group, project}: GroupActionBarProps) {
                 <Text variant="muted">{t('Priority')}</Text>
                 <GroupPriority group={group} />
               </Flex>
-              {hasImpact && (
+              {impact && (
                 <Flex align="center" gap="xs">
                   <Text variant="muted">{t('Impact')}</Text>
-                  <GroupImpactBadge group={group} />
+                  <ImpactBadge impact={impact} group={group} hovercard />
                 </Flex>
               )}
               <Flex align="center" gap="xs">
