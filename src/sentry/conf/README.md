@@ -164,9 +164,9 @@ configuration rows. Keep inventory and restore tooling through table-removal gat
 Remove obsolete watcher IAM, RBAC, and restart permissions last.
 
 Application state stays on the Option/ControlOption store, but only
-self-hosted uses most of it. Only self-hosted runs the beacon, so only
-self-hosted reads `sentry:latest_version`; SaaS reports its own version as the
-latest. Only self-hosted reads and writes `sentry:version-configured`, which
+self-hosted uses most of it. The beacon returns early outside monolith mode,
+so it never stores `sentry:latest_version` in SaaS. Only self-hosted reads it;
+SaaS reports its own version as the latest. Only self-hosted reads and writes `sentry:version-configured`, which
 drives its setup wizard. Nothing schedules the ping task that wrote
 `sentry:last_worker_ping` and `sentry:last_worker_version`, which nothing read.
 `sentry:system-token` and `sentry:install-id` remain options.
