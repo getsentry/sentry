@@ -11,13 +11,56 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 
 import * as Storybook from 'sentry/stories';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {getSlackChannelDraft} from 'sentry/views/seerWorkflows/automations/slackChannel';
 import {SlackNotificationsField} from 'sentry/views/seerWorkflows/automations/slackNotificationsField';
 
-export function SlackNotificationSummary({destination = null}) {
-  const [queryClient] = useState(
-    () => new QueryClient({defaultOptions: {queries: {enabled: false}}})
-  );
+export function SlackNotificationExample({destination = null, readOnly = false}) {
+  const {slug: organizationIdOrSlug} = useOrganization();
+  const [queryClient] = useState(() => {
+    const client = new QueryClient({defaultOptions: {queries: {enabled: false}}});
+    const integrationId = '15';
+    client.setQueryData(
+      apiOptions.asInfinite()('/organizations/$organizationIdOrSlug/integrations/', {
+        path: {organizationIdOrSlug},
+        query: {providerKey: 'slack', includeConfig: 0},
+        staleTime: 0,
+      }).queryKey,
+      {
+        pages: [
+          {
+            json: [
+              {
+                id: integrationId,
+                name: 'Engineering',
+                status: 'active',
+                organizationIntegrationStatus: 'active',
+              },
+            ],
+            headers: {},
+          },
+        ],
+        pageParams: [undefined],
+      }
+    );
+    client.setQueryData(
+      apiOptions.as()(
+        '/organizations/$organizationIdOrSlug/integrations/$integrationId/channels/',
+        {path: {organizationIdOrSlug, integrationId}, staleTime: 0}
+      ).queryKey,
+      {
+        json: {
+          results: [
+            {id: 'C456', display: '#checkout-alerts'},
+            {id: 'C123', display: '#deploys'},
+          ],
+        },
+        headers: {},
+      }
+    );
+    return client;
+  });
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {slackChannel: getSlackChannelDraft(destination)},
@@ -30,7 +73,7 @@ export function SlackNotificationSummary({destination = null}) {
             fields={{slackChannel: 'slackChannel'}}
             form={form}
             hintText="Announce each run in a new Slack thread."
-            readOnly
+            readOnly={readOnly}
             savedDestination={destination}
           />
         </form.FieldGroup>
@@ -39,26 +82,34 @@ export function SlackNotificationSummary({destination = null}) {
   );
 }
 
-## Configuration summary
+## Editing and viewing a destination
 
-The field shows the saved Slack name or an off state. The edit form uses the same field and includes destination changes in the automation's Save action.
+Type a channel or user name in the Slack destination field. Matching channels can appear as suggestions. **Use a Slack ID** switches the field to ID entry. Click the **×** at the right edge of the input to clear the draft selection. In the automation form, **Save** applies the change and **Cancel** restores the saved destination. The read-only row shows a Slack destination tag or Off. The workspace name appears when there are multiple connected workspaces.
 
 <Storybook.Demo>
-  <SlackNotificationSummary />
-  <SlackNotificationSummary
-    destination={{integrationId: '15', channelId: 'C123', channelName: 'deploys'}}
+  <SlackNotificationExample />
+  <SlackNotificationExample
+    destination={{integrationId: '15', channelId: 'C123', channelName: '#deploys'}}
+  />
+  <SlackNotificationExample
+    readOnly
+    destination={{integrationId: '15', channelId: 'C123', channelName: '#deploys'}}
   />
 </Storybook.Demo>
 ```jsx
-<SlackNotificationSummary />
-<SlackNotificationSummary
-  destination={{integrationId: '15', channelId: 'C123', channelName: 'deploys'}}
+<SlackNotificationExample />
+<SlackNotificationExample
+  destination={{integrationId: '15', channelId: 'C123', channelName: '#deploys'}}
+/>
+<SlackNotificationExample
+  readOnly
+  destination={{integrationId: '15', channelId: 'C123', channelName: '#deploys'}}
 />
 ```
 
 ## Accessibility
 
-The editor labels the workspace, destination method, and recipient controls. When validation fails, the error text is associated with the workspace or recipient control.
+The input has a label for its current mode and an associated validation message when invalid. Save accepts a typed name even when suggestions are unavailable.
 
 ## Props
 

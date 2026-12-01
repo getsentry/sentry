@@ -9,8 +9,11 @@ import {
   AutomationSnapshotFrame,
   freezeSnapshotTime,
   loadSnapshotProjects,
+  makeSnapshotQueryClient,
   SNAPSHOT_TAGS,
   snapshotOrganization,
+  snapshotSlackDestination,
+  snapshotSlackQueries,
 } from './snapshotTestUtils';
 
 // Under SSR a nested query container never measures itself and reports zero width.
@@ -60,7 +63,10 @@ function renderEdit(
   }: {config?: SeerWorkflowConfigResponse; readOnly?: boolean} = {}
 ) {
   return (
-    <AutomationSnapshotFrame width={width}>
+    <AutomationSnapshotFrame
+      width={width}
+      queryClient={makeSnapshotQueryClient(snapshotSlackQueries())}
+    >
       <ScheduledInvestigationForm
         mode="edit"
         config={config}
@@ -90,7 +96,10 @@ describe('ScheduledInvestigationForm', () => {
   it.snapshot(
     'create',
     () => (
-      <AutomationSnapshotFrame width={1024}>
+      <AutomationSnapshotFrame
+        width={1024}
+        queryClient={makeSnapshotQueryClient(snapshotSlackQueries())}
+      >
         <ScheduledInvestigationForm mode="create" />
       </AutomationSnapshotFrame>
     ),
@@ -107,12 +116,14 @@ describe('ScheduledInvestigationForm', () => {
     wide
   );
 
-  it.snapshot('edit-read-only', () => renderEdit(1024), wide);
+  const configWithSlack = makeConfig({slackChannel: snapshotSlackDestination});
+  it.snapshot('edit-read-only', () => renderEdit(1024, {config: configWithSlack}), wide);
 
-  it.snapshot('edit-configuring', () => renderEdit(480, {readOnly: false}), {
-    viewport: 480,
-    tags: SNAPSHOT_TAGS,
-  });
+  it.snapshot(
+    'edit-configuring',
+    () => renderEdit(480, {config: configWithSlack, readOnly: false}),
+    {viewport: 480, tags: SNAPSHOT_TAGS}
+  );
 
   it.snapshot(
     'edit-all-projects',

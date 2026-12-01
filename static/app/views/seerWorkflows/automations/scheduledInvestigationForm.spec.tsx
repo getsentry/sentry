@@ -479,14 +479,7 @@ describe('ScheduledInvestigationForm', () => {
       });
 
       await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
-      await userEvent.click(
-        await screen.findByRole('button', {name: 'Add Slack destination'})
-      );
-      await selectEvent.select(
-        screen.getByLabelText('Find a destination'),
-        'Enter a name'
-      );
-      const recipient = screen.getByRole('textbox', {name: 'Slack channel or user name'});
+      const recipient = await screen.findByLabelText('Slack channel or user name');
       await userEvent.type(recipient, '@missing');
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -510,7 +503,8 @@ describe('ScheduledInvestigationForm', () => {
 
       await screen.findByRole('button', {name: 'Edit'});
       expect(refresh).toHaveBeenCalled();
-      expect(screen.getByText('riley in Engineering')).toBeInTheDocument();
+      expect(screen.getByText('riley')).toBeInTheDocument();
+      expect(screen.queryByText('Engineering')).not.toBeInTheDocument();
       expect(update).toHaveBeenCalledWith(
         `${configsUrl}42/`,
         expect.objectContaining({

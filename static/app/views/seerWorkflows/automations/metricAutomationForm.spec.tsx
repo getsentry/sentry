@@ -17,7 +17,6 @@ import {
   waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
-import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {ActionTarget, ActionType} from 'sentry/types/workflowEngine/actions';
@@ -362,9 +361,11 @@ describe('MetricAutomationForm', () => {
       expect(await screen.findByText('Workspace unavailable')).toBeInTheDocument();
       expect(screen.getByText('deploys')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
-      await userEvent.click(
-        screen.getByRole('button', {name: 'Remove Slack destination'})
+      expect(await screen.findByRole('link', {name: 'Connect Slack'})).toHaveAttribute(
+        'href',
+        `/settings/${organization.slug}/integrations/slack/?tab=configurations`
       );
+      await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
       await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
       expect(screen.getByText('deploys')).toBeInTheDocument();
       expect(update).not.toHaveBeenCalled();
@@ -389,11 +390,10 @@ describe('MetricAutomationForm', () => {
         body: {...saved, slackChannel: null},
       });
       await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
-      await userEvent.click(
-        screen.getByRole('button', {name: 'Remove Slack destination'})
-      );
+      await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
       await screen.findByRole('button', {name: 'Edit'});
+      expect(screen.getByText('Off')).toBeInTheDocument();
       expect(clear).toHaveBeenCalledWith(
         `${configsUrl}42/`,
         expect.objectContaining({data: expect.objectContaining({slackChannel: null})})
@@ -627,10 +627,9 @@ describe('MetricAutomationForm', () => {
       },
     });
 
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Add Slack destination'})
-    );
-    await selectEvent.select(screen.getByLabelText('Slack channel'), '#deploys');
+    const destination = await screen.findByLabelText('Slack channel or user name');
+    await waitFor(() => expect(destination).toHaveAttribute('list'));
+    await userEvent.type(destination, '#deploys');
     await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
     await waitFor(() => expect(router.location.pathname).toMatch(/\/automations\/42\/$/));
