@@ -292,7 +292,7 @@ function VisualizationWidgetContent({
   );
 
   const timeSeriesWithPlottable = timeseriesResults
-    .map(({timeSeries, queryIndex}, index) => {
+    .map(({timeSeries, seriesName, queryIndex}, index) => {
       const widgetQuery = widget.queries[queryIndex];
       if (!widgetQuery) {
         return null;
@@ -303,7 +303,7 @@ function VisualizationWidgetContent({
         timeSeries,
         widget,
         label,
-        seriesNames[index]!,
+        seriesNames[index] ?? seriesName,
         timeSeries.meta.isOther ? theme.tokens.dataviz.semantic.neutral : undefined
       );
       if (!plottable) {
