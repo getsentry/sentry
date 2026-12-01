@@ -37,9 +37,7 @@ describe('FeatureFeedback', () => {
       // Form actions
       expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
-      expect(
-        await screen.findByText('Required fields must be filled out')
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Type of feedback is required')).toBeInTheDocument();
       expect(feedbackClient.captureEvent).not.toHaveBeenCalled();
 
       // User enters additional feedback message
@@ -58,9 +56,7 @@ describe('FeatureFeedback', () => {
       await userEvent.click(screen.getByText('I like this feature'));
 
       await waitFor(() =>
-        expect(
-          screen.queryByText('Required fields must be filled out')
-        ).not.toBeInTheDocument()
+        expect(screen.queryByText('Type of feedback is required')).not.toBeInTheDocument()
       );
       await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 

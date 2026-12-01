@@ -42,7 +42,7 @@ const defaultFeedbackTypes = [
 ];
 
 const schema = z.object({
-  subject: z.string().min(1, t('Required fields must be filled out')),
+  subject: z.string().min(1, t('Type of feedback is required')),
   additionalInfo: z.string(),
 });
 
