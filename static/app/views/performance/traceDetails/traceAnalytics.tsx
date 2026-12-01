@@ -4,6 +4,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {TracingEmptyStateVariant} from 'sentry/utils/analytics/tracingEventMap';
 import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
 
 import type {TraceDrawerActionKind} from './traceDrawer/details/utils';
@@ -88,25 +89,43 @@ const trackTracingOnboarding = (
   organization: Organization,
   platform: PlatformKey,
   supports_performance: boolean,
-  supports_onboarding_checklist: boolean
+  supports_onboarding_checklist: boolean,
+  project_id: string,
+  variant: TracingEmptyStateVariant
 ) =>
   trackAnalytics('trace.tracing_onboarding', {
     organization,
     platform,
     supports_performance,
     supports_onboarding_checklist,
+    project_id,
+    variant,
   });
 
-const trackPlatformDocsViewed = (organization: Organization, platform: string) =>
+const trackPlatformDocsViewed = (
+  organization: Organization,
+  platform: string,
+  project_id: string,
+  variant: TracingEmptyStateVariant
+) =>
   trackAnalytics('trace.tracing_onboarding_platform_docs_viewed', {
     organization,
     platform,
+    project_id,
+    variant,
   });
 
-const trackPerformanceSetupDocsViewed = (organization: Organization, platform: string) =>
+const trackPerformanceSetupDocsViewed = (
+  organization: Organization,
+  platform: string,
+  project_id: string,
+  variant: TracingEmptyStateVariant
+) =>
   trackAnalytics('trace.tracing_onboarding_performance_docs_viewed', {
     organization,
     platform,
+    project_id,
+    variant,
   });
 
 const trackViewEventJSON = (organization: Organization) =>
