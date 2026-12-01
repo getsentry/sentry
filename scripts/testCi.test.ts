@@ -425,49 +425,53 @@ test('parallel workspace reports retain repository paths and combine without ove
 
 const gigabyte = 1024 ** 3;
 
-test('local runs limit workers by memory, cores, and the last requested value', () => {
-  const machine = {cores: 14, memory: 36 * gigabyte, local: true};
-  const cases: Array<[string[], string[]]> = [
-    [[], ['--maxWorkers=4']],
-    [['a.spec.tsx'], ['--maxWorkers=4', 'a.spec.tsx']],
-    [['--maxWorkers=75%', '--maxWorkers=2'], ['--maxWorkers=2']],
-    [['--maxWorkers', '1'], ['--maxWorkers=1']],
-    [['--max-workers=50'], ['--maxWorkers=4']],
-    [['-w', '50%'], ['--maxWorkers=4']],
-    [['-w=3'], ['--maxWorkers=3']],
-    [['--maxWorkers=nope'], ['--maxWorkers=4']],
-    [['--maxWorkers=5%'], ['--maxWorkers=1']],
-    [['--runInBand'], ['--runInBand']],
-    [['-iu'], ['-iu']],
-    [
-      ['-i', '--maxWorkers=2', 'a.spec.tsx'],
-      ['-i', 'a.spec.tsx'],
-    ],
-    [['--runInBand=false'], ['--maxWorkers=4', '--runInBand=false']],
-    [
-      ['--', '-i'],
-      ['--maxWorkers=4', '--', '-i'],
-    ],
-    [
-      ['--', '--maxWorkers=50'],
-      ['--maxWorkers=4', '--', '--maxWorkers=50'],
-    ],
+test('local runs limit workers by memory, cores, and the last requested value', async () => {
+  const machine = {cores: 14, memory: 36 * gigabyte};
+  const roomy = {cores: 10, memory: 64 * gigabyte};
+  const cases = [
+    {args: [], expected: 4},
+    {args: ['a.spec.tsx'], expected: 4},
+    {args: ['--maxWorkers=75%', '--maxWorkers=2'], expected: 2},
+    {args: ['--coverageReporters=text', '-w', '50', 'a.spec.tsx'], expected: 4},
+    {args: ['-uw', '1'], expected: 1},
+    {args: ['--maxWorkers=nope'], expected: 4},
+    {args: ['--no-maxWorkers'], expected: 4},
+    {args: ['--maxWorkers=4', '--no-maxWorkers'], expected: 4},
+    {args: ['--maxWorkers=5%'], expected: 1},
+    {args: ['--runInBand', 'false'], expected: 4},
+    {args: ['--', '-i'], expected: 4},
+    {args: [], ...roomy, expected: 7},
+    {args: ['--watch'], ...roomy, expected: 5},
+    {args: ['--watch', '--watch=false'], ...roomy, expected: 7},
+    {args: ['--watch', '--maxWorkers=6'], ...roomy, expected: 6},
   ];
 
   assert.equal(getLocalWorkerLimit({cores: 2, memory: 128 * gigabyte}), 1);
   assert.equal(getLocalWorkerLimit({cores: 14, memory: 4 * gigabyte}), 1);
-  for (const [args, expected] of cases) {
-    assert.deepEqual(limitWorkers(args, {...machine, fallback: '75%'}), expected);
+  for (const {args, expected, ...overrides} of cases) {
+    assert.deepEqual(await limitWorkers(args, {...machine, ...overrides, local: true}), [
+      `--maxWorkers=${expected}`,
+      ...args,
+    ]);
+  }
+  for (const args of [['--runInBand'], ['-iu'], ['-it', 'name'], ['--bogus']]) {
+    assert.deepEqual(
+      await limitWorkers(args, {...machine, fallback: '75%', local: true}),
+      args
+    );
   }
 });
 
-test('GitHub Actions keeps its worker and heap settings', () => {
+test('GitHub Actions keeps its worker and heap settings', async () => {
   const options = {cores: 4, memory: 16 * gigabyte, local: false};
 
-  assert.deepEqual(limitWorkers([], options), []);
-  assert.deepEqual(limitWorkers([], {...options, fallback: '75%'}), ['--maxWorkers=75%']);
-  assert.deepEqual(limitWorkers(['--maxWorkers=2'], {...options, fallback: '75%'}), [
-    '--maxWorkers=2',
+  assert.deepEqual(await limitWorkers([], options), []);
+  assert.deepEqual(await limitWorkers([], {...options, fallback: '75%'}), [
+    '--maxWorkers=75%',
+  ]);
+  assert.deepEqual(await limitWorkers(['-w', '50%'], {...options, fallback: '75%'}), [
+    '-w',
+    '50%',
   ]);
   assert.equal(
     limitHeap('--max-old-space-size=5120', false),
@@ -483,51 +487,98 @@ test('local runs override the heap limit in NODE_OPTIONS', () => {
   );
 });
 
-test('stopping the runner stops its workspace scripts without starting the next one', async t => {
-  const {directory, write, env} = fixture(t);
-  const pids = path.join(directory, 'pids');
-  write('pnpm-workspace.yaml', 'packages:\n  - packages/*\nverifyDepsBeforeRun: false\n');
-  write(
-    'run.cjs',
-    `require('node:fs').appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');
-setTimeout(() => {}, 20000);`
-  );
-  for (const name of ['first', 'second']) {
-    write(
-      `packages/${name}/package.json`,
-      JSON.stringify({name, private: true, scripts: {test: 'node ../../run.cjs'}})
+const runnerScript = path.join(root, 'scripts/testCi.js');
+
+for (const {name, command, signal, signalRunner} of [
+  {
+    name: 'the runner',
+    command: ['node', runnerScript],
+    signal: 'SIGHUP',
+    signalRunner: true,
+  },
+  {
+    name: 'the runner in a terminal',
+    // The shell keeps the terminal open. Closing it would stop the scripts.
+    command: [
+      'python3',
+      '-c',
+      'import pty, sys; pty.spawn(["sh", "-c", "node \\"$0\\"; sleep 10", sys.argv[1]])',
+      runnerScript,
+    ],
+    signal: 'SIGINT',
+    signalRunner: true,
+  },
+  {
+    name: 'the outer pnpm',
+    command: ['pnpm', 'run', 'test-ci'],
+    signal: 'SIGTERM',
+    signalRunner: false,
+  },
+]) {
+  test(`stopping ${name} leaves no workspace scripts running`, async t => {
+    const {directory, write, env} = fixture(t);
+    const log = path.join(directory, 'pids');
+    const packageJson = JSON.parse(
+      readFileSync(path.join(directory, 'package.json'), 'utf8')
     );
-  }
-  const runner = spawn(process.execPath, [path.join(root, 'scripts/testCi.js')], {
-    cwd: directory,
-    env,
-    stdio: 'ignore',
-  });
-  const readPids = () =>
-    existsSync(pids) ? readFileSync(pids, 'utf8').trim().split('\n').map(Number) : [];
-  const isRunning = (pid: number) => {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch {
-      return false;
+    write(
+      'package.json',
+      JSON.stringify({...packageJson, scripts: {'test-ci': `node "${runnerScript}"`}})
+    );
+    write(
+      'pnpm-workspace.yaml',
+      'packages:\n  - packages/*\nverifyDepsBeforeRun: false\n'
+    );
+    // Deleting the fixture stops any scripts left by a failed test.
+    write(
+      'run.cjs',
+      `const {appendFileSync, existsSync} = require('node:fs');
+const log = ${JSON.stringify(log)};
+appendFileSync(log, process.pid + ' ' + process.env.SENTRY_TEST_CI_PID + '\\n');
+setInterval(() => existsSync(log) || process.exit(), 100);
+setTimeout(() => process.exit(), 20000);`
+    );
+    for (const workspace of ['first', 'second']) {
+      write(
+        `packages/${workspace}/package.json`,
+        JSON.stringify({
+          name: workspace,
+          private: true,
+          scripts: {test: 'node ../../run.cjs'},
+        })
+      );
     }
-  };
-  t.after(() => runner.kill('SIGKILL'));
-  for (let attempt = 0; attempt < 200 && !readPids().length; attempt++) {
-    await delay(50);
-  }
-  assert.equal(readPids().filter(isRunning).length, 1);
+    const child = spawn(command[0]!, command.slice(1), {
+      cwd: directory,
+      detached: true,
+      env,
+      stdio: 'ignore',
+    });
+    const readLog = () =>
+      existsSync(log)
+        ? readFileSync(log, 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map(line => line.split(' ').map(Number))
+        : [];
+    const countRunning = () =>
+      readLog().filter(([pid]) => {
+        try {
+          return process.kill(pid!, 0);
+        } catch {
+          return false;
+        }
+      }).length;
+    t.after(() => child.kill('SIGKILL'));
+    for (let attempt = 0; attempt < 200 && !readLog().length; attempt++) {
+      await delay(50);
+    }
+    assert.equal(countRunning(), 1);
 
-  const exited = new Promise(resolve => runner.once('exit', resolve));
-  runner.kill('SIGTERM');
-  const status = await exited;
-  for (let attempt = 0; attempt < 100 && readPids().some(isRunning); attempt++) {
-    await delay(50);
-  }
-  await delay(500);
+    process.kill(signalRunner ? readLog()[0]![1]! : child.pid!, signal);
+    await delay(2000);
 
-  assert.equal(status, 143);
-  assert.equal(readPids().length, 1);
-  assert.deepEqual(readPids().filter(isRunning), []);
-});
+    assert.equal(countRunning(), 0);
+  });
+}

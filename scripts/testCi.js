@@ -1,8 +1,7 @@
 import {spawn, spawnSync} from 'node:child_process';
-import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 
-import {limitHeap, limitWorkers} from './jestLimits.js';
+import {buildArgv, limitHeap, limitWorkers, yargsOptions} from './jestLimits.js';
 
 // pnpm runs scripts from each workspace directory. Resolve the processor before
 // changing directories so every workspace can use the same CLI argument.
@@ -24,10 +23,6 @@ if (
     )
   )
 ) {
-  const require = createRequire(new URL('../tests/js/package.json', import.meta.url));
-  const {buildArgv, yargsOptions} = createRequire(require.resolve('jest/package.json'))(
-    'jest-cli'
-  );
   const parsed = await buildArgv(args);
   if (parsed.findRelatedTests || parsed.runTestsByPath) {
     if (parsed.testResultsProcessor) {
@@ -43,35 +38,43 @@ if (
   }
 }
 
+const limitedArgs = await limitWorkers(args, {fallback: '75%'});
+
 let running = /** @type {import('node:child_process').ChildProcess | null} */ (null);
 
 /**
- * In a terminal, killing pnpm leaves its scripts running. Kill parents first so pnpm
- * can't start the next workspace.
+ * @param {Iterable<number>} pids
+ * @param {NodeJS.Signals} signal
+ */
+function signalAll(pids, signal) {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, signal);
+    } catch {
+      // It already exited.
+    }
+  }
+}
+
+/**
+ * pnpm starts the next workspace when a script is killed, so pause the whole tree
+ * before killing any of it.
  *
  * @param {number} code
  */
 function stop(code) {
   if (running?.pid) {
-    const {stdout} = spawnSync('ps', ['-axo', 'pid=,ppid='], {encoding: 'utf8'});
-    const processes = String(stdout)
-      .split('\n')
-      .map(line => line.trim().split(/\s+/).map(Number));
     const tree = new Set([running.pid]);
-    for (const ancestor of tree) {
-      for (const [pid, parent] of processes) {
-        if (pid && parent === ancestor) {
-          tree.add(pid);
-        }
+    for (let size = 0; size !== tree.size;) {
+      size = tree.size;
+      signalAll(tree, 'SIGSTOP');
+      // macOS sandboxes block `ps`.
+      const {stdout} = spawnSync('pgrep', ['-P', [...tree].join()], {encoding: 'utf8'});
+      for (const pid of stdout?.match(/\d+/g) ?? []) {
+        tree.add(Number(pid));
       }
     }
-    for (const pid of tree) {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // It already exited.
-      }
-    }
+    signalAll(tree, 'SIGKILL');
   }
   process.exit(code);
 }
@@ -109,7 +112,7 @@ function runWorkspaceTests(filter) {
         '--passWithNoTests',
         '--watchman=false',
         '--colors',
-        ...limitWorkers(args, {fallback: '75%'}),
+        ...limitedArgs,
       ],
       {
         stdio: 'inherit',

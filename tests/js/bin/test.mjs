@@ -58,4 +58,4 @@ if (process.env.CI || process.env.SENTRY_PRECOMMIT || argv.includes('--coverage'
   argv = argv.filter(arg => arg !== '--watch');
 }
 
-run(limitWorkers(argv));
+run(await limitWorkers(argv));

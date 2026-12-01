@@ -1,4 +1,10 @@
+import {createRequire} from 'node:module';
 import os from 'node:os';
+
+const require = createRequire(new URL('../tests/js/package.json', import.meta.url));
+export const {buildArgv, yargsOptions} = createRequire(
+  require.resolve('jest/package.json')
+)('jest-cli');
 
 const WORKER_HEAP_MB = 2048;
 const WORKER_MEMORY_BYTES = 2.5 * 1024 ** 3;
@@ -21,13 +27,13 @@ export function getLocalWorkerLimit({cores, memory}) {
 }
 
 /**
- * Jest joins repeated `--maxWorkers` values, so `75%` and `2` become 75 workers.
- * It also rejects `--maxWorkers` alongside `--runInBand`.
+ * Jest joins repeated `--maxWorkers` values and uses the first number, so `75%` and `2`
+ * become 75 workers. A whole number at the front overrides any others.
  *
  * @param {string[]} args
  * @param {{cores?: number, fallback?: string, local?: boolean, memory?: number}} [options]
  */
-export function limitWorkers(
+export async function limitWorkers(
   args,
   {
     cores = os.availableParallelism(),
@@ -36,43 +42,31 @@ export function limitWorkers(
     memory = os.totalmem(),
   } = {}
 ) {
-  const end = args.includes('--') ? args.indexOf('--') : args.length;
-  const options = [];
-  let requested = fallback;
-  let runInBand = false;
-
-  for (let index = 0; index < end; index++) {
-    const arg = args[index] ?? '';
-    const inline = /^(?:--max-?workers=|-w=?)(.+)$/i.exec(arg);
-    if (inline) {
-      requested = inline[1];
-    } else if (/^(?:--max-?workers|-w)$/i.test(arg)) {
-      requested = args[++index];
-    } else {
-      runInBand ||= /^(?:-[befou]*i[befou]*|--run-?in-?band)(?:=true)?$/i.test(arg);
-      options.push(arg);
-    }
+  const parsed = await buildArgv(args).catch(() => null);
+  // Jest reports invalid options more clearly when it runs.
+  if (!parsed) {
+    return args;
   }
+  const {maxWorkers, runInBand, watch, watchAll} = parsed;
 
+  // Jest rejects `--maxWorkers` alongside `--runInBand`.
   if (runInBand) {
-    return [...options, ...args.slice(end)];
+    return args;
+  }
+  if (!local) {
+    return maxWorkers || !fallback ? args : [`--maxWorkers=${fallback}`, ...args];
   }
 
-  if (local) {
-    const limit = getLocalWorkerLimit({cores, memory});
-    const amount = Number.parseInt(requested ?? '', 10);
-    const workers = requested?.trim().endsWith('%')
-      ? Math.floor((amount / 100) * cores)
-      : amount;
-    requested = String(
-      Number.isNaN(workers) ? limit : Math.min(Math.max(workers, 1), limit)
-    );
-  }
-
+  const watchDefault = watch || watchAll ? '50%' : undefined;
+  const requested = String([maxWorkers || fallback || watchDefault].flat().at(-1) ?? '');
+  const amount = Number.parseInt(requested, 10);
+  const workers = requested.trim().endsWith('%')
+    ? Math.floor((amount / 100) * cores)
+    : amount;
+  const limit = getLocalWorkerLimit({cores, memory});
   return [
-    ...(requested ? [`--maxWorkers=${requested}`] : []),
-    ...options,
-    ...args.slice(end),
+    `--maxWorkers=${Number.isNaN(workers) ? limit : Math.min(Math.max(workers, 1), limit)}`,
+    ...args,
   ];
 }
 
