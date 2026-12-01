@@ -1,6 +1,7 @@
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from rest_framework.response import Response
@@ -47,7 +48,7 @@ class StartAnomalyInvestigationTest(TestCase):
             }
         )
 
-    def seer(self, status: int = 201) -> MagicMock:
+    def seer(self, status: int = 201) -> AbstractContextManager[object]:
         def respond(method: str, path: str, *, operation: str, data: Any) -> Response:
             viewer = get_viewer_context()
             assert viewer is not None
