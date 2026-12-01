@@ -280,6 +280,7 @@ function OnboardingPanel({
       organization,
       platform: project.platform ?? 'unknown',
       product: 'traces',
+      project_id: project.id,
       source,
     });
   };
@@ -452,9 +453,19 @@ export function Onboarding({
       organization,
       currentPlatform.id,
       !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
+      withPerformanceOnboarding.has(currentPlatform.id),
+      project.id,
+      'legacy'
     );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+  }, [
+    currentPlatform,
+    isLoading,
+    dsn,
+    projectKeyId,
+    organization,
+    noPerformanceSupport,
+    project.id,
+  ]);
 
   const performanceDocs = docs?.performanceOnboarding;
 
@@ -480,7 +491,9 @@ export function Onboarding({
             onClick={() => {
               traceAnalytics.trackPlatformDocsViewed(
                 organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
+                currentPlatform?.id ?? project.platform ?? 'unknown',
+                project.id,
+                'legacy'
               );
             }}
           >
@@ -508,7 +521,9 @@ export function Onboarding({
             onClick={() => {
               traceAnalytics.trackPerformanceSetupDocsViewed(
                 organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
+                currentPlatform?.id ?? project.platform ?? 'unknown',
+                project.id,
+                'legacy'
               );
             }}
           >
@@ -587,6 +602,13 @@ export function Onboarding({
                         busy={!traceId}
                         tooltipProps={{
                           title: traceId ? undefined : t('Processing trace\u2026'),
+                        }}
+                        analyticsEventKey="product_empty_state.view_data_clicked"
+                        analyticsEventName="Product Empty State: View Data Clicked"
+                        analyticsParams={{
+                          product: 'tracing',
+                          project_id: project.id,
+                          variant: 'legacy',
                         }}
                         onClick={() => {
                           testableWindowLocation.assign(

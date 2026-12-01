@@ -5,6 +5,10 @@ import type {CrossEventType} from 'sentry/views/explore/queryParams/crossEvent';
 import type {TraceTreeSource} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import type {TraceDrawerActionKind} from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
 
+// Which tracing empty state rendered on Explore > Traces: `legacy` is the
+// original onboarding, `agent_handoff` is the single prompt empty state.
+export type TracingEmptyStateVariant = 'legacy' | 'agent_handoff';
+
 export type TracingEventParameters = {
   'compare_queries.add_query': {num_queries: number};
   'trace.configurations_docs_link_clicked': {title: string};
@@ -116,11 +120,21 @@ export type TracingEventParameters = {
   'trace.trace_warning_type': {type: string};
   'trace.tracing_onboarding': {
     platform: PlatformKey;
+    project_id: string;
     supports_onboarding_checklist: boolean;
     supports_performance: boolean;
+    variant: TracingEmptyStateVariant;
   };
-  'trace.tracing_onboarding_performance_docs_viewed': {platform: string};
-  'trace.tracing_onboarding_platform_docs_viewed': {platform: string};
+  'trace.tracing_onboarding_performance_docs_viewed': {
+    platform: string;
+    project_id: string;
+    variant: TracingEmptyStateVariant;
+  };
+  'trace.tracing_onboarding_platform_docs_viewed': {
+    platform: string;
+    project_id: string;
+    variant: TracingEmptyStateVariant;
+  };
   'trace_explorer.delete_query': Record<string, unknown>;
   'trace_explorer.open_saved_query': {
     is_prebuilt: boolean;
