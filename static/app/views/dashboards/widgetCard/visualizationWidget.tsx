@@ -41,6 +41,7 @@ import {
   getLinkedDashboardUrl,
 } from 'sentry/views/dashboards/utils/getLinkedDashboardUrl';
 import {getChartType} from 'sentry/views/dashboards/utils/getWidgetExploreUrl';
+import {makeSeriesNamesUnique} from 'sentry/views/dashboards/utils/makeSeriesNamesUnique';
 import type {WidgetTimeSeries} from 'sentry/views/dashboards/utils/transformTimeSeriesResponse';
 import {withGlobalFilterFallback} from 'sentry/views/dashboards/utils/withGlobalFilterFallback';
 import {WidgetLegendNameEncoderDecoder} from 'sentry/views/dashboards/widgetLegendNameEncoderDecoder';
@@ -286,8 +287,12 @@ function VisualizationWidgetContent({
   const location = useLocation();
   const {selection} = usePageFilters();
 
+  const seriesNames = makeSeriesNamesUnique(
+    timeseriesResults.map(({seriesName}) => seriesName)
+  );
+
   const timeSeriesWithPlottable = timeseriesResults
-    .map(({timeSeries, seriesName, queryIndex}) => {
+    .map(({timeSeries, queryIndex}, index) => {
       const widgetQuery = widget.queries[queryIndex];
       if (!widgetQuery) {
         return null;
@@ -298,7 +303,7 @@ function VisualizationWidgetContent({
         timeSeries,
         widget,
         label,
-        seriesName,
+        seriesNames[index]!,
         timeSeries.meta.isOther ? theme.tokens.dataviz.semantic.neutral : undefined
       );
       if (!plottable) {

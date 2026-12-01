@@ -540,3 +540,32 @@ describe('VisualizationWidget releases', () => {
     expect(lastShowReleaseAsProp()).toBe('none');
   });
 });
+
+describe('VisualizationWidget series names', () => {
+  it('gives each plottable its own name when series names repeat', async () => {
+    const ungroupedResult = makeResult('count()', [], 5);
+    const otherResult = makeResult('count()', [], 3);
+    otherResult.timeSeries.meta.isOther = true;
+    const repeatedNameResults = [
+      makeResult('count()', [{key: 'transaction', value: 'my_transaction'}], 10),
+      {...ungroupedResult, seriesName: 'count()'},
+      {...otherResult, seriesName: 'count()'},
+    ];
+    jest
+      .mocked(WidgetCardDataLoader)
+      .mockImplementation(({children}: any) =>
+        children({timeseriesResults: repeatedNameResults, loading: false})
+      );
+    jest.mocked(TimeSeriesWidgetVisualization).mockClear();
+
+    render(<VisualizationWidget widget={spansBreakdownWidget} selection={selection} />);
+
+    await waitFor(() => expect(TimeSeriesWidgetVisualization).toHaveBeenCalled());
+    const {plottables} = jest.mocked(TimeSeriesWidgetVisualization).mock.calls.at(-1)![0];
+    expect(plottables.map(plottable => plottable.name)).toEqual([
+      'my_transaction : count()',
+      'count()',
+      'count() (2)',
+    ]);
+  });
+});
