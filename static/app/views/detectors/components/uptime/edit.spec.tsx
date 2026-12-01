@@ -1,8 +1,8 @@
 import {MemberFixture} from 'sentry-fixture/member';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {TeamFixture} from 'sentry-fixture/team';
 import {UptimeRuleFixture} from 'sentry-fixture/uptimeRule';
 
-import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
   render,
   renderGlobalModal,
@@ -18,36 +18,30 @@ import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {UptimeRulesEdit} from './edit';
 
 describe('uptime/edit', () => {
+  const organization = OrganizationFixture();
+  const uptimeRule = UptimeRuleFixture({id: '42', projectSlug: 'uptime-project'});
+  const params = {projectId: uptimeRule.projectSlug, ruleId: uptimeRule.id};
+  const ruleEndpoint = `/projects/${organization.slug}/${params.projectId}/uptime/${params.ruleId}/`;
+
   beforeEach(() => {
+    OrganizationStore.onUpdate(organization);
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
+      url: `/organizations/${organization.slug}/members/`,
       body: [MemberFixture()],
     });
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/teams/',
+      url: `/organizations/${organization.slug}/teams/`,
       body: [TeamFixture()],
     });
+    MockApiClient.addMockResponse({url: ruleEndpoint, method: 'GET', body: uptimeRule});
   });
 
-  it('displays the edit form', async () => {
-    const {organization, project} = initializeOrg();
-    OrganizationStore.onUpdate(organization);
-
-    const uptimeRule = UptimeRuleFixture();
-
-    const handleChangeTitle = jest.fn();
-
-    MockApiClient.addMockResponse({
-      url: `/projects/${organization.slug}/${project.slug}/uptime/${uptimeRule.id}/`,
-      method: 'GET',
-      body: uptimeRule,
-    });
-
+  it('loads the rule specified by the route params', async () => {
     render(
       <UptimeRulesEdit
-        onChangeTitle={handleChangeTitle}
+        onChangeTitle={jest.fn()}
         organization={organization}
-        params={{projectId: project.slug, ruleId: uptimeRule.id}}
+        params={params}
       />,
       {organization}
     );
@@ -64,31 +58,18 @@ describe('uptime/edit', () => {
   });
 
   it('deletes the rule and returns to the monitor list', async () => {
-    const {organization, project} = initializeOrg();
-    OrganizationStore.onUpdate(organization);
-
-    const uptimeRule = UptimeRuleFixture();
-
-    const handleChangeTitle = jest.fn();
-
-    MockApiClient.addMockResponse({
-      url: `/projects/${organization.slug}/${project.slug}/uptime/${uptimeRule.id}/`,
-      method: 'GET',
-      body: uptimeRule,
-    });
-
     const {router} = render(
       <UptimeRulesEdit
-        onChangeTitle={handleChangeTitle}
+        onChangeTitle={jest.fn()}
         organization={organization}
-        params={{projectId: project.slug, ruleId: uptimeRule.id}}
+        params={params}
       />,
       {organization}
     );
     await screen.findByText('Configure Request');
 
     const deleteRule = MockApiClient.addMockResponse({
-      url: `/projects/${organization.slug}/${project.slug}/uptime/${uptimeRule.id}/`,
+      url: ruleEndpoint,
       method: 'DELETE',
     });
 
