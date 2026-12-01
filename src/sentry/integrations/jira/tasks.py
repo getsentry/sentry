@@ -25,12 +25,20 @@ FORGE_SYSTEM_TOKEN_MIN_TTL = 2 * 60 * 60
 # installation ID; one whose token arrived earlier was already queued, and is ignored.
 FORGE_UNINSTALLED_AT_KEY = "forge_uninstalled_at"
 # A sync that was already queued or retrying when preUninstall arrived must not put the
-# token back. The installation is noted here for longer than any sync can wait.
+# token back, even when there's no integration to mark. The uninstall time is kept here
+# for longer than any sync can wait.
 FORGE_UNINSTALLED_CACHE_SECONDS = 60 * 60
 
 
 def _uninstalled_cache_key(installation_id: str) -> str:
     return f"jira.forge.uninstalled:{installation_id}"
+
+
+def _received_before_uninstall(system_token_expires_at: int, uninstalled_at: int | None) -> bool:
+    return (
+        uninstalled_at is not None
+        and system_token_expires_at - FORGE_SYSTEM_TOKEN_MIN_TTL <= uninstalled_at
+    )
 
 
 @instrumented_task(
@@ -70,7 +78,10 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
         )
     )
     cloud_id = payload["cloud_id"]
-    if cache.get(_uninstalled_cache_key(payload["installation_id"])):
+    if _received_before_uninstall(
+        payload["system_token_expires_at"],
+        cache.get(_uninstalled_cache_key(payload["installation_id"])),
+    ):
         return
     api_base_url = payload["api_base_url"]
     system_token = payload["system_token"]
@@ -110,13 +121,13 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
     with transaction.atomic(using=router.db_for_write(Integration)):
         integration = Integration.objects.select_for_update().get(id=integration.id)
         # Checked again under the lock: preUninstall can arrive while this sync waits on Jira.
-        if cache.get(_uninstalled_cache_key(forge["installation_id"])):
+        if _received_before_uninstall(
+            forge["system_token_expires_at"],
+            cache.get(_uninstalled_cache_key(forge["installation_id"])),
+        ):
             return
         uninstalled_at = integration.metadata.get(FORGE_UNINSTALLED_AT_KEY)
-        if (
-            uninstalled_at is not None
-            and forge["system_token_expires_at"] - FORGE_SYSTEM_TOKEN_MIN_TTL <= uninstalled_at
-        ):
+        if _received_before_uninstall(forge["system_token_expires_at"], uninstalled_at):
             return
         uninstalled = uninstalled_at is not None
         existing = integration.metadata.get("forge") or {}
@@ -154,7 +165,10 @@ def record_forge_uninstall(*, cloud_id: str, installation_id: str) -> None:
     keyed by clientKey until they're rekeyed; until then the Connect `uninstalled` webhook,
     which they still get, disables them.
     """
-    cache.set(_uninstalled_cache_key(installation_id), True, FORGE_UNINSTALLED_CACHE_SECONDS)
+    uninstalled_at = int(time.time())
+    cache.set(
+        _uninstalled_cache_key(installation_id), uninstalled_at, FORGE_UNINSTALLED_CACHE_SECONDS
+    )
     with transaction.atomic(using=router.db_for_write(Integration)):
         try:
             integration = Integration.objects.select_for_update().get(
@@ -167,6 +181,6 @@ def record_forge_uninstall(*, cloud_id: str, installation_id: str) -> None:
             return
         metadata = {k: v for k, v in integration.metadata.items() if k != "forge"}
         integration.update(
-            metadata={**metadata, FORGE_UNINSTALLED_AT_KEY: int(time.time())},
+            metadata={**metadata, FORGE_UNINSTALLED_AT_KEY: uninstalled_at},
             status=ObjectStatus.DISABLED,
         )

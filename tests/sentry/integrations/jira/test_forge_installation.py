@@ -19,6 +19,7 @@ from sentry.integrations.jira.forge.invocation_token import (
 from sentry.integrations.jira.tasks import (
     FORGE_SYSTEM_TOKEN_MIN_TTL,
     FORGE_UNINSTALLED_AT_KEY,
+    _uninstalled_cache_key,
     record_forge_uninstall,
     sync_forge_installation,
 )
@@ -272,13 +273,17 @@ class SyncForgeInstallationTest(TestCase):
         # A sync for the uninstalled installation that was already queued is ignored, even
         # once the cache entry is gone: its token arrived before the uninstall.
         self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
-        cache.clear()
+        cache_key = _uninstalled_cache_key(INSTALLATION_ID)
+        uninstalled_at = cache.get(cache_key)
+        cache.delete(cache_key)
         self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.DISABLED
         assert "forge" not in integration.metadata
 
-        # A reinstall afterwards turns it back on, even with the same installation ID.
+        # A reinstall afterwards turns it back on, even with the same installation ID and
+        # while the uninstall is still cached.
+        cache.set(cache_key, uninstalled_at, 60)
         self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 120)
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.ACTIVE
@@ -291,9 +296,13 @@ class SyncForgeInstallationTest(TestCase):
             record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
             return {"baseUrl": "https://example.atlassian.net", "serverTitle": "Example"}
 
-        with patch(
-            "sentry.integrations.jira.tasks.ForgeInstallationClient.get_server_info",
-            side_effect=uninstall_then_answer,
+        received = SYSTEM_TOKEN_EXPIRES_AT - FORGE_SYSTEM_TOKEN_MIN_TTL
+        with (
+            patch(
+                "sentry.integrations.jira.tasks.ForgeInstallationClient.get_server_info",
+                side_effect=uninstall_then_answer,
+            ),
+            freeze_time(datetime.fromtimestamp(received + 60, UTC)),
         ):
             self.sync()
 
@@ -304,7 +313,9 @@ class SyncForgeInstallationTest(TestCase):
     @override_options({"jira.forge.native-app-ids": [APP_ID]})
     def test_uninstall_before_the_install_sync_runs(self) -> None:
         # Uninstalled while the install's sync was still queued or retrying.
-        record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
+        received = SYSTEM_TOKEN_EXPIRES_AT - FORGE_SYSTEM_TOKEN_MIN_TTL
+        with freeze_time(datetime.fromtimestamp(received + 60, UTC)):
+            record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
 
         self.sync()
 
