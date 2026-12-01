@@ -49,7 +49,7 @@ class OrganizationAvatarTestCase(TestCase):
 @cell_silo_test(cells=create_test_cells("us"), include_monolith_run=True)
 def test_organization_avatar_replica_created_on_save() -> None:
     org = Factories.create_organization()
-    avatar = OrganizationAvatar.objects.create(organization=org, avatar_type=0)
+    avatar = Factories.create_organization_avatar(organization=org, avatar_type=0)
 
     with assume_test_silo_mode(SiloMode.CONTROL):
         replica = OrganizationAvatarReplica.objects.get(organization_id=org.id)
@@ -61,8 +61,11 @@ def test_organization_avatar_replica_created_on_save() -> None:
 @cell_silo_test(cells=create_test_cells("us"), include_monolith_run=True)
 def test_organization_avatar_replica_deleted_on_avatar_delete() -> None:
     org = Factories.create_organization()
-    avatar = OrganizationAvatar.objects.create(organization=org, avatar_type=0)
+    avatar = Factories.create_organization_avatar(organization=org, avatar_type=0)
     org_id = org.id
+
+    with assume_test_silo_mode(SiloMode.CONTROL):
+        assert OrganizationAvatarReplica.objects.filter(organization_id=org_id).exists()
 
     with outbox_runner():
         avatar.delete()
