@@ -439,6 +439,39 @@ class WorkflowStorageTest(APITestCase):
         assert report["phase"] == "workflow"
         assert not report["awaitingHypotheses"]
 
+    @with_feature("organizations:service-accounts")
+    def test_service_account_owns_its_run_and_notebook(self) -> None:
+        account = self.create_service_account(
+            organization=self.organization, scope_list=["org:read"], all_projects=True
+        )
+        self.checkpoint["execution_identity"] = {
+            "actor_type": "service_account",
+            "actor_id": account.id,
+            "organization_id": self.organization.id,
+        }
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        assert (run.user_id, run.service_account_id) == (None, account.id)
+        notebook = Notebook.objects.get(pk=run.checkpoint["notebook_id"])
+        assert (notebook.created_by_id, notebook.created_by_service_account_id) == (
+            None,
+            account.id,
+        )
+
+    def test_rejects_an_owner_that_is_not_a_user_or_service_account(self) -> None:
+        for identity in (
+            {"actor_type": "system", "actor_id": self.user.id},
+            {"actor_type": "user", "actor_id": None},
+        ):
+            self.checkpoint["execution_identity"] = {
+                **identity,
+                "organization_id": self.organization.id,
+            }
+            response = self.client.post(self.url, self.payload, format="json", **self.system)
+            assert response.status_code == 400, response.data
+        assert not WorkflowRun.objects.filter(uuid=self.run_id).exists()
+
     def test_rejects_cross_org_and_rolls_back_an_invalid_graph(self) -> None:
         self.leaf["organization_id"] += 1
         response = self.client.post(self.url, self.payload, format="json", **self.system)

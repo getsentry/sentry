@@ -15,9 +15,9 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.orchestration import rebuild_orchestration_source
 from sentry.investigations.services.workflow_client import forward_workflow_request
-from sentry.investigations.services.workflow_runtime import public_snapshot
+from sentry.investigations.services.workflow_runtime import public_snapshot, run_owner
 from sentry.models.organization import Organization
-from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, user_id
+from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, request_creator_actor
 from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
 
 RUN_ID = OpenApiParameter(
@@ -62,7 +62,7 @@ class WorkflowCommandRequest(serializers.Serializer):
 
 @extend_schema(tags=["Investigations"], parameters=[GlobalParams.ORG_ID_OR_SLUG])
 class WorkflowEndpoint(OrganizationNotebooksBaseEndpoint):
-    requires_user = True
+    """A workflow run belongs to the user or service account that started it."""
 
 
 @cell_silo_endpoint
@@ -75,6 +75,7 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
     )
     def post(self, request: Request, organization: Organization) -> Response:
         """Start an investigation workflow and retrieve its run ID and notebook flag."""
+        request_creator_actor(request)
         payload: object = request.data
         if not isinstance(payload, dict):
             return Response({"detail": "Expected a workflow request object."}, status=400)
@@ -100,7 +101,11 @@ class OrganizationWorkflowRunEndpoint(WorkflowEndpoint):
         with transaction.atomic(using=router.db_for_write(WorkflowRun)):
             run = (
                 WorkflowRun.objects.select_for_update()
-                .filter(organization=organization, uuid=run_id, user_id=user_id(request))
+                .filter(
+                    organization=organization,
+                    uuid=run_id,
+                    **run_owner(request_creator_actor(request)),
+                )
                 .get_or_none()
             )
             if run is None:
@@ -118,7 +123,8 @@ class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
         responses={200: OpenApiTypes.OBJECT, 409: constants.RESPONSE_CONFLICT},
     )
     def post(self, request: Request, organization: Organization, run_id: str) -> Response:
-        """Send a command to a workflow run owned by the current user."""
+        """Send a command to a workflow run owned by the current user or service account."""
+        owner = run_owner(request_creator_actor(request))
         validator = WorkflowCommandRequest(data=request.data)
         validator.is_valid(raise_exception=True)
         payload = dict(validator.data)
@@ -126,7 +132,7 @@ class OrganizationWorkflowCommandsEndpoint(WorkflowEndpoint):
             owned = WorkflowRun.objects.filter(
                 organization=organization,
                 uuid=run_id,
-                user_id=user_id(request),
+                **owner,
                 definition__name="breached_metrics",
             )
             binding = (
