@@ -67,7 +67,10 @@ export function ThemeAndStyleProvider({children}: Props) {
 
   useEffect(() => {
     if (hasThemeVariants) {
-      loadThemeCss();
+      // The global body rules wait for this marker, so base.css keeps the first paint.
+      loadThemeCss().then(() => {
+        document.documentElement.dataset.themeCss = '';
+      });
     }
   }, [hasThemeVariants]);
 

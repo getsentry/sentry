@@ -1,7 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {act, render} from 'sentry-test/reactTestingLibrary';
+import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -45,6 +45,7 @@ describe('ThemeAndStyleProvider', () => {
   afterEach(() => {
     delete document.documentElement.dataset.colorScheme;
     delete document.documentElement.dataset.themeDark;
+    delete document.documentElement.dataset.themeCss;
     document.body.className = '';
   });
 
@@ -72,15 +73,46 @@ describe('ThemeAndStyleProvider', () => {
       expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
     });
 
-    it('uses the theme.css body colors', () => {
+    it('uses the theme.css body colors once theme.css loads', async () => {
       ConfigStore.set('user', userWithTheme('dark'));
       ConfigStore.set('theme', 'dark');
       document.body.className = 'theme-dark';
 
       render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
 
+      await waitFor(() =>
+        expect(document.documentElement).toHaveAttribute('data-theme-css')
+      );
       expect(bodyBackgroundRules()).toContainEqual(
-        expect.stringContaining('[data-color-scheme] body.theme-dark')
+        expect.stringContaining('[data-color-scheme][data-theme-css] body.theme-dark')
+      );
+    });
+
+    it('leaves the system body colors to base.css until theme.css loads', async () => {
+      let resolveThemeCss!: () => void;
+      jest
+        .mocked(loadThemeCss)
+        .mockImplementationOnce(
+          () => new Promise<void>(resolve => (resolveThemeCss = resolve))
+        );
+      document.documentElement.dataset.colorScheme = 'system';
+      ConfigStore.set('user', userWithTheme('system'));
+      ConfigStore.set('theme', 'light');
+      document.body.className = 'theme-system';
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(document.documentElement).not.toHaveAttribute('data-theme-css');
+      expect(bodyBackgroundRules()).not.toContainEqual(
+        expect.stringContaining('--scraps-')
+      );
+
+      resolveThemeCss();
+      await waitFor(() =>
+        expect(document.documentElement).toHaveAttribute('data-theme-css')
+      );
+      expect(bodyBackgroundRules()).toContainEqual(
+        expect.stringContaining('[data-color-scheme][data-theme-css] body.theme-system')
       );
     });
 
