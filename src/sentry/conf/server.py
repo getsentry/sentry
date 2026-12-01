@@ -504,6 +504,7 @@ INSTALLED_APPS: tuple[str, ...] = (
     "sentry.seer",
     "sentry.scm",
     "sentry.cadence",
+    "sentry.security",
 )
 
 # Silence internal hints from Django's system checks
