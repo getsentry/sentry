@@ -30,7 +30,7 @@ interface AnnotationCategoryConfig {
 export const ANNOTATION_CATEGORIES: Record<AnnotationCategory, AnnotationCategoryConfig> =
   {
     release: {label: t('Release'), icon: IconReleases},
-    feature_flag_change: {label: t('Feature flag change'), icon: IconFlag},
+    feature_flag_change: {label: t('Feature flags'), icon: IconFlag},
     sentry_outage: {label: t('Sentry outage'), icon: IconFire},
     inbound_filter_change: {label: t('Inbound filter change'), icon: IconFilter},
     infrastructure_change: {label: t('Infrastructure change'), icon: IconLightning},
