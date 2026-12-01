@@ -10,6 +10,7 @@ from sentry.models.grouprelease import GroupRelease
 from sentry.models.release import Release
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
+from sentry.tasks.unmerge import get_group_event_fields
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.utils.snuba import parse_snuba_datetime, raw_query
 
@@ -27,7 +28,7 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
     if source is None:
         return
     org_id = source.project.organization_id
-    # Read only aggregates. A group can span more releases than fit in one result page.
+    # A group can span more releases than fit in one result page.
     rows: list[dict[str, Any]] = []
     page_size = 1000
     while True:
@@ -65,6 +66,12 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
         ).values_list("name", "id")
     )
 
+    # Only the newest remaining event supplies the issue's title, message and culprit.
+    latest = source.get_latest_event() if rows else None
+    fields = {}
+    if latest is not None and latest.data:
+        fields = get_group_event_fields(latest)
+        fields["data"] = {**source.data, **fields["data"], "title": latest.title}
     with transaction.atomic(using=router.db_for_write(Group)):
         seen_environments: set[int] = set()
         seen_releases: list[int] = []
@@ -96,10 +103,9 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
         GroupRelease.objects.filter(project_id=project_id, group_id=source_id).exclude(
             id__in=seen_releases
         ).delete()
-        fields = {
-            "times_seen": sum(row["times_seen"] for row in rows),
-            "first_release_id": first_release_id,
-        }
+        fields.update(
+            times_seen=sum(row["times_seen"] for row in rows), first_release_id=first_release_id
+        )
         if rows:
             fields.update(
                 first_seen=rows[0]["first_seen"], last_seen=max(row["last_seen"] for row in rows)

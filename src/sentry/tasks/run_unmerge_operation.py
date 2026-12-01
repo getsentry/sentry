@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db.models import F
+from django.db.models.functions import Now
 
 from sentry import eventstream, similarity
 from sentry.issues.action_log import ActionSource, action_context_scope
@@ -105,9 +106,10 @@ def run_unmerge_operation(
     )
     if operation is None or operation.batch_cursor.get("phase") == "end":
         return
-    if killswitch_matches_context("unmerge.killswitch-projects", {"project_id": project_id}):
-        return
+    paused = killswitch_matches_context("unmerge.killswitch-projects", {"project_id": project_id})
     if worker_token is None:
+        if paused:
+            return
         token = operation.claim(lease_duration=LEASE)
         if token is None:
             return
@@ -119,13 +121,35 @@ def run_unmerge_operation(
         token = UUID(worker_token)
         if operation.worker_token != token:
             return
+    if paused:
+        # Keep the hashes locked and the cursor intact for the next worker.
+        release_unmerge_claim(operation, token, OperationStatus.QUEUED)
+        return
     with action_context_scope(ActionSource.SYSTEM):
         try:
             more = apply_unmerge_batch(operation, token)
         except StaleOperationBatch:
             return
+        except Group.DoesNotExist:
+            # A deleted issue cannot be restored by replaying this batch. Keep its cursor for repair.
+            release_unmerge_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            return
     if more:
         run_unmerge_operation.delay(project_id, operation_id, str(token))
+
+
+def release_unmerge_claim(
+    operation: IssueUnmergeOperation, token: UUID, status: OperationStatus
+) -> None:
+    IssueUnmergeOperation.objects.filter(
+        project_id=operation.project_id,
+        id=operation.id,
+        status=OperationStatus.RUNNING,
+        step=OperationStep.MOVE,
+        worker_token=token,
+        lease_expires_at__gt=Now(),
+        batch_cursor=operation.batch_cursor,
+    ).update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
 
 
 def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
@@ -147,17 +171,20 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         project_id=project_id, id=operation.source_group_id
     )
     project = source.project
+    destination_groups = Group.objects.filter(
+        project_id=project_id, id=operation.destination_group_id
+    )
     if cursor["phase"] == "start":
-        assert operation.destination_group_id is not None
+        destination = destination_groups.get()
         replacement = PrimaryHashUnmergeReplacement(hashes)
-        state = replacement.start_snuba_replacement(
-            project, source.id, operation.destination_group_id
-        )
+        # Snuba ignores start_unmerge. A retry here can send another start, but only the
+        # state committed with the hash move is used to send the historical end_unmerge.
+        state = replacement.start_snuba_replacement(project, source.id, destination.id)
         with advance(next_cursor={"phase": "scan", "eventstream_state": state}):
             move_hashes_and_record_activity(
                 project,
                 source.id,
-                operation.destination_group_id,
+                destination.id,
                 operation.actor_id,
                 replacement,
                 hashes,
@@ -178,9 +205,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
 
     if events:
         with advance(next_cursor={**cursor, "position": position}):
-            destination = Group.objects.get(
-                project_id=project_id, id=operation.destination_group_id
-            )
+            destination = destination_groups.select_for_update().get()
             for event in events:
                 event.group = destination
             # Attachments and reports use a different database. Replaying these assignments
@@ -199,9 +224,12 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         return True
 
     state = cursor.get("eventstream_state")
-    if operation.destination_group_id is not None:
-        publish_destination_first_seen(project, [operation.destination_group_id])
     with advance(next_cursor={**cursor, "phase": "end"}) as locked:
+        if operation.destination_group_id is not None:
+            destination_id = (
+                destination_groups.select_for_update().values_list("id", flat=True).get()
+            )
+            publish_destination_first_seen(project, [destination_id])
         unlock_hashes(project_id, hashes)
         if not state:
             locked.update(status=OperationStatus.NEEDS_ATTENTION)

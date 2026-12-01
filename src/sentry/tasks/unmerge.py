@@ -105,25 +105,18 @@ def merge_mappings(values: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _initial_level(event: GroupEvent, group: Group) -> int:
+def get_group_event_fields(event: GroupEvent) -> dict[str, Any]:
     level = parse_log_level(event.get_tag("level"))
-    return logging.ERROR if level is None else level
-
-
-initial_fields: dict[str, Callable[[GroupEvent, Group], Any]] = {
-    "culprit": lambda event, group: generate_culprit(event.data),
-    "data": lambda event, group: {
-        "last_received": event.data.get("received") or float(event.datetime.strftime("%s")),
-        "type": event.data["type"],
-        "metadata": event.data["metadata"],
-    },
-    "last_seen": lambda event, group: event.datetime,
-    "level": _initial_level,
-    "message": lambda event, group: event.search_message,
-    "times_seen": lambda event, group: 0,
-    "status": lambda event, group: group.status,
-    "substatus": lambda event, group: group.substatus,
-}
+    return {
+        "culprit": generate_culprit(event.data),
+        "data": {
+            "last_received": event.data.get("received") or float(event.datetime.strftime("%s")),
+            "type": event.data["type"],
+            "metadata": event.data["metadata"],
+        },
+        "level": logging.ERROR if level is None else level,
+        "message": event.search_message,
+    }
 
 
 backfill_fields: dict[str, Callable[[Mapping[str, Any], dict[str, Any], GroupEvent], Any]] = {
@@ -153,7 +146,13 @@ def get_group_creation_attributes(
             [data, {name: f(caches, data, event) for name, f in backfill_fields.items()}]
         ),
         events,
-        {name: f(latest_event, group) for name, f in initial_fields.items()},
+        {
+            **get_group_event_fields(latest_event),
+            "last_seen": latest_event.datetime,
+            "times_seen": 0,
+            "status": group.status,
+            "substatus": group.substatus,
+        },
     )
 
 
@@ -167,10 +166,7 @@ def get_group_backfill_attributes(
                 [data, {name: f(caches, data, event) for name, f in backfill_fields.items()}]
             ),
             events,
-            {
-                name: getattr(group, name)
-                for name in set(initial_fields.keys()) | set(backfill_fields.keys())
-            },
+            {name: getattr(group, name) for name in backfill_fields},
         ).items()
         if k in backfill_fields
     }
