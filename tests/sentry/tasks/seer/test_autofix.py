@@ -395,6 +395,40 @@ class TestAutofixIssueDataJudge(SentryTestCase):
         assert issue_data.judge_review["prompt_version"] == "2"
 
     @patch("sentry.tasks.seer.autofix_issue_data.run_oneshot")
+    def test_stringifies_integers_beyond_64_bits(self, mock_run_oneshot: MagicMock) -> None:
+        event_id = "c" * 32
+        big = 2**64 + 1
+        group = self.create_group(project=self.project, seer_fixability_score=0.1)
+        issue_data = self.create_seer_autofix_issue_data(
+            group,
+            raw_issue_data={
+                "event_id": event_id,
+                "event": {"contexts": {"value": big, "small": 5, "flag": True}, "list": [-big]},
+            },
+        )
+        mock_run_oneshot.return_value = {
+            "verdict": "fixable",
+            "confidence": "low",
+            "reason": "Evidence",
+            "model": "claude-opus-4-8@default",
+        }
+
+        with self.feature(FEATURE_FLAG):
+            judge_issue_data([(issue_data.id, event_id)])
+
+        payload = mock_run_oneshot.call_args.args[1]
+        assert payload == {
+            "issue_data": {
+                "event_id": event_id,
+                "event": {
+                    "contexts": {"value": str(big), "small": 5, "flag": True},
+                    "list": [str(-big)],
+                },
+            }
+        }
+        orjson.dumps(payload)
+
+    @patch("sentry.tasks.seer.autofix_issue_data.run_oneshot")
     def test_skips_stale_event(self, mock_request: MagicMock) -> None:
         group = self.create_group(project=self.project, seer_fixability_score=0.1)
         issue_data = self.create_seer_autofix_issue_data(group)
