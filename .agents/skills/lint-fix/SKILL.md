@@ -36,7 +36,7 @@ The rule's error message names the replacement. For anything it leaves open, rea
 - Scraps: `static/oxlint/eslintPluginScraps/src/rules/index.ts`
 - Sentry: `static/oxlint/eslintPluginSentry/index.ts`
 
-[references/fix-patterns.md](references/fix-patterns.md) has worked fixes for some Scraps rules. For `use-semantic-token`, you MUST load [references/token-taxonomy.md](references/token-taxonomy.md).
+[references/fix-patterns.md](references/fix-patterns.md) has worked fixes for every incubator rule and for the Scraps rules with manual fixes. For an incubator rule, you MUST load it. For `use-semantic-token`, you MUST load [references/token-taxonomy.md](references/token-taxonomy.md).
 
 The rule is autofixable when its `meta` sets `fixable`.
 
