@@ -76,11 +76,10 @@ export function SeerDrawerNextStep({sections, group, autofix}: SeerDrawerNextSte
   // users to be able to keep submitting even mid-run.
   if (isPullRequestsSection(section)) {
     return (
-      <PullRequestNextStep
-        group={group}
+      <PrIterationFeedbackForm
         autofix={autofix}
+        groupId={group.id}
         runId={runId}
-        section={section}
         referrer={referrer}
       />
     );
@@ -130,22 +129,6 @@ export function SeerDrawerNextStep({sections, group, autofix}: SeerDrawerNextSte
   }
 
   return null;
-}
-
-function PullRequestNextStep({autofix, group, runId, referrer}: NextStepProps) {
-  const creditsDisabled = useAutofixCreditsDisabled('pr_iteration', {
-    billingFeature: autofix.runState?.billing_feature,
-  });
-
-  return (
-    <PrIterationFeedbackForm
-      autofix={autofix}
-      groupId={group.id}
-      runId={runId}
-      referrer={referrer}
-      disabled={creditsDisabled}
-    />
-  );
 }
 
 interface NextStepProps {

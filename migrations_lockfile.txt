@@ -37,11 +37,11 @@ releases: 0004_cleanup_failed_safe_deletes
 
 replays: 0001_squashed_0007_organizationmember_replay_access
 
-seer: 0050_rename_agentic_triage_v2
+seer: 0052_drop_seerworkflowconfig_schedule
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1272_add_custominboundfilter_updated_by
+sentry: 1273_remove_group_inbox_state
 
 service_accounts: 0008_add_owner_kind
 

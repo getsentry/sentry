@@ -7,9 +7,9 @@ import {IconUser} from '@sentry/icons/user';
 
 import {Chip} from '@sentry/scraps/chip';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
+import {InfoText} from '@sentry/scraps/info';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
 
@@ -197,11 +197,13 @@ function InboxFilterPill({category, valueLabels, onRemove}: InboxFilterPillProps
       <Chip.Property>{category.label}</Chip.Property>
       <Chip.Operator>{t('is')}</Chip.Operator>
       <Chip.Value>
-        <Tooltip title={valueLabels.join(', ')} disabled={otherLabels.length === 0}>
-          {otherLabels.length > 0
-            ? t('%s +%s', firstLabel, otherLabels.length)
-            : firstLabel}
-        </Tooltip>
+        {otherLabels.length > 0 ? (
+          <InfoText title={valueLabels.join(', ')} variant="inherit">
+            {t('%s +%s', firstLabel, otherLabels.length)}
+          </InfoText>
+        ) : (
+          firstLabel
+        )}
       </Chip.Value>
       <Chip.Dismiss
         aria-label={t('Remove %s filter', category.label)}

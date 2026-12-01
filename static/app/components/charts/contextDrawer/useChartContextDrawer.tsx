@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef} from 'react';
 import isEqual from 'lodash/isEqual';
-import {createLoader, parseAsInteger, parseAsString, useQueryStates} from 'nuqs';
+import {createLoader, parseAsString, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
@@ -16,21 +16,19 @@ import {DiscoverDatasetToUrlParam} from 'sentry/utils/discover/types';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {ReleasesDrawerFields} from 'sentry/views/explore/releases/drawer/utils';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
-import {ANNOTATION_FLAGS_PAGE} from './annotationsPanel';
 import {
   CHART_CONTEXT_TAB_PARSERS,
   ChartContextDrawer,
   type ChartContextDrawerTarget,
 } from './chartContextDrawer';
+import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const CHART_CONTEXT_DRAWER_PARSERS = {
   droppedData: parseAsString,
   ...CHART_CONTEXT_TAB_PARSERS,
-  [ReleasesDrawerFields.LIST_CURSOR]: parseAsString,
-  [ANNOTATION_FLAGS_PAGE]: parseAsInteger,
+  ...ANNOTATION_LIST_PARSERS,
 };
 
 const loadDroppedDataQuery = createLoader(CHART_CONTEXT_DRAWER_PARSERS);
@@ -122,9 +120,10 @@ export function useChartContextDrawer(
             {
               droppedData: null,
               contextTab: null,
-              contextSection: null,
-              [ReleasesDrawerFields.LIST_CURSOR]: null,
-              [ANNOTATION_FLAGS_PAGE]: null,
+              contextPage: null,
+              contextTypes: null,
+              contextSort: null,
+              contextSortDir: null,
             },
             {history: 'replace'}
           );
@@ -150,7 +149,7 @@ export function useChartContextDrawer(
   ]);
 
   return useCallback(
-    ({tab = 'dropped-data', section}: ChartContextDrawerTarget = {}) => {
+    ({tab = 'dropped-data'}: ChartContextDrawerTarget = {}) => {
       if (tab === 'dropped-data') {
         trackAnalytics('explore.dropped_data.drawer_opened', {
           organization,
@@ -163,15 +162,10 @@ export function useChartContextDrawer(
           dataset,
           source,
           tab,
-          section,
         });
       }
       void setDrawerQuery(
-        {
-          droppedData: paramValue,
-          contextTab: tab === 'dropped-data' ? null : tab,
-          contextSection: section ?? null,
-        },
+        {droppedData: paramValue, contextTab: tab === 'dropped-data' ? null : tab},
         {history: 'push'}
       );
     },

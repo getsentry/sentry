@@ -144,12 +144,14 @@ describe('useChartLayers', () => {
     const releaseAnnotation: AnnotationItem = {
       id: 'release:ui@1.0.0',
       kind: 'release',
+      category: 'release',
       start: new Date('2026-11-03T12:00:00Z').getTime(),
       title: 'ui@1.0.0',
     };
     const flagAnnotation: AnnotationItem = {
       id: 'flag:1',
       kind: 'flag',
+      category: 'feature_flag_change',
       start: new Date('2026-11-03T13:00:00Z').getTime(),
       title: 'new-checkout',
       action: 'updated',
@@ -180,7 +182,7 @@ describe('useChartLayers', () => {
       start: new Date('2026-11-03T14:00:00Z').getTime(),
       end: 'ongoing',
       title: 'Ingestion outage',
-      annotationType: 'inbound_filter_change',
+      category: 'inbound_filter_change',
       environmentId: null,
       pinned: true,
       severity: 'high',
@@ -200,10 +202,6 @@ describe('useChartLayers', () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${hookOrganization.slug}/releases/stats/`,
         body: releases,
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${hookOrganization.slug}/releases/`,
-        body: [],
       });
       annotationsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${hookOrganization.slug}/timeseries-annotations/`,
@@ -319,8 +317,11 @@ describe('useChartLayers', () => {
       });
     });
 
-    it('opens the drawer on the activity section when a bucket is clicked', async () => {
-      Element.prototype.scrollIntoView = jest.fn();
+    it('opens the drawer on the Annotations tab when a bucket is clicked', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${annotationsOrganization.slug}/releases/`,
+        body: [],
+      });
       const {result, router} = renderAnnotationsHook({
         releases: [release],
         timeseriesAnnotations: [flagChange],
@@ -330,14 +331,12 @@ describe('useChartLayers', () => {
       act(() => result.current.onAnnotationClick());
 
       await waitFor(() => expect(router.location.query.contextTab).toBe('annotations'));
-      expect(router.location.query.contextSection).toBe('activity');
       expect(router.location.query.droppedData).toBe('spans');
       expect(trackAnalytics).toHaveBeenCalledWith('explore.chart_context.drawer_opened', {
         organization: annotationsOrganization,
         dataset: DiscoverDatasets.SPANS,
         source: 'explore',
         tab: 'annotations',
-        section: 'activity',
       });
     });
 

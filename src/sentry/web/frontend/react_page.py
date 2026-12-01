@@ -122,6 +122,8 @@ class ReactMixin:
             "org_context": org_context,
             "react_config": react_config,
             "user_theme": user_theme,
+            "color_scheme": react_config["colorScheme"],
+            "theme_dark": react_config["themeDark"],
         }
 
         # Force a new CSRF token to be generated and set in user's
