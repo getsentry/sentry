@@ -19,10 +19,11 @@ from sentry.anomaly_detection.inputs.measurements import ERROR_USER, MAX_SLICES,
 from sentry.anomaly_detection.inputs.new_failures import NewFailureThresholds
 from sentry.anomaly_detection.inputs.query import error_where, run_errors
 from sentry.anomaly_detection.inputs.shapes import day_of
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.snuba.referrer import Referrer
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.types.group import GroupSubStatus
 
 
 class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
@@ -534,3 +535,35 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
         (episode,) = self._collect({Service(self.project.id, "prod"): 10.0}, start, end)
 
         assert (episode.start, episode.detected_at, episode.actual) == (start, end, 10)
+
+    def test_quick_regression_starts_a_new_episode(self) -> None:
+        start = before_now(minutes=20).replace(second=0, microsecond=0)
+        regressed_at = start - timedelta(minutes=5)
+        group = self._group(start - timedelta(days=3))
+        # Its last errors before it was resolved are still in the discovery scan.
+        for i in range(10):
+            self._error(group, f"old-user-{i}", regressed_at - timedelta(minutes=40))
+        group.update(
+            status=GroupStatus.UNRESOLVED,
+            substatus=GroupSubStatus.REGRESSED,
+            active_at=regressed_at,
+            last_seen=start,
+        )
+        for i in range(9):
+            self._error(group, f"user-{i}", regressed_at)
+        # A new group with the same title joins the regression's episode.
+        member = self._group(start)
+        self._error(member, "user-9", start + timedelta(seconds=5))
+
+        (episode,) = self._collect(
+            {Service(self.project.id, "prod"): 10.0}, start, start + timedelta(minutes=1)
+        )
+
+        assert episode.key.dim_value == str(group.id)
+        assert episode.issue_ids == (group.id, member.id)
+        # Users from before the regression do not count toward the new episode.
+        assert (episode.start, episode.detected_at, episode.actual) == (
+            regressed_at,
+            start + timedelta(minutes=1),
+            10,
+        )

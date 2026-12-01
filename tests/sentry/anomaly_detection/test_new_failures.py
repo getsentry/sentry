@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from snuba_sdk import Column, Condition, Direction, Function, Op, OrderBy, Query
+from snuba_sdk import And, Column, Condition, Direction, Function, Op, OrderBy, Query
 
 from sentry.anomaly_detection.contracts import (
     ChangeType,
@@ -17,9 +17,10 @@ from sentry.anomaly_detection.inputs import new_failures
 from sentry.anomaly_detection.inputs.measurements import ERROR_USER
 from sentry.anomaly_detection.inputs.query import error_env
 from sentry.grouping.grouptype import ErrorGroupType
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.snuba.referrer import Referrer
 from sentry.testutils.cases import TestCase
+from sentry.types.group import GroupSubStatus
 
 START = datetime(2025, 10, 1, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
@@ -38,13 +39,16 @@ def _where(query: Query, lhs: Column | Function) -> Condition:
     return condition
 
 
-def _candidate(group: Group, users: int, *, env: str = "prod", prior: int = 0) -> dict[str, Any]:
+def _candidate(
+    group: Group, users: int, *, env: str = "prod", prior: int = 0, interval: int | None = None
+) -> dict[str, Any]:
     return {
         "env": env,
         "group_id": group.id,
         "users": users,
         "count()": users,
         "prior_users": prior,
+        "interval_users": users - prior if interval is None else interval,
     }
 
 
@@ -291,6 +295,51 @@ class TestNewFailures(TestCase):
         ]
         metrics.incr.assert_called_once_with("anomaly_detection.new_failures.group_limit")
 
+    def test_regressed_groups_start_new_episodes(self) -> None:
+        regressed_at = START - 30 * MINUTE
+        regressed = self._group(
+            START - timedelta(days=3),
+            status=GroupStatus.UNRESOLVED,
+            substatus=GroupSubStatus.REGRESSED,
+            active_at=regressed_at,
+            last_seen=START,
+        )
+        # Resolved and back within an hour of its first event: still its first episode.
+        returning = self._group(
+            START - 50 * MINUTE,
+            status=GroupStatus.UNRESOLVED,
+            substatus=GroupSubStatus.REGRESSED,
+            active_at=regressed_at,
+            last_seen=START,
+        )
+        discovered = [
+            # Discovery sees the regressed group's errors from before it was resolved.
+            {**_new(regressed, events=50), "onset": (START - 100 * MINUTE).isoformat()},
+            _new(returning, events=20),
+        ]
+        episodes = [{**_new(regressed, events=40), "onset": (regressed_at + MINUTE).isoformat()}]
+        with mock.patch.object(
+            new_failures, "run_errors", side_effect=[discovered, episodes]
+        ) as query:
+            groups = new_failures._new_groups(
+                self.organization, self.project, START, START + MINUTE
+            )
+        assert groups == [
+            new_failures.NewGroup(regressed.id, regressed.message, regressed_at + MINUTE, True),
+            new_failures.NewGroup(returning.id, returning.message, START - 50 * MINUTE, False),
+        ]
+        (_, onsets, _) = query.call_args.args
+        # Only errors stamped since the regression begin its episode.
+        assert (
+            And(
+                [
+                    Condition(Column("group_id"), Op.EQ, regressed.id),
+                    Condition(Column("timestamp"), Op.GTE, regressed_at),
+                ]
+            )
+            in onsets.where
+        )
+
     def test_title_onset_does_not_depend_on_which_members_have_errors(self) -> None:
         lead = self._group(START - 30 * MINUTE)
         member = self._group(START - 20 * MINUTE)
@@ -392,3 +441,60 @@ class TestNewFailures(TestCase):
         metrics.incr.assert_called_once_with(
             "anomaly_detection.new_failures.query_budget_exhausted", amount=1
         )
+
+    def test_query_budget_skips_titles_without_users_in_the_interval(self) -> None:
+        idle = self._group(START - 10 * MINUTE, "idle")
+        active = self._group(START - 10 * MINUTE, "active")
+        project = self.project.id
+        with (
+            mock.patch.object(new_failures, "_MAX_ISSUE_QUERIES", 1),
+            mock.patch.object(
+                new_failures,
+                "run_errors",
+                side_effect=[
+                    [_new(idle), _new(active)],
+                    PROD,
+                    # The idle title has more users, but none arrived in the interval.
+                    [_candidate(idle, 90, interval=0), _candidate(active, 20)],
+                    [{"first_seen": START}] * 10,
+                ],
+            ) as query,
+            mock.patch("sentry.anomaly_detection.inputs.new_failures.metrics") as metrics,
+        ):
+            (episode,) = self._collect({Service(project, "prod"): 10.0}, START, START + MINUTE)
+        assert episode.key.dim_value == str(active.id)
+        (_, users, _) = query.call_args.args
+        assert _where(users, Column("group_id")).rhs == [active.id]
+        metrics.incr.assert_not_called()
+
+    def test_falling_threshold_crosses_without_users_in_the_interval(self) -> None:
+        group = self._group(START - 30 * MINUTE)
+        quiet = Service(self.project.id, "quiet")
+        # The threshold falls from 50 to 10 at midnight, START.
+        thresholds = new_failures.NewFailureThresholds(
+            {START - timedelta(days=1): {quiet: 1000.0}, START: {quiet: 200.0}}
+        )
+        with mock.patch.object(
+            new_failures,
+            "run_errors",
+            side_effect=[
+                [_new(group)],
+                PROD,
+                [
+                    # Without a user in the interval or a falling threshold, prod cannot cross.
+                    _candidate(group, 15, prior=5, interval=0),
+                    _candidate(group, 20, env="quiet", prior=20, interval=0),
+                ],
+                [{"first_seen": START - 20 * MINUTE}] * 20,
+            ],
+        ) as query:
+            (episode,) = self._collect(thresholds, START - MINUTE, START + MINUTE)
+        assert (episode.key.env, episode.detected_at, episode.actual, episode.expected) == (
+            "quiet",
+            START,
+            20,
+            10,
+        )
+        assert query.call_count == 4
+        (_, users, _) = query.call_args.args
+        assert _where(users, error_env()).rhs == "quiet"

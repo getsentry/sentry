@@ -12,7 +12,8 @@ Issues are anchored the same way. A group's onset is when Sentry received its
 first event and its title is that event's title. Later events cannot change
 either, unlike Group.first_seen, which moves back for a late event, or
 Group.title, which follows the latest event. So every run agrees on each
-group's title lifetime, lead, and episode key.
+group's title lifetime, lead, and episode key. A regressed group starts a new
+episode, anchored on the first event received for it since the regression.
 """
 
 from __future__ import annotations
@@ -24,7 +25,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
+from django.db.models import F
 from snuba_sdk import (
+    And,
+    BooleanCondition,
     Column,
     Condition,
     Direction,
@@ -33,6 +37,7 @@ from snuba_sdk import (
     Limit,
     Offset,
     Op,
+    Or,
     OrderBy,
     Query,
 )
@@ -56,13 +61,15 @@ from sentry.anomaly_detection.inputs.query import (
 )
 from sentry.anomaly_detection.inputs.shapes import DAY, DailyShapes, day_of
 from sentry.grouping.grouptype import ErrorGroupType
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.snuba.referrer import Referrer
+from sentry.types.group import GroupSubStatus
 from sentry.utils import metrics
 
 if TYPE_CHECKING:
     from sentry.models.organization import Organization
     from sentry.models.project import Project
+    from sentry.search.events.types import SnubaRow
 
 _REFERRER = Referrer.ANOMALY_DETECTION_ENRICH.value
 _ISSUE_LIFETIME = timedelta(hours=1)
@@ -82,13 +89,20 @@ _MAX_NEW_GROUPS = 500  # Highest-volume candidate groups per project.
 # Snuba alone cannot tell an old group that was quiet before the scan from a new
 # one, so discovery keeps headroom for the groups the onset check then drops.
 _MAX_DISCOVERED_GROUPS = 4 * _MAX_NEW_GROUPS
+# Most recently seen regressed groups per project. Each adds a condition to the
+# query that finds their onsets.
+_MAX_REGRESSED_GROUPS = 100
 # Crossing query pages per run, spent on the titles with the most estimated
-# users first. A title that does not fit is not evaluated for this interval,
-# and a crossing it made in the interval is not reported: later runs only
-# report crossings in their own interval.
+# users first. Only titles that received a user in the interval, or whose
+# threshold falls at midnight, can cross in it and spend pages. A title that
+# does not fit is not evaluated for this interval, and a crossing it made in
+# the interval is not reported: later runs only report crossings in their own
+# interval.
 _MAX_ISSUE_QUERIES = 50
 _ISSUE_USER_PAGE_SIZE = 10_000  # SnQL limits each page to 10,000 rows.
 _MIN_NEW_USERS = 10
+# Share of a service's median hourly users that a new failure must reach.
+_MEDIAN_USER_SHARE = 0.05
 
 
 def _minute_floor(timestamp: datetime) -> datetime:
@@ -107,10 +121,8 @@ class NewFailureThresholds:
 
     def at(self, scope: Service, observation_end: datetime) -> float:
         """The threshold of an observation, from hours closed before its day began."""
-        users = self._users.get(day_of(utc(observation_end)), {}).get(scope)
-        if users is None:
-            return float(_MIN_NEW_USERS)
-        return max(float(_MIN_NEW_USERS), 0.05 * users)
+        users = self._users.get(day_of(utc(observation_end)), {}).get(scope, 0.0)
+        return max(float(_MIN_NEW_USERS), _MEDIAN_USER_SHARE * users)
 
     def falling_scopes(self, start: datetime, end: datetime) -> Iterator[Service]:
         """Find environments where existing users can cross without a new error."""
@@ -125,51 +137,52 @@ class NewFailureThresholds:
             boundary += DAY
 
 
-class _ThresholdWindow(NamedTuple):
+class ThresholdWindow(NamedTuple):
     start: datetime
     end: datetime
     threshold: float
 
 
 @dataclass(frozen=True)
-class _FailureScope:
+class FailureScope:
     project: Project
     environment: str
     start: datetime
     end: datetime
     thresholds: NewFailureThresholds | Mapping[Service, float]
 
-    def threshold_windows(self, start: datetime, end: datetime) -> Iterator[_ThresholdWindow]:
+    def threshold_windows(self, start: datetime, end: datetime) -> Iterator[ThresholdWindow]:
         key = Service(self.project.id, self.environment)
         if not isinstance(self.thresholds, NewFailureThresholds):
             threshold = self.thresholds.get(key, float(_MIN_NEW_USERS))
             if not math.isfinite(threshold) or threshold <= 0:
                 threshold = float(_MIN_NEW_USERS)
-            yield _ThresholdWindow(start, end, threshold)
+            yield ThresholdWindow(start, end, threshold)
             return
 
         while start < end:
             stop = min(day_of(start) + DAY, end)
-            yield _ThresholdWindow(start, stop, self.thresholds.at(key, start))
+            yield ThresholdWindow(start, stop, self.thresholds.at(key, start))
             start = stop
 
 
-class _NewGroup(NamedTuple):
-    """An error group, described by its first received event."""
+class NewGroup(NamedTuple):
+    """An error group, described by the first event received for its episode."""
 
     id: int
     title: str
-    onset: datetime  # When Sentry received the group's first event.
+    onset: datetime  # When Sentry received the episode's first event.
+    regressed: bool  # The episode began when the group regressed.
 
 
-class _TitleWindow(NamedTuple):
+class TitleWindow(NamedTuple):
     """One lifetime of an issue title: its groups ordered by onset."""
 
     title: str
-    groups: tuple[_NewGroup, ...]
+    groups: tuple[NewGroup, ...]
 
     @property
-    def lead(self) -> _NewGroup:
+    def lead(self) -> NewGroup:
         return self.groups[0]
 
     @property
@@ -182,18 +195,21 @@ class _TitleWindow(NamedTuple):
         return _minute_floor(self.onset - _MAX_REPORT_DELAY)
 
 
-class _TitleCandidate(NamedTuple):
-    scope: _FailureScope
-    window: _TitleWindow
-    members: tuple[_NewGroup, ...]  # Window groups with errors in the scope's environment.
+class TitleCandidate(NamedTuple):
+    scope: FailureScope
+    window: TitleWindow
+    members: tuple[NewGroup, ...]  # Window groups with errors in the scope's environment.
     estimated_users: float
     event_count: float
+    # Distinct users received in the scope's interval, summed over members. A
+    # title without any can cross only if its threshold falls at midnight.
+    interval_users: float
     # Distinct users first received before the scope's start, from the member
     # with the most: a lower bound on the title's audience at that point.
     prior_users: float
 
 
-class _IssueCrossing(NamedTuple):
+class IssueCrossing(NamedTuple):
     detected_at: datetime
     threshold: float
     users: int
@@ -220,7 +236,7 @@ def collect_new_failure_modes(
     if isinstance(thresholds, NewFailureThresholds):
         for project_id, environment in thresholds.falling_scopes(start, end):
             boundary_environments[project_id].add(environment)
-    candidates: list[_TitleCandidate] = []
+    candidates: list[TitleCandidate] = []
     for project_id, project in projects_by_id.items():
         windows = [
             window
@@ -232,12 +248,17 @@ def collect_new_failure_modes(
         environments = set(_received_environments(organization, project, windows, start, end))
         # Scopes whose threshold falls at midnight supplement received errors;
         # a quiet scope's threshold change cannot displace an active scope.
-        environments.update(boundary_environments.get(project_id, ()))
+        falling = boundary_environments.get(project_id, ())
+        environments.update(falling)
         if environments:
             candidates.extend(
-                _title_candidates(
+                candidate
+                for candidate in _title_candidates(
                     organization, project, sorted(environments), windows, thresholds, start, end
                 )
+                # A title that received no user in the interval cannot cross in
+                # it, so it must not spend pages a crossing title needs.
+                if candidate.interval_users or candidate.scope.environment in falling
             )
 
     candidates.sort(
@@ -272,8 +293,8 @@ def collect_new_failure_modes(
 
 
 def _window_conditions(
-    project: Project, windows: Sequence[_TitleWindow], end: datetime
-) -> list[Condition]:
+    project: Project, windows: Sequence[TitleWindow], end: datetime
+) -> list[Condition | BooleanCondition]:
     """Scope errors to the windows' groups, as received before end."""
     return [
         # Counted errors happen no earlier than their window allows, and Relay
@@ -284,16 +305,48 @@ def _window_conditions(
             end + _MAX_FUTURE_SKEW,
         ),
         Condition(Column("received"), Op.LT, end),
-        Condition(
-            Column("group_id"), Op.IN, [group.id for window in windows for group in window.groups]
-        ),
+        *_group_conditions(group for window in windows for group in window.groups),
     ]
+
+
+def _group_conditions(groups: Iterable[NewGroup]) -> list[Condition | BooleanCondition]:
+    """Scope errors to the groups' episodes.
+
+    A new group's errors are all received at or after its onset, but a regressed
+    group also has errors from before its regression, which are not counted.
+    """
+    members = list(groups)
+    conditions: list[Condition | BooleanCondition] = [
+        Condition(Column("group_id"), Op.IN, [group.id for group in members])
+    ]
+    regressed = [group for group in members if group.regressed]
+    if not regressed:
+        return conditions
+    episodes: list[Condition | BooleanCondition] = [
+        And(
+            [
+                Condition(Column("group_id"), Op.EQ, group.id),
+                Condition(Column("received"), Op.GTE, group.onset),
+            ]
+        )
+        for group in regressed
+    ]
+    new_ids = [group.id for group in members if not group.regressed]
+    if new_ids:
+        episodes.append(Condition(Column("group_id"), Op.IN, new_ids))
+    conditions.append(_any_of(episodes))
+    return conditions
+
+
+def _any_of(conditions: Sequence[Condition | BooleanCondition]) -> Condition | BooleanCondition:
+    # Or requires at least two conditions.
+    return conditions[0] if len(conditions) == 1 else Or(conditions)
 
 
 def _received_environments(
     organization: Organization,
     project: Project,
-    windows: Sequence[_TitleWindow],
+    windows: Sequence[TitleWindow],
     start: datetime,
     end: datetime,
 ) -> list[str]:
@@ -323,26 +376,33 @@ def _received_environments(
     return [row["env"] for row in rows]
 
 
+def _first_event_columns() -> tuple[Function, Function, Function]:
+    """Select each group's onset, event count, and the title of its first event."""
+    return (
+        Function("min", [Column("received")], "onset"),
+        Function("count", [], "events"),
+        Function(
+            "argMin",
+            [Column("title"), Function("tuple", [Column("received"), Column("event_id")])],
+            "first_title",
+        ),
+    )
+
+
 def _new_groups(
     organization: Organization, project: Project, start: datetime, end: datetime
-) -> list[_NewGroup]:
-    """Find error groups first received in [start - lookback, end), busiest first."""
+) -> list[NewGroup]:
+    """Find error groups first received, or regressed, in [start - lookback, end).
+
+    Groups are ordered busiest first.
+    """
     lookback_start = start - _GROUP_LOOKBACK
-    onset = Function("min", [Column("received")], "onset")
-    events = Function("count", [], "events")
+    onset, events, first_title = _first_event_columns()
     rows = run_errors(
         organization,
         Query(
             match=Entity("events"),
-            select=[
-                onset,
-                events,
-                Function(
-                    "argMin",
-                    [Column("title"), Function("tuple", [Column("received"), Column("event_id")])],
-                    "first_title",
-                ),
-            ],
+            select=[onset, events, first_title],
             groupby=[Column("group_id")],
             where=[
                 *error_where(project, lookback_start - _MAX_REPORT_DELAY, end + _MAX_FUTURE_SKEW),
@@ -355,34 +415,119 @@ def _new_groups(
         ),
         _REFERRER,
     )
-    if not rows:
-        return []
+    regressions = _regressions(project, lookback_start)
     # The scan holds a group's first event only if it happened within the report
     # delay of its receipt. active_at keeps that event's time, and late events do
     # not move it as they move first_seen, so it also rules out old groups that
-    # were quiet before the scan. A regression resets it: a resolved issue that
-    # comes back starts a new onset.
+    # were quiet before the scan. A regressed group's errors from before its
+    # regression can sit in the scan, so its onset comes from _regressed_rows.
     active_at = dict(
         Group.objects.filter(
             project_id=project.id,
-            id__in=[row["group_id"] for row in rows],
+            id__in=[row["group_id"] for row in rows if row["group_id"] not in regressions],
             type=ErrorGroupType.type_id,
         ).values_list("id", "active_at")
     )
-    groups = []
-    for row in rows:
-        group_onset = utc(row["onset"])
-        first_event = active_at.get(row["group_id"])
-        if first_event is not None and utc(first_event) >= group_onset - _MAX_REPORT_DELAY:
-            groups.append(_NewGroup(row["group_id"], row["first_title"], group_onset))
-    if len(rows) == _MAX_DISCOVERED_GROUPS or len(groups) > _MAX_NEW_GROUPS:
+    found = [
+        *_episode_groups(rows, active_at, regressed=False),
+        *_episode_groups(
+            _regressed_rows(organization, project, regressions, lookback_start, end),
+            regressions,
+            regressed=True,
+        ),
+    ]
+    found.sort(key=lambda item: (-item[0], item[1].id))
+    if (
+        len(rows) == _MAX_DISCOVERED_GROUPS
+        or len(regressions) == _MAX_REGRESSED_GROUPS
+        or len(found) > _MAX_NEW_GROUPS
+    ):
         # Prefer volume, so a burst of one-event groups cannot crowd out an incident.
         metrics.incr("anomaly_detection.new_failures.group_limit")
-        del groups[_MAX_NEW_GROUPS:]
-    return groups
+    return [group for _, group in found[:_MAX_NEW_GROUPS]]
 
 
-def _title_windows(groups: Iterable[_NewGroup]) -> list[_TitleWindow]:
+def _episode_groups(
+    rows: Iterable[SnubaRow], first_events: Mapping[int, datetime | None], *, regressed: bool
+) -> Iterator[tuple[float, NewGroup]]:
+    """Keep groups whose first event happened within the report delay of their onset."""
+    for row in rows:
+        first_event = first_events.get(row["group_id"])
+        onset = utc(row["onset"])
+        if first_event is not None and utc(first_event) >= onset - _MAX_REPORT_DELAY:
+            yield row["events"], NewGroup(row["group_id"], row["first_title"], onset, regressed)
+
+
+def _regressions(project: Project, lookback_start: datetime) -> dict[int, datetime]:
+    """Map the error groups that regressed within the lookback to their active_at."""
+    earliest = lookback_start - _MAX_REPORT_DELAY
+    regressions = (
+        Group.objects.filter(
+            project_id=project.id,
+            status=GroupStatus.UNRESOLVED,
+            # A regression that escalates is still the same episode.
+            substatus__in=(GroupSubStatus.REGRESSED, GroupSubStatus.ESCALATING),
+            type=ErrorGroupType.type_id,
+            last_seen__gte=earliest,
+            active_at__gte=earliest,
+            # A group resolved and back within the report delay of its first
+            # event continues the episode it started as a new group.
+            first_seen__lt=F("active_at") - _MAX_REPORT_DELAY,
+        )
+        .order_by("-last_seen", "id")
+        .values_list("id", "active_at")[:_MAX_REGRESSED_GROUPS]
+    )
+    return {group_id: active_at for group_id, active_at in regressions if active_at is not None}
+
+
+def _regressed_rows(
+    organization: Organization,
+    project: Project,
+    regressions: Mapping[int, datetime],
+    lookback_start: datetime,
+    end: datetime,
+) -> list[SnubaRow]:
+    """Describe regressed groups by the events received for them since they regressed.
+
+    A regression sets active_at to the later of the regressing event's time and
+    the group's last event before it, so only the new episode's events are
+    stamped at or after it. A late event stamped before it is not counted, as a
+    new group's late events are not.
+    """
+    if not regressions:
+        return []
+    # Snuba stores event timestamps to the second.
+    since = {group_id: utc(at).replace(microsecond=0) for group_id, at in regressions.items()}
+    episodes = [
+        And(
+            [
+                Condition(Column("group_id"), Op.EQ, group_id),
+                Condition(Column("timestamp"), Op.GTE, at),
+            ]
+        )
+        for group_id, at in sorted(since.items())
+    ]
+    onset, events, first_title = _first_event_columns()
+    return run_errors(
+        organization,
+        Query(
+            match=Entity("events"),
+            select=[onset, events, first_title],
+            groupby=[Column("group_id")],
+            where=[
+                *error_where(project, min(since.values()), end + _MAX_FUTURE_SKEW),
+                Condition(Column("received"), Op.LT, end),
+                Condition(Column("group_id"), Op.IN, sorted(since)),
+                _any_of(episodes),
+            ],
+            having=[Condition(onset, Op.GTE, lookback_start)],
+            limit=Limit(len(since)),
+        ),
+        _REFERRER,
+    )
+
+
+def _title_windows(groups: Iterable[NewGroup]) -> list[TitleWindow]:
     """Partition groups into title lifetimes that every overlapping run agrees on.
 
     A group starts a lifetime unless its title had a group with an onset within a
@@ -390,27 +535,27 @@ def _title_windows(groups: Iterable[_NewGroup]) -> list[_TitleWindow]:
     rules look back at most one lifetime, so the onset and members of a lifetime
     that can still cross never depend on which older groups a run can see.
     """
-    groups_by_title: dict[str, list[_NewGroup]] = defaultdict(list)
+    groups_by_title: dict[str, list[NewGroup]] = defaultdict(list)
     for group in groups:
         groups_by_title[group.title].append(group)
 
-    windows: list[_TitleWindow] = []
+    windows: list[TitleWindow] = []
     for title, title_groups in groups_by_title.items():
         title_groups.sort(key=lambda group: (group.onset, group.id))
-        current: list[_NewGroup] = []
-        previous: _NewGroup | None = None
+        current: list[NewGroup] = []
+        previous: NewGroup | None = None
         for group in title_groups:
             if current and group.onset < current[0].onset + _ISSUE_LIFETIME:
                 current.append(group)
             else:
                 if current:
-                    windows.append(_TitleWindow(title, tuple(current)))
+                    windows.append(TitleWindow(title, tuple(current)))
                 # A title that kept recurring is not a new failure.
                 recurring = previous is not None and group.onset < previous.onset + _ISSUE_LIFETIME
                 current = [] if recurring else [group]
             previous = group
         if current:
-            windows.append(_TitleWindow(title, tuple(current)))
+            windows.append(TitleWindow(title, tuple(current)))
     return windows
 
 
@@ -418,13 +563,17 @@ def _title_candidates(
     organization: Organization,
     project: Project,
     environments: list[str],
-    windows: Sequence[_TitleWindow],
+    windows: Sequence[TitleWindow],
     thresholds: NewFailureThresholds | Mapping[Service, float],
     start: datetime,
     end: datetime,
-) -> Iterator[_TitleCandidate]:
-    windows_by_group = {group.id: window for window in windows for group in window.groups}
+) -> Iterator[TitleCandidate]:
+    group_count = sum(len(window.groups) for window in windows)
     user = Column(ERROR_USER)
+    known_user = Function("notEquals", [user, ""])
+    interval_user = Function(
+        "and", [Function("greaterOrEquals", [Column("received"), start]), known_user]
+    )
     prior_user = Function(
         "and",
         [
@@ -435,7 +584,7 @@ def _title_candidates(
                 "greaterOrEquals",
                 [Column("timestamp"), max(window.earliest_event for window in windows)],
             ),
-            Function("notEquals", [user, ""]),
+            known_user,
         ],
     )
     rows = run_errors(
@@ -446,54 +595,52 @@ def _title_candidates(
                 Function("uniq", [user], "users"),
                 Function("count", []),
                 Function("uniqExactIf", [user, prior_user], "prior_users"),
+                Function("uniqIf", [user, interval_user], "interval_users"),
             ],
             groupby=[error_env("env"), Column("group_id")],
             where=[
                 *_window_conditions(project, windows, end),
                 Condition(error_env(), Op.IN, environments),
             ],
-            limit=Limit(len(environments) * len(windows_by_group)),
+            limit=Limit(len(environments) * group_count),
         ),
         _REFERRER,
     )
-    stats: dict[tuple[str, int], tuple[float, float, float]] = {}
+    stats: dict[tuple[str, int], tuple[float, float, float, float]] = {}
     for row in rows:
-        environment = row.get("env")
         users = number(row.get("users"))
         event_count = number(row.get("count()"))
+        interval_users = number(row.get("interval_users"))
         prior_users = number(row.get("prior_users"))
-        if (
-            environment not in environments
-            or row.get("group_id") not in windows_by_group
-            or users is None
-            or event_count is None
-            or prior_users is None
-        ):
+        if users is None or event_count is None or interval_users is None or prior_users is None:
             continue
-        stats[environment, row["group_id"]] = users, event_count, prior_users
+        stats[row["env"], row["group_id"]] = users, event_count, interval_users, prior_users
 
     for environment in environments:
-        scope = _FailureScope(project, environment, start, end, thresholds)
+        scope = FailureScope(project, environment, start, end, thresholds)
         for window in windows:
             members = [group for group in window.groups if (environment, group.id) in stats]
             if not members:
                 continue
-            member_stats = [stats[environment, group.id] for group in members]
-            yield _TitleCandidate(
+            member_users, member_events, member_interval_users, member_prior_users = zip(
+                *(stats[environment, group.id] for group in members)
+            )
+            yield TitleCandidate(
                 scope,
                 window,
                 tuple(members),
-                estimated_users=sum(users for users, _, _ in member_stats),
-                event_count=sum(event_count for _, event_count, _ in member_stats),
-                prior_users=max(prior for _, _, prior in member_stats),
+                estimated_users=sum(member_users),
+                event_count=sum(member_events),
+                interval_users=sum(member_interval_users),
+                prior_users=max(member_prior_users),
             )
 
 
-def _window_end(candidate: _TitleCandidate) -> datetime:
+def _window_end(candidate: TitleCandidate) -> datetime:
     return min(candidate.window.onset + _ISSUE_LIFETIME, candidate.scope.end)
 
 
-def _replay_windows(candidate: _TitleCandidate) -> tuple[_ThresholdWindow, ...] | None:
+def _replay_windows(candidate: TitleCandidate) -> tuple[ThresholdWindow, ...] | None:
     """Return the title's threshold windows, or None if it cannot cross in this run."""
     scope = candidate.scope
     first_minute = _minute_floor(candidate.window.onset)
@@ -516,8 +663,8 @@ def _replay_windows(candidate: _TitleCandidate) -> tuple[_ThresholdWindow, ...] 
 
 def _collect_title_crossings(
     organization: Organization,
-    candidate: _TitleCandidate,
-    windows: Sequence[_ThresholdWindow],
+    candidate: TitleCandidate,
+    windows: Sequence[ThresholdWindow],
     users_needed: int,
 ) -> Iterator[Episode]:
     scope, window = candidate.scope, candidate.window
@@ -530,7 +677,7 @@ def _collect_title_crossings(
             *error_where(scope.project, window.earliest_event, window_end + _MAX_FUTURE_SKEW),
             Condition(Column("received"), Op.LT, window_end),
             Condition(error_env(), Op.EQ, scope.environment),
-            Condition(Column("group_id"), Op.IN, list(issue_ids)),
+            *_group_conditions(candidate.members),
         ],
         users_needed,
     )
@@ -557,7 +704,9 @@ def _collect_title_crossings(
 
 
 def _first_user_times(
-    organization: Organization, conditions: list[Condition], users_needed: int
+    organization: Organization,
+    conditions: Sequence[Condition | BooleanCondition],
+    users_needed: int,
 ) -> Iterator[datetime]:
     # Deduplicate across all issues with this title before applying the limit: a flood
     # from one user must not hide later first occurrences from other users.
@@ -589,31 +738,34 @@ def _first_user_times(
 
 
 def _crossings(
-    first_user_times: Iterator[datetime], windows: Sequence[_ThresholdWindow]
-) -> Iterator[_IssueCrossing]:
+    first_user_times: Iterator[datetime], windows: Sequence[ThresholdWindow]
+) -> Iterator[IssueCrossing]:
+    weak, strong = _milestones(first_user_times, windows)
+    # Keep earlier weak evidence, but do not emit two milestones at the same tick.
+    if weak is not None and (strong is None or weak.detected_at < strong.detected_at):
+        yield weak
+    if strong is not None:
+        yield strong
+
+
+def _milestones(
+    first_user_times: Iterator[datetime], windows: Sequence[ThresholdWindow]
+) -> tuple[IssueCrossing | None, IssueCrossing | None]:
+    """Find when the title reached the minimum users, and when it crossed its threshold."""
     users = 0
-    weak = strong = None
+    weak = None
     observations = map(_observed_at, first_user_times)
     observed_at = next(observations, None)
     for start, end, threshold in windows:
         # The audience only grows, but a new hour can lower the threshold. It
         # can qualify the existing audience without any newly observed user.
         if users >= threshold:
-            strong = _IssueCrossing(start, threshold, users)
-            break
+            return weak, IssueCrossing(start, threshold, users)
         while observed_at is not None and observed_at < end:
             users += 1
             if users >= threshold:
-                strong = _IssueCrossing(observed_at, threshold, users)
-                break
+                return weak, IssueCrossing(observed_at, threshold, users)
             if users == _MIN_NEW_USERS:
-                weak = _IssueCrossing(observed_at, threshold, users)
+                weak = IssueCrossing(observed_at, threshold, users)
             observed_at = next(observations, None)
-        if strong is not None:
-            break
-
-    # Keep earlier weak evidence, but do not emit two milestones at the same tick.
-    if weak is not None and (strong is None or weak.detected_at < strong.detected_at):
-        yield weak
-    if strong is not None:
-        yield strong
+    return weak, None
