@@ -77,6 +77,7 @@ from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
 from sentry.utils.dates import parse_stats_period
 from sentry.utils.samples import load_data
+from sentry.utils.snuba_rpc import get_trace_rpc
 from tests.sentry.issues.test_utils import SearchIssueTestMixin
 
 
@@ -4160,19 +4161,25 @@ class TestLogsTraceQuery(APITransactionTestCase, SnubaTestCase, OurLogTestCase):
         ]
 
     def test_get_log_attributes_for_trace_limit_with_filter(self) -> None:
-        result = get_log_attributes_for_trace(
-            org_id=self.organization.id,
-            trace_id=self.trace_id,
-            stats_period="1d",
-            message_substring="database",
-            substring_case_sensitive=False,
-            limit=2,
-        )
+        with patch(
+            "sentry.seer.agent.tools.get_trace_rpc", wraps=get_trace_rpc
+        ) as mock_get_trace_rpc:
+            result = get_log_attributes_for_trace(
+                org_id=self.organization.id,
+                trace_id=self.trace_id,
+                stats_period="1d",
+                message_substring="database",
+                substring_case_sensitive=False,
+                limit=2,
+            )
+        assert mock_get_trace_rpc.call_args.args[0].limit == 2
+        # Only the 2 oldest logs are scanned: the auth log and one of the database logs.
         assert result is not None
-        assert len(result.data) == 2
-        ids = [item["id"] for item in result.data]
-        assert self.get_id_str(self.logs[2]) in ids
-        assert self.get_id_str(self.logs[3]) in ids
+        assert len(result.data) == 1
+        assert result.data[0]["id"] in [
+            self.get_id_str(self.logs[2]),
+            self.get_id_str(self.logs[3]),
+        ]
 
 
 class TestMetricsTraceQuery(APITransactionTestCase, SnubaTestCase, TraceMetricsTestCase):
@@ -4310,18 +4317,21 @@ class TestMetricsTraceQuery(APITransactionTestCase, SnubaTestCase, TraceMetricsT
         ]
 
     def test_get_metric_attributes_for_trace_limit_with_filter(self) -> None:
-        result = get_metric_attributes_for_trace(
-            org_id=self.organization.id,
-            trace_id=self.trace_id,
-            stats_period="1d",
-            metric_name="http.request.duration",
-            limit=2,
-        )
+        with patch(
+            "sentry.seer.agent.tools.get_trace_rpc", wraps=get_trace_rpc
+        ) as mock_get_trace_rpc:
+            result = get_metric_attributes_for_trace(
+                org_id=self.organization.id,
+                trace_id=self.trace_id,
+                stats_period="1d",
+                metric_name="http.request.duration",
+                limit=1,
+            )
+        assert mock_get_trace_rpc.call_args.args[0].limit == 1
+        # Only the oldest metric is scanned.
         assert result is not None
-        assert len(result.data) == 2
-        ids = [item["id"] for item in result.data]
-        assert self.get_id_str(self.metrics[0]) in ids
-        assert self.get_id_str(self.metrics[2]) in ids
+        assert len(result.data) == 1
+        assert result.data[0]["id"] == self.get_id_str(self.metrics[0])
 
 
 class TestGetBaselineTagDistribution(APITransactionTestCase, SnubaTestCase, SearchIssueTestMixin):

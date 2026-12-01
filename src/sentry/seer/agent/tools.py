@@ -2677,7 +2677,7 @@ def get_log_attributes_for_trace(
         trace_id=trace_id,
         trace_item_type=TraceItemType.TRACE_ITEM_TYPE_LOG,
         resolver=resolver,
-        limit=(limit if not message_substring else None),  # Return all results if we're filtering.
+        limit=limit,
         sampling_mode=sampling_mode,
     )
 
@@ -2756,7 +2756,7 @@ def get_metric_attributes_for_trace(
         trace_id=trace_id,
         trace_item_type=TraceItemType.TRACE_ITEM_TYPE_METRIC,
         resolver=resolver,
-        limit=(limit if not metric_name else None),  # Return all results if we're filtering.
+        limit=limit,
         sampling_mode=sampling_mode,
     )
 
