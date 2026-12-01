@@ -1,11 +1,17 @@
 import {useEffect, useState} from 'react';
-import {useMutation, useMutationState, useQuery} from '@tanstack/react-query';
+import {
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {motion} from 'framer-motion';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
 import {Container, Stack} from '@sentry/scraps/layout';
+import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -24,15 +30,16 @@ import type {
   RespondToUserInputOptions,
 } from 'sentry/views/seerExplorer/types';
 
+import {openConnectScmModal} from './connectScmModal';
+
 // The fix usually lands a few seconds after the user makes it (a webhook, then a sync job), and
 // the slowest normal path (a sync retrying) takes about 6 minutes. After that it stops, and only
 // coming back to the tab or pressing Check again checks again.
 const POLL_INTERVAL_MS = 5_000;
 const POLL_FOR_MS = 10 * 60_000;
 
-// The integrations directory filtered to source control: where the popup sends people who can
-// install integrations (Sentry owners, managers and admins), and where a member's request sends
-// the owners.
+// Source control's category in the integrations directory. A member's request sends the owners
+// there, and so does the popup when Seer couldn't open the repo for a reason it can't name.
 const SCM_CATEGORY = 'source code management';
 
 /**
@@ -42,6 +49,10 @@ const SCM_CATEGORY = 'source code management';
  */
 function getRequestInstallKey(pauseId: string) {
   return ['seer-explorer-request-scm-install', {pauseId}] as const;
+}
+
+function getAutoResumeKey(pauseId: string) {
+  return ['seer-explorer-scm-auto-resume', {pauseId}] as const;
 }
 
 interface RepoAccess {
@@ -55,7 +66,7 @@ interface RepoAccess {
 
 /**
  * Whether Seer can open the repo now. Seer never pauses for a name that matches more than one
- * repo (it tells the agent instead), so the popup counts that as found and offers Continue.
+ * repo (it tells the agent instead), so the popup counts that as found.
  */
 // TODO(joey): Handle `repo_ambiguous` properly, e.g. by saying the name matches more than one
 // repo and asking the user which one, instead of counting it as found.
@@ -68,19 +79,20 @@ function isSettled(status: string) {
   return isFound(status) || status === 'unknown';
 }
 
-interface Problem {
-  body: string;
-  fix: {label: string; to: string};
-  /**
-   * The fix is installing source control, which only Sentry owners, managers and admins can do;
-   * members request it from the owners.
-   */
-  needsInstall: boolean;
-}
+type Problem = {body: string} & (
+  | {
+      /**
+       * The fix is installing source control, which only Sentry owners, managers and admins can
+       * do; members request it from the owners.
+       */
+      needsInstall: true;
+    }
+  | {fix: {label: string; to: string}; needsInstall: false}
+);
 
 /**
- * What's stopping Seer from opening the repo, and where to go to fix it. Null when nothing
- * Sentry can name is, so Continue is the way forward.
+ * What's stopping Seer from opening the repo, and how to fix it. Null when nothing Sentry can
+ * name is, so Continue is the way forward.
  */
 function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
   const integrationsPath = `/settings/${orgSlug}/integrations/?category=${encodeURIComponent(SCM_CATEGORY)}`;
@@ -94,7 +106,6 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
     case 'no_scm_integration':
       return {
         body: t('No source control is connected to this organization.'),
-        fix: {label: t('Connect source control'), to: integrationsPath},
         needsInstall: true,
       };
     case 'scm_account_not_connected':
@@ -105,7 +116,6 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
               access.connectedAccounts.join(', ')
             )
           : t("This repo's account isn't connected to this organization."),
-        fix: {label: t('Go to integrations'), to: integrationsPath},
         needsInstall: true,
       };
     case 'repo_not_in_sentry':
@@ -132,10 +142,12 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
 function RequestInstallButton({
   message,
   pauseId,
+  repoName,
   requested,
 }: {
   message: string;
   pauseId: string;
+  repoName: string;
   requested: boolean;
 }) {
   const organization = useOrganization();
@@ -154,6 +166,7 @@ function RequestInstallButton({
           providerType: 'category',
           providerSlug: SCM_CATEGORY,
           message: requestMessage,
+          repoName,
         },
       }),
     onSuccess: () => {
@@ -231,7 +244,8 @@ interface Prompt {
   /**
    * The buttons before Correct repo name and Continue without code. The first is the way
    * forward: Check again when it couldn't check, where to fix the problem (or, for a member,
-   * asking the owners to), or Continue once there's nothing to fix.
+   * asking the owners to), or Continue when Sentry can't say what's wrong. None once Seer can open
+   * the repo, since the run then resumes by itself, unless that already failed.
    */
   actions: PromptAction[];
   /** Null while it's checking, when placeholders stand in for the text and the buttons. */
@@ -251,19 +265,23 @@ interface Prompt {
 /** What to say, given this pause's latest answer (if any) and whether it's still checking. */
 function getPrompt({
   access,
+  autoResumeFailed,
   isWatching,
   repoName,
   orgSlug,
   canInstall,
   requestedMessages,
   onCheckAgain,
+  onConnect,
   onContinue,
 }: {
   access: RepoAccess | undefined;
+  autoResumeFailed: boolean;
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
   isWatching: boolean;
   onCheckAgain: () => void;
+  onConnect: () => void;
   onContinue: () => void;
   orgSlug: string;
   repoName: string;
@@ -293,11 +311,19 @@ function getPrompt({
   }
 
   if (isFound(access.status)) {
+    if (autoResumeFailed) {
+      return {
+        title: t('Perfect, Seer can access %s', repoName),
+        variant: 'success',
+        body: t('Continue and Seer will try again.'),
+        actions: [continueRun],
+      };
+    }
     return {
       title: t('Perfect, Seer can access %s', repoName),
       variant: 'success',
-      body: t('Continue and Seer will try again.'),
-      actions: [continueRun],
+      body: null,
+      actions: [],
     };
   }
 
@@ -319,7 +345,11 @@ function getPrompt({
   const mustRequest = problem.needsInstall && !canInstall;
   const requestMessage = `${t("Seer can't access %s.", repoName)} ${problem.body}`;
   const requested = mustRequest && requestedMessages.includes(requestMessage);
-  const fix: PromptAction = mustRequest ? {requestMessage, requested} : problem.fix;
+  const fix: PromptAction = problem.needsInstall
+    ? canInstall
+      ? {label: t('Connect source control'), onClick: onConnect}
+      : {requestMessage, requested}
+    : problem.fix;
   const hint = mustRequest
     ? t(
         'Request it from your Sentry organization owners, and you can continue here once they connect it.'
@@ -362,8 +392,8 @@ interface ConnectScmBlockProps {
  * comes from Sentry's answer to "can Seer open this repo now?", which it checks until the answer
  * is yes. Until this pause's first answer it shows that it's checking, and a failed check keeps
  * whatever it showed last, since it can't say anything new. If it stops checking without an
- * answer, it says it couldn't check. The run resumes on one of its actions or on the user's next
- * message.
+ * answer, it says it couldn't check. The run resumes on one of its actions, on the user's next
+ * message, or by itself once Seer can open the repo. It resumes by itself once per pause.
  */
 export function ConnectScmBlock({
   pendingInput,
@@ -421,20 +451,52 @@ export function ConnectScmBlock({
     startWatching();
   }, [startWatching]);
 
-  const prompt = getPrompt({
-    access,
-    isWatching,
-    repoName: data.repo_name,
-    orgSlug: organization.slug,
-    canInstall: canManageIntegrations(organization),
-    requestedMessages,
-    onCheckAgain: () => {
-      setIsWatching(true);
-      startWatching();
-      refetch();
-    },
-    onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
-  });
+  const canAccess = !!access && isFound(access.status);
+  const queryClient = useQueryClient();
+  const [autoResumeFailed] = useState(
+    () => queryClient.getQueryData(getAutoResumeKey(pendingInput.id)) === true
+  );
+  useEffect(() => {
+    const autoResumeKey = getAutoResumeKey(pendingInput.id);
+    if (!canAccess || queryClient.getQueryData(autoResumeKey) === true) {
+      return;
+    }
+    queryClient.setQueryDefaults(autoResumeKey, {gcTime: Infinity});
+    queryClient.setQueryData(autoResumeKey, true);
+    respondToUserInput(pendingInput.id, {decision: 'retry'});
+  }, [canAccess, pendingInput.id, queryClient, respondToUserInput]);
+
+  function checkAgain() {
+    setIsWatching(true);
+    startWatching();
+    refetch();
+  }
+
+  const {pipWindow, closePipWindow} = usePictureInPicture();
+
+  function openConnectModal() {
+    openConnectScmModal({repoName: data.repo_name, onInstall: checkAgain});
+  }
+
+  const prompt: Prompt = pipWindow
+    ? {
+        title: t("Seer can't access %s", data.repo_name),
+        variant: 'warning',
+        body: t('To fix this, move the chat back into the main window.'),
+        actions: [{label: t('Move chat back'), onClick: closePipWindow}],
+      }
+    : getPrompt({
+        access,
+        autoResumeFailed,
+        isWatching,
+        repoName: data.repo_name,
+        orgSlug: organization.slug,
+        canInstall: canManageIntegrations(organization),
+        requestedMessages,
+        onCheckAgain: checkAgain,
+        onConnect: openConnectModal,
+        onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
+      });
   const isChecking = prompt.body === null;
 
   return (
@@ -479,6 +541,7 @@ export function ConnectScmBlock({
                         key="request-installation"
                         message={action.requestMessage}
                         pauseId={pendingInput.id}
+                        repoName={data.repo_name}
                         requested={action.requested}
                       />
                     );

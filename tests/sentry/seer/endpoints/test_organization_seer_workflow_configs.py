@@ -91,6 +91,30 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         assert item["enabled"] is False
         assert "name" not in item
 
+    def test_lists_cron_schedules(self) -> None:
+        scheduled = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [
+                        {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+                        {"crontab": "0 12 * * *", "timezone": None},
+                        {"crontab": "0 18 * * 5"},
+                    ]
+                }
+            }
+        )
+        unscheduled = self.create_config()
+
+        response = self.get_success_response(self.organization.slug)
+
+        cron_schedules = {item["id"]: item["cronSchedules"] for item in response.data["configs"]}
+        assert cron_schedules[str(scheduled.id)] == [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "0 12 * * *", "timezone": "UTC"},
+            {"crontab": "0 18 * * 5", "timezone": "UTC"},
+        ]
+        assert cron_schedules[str(unscheduled.id)] is None
+
     def test_lists_saved_configs_for_organization(self) -> None:
         project = self.create_project()
         config = self.create_config(
@@ -127,7 +151,8 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "outputPolicy": {"review_mode": "manual"},
             "seededDefault": "scheduled_investigation",
             "actionSettings": {},
-            "nextRunAt": None,
+            "cronSchedules": None,
+            "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
@@ -145,7 +170,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug)
 
-        next_runs = {item["id"]: item["nextRunAt"] for item in response.data["configs"]}
+        next_runs = {item["id"]: item["nextFireAt"] for item in response.data["configs"]}
         assert next_runs[str(unscheduled.id)] is None
         # Spread over the hour after the scheduled 10:00 run.
         scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
@@ -405,6 +430,106 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert response.data == listed.data["configs"][0]
         assert response.data["projects"] == [self.project.id]
 
+    def test_get_includes_cron_schedules(self) -> None:
+        scheduled = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [
+                        {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+                        {"crontab": "0 12 * * *", "timezone": None},
+                        {"crontab": "0 18 * * 5"},
+                    ]
+                }
+            }
+        )
+        unscheduled = self.create_config()
+
+        response = self.get_success_response(self.organization.slug, scheduled.id)
+        assert response.data["cronSchedules"] == [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "0 12 * * *", "timezone": "UTC"},
+            {"crontab": "0 18 * * 5", "timezone": "UTC"},
+        ]
+
+        response = self.get_success_response(self.organization.slug, unscheduled.id)
+        assert response.data["cronSchedules"] is None
+
+    def test_put_replaces_cron_schedules(self) -> None:
+        config = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+                }
+            }
+        )
+        Factories.create_seer_workflow_config_project(config, self.project)
+        cron_schedules = [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "30 18 * * 5", "timezone": "Asia/Tokyo"},
+        ]
+
+        response = self.get_success_response(
+            self.organization.slug, config.id, method="put", cronSchedules=cron_schedules
+        )
+
+        assert response.data["cronSchedules"] == cron_schedules
+        assert response.data["version"] == 2
+        config.refresh_from_db()
+        assert config.version == 2
+        assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
+
+    def test_member_can_put_unchanged_cron_schedules_with_partial_project_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        cron_schedules = [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+        config = self.create_config(extras={"trigger_settings": {"cron_schedules": cron_schedules}})
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        self.login_as(member)
+
+        # Resending the stored cron schedules is not a change, so it needs no extra access.
+        response = self.get_success_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=cron_schedules,
+            name="After",
+        )
+
+        assert response.data["name"] == "After"
+        assert response.data["cronSchedules"] == cron_schedules
+
+    def test_member_cannot_put_cron_schedules_with_partial_project_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        cron_schedules = [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+        config = self.create_config(extras={"trigger_settings": {"cron_schedules": cron_schedules}})
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        self.login_as(member)
+
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "0 9 * * 1-5", "timezone": "America/New_York"}],
+            status_code=403,
+        )
+
+        config.refresh_from_db()
+        assert config.version == 1
+        assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
+
     def test_get_includes_created_by(self) -> None:
         config = self.create_config()
         config.update(backing_workflow=self.create_workflow(created_by_id=self.user.id))
@@ -425,7 +550,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         # Spread over the hour after the scheduled 10:00 run.
         scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
-        assert scheduled_for <= response.data["nextRunAt"] < scheduled_for + timedelta(hours=1)
+        assert scheduled_for <= response.data["nextFireAt"] < scheduled_for + timedelta(hours=1)
 
     def test_unavailable_config_returns_404(self) -> None:
         legacy = Factories.create_seer_workflow_config(
@@ -1070,6 +1195,98 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert config.version == 1
         assert not DetectorWorkflow.objects.filter(workflow_id=config.backing_workflow_id).exists()
 
+    def test_put_rejects_empty_cron_schedules(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[],
+            status_code=400,
+        )
+
+        assert response.data == {
+            "cronSchedules": {"non_field_errors": ["This list may not be empty."]}
+        }
+        config.refresh_from_db()
+        assert config.version == 1
+
+    def test_put_cron_schedules_on_breached_metric_config_returns_400(self) -> None:
+        workflow = self.create_metric_workflow()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            workflow.config_id,
+            method="put",
+            cronSchedules=[{"crontab": "0 9 * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {"detail": "This automation type does not run on a schedule."}
+        config = workflow.get_config()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
+
+    def test_put_invalid_crontab(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"timezone": "UTC"}],
+            status_code=400,
+        )
+        assert response.data == {"cronSchedules": [{"crontab": ["This field is required."]}]}
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "not a cron"}],
+            status_code=400,
+        )
+        assert response.data == {
+            "detail": "Invalid cron expression 'not a cron': Wrong number of fields"
+        }
+
+        config.refresh_from_db()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
+
+    def test_put_too_frequent_crontab(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "*/15 * * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {"detail": "Cron times must be at least 0:30:00 apart"}
+        config.refresh_from_db()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
+
+    def test_put_unknown_timezone(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "0 9 * * *", "timezone": "PST"}],
+            status_code=400,
+        )
+
+        assert response.data == {"cronSchedules": [{"timezone": ["Unknown timezone."]}]}
+        config.refresh_from_db()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
+
     def test_put_breached_metric_member_needs_access_to_monitor_projects(self) -> None:
         member, accessible_project = self.create_member_with_project(open_membership=False)
         accessible = self.create_metric_monitor(accessible_project)
@@ -1392,6 +1609,8 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
     def get_response(self, *args: Any, **params: Any) -> Response:
         params.setdefault("serviceAccount", {"scopes": ["event:read"]})
+        if params.get("strategy") == "scheduled_investigation":
+            params.setdefault("cronSchedules", [{"crontab": "0 10 * * *"}])
         return super().get_response(*args, **params)
 
     def test_feature_disabled_returns_404(self) -> None:
@@ -1432,13 +1651,38 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "outputPolicy": {},
             "seededDefault": None,
             "actionSettings": PROMPT,
-            "nextRunAt": None,
+            "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
+            "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
             "createdBy": str(self.user.id),
         }
-        assert config.extras == {}
+        assert config.extras == {
+            "trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}
+        }
+
+    def test_creates_config_with_cron_schedules(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[
+                {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+                {"crontab": "30 18 * * 5", "timezone": "Asia/Tokyo"},
+                {"crontab": "0 12 * * *"},
+            ],
+            status_code=201,
+        )
+
+        cron_schedules = [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "30 18 * * 5", "timezone": "Asia/Tokyo"},
+            {"crontab": "0 12 * * *", "timezone": "UTC"},
+        ]
+        assert response.data["cronSchedules"] == cron_schedules
+        config = SeerWorkflowConfig.objects.get(id=response.data["id"])
+        assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
 
     @patch(
         "sentry.seer.endpoints.organization_seer_workflow_configs.acting_user_id",
@@ -1453,7 +1697,9 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         )
 
         assert "createdBy" not in response.data
-        assert SeerWorkflowConfig.objects.get(id=response.data["id"]).extras == {}
+        assert SeerWorkflowConfig.objects.get(id=response.data["id"]).extras == {
+            "trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}
+        }
 
     @with_feature("organizations:service-accounts")
     def test_creates_metric_automation_with_broader_agent_access(self) -> None:
@@ -1553,6 +1799,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             {
                 "strategy": "scheduled_investigation",
                 "actionSettings": PROMPT,
+                "cronSchedules": [{"crontab": "0 10 * * *"}],
                 "serviceAccount": {"scopes": ["org:admin"]},
             },
             format="json",
@@ -1563,6 +1810,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             {
                 "strategy": "scheduled_investigation",
                 "actionSettings": PROMPT,
+                "cronSchedules": [{"crontab": "0 10 * * *"}],
                 "serviceAccount": {"scopes": ["event:read"], "allProjects": True},
             },
             format="json",
@@ -1635,6 +1883,93 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 status_code=400,
                 **settings,
             )
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_scheduled_investigation_requires_cron_schedules(self) -> None:
+        # Skips this class's get_response, which fills in a default cronSchedules.
+        response = super().get_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            serviceAccount={"scopes": ["event:read"]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"cronSchedules": ["This field is required."]}
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_scheduled_investigation_rejects_empty_cron_schedules(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[],
+            status_code=400,
+        )
+
+        assert response.data == {
+            "cronSchedules": {"non_field_errors": ["This list may not be empty."]}
+        }
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_breached_metric_rejects_cron_schedules(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="breached_metric_investigation",
+            cronSchedules=[{"crontab": "0 9 * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {
+            "cronSchedules": ["Metric automations run when a monitor breaches, not on a schedule."]
+        }
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_invalid_crontab(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"timezone": "UTC"}],
+            status_code=400,
+        )
+        assert response.data == {"cronSchedules": [{"crontab": ["This field is required."]}]}
+
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"crontab": "not a cron"}],
+            status_code=400,
+        )
+        assert response.data == {
+            "detail": "Invalid cron expression 'not a cron': Wrong number of fields"
+        }
+
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_too_frequent_crontab(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"crontab": "*/15 * * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {"detail": "Cron times must be at least 0:30:00 apart"}
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_unknown_timezone(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"crontab": "0 9 * * *", "timezone": "PST"}],
+            status_code=400,
+        )
+
+        assert response.data == {"cronSchedules": [{"timezone": ["Unknown timezone."]}]}
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_all_projects(self) -> None:

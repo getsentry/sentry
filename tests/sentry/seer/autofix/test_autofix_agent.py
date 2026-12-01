@@ -1622,6 +1622,7 @@ class TestTriggerCodingAgentHandoff(TestCase):
                     data={
                         "headline": "Checkout crashes on empty carts",
                         "cause": "The total is read before the cart loads.",
+                        "details": "`get_total` in cart.py reads `items` before `load` sets it.",
                         "relevant_repos": ["owner/relevant-repo", "owner/other-repo"],
                     },
                     reason="test",
@@ -1646,6 +1647,9 @@ class TestTriggerCodingAgentHandoff(TestCase):
         assert "## Root Cause Analysis" in call_kwargs["prompt"]
         assert "Checkout crashes on empty carts" in call_kwargs["prompt"]
         assert "The total is read before the cart loads." in call_kwargs["prompt"]
+        assert (
+            "`get_total` in cart.py reads `items` before `load` sets it." in call_kwargs["prompt"]
+        )
 
     @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
     def test_single_run_handoff_skips_relevant_repos_the_project_lacks(
