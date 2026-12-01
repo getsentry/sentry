@@ -2,9 +2,10 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import * as analytics from 'sentry/utils/analytics';
 
 import {TracingEmptyState} from './tracingEmptyState';
 
@@ -21,6 +22,10 @@ describe('TracingEmptyState', () => {
     MockApiClient.addMockResponse({url: '/organizations/org-slug/sdks/', method: 'GET'});
 
     PageFiltersStore.init();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('renders intro title and benefits', async () => {
@@ -89,4 +94,34 @@ describe('TracingEmptyState', () => {
       await screen.findByText("Waiting for this project's first trace")
     ).toBeInTheDocument();
   });
+
+  it.each([
+    {platform: 'javascript-react', supportsPerformance: true},
+    {platform: 'elixir', supportsPerformance: false},
+  ] as const)(
+    'tracks the view with the project and the agent handoff variant for $platform',
+    async ({platform, supportsPerformance}) => {
+      const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+      const project = ProjectFixture({platform});
+
+      MockApiClient.addMockResponse({
+        url: '/projects/org-slug/project-slug/',
+        method: 'GET',
+        body: project,
+      });
+
+      render(<TracingEmptyState organization={organization} project={project} />);
+
+      await waitFor(() =>
+        expect(trackAnalytics).toHaveBeenCalledWith('trace.tracing_onboarding', {
+          organization,
+          platform,
+          project_id: project.id,
+          supports_onboarding_checklist: supportsPerformance,
+          supports_performance: supportsPerformance,
+          variant: 'agent_handoff',
+        })
+      );
+    }
+  );
 });

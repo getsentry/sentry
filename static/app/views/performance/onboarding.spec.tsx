@@ -144,6 +144,7 @@ describe('Testing new onboarding ui', () => {
       organization,
       platform: 'javascript-react',
       product: 'traces',
+      project_id: projectMock.id,
       source: 'install_command',
     });
 
@@ -152,8 +153,32 @@ describe('Testing new onboarding ui', () => {
       organization,
       platform: 'javascript-react',
       product: 'traces',
+      project_id: projectMock.id,
       source: 'prompt',
     });
+  });
+
+  it('tracks the view with the project and the legacy variant', async () => {
+    const projectMock = ProjectFixture({platform: 'javascript-react'});
+
+    MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/',
+      method: 'GET',
+      body: projectMock,
+    });
+
+    render(<Onboarding organization={organization} project={projectMock} />);
+
+    await waitFor(() =>
+      expect(trackAnalytics).toHaveBeenCalledWith('trace.tracing_onboarding', {
+        organization,
+        platform: 'javascript-react',
+        project_id: projectMock.id,
+        supports_onboarding_checklist: true,
+        supports_performance: true,
+        variant: 'legacy',
+      })
+    );
   });
 
   it('links to Trace Explorer docs when the tracing checklist is unavailable', async () => {
