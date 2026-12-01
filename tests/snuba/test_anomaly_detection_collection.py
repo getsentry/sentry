@@ -461,7 +461,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
         self._error(group, "user-late", onset + timedelta(minutes=5), received=start)
         # Counted by event time, the window has no errors at all.
         window_rows = collect(self.organization, [self.project], start, end, "1m")
-        assert not any(row.value for row in window_rows if row.signal == Signal.ERRORS)
+        assert not any(row.value for row in window_rows if row.key.signal == Signal.ERRORS)
 
         (episode,) = self._collect({Service(self.project.id, "prod"): 10.0}, start, end)
 
