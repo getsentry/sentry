@@ -24,10 +24,12 @@ logger = logging.getLogger(__name__)
 MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 
 
-def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
-    """Return True only when this check marks a waiting operation complete.
+def complete_if_events_moved(
+    operation: IssueMergeOperation | IssueUnmergeOperation,
+) -> OperationStatus | None:
+    """Return RUNNING while waiting, or COMPLETE or NEEDS_ATTENTION if this poll set it.
 
-    Missing merge samples or a move still unconfirmed after 25 hours need attention.
+    Return None if the operation is no longer waiting or another poll finished it first.
     Query errors propagate and leave the operation available for another poll.
     """
     if (
@@ -35,7 +37,7 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
         or operation.step != OperationStep.WAIT_FOR_SNUBA
         or operation.historical_cutoff is None
     ):
-        return False
+        return None
 
     if isinstance(operation, IssueMergeOperation):
         status = _merge_poll_status(operation)
@@ -43,7 +45,7 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
         status = _unmerge_poll_status(operation, operation.historical_cutoff)
     if status == OperationStatus.RUNNING:
         if datetime.now(UTC) < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
-            return False
+            return OperationStatus.RUNNING
         status = OperationStatus.NEEDS_ATTENTION
 
     updated = (
@@ -56,7 +58,9 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
         )
         .update(status=status, date_updated=Now())
     )
-    if updated and status == OperationStatus.NEEDS_ATTENTION:
+    if not updated:
+        return None
+    if status == OperationStatus.NEEDS_ATTENTION:
         logger.warning(
             "issue_merge.completion_check.needs_attention",
             extra={
@@ -66,7 +70,7 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
                 "historical_cutoff": operation.historical_cutoff.isoformat(),
             },
         )
-    return updated == 1 and status == OperationStatus.COMPLETE
+    return status
 
 
 def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:

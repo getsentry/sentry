@@ -96,7 +96,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 str(late_event.group_id): None,
             },
         )
-        assert not complete_if_events_moved(operation)
+        assert complete_if_events_moved(operation) == OperationStatus.RUNNING
         second = self.store_event(
             data={
                 "event_id": second_event_id,
@@ -111,7 +111,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             freeze_time(before_now() + timedelta(minutes=5)),
             patch("sentry.issues.merge_completion.raw_snql_query", wraps=raw_snql_query) as poll,
         ):
-            assert complete_if_events_moved(operation)
+            assert complete_if_events_moved(operation) == OperationStatus.COMPLETE
         poll.assert_called_once()
         assert (
             Condition(
@@ -122,7 +122,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
-            assert not complete_if_events_moved(operation)
+            assert complete_if_events_moved(operation) is None
         query.assert_not_called()
 
     def test_all_sources_empty_at_sampling_completes_without_querying_snuba(self) -> None:
@@ -137,7 +137,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             sample_event_ids_by_source={str(first.id): None, str(second.id): None},
         )
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
-            assert complete_if_events_moved(operation)
+            assert complete_if_events_moved(operation) == OperationStatus.COMPLETE
         query.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
@@ -156,10 +156,10 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 sample_event_ids_by_source=samples,
             )
             with patch("sentry.issues.merge_completion.raw_snql_query") as query:
-                assert not complete_if_events_moved(operation)
+                assert complete_if_events_moved(operation) == OperationStatus.NEEDS_ATTENTION
                 operation.refresh_from_db()
                 assert operation.status == OperationStatus.NEEDS_ATTENTION
-                assert not complete_if_events_moved(operation)
+                assert complete_if_events_moved(operation) is None
             query.assert_not_called()
 
     def test_sample_still_on_source_needs_attention_after_25_hours(self) -> None:
@@ -180,12 +180,17 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 }
             },
         )
-        with freeze_time(cutoff + timedelta(hours=25, seconds=-1)):
-            poll_issue_merge_operation("merge", operation.id, operation.project_id)
-        operation.refresh_from_db()
-        assert operation.status == OperationStatus.RUNNING
-        with freeze_time(cutoff + timedelta(hours=25)):
-            poll_issue_merge_operation("merge", operation.id, operation.project_id)
+        with patch("sentry.tasks.maintain_issue_merge_and_unmerge_operations.metrics") as metrics:
+            with freeze_time(cutoff + timedelta(hours=25, seconds=-1)):
+                poll_issue_merge_operation("merge", operation.id, operation.project_id)
+            operation.refresh_from_db()
+            assert operation.status == OperationStatus.RUNNING
+            with freeze_time(cutoff + timedelta(hours=25)):
+                poll_issue_merge_operation("merge", operation.id, operation.project_id)
+        metrics.incr.assert_called_once_with(
+            "issue_merge.completion_check.running", tags={"kind": "merge"}, sample_rate=1.0
+        )
+        metrics.timing.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
@@ -213,9 +218,9 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             },
         )
         with self.options({"system.event-retention-days": 1}):
-            assert not complete_if_events_moved(operation)
+            assert complete_if_events_moved(operation) == OperationStatus.RUNNING
         with self.options({"system.event-retention-days": 0}):
-            assert complete_if_events_moved(operation)
+            assert complete_if_events_moved(operation) == OperationStatus.COMPLETE
 
     def test_waits_for_hash_ownership_and_last_matching_source_event(self) -> None:
         remaining = self.store_event(
@@ -237,11 +242,11 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             historical_cutoff=cutoff,
         )
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
-            assert not complete_if_events_moved(operation)
+            assert complete_if_events_moved(operation) == OperationStatus.RUNNING
         query.assert_not_called()
 
         remaining_hash.update(group_id=moved.group_id)
-        assert not complete_if_events_moved(operation)
+        assert complete_if_events_moved(operation) == OperationStatus.RUNNING
         operation.refresh_from_db()
         assert operation.status == OperationStatus.RUNNING
         with freeze_time(cutoff + timedelta(hours=25)):
@@ -272,7 +277,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(hours=1),
         )
-        assert complete_if_events_moved(operation)
+        assert complete_if_events_moved(operation) == OperationStatus.COMPLETE
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
 

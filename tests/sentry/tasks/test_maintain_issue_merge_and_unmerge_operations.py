@@ -21,6 +21,24 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             [1], 2, status=status, step=OperationStep.WAIT_FOR_SNUBA, historical_cutoff=before_now()
         )
 
+    def test_poll_records_no_metrics_if_another_worker_completed_the_move(self) -> None:
+        operation = self.create_merge_at_poll_step()
+
+        def complete_during_check(merge: IssueMergeOperation) -> OperationStatus:
+            merge.update(status=OperationStatus.COMPLETE)
+            return OperationStatus.COMPLETE
+
+        with (
+            patch(
+                "sentry.issues.merge_completion._merge_poll_status",
+                side_effect=complete_during_check,
+            ),
+            patch("sentry.tasks.maintain_issue_merge_and_unmerge_operations.metrics") as metrics,
+        ):
+            poll_issue_merge_operation("merge", operation.id, operation.project_id)
+        metrics.incr.assert_not_called()
+        metrics.timing.assert_not_called()
+
     def test_pages_each_table_and_revisits_pending_rows(self) -> None:
         older = self.create_merge_at_poll_step()
         newer = self.create_merge_at_poll_step()
