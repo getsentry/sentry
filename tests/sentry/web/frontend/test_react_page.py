@@ -104,6 +104,79 @@ class ReactPageViewTest(TestCase):
         self.assertContains(resp, ".theme-system {")
         self.assertNotContains(resp, "[data-color-scheme")
 
+    def test_renders_theme_dark_with_theme_variants(self) -> None:
+        org = self.create_organization(owner=self.user)
+        UserOption.objects.set_value(user=self.user, key="theme_variant_dark", value="ash")
+        self.login_as(self.user)
+
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+
+        assert resp.status_code == 200
+        self.assertContains(
+            resp, '<html lang="en" data-color-scheme="system" data-theme-dark="ash">'
+        )
+
+    def test_renders_theme_dark_on_customer_domain(self) -> None:
+        org = self.create_organization(owner=self.user)
+        UserOption.objects.set_value(user=self.user, key="theme_variant_dark", value="midnight")
+        self.login_as(self.user)
+
+        with self.feature({"system:multi-region": True, "organizations:theme-variants": True}):
+            resp = self.client.get("/issues/", HTTP_HOST=f"{org.slug}.testserver")
+
+        assert resp.status_code == 200
+        self.assertContains(resp, 'data-theme-dark="midnight"')
+
+    def test_omits_theme_dark_without_theme_variants(self) -> None:
+        org = self.create_organization(owner=self.user)
+        UserOption.objects.set_value(user=self.user, key="theme_variant_dark", value="ash")
+        self.login_as(self.user)
+
+        resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+
+        assert resp.status_code == 200
+        self.assertContains(resp, '<html lang="en">')
+        self.assertNotContains(resp, "data-theme-dark")
+
+    def test_omits_theme_dark_for_default_variant(self) -> None:
+        org = self.create_organization(owner=self.user)
+        UserOption.objects.set_value(user=self.user, key="theme_variant_dark", value="default")
+        self.login_as(self.user)
+
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+
+        assert resp.status_code == 200
+        self.assertNotContains(resp, "data-theme-dark")
+
+    def test_omits_theme_dark_for_unknown_variant(self) -> None:
+        org = self.create_organization(owner=self.user)
+        UserOption.objects.set_value(
+            user=self.user, key="theme_variant_dark", value='retired"><script>'
+        )
+        self.login_as(self.user)
+
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+
+        assert resp.status_code == 200
+        self.assertNotContains(resp, "data-theme-dark")
+        self.assertNotContains(resp, "retired")
+
+    def test_omits_theme_dark_without_organization(self) -> None:
+        user = self.create_user("no-org@example.com")
+        UserOption.objects.set_value(user=user, key="theme_variant_dark", value="ash")
+        self.login_as(user)
+
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-account-settings"))
+
+        assert resp.status_code == 200
+        self.assertTemplateUsed(resp, "sentry/base-react.html")
+        self.assertContains(resp, '<html lang="en">')
+        self.assertNotContains(resp, "data-theme-dark")
+
     def test_redirects_user_to_auth_without_membership(self) -> None:
         owner = self.create_user("bar@example.com")
         org = self.create_organization(owner=owner)
