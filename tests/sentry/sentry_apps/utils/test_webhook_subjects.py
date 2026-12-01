@@ -106,6 +106,7 @@ METRIC_ALERT_CRITICAL_PAYLOAD = {
         "date_started": "2023-08-27T18:24:00Z",
         "date_closed": None,
     },
+    "detector_id": "42",
     "description_text": "100 events in the last 10 minutes",
     "description_title": "Critical: My Metric Alert",
     "web_url": "https://sentry.io/organizations/my-org/alerts/rules/details/7/",
@@ -215,11 +216,19 @@ def test_extracts_subject_per_event_type() -> None:
     assert extract_webhook_subject(
         SentryAppResourceType.COMMENT, SentryAppEventType.COMMENT_CREATED, COMMENT_CREATED_PAYLOAD
     ) == ("3405", "comment")
-    # Keyed on the alert rule (still the source of truth), not the transient incident id.
+    # Keyed on the detector, not the legacy alert rule or the transient incident id.
     assert extract_webhook_subject(
         SentryAppResourceType.METRIC_ALERT,
         SentryAppEventType.METRIC_ALERT_CRITICAL,
         METRIC_ALERT_CRITICAL_PAYLOAD,
+    ) == ("42", "detector")
+    legacy_metric_alert_payload = {
+        k: v for k, v in METRIC_ALERT_CRITICAL_PAYLOAD.items() if k != "detector_id"
+    }
+    assert extract_webhook_subject(
+        SentryAppResourceType.METRIC_ALERT,
+        SentryAppEventType.METRIC_ALERT_CRITICAL,
+        legacy_metric_alert_payload,
     ) == ("7", "alert_rule")
     assert extract_webhook_subject(
         SentryAppResourceType.INSTALLATION,

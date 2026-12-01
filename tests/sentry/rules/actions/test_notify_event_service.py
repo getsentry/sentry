@@ -218,6 +218,7 @@ class TestSendIncidentAlertNotification(TestCase):
 
         attachment = json.loads(call_kwargs["incident_attachment_json"])
         assert "metric_alert" in attachment
+        assert attachment["detector_id"] == str(self.detector.id)
         assert "description_title" in attachment
         assert "description_text" in attachment
         assert "web_url" in attachment

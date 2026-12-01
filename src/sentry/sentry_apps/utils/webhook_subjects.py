@@ -18,12 +18,16 @@ class SubjectSpec:
     subject_type: str
     # From the webhook payload, the key path to the subject's identifier
     paths: Sequence[Sequence[str]]
+    # Tried when none of the paths resolve, for a subject of a different type
+    fallback: SubjectSpec | None = None
 
     def resolve(self, data: Mapping[str, Any]) -> tuple[str | None, str | None]:
         for path in self.paths:
             value = get_path(data, *path)
             if value is not None:
                 return str(value), self.subject_type
+        if self.fallback is not None:
+            return self.fallback.resolve(data)
         return None, None
 
 
@@ -35,9 +39,11 @@ _SUBJECT_BY_RESOURCE: Mapping[SentryAppResourceType, SubjectSpec] = {
     SentryAppResourceType.ISSUE: SubjectSpec("group", [("issue", "id")]),
     SentryAppResourceType.ACTIVITY_ALERT: SubjectSpec("group", [("issue", "id")]),
     SentryAppResourceType.COMMENT: SubjectSpec("comment", [("comment_id",)]),
-    # TODO: AlertRule is a legacy model and should be migrated to Detector when we phase out the legacy payload
+    # Tasks queued before detector_id was added to the payload only carry the legacy alert rule id.
     SentryAppResourceType.METRIC_ALERT: SubjectSpec(
-        "alert_rule", [("metric_alert", "alert_rule", "id")]
+        "detector",
+        [("detector_id",)],
+        fallback=SubjectSpec("alert_rule", [("metric_alert", "alert_rule", "id")]),
     ),
     SentryAppResourceType.INSTALLATION: SubjectSpec("installation", [("installation", "uuid")]),
     SentryAppResourceType.SEER: SubjectSpec("autofix_run", [("run_id",), ("sentry_run_id",)]),
