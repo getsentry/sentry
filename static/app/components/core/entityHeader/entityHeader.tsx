@@ -19,7 +19,7 @@ import type {EntityHeaderStatProps} from './items/entityHeaderStat';
 import {EntityHeaderStat} from './items/entityHeaderStat';
 import type {EntityHeaderTitleProps} from './items/entityHeaderTitle';
 import {EntityHeaderTitle} from './items/entityHeaderTitle';
-import {METADATA_ROW_HEIGHT, METADATA_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
+import {CONTEXT_ROW_HEIGHT, METADATA_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
 
 export interface EntityHeaderProps {
   /**
@@ -177,7 +177,7 @@ export function EntityHeader({
         {hasContext && (
           <Stack area="context" minWidth={0}>
             {hasSubtitle && (
-              <Flex align="center" minWidth={0} minHeight={METADATA_TEXT_HEIGHT}>
+              <Flex align="center" minWidth={0} minHeight={CONTEXT_ROW_HEIGHT}>
                 {isLoading ? (
                   <Placeholder width="320px" height={METADATA_TEXT_HEIGHT} />
                 ) : (
@@ -196,7 +196,7 @@ export function EntityHeader({
                 gap="md"
                 wrap="wrap"
                 minWidth={0}
-                minHeight={METADATA_ROW_HEIGHT}
+                minHeight={CONTEXT_ROW_HEIGHT}
               >
                 {metadataSlots.map(({item, index, hasGraphic}, position) => {
                   const isLast = position === metadataSlots.length - 1;

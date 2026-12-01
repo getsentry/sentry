@@ -8,7 +8,7 @@ import type {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {DateTime, parseDate} from '@sentry/scraps/dateTime';
 import {
-  METADATA_ROW_HEIGHT,
+  CONTEXT_ROW_HEIGHT,
   METADATA_TEXT_HEIGHT,
   METADATA_TEXT_STYLES,
 } from '@sentry/scraps/entityHeader/constants';
@@ -275,7 +275,7 @@ function MetadataItemFrame({children, ref, tabIndex, trailing}: MetadataItemFram
       align="center"
       gap="md"
       minWidth={0}
-      minHeight={METADATA_ROW_HEIGHT}
+      minHeight={CONTEXT_ROW_HEIGHT}
     >
       <Flex align="center" gap="xs" minWidth={0}>
         {children}
