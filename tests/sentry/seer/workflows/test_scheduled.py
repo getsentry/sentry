@@ -38,6 +38,9 @@ from sentry.workflow_engine.models import Workflow
 
 SCHEDULED_FOR = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
 
+# A scheduled investigation's extras that run it daily at 10:00 UTC.
+DAILY = {"trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}}
+
 
 def enable(config: SeerWorkflowConfig) -> None:
     with SeerWorkflow(
@@ -103,7 +106,7 @@ class RecordScheduledAutomationRunTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
         )
         enable(self.config)
 
@@ -177,7 +180,9 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     def test_config_from_another_organization_is_ignored(self) -> None:
         other = Factories.create_seer_workflow_config(
-            self.create_organization(), strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+            self.create_organization(),
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            extras=DAILY,
         )
         enable(other)
 
@@ -199,7 +204,9 @@ class ScheduledAutomationEndToEndTest(TestCase):
     ) -> None:
         with freeze_time(SCHEDULED_FOR - timedelta(hours=1)):
             config = Factories.create_seer_workflow_config(
-                self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+                self.organization,
+                strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+                extras=DAILY,
             )
             enable(config)
         (scheduled,) = get_schedules(
@@ -241,13 +248,13 @@ class ScheduledAutomationEndToEndTest(TestCase):
 
 
 class ScheduleForTest(TestCase):
-    def test_enabled_daily_config_runs_daily(self) -> None:
+    def test_config_without_cron_schedules_is_unscheduled(self) -> None:
         config = Factories.create_seer_workflow_config(
             self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, enabled=True
         )
-        assert schedule_for(config) == cron("0 10 * * *")
+        assert schedule_for(config) is None
 
-    def test_config_cron_overrides_the_daily_schedule(self) -> None:
+    def test_config_runs_on_its_cron_schedule(self) -> None:
         config = Factories.create_seer_workflow_config(
             self.organization,
             strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
@@ -304,7 +311,10 @@ class SyncScheduleTest(TestCase):
     @freeze_time("2024-03-09 12:00:00")
     def test_sets_and_clears(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, enabled=True
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=True,
+            extras=DAILY,
         )
 
         sync_schedule(config)

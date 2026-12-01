@@ -29,7 +29,6 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
     SeerWorkflowRunStatus,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.actions import SeerInvestigationActionHandler
@@ -926,7 +925,6 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects(()),
                 service_account_grant=GRANT,
             )
