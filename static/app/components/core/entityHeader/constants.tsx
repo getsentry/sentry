@@ -1,7 +1,6 @@
 import type {EntityHeaderTextTypography} from './items/entityHeaderText';
 
 export const TITLE_HEIGHT = '22px';
-export const STAT_VALUE_HEIGHT = '19px';
 export const CONTEXT_TEXT_HEIGHT = '20px';
 /**
  * Shared by every row beneath the title — subtitle and metadata — so they
