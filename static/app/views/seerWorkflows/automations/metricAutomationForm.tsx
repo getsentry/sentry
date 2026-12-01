@@ -57,6 +57,12 @@ import {
   ServiceAccountProjects,
   ServiceAccountSummary,
 } from './serviceAccountAccess';
+import {
+  getSlackChannelChange,
+  getSlackChannelDraft,
+  slackChannelSchema,
+} from './slackChannel';
+import {SlackNotificationsField} from './slackNotificationsField';
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -69,6 +75,7 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  slackChannel: slackChannelSchema,
 });
 
 type Props =
@@ -84,6 +91,8 @@ export function MetricAutomationForm(props: Props) {
   const organization = useOrganization();
   const navigate = useNavigate();
   const serviceAccount = props.mode === 'edit' ? props.config.serviceAccount : null;
+  const savedSlackDestination =
+    props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
   const createConfig = useCreateConfig();
@@ -92,8 +101,12 @@ export function MetricAutomationForm(props: Props) {
     configId: props.mode === 'edit' ? props.config.id : '',
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
-  const saveConfig = async (value: z.infer<typeof schema>) => {
+  const saveConfig = async (
+    value: z.infer<typeof schema>,
+    slackChannelChange: ReturnType<typeof getSlackChannelChange>
+  ) => {
     const fields = {
+      ...slackChannelChange,
       monitorIds: value.monitorIds.map(Number),
       serviceAccount: {
         scopes: value.scopes,
@@ -136,11 +149,19 @@ export function MetricAutomationForm(props: Props) {
       scopes:
         serviceAccount?.scopes ??
         DEFAULT_SERVICE_ACCOUNT_SCOPES.filter(scope => grantableScopes.has(scope)),
+      slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
       try {
-        const config = await saveConfig(schema.parse(value));
+        const parsed = schema.parse(value);
+        const slackChannelChange = formApi.getFieldMeta('slackChannel')?.isDirty
+          ? getSlackChannelChange(
+              parsed.slackChannel,
+              formApi.options.defaultValues?.slackChannel ?? null
+            )
+          : {};
+        const config = await saveConfig(parsed, slackChannelChange);
         if (props.mode === 'edit') {
           formApi.reset({
             name: value.name,
@@ -150,6 +171,7 @@ export function MetricAutomationForm(props: Props) {
               config.serviceAccount
             ),
             scopes: config.serviceAccount?.scopes ?? value.scopes,
+            slackChannel: getSlackChannelDraft(config.slackChannel),
           });
         }
       } catch (error) {
@@ -325,14 +347,15 @@ export function MetricAutomationForm(props: Props) {
               >
                 <Switch checked disabled aria-label={t('Start investigations')} />
               </DisplayField.Row>
-              <DisplayField.Row
-                label={t('Send notifications')}
+              <SlackNotificationsField
+                form={form}
+                fields={{slackChannel: 'slackChannel'}}
+                readOnly={readOnly}
+                savedDestination={savedSlackDestination}
                 hintText={t(
-                  '(mock) Post findings to alert targets of the connected monitors'
+                  'Start a Slack thread for each run. Seer can post updates from linked investigations in that thread.'
                 )}
-              >
-                <Switch checked disabled aria-label={t('Send notifications')} />
-              </DisplayField.Row>
+              />
             </form.FieldGroup>
           </FormSection>
 

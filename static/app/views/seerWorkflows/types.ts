@@ -127,6 +127,17 @@ export type SeerServiceAccountResponse = {
   serviceAccountId: string;
 };
 
+export type SeerWorkflowSlackChannel = {
+  channelId: string;
+  channelName: string;
+  integrationId: string;
+};
+
+type SeerWorkflowSlackChannelRequest = {integrationId: string} & (
+  | {channelId: string; channelName?: string}
+  | {channelName: string; channelId?: string}
+);
+
 export type SeerWorkflowConfigResponse = {
   /**
    * When a scheduled automation runs. Null when it has no saved schedules
@@ -154,6 +165,7 @@ export type SeerWorkflowConfigResponse = {
   projects: number[];
   seededDefault: string | null;
   serviceAccount: SeerServiceAccountResponse | null;
+  slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
   version: number;
   /**
@@ -219,6 +231,7 @@ export type SeerWorkflowConfigCreateRequest = {
    * [-1] for all projects, otherwise selected project IDs. Omitted means none
    */
   projectIds?: number[];
+  slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
 
 /**
@@ -238,6 +251,7 @@ export type SeerWorkflowConfigUpdateRequest = {
    */
   projectIds?: number[];
   serviceAccount?: SeerServiceAccountRequest;
+  slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
 
 export type SeerWorkflowConfigsResponse = {configs: SeerWorkflowConfigResponse[]};

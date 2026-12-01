@@ -1,0 +1,75 @@
+---
+title: Seer Automation Slack Notifications
+description: Show or edit where an automation announces its runs.
+category: forms
+source: sentry/views/seerWorkflows/automations/slackNotificationsField
+---
+
+import {useState} from 'react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+
+import * as Storybook from 'sentry/stories';
+import {OrganizationContext} from 'sentry/utils/organizationContext';
+import {getSlackChannelDraft} from 'sentry/views/seerWorkflows/automations/slackChannel';
+import {SlackNotificationsField} from 'sentry/views/seerWorkflows/automations/slackNotificationsField';
+
+export function SlackNotificationSummary({destination = null}) {
+  const [queryClient] = useState(
+    () => new QueryClient({defaultOptions: {queries: {enabled: false}}})
+  );
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues: {slackChannel: getSlackChannelDraft(destination)},
+  });
+  return (
+    <OrganizationContext value={OrganizationFixture()}>
+      <QueryClientProvider client={queryClient}>
+        <form.AppForm form={form}>
+          <form.FieldGroup>
+            <SlackNotificationsField
+              fields={{slackChannel: 'slackChannel'}}
+              form={form}
+              hintText="Announce each run in a new Slack thread."
+              readOnly
+              savedDestination={destination}
+            />
+          </form.FieldGroup>
+        </form.AppForm>
+      </QueryClientProvider>
+    </OrganizationContext>
+  );
+}
+
+## Configuration summary
+
+The field shows the saved Slack name or an off state. The edit form uses the same field and includes destination changes in the automation's Save action.
+
+<Storybook.Demo>
+  <SlackNotificationSummary />
+  <SlackNotificationSummary
+    destination={{integrationId: '15', channelId: 'C123', channelName: 'deploys'}}
+  />
+</Storybook.Demo>
+```jsx
+<SlackNotificationSummary />
+<SlackNotificationSummary
+  destination={{integrationId: '15', channelId: 'C123', channelName: 'deploys'}}
+/>
+```
+
+## Accessibility
+
+The editor labels the workspace, destination method, and recipient controls. When validation fails, the error text is associated with the workspace or recipient control.
+
+## Props
+
+| Prop               | Purpose                                                               |
+| ------------------ | --------------------------------------------------------------------- |
+| `fields`           | Map `slackChannel` to the destination draft field in the parent form. |
+| `form`             | The parent automation form that owns the draft and submits changes.   |
+| `hintText`         | Explain what the automation sends to Slack.                           |
+| `readOnly`         | Show the configuration summary.                                       |
+| `savedDestination` | Use the resolved destination returned by the configuration API.       |
