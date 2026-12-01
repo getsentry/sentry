@@ -163,11 +163,12 @@ schemas may retire before individual row deletion once those paths cannot use
 configuration rows. Keep inventory and restore tooling through table-removal gates.
 Remove obsolete watcher IAM, RBAC, and restart permissions last.
 
-Application state is moving off the Option/ControlOption store. The beacon
-task keeps `sentry:latest_version` in the default cache, and nothing schedules
-the ping task that wrote `sentry:last_worker_ping` and
-`sentry:last_worker_version`, which nothing read. Only self-hosted reads and
-writes `sentry:version-configured`, which drives its setup wizard.
+Application state stays on the Option/ControlOption store, but only
+self-hosted uses most of it. Only self-hosted runs the beacon, so only
+self-hosted reads `sentry:latest_version`; SaaS reports its own version as the
+latest. Only self-hosted reads and writes `sentry:version-configured`, which
+drives its setup wizard. Nothing schedules the ping task that wrote
+`sentry:last_worker_ping` and `sentry:last_worker_version`, which nothing read.
 `sentry:system-token` and `sentry:install-id` remain options.
 
 After the settings rollout, SaaS single organization login always uses the direct

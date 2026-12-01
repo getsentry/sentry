@@ -42,7 +42,6 @@ from sentry.testutils.silo import (
 )
 from sentry.types import cell
 from sentry.users.models.user import User
-from sentry.utils.latest_version import set_latest_version
 from sentry.web.client_config import _needs_upgrade, get_client_config
 
 
@@ -105,14 +104,22 @@ def test_client_config_default() -> None:
 
 @no_silo_test
 @django_db_all
-def test_client_config_version_reads_beacon_cache() -> None:
-    set_latest_version("999.0.0")
-    try:
-        version = get_client_config()["version"]
-    finally:
-        cache.delete("sentry:latest_version")
+@override_settings(SENTRY_SELF_HOSTED=True)
+def test_self_hosted_version_reads_beacon_result() -> None:
+    options.set("sentry:latest_version", "999.0.0")
+    version = get_client_config()["version"]
     assert version["latest"] == "999.0.0"
     assert version["upgradeAvailable"] is True
+
+
+@no_silo_test
+@django_db_all
+@override_settings(SENTRY_SELF_HOSTED=False)
+def test_saas_version_ignores_stored_latest_version() -> None:
+    options.set("sentry:latest_version", "999.0.0")
+    version = get_client_config()["version"]
+    assert version["latest"] == version["current"]
+    assert version["upgradeAvailable"] is False
 
 
 @no_silo_test

@@ -49,7 +49,6 @@ from sentry.utils import auth, json
 from sentry.utils.assets import get_frontend_dist_prefix
 from sentry.utils.email import is_smtp_enabled
 from sentry.utils.http import is_using_customer_domain
-from sentry.utils.latest_version import get_latest_version
 from sentry.utils.settings import (
     is_self_hosted,
     is_self_hosted_errors_only,
@@ -68,7 +67,9 @@ def _get_support_mail() -> str | None:
 def _get_version_info() -> dict[str, str | bool]:
     current = sentry.VERSION
 
-    latest = get_latest_version() or current
+    latest = current
+    if settings.SENTRY_SELF_HOSTED:
+        latest = options.get("sentry:latest_version") or current
     upgrade_available = parse_version(latest) > parse_version(current)
     build = sentry.__build__ or current
 

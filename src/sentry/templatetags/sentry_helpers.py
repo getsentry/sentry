@@ -10,6 +10,7 @@ from typing import cast
 from urllib.parse import quote, urlencode
 
 from django import template
+from django.conf import settings
 from django.template import Context
 from django.template.defaultfilters import stringfilter
 from django.utils import timezone as django_timezone
@@ -20,7 +21,6 @@ from packaging.version import parse as parse_version
 from sentry import options
 from sentry.api.serializers import serialize as serialize_func
 from sentry.utils import json
-from sentry.utils.latest_version import get_latest_version
 from sentry.utils.strings import soft_break as _soft_break
 from sentry.utils.strings import soft_hyphenate, truncatechars
 
@@ -284,7 +284,9 @@ def get_sentry_version(context: Context) -> str:
 
     current = sentry.VERSION
 
-    latest = get_latest_version() or current
+    latest = current
+    if settings.SENTRY_SELF_HOSTED:
+        latest = options.get("sentry:latest_version") or current
     update_available = parse_version(latest) > parse_version(current)
     build = sentry.__build__ or current
 
