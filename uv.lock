@@ -2431,7 +2431,7 @@ requires-dist = [
     { name = "sentry-redis-tools", specifier = ">=0.5.0" },
     { name = "sentry-relay", specifier = ">=0.10.3" },
     { name = "sentry-scm", specifier = ">=4.2.0" },
-    { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.1.0b1" },
+    { name = "sentry-sdk", extras = ["http2"], specifier = ">=3.1.0b2" },
     { name = "sentry-usage-accountant", specifier = ">=0.0.10" },
     { name = "sentry-viewercontext", specifier = ">=0.2.0" },
     { name = "simplejson", specifier = ">=3.17.6" },
@@ -2659,14 +2659,14 @@ wheels = [
 
 [[package]]
 name = "sentry-sdk"
-version = "3.1.0b1"
+version = "3.1.0b2"
 source = { registry = "https://pypi.devinfra.sentry.io/simple" }
 dependencies = [
     { name = "certifi" },
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_sdk-3.1.0b1-py3-none-any.whl", hash = "sha256:869a358925b97695e442d1f17b2145060b1cbf465eb97b38e8eddf37570bd4dc" },
+    { url = "https://pypi.devinfra.sentry.io/wheels/sentry_sdk-3.1.0b2-py3-none-any.whl", hash = "sha256:74040749071330b58c06a7ad16ddbb58eed1a62394402b30a4a7ff0137663335" },
 ]
 
 [package.optional-dependencies]
