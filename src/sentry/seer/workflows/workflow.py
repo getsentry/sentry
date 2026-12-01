@@ -126,7 +126,10 @@ class SeerWorkflow:
         cls,
         *,
         organization_id: int,
-        strategy: Literal[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION],
+        strategy: Literal[
+            SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            SeerWorkflowStrategy.ANOMALY_INVESTIGATION,
+        ],
         enabled: bool = ...,
         scope: ProjectSelection,
         environments: Sequence[str] = ...,
