@@ -5,8 +5,13 @@ import {act, render} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
+import {loadThemeCss} from 'sentry/utils/loadThemeCss';
 
 import {ThemeAndStyleProvider} from './themeAndStyleProvider';
+
+jest.mock('sentry/utils/loadThemeCss', () => ({
+  loadThemeCss: jest.fn(() => Promise.resolve()),
+}));
 
 function userWithTheme(theme: 'light' | 'dark' | 'system') {
   const user = UserFixture();
@@ -33,6 +38,7 @@ function bodyBackgroundRules() {
 describe('ThemeAndStyleProvider', () => {
   beforeEach(() => {
     OrganizationStore.reset();
+    jest.mocked(loadThemeCss).mockClear();
   });
 
   afterEach(() => {
@@ -76,6 +82,12 @@ describe('ThemeAndStyleProvider', () => {
       );
     });
 
+    it('loads theme.css', () => {
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(loadThemeCss).toHaveBeenCalled();
+    });
+
     it('defaults to system without a user', () => {
       // @ts-expect-error logged-out pages have no user
       ConfigStore.set('user', null);
@@ -94,6 +106,7 @@ describe('ThemeAndStyleProvider', () => {
       render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
 
       expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
+      expect(loadThemeCss).not.toHaveBeenCalled();
     });
 
     it('removes a rendered data-color-scheme once the organization loads', () => {
@@ -104,6 +117,7 @@ describe('ThemeAndStyleProvider', () => {
 
       act(() => OrganizationStore.onUpdate(OrganizationFixture({features: []})));
       expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
+      expect(loadThemeCss).not.toHaveBeenCalled();
     });
 
     it('keeps the dark body colors from the Emotion theme', () => {
@@ -127,9 +141,11 @@ describe('ThemeAndStyleProvider', () => {
 
       render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
       expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
+      expect(loadThemeCss).not.toHaveBeenCalled();
 
       act(() => OrganizationStore.onUpdate(themeVariantsOrganization));
       expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
+      expect(loadThemeCss).toHaveBeenCalled();
     });
 
     it('does not add data-color-scheme before the organization loads', () => {
@@ -138,6 +154,7 @@ describe('ThemeAndStyleProvider', () => {
       render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
 
       expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
+      expect(loadThemeCss).not.toHaveBeenCalled();
     });
   });
 });

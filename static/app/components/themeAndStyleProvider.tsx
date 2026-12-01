@@ -1,17 +1,17 @@
-import {Fragment, lazy, useLayoutEffect, useRef} from 'react';
+import {Fragment, lazy, useEffect, useLayoutEffect, useRef} from 'react';
 import {createPortal} from 'react-dom';
 import createCache from '@emotion/cache';
 import {CacheProvider, ThemeProvider} from '@emotion/react';
 import {useStore} from 'zustand';
 
 import {darkTheme, lightTheme} from '@sentry/scraps/theme';
-import '@sentry/scraps/theme.css';
 
 import {printConsoleBanner} from 'sentry/bootstrap/printConsoleBanner';
 import {NODE_ENV} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {GlobalStyles} from 'sentry/styles/global';
+import {loadThemeCss} from 'sentry/utils/loadThemeCss';
 
 const SentryComponentInspector =
   NODE_ENV === 'development'
@@ -46,8 +46,8 @@ export function ThemeAndStyleProvider({children}: Props) {
     state => state.user?.options.theme ?? 'system'
   );
 
-  // data-color-scheme opts the page into the theme.css styles, so only theme
-  // variants organizations get it and everyone else keeps today's rendering.
+  // theme.css and data-color-scheme are only for theme variants organizations,
+  // so everyone else keeps today's rendering.
   const hasThemeVariants = useStore(
     OrganizationStore,
     state => state.organization?.features.includes('theme-variants') ?? false
@@ -63,6 +63,12 @@ export function ThemeAndStyleProvider({children}: Props) {
       delete document.documentElement.dataset.colorScheme;
     }
   }, [colorScheme, hasThemeVariants, organizationLoading]);
+
+  useEffect(() => {
+    if (hasThemeVariants) {
+      loadThemeCss();
+    }
+  }, [hasThemeVariants]);
 
   const theme = colorMode === 'dark' ? darkTheme : lightTheme;
 
