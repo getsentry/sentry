@@ -37,7 +37,7 @@ from sentry.seer.autofix.pr_iteration.feedback_sources.github_comment import (
 )
 from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY
 from sentry.seer.autofix.steps import AutofixStep
-from sentry.seer.autofix.utils import AutofixStoppingPoint
+from sentry.seer.autofix.utils import AGENTIC_TRIAGE_COHORT_OPTION, AutofixStoppingPoint
 from sentry.seer.credits import SeerOperation
 from sentry.seer.models import SeerPermissionError
 from sentry.testutils.cases import TestCase
@@ -105,7 +105,6 @@ class TestTriggerAutofixFeature(TestCase):
         assert client_kwargs["organization"] == self.group.organization
         assert client_kwargs["project"] == self.group.project
         assert client_kwargs["group"] == self.group
-        assert client_kwargs["enable_bash_mode"] is True
 
         # A rerun uses the existing mirror rather than creating another one.
         run_kwargs = client.continue_feature_run.call_args.kwargs
@@ -303,6 +302,30 @@ class TestTriggerAutofixFeature(TestCase):
         assert start_kwargs["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
         mock_quotas.backend.check_seer_quota.assert_not_called()
         mock_quotas.backend.record_seer_run.assert_not_called()
+
+    @with_feature("organizations:seer-agentic-triage-cohort-gating")
+    def test_cohort_gating_free_cohort_skips_quota_check(self) -> None:
+        self.organization.update_option(AGENTIC_TRIAGE_COHORT_OPTION, "free")
+        fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
+
+        with (
+            patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as MockClient,
+            patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
+        ):
+            MockClient.return_value.start_feature_run.return_value = fake_run
+
+            run = trigger_autofix_feature(
+                self.group,
+                AutofixFeatureArgs(
+                    referrer=AutofixReferrer.AGENTIC_TRIAGE,
+                    step=AutofixStep.ROOT_CAUSE,
+                    step_args=RCAStepArgs(),
+                    allow_free_cohort=True,
+                ),
+            )
+
+        assert run is fake_run
+        mock_quotas.backend.check_seer_quota.assert_not_called()
 
     def test_non_free_cohort_org_checks_quota_and_records_usage(self) -> None:
         fake_run = self.create_seer_run(organization=self.organization, type="feature_run")
@@ -566,7 +589,6 @@ class TestTriggerAutofixFeature(TestCase):
 
         client_kwargs = mock_client_cls.call_args.kwargs
         assert client_kwargs["user"] == user
-        assert client_kwargs["enable_bash_mode"] is True
         assert client_kwargs["enable_coding"] is False
 
     def test_code_changes_enables_coding(self) -> None:
@@ -594,7 +616,6 @@ class TestTriggerAutofixFeature(TestCase):
             "agent_run_options"
         ]
         assert agent_run_options["enable_coding"] is True
-        assert agent_run_options["enable_pr_context_tools"] is False
 
     def test_pr_iteration_enables_coding_and_sends_its_step_args(self) -> None:
         fake_run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
@@ -629,7 +650,6 @@ class TestTriggerAutofixFeature(TestCase):
         assert mock_client_cls.call_args.kwargs["enable_coding"] is True
         continue_kwargs = mock_client_cls.return_value.continue_feature_run.call_args.kwargs
         assert continue_kwargs["agent_run_options"]["enable_coding"] is True
-        assert continue_kwargs["agent_run_options"]["enable_pr_context_tools"] is True
         assert continue_kwargs["payload"]["step_args"] == {
             "iteration_index": 2,
             "iteration_id": 41,
@@ -1051,7 +1071,6 @@ class TestContinueSingleRunFromPrFeedback(TestCase):
         assert payload["pr_feedback"]["iteration_id"] == 7
         assert payload["pr_feedback"]["feedback"] == serialize_feedback(self.feedback)
         assert payload["pr_internal_settings"]["commit_author"] == self.author
-        assert kwargs["agent_run_options"]["enable_pr_context_tools"] is True
         assert kwargs["agent_run_options"]["enable_write_pull_request"] is True
         assert mock_client_cls.call_args.kwargs["user"] is None
 

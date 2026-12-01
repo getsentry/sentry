@@ -16,6 +16,7 @@ import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
+import {Placeholder} from 'sentry/components/placeholder';
 import {TimeSince} from 'sentry/components/timeSince';
 import {UnreadIndicator} from 'sentry/components/unreadIndicator';
 import {t} from 'sentry/locale';
@@ -33,13 +34,19 @@ import {INBOX_SUBJECT_CONFIG} from './utils';
 
 interface InboxItemListProps {
   filters: InboxFilters;
+  isLoading: boolean;
   items: InboxItem[];
   selectedItemId: string | null;
 }
 
-export function InboxItemList({items, selectedItemId, filters}: InboxItemListProps) {
+export function InboxItemList({
+  items,
+  selectedItemId,
+  filters,
+  isLoading,
+}: InboxItemListProps) {
   return (
-    <Stack as="ul" padding="0" margin="0">
+    <Stack as="ul" aria-busy={isLoading} padding="0" margin="0">
       {items.map(item => (
         <InboxItemListItem
           key={item.id}
@@ -48,6 +55,26 @@ export function InboxItemList({items, selectedItemId, filters}: InboxItemListPro
           isSelected={item.id === selectedItemId}
         />
       ))}
+      {isLoading &&
+        Array.from({length: 3}, (_, index) => (
+          <Grid
+            as="li"
+            key={index}
+            aria-hidden="true"
+            columns="16px minmax(0, 1fr) 24px"
+            align="center"
+            gap="sm xl"
+            padding="xl"
+            borderBottomColor="primary"
+          >
+            <Placeholder width="16px" height="16px" />
+            <Placeholder width="75%" height="16px" />
+            <Placeholder height="12px" />
+            <Container column="2">
+              <Placeholder width="50%" height="12px" />
+            </Container>
+          </Grid>
+        ))}
     </Stack>
   );
 }
@@ -137,7 +164,7 @@ function InboxItemRow({
   });
 
   return (
-    <Container position="relative" padding="xl" borderBottom="primary">
+    <Container position="relative" padding="xl" borderBottomColor="primary">
       {props => (
         <ItemRow {...props} data-inbox-item data-selected={isSelected}>
           <InteractionStateLayer />

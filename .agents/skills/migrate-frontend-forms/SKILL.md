@@ -588,7 +588,9 @@ return (
 );
 ```
 
-A form that's never actually submitted bypasses validation, pending/disabled state, and field-error wiring.
+A form that's never actually submitted bypasses validation, submission state, and field-error wiring.
+
+Keep submit buttons enabled. Do not carry over legacy `disabled` conditions or add guards based on `canSubmit`, validity, dirty state, empty values, or pending state. Let submission run Zod validation and show field errors; do not duplicate validation in button state.
 
 ## Display-Only Information
 
@@ -661,9 +663,13 @@ This script (`./scripts/extractFormFields.ts`) scans all TSX files, finds `<Form
 
 If the legacy `JsonForm` being migrated was already indexed by SettingsSearch (i.e., it had entries in `sentry/data/forms`), you **must** add a `FormSearch` wrapper to the new form so search functionality is preserved. The old and new sources coexist — new registry entries take precedence over old ones for the same route + field combination — but once you remove the legacy form the old entries will disappear.
 
+## Zod Validation
+
+Prefer built-in Zod validators (`.min()`, `.max()`, `.email()`, `z.enum()`, etc.). Most forms do not need `.refine()` or `.superRefine()`; reserve them for constraints that built-in validators cannot express, such as matching two fields. Do not reimplement required, length, format, or range checks with refinements. For conditionally required fields, use the rendered `AppField` validator described below.
+
 ## Handling Nullable Initial Values
 
-Legacy select fields often started with an empty/undefined value and required a selection. When the field is always required, use `.nullable().refine()` in the schema, type `defaultValues` with `z.input<typeof schema>`, and call `schema.parse(value)` in `onSubmit`.
+Use this exception only for a required field that must start as `null` and whose submitted type must exclude `null`. Do not add `.nullable().refine()` to fields with valid non-null defaults or where `null` is an accepted value. When this exception applies, use `.nullable().refine()` in the schema, type `defaultValues` with `z.input<typeof schema>`, and call `schema.parse(value)` in `onSubmit`.
 
 **Old:**
 
@@ -700,7 +706,7 @@ const form = useScrapsForm({
 });
 ```
 
-This pattern is necessary whenever a required field has no meaningful initial value. The `z.input` / `z.output` distinction ensures the form accepts `null` as default while the mutation receives the validated, non-null type.
+Use this pattern only when the nullable-input/non-null-output distinction is needed. The `z.input` / `z.output` distinction ensures the form accepts `null` as default while the mutation receives the validated, non-null type.
 
 ## Conditionally Required Fields
 
@@ -743,6 +749,8 @@ For a nullable number field, use `z.number().nullable()` in the form schema and 
 - [ ] Replace JsonForm/FormModel with useScrapsForm or AutoSaveForm
 - [ ] No generics on `useMutation` — type the `mutationFn` payload and use `fetchMutation<T>` for the return type
 - [ ] When using `useScrapsForm` with a Save button: mutation runs in `onSubmit`, triggered by `<form.SubmitButton>` (no form that's never submitted)
+- [ ] Keep submit buttons enabled; let Zod report invalid submissions instead of disabling the button
+- [ ] Prefer built-in Zod validators; justify any `.refine()` or `.superRefine()`
 - [ ] Convert input field config objects to JSX AppField components
 - [ ] Convert display-only content to `DisplayField.Row` or `DisplayField.Stack`, without schema or form-state entries
 - [ ] Validate conditionally required fields on the rendered `AppField`, with a permissive form schema

@@ -53,6 +53,7 @@ from sentry.seer.endpoints.group_ai_autofix import RUN_IN_FLIGHT_CODE
 from sentry.seer.endpoints.utils import (
     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL,
     ResolvedSeerRun,
+    record_manual_continuation,
     refuse_service_account_token,
     resolve_seer_run,
     seer_out_of_credits_response,
@@ -80,6 +81,7 @@ _CHAT_REFERRER_RE = re.compile(r"[a-z0-9_]+(?:\.[a-z0-9_]+)*")
 class SeerAgentChatStateResponse(BaseModel):
     session: SeerRunState
     sentry_run_id: str | None
+    owner_only: bool
     feature_id: str | None = None
 
 
@@ -166,11 +168,6 @@ class SeerAgentChatSerializer(serializers.Serializer):
             "Client-rendered send times, e.g. local time with its zone name plus the "
             "same instant in UTC. Passed through to the agent as display strings."
         ),
-    )
-    override_bash_mode_enabled = serializers.BooleanField(
-        required=False,
-        default=False,
-        help_text="Override bash mode tools.",
     )
     override_ce_enable = serializers.BooleanField(
         required=False,
@@ -377,6 +374,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 SeerAgentChatStateResponse(
                     session=session,
                     sentry_run_id=resolved.uuid,
+                    owner_only=resolved.owner_only,
                     feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
                 ).dict()
             )
@@ -427,7 +425,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         page_name = validated_data.get("page_name")
         page_location = validated_data.get("page_location")
         sent_at = validated_data.get("sent_at")
-        override_bash_mode_enabled = validated_data["override_bash_mode_enabled"]
         override_ce_enable = validated_data["override_ce_enable"]
         override_code_mode_enable = validated_data.get("override_code_mode_enable")
         ui_tools = validated_data.get("ui_tools")
@@ -475,6 +472,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
 
             single_run_response = _maybe_reply_to_single_run(request, organization, resolved, query)
             if single_run_response is not None:
+                if single_run_response.status_code == 200:
+                    record_manual_continuation(request, run_id=resolved.seer_run_state_id)
                 return single_run_response
 
         is_dashboard_generate_run = resolved is not None and _is_dashboard_generate_run(
@@ -493,7 +492,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 )
 
         try:
-            # Seer only exposes write_pull_request when coding and bash mode are also on.
+            # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
                 "organizations:ask-seer-create-pr", organization, actor=request.user
             )
@@ -508,7 +507,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 organization,
                 request.user,
                 is_interactive=True,
-                enable_bash_mode=override_bash_mode_enabled or has_create_pr,
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
                 enable_code_mode_tools=enable_code_mode_tools,
@@ -535,6 +533,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     ui_tools=ui_tools,
                     request=request,
                 )
+                record_manual_continuation(request, run_id=resolved.seer_run_state_id)
                 # A new message closes a popup still asking to fix repository access.
                 record_scm_connect_new_message(
                     organization, acting_user_id(request.user), resolved.seer_run_state_id

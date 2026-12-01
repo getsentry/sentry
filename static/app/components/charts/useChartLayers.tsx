@@ -8,8 +8,10 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
-import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
+import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
 import type {AnnotationItem, AnnotationKind} from './annotations/types';
 import {useAnnotationItems} from './annotations/useAnnotationItems';
@@ -20,9 +22,23 @@ const FLAGS_LAYER = 'flags';
 const CONFIDENCE_LAYER = 'confidence';
 const CHANGES_LAYER = 'changes';
 
+// Logs and Metrics charts don't offer releases, flags, or changes yet.
+const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
+
+// Only sampled, extrapolated datasets have low-confidence data points.
+const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
+
 interface UseChartLayersParams {
   dataset: DiscoverDatasets;
   interval: string;
+  /**
+   * The chart's plotted data. The Confidence layer can only be selected when some of it is low confidence.
+   */
+  plottables: Plottable[];
   source: DroppedDataAnalyticsSource;
   enabled?: boolean;
   hidden?: boolean;
@@ -30,18 +46,22 @@ interface UseChartLayersParams {
 
 /**
  * The context layers drawn on a time series chart, and the single Layers
- * control that toggles them.
+ * control that toggles them. The dataset and the organization's feature flags
+ * decide which layers the chart offers.
  */
 export function useChartLayers({
   dataset,
   interval,
+  plottables,
   source,
   enabled = true,
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
   const areAnnotationsEnabled =
-    enabled && organization.features.includes('timeseries-annotations');
+    enabled &&
+    ANNOTATION_DATASETS.has(dataset) &&
+    organization.features.includes('timeseries-annotations');
   const {
     release: releaseItems,
     flag: flagItems,
@@ -73,8 +93,12 @@ export function useChartLayers({
   );
 
   const isConfidenceEnabled =
-    enabled && organization.features.includes('data-browsing-time-series-confidence');
+    enabled &&
+    CONFIDENCE_DATASETS.has(dataset) &&
+    organization.features.includes('data-browsing-time-series-confidence');
   const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
+  const hasLowConfidence = hasLowConfidencePlottables(plottables);
+  const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
@@ -120,7 +144,13 @@ export function useChartLayers({
       : undefined;
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
-    ? {value: CONFIDENCE_LAYER, label: t('Confidence'), selected: isConfidenceLayerOn}
+    ? {
+        value: CONFIDENCE_LAYER,
+        label: t('Confidence'),
+        selected: isConfidenceLayerSelected,
+        disabled: !hasLowConfidence,
+        tooltip: hasLowConfidence ? undefined : t('No low-confidence data in this chart'),
+      }
     : undefined;
 
   const changesLayer: ChartLayer | undefined =
@@ -149,6 +179,7 @@ export function useChartLayers({
       setIsConfidenceLayerOn(selected);
       trackAnalytics('explore.confidence.layer_toggled', {
         organization,
+        dataset,
         source,
         selected,
       });
@@ -183,6 +214,6 @@ export function useChartLayers({
     annotations,
     layerControl,
     onAnnotationClick,
-    showConfidence: isConfidenceEnabled && isConfidenceLayerOn,
+    showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
   };
 }

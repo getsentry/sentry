@@ -9,6 +9,10 @@ import pytest
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+)
 from sentry.api.endpoints.timeseries import IncompleteReason
 from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.testutils.cases import APITestCase, SnubaTestCase
@@ -167,6 +171,27 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
                 assert response.data == {
                     "detail": "comparisonDelta is not supported with topEvents"
                 }
+
+    def test_non_aggregate_yaxis_rejected(self) -> None:
+        project = self.create_project(organization=self.org)
+        for dataset in ["errors", "discover"]:
+            with self.feature("organizations:discover-basic"):
+                response = self.client.get(
+                    reverse(
+                        self.endpoint,
+                        kwargs={"organization_id_or_slug": self.org.slug},
+                    ),
+                    data={
+                        "project": project.id,
+                        "dataset": dataset,
+                        "yAxis": ["count()", "release"],
+                    },
+                )
+
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": "Invalid yAxis 'release': expected a function or equation"
+            }
 
     def test_no_transformations_when_feature_disabled(self) -> None:
         with self.feature(
@@ -857,6 +882,21 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
         )
 
         mock_sdk_logger.warning.assert_not_called()
+
+    def test_legacy_dataset_brownout(self) -> None:
+        data = {"interval": "1h", "statsPeriod": "1d", "project": [self.project.id]}
+        brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
+        with self.settings(SENTRY_SELF_HOSTED=False), freeze_time(brownout):
+            response = self._api_token_request(
+                data,
+                features={
+                    "organizations:discover-basic": True,
+                    "organizations:legacy-datasets-api-brownout": True,
+                },
+            )
+
+        assert response.status_code == 410
+        assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}
 
 
 class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):

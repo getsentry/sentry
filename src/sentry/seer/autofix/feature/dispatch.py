@@ -49,7 +49,9 @@ from sentry.seer.autofix.pr_iteration.feedback import (
 from sentry.seer.autofix.single_run import CODING_AGENT_HANDOFF_KEY, hands_off_to_coding_agent
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.autofix.utils import (
+    AgenticTriageCohort,
     AutofixStoppingPoint,
+    get_agentic_triage_cohort,
     get_automation_handoff,
     get_event_matched_project_repo_ids,
     is_free_cohort_org,
@@ -214,7 +216,11 @@ def check_autofix_billing(
     # Check quota for non-token-billed orgs once per run.
     # Free cohort orgs skip quota when the caller passes skip_quota_for_free_cohort=True.
     # Only agentic triage does, and it is not exposed via API.
-    skips_quota = skip_quota_for_free_cohort and is_free_cohort_org(organization)
+    skips_quota = skip_quota_for_free_cohort and (
+        get_agentic_triage_cohort(organization) is AgenticTriageCohort.FREE
+        if features.has("organizations:seer-agentic-triage-cohort-gating", organization)
+        else is_free_cohort_org(organization)
+    )
     uses_quota = is_new_run and not skips_quota
     if uses_quota and not quotas.backend.check_seer_quota(
         org_id=organization.id,
@@ -254,7 +260,6 @@ def continue_single_run(
         pr_internal_settings=(
             _single_run_pr_internal_settings(group, referrer) if open_pr else None
         ),
-        enable_pr_context_tools=False,
         referrer=referrer,
     )
 
@@ -288,7 +293,6 @@ def continue_single_run_from_pr_feedback(
             if enable_coding
             else None
         ),
-        enable_pr_context_tools=True,
         referrer=referrer,
         pr_feedback=PrIterationStepArgs(
             iteration_index=iteration_index,
@@ -306,7 +310,6 @@ def _continue_single_run(
     user: User | RpcUser | None,
     enable_coding: bool,
     pr_internal_settings: AutofixSingleRunPrInternalSettings | None,
-    enable_pr_context_tools: bool,
     referrer: AutofixReferrer,
     pr_feedback: PrIterationStepArgs | None = None,
 ) -> SeerRun:
@@ -330,7 +333,6 @@ def _continue_single_run(
         is_context_engine_enabled=False,
         enable_frontend_code_search=False,
         enable_coding=enable_coding,
-        enable_pr_context_tools=enable_pr_context_tools,
         enable_write_pull_request=pr_internal_settings is not None,
     )
 
@@ -340,7 +342,6 @@ def _continue_single_run(
         group=group,
         user=user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
     return client.continue_feature_run(
         existing_agent_run=agent_run,
@@ -483,14 +484,12 @@ def trigger_autofix_feature(
         group=group,
         user=args.user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
 
     agent_run_options = AgentRunOptions(
         is_context_engine_enabled=False,
         enable_frontend_code_search=False,
         enable_coding=enable_coding,
-        enable_pr_context_tools=args.step == AutofixStep.PR_ITERATION,
     )
     if args.step == AutofixStep.PR_ITERATION and features.has(
         "organizations:autofix-pr-iteration-pin-to-pr-head", group.organization
