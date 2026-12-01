@@ -8,6 +8,7 @@ import {
   renderGlobalModal,
   screen,
   userEvent,
+  waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
@@ -62,7 +63,7 @@ describe('uptime/edit', () => {
     expect(screen.getByRole('menuitemradio', {name: 'Foo Bar'})).toBeChecked();
   });
 
-  it('can delete rule', async () => {
+  it('deletes the rule and returns to the monitor list', async () => {
     const {organization, project} = initializeOrg();
     OrganizationStore.onUpdate(organization);
 
@@ -76,7 +77,7 @@ describe('uptime/edit', () => {
       body: uptimeRule,
     });
 
-    render(
+    const {router} = render(
       <UptimeRulesEdit
         onChangeTitle={handleChangeTitle}
         organization={organization}
@@ -96,5 +97,10 @@ describe('uptime/edit', () => {
     const modal = await screen.findByRole('dialog');
     await userEvent.click(within(modal).getByRole('button', {name: 'Delete Rule'}));
     expect(deleteRule).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(router.location.pathname).toBe(
+        `/organizations/${organization.slug}/monitors/`
+      );
+    });
   });
 });
