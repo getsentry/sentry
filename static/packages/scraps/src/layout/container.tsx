@@ -92,16 +92,17 @@ interface ContainerLayoutProps {
    */
   borderColor?: Responsive<BorderVariant>;
   /**
-   * Draws a solid border on one side in this color. Its width comes from
-   * `borderWidth`, 1px by default. `none` removes that side.
+   * Colors one side of the border drawn by `borderColor` or `borderWidth`. With
+   * neither set, draws only this side. Its width comes from `borderWidth`, 1px
+   * by default. `none` removes that side.
    */
   borderTopColor?: Responsive<BorderVariant>;
   borderBottomColor?: Responsive<BorderVariant>;
   borderLeftColor?: Responsive<BorderVariant>;
   borderRightColor?: Responsive<BorderVariant>;
   /**
-   * Width of the drawn border sides, as a key of `theme.border`. Set alone, it
-   * draws a border on all sides in the `primary` color.
+   * Width of the drawn border sides, as a key of `theme.border`. Without
+   * `borderColor`, it draws a border on all sides in the `primary` color.
    */
   borderWidth?: Responsive<BorderWidthToken>;
 

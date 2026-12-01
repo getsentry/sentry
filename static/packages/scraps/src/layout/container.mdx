@@ -149,7 +149,7 @@ Any border token works, written as its path in `tokens.border`, for example `neu
 
 `borderWidth` sets the width of the border. Any border width token works, written as its key in `theme.border`: `0`, `md` (1px), `lg` (1.5px), `xl` (2px) or `2xl` (4px).
 
-On its own, `borderWidth` draws a border on all sides in the `primary` color. With `borderColor` it sets that border's width, and with a single-side color prop it sets the width of that side only.
+Without `borderColor`, `borderWidth` draws a border on all sides in the `primary` color, so setting a width is never invisible. A single-side color prop then recolors its side. To draw one thick side only, set `borderColor="none"` and the side color.
 
 <Storybook.Demo>
   <Flex gap="md">
@@ -159,13 +159,17 @@ On its own, `borderWidth` draws a border on all sides in the `primary` color. Wi
     <Container padding="md" radius="md" borderColor="accent.vibrant" borderWidth="xl">
       accent.vibrant xl
     </Container>
+    <Container padding="md" radius="md" borderTopColor="accent.vibrant" borderWidth="xl">
+      xl, accent.vibrant top
+    </Container>
     <Container
       padding="md"
       radius="md"
+      borderColor="none"
       borderBottomColor="accent.vibrant"
       borderWidth="2xl"
     >
-      bottom 2xl
+      bottom 2xl only
     </Container>
   </Flex>
 </Storybook.Demo>
@@ -176,8 +180,16 @@ On its own, `borderWidth` draws a border on all sides in the `primary` color. Wi
 <Container borderColor="accent.vibrant" borderWidth="xl" radius="md">
   accent.vibrant xl
 </Container>
-<Container borderBottomColor="accent.vibrant" borderWidth="2xl" radius="md">
-  bottom 2xl
+<Container borderTopColor="accent.vibrant" borderWidth="xl" radius="md">
+  xl, accent.vibrant top
+</Container>
+<Container
+  borderColor="none"
+  borderBottomColor="accent.vibrant"
+  borderWidth="2xl"
+  radius="md"
+>
+  bottom 2xl only
 </Container>
 ```
 

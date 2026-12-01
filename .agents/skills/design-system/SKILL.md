@@ -39,7 +39,7 @@ Base layout component that supports all common layout properties. Flex, Grid, an
 - `margin`, `marginTop`, etc.: SpaceSize tokens (deprecated, prefer gap)
 - `width`, `height`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`
 - `borderColor` (all sides), `borderTopColor`, `borderBottomColor`, `borderLeftColor`, `borderRightColor` (one side): BorderVariant tokens. Draws a solid border, 1px unless `borderWidth` is set
-- `borderWidth`: BorderWidthToken (a key of `theme.border`). On its own it draws all sides in `primary`
+- `borderWidth`: BorderWidthToken (a key of `theme.border`). Without `borderColor` it draws all sides in `primary`; a side color then recolors only its side. For one thick side only, add `borderColor="none"`
 - `radius`: RadiusSize tokens
 - `overflow`, `overflowX`, `overflowY`: "visible" | "hidden" | "scroll" | "auto"
 - `background`: BackgroundToken (a path into `tokens.background`)

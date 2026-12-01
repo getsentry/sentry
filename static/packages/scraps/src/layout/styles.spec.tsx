@@ -259,6 +259,17 @@ describe('getBorderStyles', () => {
     expect(getBorderStyles({}, theme)).toBeUndefined();
   });
 
+  it('recolors one side of the border a width draws', () => {
+    expect(
+      getBorderStyles({borderWidth: 'xl', borderTopColor: 'danger.vibrant'}, theme)
+    ).toBe(
+      getBorderStyles(
+        {borderColor: 'primary', borderWidth: 'xl', borderTopColor: 'danger.vibrant'},
+        theme
+      )
+    );
+  });
+
   it('treats an empty responsive object as omitted', () => {
     expect(getBorderStyles({borderColor: {}, borderTopColor: {}}, theme)).toBeUndefined();
     expect(getBorderStyles({borderWidth: 'xl', borderTopColor: {}}, theme)).toBe(

@@ -302,19 +302,20 @@ export function getBorderEdge(
 }
 
 /**
- * Resolves the border props into CSS. `borderColor` draws all sides, a side
- * color draws one side, and `borderWidth` sets the width of the drawn sides.
- * The width defaults to 1px, and `borderWidth` alone draws all sides in the
- * `primary` color.
+ * Resolves the border props into CSS. `borderColor` draws all sides, and
+ * `borderWidth` sets their width; without `borderColor` it draws them in
+ * `primary`. A side color recolors its side, or draws only that side when
+ * neither prop is set. The width defaults to 1px.
  */
 export function getBorderStyles(props: BorderProps, theme: Theme): string | undefined {
   const sides = BORDER_SIDES.flatMap(([side, prop]) => {
     const value = props[prop];
     return hasValue(value) ? [[side, value] as const] : [];
   });
+  // A width alone draws a `primary` border, so setting it is never invisible.
   const allSides = hasValue(props.borderColor)
     ? props.borderColor
-    : hasValue(props.borderWidth) && sides.length === 0
+    : hasValue(props.borderWidth)
       ? 'primary'
       : undefined;
 

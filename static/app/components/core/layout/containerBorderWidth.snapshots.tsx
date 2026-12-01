@@ -43,11 +43,11 @@ describe('Container', () => {
       <Gallery>
         <Swatch borderColor="accent.vibrant">purple</Swatch>
         <Swatch borderWidth="xl">thick default</Swatch>
-        <Swatch borderBottomColor="accent.vibrant" borderWidth="2xl">
-          thick purple bottom
-        </Swatch>
         <Swatch borderWidth="xl" borderTopColor="danger.vibrant">
-          thick red top
+          thick default, red top
+        </Swatch>
+        <Swatch borderColor="none" borderBottomColor="accent.vibrant" borderWidth="2xl">
+          thick purple bottom only
         </Swatch>
       </Gallery>
     ),
