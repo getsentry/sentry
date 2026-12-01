@@ -259,6 +259,7 @@ export const useSeerExplorer = () => {
       query: string;
       requestId: string;
       retryBlockId: string | undefined;
+      retryInputRevision: number | null | undefined;
       runId: SeerExplorerRunId | null;
       screenshot: string | undefined;
       sentAt: string[];
@@ -279,6 +280,7 @@ export const useSeerExplorer = () => {
           query: params.query,
           insert_index: params.insertIndex,
           retry_block_id: params.retryBlockId,
+          retry_input_revision: params.retryInputRevision,
           on_page_context: params.screenshot,
           page_name: params.pageName,
           page_location: params.pageLocation,
@@ -502,7 +504,7 @@ export const useSeerExplorer = () => {
   const sendMessage = useCallback(
     (
       query: string,
-      retry?: {blockId: string; insertIndex: number},
+      retry?: {blockId: string; insertIndex: number; inputRevision?: number | null},
       explicitRunId?: SeerExplorerRunId | null,
       explicitChatPrompt?: ChatPrompt | null
     ) => {
@@ -574,6 +576,7 @@ export const useSeerExplorer = () => {
         requestId,
         insertIndex: retry?.insertIndex,
         retryBlockId: retry?.blockId,
+        retryInputRevision: retry?.inputRevision,
         runId: effectiveRunId,
         orgSlug,
         pageName,

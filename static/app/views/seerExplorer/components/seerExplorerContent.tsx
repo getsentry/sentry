@@ -288,6 +288,7 @@ export function SeerExplorerContent({
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   const canRetry =
     sessionData?.status === 'processing' || sessionData?.status === 'error';
+  const inputRevision = sessionData?.input_revision;
   const retryTarget = useMemo(() => {
     if (!canRetry) {
       return null;
@@ -299,11 +300,12 @@ export function SeerExplorerContent({
     }
     return {
       blockId: block.id,
+      inputRevision,
       insertIndex,
       query: block.message.content,
       chatPrompt: getBlockChatPrompt(block),
     };
-  }, [blocks, canRetry]);
+  }, [blocks, canRetry, inputRevision]);
   const isAwaitingUserInput = sessionData?.status === 'awaiting_user_input';
   const pendingInput = sessionData?.pending_user_input ?? null;
   const isAgentWriteApprovalPending =
@@ -767,8 +769,8 @@ export function SeerExplorerContent({
       return;
     }
     // Seer rebuilds the retried message from this request, so resend the question it answered.
-    const {query, blockId, insertIndex} = retryTarget;
-    sendMessage(query, {blockId, insertIndex}, undefined, retryTarget.chatPrompt);
+    const {query, chatPrompt: retryChatPrompt, ...retry} = retryTarget;
+    sendMessage(query, retry, undefined, retryChatPrompt);
     userScrolledUpRef.current = false;
   }, [readOnly, isSendBlocked, retryTarget, sendMessage]);
 

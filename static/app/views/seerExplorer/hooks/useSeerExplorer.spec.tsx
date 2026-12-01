@@ -850,7 +850,7 @@ describe('useSeerExplorer', () => {
       MockApiClient.addMockResponse({
         url,
         method: 'GET',
-        body: {session: {blocks: loaded, status: 'completed'}},
+        body: {session: {blocks: loaded, input_revision: 2, status: 'completed'}},
       });
       const postMock = MockApiClient.addMockResponse({
         url,
@@ -895,6 +895,7 @@ describe('useSeerExplorer', () => {
       );
       expect(postMock.mock.calls[0][1].data.insert_index).toBeUndefined();
       expect(postMock.mock.calls[0][1].data.retry_block_id).toBeUndefined();
+      expect(postMock.mock.calls[0][1].data.retry_input_revision).toBeUndefined();
     });
 
     it('reloads the chat when a retry is out of date', async () => {
@@ -936,7 +937,11 @@ describe('useSeerExplorer', () => {
         },
       });
       act(() =>
-        result.current.sendMessage('Question', {blockId: 'user-1', insertIndex: 0})
+        result.current.sendMessage('Question', {
+          blockId: 'user-1',
+          inputRevision: 0,
+          insertIndex: 0,
+        })
       );
 
       await waitFor(() =>
@@ -948,7 +953,11 @@ describe('useSeerExplorer', () => {
       expect(postMock).toHaveBeenCalledWith(
         url,
         expect.objectContaining({
-          data: expect.objectContaining({insert_index: 0, retry_block_id: 'user-1'}),
+          data: expect.objectContaining({
+            insert_index: 0,
+            retry_block_id: 'user-1',
+            retry_input_revision: 0,
+          }),
         })
       );
       expect(result.current.requestError).toBeNull();

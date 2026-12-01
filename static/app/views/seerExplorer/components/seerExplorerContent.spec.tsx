@@ -1135,6 +1135,7 @@ describe('SeerExplorerContent', () => {
               timestamp: '2024-01-01T00:02:00Z',
             },
           ],
+          input_revision: 1,
           status: 'error',
           updated_at: '2024-01-01T00:03:00Z',
           failure_reason: 'timeout',
@@ -1162,7 +1163,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
       expect(sendMessage).toHaveBeenCalledWith(
         'Timed out question',
-        {blockId: 'user-2', insertIndex: 2},
+        {blockId: 'user-2', inputRevision: 1, insertIndex: 2},
         undefined,
         null
       );
