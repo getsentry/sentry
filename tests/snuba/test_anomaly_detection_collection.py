@@ -67,10 +67,10 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         errors, by_release = Signal.ERRORS, Signal.ERRORS_BY_RELEASE
         count, users = Metric.COUNT, Metric.COUNT_UNIQUE_USER
         assert sorted(rows) == [
-            SeriesRow(bucket, project, "", errors, count, "", 4.0),
-            SeriesRow(bucket, project, "", errors, users, "", 2.0),
-            SeriesRow(bucket, project, "", by_release, count, "v1", 4.0),
-            SeriesRow(bucket, project, "", by_release, users, "v1", 2.0),
+            SeriesRow(bucket, SeriesKey(project, "", errors, count), 4.0),
+            SeriesRow(bucket, SeriesKey(project, "", errors, users), 2.0),
+            SeriesRow(bucket, SeriesKey(project, "", by_release, count, "v1"), 4.0),
+            SeriesRow(bucket, SeriesKey(project, "", by_release, users, "v1"), 2.0),
         ]
 
     def test_collect_errors_counts_distinct_users_within_window(self) -> None:
@@ -95,12 +95,12 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         errors, count, users = Signal.ERRORS, Metric.COUNT, Metric.COUNT_UNIQUE_USER
         before, after = bucket - timedelta(minutes=1), bucket + timedelta(minutes=1)
         assert sorted(rows) == [
-            SeriesRow(before, project, "production", errors, count, "", 0.0),
-            SeriesRow(before, project, "production", errors, users, "", 0.0),
-            SeriesRow(bucket, project, "production", errors, count, "", 2.0),
-            SeriesRow(bucket, project, "production", errors, users, "", 1.0),
-            SeriesRow(after, project, "production", errors, count, "", 0.0),
-            SeriesRow(after, project, "production", errors, users, "", 0.0),
+            SeriesRow(before, SeriesKey(project, "production", errors, count), 0.0),
+            SeriesRow(before, SeriesKey(project, "production", errors, users), 0.0),
+            SeriesRow(bucket, SeriesKey(project, "production", errors, count), 2.0),
+            SeriesRow(bucket, SeriesKey(project, "production", errors, users), 1.0),
+            SeriesRow(after, SeriesKey(project, "production", errors, count), 0.0),
+            SeriesRow(after, SeriesKey(project, "production", errors, users), 0.0),
         ]
 
         # An errors-only scope remains covered after its last error leaves the window.
@@ -108,8 +108,8 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         quiet_end = quiet_start + timedelta(minutes=1)
         quiet_bucket = quiet_start
         assert collect(self.organization, [self.project], quiet_start, quiet_end, "1m") == [
-            SeriesRow(quiet_bucket, project, "production", errors, count, "", 0.0),
-            SeriesRow(quiet_bucket, project, "production", errors, users, "", 0.0),
+            SeriesRow(quiet_bucket, SeriesKey(project, "production", errors, count), 0.0),
+            SeriesRow(quiet_bucket, SeriesKey(project, "production", errors, users), 0.0),
         ]
 
     def test_collect_request_failures_and_endpoint_latency_within_window(self) -> None:
@@ -142,9 +142,9 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         project = self.project.id
         assert all(start <= row[0] < end for row in rows)
         totals = {
-            (row.ts, row.signal, row.metric): row.value
+            (row.ts, row.key.signal, row.key.metric): row.value
             for row in rows
-            if row.signal in {"requests", "failed_requests"}
+            if row.key.signal in {"requests", "failed_requests"}
         }
         assert totals == {
             (start, "requests", Metric.COUNT): 0.0,
@@ -156,15 +156,10 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             (bucket + timedelta(minutes=1), "requests", Metric.COUNT): 0.0,
             (bucket + timedelta(minutes=1), "requests", Metric.COUNT_SAMPLE): 0.0,
         }
-        assert [row for row in rows if row.ts == bucket and row.metric == Metric.P95_DURATION] == [
+        p95 = Metric.P95_DURATION
+        assert [row for row in rows if row.ts == bucket and row.key.metric == p95] == [
             SeriesRow(
-                bucket,
-                project,
-                "production",
-                Signal.ENDPOINTS,
-                Metric.P95_DURATION,
-                endpoint,
-                250.0,
+                bucket, SeriesKey(project, "production", Signal.ENDPOINTS, p95, endpoint), 250.0
             ),
         ]
 
@@ -197,7 +192,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         for metric in (Metric.COUNT, Metric.COUNT_SAMPLE):
             assert {
                 (ts, signal, env): value
-                for ts, _, env, signal, name, _, value in rows
+                for ts, (_, env, signal, name, _), value in rows
                 if name == metric and signal in {"requests", "failed_requests"}
             } == {
                 (bucket, "requests", ""): 1.0,
@@ -209,7 +204,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             }
         assert {
             (env, dim): value
-            for ts, _, env, signal, metric, dim, value in rows
+            for ts, (_, env, signal, metric, dim), value in rows
             if ts == bucket and signal == "endpoints" and metric == Metric.P95_DURATION
         } == {("", endpoint): 250.0, ("None", endpoint): 500.0}
 
@@ -291,4 +286,4 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
 
         rows = collect(self.organization, [self.project], start, end, "1m")
 
-        assert {row.dim_value for row in rows if row.signal == "outbound_db"} == names
+        assert {row.key.dim_value for row in rows if row.key.signal == "outbound_db"} == names
