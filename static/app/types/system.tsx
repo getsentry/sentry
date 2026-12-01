@@ -175,6 +175,11 @@ export interface Config {
   userIdentity: {email: string; id: string; ip_address: string; isStaff: boolean};
   validateSUForm: boolean;
   version: {build: string; current: string; latest: string; upgradeAvailable: boolean};
+  /**
+   * The `data-color-scheme` value for <html>, or null for organizations without theme
+   * variants. Missing from backends that predate it.
+   */
+  colorScheme?: User['options']['theme'] | null;
   intercomAppId?: string;
   partnershipAgreementPrompt?: {
     agreements: ParntershipAgreementType[];
