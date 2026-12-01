@@ -457,7 +457,7 @@ describe('ScheduledInvestigationForm', () => {
       children: [{index: true, element: <AutomationConfiguration />}],
     };
 
-    it('shows a rejected Slack recipient and saves a corrected DM using the returned name', async () => {
+    it('shows a rejected Slack recipient and displays the corrected DM even if refreshing fails', async () => {
       MockApiClient.addMockResponse({
         url: integrationsUrl,
         body: [OrganizationIntegrationsFixture({id: '15', name: 'Engineering'})],
@@ -503,12 +503,13 @@ describe('ScheduledInvestigationForm', () => {
         method: 'PUT',
         body: saved,
       });
-      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [saved]}});
+      const refresh = MockApiClient.addMockResponse({url: configsUrl, statusCode: 500});
       await userEvent.clear(recipient);
       await userEvent.type(recipient, '@Riley');
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
       await screen.findByRole('button', {name: 'Edit'});
+      expect(refresh).toHaveBeenCalled();
       expect(screen.getByText('riley in Engineering')).toBeInTheDocument();
       expect(update).toHaveBeenCalledWith(
         `${configsUrl}42/`,
