@@ -1,3 +1,7 @@
+## 3.15.0
+
+- deps(ui): Upgrade Oxlint and Oxfmt by @scttcper and @codex in [#132976](https://github.com/getsentry/sentry/pull/132976)
+
 ## 3.14.1
 
 - No documented changes.
