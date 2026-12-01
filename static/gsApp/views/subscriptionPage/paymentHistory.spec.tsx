@@ -361,7 +361,7 @@ describe('Subscription > PaymentHistory', () => {
           .getAllByRole('columnheader')
           .map(header => header.textContent)
       ).toEqual(['Category', 'Accepted']);
-      // The CSV's order, with the units of each category.
+      // The response's order, with the units of each category.
       expect(
         within(usageTable)
           .getAllByRole('cell')

@@ -737,7 +737,7 @@ export type BillingHistory = {
 
 /**
  * The accepted usage of the period that one receipt billed, as the receipt's
- * usage CSV shows it. The categories are in the CSV's order. `category` is the
+ * usage CSV shows it, with the categories in legacy's order. `category` is the
  * API name of the data category, or the line item's uid when it has no category.
  */
 export type InvoiceUsage = {
