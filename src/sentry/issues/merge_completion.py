@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 
 from django.db.models.functions import Now
@@ -19,13 +20,15 @@ from sentry.snuba.referrer import Referrer
 from sentry.utils.dates import epoch
 from sentry.utils.snuba import raw_snql_query
 
+logger = logging.getLogger(__name__)
+MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
+
 
 def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
     """Return True only when this check marks a waiting operation complete.
 
-    A merge with missing sampling results is marked as needing attention.
-    Query errors propagate so the caller can distinguish a failed check from a
-    move still in progress. Either leaves the operation available for another poll.
+    Missing merge samples or a move still unconfirmed after 25 hours need attention.
+    Query errors propagate and leave the operation available for another poll.
     """
     if (
         operation.status != OperationStatus.RUNNING
@@ -39,7 +42,9 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
     else:
         status = _unmerge_poll_status(operation, operation.historical_cutoff)
     if status == OperationStatus.RUNNING:
-        return False
+        if datetime.now(UTC) < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
+            return False
+        status = OperationStatus.NEEDS_ATTENTION
 
     updated = (
         type(operation)
@@ -51,6 +56,16 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
         )
         .update(status=status, date_updated=Now())
     )
+    if updated and status == OperationStatus.NEEDS_ATTENTION:
+        logger.warning(
+            "issue_merge.completion_check.needs_attention",
+            extra={
+                "model": type(operation).__name__,
+                "operation_id": operation.id,
+                "project_id": operation.project_id,
+                "historical_cutoff": operation.historical_cutoff.isoformat(),
+            },
+        )
     return updated == 1 and status == OperationStatus.COMPLETE
 
 
