@@ -978,7 +978,7 @@ class Group(Model):
         organization = self.organization
 
         if self.issue_category == GroupCategory.FEEDBACK:
-            path = f"/organizations/{organization.slug}/feedback/"
+            path = f"/organizations/{organization.slug}/issues/feedback/"
             params = {
                 **(params or {}),
                 "feedbackSlug": f"{self.project.slug}:{self.id}",
