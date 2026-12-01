@@ -14,12 +14,10 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useLocation} from 'sentry/utils/useLocation';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
-import type {OptionFieldMeta} from './options';
-import {getOption} from './options';
+import type {OptionDefinition, OptionResponse} from './options';
+import {getOption, getOptionSchema, toFieldName} from './options';
 
-type FieldDef = {field: Partial<OptionFieldMeta>; value?: boolean | number | string};
-
-const optionsQueryOptions = apiOptions.as<Record<string, FieldDef>>()(
+const optionsQueryOptions = apiOptions.as<Record<string, OptionResponse>>()(
   '/internal/options/',
   {staleTime: 0}
 );
@@ -31,25 +29,50 @@ const disabledReasons: Record<string, string> = {
   smtpDisabled: t('SMTP mail has been disabled, so this option is unavailable'),
 };
 
-function useAdminOption(name: string, option: FieldDef) {
+const optionGroups = [
+  {
+    title: t('General'),
+    keys: [
+      'system.url-prefix',
+      'system.admin-email',
+      'system.support-email',
+      'system.security-email',
+    ],
+  },
+  {
+    title: t('Security & Abuse'),
+    keys: [
+      'auth.allow-registration',
+      'auth.ip-rate-limit',
+      'auth.user-rate-limit',
+      'api.rate-limit.org-create',
+    ],
+  },
+  {title: t('Beacon'), keys: ['beacon.anonymous']},
+];
+
+function useAdminOption(
+  name: string,
+  definition: OptionDefinition,
+  option: OptionResponse | undefined
+) {
   const queryClient = useQueryClient();
-  const fieldName = name.replaceAll('.', '_');
-  const definition = {...getOption(name), ...option.field};
+  const fieldName = toFieldName(name);
+  const meta = option?.field;
   const initialValue =
-    option.value === undefined ? (definition.defaultValue?.() ?? '') : option.value;
-  const disabled = definition.disabled
-    ? (disabledReasons[definition.disabledReason ?? ''] ?? true)
+    option?.value === undefined ? (definition.defaultValue?.() ?? '') : option.value;
+  const disabled = meta?.disabled
+    ? (disabledReasons[meta.disabledReason ?? ''] ?? true)
     : false;
-  const required = definition.required && !definition.allowEmpty;
+  const required = Boolean(meta?.required && !meta.allowEmpty);
 
   return {
-    definition,
     fieldName,
     initialValue,
     disabled,
     required,
     adminMutationOptions: mutationOptions({
-      mutationFn: (data: Record<string, boolean | string>) =>
+      mutationFn: (data: Record<string, boolean | string | undefined>) =>
         fetchMutation({
           url: getApiUrl('/internal/options/'),
           method: 'PUT',
@@ -61,12 +84,13 @@ function useAdminOption(name: string, option: FieldDef) {
           if (!previous || value === undefined) {
             return previous;
           }
+          const previousOption = previous.json[name];
+          if (!previousOption) {
+            return previous;
+          }
           return {
             ...previous,
-            json: {
-              ...previous.json,
-              [name]: {...(previous.json[name] ?? {field: {}}), value},
-            },
+            json: {...previous.json, [name]: {...previousOption, value}},
           };
         });
       },
@@ -74,124 +98,97 @@ function useAdminOption(name: string, option: FieldDef) {
   };
 }
 
-const rootUrlSchema = z.url({
-  protocol: /^https?$/,
-  error: t('Enter a valid HTTP or HTTPS URL'),
-});
+type AdminOptionFieldProps = {name: string; option: OptionResponse | undefined};
 
-const emailSchema = z.email(t('Enter a valid email address'));
+function AdminOptionField({name, option}: AdminOptionFieldProps) {
+  const definition = getOption(name);
+  const {fieldName, initialValue, disabled, required, adminMutationOptions} =
+    useAdminOption(name, definition, option);
 
-function getTextOptionSchema(name: string, required: boolean | undefined) {
-  if (name === 'system.url-prefix') {
-    return rootUrlSchema;
-  }
-  if (
-    name === 'system.admin-email' ||
-    name === 'system.support-email' ||
-    name === 'system.security-email'
-  ) {
-    return required ? emailSchema : emailSchema.or(z.literal(''));
-  }
-  return z.string();
-}
-
-type OptionFieldProps = {name: string; option: FieldDef};
-
-function BooleanOptionField({name, option}: OptionFieldProps) {
-  const {definition, fieldName, initialValue, disabled, required, adminMutationOptions} =
-    useAdminOption(name, option);
-
-  return (
-    <AutoSaveForm
-      name={fieldName}
-      schema={z.object({[fieldName]: z.boolean()})}
-      initialValue={Boolean(initialValue)}
-      mutationOptions={adminMutationOptions}
-    >
-      {field => (
-        <field.Layout.Row
-          label={definition.label}
-          hintText={definition.help}
-          required={required}
+  switch (definition.type) {
+    case 'boolean':
+      return (
+        <AutoSaveForm
+          name={fieldName}
+          schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
+          initialValue={Boolean(initialValue)}
+          mutationOptions={adminMutationOptions}
         >
-          <field.Switch
-            checked={field.state.value}
-            onChange={field.handleChange}
-            disabled={disabled}
-          />
-        </field.Layout.Row>
-      )}
-    </AutoSaveForm>
-  );
-}
-
-function RadioOptionField({name, option}: OptionFieldProps) {
-  const {definition, fieldName, initialValue, disabled, required, adminMutationOptions} =
-    useAdminOption(name, option);
-
-  return (
-    <AutoSaveForm
-      name={fieldName}
-      schema={z.object({[fieldName]: z.string()})}
-      initialValue={String(initialValue)}
-      mutationOptions={adminMutationOptions}
-    >
-      {field => (
-        <field.Layout.Row
-          label={definition.label}
-          hintText={definition.help}
-          required={required}
+          {field => (
+            <field.Layout.Row
+              label={definition.label}
+              hintText={definition.help}
+              required={required}
+            >
+              <field.Switch
+                checked={field.state.value}
+                onChange={field.handleChange}
+                disabled={disabled}
+              />
+            </field.Layout.Row>
+          )}
+        </AutoSaveForm>
+      );
+    case 'radio':
+      return (
+        <AutoSaveForm
+          name={fieldName}
+          schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
+          initialValue={String(initialValue)}
+          mutationOptions={adminMutationOptions}
         >
-          <field.RadioGroup
-            value={field.state.value}
-            onChange={field.handleChange}
-            disabled={disabled}
-          >
-            {({Item}) => (
-              <Stack gap="sm">
-                {(definition.type === 'radio' ? definition.choices : []).map(
-                  ([value, label]) => (
-                    <Item key={value} value={value}>
-                      {label}
-                    </Item>
-                  )
+          {field => (
+            <field.Layout.Row
+              label={definition.label}
+              hintText={definition.help}
+              required={required}
+            >
+              <field.RadioGroup
+                value={field.state.value ?? ''}
+                onChange={field.handleChange}
+                disabled={disabled}
+              >
+                {({Item}) => (
+                  <Stack gap="sm">
+                    {definition.choices.map(([value, label]) => (
+                      <Item key={value} value={value}>
+                        {label}
+                      </Item>
+                    ))}
+                  </Stack>
                 )}
-              </Stack>
-            )}
-          </field.RadioGroup>
-        </field.Layout.Row>
-      )}
-    </AutoSaveForm>
-  );
-}
-
-function TextOptionField({name, option}: OptionFieldProps) {
-  const {definition, fieldName, initialValue, disabled, required, adminMutationOptions} =
-    useAdminOption(name, option);
-
-  return (
-    <AutoSaveForm
-      name={fieldName}
-      schema={z.object({[fieldName]: getTextOptionSchema(name, required)})}
-      initialValue={String(initialValue)}
-      mutationOptions={adminMutationOptions}
-    >
-      {field => (
-        <field.Layout.Row
-          label={definition.label}
-          hintText={definition.help}
-          required={required}
+              </field.RadioGroup>
+            </field.Layout.Row>
+          )}
+        </AutoSaveForm>
+      );
+    case 'text':
+    case 'email':
+    case 'url':
+      return (
+        <AutoSaveForm
+          name={fieldName}
+          schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
+          initialValue={String(initialValue)}
+          mutationOptions={adminMutationOptions}
         >
-          <field.Input
-            value={field.state.value}
-            onChange={field.handleChange}
-            disabled={disabled}
-            placeholder={definition.placeholder}
-          />
-        </field.Layout.Row>
-      )}
-    </AutoSaveForm>
-  );
+          {field => (
+            <field.Layout.Row
+              label={definition.label}
+              hintText={definition.help}
+              required={required}
+            >
+              <field.Input
+                value={field.state.value ?? ''}
+                onChange={field.handleChange}
+                disabled={disabled}
+                placeholder={definition.placeholder}
+              />
+            </field.Layout.Row>
+          )}
+        </AutoSaveForm>
+      );
+  }
 }
 
 export default function AdminSettings() {
@@ -217,7 +214,7 @@ function AdminSettingsContent() {
     } catch {
       return;
     }
-    const row = document.getElementById(name.replaceAll('.', '_'));
+    const row = document.getElementById(toFieldName(name));
     if (!row) {
       return;
     }
@@ -239,50 +236,13 @@ function AdminSettingsContent() {
 
   return (
     <Stack gap="xl">
-      <FieldGroup title={t('General')}>
-        <TextOptionField
-          name="system.url-prefix"
-          option={data['system.url-prefix'] ?? {field: {}}}
-        />
-        <TextOptionField
-          name="system.admin-email"
-          option={data['system.admin-email'] ?? {field: {}}}
-        />
-        <TextOptionField
-          name="system.support-email"
-          option={data['system.support-email'] ?? {field: {}}}
-        />
-        <TextOptionField
-          name="system.security-email"
-          option={data['system.security-email'] ?? {field: {}}}
-        />
-      </FieldGroup>
-
-      <FieldGroup title={t('Security & Abuse')}>
-        <BooleanOptionField
-          name="auth.allow-registration"
-          option={data['auth.allow-registration'] ?? {field: {}}}
-        />
-        <TextOptionField
-          name="auth.ip-rate-limit"
-          option={data['auth.ip-rate-limit'] ?? {field: {}}}
-        />
-        <TextOptionField
-          name="auth.user-rate-limit"
-          option={data['auth.user-rate-limit'] ?? {field: {}}}
-        />
-        <TextOptionField
-          name="api.rate-limit.org-create"
-          option={data['api.rate-limit.org-create'] ?? {field: {}}}
-        />
-      </FieldGroup>
-
-      <FieldGroup title={t('Beacon')}>
-        <RadioOptionField
-          name="beacon.anonymous"
-          option={data['beacon.anonymous'] ?? {field: {}}}
-        />
-      </FieldGroup>
+      {optionGroups.map(group => (
+        <FieldGroup key={group.title} title={group.title}>
+          {group.keys.map(key => (
+            <AdminOptionField key={key} name={key} option={data[key]} />
+          ))}
+        </FieldGroup>
+      ))}
     </Stack>
   );
 }

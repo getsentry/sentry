@@ -1,4 +1,5 @@
 import keyBy from 'lodash/keyBy';
+import {z} from 'zod';
 
 import {ExternalLink} from '@sentry/scraps/link';
 
@@ -12,13 +13,18 @@ export type OptionValue = string | boolean;
 /**
  * Field metadata the `/internal/options/` endpoint returns for each option.
  */
-export type OptionFieldMeta = {
+type OptionFieldMeta = {
   allowEmpty: boolean;
   disabled: boolean;
   isSet: boolean;
   required: boolean;
   disabledReason?: string | null;
 };
+
+/**
+ * One option as the `/internal/options/` endpoint returns it.
+ */
+export type OptionResponse = {field: OptionFieldMeta; value?: OptionValue | number};
 
 type BaseOptionDefinition = {
   key: string;
@@ -27,14 +33,25 @@ type BaseOptionDefinition = {
   placeholder?: string;
 };
 
-export type OptionDefinition =
-  | (BaseOptionDefinition & {type: 'text' | 'email'; defaultValue?: () => string})
-  | (BaseOptionDefinition & {defaultValue: () => boolean; type: 'boolean'})
+type BooleanOptionDefinition = BaseOptionDefinition & {
+  defaultValue: () => boolean;
+  type: 'boolean';
+};
+
+type StringOptionDefinition =
+  | (BaseOptionDefinition & {type: 'text' | 'email' | 'url'; defaultValue?: () => string})
   | (BaseOptionDefinition & {
       choices: Array<[value: string, label: string]>;
       type: 'radio';
       defaultValue?: () => string;
+      /**
+       * The install wizard never preselects this option, so the admin has to
+       * choose a value explicitly.
+       */
+      requireExplicitChoice?: boolean;
     });
+
+export type OptionDefinition = BooleanOptionDefinition | StringOptionDefinition;
 
 // This are ordered based on their display order visually
 export const sections: Section[] = [
@@ -48,7 +65,7 @@ export const sections: Section[] = [
 const definitions: OptionDefinition[] = [
   {
     key: 'system.url-prefix',
-    type: 'text',
+    type: 'url',
     label: t('Root URL'),
     placeholder: 'https://sentry.example.com',
     help: t('The root web address which is used to communicate with the Sentry backend.'),
@@ -116,6 +133,7 @@ const definitions: OptionDefinition[] = [
     key: 'beacon.anonymous',
     label: 'Usage Statistics',
     type: 'radio',
+    requireExplicitChoice: true,
     // yes and no are inverted here due to the nature of this configuration
     choices: [
       ['false', t('Send my contact information along with usage statistics')],
@@ -200,4 +218,52 @@ export function getOption(option: string): OptionDefinition {
 
 export function optionsForSection(section: Section) {
   return definitions.filter(option => option.key.split('.')[0] === section.key);
+}
+
+/**
+ * Option keys contain dots, which the form treats as nested paths.
+ */
+export function toFieldName(key: string) {
+  return key.replaceAll('.', '_');
+}
+
+type StringOptionSchema = z.ZodType<string | undefined, string | undefined>;
+
+export function getOptionSchema(
+  definition: BooleanOptionDefinition,
+  required: boolean
+): z.ZodBoolean;
+export function getOptionSchema(
+  definition: StringOptionDefinition,
+  required: boolean
+): StringOptionSchema;
+export function getOptionSchema(
+  definition: OptionDefinition,
+  required: boolean
+): z.ZodBoolean | StringOptionSchema;
+export function getOptionSchema(
+  definition: OptionDefinition,
+  required: boolean
+): z.ZodBoolean | StringOptionSchema {
+  const requiredMessage = t('Field is required');
+
+  switch (definition.type) {
+    case 'boolean':
+      return z.boolean();
+    case 'url':
+      return z.url({protocol: /^https?$/, error: t('Enter a valid HTTP or HTTPS URL')});
+    case 'email': {
+      const email = z.email({
+        pattern: z.regexes.html5Email,
+        error: t('Enter a valid email address'),
+      });
+      return required ? email : email.or(z.literal('')).optional();
+    }
+    case 'radio':
+      return required ? z.string({error: requiredMessage}) : z.string().optional();
+    case 'text':
+      return required
+        ? z.string({error: requiredMessage}).min(1, requiredMessage)
+        : z.string().optional();
+  }
 }

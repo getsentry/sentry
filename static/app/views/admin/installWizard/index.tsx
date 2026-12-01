@@ -1,7 +1,6 @@
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import {z} from 'zod';
 
 import sentryPattern from 'sentry-images/pattern/sentry-pattern.png';
 
@@ -21,22 +20,24 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import type {
   OptionDefinition,
-  OptionFieldMeta,
+  OptionResponse,
   OptionValue,
 } from 'sentry/views/admin/options';
-import {optionsForSection, sections} from 'sentry/views/admin/options';
+import {
+  getOptionSchema,
+  optionsForSection,
+  sections,
+  toFieldName,
+} from 'sentry/views/admin/options';
 
 type InstallWizardProps = {onConfigured: () => void};
 
-export type InstallWizardOptions = Record<
-  string,
-  {field: OptionFieldMeta; value?: unknown}
->;
+export type InstallWizardOptions = Record<string, OptionResponse>;
 
 type WizardField = {
   definition: OptionDefinition;
   name: string;
-  option: InstallWizardOptions[string];
+  option: OptionResponse;
   required: boolean;
 };
 
@@ -88,7 +89,7 @@ function getWizardSections(options: InstallWizardOptions): WizardSection[] {
         return [
           {
             definition,
-            name: definition.key.replaceAll('.', '_'),
+            name: toFieldName(definition.key),
             option,
             required: required && !allowEmpty,
           },
@@ -100,11 +101,12 @@ function getWizardSections(options: InstallWizardOptions): WizardSection[] {
 
 function getInitialValue(
   definition: OptionDefinition,
-  option: InstallWizardOptions[string]
+  option: OptionResponse
 ): OptionValue | undefined {
-  // The admin must explicitly choose beacon.anonymous, so a stored value never
-  // preselects it.
-  const storedValue = definition.key === 'beacon.anonymous' ? undefined : option.value;
+  const storedValue =
+    definition.type === 'radio' && definition.requireExplicitChoice
+      ? undefined
+      : option.value;
   const value = storedValue ?? definition.defaultValue?.();
 
   if (definition.type === 'boolean') {
@@ -118,33 +120,6 @@ function getInitialValue(
     return String(value);
   }
   return undefined;
-}
-
-function getOptionSchema({definition, required}: WizardField) {
-  const requiredMessage = t('Field is required');
-
-  if (definition.key === 'system.url-prefix') {
-    return z.url({protocol: /^https?$/, error: t('Enter a valid HTTP or HTTPS URL')});
-  }
-
-  switch (definition.type) {
-    case 'boolean':
-      return z.boolean();
-    case 'radio':
-      return required ? z.string({error: requiredMessage}) : z.string().optional();
-    case 'email': {
-      const email = z.email({
-        pattern: z.regexes.html5Email,
-        error: t('Enter a valid email address'),
-      });
-      return required ? email : email.or(z.literal('')).optional();
-    }
-    case 'text':
-    default:
-      return required
-        ? z.string({error: requiredMessage}).min(1, requiredMessage)
-        : z.string().optional();
-  }
 }
 
 function InstallWizardForm({
@@ -204,103 +179,81 @@ function InstallWizardForm({
         <Stack>
           {wizardSections.map(section => (
             <form.FieldGroup key={section.key} title={section.heading}>
-              {section.fields.map(wizardField => {
-                const {definition, name, required} = wizardField;
-                return (
-                  <form.AppField
-                    key={name}
-                    name={name}
-                    validators={{onDynamic: getOptionSchema(wizardField)}}
-                  >
-                    {field => {
-                      const value = field.state.value;
+              {section.fields.map(wizardField => (
+                <form.AppField
+                  key={wizardField.name}
+                  name={wizardField.name}
+                  validators={{
+                    onDynamic: getOptionSchema(
+                      wizardField.definition,
+                      wizardField.required
+                    ),
+                  }}
+                >
+                  {field => {
+                    const {definition, required} = wizardField;
+                    const value = field.state.value;
+                    let control: React.ReactNode;
+                    switch (definition.type) {
+                      case 'boolean':
+                        control = (
+                          <field.Switch
+                            checked={value === true}
+                            onChange={field.handleChange}
+                          />
+                        );
+                        break;
+                      case 'radio':
+                        control = (
+                          <field.RadioGroup
+                            value={typeof value === 'string' ? value : ''}
+                            onChange={field.handleChange}
+                          >
+                            {({Item}) => (
+                              <Stack gap="sm">
+                                {definition.choices.map(([choice, choiceLabel]) => (
+                                  <Item key={choice} value={choice}>
+                                    {choiceLabel}
+                                  </Item>
+                                ))}
+                              </Stack>
+                            )}
+                          </field.RadioGroup>
+                        );
+                        break;
+                      case 'text':
+                      case 'email':
+                      case 'url':
+                        control = (
+                          <field.Input
+                            type={definition.type}
+                            placeholder={definition.placeholder}
+                            value={typeof value === 'string' ? value : ''}
+                            onChange={field.handleChange}
+                          />
+                        );
+                        break;
+                    }
 
-                      switch (definition.type) {
-                        case 'boolean':
-                          return (
-                            <WizardFieldLayout
-                              label={
-                                <field.Meta.Label required={required}>
-                                  {definition.label}
-                                </field.Meta.Label>
-                              }
-                              hintText={
-                                definition.help ? (
-                                  <field.Meta.HintText>
-                                    {definition.help}
-                                  </field.Meta.HintText>
-                                ) : undefined
-                              }
-                            >
-                              <field.Switch
-                                checked={value === true}
-                                onChange={field.handleChange}
-                              />
-                            </WizardFieldLayout>
-                          );
-                        case 'radio':
-                          return (
-                            <WizardFieldLayout
-                              label={
-                                <field.Meta.Label required={required}>
-                                  {definition.label}
-                                </field.Meta.Label>
-                              }
-                              hintText={
-                                definition.help ? (
-                                  <field.Meta.HintText>
-                                    {definition.help}
-                                  </field.Meta.HintText>
-                                ) : undefined
-                              }
-                            >
-                              <field.RadioGroup
-                                value={typeof value === 'string' ? value : ''}
-                                onChange={field.handleChange}
-                              >
-                                {({Item}) => (
-                                  <Stack gap="sm">
-                                    {definition.choices.map(([choice, choiceLabel]) => (
-                                      <Item key={choice} value={choice}>
-                                        {choiceLabel}
-                                      </Item>
-                                    ))}
-                                  </Stack>
-                                )}
-                              </field.RadioGroup>
-                            </WizardFieldLayout>
-                          );
-                        case 'email':
-                        case 'text':
-                        default:
-                          return (
-                            <WizardFieldLayout
-                              label={
-                                <field.Meta.Label required={required}>
-                                  {definition.label}
-                                </field.Meta.Label>
-                              }
-                              hintText={
-                                definition.help ? (
-                                  <field.Meta.HintText>
-                                    {definition.help}
-                                  </field.Meta.HintText>
-                                ) : undefined
-                              }
-                            >
-                              <field.Input
-                                type={definition.type}
-                                placeholder={definition.placeholder}
-                                value={typeof value === 'string' ? value : ''}
-                                onChange={field.handleChange}
-                              />
-                            </WizardFieldLayout>
-                          );
-                      }
-                    }}
-                  </form.AppField>
-                );
-              })}
+                    return (
+                      <WizardFieldLayout
+                        label={
+                          <field.Meta.Label required={required}>
+                            {definition.label}
+                          </field.Meta.Label>
+                        }
+                        hintText={
+                          definition.help ? (
+                            <field.Meta.HintText>{definition.help}</field.Meta.HintText>
+                          ) : undefined
+                        }
+                      >
+                        {control}
+                      </WizardFieldLayout>
+                    );
+                  }}
+                </form.AppField>
+              ))}
             </form.FieldGroup>
           ))}
 
