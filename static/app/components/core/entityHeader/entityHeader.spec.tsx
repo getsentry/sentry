@@ -2275,7 +2275,7 @@ describe('EntityHeader', () => {
         />
       );
 
-      // Below `lg` the grid stacks title, then metadata, then stats. Source
+      // Below `xl` the grid stacks title, then metadata, then stats. Source
       // order has to agree, or a screen reader reads the numbers before the
       // facts above them, and Tab skips the middle row and comes back to it.
       const follows = (first: Element, second: Element) =>

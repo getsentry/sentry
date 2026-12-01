@@ -81,15 +81,15 @@ function getGridTemplate({
   }
 
   return {
-    columns: {zero: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, max-content)'},
+    columns: {zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) minmax(0, max-content)'},
     areas: hasContext
       ? {
           zero: `"title" "context" "stats"`,
           // One source order cannot match both templates, so it follows the
           // stacked one, where reading order and visual order agree.
-          lg: `"title stats" "context context"`,
+          xl: `"title stats" "context context"`,
         }
-      : {zero: `"title" "stats"`, lg: `"title stats"`},
+      : {zero: `"title" "stats"`, xl: `"title stats"`},
   } as const;
 }
 
@@ -222,7 +222,7 @@ export function EntityHeader({
             gap="xl"
             wrap="wrap"
             minHeight={ROW_HEIGHT}
-            justifySelf={{zero: 'start', lg: 'end'}}
+            justifySelf={{zero: 'start', xl: 'end'}}
           >
             {hasPeople && people && (
               <EntityHeaderPeople {...people} isLoading={peopleLoading} />
