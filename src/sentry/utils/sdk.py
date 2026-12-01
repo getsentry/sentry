@@ -274,11 +274,6 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
     return None
 
 
-# Metric name -> metrics per second each process keeps for window sampling.
-# Metrics not in this list are untouched (though there are possibly side effects from the new batcher which gets used when this is turned on).
-METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 0.05}
-
-
 class Dsns(NamedTuple):
     backend: str | None
 
@@ -297,7 +292,7 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
-        metrics_target_per_second=METRICS_TARGET_PER_SECOND,
+        metrics_target_per_second=True,
     )
 
     # Remove legacy keys to avoid cross-deploy problems.
