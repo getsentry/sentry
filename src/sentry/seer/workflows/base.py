@@ -410,6 +410,12 @@ class ConfigUpdate:
                 raise WorkflowUpdateError(e.message) from e
             self.mark_related_changed()
 
+    def set_trigger_settings(self, trigger_settings: Mapping[str, Any]) -> None:
+        """Replace the settings the automation's trigger takes, which its settings type checks."""
+        extras = SeerWorkflowConfigExtras.parse_obj(self.config.extras)
+        extras.trigger_settings = dict(trigger_settings) or None
+        self.set_extras(extras)
+
     def set_extras(self, extras: SeerWorkflowConfigExtras) -> None:
         self.definition.validate_settings(extras)
         new_extras = extras.dict(exclude_none=True)
