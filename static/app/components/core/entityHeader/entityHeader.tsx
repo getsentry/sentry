@@ -19,7 +19,7 @@ import type {EntityHeaderStatProps} from './items/entityHeaderStat';
 import {EntityHeaderStat} from './items/entityHeaderStat';
 import type {EntityHeaderTitleProps} from './items/entityHeaderTitle';
 import {EntityHeaderTitle} from './items/entityHeaderTitle';
-import {CONTEXT_ROW_HEIGHT, METADATA_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
+import {CONTEXT_ROW_HEIGHT, CONTEXT_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
 
 export interface EntityHeaderProps {
   /**
@@ -179,7 +179,7 @@ export function EntityHeader({
             {hasSubtitle && (
               <Flex align="center" minWidth={0} minHeight={CONTEXT_ROW_HEIGHT}>
                 {isLoading ? (
-                  <Placeholder width="320px" height={METADATA_TEXT_HEIGHT} />
+                  <Placeholder width="320px" height={CONTEXT_TEXT_HEIGHT} />
                 ) : (
                   <Text size="md" density="comfortable" ellipsis>
                     {subtitle}
