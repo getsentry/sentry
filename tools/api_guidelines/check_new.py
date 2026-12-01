@@ -182,6 +182,7 @@ def write_findings(file: Path, new: list[Finding]) -> None:
                 "rule": violation.rule,
                 "title": rule.title,
                 "fix": rule.fix,
+                "docs_url": rule.docs_url,
                 "publish_status": violation.publish_status,
             }
         )
