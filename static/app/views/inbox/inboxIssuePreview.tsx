@@ -210,7 +210,7 @@ function InboxIssueOverview({group, project, event}: InboxIssueSectionProps) {
         <Container
           as="aside"
           aria-label={t('Issue overview')}
-          padding="xl 2xl"
+          padding="lg xl"
           borderLeftColor={{zero: 'none', xl: 'primary'}}
           borderTopColor={{zero: 'primary', xl: 'none'}}
           minWidth={0}
