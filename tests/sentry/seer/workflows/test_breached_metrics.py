@@ -647,7 +647,9 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert execution.extras == {
             "error": {"code": "dispatch_failed", "message": "Seer did not start the investigation."}
         }
-        assert Notebook.objects.get().workflow_launch["status"] == "failed"
+        launch = Notebook.objects.get().workflow_launch
+        assert launch is not None
+        assert launch["status"] == "failed"
 
     @with_feature(
         [
