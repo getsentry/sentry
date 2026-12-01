@@ -9,6 +9,7 @@ import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {describeRelease} from 'sentry/components/charts/annotations/describeRelease';
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import {formatAnnotationTime} from 'sentry/components/charts/annotations/summarizeAnnotation';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
@@ -16,7 +17,9 @@ import {getFlagActionLabel} from 'sentry/components/featureFlags/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
-import {formatVersion} from 'sentry/utils/versions/formatVersion';
+import type {Release} from 'sentry/types/release';
+
+import {useReleaseDetails} from './useReleaseDetails';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'icon', width: 'max-content'},
@@ -41,6 +44,7 @@ export function AnnotationsList({
   const {selection} = usePageFilters();
   const userTimezone = useTimezone();
   const timezone = selection.datetime.utc ? 'UTC' : userTimezone;
+  const releasesByVersion = useReleaseDetails(rows);
 
   if (rows.length === 0) {
     return (
@@ -65,7 +69,10 @@ export function AnnotationsList({
                 </Tooltip>
               </SimpleTable.RowCell>
               <SimpleTable.RowCell>
-                <AnnotationDescription item={item} />
+                <AnnotationDescription
+                  item={item}
+                  release={releasesByVersion.get(item.title)}
+                />
               </SimpleTable.RowCell>
               <SimpleTable.RowCell>
                 <Text variant="muted">{formatAnnotationTime(item, timezone)}</Text>
@@ -90,10 +97,16 @@ export function AnnotationsList({
   );
 }
 
-function AnnotationDescription({item}: {item: AnnotationItem}) {
+function AnnotationDescription({
+  item,
+  release,
+}: {
+  item: AnnotationItem;
+  release?: Release;
+}) {
   switch (item.kind) {
     case 'release':
-      return <Text>{t("Release '%s'", formatVersion(item.title))}</Text>;
+      return <Text wordBreak="break-word">{describeRelease(item.title, release)}</Text>;
     case 'flag':
       return (
         <Flex align="center" gap="sm" wrap="wrap">

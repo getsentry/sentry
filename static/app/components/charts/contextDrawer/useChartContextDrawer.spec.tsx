@@ -768,6 +768,10 @@ describe('useChartContextDrawer', () => {
         ],
       });
       MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/releases/`,
+        body: [],
+      });
+      MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/timeseries-annotations/`,
         body: [
           {
