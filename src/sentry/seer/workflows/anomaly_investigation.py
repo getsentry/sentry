@@ -280,15 +280,15 @@ def _admit(
             run.start_execution(execution.id)
             return run, execution.id
         # A retry: send again only if the earlier attempt never finished.
-        unfinished = (
+        # A run has a single execution.
+        unfinished = list(
             run.get_run()
             .executions.filter(status=SeerWorkflowExecutionStatus.RUNNING)
             .values_list("id", flat=True)
-            .first()
         )
-        if unfinished is None:
+        if not unfinished:
             return SkipReason.DUPLICATE
-        return run, unfinished
+        return run, unfinished[0]
 
 
 @instrumented_task(
