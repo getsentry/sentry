@@ -153,13 +153,79 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
   );
 }
 
+const HEADING_STYLES = {
+  as: 'h2',
+  size: 'lg',
+  density: 'comfortable',
+  ellipsis: true,
+} as const;
+
+interface TitleValueProps {
+  accessibleName: string;
+  value: string;
+}
+
+function TextTitle({accessibleName, value}: TitleValueProps) {
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  return (
+    <Tooltip
+      title={value}
+      showOnlyOnOverflow
+      onOverflowChange={setIsOverflowing}
+      skipWrapper
+    >
+      <TitleHeading
+        {...HEADING_STYLES}
+        aria-label={accessibleName}
+        // A truncated title becomes a tab stop so a keyboard user can open the
+        // tooltip with its full value.
+        tabIndex={isOverflowing ? 0 : undefined}
+      >
+        {value}
+      </TitleHeading>
+    </Tooltip>
+  );
+}
+
+function LinkTitle({
+  accessibleName,
+  destination,
+  value,
+}: TitleValueProps & {destination: LinkDestination}) {
+  return (
+    // The anchor sits outside the element that clips, because the focus ring
+    // is a box-shadow painted beyond its own box and `ellipsis` clips
+    // everything inside the heading. `Container` floors the anchor's width so
+    // it still shrinks as a flex item.
+    <Container minWidth={0}>
+      {containerProps => (
+        // Named like the heading, so a links list reads "Replay user,
+        // anonymous@example.com" rather than a bare address. The anchor is the
+        // only tab stop; the overflow check reaches the truncated heading
+        // inside it.
+        <Tooltip title={value} showOnlyOnOverflow skipWrapper>
+          <EntityHeaderDestinationLink
+            destination={destination}
+            aria-label={accessibleName}
+            {...containerProps}
+          >
+            <Heading {...HEADING_STYLES} variant="accent" aria-label={accessibleName}>
+              {value}
+            </Heading>
+          </EntityHeaderDestinationLink>
+        </Tooltip>
+      )}
+    </Container>
+  );
+}
+
 export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: boolean}) {
   // Named from both, so heading navigation lands on "Replay user,
   // anonymous@example.com" rather than on an email address with no frame. The
   // comma is what gives a screen reader its pause; visually hidden text inside
   // the heading would read as one run.
   const accessibleName = `${props.label}, ${props.value}`;
-  const [isOverflowing, setIsOverflowing] = useState(false);
   if (props.isLoading) {
     // The heading stays in the tree, carrying the label the caller already has.
     // Dropping it would make the page's structure change as the data lands, so
@@ -186,56 +252,17 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
     .map((tag, index) => ({tag, index}))
     .filter(entry => entry.tag !== null);
 
-  const heading = (
-    <TitleHeading
-      as="h2"
-      size="lg"
-      density="comfortable"
-      ellipsis
-      variant={props.type === 'link' ? 'accent' : undefined}
-      aria-label={accessibleName}
-      // A truncated text title becomes a tab stop so a keyboard user can open
-      // the tooltip with its full value. A link title is reached through its
-      // anchor instead, which would otherwise hold a second stop inside it.
-      tabIndex={props.type === 'text' && isOverflowing ? 0 : undefined}
-    >
-      {props.value}
-    </TitleHeading>
-  );
-
   return (
     <Flex align="center" gap="sm" minWidth={0} minHeight={ROW_HEIGHT}>
       {props.leadingGraphic && <LeadingGraphicSlot graphic={props.leadingGraphic} />}
       {props.type === 'link' ? (
-        // The anchor sits outside the element that clips, because the focus
-        // ring is a box-shadow painted beyond its own box and `ellipsis`
-        // clips everything inside the heading. `Container` floors the
-        // anchor's width so it still shrinks as a flex item.
-        <Container minWidth={0}>
-          {containerProps => (
-            // Named like the heading, so a links list reads "Replay user,
-            // anonymous@example.com" rather than a bare address. The overflow
-            // check reaches the truncated heading inside the anchor.
-            <Tooltip title={props.value} showOnlyOnOverflow skipWrapper>
-              <EntityHeaderDestinationLink
-                destination={toLinkDestination(props)}
-                aria-label={accessibleName}
-                {...containerProps}
-              >
-                {heading}
-              </EntityHeaderDestinationLink>
-            </Tooltip>
-          )}
-        </Container>
+        <LinkTitle
+          accessibleName={accessibleName}
+          destination={toLinkDestination(props)}
+          value={props.value}
+        />
       ) : (
-        <Tooltip
-          title={props.value}
-          showOnlyOnOverflow
-          onOverflowChange={setIsOverflowing}
-          skipWrapper
-        >
-          {heading}
-        </Tooltip>
+        <TextTitle accessibleName={accessibleName} value={props.value} />
       )}
       {visibleTags.length > 0 && (
         <Flex align="center" gap="xs" flexShrink={0}>
