@@ -1,4 +1,4 @@
-import {lazy, useEffect, useRef, type ReactNode, type Ref} from 'react';
+import {lazy, type ReactNode} from 'react';
 
 import {Badge} from '@sentry/scraps/badge';
 import {Flex, Stack, type StackProps} from '@sentry/scraps/layout';
@@ -20,7 +20,6 @@ import {t} from 'sentry/locale';
 
 import {AnnotationFlagsTable} from './annotationFlagsTable';
 import {AnnotationPinnedTable} from './annotationPinnedTable';
-import type {ChartContextSection} from './chartContextDrawer';
 
 export const ANNOTATION_FLAGS_PAGE = 'contextFlagsPage';
 
@@ -33,32 +32,17 @@ const LazyReleasesDrawerTable = lazy(() =>
 interface AnnotationsPanelProps {
   items: readonly AnnotationItem[];
   kinds: readonly AnnotationKind[];
-  section?: ChartContextSection | null;
 }
 
-export function AnnotationsPanel({items, kinds, section}: AnnotationsPanelProps) {
+export function AnnotationsPanel({items, kinds}: AnnotationsPanelProps) {
   const {selection} = usePageFilters();
-  const activityRef = useRef<HTMLElement>(null);
-  const pinnedRef = useRef<HTMLElement>(null);
   const activityItems = items.filter(item => !item.pinned);
   const pinnedItems = items.filter(item => item.pinned);
   const activityKinds = ANNOTATION_KINDS.filter(kind => kinds.includes(kind));
 
-  useEffect(() => {
-    const sectionRefs = {activity: activityRef, pinned: pinnedRef};
-    if (section) {
-      sectionRefs[section].current?.scrollIntoView({block: 'start'});
-    }
-  }, [section]);
-
   return (
     <Stack flex="1">
-      <AnnotationsSection
-        ref={pinnedRef}
-        title={t('Pinned')}
-        count={pinnedItems.length}
-        padding="2xl"
-      >
+      <AnnotationsSection title={t('Pinned')} count={pinnedItems.length} padding="2xl">
         {pinnedItems.length > 0 ? (
           <AnnotationPinnedTable items={pinnedItems} />
         ) : (
@@ -66,13 +50,7 @@ export function AnnotationsPanel({items, kinds, section}: AnnotationsPanelProps)
         )}
       </AnnotationsSection>
       <Separator orientation="horizontal" borderColor="primary" />
-      <Stack
-        ref={activityRef}
-        as="section"
-        aria-label={t('Activity')}
-        gap="2xl"
-        padding="2xl"
-      >
+      <Stack as="section" aria-label={t('Activity')} gap="2xl" padding="2xl">
         {activityKinds.length > 0 ? (
           activityKinds.map(kind => {
             const kindItems = activityItems.filter(item => item.kind === kind);
@@ -113,18 +91,11 @@ interface AnnotationsSectionProps {
   count: number;
   title: string;
   padding?: StackProps['padding'];
-  ref?: Ref<HTMLElement>;
 }
 
-function AnnotationsSection({
-  title,
-  count,
-  padding,
-  ref,
-  children,
-}: AnnotationsSectionProps) {
+function AnnotationsSection({title, count, padding, children}: AnnotationsSectionProps) {
   return (
-    <Stack ref={ref} as="section" aria-label={title} gap="md" padding={padding}>
+    <Stack as="section" aria-label={title} gap="md" padding={padding}>
       <Flex align="center" gap="sm">
         <Heading as="h3" size="lg">
           {title}

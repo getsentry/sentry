@@ -122,7 +122,6 @@ export function useChartContextDrawer(
             {
               droppedData: null,
               contextTab: null,
-              contextSection: null,
               [ReleasesDrawerFields.LIST_CURSOR]: null,
               [ANNOTATION_FLAGS_PAGE]: null,
             },
@@ -150,7 +149,7 @@ export function useChartContextDrawer(
   ]);
 
   return useCallback(
-    ({tab = 'dropped-data', section}: ChartContextDrawerTarget = {}) => {
+    ({tab = 'dropped-data'}: ChartContextDrawerTarget = {}) => {
       if (tab === 'dropped-data') {
         trackAnalytics('explore.dropped_data.drawer_opened', {
           organization,
@@ -163,15 +162,10 @@ export function useChartContextDrawer(
           dataset,
           source,
           tab,
-          section,
         });
       }
       void setDrawerQuery(
-        {
-          droppedData: paramValue,
-          contextTab: tab === 'dropped-data' ? null : tab,
-          contextSection: section ?? null,
-        },
+        {droppedData: paramValue, contextTab: tab === 'dropped-data' ? null : tab},
         {history: 'push'}
       );
     },

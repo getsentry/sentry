@@ -205,7 +205,7 @@ export function useChartLayers({
 
   const {openContextDrawer} = droppedData;
   const onAnnotationClick = useCallback(
-    () => openContextDrawer({tab: 'annotations', section: 'activity'}),
+    () => openContextDrawer({tab: 'annotations'}),
     [openContextDrawer]
   );
 
