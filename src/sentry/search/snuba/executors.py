@@ -313,6 +313,13 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
 
         return converted_filters
 
+    def _aggregation_aliases_in(self, expr: Any) -> set[str]:
+        if isinstance(expr, str):
+            return {expr} if expr in self.aggregation_defs else set()
+        if isinstance(expr, (list, tuple)):
+            return set().union(*(self._aggregation_aliases_in(item) for item in expr))
+        return set()
+
     def _prepare_aggregations(
         self,
         sort_field: str,
@@ -325,12 +332,9 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         extra_aggregations = self.dependency_aggregations.get(sort_field, [])
         required_aggregations = set([sort_field, "total"] + extra_aggregations)
         for h in having:
-            # Negated filters become an OR group that also matches nulls, e.g.
-            # [[["isNull", ["times_seen"]], "=", 1], ["times_seen", "!=", 100]].
-            conditions = [h] if isinstance(h[1], str) else h
-            for condition in conditions:
-                if isinstance(condition[0], str):
-                    required_aggregations.add(condition[0])
+            # The alias isn't always h[0]: negated filters become an OR group of
+            # conditions and has: filters wrap the alias in isNull().
+            required_aggregations.update(self._aggregation_aliases_in(h))
 
         aggregations = []
         for alias in required_aggregations:
