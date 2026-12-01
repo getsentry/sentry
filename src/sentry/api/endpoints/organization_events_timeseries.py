@@ -328,12 +328,13 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             rollup = self.get_rollup(request, snuba_params, top_events, use_rpc)
             snuba_params.granularity_secs = rollup
             query_range = (snuba_params.start_date, snuba_params.end_date)
-            axes = request.GET.getlist("yAxis", ["count()"])
+            axes = request.GET.getlist("yAxis")
             for axis in axes:
                 if not (is_equation(axis) or fields.is_function(axis)):
                     raise ParseError(
                         detail=f"Invalid yAxis '{axis}': expected a function or equation"
                     )
+            axes = axes or ["count()"]
             include_measured_ingestion_delay_metadata = features.has(
                 "organizations:measured-ingestion-delay-metadata",
                 organization,
