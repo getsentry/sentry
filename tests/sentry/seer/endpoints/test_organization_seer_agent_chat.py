@@ -275,7 +275,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is True
         assert mock_client_class.call_args.kwargs["enable_write_pull_request"] is True
-        assert mock_client_class.call_args.kwargs["enable_bash_mode"] is True
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_requests_investigation_tools(self, mock_client_class: MagicMock) -> None:
@@ -417,7 +416,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             self.organization,
             ANY,
             is_interactive=True,
-            enable_bash_mode=False,
             enable_coding=False,
             enable_write_pull_request=False,
             enable_code_mode_tools="only",
@@ -627,7 +625,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             self.organization,
             ANY,
             is_interactive=True,
-            enable_bash_mode=False,
             enable_coding=False,
             enable_write_pull_request=False,
             enable_code_mode_tools="only",
