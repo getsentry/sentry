@@ -16,7 +16,7 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import type {Attribute} from './projectAttributesCommon';
+import {DATASET_LABELS, type Attribute} from './projectAttributesCommon';
 
 const MAX_BRIEF_LENGTH = 280;
 
@@ -97,7 +97,7 @@ export function ProjectAttributeMetadataForm({
           options: {
             query: {
               project: project.id,
-              dataset: attribute.datasets,
+              dataset: Object.keys(DATASET_LABELS),
               attributeType: attribute.attributeType,
             },
           },

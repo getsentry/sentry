@@ -142,7 +142,12 @@ function AttributeDetails({
         align="start"
       >
         <AttributeMetadata
-          key={[project.id, attributeType, attributeName, attributeSource].join('/')}
+          key={[
+            project.id,
+            attribute.attributeType,
+            attribute.attributeSource.source_type,
+            attribute.name,
+          ].join('/')}
           attribute={attribute}
           onSave={handleSave}
         />
