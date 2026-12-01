@@ -298,6 +298,29 @@ class NotificationRenderedImage:
     """
 
 
+# A rendered block that starts with one of these attaches to the block before it.
+_NO_SPACE_BEFORE = (",", ".", ";", ":", "!", "?", ")")
+
+
+def join_rendered_text_blocks(texts: list[str]) -> str:
+    """
+    Join rendered text blocks with a space, except where the space would sit next to whitespace
+    or come before closing punctuation, such as a comma after a bold mention.
+    """
+    joined = ""
+    for text in texts:
+        if (
+            joined
+            and text
+            and not joined[-1].isspace()
+            and not text[0].isspace()
+            and not text.startswith(_NO_SPACE_BEFORE)
+        ):
+            joined += " "
+        joined += text
+    return joined
+
+
 @dataclass(frozen=True)
 class NotificationRenderedTemplate:
     subject: str | list[NotificationTextBlock]
@@ -315,7 +338,7 @@ class NotificationRenderedTemplate:
                 text.append(f"{block.text} ({block.url})")
             else:
                 text.append(block.text)
-        return " ".join(text)
+        return join_rendered_text_blocks(text)
 
     @property
     def subject_blocks(self) -> list[NotificationTextBlock]:

@@ -26,6 +26,7 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
+    join_rendered_text_blocks,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
 from sentry.utils.email.address import get_from_email_domain
@@ -139,7 +140,7 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
                 escaped_url = escape(block.url)
                 texts.append(f'<a href="{escaped_url}">{escaped_text}</a>')
 
-        return " ".join(texts)
+        return join_rendered_text_blocks(texts)
 
     @classmethod
     def render_body_blocks_to_txt_string(cls, blocks: list[NotificationSection]) -> str:
@@ -167,7 +168,7 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
                 texts.append(f"`{block.text}`")
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
                 texts.append(f"{block.text} ({block.url})")
-        return " ".join(texts)
+        return join_rendered_text_blocks(texts)
 
 
 @provider_registry.register(NotificationProviderKey.EMAIL)

@@ -48,6 +48,7 @@ from sentry.notifications.platform.types import (
     NotificationTargetResourceType,
     NotificationTextBlock,
     NotificationTextBlockType,
+    join_rendered_text_blocks,
 )
 from sentry.organizations.services.organization.model import RpcOrganizationSummary
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -159,7 +160,7 @@ class SlackRenderer(NotificationRenderer[SlackRenderable]):
                 texts.append(f"`{block.text}`")
             elif block.type == NotificationTextBlockType.LINK and isinstance(block, LinkTextBlock):
                 texts.append(f"<{block.url}|{block.text}>")
-        return " ".join(texts)
+        return join_rendered_text_blocks(texts)
 
 
 @provider_registry.register(NotificationProviderKey.SLACK)
