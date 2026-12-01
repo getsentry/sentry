@@ -1,0 +1,27 @@
+{% load sentry_helpers %}{% security_contact as security_email %}{% autoescape off %}Exposed Sentry tokens revoked
+
+{% if organization_name %}Tokens for your Sentry organization {{ organization_name }} were{% else %}Your Sentry tokens were{% endif %} found publicly on the internet. To protect your account, they were revoked and no longer work.
+
+Create new tokens to replace them, and update anything that used them, such as CI pipelines. Store new tokens as secrets, never in source code or public files.
+
+Revoked tokens:
+{% for token in tokens %}
+- {{ token.type }}{% if token.name %} "{{ token.name }}"{% endif %}{% if token.last_characters %}, ending in {{ token.last_characters }}{% endif %}
+{% if token.created_at %}  Created:   {{ token.created_at|date:"M j, Y" }}{% if token.created_by %} by {{ token.created_by }}{% endif %}
+{% endif %}{% if token.last_used_at %}  Last used: {{ token.last_used_at|date:"M j, Y" }}{% if token.last_used_project %} (project {{ token.last_used_project }}){% endif %}
+{% endif %}{% if token.scopes %}  Scopes:    {{ token.scopes }}
+{% endif %}  Revoked:   {{ token.revoked_at|date:"M j, Y, H:i e" }}
+  SHA-256:   {{ token.sha256 }}
+{% endfor %}
+To check whether a token you have stored is one of these, compare its SHA-256 hash with the ones above:
+
+  printf '%s' "$TOKEN" | shasum -a 256
+
+Manage your tokens:
+{% for link in manage_links %}- {{ link.label }}: {{ link.url }}
+{% endfor %}
+{% if security_email %}Questions? Contact {{ security_email }}. Never include a token in your message.
+{% endif %}
+Read more about Sentry Auth Tokens:
+https://docs.sentry.io/account/auth-tokens/
+{% endautoescape %}
