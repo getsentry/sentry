@@ -17,7 +17,7 @@ feedback: 0007_cleanup_failed_safe_deletes
 
 flags: 0005_increase_flag_max_length
 
-hybridcloud: 0045_drop_scopes_bitfield_columns
+hybridcloud: 0046_drop_webhookpayload_provider_idx
 
 insights: 0001_squashed_0002_backfill_team_starred
 
