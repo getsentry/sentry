@@ -35,6 +35,7 @@ function IssuesSecondaryNavigationImpl() {
   const organization = useOrganization();
   const baseUrl = `/organizations/${organization.slug}/issues`;
   const hasIssueInbox = organization.features.includes('issue-inbox');
+  const hasUniversalInbox = organization.features.includes('universal-inbox');
   const hasSeerNightShift = organization.features.includes('seer-night-shift-ui');
   const hasAutofixSection = hasSeerNightShift || !hasIssueInbox;
 
@@ -51,7 +52,7 @@ function IssuesSecondaryNavigationImpl() {
       '(a nested "issues-starred-views" node holds those, each with its own ' +
       'live issue count as a further-nested child). When present, a nested ' +
       '"Inbox" child node reports the live inbox count.',
-    hasInbox: hasIssueInbox,
+    hasInbox: hasIssueInbox && !hasUniversalInbox,
     hasAutofixSection,
     hasAutofixOverview: hasSeerNightShift,
     issueTypes: visibleIssueTypes.map(({key, label, badge}) => ({key, label, badge})),
@@ -79,7 +80,7 @@ function IssuesSecondaryNavigationImpl() {
                   {t('Feed')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
-              {hasIssueInbox && (
+              {hasIssueInbox && !hasUniversalInbox && (
                 <SecondaryNavigation.ListItem>
                   <SecondaryNavigation.Link
                     to={`${baseUrl}/inbox/`}

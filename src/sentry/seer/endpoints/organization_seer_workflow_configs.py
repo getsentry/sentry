@@ -242,6 +242,12 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
                         "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
                     }
                 )
+            if "cronSchedules" in data:
+                raise serializers.ValidationError(
+                    {
+                        "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
+                    }
+                )
         elif "monitorIds" in data:
             raise serializers.ValidationError(
                 {"monitorIds": "This automation type does not support monitor selection."}
