@@ -10,7 +10,6 @@ from rest_framework.response import Response
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType as ProtoTraceItemType
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -238,12 +237,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
     owner = ApiOwner.DATA_BROWSING
     permission_classes = (OrganizationTraceItemAttributeContextPermission,)
 
-    def has_context_feature(self, organization: Organization, request: Request) -> bool:
-        # Custom context is gated; sentry conventions context is served separately.
-        return self.has_feature(organization, request) and features.has(
-            "organizations:data-browsing-attribute-context", organization, actor=request.user
-        )
-
     def get_context_scope(
         self, request: Request, organization: Organization
     ) -> tuple[SnubaParams, Project | None]:
@@ -310,7 +303,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         Returns `201` when any new context is created and `200` when only existing context
         is updated.
         """
-        if not self.has_context_feature(organization, request):
+        if not self.has_feature(organization, request):
             return Response(status=404)
 
         serializer = OrganizationTraceItemAttributeContextPutSerializer(data=request.data)
@@ -414,7 +407,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         The attribute doesn't need to be in stored data, and returns `204` even when there
         is no context to delete.
         """
-        if not self.has_context_feature(organization, request):
+        if not self.has_feature(organization, request):
             return Response(status=404)
 
         serializer = OrganizationTraceItemAttributeContextDeleteSerializer(data=request.GET)

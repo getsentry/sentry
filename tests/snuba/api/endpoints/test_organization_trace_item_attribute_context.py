@@ -35,7 +35,6 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
     feature_flags = {
         "organizations:visibility-explore-view": True,
-        "organizations:data-browsing-attribute-context": True,
     }
 
     def setUp(self) -> None:
@@ -532,7 +531,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
                 "attributeType": "string",
                 "brief": "My custom attribute",
             },
-            features={"organizations:visibility-explore-view": True},
+            features={},
         )
 
         assert response.status_code == 404
@@ -880,9 +879,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert "single `project`" in response.data["detail"]
 
     def test_delete_requires_feature_flag(self) -> None:
-        response = self.do_delete(
-            "my_custom_attr", features={"organizations:visibility-explore-view": True}
-        )
+        response = self.do_delete("my_custom_attr", features={})
 
         assert response.status_code == 404
 

@@ -391,21 +391,15 @@ const Component = styled('div')`
   }
 `;
 
-// ✅ Use responsive prop signature. `screen:` keys match the viewport, like the
-// @media query above.
-<Flex direction={{'screen:xs': 'column', 'screen:md': 'row'}}>
+// ✅ Use responsive props with bare (container) keys
+<Flex direction={{zero: 'column', md: 'row'}}>
 ```
 
-Responsive prop keys come in two flavors, and may be combined on one prop:
-
-- **bare keys** (`{xs: …}`) resolve against the nearest **query container** —
-  container queries are the default, so they need no prefix.
-- **`screen:`-prefixed keys** (`{'screen:md': …}`) resolve against the
-  **viewport**.
-
-To react to a component's available space, declare a parent as a query container
-with `containerType="inline-size"` and use bare keys on the child (an element can
-never query its own size, so the container must be an ancestor).
+Bare keys (`{md: …}`) resolve against the nearest ancestor **query container**,
+not the viewport. The organization layout already makes page content a query
+container. To react to a component's own available space, declare a parent as
+one with `containerType="inline-size"` (an element can never query its own size,
+so the container must be an ancestor):
 
 ```tsx
 // ✅ Reflow based on the parent's width, not the viewport's
@@ -414,9 +408,33 @@ never query its own size, so the container must be an ancestor).
 </Container>
 ```
 
-When you need the resolved breakpoint in JS, use `useContainerBreakpoint(ref)`
-(the `ResizeObserver`-backed, container-scoped replacement for width-based
-`useMedia`).
+Container breakpoints are named `zero`, `3xs`, `2xs`, `xs`, `sm`, `md`, `lg`,
+`xl`, then `2xl` to `5xl`. A container is often narrower than the viewport, so
+when replacing a media query, choose the breakpoint by checking the layout in its
+real container rather than reusing the media query's breakpoint name.
+
+When you need the resolved breakpoint in JS, use `useContainerBreakpoint()` from
+`@sentry/scraps/layout`. It takes no arguments and reads the nearest query
+container. It replaces width-based `useMedia`.
+
+`@sentry/scraps/prefer-container-responsive-props` fails lint on layout
+`@media`/`@container` queries in Emotion styles, width-based `useMedia`, and
+viewport (`screen:`) keys in app code. Don't add new ones.
+
+**Existing viewport behavior.** Responsive props also accept `screen:`-prefixed
+keys (`{'screen:md': …}`), which resolve against the viewport. App code uses them
+only where a container query would change behavior that has to follow the
+viewport, with a suppression that says why:
+
+```tsx
+// Hide by viewport width; a container query would change where first seen appears.
+// oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
+display={{zero: 'none', 'screen:md': 'flex'}}
+```
+
+Leave existing suppressed `screen:` keys as they are. Don't copy them as a
+pattern for new code, and don't add a suppression just to avoid choosing a
+container breakpoint.
 
 ### 2. Prefer Gap/Padding Over Margin
 

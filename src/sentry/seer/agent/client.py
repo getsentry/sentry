@@ -301,7 +301,6 @@ class SeerAgentClient:
         intelligence_level: Literal["low", "medium", "high"] = "medium",
         reasoning_effort: Literal["low", "medium", "high"] | None = None,
         is_interactive: bool = False,
-        enable_bash_mode: bool = False,
         enable_coding: bool = False,
         enable_write_pull_request: bool = False,
         enable_code_mode_tools: str = "off",
@@ -325,7 +324,6 @@ class SeerAgentClient:
         self.category_key = category_key
         self.category_value = category_value
         self.is_interactive = is_interactive
-        self.enable_bash_mode = enable_bash_mode
         self.enable_code_mode_tools = enable_code_mode_tools
         self.code_review_enabled = code_review_enabled
         self.max_iterations = max_iterations
@@ -428,7 +426,6 @@ class SeerAgentClient:
             "enable_code_mode_tools": self.enable_code_mode_tools,
             "code_review_enabled": self.code_review_enabled,
             "enable_write_pull_request": self.enable_write_pull_request,
-            "enable_bash_mode": self.enable_bash_mode,
             "enable_investigation_tools": self.enable_investigation_tools,
             "enable_inbox_tools": self.enable_inbox_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,
@@ -681,9 +678,6 @@ class SeerAgentClient:
 
         opts["enable_assisted_query_code_mode"] = self.enable_assisted_query_code_mode
 
-        if self.enable_bash_mode:
-            opts["enable_bash_mode"] = True
-
         if random.random() < options.get("seer.explorer.context-engine-rollout"):
             opts["is_context_engine_enabled"] = True
 
@@ -783,7 +777,6 @@ class SeerAgentClient:
             "enable_code_mode_tools": self.enable_code_mode_tools,
             "code_review_enabled": self.code_review_enabled,
             "enable_write_pull_request": self.enable_write_pull_request,
-            "enable_bash_mode": self.enable_bash_mode,
             "enable_investigation_tools": self.enable_investigation_tools,
             "enable_inbox_tools": self.enable_inbox_tools,
             "enable_scm_connect_prompt": self.enable_scm_connect_prompt,

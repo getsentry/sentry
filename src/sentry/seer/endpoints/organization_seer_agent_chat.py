@@ -169,11 +169,6 @@ class SeerAgentChatSerializer(serializers.Serializer):
             "same instant in UTC. Passed through to the agent as display strings."
         ),
     )
-    override_bash_mode_enabled = serializers.BooleanField(
-        required=False,
-        default=False,
-        help_text="Override bash mode tools.",
-    )
     override_ce_enable = serializers.BooleanField(
         required=False,
         default=True,
@@ -430,7 +425,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         page_name = validated_data.get("page_name")
         page_location = validated_data.get("page_location")
         sent_at = validated_data.get("sent_at")
-        override_bash_mode_enabled = validated_data["override_bash_mode_enabled"]
         override_ce_enable = validated_data["override_ce_enable"]
         override_code_mode_enable = validated_data.get("override_code_mode_enable")
         ui_tools = validated_data.get("ui_tools")
@@ -498,7 +492,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 )
 
         try:
-            # Seer only exposes write_pull_request when coding and bash mode are also on.
+            # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
                 "organizations:ask-seer-create-pr", organization, actor=request.user
             )
@@ -513,7 +507,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 organization,
                 request.user,
                 is_interactive=True,
-                enable_bash_mode=override_bash_mode_enabled or has_create_pr,
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
                 enable_code_mode_tools=enable_code_mode_tools,
