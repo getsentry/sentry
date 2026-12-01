@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-color-scheme="system">
   <head>
     <meta http-equiv="content-type" content="text/html; charset=utf-8">
     <meta name="robots" content="NONE,NOARCHIVE" />
@@ -14,8 +14,9 @@
     </script>
     <link rel="preload" href="/api/client-config/" as="fetch" crossorigin />
     <script>
-      // Django inlines a class for the user theme, but SPA mode requires manual init.
-      // Default to `.theme-system` and replace with user theme as soon as possible.
+      // Django inlines the user theme as a body class and as data-color-scheme on <html>,
+      // but SPA mode requires manual init. Default to `system` and replace with the user
+      // theme as soon as possible. The SPA bootstrap sets data-theme-dark.
       const BOOTSTRAP_URL = '/api/client-config/';
       async function applySpaTheme() {
         const res = await fetch(BOOTSTRAP_URL);
@@ -24,6 +25,7 @@
           const theme = data.user?.options?.theme;
           if (theme) {
             document.body.classList.replace('theme-system', `theme-${theme}`);
+            document.documentElement.dataset.colorScheme = theme;
             return;
           }
         }

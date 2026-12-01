@@ -11,6 +11,7 @@ import {NODE_ENV} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {GlobalStyles} from 'sentry/styles/global';
+import {getThemeDark} from 'sentry/utils/getThemeDark';
 import {loadThemeCss} from 'sentry/utils/loadThemeCss';
 
 const SentryComponentInspector =
@@ -75,10 +76,7 @@ export function ThemeAndStyleProvider({children}: Props) {
     state => state.user?.options.themeVariantDark
   );
   // theme.css only reads `ash` and `midnight`; without the attribute it uses the default dark theme.
-  const themeDark =
-    hasThemeVariants && themeVariantDark && themeVariantDark !== 'default'
-      ? themeVariantDark
-      : undefined;
+  const themeDark = getThemeDark(themeVariantDark, hasThemeVariants);
 
   useLayoutEffect(() => {
     if (themeDark) {
