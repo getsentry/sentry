@@ -39,7 +39,8 @@ function isRuleAction(val: number): val is RuleAction {
 }
 
 function parseRuleAction(val: number | string) {
-  const ruleAction = parseInt(val.toString(), 10);
+  // oxlint-disable-next-line unicorn/prefer-math-trunc -- Empty strings must fail validation.
+  const ruleAction = parseInt(String(val), 10);
   if (isRuleAction(ruleAction)) {
     return ruleAction;
   }
