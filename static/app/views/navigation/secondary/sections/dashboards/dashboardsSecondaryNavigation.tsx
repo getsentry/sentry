@@ -63,14 +63,16 @@ function DashboardsSecondaryNavigationImpl() {
     })),
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>
-          {t('Dashboards')}
-        </SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Dashboards')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'dashboards-all',
+      label: t('Dashboards'),
+      content: (
         <SecondaryNavigation.Section id="dashboards-all">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -111,30 +113,38 @@ function DashboardsSecondaryNavigationImpl() {
             ) : null}
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        {starredDashboards.length > 0 ? (
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <SecondaryNavigation.Section
-              id="dashboards-starred"
-              title={t('Starred Dashboards')}
-            >
-              <ErrorBoundary mini>
-                {organization.features.includes('dashboards-starred') ? (
-                  <DashboardsNavigationItems dashboards={starredDashboards} />
-                ) : (
-                  <StarredDashboardItems
-                    dashboards={starredDashboards}
-                    projects={projects}
-                    organizationSlug={organization.slug}
-                    organizationId={organization.id}
-                    userId={user.id}
-                  />
-                )}
-              </ErrorBoundary>
-            </SecondaryNavigation.Section>
-          </Fragment>
-        ) : null}
-      </SecondaryNavigation.Body>
+      ),
+    },
+    starredDashboards.length > 0 && {
+      id: 'dashboards-starred',
+      label: t('Starred Dashboards'),
+      content: (
+        <SecondaryNavigation.Section
+          id="dashboards-starred"
+          title={t('Starred Dashboards')}
+        >
+          <ErrorBoundary mini>
+            {organization.features.includes('dashboards-starred') ? (
+              <DashboardsNavigationItems dashboards={starredDashboards} />
+            ) : (
+              <StarredDashboardItems
+                dashboards={starredDashboards}
+                projects={projects}
+                organizationSlug={organization.slug}
+                organizationId={organization.id}
+                userId={user.id}
+              />
+            )}
+          </ErrorBoundary>
+        </SecondaryNavigation.Section>
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }
