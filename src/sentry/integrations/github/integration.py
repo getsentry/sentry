@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Any, NotRequired, TypedDict
 from urllib.parse import parse_qsl
 
+from django.conf import settings
 from django.db.models import Count
 from django.http.request import HttpRequest
 from django.urls import reverse
@@ -15,7 +16,7 @@ from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 from rest_framework.serializers import CharField
 
-from sentry import features, options
+from sentry import features
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
 from sentry.constants import ObjectStatus
 from sentry.http import safe_urlopen, safe_urlread
@@ -43,6 +44,10 @@ from sentry.integrations.services.repository import RpcRepository, repository_se
 from sentry.integrations.source_code_management.commit_context import (
     CommitContextIntegration,
     PRCommentWorkflow,
+)
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
 )
 from sentry.integrations.source_code_management.repo_trees import RepoTreesIntegration
 from sentry.integrations.source_code_management.repository import (
@@ -761,6 +766,7 @@ class GitHubIntegrationProvider(IntegrationProvider):
                 }
             )
 
+        record_sync_requested(organization.id, integration.id, RepoSyncTrigger.INSTALL)
         link_all_repos.apply_async(
             kwargs={
                 "integration_key": self.key,
@@ -841,7 +847,7 @@ class GitHubInstallationError(StrEnum):
 
 
 def get_install_app_url() -> str:
-    name = options.get("github-app.name")
+    name = settings.SENTRY_GITHUB_APP_NAME
     return f"https://github.com/apps/{slugify(name)}"
 
 

@@ -142,7 +142,7 @@ def merge_attributes_across_datasets(
     return list(merged.values())
 
 
-def list_merged_attributes(
+def list_attributes_by_dataset(
     endpoint: OrganizationTraceItemAttributesEndpoint,
     request: Request,
     organization: Organization,
@@ -151,11 +151,7 @@ def list_merged_attributes(
     attribute_types: Collection[str] | None,
     substring_match: str,
     include_context: bool,
-) -> list[MergedTraceItemAttribute]:
-    """
-    Each dataset's attributes are fetched in full and merged, since per-dataset
-    cursors can't be combined into a single ordering.
-    """
+) -> dict[str, list[TraceItemAttributeKey]]:
     selected_datasets = [
         dataset for dataset in MERGEABLE_DATASETS if not datasets or dataset in datasets
     ]
@@ -180,9 +176,6 @@ def list_merged_attributes(
 
     include_internal = is_active_superuser(request) or is_active_staff(request)
     include_internal_convention_attributes = request.user.is_staff or request.user.is_superuser
-    include_custom_context = include_context and features.has(
-        "organizations:data-browsing-attribute-context", organization, actor=request.user
-    )
     max_attributes = options.get("explore.trace-items.keys.max")
 
     tasks = []
@@ -232,14 +225,42 @@ def list_merged_attributes(
             result_attributes, _ = future.result()
             attributes_by_dataset[dataset].extend(result_attributes)
 
-    if include_custom_context:
+    if include_context:
         project_ids = [project.id for project in snuba_params.projects]
         for dataset, attributes in attributes_by_dataset.items():
             attach_custom_attribute_context(
                 attributes, organization, SupportedTraceItemType(dataset), project_ids
             )
 
-    return merge_attributes_across_datasets(attributes_by_dataset)
+    return attributes_by_dataset
+
+
+def list_merged_attributes(
+    endpoint: OrganizationTraceItemAttributesEndpoint,
+    request: Request,
+    organization: Organization,
+    snuba_params: SnubaParams,
+    datasets: Collection[str] | None,
+    attribute_types: Collection[str] | None,
+    substring_match: str,
+    include_context: bool,
+) -> list[MergedTraceItemAttribute]:
+    """
+    Each dataset's attributes are fetched in full and merged, since per-dataset
+    cursors can't be combined into a single ordering.
+    """
+    return merge_attributes_across_datasets(
+        list_attributes_by_dataset(
+            endpoint,
+            request,
+            organization,
+            snuba_params,
+            datasets,
+            attribute_types,
+            substring_match,
+            include_context,
+        )
+    )
 
 
 @cell_silo_endpoint

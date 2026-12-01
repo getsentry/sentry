@@ -90,10 +90,7 @@ export function CustomComponentsDemo() {
                   <a
                     key={i}
                     href={`/issues/${part}/`}
-                    style={{
-                      color: 'var(--purple400)',
-                      textDecoration: 'underline',
-                    }}
+                    style={{color: 'var(--purple400)', textDecoration: 'underline'}}
                   >
                     {part}
                   </a>
@@ -142,7 +139,7 @@ export function TagDemo() {
                   <Text variant="danger">{typedData?.severity}</Text>
                 </Flex>
                 {typedData?.description ? (
-                  <Flex borderTop="primary" paddingTop="lg">
+                  <Flex borderTopColor="primary" paddingTop="lg">
                     <Text>{typedData.description}</Text>
                   </Flex>
                 ) : null}

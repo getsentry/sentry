@@ -9,14 +9,7 @@
       "crumbs": "Explore → Traces",
       "path": "/explore/traces/",
       "when": {
-        "all": [
-          {
-            "flag": "performance-view"
-          },
-          {
-            "flag": "visibility-explore-view"
-          }
-        ]
+        "flag": "visibility-explore-view"
       }
     },
     {
@@ -73,14 +66,7 @@
       "crumbs": "Explore → Saved Queries",
       "path": "/explore/saved-queries/",
       "when": {
-        "all": [
-          {
-            "flag": "visibility-explore-view"
-          },
-          {
-            "flag": "performance-view"
-          }
-        ]
+        "flag": "visibility-explore-view"
       }
     },
     {
@@ -90,9 +76,6 @@
         "all": [
           {
             "flag": "visibility-explore-view"
-          },
-          {
-            "flag": "performance-view"
           },
           {
             "flag": "explore-saved-formulas"
@@ -108,7 +91,16 @@
       "crumbs": "Issues → Inbox",
       "path": "/issues/inbox/",
       "when": {
-        "flag": "issue-inbox"
+        "all": [
+          {
+            "flag": "issue-inbox"
+          },
+          {
+            "not": {
+              "flag": "universal-inbox"
+            }
+          }
+        ]
       }
     },
     {
@@ -119,48 +111,16 @@
       "crumbs": "Issues → Autofix → Overview",
       "path": "/issues/autofix/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "flag": "seer-night-shift-ui"
-          }
-        ]
+        "flag": "seer-night-shift-ui"
       }
     },
     {
       "crumbs": "Issues → Autofix → Recently Run",
       "path": "/issues/autofix/recent/",
       "when": {
-        "all": [
-          {
-            "any": [
-              {
-                "flag": "seer-night-shift-ui"
-              },
-              {
-                "not": {
-                  "flag": "issue-inbox"
-                }
-              }
-            ]
-          },
-          {
-            "not": {
-              "flag": "issue-inbox"
-            }
-          }
-        ]
+        "not": {
+          "flag": "issue-inbox"
+        }
       }
     },
     {
@@ -248,6 +208,13 @@
       }
     },
     {
+      "crumbs": "Settings → Account → Appearance",
+      "path": "/settings/account/appearance/",
+      "when": {
+        "flag": "theme-variants"
+      }
+    },
+    {
       "crumbs": "Settings → Account → Security",
       "path": "/settings/account/security/"
     },
@@ -306,6 +273,13 @@
     {
       "crumbs": "Settings → Organization → Members",
       "path": "/settings/members/"
+    },
+    {
+      "crumbs": "Settings → Organization → Service Accounts",
+      "path": "/settings/service-accounts/",
+      "when": {
+        "flag": "service-accounts"
+      }
     },
     {
       "crumbs": "Settings → Organization → Security & Privacy",
@@ -610,19 +584,19 @@
       "path": "/settings/projects/{project_slug}/source-maps/"
     },
     {
+      "crumbs": "Settings → Organization → Projects → <project> → Processing → Symbolication Errors",
+      "path": "/settings/projects/{project_slug}/symbolication-errors/",
+      "when": {
+        "flag": "symbolication-errors-page"
+      }
+    },
+    {
       "crumbs": "Settings → Organization → Projects → <project> → Processing → Performance",
       "path": "/settings/projects/{project_slug}/performance/",
       "when": {
-        "all": [
-          {
-            "flag": "performance-view"
-          },
-          {
-            "not": {
-              "deployment": "self_hosted_errors_only"
-            }
-          }
-        ]
+        "not": {
+          "deployment": "self_hosted_errors_only"
+        }
       }
     },
     {
@@ -743,14 +717,7 @@
       "crumbs": "Explore → Traces → Compare",
       "path": "/explore/traces/compare/",
       "when": {
-        "all": [
-          {
-            "flag": "performance-view"
-          },
-          {
-            "flag": "visibility-explore-view"
-          }
-        ]
+        "flag": "visibility-explore-view"
       },
       "sub_page": true
     },
@@ -785,9 +752,6 @@
         "all": [
           {
             "flag": "visibility-explore-view"
-          },
-          {
-            "flag": "performance-view"
           },
           {
             "flag": "explore-saved-formulas"
@@ -886,5 +850,128 @@
       "path": "/settings/projects/{project_slug}/security-headers/csp/",
       "sub_page": true
     }
-  ]
+  ],
+  "summary": {
+    "sections": {
+      "dashboards": [
+        "Dashboards",
+        "All Dashboards",
+        "Starred Dashboards"
+      ],
+      "explore": [
+        "Explore",
+        "Traces",
+        "Logs",
+        "Metrics",
+        "Errors",
+        "Profiles",
+        "Replays",
+        "Releases",
+        "Agents",
+        "Automations",
+        "Investigations",
+        "Saved Queries",
+        "Saved Formulas",
+        "Starred Queries"
+      ],
+      "insights": [
+        "Insights",
+        "Domains",
+        "AI",
+        "Monitors",
+        "Moved",
+        "Crons",
+        "Uptime",
+        "Projects"
+      ],
+      "issues": [
+        "Issues",
+        "Feed",
+        "Inbox",
+        "User Feedback",
+        "Autofix",
+        "Overview",
+        "Recently Run",
+        "Views",
+        "All Views"
+      ],
+      "monitors": [
+        "Monitors",
+        "All Monitors",
+        "My Monitors",
+        "By Monitor Type",
+        "Error",
+        "Metric",
+        "Cron",
+        "Uptime",
+        "Mobile Build",
+        "Alerts"
+      ],
+      "projects": [
+        "Projects"
+      ],
+      "seer": [
+        "Seer",
+        "Automations",
+        "Investigations",
+        "Classifiers"
+      ]
+    },
+    "prebuilt_dashboards": [
+      "AI Agents Model Details",
+      "AI Agents Overview",
+      "AI Agents Tool Details",
+      "Backend Overview",
+      "Caches",
+      "Domain Details",
+      "Elixir Runtime Metrics",
+      "Frontend Assets",
+      "Frontend Assets Summary",
+      "Frontend Overview",
+      "Laravel Overview",
+      "MCP Overview",
+      "MCP Prompt Details",
+      "MCP Resource Details",
+      "MCP Tool Details",
+      "Mobile Vitals",
+      "Mobile Vitals App Starts",
+      "Mobile Vitals Screen Loads",
+      "Mobile Vitals Screen Rendering",
+      "Next.js Overview",
+      "Node.js Runtime Metrics",
+      "Outbound API Requests",
+      "Queries",
+      "Query Details",
+      "Queue Summary",
+      "Queues",
+      "Web Vitals",
+      "Web Vitals Page Summary"
+    ],
+    "explore_tabs": [
+      "Span Samples",
+      "Trace Samples",
+      "Aggregates",
+      "Attribute Breakdowns",
+      "Edit Table"
+    ],
+    "flags": [
+      "dashboards-prebuilt-insights-dashboards",
+      "dashboards-starred",
+      "discover-basic",
+      "explore-errors",
+      "explore-saved-formulas",
+      "insights-to-dashboards-ui-rollout",
+      "issue-inbox",
+      "ourlogs-enabled",
+      "preprod-size-monitors-frontend",
+      "profiling",
+      "seer-night-shift-ui",
+      "seer-primary-nav",
+      "session-replay-ui",
+      "tracemetrics-enabled",
+      "universal-inbox",
+      "uptime",
+      "visibility-explore-view"
+    ]
+  }
 }

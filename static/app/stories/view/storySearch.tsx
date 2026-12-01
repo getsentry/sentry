@@ -310,7 +310,6 @@ function SearchInput(
       <InputGroup.LeadingItems disablePointerEvents>
         <IconSearch />
       </InputGroup.LeadingItems>
-      {/* oxlint-disable-next-line react/refs */}
       <InputGroup.Input ref={props.ref} nativeSize={nativeSize} {...nativeProps} />
       <InputGroup.TrailingItems>
         <Hotkey value="/" />
@@ -367,12 +366,7 @@ function SearchComboBox(props: SearchComboBoxProps) {
 
   const {inputProps, listBoxProps, labelProps} =
     useSearchTokenCombobox<SearchComboBoxItem>(
-      {
-        ...props,
-        inputRef,
-        listBoxRef,
-        popoverRef,
-      },
+      {...props, inputRef, listBoxRef, popoverRef},
       state
     );
 

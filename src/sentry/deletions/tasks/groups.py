@@ -14,7 +14,6 @@ from sentry.exceptions import DeleteAborted
 from sentry.locks import locks
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
-from sentry.models.groupinbox import GroupInbox
 from sentry.models.grouptombstone import GroupTombstone
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task, track_group_async_operation
@@ -197,4 +196,3 @@ def _discard_group(group_id: int, project_id: int, tombstone_id: int, transactio
     Group.objects.filter(id=group_id).exclude(status__in=deletion_statuses).update(
         status=GroupStatus.PENDING_DELETION, substatus=None
     )
-    GroupInbox.objects.filter(project_id=project_id, group_id=group_id).delete()

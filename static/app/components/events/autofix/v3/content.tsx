@@ -16,6 +16,7 @@ import {getAutofixRunId} from 'sentry/components/events/autofix/autofixRunId';
 import {
   getAutofixArtifactFromSection,
   getOrderedAutofixSections,
+  getSingleRunStop,
   isCodeChangesSection,
   isCodingAgentsSection,
   isLastStepPrIteration,
@@ -39,6 +40,7 @@ import {SeerDrawerNextStep, SingleRunHandoffDropdown} from './nextStep';
 import {PullRequestsCard} from './pullRequestsCard';
 import {RootCauseCard} from './rootCauseCard';
 import {SeerEnableNotifications} from './seerEnableNotifications';
+import {SingleRunStopNotice} from './singleRunStopNotice';
 import {SolutionCard} from './solutionCard';
 import {useIsSingleRunChatOpen, useOpenSingleRunChat} from './useToggleSingleRunChat';
 
@@ -72,6 +74,7 @@ export function SeerDrawerContent({
   const singleRunHasRootCause =
     defined(singleRunRootCause) &&
     defined(getAutofixArtifactFromSection(singleRunRootCause));
+  const handoffRunId = singleRunHasRootCause ? singleRunId : undefined;
 
   const isLoadingRun =
     autofix.isLoading || (autofix.isPolling && !autofix.runState?.blocks?.length);
@@ -95,15 +98,23 @@ export function SeerDrawerContent({
     );
   }
 
+  const continueAction = getAutofixContinueAction({
+    isPolling: autofix.isPolling,
+    runState: autofix.runState,
+    sections,
+  });
+
   return (
     <Stack gap="lg">
       <AutofixOutOfCreditsAlert
-        action={getAutofixContinueAction({
-          isPolling: autofix.isPolling,
-          runState: autofix.runState,
-          sections,
-        })}
-        billingFeature={autofix.runState?.billing_feature}
+        action={continueAction}
+        // A single run is retried with a new run, which is priced as one. Its
+        // PR feedback is billed to the run, like a multi-step run's.
+        billingFeature={
+          singleRun && continueAction === 'root_cause'
+            ? undefined
+            : autofix.runState?.billing_feature
+        }
         reason="autofix-continue"
       />
       <SeerDrawerArtifacts autofix={autofix} sections={sections} groupId={group.id} />
@@ -117,28 +128,39 @@ export function SeerDrawerContent({
       {singleRun && (
         <NextStepWrap isSticky={stickyNextStep}>
           <Flex>
-            <ButtonBar>
-              <Button
-                variant="primary"
-                icon={<IconSeer />}
-                onClick={() =>
-                  singleRunId !== undefined && openSingleRunChat(singleRunId)
-                }
-                disabled={isSingleRunChatOpen}
-                tooltipProps={{
-                  title: isSingleRunChatOpen ? t('Chat is open') : undefined,
-                }}
-              >
-                {t('Open Autofix')}
-              </Button>
-              {singleRunHasRootCause && singleRunId !== undefined && (
-                <SingleRunHandoffDropdown
-                  autofix={autofix}
-                  group={group}
-                  runId={singleRunId}
-                />
-              )}
-            </ButtonBar>
+            {/* The chat already shows this run, so hand-off is the only action
+                left. A disabled half beside a live chevron reads as broken. */}
+            {isSingleRunChatOpen && handoffRunId !== undefined ? (
+              <SingleRunHandoffDropdown
+                autofix={autofix}
+                group={group}
+                runId={handoffRunId}
+                label={t('Hand off')}
+              />
+            ) : (
+              <ButtonBar>
+                <Button
+                  variant="primary"
+                  icon={<IconSeer />}
+                  onClick={() =>
+                    singleRunId !== undefined && openSingleRunChat(singleRunId)
+                  }
+                  disabled={isSingleRunChatOpen}
+                  tooltipProps={{
+                    title: isSingleRunChatOpen ? t('Chat is open') : undefined,
+                  }}
+                >
+                  {t('Open Autofix')}
+                </Button>
+                {handoffRunId !== undefined && (
+                  <SingleRunHandoffDropdown
+                    autofix={autofix}
+                    group={group}
+                    runId={handoffRunId}
+                  />
+                )}
+              </ButtonBar>
+            )}
           </Flex>
         </NextStepWrap>
       )}
@@ -178,13 +200,15 @@ function SeerDrawerArtifacts({autofix, groupId, sections}: SeerDrawerArtifactsPr
         const key = `${section.step}-${section.blocks[0]?.id ?? null}`;
 
         if (isRootCauseSection(section)) {
+          const stop = getSingleRunStop(section);
+          const hasRootCause = !stop || defined(getAutofixArtifactFromSection(section));
           return (
-            <RootCauseCard
-              key={key}
-              autofix={autofix}
-              section={section}
-              groupId={groupId}
-            />
+            <Fragment key={key}>
+              {hasRootCause && (
+                <RootCauseCard autofix={autofix} section={section} groupId={groupId} />
+              )}
+              {stop && <SingleRunStopNotice stop={stop} />}
+            </Fragment>
           );
         }
 
@@ -223,9 +247,9 @@ function SeerDrawerArtifacts({autofix, groupId, sections}: SeerDrawerArtifactsPr
  * analysis above it is still in view, then scrolls away with the rest of the
  * autofix content once the reader moves past it into the event details below.
  */
-const NextStepWrap = styled('div', {
-  shouldForwardProp: prop => prop !== 'isSticky',
-})<{isSticky?: boolean}>`
+const NextStepWrap = styled('div', {shouldForwardProp: prop => prop !== 'isSticky'})<{
+  isSticky?: boolean;
+}>`
   ${p =>
     p.isSticky &&
     css`

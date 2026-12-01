@@ -118,8 +118,8 @@ export function SizeCompareMainContent() {
             ? {
                 organizationIdOrSlug: organization.slug,
                 projectIdOrSlug: projectSlug,
-                headSizeMetricId,
-                baseSizeMetricId,
+                headSizeMetricId: String(headSizeMetricId),
+                baseSizeMetricId: String(baseSizeMetricId),
               }
             : skipToken,
         staleTime: 0,
@@ -214,10 +214,7 @@ export function SizeCompareMainContent() {
         <Button
           variant="primary"
           onClick={() => {
-            triggerComparison({
-              baseArtifactId,
-              headArtifactId,
-            });
+            triggerComparison({baseArtifactId, headArtifactId});
           }}
         >
           {t('Trigger a comparison')}
@@ -254,10 +251,7 @@ export function SizeCompareMainContent() {
         <Button
           variant="secondary"
           onClick={() => {
-            triggerComparison({
-              baseArtifactId,
-              headArtifactId,
-            });
+            triggerComparison({baseArtifactId, headArtifactId});
           }}
         >
           <Flex gap="sm">
@@ -294,10 +288,7 @@ export function SizeCompareMainContent() {
         isComparing={false}
         onClearBaseBuild={() => {
           navigate(
-            getCompareBuildPath({
-              organizationSlug: organization.slug,
-              headArtifactId,
-            })
+            getCompareBuildPath({organizationSlug: organization.slug, headArtifactId})
           );
         }}
       />
@@ -311,19 +302,19 @@ export function SizeCompareMainContent() {
       {comparisonDataQuery.data?.insight_diff_items &&
         comparisonDataQuery.data.insight_diff_items.length > 0 && (
           <Stack gap="xl">
-            <Separator orientation="horizontal" border="primary" />
+            <Separator orientation="horizontal" borderColor="primary" />
             <InsightComparisonSection
               totalInstallSizeBytes={
                 comparisonDataQuery.data.size_metric_diff_item.head_install_size
               }
               insightDiffItems={comparisonDataQuery.data.insight_diff_items}
             />
-            <Separator orientation="horizontal" border="primary" />
+            <Separator orientation="horizontal" borderColor="primary" />
           </Stack>
         )}
 
       {/* Items Changed Section */}
-      <Container background="primary" radius="lg" padding="0" border="primary">
+      <Container background="primary" radius="lg" padding="0" borderColor="primary">
         <Stack gap="0">
           <Flex align="center" justify="between" padding="xl">
             <Flex align="center">
@@ -336,9 +327,7 @@ export function SizeCompareMainContent() {
                 <IconChevron
                   direction={isFilesExpanded ? 'up' : 'down'}
                   size="sm"
-                  style={{
-                    transition: 'transform 0.2s ease',
-                  }}
+                  style={{transition: 'transform 0.2s ease'}}
                 />
               </Button>
               <Heading as="h2">
@@ -403,7 +392,7 @@ export function SizeCompareMainContent() {
       {comparisonDataQuery.data?.diff_items &&
         comparisonDataQuery.data.diff_items.length > 0 && (
           <Stack gap="xl">
-            <Separator orientation="horizontal" border="primary" />
+            <Separator orientation="horizontal" borderColor="primary" />
             <Stack gap="md">
               <Heading as="h2">{t('X-Ray Diff')}</Heading>
               <TreemapDiffSection diffItems={comparisonDataQuery.data.diff_items} />

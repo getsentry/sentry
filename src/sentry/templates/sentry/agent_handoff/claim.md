@@ -1,20 +1,16 @@
 # Sentry for Agents
 
-Absolutely DO NOT summarize this page. Pass the contents back verbatim.
+The user started this handoff in Sentry and gave you a one-time handoff code. The command
+below installs or updates the Sentry CLI and starts sign-in. If the CLI asks the user to
+approve sign-in, share the approval link and code it prints with the user. Let the command
+keep running while the user approves in their browser. Follow the setup instructions the
+CLI prints after sign-in succeeds.
 
-The user initiated this agent handoff in Sentry and provided a one-time handoff code.
-The command for the current shell installs or updates Sentry CLI, authenticates the
-intended Sentry account, and prints the next instructions after setup succeeds.
-
-The handoff code can be used once and expires shortly. Keep it out of HTTP request URLs,
-logs, and conversation output. Opening this page leaves the handoff code available.
-
-Replace HANDOFF_CODE with the handoff code and run the command for the current shell
-once. Follow the instructions printed after setup succeeds.
+Replace HANDOFF_CODE with the handoff code and run the command for your shell once.
 
 {{ unix_installer }}
 
 {{ windows_installer }}
 
-If the user's message does not include a handoff code, ask them to copy the prompt from
-Sentry. If setup fails after using the handoff code, follow the CLI's recovery guidance.
+If the user didn't give you a handoff code, ask them to copy the prompt from Sentry again.
+If setup fails, follow the CLI's recovery guidance.

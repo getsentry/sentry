@@ -63,9 +63,7 @@ export function Screenshot({
   }
 
   function handleDelete(screenshotAttachmentId: string) {
-    trackAnalytics('issue_details.issue_tab.screenshot_dropdown_deleted', {
-      organization,
-    });
+    trackAnalytics('issue_details.issue_tab.screenshot_dropdown_deleted', {organization});
     onDelete(screenshotAttachmentId);
   }
 
@@ -87,8 +85,8 @@ export function Screenshot({
                 justify="between"
                 padding="md"
                 width="100%"
-                border="primary"
-                borderBottom="none"
+                borderColor="primary"
+                borderBottomColor="none"
                 radius="md md 0 0"
                 background="primary"
               >
@@ -122,7 +120,7 @@ export function Screenshot({
               minHeight="48px"
               overflow="hidden"
               position="relative"
-              border="primary"
+              borderColor="primary"
               radius={totalScreenshots > 1 ? undefined : 'md md 0 0'}
             >
               {loadingImage && (
@@ -136,7 +134,7 @@ export function Screenshot({
                   openVisualizationModal(screenshot, `${downloadUrl}?download=1`)
                 }
               >
-                <Container width="100%" border="none" padding="0">
+                <Container width="100%" borderColor="none" padding="0">
                   {containerProps => (
                     <AttachmentComponent
                       {...containerProps}
@@ -156,8 +154,8 @@ export function Screenshot({
             <Container
               padding="md"
               width="100%"
-              border="primary"
-              borderTop="none"
+              borderColor="primary"
+              borderTopColor="none"
               radius="0 0 md md"
             >
               <Grid flow="column" align="center" gap="md">
@@ -188,9 +186,7 @@ export function Screenshot({
                         window.location.assign(`${downloadUrl}?download=1`);
                         trackAnalytics(
                           'issue_details.issue_tab.screenshot_dropdown_download',
-                          {
-                            organization,
-                          }
+                          {organization}
                         );
                       },
                     },

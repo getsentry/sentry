@@ -33,10 +33,7 @@ jest.mock('echarts-for-react/lib/core', () => {
       string,
       (event: Record<string, unknown>, instance: Record<string, unknown>) => void
     >;
-    option: {
-      series: Array<{data?: Array<{value: [number, number]}>}>;
-      brush?: unknown;
-    };
+    option: {series: Array<{data?: Array<{value: [number, number]}>}>; brush?: unknown};
   }) {
     return (
       <div>
@@ -350,9 +347,7 @@ describe('ExploreCharts', () => {
           />
         </ChartSelectionProvider>
       </SpansQueryParamsProvider>,
-      {
-        organization: OrganizationFixture(),
-      }
+      {organization: OrganizationFixture()}
     );
 
     expect(
@@ -643,9 +638,7 @@ describe('ExploreCharts', () => {
         <ControlledExploreCharts
           initialVisualizes={[{yAxes: ['count(span.duration)']}]}
         />,
-        {
-          organization: OrganizationFixture(),
-        }
+        {organization: OrganizationFixture()}
       );
 
       await userEvent.click(await screen.findByRole('button', {name: 'Chart type'}));
@@ -826,23 +819,19 @@ describe('ExploreCharts', () => {
     it('notes that dropped spans ignore the search while the layer is on', async () => {
       renderCharts({droppedEvents: [OutcomeRowFixture()], query: 'span.op:db'});
 
-      expect(
-        await screen.findByText('Dropped spans are not filtered by search')
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Dropped spans ignore filters')).toBeInTheDocument();
 
       await userEvent.click(screen.getByLabelText('Chart layers'));
       await userEvent.click(screen.getByRole('option', {name: 'Dropped Spans'}));
 
-      expect(
-        screen.queryByText('Dropped spans are not filtered by search')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Dropped spans ignore filters')).not.toBeInTheDocument();
     });
 
     it('omits the filter note without a search or environment', async () => {
       renderCharts({droppedEvents: [OutcomeRowFixture()]});
 
       expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-      expect(screen.queryByText(/are not filtered by/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
     });
 
     it('hides the Layers control without the feature flag', async () => {
@@ -884,7 +873,7 @@ describe('ExploreCharts', () => {
         'aria-disabled',
         'true'
       );
-      expect(screen.queryByText(/are not filtered by/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
     });
 
     it('shows the Layers control when a drop ratio is below 5%', async () => {

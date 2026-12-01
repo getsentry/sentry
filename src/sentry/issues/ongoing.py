@@ -5,7 +5,6 @@ from sentry_sdk import traces
 
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
 from sentry.models.group import Group, GroupStatus
-from sentry.models.groupinbox import bulk_remove_groups_from_inbox
 from sentry.signals import issue_unresolved
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
@@ -52,6 +51,3 @@ def bulk_transition_group_to_ongoing(
                 transition_type="automatic",
                 sender=bulk_transition_group_to_ongoing,
             )
-
-    with traces.start_span(name="bulk_remove_groups_from_inbox"):
-        bulk_remove_groups_from_inbox(groups_to_transition)

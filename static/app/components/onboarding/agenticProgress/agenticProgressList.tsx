@@ -5,7 +5,7 @@ import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconCircleDashed} from '@sentry/icons/circleDashed';
 import {IconFatal} from '@sentry/icons/fatal';
 import {IconNot} from '@sentry/icons/not';
-import {IconWarning} from '@sentry/icons/warning';
+import {IconTerminal} from '@sentry/icons/terminal';
 import {AnimatePresence, motion, type MotionProps} from 'framer-motion';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -42,7 +42,7 @@ const STAGE_LABELS: Record<AgenticProgressStage, string> = {
 
 const STATUS_LABELS: Record<AgenticProgressStageStatus, string> = {
   active: t('In progress'),
-  waiting: t('Awaiting Input'),
+  waiting: t('Check your agent'),
   completed: t('Done'),
   skipped: t('Skipped'),
   bypassed: t('Bypassed'),
@@ -51,7 +51,7 @@ const STATUS_LABELS: Record<AgenticProgressStageStatus, string> = {
 
 const STATUS_VARIANTS = {
   active: 'info',
-  waiting: 'warning',
+  waiting: 'info',
   completed: 'success',
   skipped: 'muted',
   bypassed: 'muted',
@@ -76,7 +76,7 @@ function StageSymbol({status}: {status: AgenticProgressStageStatus | null}) {
   }
 
   if (status === 'waiting') {
-    return <IconWarning size="md" variant="warning" />;
+    return <IconTerminal size="md" variant="accent" />;
   }
 
   if (status === 'active') {
@@ -165,7 +165,7 @@ function ProgressItem({
 }) {
   const label = STAGE_LABELS[stage.stage];
   const variant =
-    stage.status === 'active'
+    stage.status === 'active' || stage.status === 'waiting'
       ? 'primary'
       : stage.status
         ? STATUS_VARIANTS[stage.status]
@@ -179,7 +179,7 @@ function ProgressItem({
       align="center"
       gap="0 md"
       padding="lg"
-      borderBottom={isLast ? undefined : 'muted'}
+      borderBottomColor={isLast ? undefined : 'secondary'}
     >
       <Grid row="1" column="1" align="center" justify="center" alignSelf="center">
         <AnimatePresence initial={false}>
@@ -288,7 +288,7 @@ export function AgenticProgressList({
     <MotionStack
       width="100%"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="xl"
       overflow="hidden"
       gap="0"
@@ -298,7 +298,7 @@ export function AgenticProgressList({
       transition={STAGE_LIST_STAGGER_TRANSITION}
     >
       {header ? (
-        <Container padding="xl" borderBottom="primary">
+        <Container padding="xl" borderBottomColor="primary">
           {header}
         </Container>
       ) : null}
@@ -355,7 +355,7 @@ function AgenticProgressSummary({projectSlugs}: {projectSlugs: string[]}) {
     <Flex
       width="100%"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="xl"
       padding="xl"
       gap="md"
