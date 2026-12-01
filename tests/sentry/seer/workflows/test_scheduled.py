@@ -14,6 +14,10 @@ from sentry.cadence.api import (
 )
 from sentry.cadence.registry import trigger_type_registry
 from sentry.cadence.tasks import cadence_tick
+from sentry.notifications.models.notificationthread import (
+    NotificationThread,
+    NotificationThreadObjectType,
+)
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowExecutionStatus,
@@ -192,6 +196,20 @@ class RecordScheduledAutomationRunTest(TestCase):
         (run,) = self.runs()
         announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
         send.assert_not_called()
+
+    def test_run_skips_workspace_without_token(self) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123", metadata={}
+        )
+        self.configure_slack(integration.id)
+        self.run_task()
+        (run,) = self.runs()
+
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+
+        assert not NotificationThread.objects.filter(
+            object_type=NotificationThreadObjectType.SEER_WORKFLOW_RUN, object_id=run.id
+        ).exists()
 
     def test_start_rollback_does_not_announce(self) -> None:
         self.configure_slack(123)

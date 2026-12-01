@@ -205,13 +205,16 @@ class SlackChannelSerializer(serializers.Serializer):
             return None
         integration_id = channel["integrationId"]
         active = integration_service.organization_context(
-            organization_id=organization.id, integration_id=integration_id
+            organization_id=organization.id,
+            integration_id=integration_id,
+            provider=IntegrationProviderSlug.SLACK,
         ).active()
-        if active is None or active[0].provider != IntegrationProviderSlug.SLACK:
+        if active is None:
             raise ValidationError({"slackChannel": "Choose an active Slack workspace."})
+        integration, _ = active
         try:
             channel_id, channel_name = resolve_slack_channel_destination(
-                integration=active[0],
+                integration=integration,
                 channel_id=channel.get("channelId"),
                 channel_name=channel.get("channelName"),
             )

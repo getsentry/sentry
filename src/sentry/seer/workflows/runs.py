@@ -89,6 +89,7 @@ class SeerWorkflowRunLifecycle:
             run.status = SeerWorkflowRunStatus.RUNNING
             run.save(update_fields=["status", "date_updated"])
             if self._parse_extras(run, SeerWorkflowRunExtras).snapshot.slack_destination:
+                # Importing Slack during Seer app startup cycles back through the workflow receivers.
                 from sentry.seer.workflows.slack import announce_workflow_run
 
                 transaction.on_commit(

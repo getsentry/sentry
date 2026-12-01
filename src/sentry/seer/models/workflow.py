@@ -92,6 +92,7 @@ class SeerWorkflowConfig(DefaultFieldsModel):
     """
 
     __relocation_scope__ = RelocationScope.Organization
+    __relocation_dependencies__ = {"sentry.integration"}
 
     organization = FlexibleForeignKey("sentry.Organization", on_delete=models.CASCADE)
     backing_workflow = models.OneToOneField(

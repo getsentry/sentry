@@ -91,6 +91,12 @@ def _post_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, na
             exc_info=True,
         )
         return False
+    except ValueError:
+        logger.info(
+            "seer.workflow.slack.client_unavailable",
+            extra={"run_id": run.id, "integration_id": destination.integration_id},
+        )
+        return False
     except OSError:
         # A lost response can mean Slack already created the parent.
         logger.exception("seer.workflow.slack.announcement_unconfirmed", extra={"run_id": run.id})

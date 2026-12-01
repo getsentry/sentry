@@ -229,7 +229,7 @@ def resolve_slack_channel_destination(
     if channel_name is not None and not strip_channel_name(channel_name):
         raise ValidationError("Provide a Slack channel or user name.")
 
-    supplied_id = channel_id is not None
+    name_to_verify = channel_name if channel_id is not None else None
     if channel_id is None:
         if channel_name is None:
             raise ValidationError("Provide a Slack channel or user ID or name.")
@@ -253,16 +253,14 @@ def resolve_slack_channel_destination(
     if is_input_a_user_id(channel_id):
         if info.get("user", {}).get("deleted"):
             raise ValidationError("Choose an active Slack user.")
-        return channel_id, get_slack_entity_name(
-            info, input_name=channel_name if supplied_id else None
-        )
+        return channel_id, get_slack_entity_name(info, input_name=name_to_verify)
 
     channel = info.get("channel", {})
     if not (channel.get("is_channel") or channel.get("is_group")) or channel.get("is_mpim"):
         raise ValidationError("Choose a Slack channel.")
     if channel.get("is_archived"):
         raise ValidationError("Choose an active Slack channel.")
-    return channel_id, get_slack_entity_name(info, input_name=channel_name)
+    return channel_id, get_slack_entity_name(info, input_name=name_to_verify)
 
 
 def validate_channel_id(name: str, integration_id: int, input_channel_id: str) -> None:

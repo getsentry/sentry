@@ -1741,7 +1741,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "channel": {"name": "ops", "is_channel": True}
         }
         # Alerts resolve a matching channel first even when the name starts with @.
-        destination = {"integrationId": integration.id, "channelName": "@ops"}
+        destination = {"integrationId": integration.id, "channelName": "@Ops"}
         created = self.get_success_response(
             self.organization.slug,
             strategy="breached_metric_investigation",
