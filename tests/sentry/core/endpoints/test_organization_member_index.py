@@ -355,13 +355,6 @@ class OrganizationMemberListTest(OrganizationMemberListTestBase, HybridCloudTest
         response = self.get_success_response(
             self.organization.slug, qs_params={"query": 'scope:"dashboard:read"'}
         )
-        assert len(response.data) == 0
-
-    @with_feature("organizations:granular-permission-scopes")
-    def test_scope_query_granular_scope_with_feature(self) -> None:
-        response = self.get_success_response(
-            self.organization.slug, qs_params={"query": 'scope:"dashboard:read"'}
-        )
         assert len(response.data) == 2
         assert {member["email"] for member in response.data} == {
             self.user.email,

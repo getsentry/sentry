@@ -560,6 +560,8 @@ Fields accept `disabled` as a boolean or string. When a string is provided, it d
 
 ## Validation with Zod
 
+Prefer built-in Zod validators (`.min()`, `.max()`, `.email()`, `z.enum()`, etc.). Most forms do not need `.refine()` or `.superRefine()`; use them only for constraints that built-in validators cannot express, such as matching two fields. Do not duplicate required, length, format, or range checks with refinements.
+
 ### Schema Definition
 
 ```tsx
@@ -580,7 +582,7 @@ const userSchema = z.object({
 
 ### Nullable Fields with Refine
 
-When a field starts as `null` (e.g., a required select with no initial selection), use `.nullable().refine()` in the schema. This creates a difference between the schema's _input_ type (which accepts `null`) and its _output_ type (which does not). To handle this correctly:
+Use `.nullable().refine()` only when a required field must start as `null` and its submitted type must exclude `null`. Do not add it for fields with valid non-null defaults or where `null` is an accepted value. This creates a difference between the schema's _input_ type (which accepts `null`) and its _output_ type (which does not). To handle this correctly:
 
 1. Type `defaultValues` explicitly as `z.input<typeof schema>` — this allows `null` as an initial value.
 2. Call `schema.parse(value)` inside `onSubmit` to narrow from `z.input` to `z.output`, stripping the `null` before passing to your mutation.
@@ -1030,10 +1032,7 @@ onSubmit: ({value}) =>
 </Flex>
 ```
 
-The `SubmitButton` automatically:
-
-- Disables while submission is pending
-- Triggers form validation before submit
+Keep submit buttons enabled. Do not add `disabled` props or guards based on `canSubmit`, validity, dirty state, empty values, or pending state. Submit through `<form.SubmitButton>` and let Zod validation show field errors; do not duplicate validation in button state.
 
 ---
 
@@ -1297,7 +1296,10 @@ When creating a new form:
 - [ ] Set `validators: defaultFormValidators(schema)`
 - [ ] Wrap with `<ScrapsForm form={form}>`
 - [ ] Use `<form.Field>` for each field, `<form.ArrayField>` for lists of child fields
-- [ ] Read values with `field.value`, not `field.value`
+- [ ] Read values with `field.value`, not `field.state.value`
+- [ ] Keep submit buttons enabled; let Zod report invalid submissions instead of disabling the button
+- [ ] Prefer built-in Zod validators; justify any `.refine()` or `.superRefine()`
+- [ ] Use `DisplayField.Row` or `DisplayField.Stack` for display-only information, without schema or form-state entries
 - [ ] Choose appropriate layout (Stack or Row)
 - [ ] For server errors, narrow to `RequestError`, convert with `requestErrorToFieldErrors`, then return `createValidationError({fields})` from `onSubmit`
 - [ ] Add `<form.SubmitButton>` for submission

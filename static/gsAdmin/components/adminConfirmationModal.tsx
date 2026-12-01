@@ -1,8 +1,11 @@
 import {Fragment, isValidElement, useCallback, useEffect, useRef, useState} from 'react';
+import {z} from 'zod';
 
 import type {ConfirmMessageRenderProps, OpenConfirmOptions} from '@sentry/scraps/confirm';
 import {Confirm, openConfirmModal} from '@sentry/scraps/confirm';
-import {Container} from '@sentry/scraps/layout';
+import {defineAppFieldGroup} from '@sentry/scraps/form';
+import {Container, Stack} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {InputField} from 'sentry/components/forms/fields/inputField';
 import {TextareaField} from 'sentry/components/forms/fields/textareaField';
@@ -16,6 +19,65 @@ export type AdminConfirmParams = {
   [key: string]: any;
   notes?: string;
   ticketURL?: string;
+};
+
+export const adminAuditSchema = z.object({
+  ticketURL: z.url('Invalid ticket URL').or(z.literal('')),
+  notes: z.string(),
+});
+
+export const adminAuditDefaults: z.input<typeof adminAuditSchema> = {
+  ticketURL: '',
+  notes: '',
+};
+
+export function adminAuditParams({
+  ticketURL,
+  notes,
+}: z.output<typeof adminAuditSchema>): AdminConfirmParams {
+  return {...(notes && {notes}), ...(ticketURL && {ticketURL})};
+}
+
+const adminAuditFields = defineAppFieldGroup(({strict}) => ({
+  ticketURL: strict<string>(),
+  notes: strict<string>(),
+}));
+function AdminAuditFieldsRender({
+  fields,
+  showTicketURL = true,
+}: {
+  fields: typeof adminAuditFields.fields;
+  showTicketURL?: boolean;
+}) {
+  return (
+    <Stack gap="lg">
+      {showTicketURL && (
+        <fields.Field name="ticketURL">
+          {field => (
+            <field.Layout.Stack label="TicketURL">
+              <field.Input type="url" value={field.value} onChange={field.handleChange} />
+            </field.Layout.Stack>
+          )}
+        </fields.Field>
+      )}
+      <fields.Field name="notes">
+        {field => (
+          <field.Layout.Stack label="Notes">
+            <field.TextArea autosize value={field.value} onChange={field.handleChange} />
+          </field.Layout.Stack>
+        )}
+      </fields.Field>
+    </Stack>
+  );
+}
+
+export const AdminAuditFields = adminAuditFields.bindComponent(
+  AdminAuditFieldsRender,
+  'fields'
+);
+
+export type AdminActionModalProps = ModalRenderProps & {
+  onConfirm: (params: AdminConfirmParams) => Promise<unknown>;
 };
 
 export type AdminConfirmRenderProps = Omit<

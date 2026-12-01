@@ -23,6 +23,7 @@ import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {useFetchAllPages, type ApiResponse} from 'sentry/utils/api/apiFetch';
@@ -31,6 +32,7 @@ import {useCompactSelectProjectOptions} from 'sentry/utils/project/useCompactSel
 import {useProjectsById} from 'sentry/utils/project/useProjectsById';
 import {useCompactSelectRepositoryOptions} from 'sentry/utils/repositories/useCompactSelectRepositoryOptions';
 import {useRepositoriesById} from 'sentry/utils/repositories/useRepositoriesById';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {
   NON_GITHUB_HANDOFF_WARNING,
@@ -77,6 +79,7 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
     seerAgentIntegrationsSelectQueryOptions({organization})
   );
   const stoppingPointOptions = PROJECT_STOPPING_POINT_OPTIONS;
+  const showAutomationSteps = useShowAutomationSteps();
 
   const repoEntrySchema = z.object({
     repoId: z
@@ -111,15 +114,34 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
       // Opt-in under token-based billing, matching the backend default.
       prIteration: !isTokenBilledSeerEnabled(organization),
     },
-    validators: defaultFormValidators(formSchema),
+    validators: [
+      {
+        run: formSchema.extend({
+          project: z.string(),
+          repoEntries: z.array(repoEntrySchema),
+        }),
+        runOnMount: true,
+        runOnSubmit: false,
+        triggers: [],
+      },
+      ...defaultFormValidators(formSchema),
+    ],
     onSubmit: ({value, createValidationError}) => {
+      const parsed = formSchema.parse(value);
       return saveMutation
-        .mutateAsync(formSchema.parse(value), {
-          onSuccess: () => {
-            toast.success(t('Project saved successfully'));
-            closeModal();
+        .mutateAsync(
+          {
+            ...parsed,
+            // The field is hidden, so leave the project's automation settings alone.
+            stoppingPoint: showAutomationSteps ? parsed.stoppingPoint : undefined,
           },
-        })
+          {
+            onSuccess: () => {
+              toast.success(t('Project saved successfully'));
+              closeModal();
+            },
+          }
+        )
         .catch(error => {
           // Surface failures on the affected fields instead of a toast. The
           // modal stays open so the user can adjust and retry (both writes are
@@ -176,10 +198,6 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
       return providerId !== undefined && !isGitHubDotComProvider(providerId);
     });
 
-  const manageRepositoriesLink = (
-    <ExternalLink href={`/settings/${organization.slug}/repos/`} />
-  );
-
   return (
     <Fragment>
       <Header closeButton>
@@ -188,17 +206,16 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
       <ScrapsForm form={form}>
         <Body>
           <Stack gap="xl">
-            <Text size="md">
-              {isTokenBilledSeerEnabled(organization)
-                ? tct(
-                    "Seer uses the repositories linked to your project. If you don't see the repositories you expect, [manage_repositories_link:manage your repository connections].",
-                    {manage_repositories_link: manageRepositoriesLink}
-                  )
-                : tct(
-                    "Autofix requires you to attach one or more repositories to your project in order to run. If you don't see the repositories you expect, [manage_repositories_link:manage your repository connections].",
-                    {manage_repositories_link: manageRepositoriesLink}
-                  )}
-            </Text>
+            <Stack gap="xs">
+              <Text size="md">
+                {isTokenBilledSeerEnabled(organization)
+                  ? t('Seer uses the repositories linked to your project.')
+                  : t(
+                      'Autofix requires you to attach one or more repositories to your project in order to run.'
+                    )}
+              </Text>
+              <RepoAccessHint />
+            </Stack>
 
             <Separator orientation="horizontal" />
 
@@ -380,24 +397,28 @@ export function ProjectAddRepoModal({Header, Body, Footer, title, closeModal}: P
 
             <Separator orientation="horizontal" />
 
-            <form.Field name="stoppingPoint">
-              {field => (
-                <field.Layout.Row
-                  label={t('Automation Steps')}
-                  hintText={t(
-                    'Have Autofix trigger on any issue with enough occurrences and Sentry-determined fixability. Select how far you want Autofix to run on actionable issues. The steps are Root Cause Analysis > Plan > Generate Code > Draft PR > Merge PR.'
+            {showAutomationSteps && (
+              <Fragment>
+                <form.Field name="stoppingPoint">
+                  {field => (
+                    <field.Layout.Row
+                      label={t('Automation Steps')}
+                      hintText={t(
+                        'Have Autofix trigger on any issue with enough occurrences and Sentry-determined fixability. Select how far you want Autofix to run on actionable issues. The steps are Root Cause Analysis > Plan > Generate Code > Draft PR > Merge PR.'
+                      )}
+                    >
+                      <field.Select
+                        value={field.value}
+                        onChange={field.handleChange}
+                        options={stoppingPointOptions}
+                      />
+                    </field.Layout.Row>
                   )}
-                >
-                  <field.Select
-                    value={field.value}
-                    onChange={field.handleChange}
-                    options={stoppingPointOptions}
-                  />
-                </field.Layout.Row>
-              )}
-            </form.Field>
+                </form.Field>
 
-            <Separator orientation="horizontal" />
+                <Separator orientation="horizontal" />
+              </Fragment>
+            )}
 
             <form.Field name="prIteration">
               {field => (
