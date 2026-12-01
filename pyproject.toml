@@ -159,11 +159,18 @@ url = "https://pypi.devinfra.sentry.io/simple"
 default = true
 
 [[tool.uv.index]]
-# Org-level Dependabot registry. Declaring it here stops Dependabot from
-# passing it as `--default-index`; `explicit` keeps uv from ever using it.
+# Org-level Dependabot registry and public PyPI mirror. Declaring it here stops
+# Dependabot from passing it as `--default-index`; `explicit` keeps uv from
+# using it for anything not pinned to it in [tool.uv.sources].
 name = "sfw"
 url = "https://sfw.security.sentry.io/pypi/simple"
 explicit = true
+
+[tool.uv.sources]
+# Pure-python packages we publish to public PyPI ourselves skip internal pypi,
+# so a release is installable here without a getsentry/pypi round trip.
+# Keep in sync with PUBLIC_PYPI_PACKAGES in tools/lint_requirements.py.
+sentry-protos = { index = "sfw" }
 
 [project.scripts]
 sentry = "sentry.__main__:main"
