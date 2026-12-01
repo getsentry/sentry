@@ -40,7 +40,7 @@ class CellOutboxProducingModel(Model):
         abstract = True
 
     default_flush: bool | None = None
-    """The flush flag for outbox writes when no caller passed one to outbox_context (None flushes)."""
+    """The flush flag for outbox writes when no caller passed one to outbox_context (None uses the global default)."""
     replication_version: int = 1
 
     @contextlib.contextmanager
@@ -228,7 +228,7 @@ class ControlOutboxProducingModel(Model):
     """
 
     default_flush: bool | None = None
-    """The flush flag for outbox writes when no caller passed one to outbox_context (None flushes)."""
+    """The flush flag for outbox writes when no caller passed one to outbox_context (None uses the global default)."""
     replication_version: int = 1
 
     class Meta:

@@ -584,7 +584,7 @@ class CellOutboxTest(TestCase):
         self, mock_timer: Mock, mock_drain_shard: Mock
     ) -> None:
         with self.captureOnCommitCallbacks(execute=True):
-            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox)), flush=True):
                 Organization(id=10).outbox_for_update().save()
 
         assert _drain_timer_tags(mock_timer) == [
@@ -605,7 +605,7 @@ class CellOutboxTest(TestCase):
             lambda: None, (), {}, url_name="sentry-api-0-organization-details"
         )
         with env.active_request(request), self.captureOnCommitCallbacks(execute=True):
-            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox)), flush=True):
                 Organization(id=10).outbox_for_update().save()
 
         assert _drain_timer_tags(mock_timer) == [
@@ -627,7 +627,7 @@ class CellOutboxTest(TestCase):
     ) -> None:
         mock_current_task.return_value = Mock(taskname="sentry.tasks.example")
         with self.captureOnCommitCallbacks(execute=True):
-            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox)), flush=True):
                 Organization(id=10).outbox_for_update().save()
 
         assert [t["caller"] for t in _drain_timer_tags(mock_timer)] == ["sentry.tasks.example"]
@@ -641,7 +641,7 @@ class CellOutboxTest(TestCase):
         self, mock_timer: Mock, mock_drain_shard: Mock
     ) -> None:
         with self.captureOnCommitCallbacks(execute=True):
-            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox)), flush=True):
                 Organization(id=10).outbox_for_update().save()
 
         assert _drain_timer_tags(mock_timer) == [
@@ -658,7 +658,7 @@ class CellOutboxTest(TestCase):
         self, mock_timer: Mock, mock_drain_shard: Mock, mock_current_caller: Mock
     ) -> None:
         with self.captureOnCommitCallbacks(execute=True):
-            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+            with outbox_context(transaction.atomic(router.db_for_write(CellOutbox)), flush=True):
                 Organization(id=10).outbox_for_update().save()
 
         assert [t["caller"] for t in _drain_timer_tags(mock_timer)] == ["unknown"]
@@ -694,6 +694,47 @@ class CellOutboxTest(TestCase):
                     ):
                         org.update(name="non-flushing caller")
                 mock_drain_shard.assert_not_called()
+
+    def test_bare_context_drains_on_commit_with_option_off(self) -> None:
+        with patch.object(CellOutbox, "drain_shard") as mock_drain_shard:
+            with self.captureOnCommitCallbacks(execute=True):
+                with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+                    Organization(id=10).outbox_for_update().save()
+            mock_drain_shard.assert_called_once_with()
+
+    @override_options({"hybridcloud.outbox.async_flush_by_default.enabled": True})
+    def test_bare_context_leaves_outbox_pending_with_option_on(self) -> None:
+        with patch.object(CellOutbox, "drain_shard") as mock_drain_shard:
+            with self.captureOnCommitCallbacks(execute=True):
+                with outbox_context(transaction.atomic(router.db_for_write(CellOutbox))):
+                    Organization(id=10).outbox_for_update().save()
+            mock_drain_shard.assert_not_called()
+        assert CellOutbox.objects.filter(shard_identifier=10).exists()
+
+    @override_options({"hybridcloud.outbox.async_flush_by_default.enabled": True})
+    def test_explicit_flush_drains_with_option_on(self) -> None:
+        with patch.object(CellOutbox, "drain_shard") as mock_drain_shard:
+            with self.captureOnCommitCallbacks(execute=True):
+                with outbox_context(
+                    transaction.atomic(router.db_for_write(CellOutbox)), flush=True
+                ):
+                    Organization(id=10).outbox_for_update().save()
+            mock_drain_shard.assert_called_once_with()
+
+    @override_options({"hybridcloud.outbox.async_flush_by_default.enabled": True})
+    def test_model_default_flush_with_option_on(self) -> None:
+        org = self.create_organization()
+
+        with patch.object(CellOutbox, "drain_shard") as mock_drain_shard:
+            with patch.object(Organization, "default_flush", None):
+                with self.captureOnCommitCallbacks(execute=True):
+                    org.update(name="no default")
+                mock_drain_shard.assert_not_called()
+
+            with patch.object(Organization, "default_flush", True):
+                with self.captureOnCommitCallbacks(execute=True):
+                    org.update(name="sync default")
+                mock_drain_shard.assert_called_once_with()
 
     def test_outbox_flush_override_or(self) -> None:
         assert outbox_flush_override_or(True) is True

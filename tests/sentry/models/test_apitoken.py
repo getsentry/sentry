@@ -193,6 +193,16 @@ class ApiTokenTest(TestCase):
                     == f"replica_token_id={replica.id}, token_id={token.id} is swug"
                 )
 
+    def test_create_replicates_on_commit_with_async_default(self) -> None:
+        user = self.create_user()
+
+        with self.options({"hybridcloud.outbox.async_flush_by_default.enabled": True}):
+            with self.captureOnCommitCallbacks(execute=True):
+                token = self.create_user_auth_token(user)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert ApiTokenReplica.objects.filter(apitoken_id=token.id).exists()
+
     def test_delete_token_removes_replica(self) -> None:
         user = self.create_user()
 
