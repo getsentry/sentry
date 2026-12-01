@@ -459,6 +459,13 @@ class WorkflowStorageTest(APITestCase):
             account.id,
         )
 
+        def owner_view(**query: object) -> int:
+            return self.client.get(self.url, {"view": "check", **query}, **self.system).status_code
+
+        assert owner_view(owner=account.id, owner_type="service_account") == 200
+        assert owner_view(owner=account.id) == 404
+        assert owner_view(owner="None") == 404
+
     def test_rejects_an_owner_that_is_not_a_user_or_service_account(self) -> None:
         for identity in (
             {"actor_type": "system", "actor_id": self.user.id},

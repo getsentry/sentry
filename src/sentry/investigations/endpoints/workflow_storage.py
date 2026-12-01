@@ -22,6 +22,7 @@ from sentry.seer.auth import SeerRpcViewerContextAuthentication
 from sentry.service_accounts.endpoints.organization_service_account_viewer_context import (
     SeerSystemViewerContextPermission,
 )
+from sentry.viewer_context import ActorType
 
 
 class ActivityUpdate(serializers.Serializer):
@@ -50,9 +51,18 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
                 raise ResourceDoesNotExist
             if request.GET.get("view") in ("check", "public"):
                 identity = run.checkpoint["execution_identity"]
-                if request.GET.get("owner") != str(run.user_id) or request.GET.get(
-                    "delegate", ""
-                ) != str(identity.get("delegated_user_id") or ""):
+                # IDs are only unique per actor type, so a user ID must not match a service account.
+                owner_id = (
+                    run.service_account_id
+                    if request.GET.get("owner_type", ActorType.USER) == ActorType.SERVICE_ACCOUNT
+                    else run.user_id
+                )
+                if (
+                    owner_id is None
+                    or request.GET.get("owner") != str(owner_id)
+                    or request.GET.get("delegate", "")
+                    != str(identity.get("delegated_user_id") or "")
+                ):
                     raise ResourceDoesNotExist
                 return Response(
                     {}
