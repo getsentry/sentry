@@ -1162,7 +1162,7 @@ class InternalIntegrationProxyEndpointTest(APITestCase):
 
         first_chunk = b"partial-"
 
-        def iter_then_raise(chunk_size):
+        def iter_then_raise(chunk_size: int | None) -> Iterator[bytes]:
             yield first_chunk
             raise ChunkedEncodingError("connection reset")
 
