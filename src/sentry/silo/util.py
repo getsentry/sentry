@@ -32,6 +32,8 @@ INVALID_OUTBOUND_HEADERS = INVALID_PROXY_HEADERS | {
     PROXY_BASE_URL_HEADER,
     PROXY_PATH,
     PROXY_TIMEOUT_HEADER,
+    # Only the control silo proxy may set this; never relay it from a third-party response.
+    PROXY_ERROR_HEADER,
 }
 
 # url_names whose request body is forwarded raw through the gateway and whose
