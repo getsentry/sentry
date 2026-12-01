@@ -148,6 +148,7 @@ describe('AutomationBuilderDrawerForm', () => {
           data: expect.objectContaining({
             name: 'My Test Alert',
             detectorIds: ['123'],
+            type: 'alert',
           }),
         })
       );

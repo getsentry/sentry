@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import sentry_sdk
 from django.db.models import (
@@ -69,7 +69,6 @@ from sentry.explore.endpoints.explore_saved_queries import (
 )
 from sentry.explore.models import (
     ExploreSavedQuery,
-    ExploreSavedQueryDataset,
     ExploreSavedQueryLastVisited,
     ExploreSavedQueryStarred,
 )
@@ -125,11 +124,6 @@ def get_explore_queryset(
     queryset: QuerySet[ExploreSavedQuery] = ExploreSavedQuery.objects.filter(
         organization=organization
     )
-
-    if not features.has(
-        "organizations:expose-migrated-discover-queries", organization, actor=request.user
-    ):
-        queryset = queryset.exclude(dataset=ExploreSavedQueryDataset.SEGMENT_SPANS)
 
     queryset = filter_to_accessible_explore_queries(request, queryset)
 
@@ -288,11 +282,10 @@ def build_combined_queryset(
         if name not in columns:
             columns.append(name)
 
-    return cast(
-        "QuerySet[DiscoverSavedQuery, dict[str, Any]]",
+    return (
         discover_queryset.values(*columns)
         .union(explore_queryset.values(*columns), all=True)
-        .order_by(*order_by),
+        .order_by(*order_by)
     )
 
 

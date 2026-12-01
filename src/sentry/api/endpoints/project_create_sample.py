@@ -8,13 +8,15 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint, ProjectEventPermission
 from sentry.api.serializers import serialize
-from sentry.models.groupinbox import GroupInboxReason, add_group_to_inbox
 from sentry.models.project import Project
 from sentry.utils.samples import create_sample_event
 
-# we have a more modern python example for python
+# we have a more modern python example for python, Expo apps use the React Native SDK,
+# and Bref apps use the PHP SDK
 PLATFORM_MAPPING = {
     "python": "python-modern",
+    "expo": "react-native",
+    "php-bref": "php",
 }
 
 
@@ -42,7 +44,6 @@ class ProjectCreateSampleEndpoint(ProjectEndpoint):
             )
             assert event is not None
             assert event.group is not None
-            add_group_to_inbox(event.group, GroupInboxReason.NEW)
 
             data = serialize(event, request.user)
 

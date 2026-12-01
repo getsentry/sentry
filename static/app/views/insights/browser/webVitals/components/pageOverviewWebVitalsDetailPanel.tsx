@@ -4,7 +4,7 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
 
-import {DrawerHeader} from '@sentry/scraps/drawer';
+import {getDuration} from '@sentry/scraps/duration';
 import {Link} from '@sentry/scraps/link';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -19,7 +19,6 @@ import {
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
-import {getDuration} from 'sentry/utils/duration/getDuration';
 import {getShortEventId} from 'sentry/utils/events';
 import {PageAlert, PageAlertProvider} from 'sentry/utils/performance/contexts/pageAlert';
 import {generateProfileFlamechartRoute} from 'sentry/utils/profiling/routes';
@@ -44,6 +43,7 @@ import type {
   WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
 import {WEB_VITAL_TO_FIELD} from 'sentry/views/insights/browser/webVitals/types';
+import {getBrowserTypesFromDashboardFilters} from 'sentry/views/insights/browser/webVitals/utils/getBrowserTypesFromDashboardFilters';
 import {decode as decodeBrowserTypes} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
 import {useProfileExists} from 'sentry/views/insights/browser/webVitals/utils/useProfileExists';
 import {
@@ -56,6 +56,7 @@ import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeade
 import {generateReplayLink} from 'sentry/views/performance/transactionSummary/utils';
 
 import {WebVitalStatusLineChart} from './charts/webVitalStatusLineChart';
+import {DeviceTypeDrawerHeader, useDeviceType} from './deviceTypeSelector';
 import {PerformanceBadge} from './performanceBadge';
 import {WebVitalDetailHeader} from './webVitalDescription';
 
@@ -80,11 +81,7 @@ const SPANS_SAMPLES_SUBJECT_COLUMNS: Partial<Record<WebVitals, GridColumnOrder>>
     width: COL_WIDTH_UNDEFINED,
     name: t('CLS Source'),
   },
-  inp: {
-    key: SpanFields.NAME,
-    width: COL_WIDTH_UNDEFINED,
-    name: t('Interaction Target'),
-  },
+  inp: {key: SpanFields.NAME, width: COL_WIDTH_UNDEFINED, name: t('Interaction Target')},
 };
 
 const DEFAULT_SPANS_SAMPLES_SUBJECT_COLUMN: GridColumnOrder = {
@@ -121,9 +118,11 @@ const sort: GridColumnSortBy<keyof TransactionSampleRowWithScore> = {
 export function PageOverviewWebVitalsDetailPanel({
   webVital,
   dashboardFilters,
+  metricsQuery,
 }: {
   webVital: WebVitals | null;
   dashboardFilters?: DashboardFilters;
+  metricsQuery?: string;
 }) {
   const location = useLocation();
   const {projects} = useProjects();
@@ -139,8 +138,16 @@ export function PageOverviewWebVitalsDetailPanel({
   );
   const [projectId] = useQueryState('project', parseAsSingleScalar);
   const [transactionParam] = useQueryState('transaction', parseAsScalar);
-  const browserTypes = decodeBrowserTypes(browserNames);
+  // On dashboards the browser comes from the global filter, not the URL
+  const browserTypesFromDashboard = useMemo(
+    () => getBrowserTypesFromDashboardFilters(dashboardFilters),
+    [dashboardFilters]
+  );
+  const browserTypes = browserTypesFromDashboard.length
+    ? browserTypesFromDashboard
+    : decodeBrowserTypes(browserNames);
   const subregions = subregionCodes as SubregionCode[];
+  const {deviceType, setDeviceType, canSelectDeviceType} = useDeviceType(browserTypes);
   const isSpansWebVital = defined(webVital) && ['inp', 'cls', 'lcp'].includes(webVital);
 
   const replayLinkGenerator = generateReplayLink(matches);
@@ -171,13 +178,17 @@ export function PageOverviewWebVitalsDetailPanel({
   const {data: projectData} = useProjectRawWebVitalsQuery({
     transaction,
     browserTypes,
+    deviceType,
     subregions,
+    metricsQuery,
   });
   const {data: projectScoresData} = useProjectWebVitalsScoresQuery({
     weightWebVital: webVital ?? 'total',
     transaction,
     browserTypes,
+    deviceType,
     subregions,
+    metricsQuery,
   });
 
   const projectScore = getWebVitalScoresFromTableDataRow(projectScoresData?.[0]);
@@ -188,6 +199,7 @@ export function PageOverviewWebVitalsDetailPanel({
       webVital,
       enabled: Boolean(webVital),
       browserTypes,
+      deviceType,
       subregions,
     });
 
@@ -221,9 +233,9 @@ export function PageOverviewWebVitalsDetailPanel({
       return null;
     }
     if (value < 1000) {
-      return getDuration(value / 1000, 0, true);
+      return getDuration(value / 1000, {style: 'short'});
     }
-    return getDuration(value / 1000, 2, true);
+    return getDuration(value / 1000, {precision: 2, style: 'short'});
   };
 
   const renderSpansBodyCell = (col: Column, row: SpanSampleRowWithScore) => {
@@ -349,7 +361,11 @@ export function PageOverviewWebVitalsDetailPanel({
   return (
     <PageAlertProvider>
       <SampleDrawerContainer>
-        <DrawerHeader />
+        <DeviceTypeDrawerHeader
+          value={deviceType}
+          onChange={setDeviceType}
+          canSelectDeviceType={canSelectDeviceType}
+        />
 
         <SampleDrawerBody>
           {webVital && (
@@ -359,7 +375,7 @@ export function PageOverviewWebVitalsDetailPanel({
                   ? undefined
                   : webVital === 'cls'
                     ? webVitalValue?.toFixed(2)
-                    : getDuration(webVitalValue / 1000, 2, true)
+                    : getDuration(webVitalValue / 1000, {precision: 2, style: 'short'})
               }
               webVital={webVital}
               score={webVitalScore}
@@ -371,7 +387,9 @@ export function PageOverviewWebVitalsDetailPanel({
                 webVital={webVital}
                 transaction={transaction}
                 browserTypes={browserTypes}
+                deviceType={deviceType}
                 subregions={subregions}
+                metricsQuery={metricsQuery}
               />
             )}
           </ChartContainer>

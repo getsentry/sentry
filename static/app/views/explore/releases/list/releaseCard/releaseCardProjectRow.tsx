@@ -115,10 +115,7 @@ export function ReleaseCardProjectRow({
             <Tooltip title={adoptionStageLabel.tooltipTitle}>
               <Link
                 to={{
-                  pathname: makeReleasesPathname({
-                    organization,
-                    path: '/',
-                  }),
+                  pathname: makeReleasesPathname({organization, path: '/'}),
                   query: {
                     ...location.query,
                     cursor: undefined,

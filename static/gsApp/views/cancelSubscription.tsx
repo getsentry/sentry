@@ -117,9 +117,7 @@ function CancelSubscriptionForm() {
       const msg = resp.details || t('Successfully cancelled subscription');
 
       toast.success(msg);
-      navigate({
-        pathname: normalizeUrl(`/settings/${organization.slug}/billing/`),
-      });
+      navigate({pathname: normalizeUrl(`/settings/${organization.slug}/billing/`)});
     },
     onError: error => {
       const detail =
@@ -292,7 +290,7 @@ function CancelSubscriptionForm() {
               )}
             </Stack>
 
-            <Flex gap="md" justify="end" padding="2xl xl" borderTop="primary">
+            <Flex gap="md" justify="end" padding="2xl xl" borderTopColor="primary">
               <Button
                 onClick={() => {
                   navigate(normalizeUrl(`/settings/${organization.slug}/billing/`));
