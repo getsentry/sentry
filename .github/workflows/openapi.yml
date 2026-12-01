@@ -110,7 +110,7 @@ jobs:
           # Tags and history for the preflight and craft, without the blobs.
           fetch-depth: 0
           filter: blob:none
-          persist-credentials: true
+          persist-credentials: true # craft pushes the release branch and tag
 
       # Craft prepares from the current branch and expects the default one.
       - name: Put master on this commit
