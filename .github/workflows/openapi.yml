@@ -8,6 +8,8 @@ on:
 env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
 
+permissions: {}
+
 jobs:
   build_and_deref_json:
     runs-on: ubuntu-24.04

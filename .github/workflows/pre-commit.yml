@@ -27,6 +27,8 @@ env:
   # https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#example-using-secrets
   SECRET_ACCESS: ${{toJSON(secrets.SENTRY_INTERNAL_APP_PRIVATE_KEY != null)}}
 
+permissions: {}
+
 jobs:
   lint:
     name: pre-commit lint
