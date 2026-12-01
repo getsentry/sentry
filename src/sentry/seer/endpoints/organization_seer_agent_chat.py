@@ -144,6 +144,11 @@ class SeerAgentChatSerializer(serializers.Serializer):
         max_length=128,
         help_text="Optional ID of the user message being retried.",
     )
+    retry_input_revision = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        help_text="Optional input_revision of the run state being retried.",
+    )
     on_page_context = serializers.CharField(
         required=False,
         allow_null=True,
@@ -412,6 +417,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         - query: The user's query.
         - insert_index: Optional index to insert the message at. Ignored without retry_block_id.
         - retry_block_id: Optional ID of the user message being retried.
+        - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
 
         Returns:
@@ -540,6 +546,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     prompt_metadata=prompt_metadata,
                     insert_index=insert_index,
                     retry_block_id=retry_block_id,
+                    retry_input_revision=validated_data.get("retry_input_revision"),
                     on_page_context=on_page_context,
                     page_name=page_name,
                     page_location=page_location,

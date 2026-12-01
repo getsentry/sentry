@@ -739,6 +739,7 @@ class SeerAgentClient:
         prompt_metadata: dict[str, str] | None = None,
         insert_index: int | None = None,
         retry_block_id: str | None = None,
+        retry_input_revision: int | None = None,
         on_page_context: str | None = None,
         page_name: str | None = None,
         page_location: dict[str, Any] | None = None,
@@ -756,6 +757,7 @@ class SeerAgentClient:
             prompt: The follow-up task/query for the agent
             insert_index: Optional index to insert the message at (triggers rethink from that point)
             retry_block_id: Optional ID of the user message being retried
+            retry_input_revision: Optional input_revision of the run state being retried
             on_page_context: Optional context from the user's screen
             artifact_key: Optional key for a new artifact to generate in this step
             artifact_schema: Optional Pydantic model for the new artifact (required if artifact_key is provided)
@@ -813,6 +815,8 @@ class SeerAgentClient:
 
         if retry_block_id is not None:
             chat_body["retry_block_id"] = retry_block_id
+        if retry_input_revision is not None:
+            chat_body["retry_input_revision"] = retry_input_revision
 
         if prompt_metadata:
             chat_body["query_metadata"] = prompt_metadata

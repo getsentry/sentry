@@ -774,6 +774,7 @@ class TestSeerAgentClient(TestCase):
         assert run.seer_run_state_id == 456
         assert mock_post.called
         body = mock_post.call_args[0][0]
+        assert "retry_input_revision" not in body
         assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
         assert "enable_frontend_code_search" not in body["agent_run_options"]
 
@@ -847,12 +848,14 @@ class TestSeerAgentClient(TestCase):
                 "Follow up",
                 insert_index=2,
                 retry_block_id="user-1",
+                retry_input_revision=0,
                 on_page_context="context",
             )
 
         assert run.seer_run_state_id == 789
         body = mock_post.call_args[0][0]
         assert body["retry_block_id"] == "user-1"
+        assert body["retry_input_revision"] == 0
         assert body["agent_run_options"]["enable_frontend_code_search"] is True
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
