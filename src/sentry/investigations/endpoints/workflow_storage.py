@@ -11,6 +11,7 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.services.actor_access import workflow_owner_has_project_access
 from sentry.investigations.services.workflow_runtime import (
     create_run,
     public_snapshot,
@@ -51,17 +52,21 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
                 raise ResourceDoesNotExist
             if request.GET.get("view") in ("check", "public"):
                 identity = run.checkpoint["execution_identity"]
-                # IDs are only unique per actor type, so a user ID must not match a service account.
-                owner_id = (
-                    run.service_account_id
-                    if request.GET.get("owner_type", ActorType.USER) == ActorType.SERVICE_ACCOUNT
-                    else run.user_id
-                )
+                owner_type = request.GET.get("owner_type", ActorType.USER)
+                requested_owner = request.GET.get("owner")
+                if owner_type == ActorType.SERVICE_ACCOUNT:
+                    owner_id = run.service_account_id
+                    requested_owner = request.GET.get("service_account_id", requested_owner)
+                elif owner_type == ActorType.USER:
+                    owner_id = run.user_id
+                else:
+                    raise ResourceDoesNotExist
                 if (
                     owner_id is None
-                    or request.GET.get("owner") != str(owner_id)
+                    or requested_owner != str(owner_id)
                     or request.GET.get("delegate", "")
                     != str(identity.get("delegated_user_id") or "")
+                    or not workflow_owner_has_project_access(organization, run)
                 ):
                     raise ResourceDoesNotExist
                 return Response(

@@ -8,8 +8,10 @@ from rest_framework.test import APIClient
 from urllib3.response import HTTPResponse
 
 from sentry.investigations.models import WorkflowRun
+from sentry.service_accounts.services.service_account import service_account_service
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -120,6 +122,17 @@ class OrganizationWorkflowRunsTest(APITestCase):
         assert client.get(url(users_run)).status_code == 404
         self.login_as(self.user)
         assert self.client.get(url(run)).status_code == 404
+
+        # An unbound run has no persisted project scope for a restricted account to match.
+        with outbox_runner():
+            service_account_service.update_service_account(
+                organization_id=self.organization.id,
+                service_account_id=account.id,
+                scope_list=["org:read"],
+                project_ids=[self.project.id],
+                all_projects=False,
+            )
+        assert client.get(url(run)).status_code == 404
 
     def create_workflow_run(self, **owner: int) -> WorkflowRun:
         return WorkflowRun.objects.create(

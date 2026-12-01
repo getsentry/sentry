@@ -10,8 +10,10 @@ from sentry.investigations.services.workflow_report import notebook_report
 from sentry.investigations.services.workflow_runtime import metric_workflow_request_id
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
+from sentry.service_accounts.services.service_account import service_account_service
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
@@ -465,6 +467,56 @@ class WorkflowStorageTest(APITestCase):
         assert owner_view(owner=account.id, owner_type="service_account") == 200
         assert owner_view(owner=account.id) == 404
         assert owner_view(owner="None") == 404
+
+    @with_feature("organizations:service-accounts")
+    def test_revoking_project_access_hides_the_run_from_its_owner(self) -> None:
+        account = self.create_service_account(
+            organization=self.organization, project_ids=[self.project.id], all_projects=False
+        )
+        self.checkpoint["execution_identity"].update(
+            actor_type="service_account", actor_id=account.id
+        )
+        self.payload["destination"] = {"projectIds": [self.project.id]}
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+
+        status_url = reverse(
+            "sentry-api-0-organization-investigation-workflow-run",
+            args=[self.organization.slug, self.run_id],
+        )
+        account_header = encode_viewer_context(
+            ViewerContext(
+                organization_id=self.organization.id,
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+            )
+        )
+
+        def assert_owner_views(expected: int) -> None:
+            assert (
+                self.client.get(
+                    status_url, {"activity": "1"}, HTTP_X_VIEWER_CONTEXT=account_header
+                ).status_code
+                == expected
+            )
+            for view in ("check", "public"):
+                query = {
+                    "view": view,
+                    "service_account_id": account.id,
+                    "owner_type": "service_account",
+                }
+                assert self.client.get(self.url, query, **self.system).status_code == expected
+
+        assert_owner_views(200)
+        with outbox_runner():
+            service_account_service.update_service_account(
+                organization_id=self.organization.id,
+                service_account_id=account.id,
+                scope_list=["org:read"],
+                project_ids=[],
+                all_projects=False,
+            )
+        assert_owner_views(404)
+        assert self.client.get(self.url, **self.system).status_code == 200
 
     def test_rejects_an_owner_that_is_not_a_user_or_service_account(self) -> None:
         for identity in (

@@ -13,6 +13,7 @@ from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.apidocs import constants
 from sentry.apidocs.parameters import GlobalParams
 from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.actor_access import workflow_owner_has_project_access
 from sentry.investigations.services.orchestration import rebuild_orchestration_source
 from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.investigations.services.workflow_runtime import public_snapshot, run_owner
@@ -108,7 +109,7 @@ class OrganizationWorkflowRunEndpoint(WorkflowEndpoint):
                 )
                 .get_or_none()
             )
-            if run is None:
+            if run is None or not workflow_owner_has_project_access(organization, run):
                 raise ResourceDoesNotExist
             return Response(public_snapshot(run, activity=request.GET.get("activity") == "1"))
 
