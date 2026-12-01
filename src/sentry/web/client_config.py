@@ -41,6 +41,10 @@ from sentry.types.cell import (
     get_locality_by_name,
     get_locality_name_for_cell,
 )
+from sentry.users.api.parsers.display_preference import (
+    ThemeVariantDark,
+    coerce_theme_variant_dark,
+)
 from sentry.users.models.user import User
 from sentry.users.services.user import UserSerializeType
 from sentry.users.services.user.serial import serialize_generic_user
@@ -194,6 +198,7 @@ class _ClientConfig:
             self.user = None
             self.session = None
 
+        self.org_context = org_context
         self.last_org = _resolve_last_org(request, self.session, self.user, org_context)
 
     @property
@@ -201,6 +206,25 @@ class _ClientConfig:
         if self.last_org is None:
             return None
         return self.last_org.slug
+
+    @cached_property
+    def theme_dark(self) -> ThemeVariantDark | None:
+        """The dark palette for `data-theme-dark` on <html>, or None for the default dark theme.
+
+        Mirrors ThemeAndStyleProvider, which applies the palette only when the page's
+        organization has theme variants enabled. Django pages use the organization they
+        render for, and the SPA's `/api/client-config/` uses the last active one, which is
+        the organization the SPA preloads.
+        """
+        if not self.user_details:
+            return None
+        variant = coerce_theme_variant_dark(self.user_details["options"].get("themeVariantDark"))
+        organization = self.org_context.organization if self.org_context else self.last_org
+        if variant == "default" or organization is None:
+            return None
+        if not features.has("organizations:theme-variants", organization, actor=self.user):
+            return None
+        return variant
 
     @cached_property
     def customer_domain(self) -> Mapping[str, str] | None:
@@ -454,6 +478,7 @@ class _ClientConfig:
             # It should only be used on a fresh browser nav to a path where an
             # organization is not in context
             "lastOrganization": self.last_org_slug,
+            "themeDark": self.theme_dark,
             "languageCode": self.language_code,
             "cells": self.cells,
             "localities": self.localities,

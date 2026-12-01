@@ -42,6 +42,7 @@ from sentry.testutils.silo import (
 )
 from sentry.types import cell
 from sentry.users.models.user import User
+from sentry.users.models.user_option import UserOption
 from sentry.web.client_config import get_client_config
 
 
@@ -182,6 +183,81 @@ def test_client_config_features() -> None:
         assert "features" in result
         assert "system:multi-region" in result["features"]
         assert "auth:register" in result["features"]
+
+
+def make_user_request_with_theme_variant_dark(value: str) -> HttpRequest:
+    request, user = make_user_request_from_org()
+    request.user = user
+    UserOption.objects.set_value(user=user, key="theme_variant_dark", value=value)
+    return request
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_with_theme_variants() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] == "ash"
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_without_theme_variants() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+
+    result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_default_variant() -> None:
+    request = make_user_request_with_theme_variant_dark("default")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_unknown_variant() -> None:
+    request = make_user_request_with_theme_variant_dark("retired")
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_without_organization() -> None:
+    request = make_user_request_with_theme_variant_dark("ash")
+    del request.session["activeorg"]
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["lastOrganization"] is None
+    assert result["themeDark"] is None
+
+
+@no_silo_test
+@django_db_all
+def test_client_config_theme_dark_anonymous_user() -> None:
+    request, user = make_request()
+    request.user = user
+
+    with Feature("organizations:theme-variants"):
+        result = get_client_config(request)
+
+    assert result["themeDark"] is None
 
 
 @no_silo_test

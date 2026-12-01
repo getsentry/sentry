@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from fnmatch import fnmatch
 from typing import Any
 
@@ -16,14 +15,9 @@ from sentry.api.utils import generate_locality_url
 from sentry.models.organization import Organization
 from sentry.organizations.absolute_url import customer_domain_path, generate_organization_url
 from sentry.organizations.services.organization import organization_service
-from sentry.organizations.services.organization.model import RpcUserOrganizationContext
 from sentry.types.cell import (
     find_all_multitenant_locality_names,
     subdomain_is_locality,
-)
-from sentry.users.api.parsers.display_preference import (
-    ThemeVariantDark,
-    coerce_theme_variant_dark,
 )
 from sentry.utils.http import is_using_customer_domain, query_string
 from sentry.web.client_config import get_client_config
@@ -68,27 +62,6 @@ def resolve_redirect_url(
         qs = query_string(request)
         return f"{url_base}{path}{qs}"
     return None
-
-
-def resolve_theme_dark(
-    request: HttpRequest,
-    org_context: RpcUserOrganizationContext | None,
-    react_config: Mapping[str, Any],
-) -> ThemeVariantDark | None:
-    """Return the dark palette for `data-theme-dark`, or None to use the default dark theme.
-
-    Mirrors ThemeAndStyleProvider, which applies the palette only when the page's
-    organization has theme variants enabled.
-    """
-    user_options = (react_config.get("user") or {}).get("options", {})
-    variant = coerce_theme_variant_dark(user_options.get("themeVariantDark"))
-    if variant == "default" or org_context is None:
-        return None
-    if not features.has(
-        "organizations:theme-variants", org_context.organization, actor=request.user
-    ):
-        return None
-    return variant
 
 
 def resolve_activeorg_redirect_url(request: HttpRequest) -> str | None:
@@ -158,7 +131,7 @@ class ReactMixin:
             "react_config": react_config,
             "user_theme": user_theme,
             "color_scheme": color_scheme,
-            "theme_dark": resolve_theme_dark(request, org_context, react_config),
+            "theme_dark": react_config["themeDark"],
         }
 
         # Force a new CSRF token to be generated and set in user's
