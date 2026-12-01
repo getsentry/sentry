@@ -11,7 +11,7 @@ from sentry.apidocs import constants
 from sentry.apidocs.parameters import GlobalParams, NotebookParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
-from sentry.notebooks.agent import synchronize_title, title_generation_preview
+from sentry.notebooks.agent import IN_FLIGHT_TITLE_STATUSES, synchronize_title
 from sentry.notebooks.endpoints.base import OrganizationNotebookEndpoint
 from sentry.notebooks.endpoints.serializers.responses import NotebookTitlePreviewResponse
 from sentry.notebooks.models import Notebook
@@ -45,28 +45,21 @@ class OrganizationNotebookTitleGenerationEndpoint(OrganizationNotebookEndpoint):
         notebook: Notebook,
     ) -> Response:
         """
-        Internal UI polling. Synchronize automatic title generation and return its status and
-        partial title preview. Both values may be null when no generation exists. Requires the
-        organizations:investigations feature and open organization membership.
+        Internal UI polling. Sync and return the title status, if any; preview is always null.
+        Requires the organizations:investigations feature and open organization membership.
         """
-        preview = None
-        if notebook.title_seer_run and notebook.title_seer_run.seer_run_state_id:
+        if (
+            notebook.title_generation_status in IN_FLIGHT_TITLE_STATUSES
+            and notebook.title_seer_run
+            and notebook.title_seer_run.seer_run_state_id
+        ):
             state = SeerAgentClient(organization, request.user).get_run(
                 notebook.title_seer_run.seer_run_state_id
             )
             synchronize_title(notebook, state)
             notebook.refresh_from_db()
-            content = next(
-                (
-                    state_block.message.content
-                    for state_block in reversed(state.blocks)
-                    if state_block.message.role == "assistant" and state_block.message.content
-                ),
-                None,
-            )
-            preview = title_generation_preview(content)
         response_data: NotebookTitlePreviewResponse = {
             "status": notebook.title_generation_status,
-            "preview": preview,
+            "preview": None,
         }
         return Response(response_data)

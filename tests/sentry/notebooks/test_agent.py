@@ -15,7 +15,6 @@ from sentry.notebooks.agent import (
     start_execution_run,
     synchronize_execution,
     synchronize_title,
-    title_generation_preview,
 )
 from sentry.notebooks.endpoints.serializers.notebook import NotebookDetailsSerializer
 from sentry.notebooks.models import NotebookBlockExecutionStatus
@@ -1493,11 +1492,3 @@ class NotebookAgentTest(TestCase):
         assert self.notebook.version == version + 1
         self.notebook.refresh_from_db()
         assert self.notebook.version == version + 1
-
-    def test_title_preview_streams_partial_metadata(self) -> None:
-        assert title_generation_preview('{"title":"Checkout errors above') == (
-            "Checkout errors above"
-        )
-        assert title_generation_preview(
-            '{"title":"Checkout errors above threshold today extra'
-        ) == ("Checkout errors above threshold today")

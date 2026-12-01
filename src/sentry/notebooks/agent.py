@@ -3,7 +3,6 @@ from __future__ import annotations
 import ast
 import html
 import logging
-import re
 from datetime import datetime
 from enum import StrEnum
 from functools import partial
@@ -85,7 +84,6 @@ TITLE_WORD_LIMIT = 5
 SUMMARY_MIN_WORDS = 1
 SUMMARY_WORD_LIMIT = 10
 SUMMARY_DESCRIPTION_MAX_CHARS = 2000
-TITLE_PREVIEW_PATTERN = re.compile(r'"title"\s*:\s*"((?:\\.|[^"\\])*)')
 
 ACTIVE_BLOCK_EXECUTION_STATUSES = (
     NotebookBlockExecutionStatus.PENDING,
@@ -1184,20 +1182,6 @@ def _strip_json_code_fence(content: str) -> str:
     ):
         return "\n".join(lines[1:-1]).strip()
     return stripped
-
-
-def title_generation_preview(content: str | None) -> str | None:
-    if not content:
-        return None
-    metadata = _parse_completion_metadata(content)
-    if metadata is not None:
-        return metadata["title"]
-    match = TITLE_PREVIEW_PATTERN.search(content)
-    if match is None:
-        return None
-    partial_title = match.group(1).replace(r"\"", '"').replace(r"\\", "\\")
-    words = partial_title.split()
-    return " ".join(words[:TITLE_WORD_LIMIT]) or None
 
 
 def interrupt_run(organization: Organization, run_id: int) -> None:
