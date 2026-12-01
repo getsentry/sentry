@@ -36,7 +36,7 @@ from sentry.similarity import _make_index_backend, features
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import poll_issue_merge_operation
 from sentry.tasks.merge import merge_groups
 from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source
-from sentry.tasks.resumable_unmerge import resume_unmerge
+from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.tasks.unmerge import (
     get_caches,
     get_fingerprint,
@@ -80,10 +80,10 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         report.update(group_id=source.id, event_id=first.event_id)
 
         with (
-            patch.object(resume_unmerge, "delay") as dispatch,
-            patch("sentry.tasks.resumable_unmerge.MAX_EVENTS", 1),
+            patch.object(run_unmerge_operation, "delay") as dispatch,
+            patch("sentry.tasks.run_unmerge_operation.MAX_EVENTS", 1),
         ):
-            resume_unmerge(self.project.id, operation.id)
+            run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             group_hash.refresh_from_db()
             assert operation.batch_cursor == {"phase": "scan"}
@@ -91,26 +91,26 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             old_token = str(operation.worker_token)
 
             operation.update(lease_expires_at=before_now(minutes=1))
-            resume_unmerge(self.project.id, operation.id)
+            run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             destination_id = operation.destination_group_id
             assert destination_id is not None
             destination = Group.objects.get(id=destination_id)
             assert destination.times_seen == 0
             operation.update(lease_expires_at=before_now(minutes=1))
-            resume_unmerge(self.project.id, operation.id)
+            run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             assert GroupHash.objects.get(id=group_hash.id).group_id == destination_id
             token = str(operation.worker_token)
-            resume_unmerge(self.project.id, operation.id, old_token)
+            run_unmerge_operation(self.project.id, operation.id, old_token)
             with (
                 patch(
-                    "sentry.tasks.resumable_unmerge.repair_group_release_data",
+                    "sentry.tasks.run_unmerge_operation.repair_group_release_data",
                     side_effect=RuntimeError,
                 ),
                 pytest.raises(RuntimeError),
             ):
-                resume_unmerge(self.project.id, operation.id, token)
+                run_unmerge_operation(self.project.id, operation.id, token)
             destination.refresh_from_db()
             assert destination.times_seen == 0
             operation.refresh_from_db()
@@ -120,7 +120,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             with patch.object(
                 nodestore.backend, "get", side_effect=AssertionError("batch fetched a payload")
             ):
-                resume_unmerge(self.project.id, operation.id)
+                run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             destination.refresh_from_db()
             assert destination.times_seen == 1
@@ -128,13 +128,13 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
                 first.event_id, second.event_id
             )
             operation.update(lease_expires_at=before_now(minutes=1))
-            resume_unmerge(self.project.id, operation.id)
-            resume_unmerge(*dispatch.call_args.args)
+            run_unmerge_operation(self.project.id, operation.id)
+            run_unmerge_operation(*dispatch.call_args.args)
             operation.refresh_from_db()
             assert operation.step == OperationStep.WAIT_FOR_SNUBA
             assert operation.historical_cutoff is not None
             dispatch.reset_mock()
-            resume_unmerge(self.project.id, operation.id)
+            run_unmerge_operation(self.project.id, operation.id)
             dispatch.assert_not_called()
         assert operation.destination_group_id == destination_id
         assert Activity.objects.filter(group=destination).count() == 1
@@ -150,8 +150,8 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
     def test_resumable_worker_ignores_tracking_only_operations(self) -> None:
         source = self.create_group()
         operation = self.create_issue_unmerge_operation(source.id, ["a" * 32])
-        with patch.object(resume_unmerge, "delay") as dispatch:
-            resume_unmerge(self.project.id, operation.id)
+        with patch.object(run_unmerge_operation, "delay") as dispatch:
+            run_unmerge_operation(self.project.id, operation.id)
         dispatch.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.QUEUED
@@ -165,14 +165,14 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert self.store_group_event({"message": "moves to B"}).group_id == source.id
         first = self.create_issue_unmerge_operation(source.id, [a], is_resumable=True)
         second = self.create_issue_unmerge_operation(source.id, [b], is_resumable=True)
-        with patch.object(resume_unmerge, "delay"):
-            resume_unmerge(self.project.id, first.id)
-            resume_unmerge(self.project.id, second.id)
+        with patch.object(run_unmerge_operation, "delay"):
+            run_unmerge_operation(self.project.id, first.id)
+            run_unmerge_operation(self.project.id, second.id)
         first.refresh_from_db()
         second.refresh_from_db()
         with self.tasks():
-            resume_unmerge(self.project.id, first.id, str(first.worker_token))
-            resume_unmerge(self.project.id, second.id, str(second.worker_token))
+            run_unmerge_operation(self.project.id, first.id, str(first.worker_token))
+            run_unmerge_operation(self.project.id, second.id, str(second.worker_token))
         first.refresh_from_db()
         second.refresh_from_db()
         assert first.step == second.step == OperationStep.WAIT_FOR_SNUBA
@@ -210,7 +210,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             event.group_id, [group_hash.hash, "a" * 32], is_resumable=True
         )
         with self.tasks():
-            resume_unmerge(self.project.id, operation.id)
+            run_unmerge_operation(self.project.id, operation.id)
         operation.refresh_from_db()
         group_hash.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
@@ -223,11 +223,11 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         )
         with patch.object(eventstream.backend, "end_unmerge", side_effect=RuntimeError) as send:
             with self.tasks(), pytest.raises(RuntimeError):
-                resume_unmerge(self.project.id, operation.id)
+                run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             assert operation.status == OperationStatus.NEEDS_ATTENTION
             assert operation.batch_cursor["phase"] == "end"
-            resume_unmerge(self.project.id, operation.id)
+            run_unmerge_operation(self.project.id, operation.id)
             send.assert_called_once()
 
     def test_refresh_source_from_remaining_events(self) -> None:

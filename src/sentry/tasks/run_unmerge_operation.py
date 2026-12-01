@@ -88,12 +88,14 @@ def read_batch(
 
 
 @instrumented_task(
-    name="sentry.tasks.resume_unmerge",
+    name="sentry.tasks.run_unmerge_operation",
     namespace=issues_merge_tasks,
     processing_deadline_duration=300,
     silo_mode=SiloMode.CELL,
 )
-def resume_unmerge(project_id: int, operation_id: int, worker_token: str | None = None) -> None:
+def run_unmerge_operation(
+    project_id: int, operation_id: int, worker_token: str | None = None
+) -> None:
     operation = IssueUnmergeOperation.objects.get_or_none(
         project_id=project_id,
         id=operation_id,
@@ -123,7 +125,7 @@ def resume_unmerge(project_id: int, operation_id: int, worker_token: str | None 
         except StaleOperationBatch:
             return
     if more:
-        resume_unmerge.delay(project_id, operation_id, str(token))
+        run_unmerge_operation.delay(project_id, operation_id, str(token))
 
 
 def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:

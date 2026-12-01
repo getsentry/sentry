@@ -13,7 +13,7 @@ from sentry.issues.models.issuemergeoperation import (
     OperationStep,
 )
 from sentry.models.grouphash import GroupHash
-from sentry.tasks.resumable_unmerge import resume_unmerge
+from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.tasks.unmerge import start_unmerge
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -32,10 +32,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert group is not None
         group_hash = GroupHash.objects.get(project=self.project, group_id=group.id)
         url = f"/api/0/organizations/{self.organization.slug}/issues/{group.id}/hashes/?id={group_hash.hash}"
-        with (
-            patch.object(resume_unmerge, "delay") as dispatch,
-            self.capture_on_commit_callbacks(execute=True),
-        ):
+        with patch.object(run_unmerge_operation, "delay") as dispatch:
             response = self.client.put(url)
         assert response.status_code == 202
         operation = IssueUnmergeOperation.objects.get(project=group.project)
