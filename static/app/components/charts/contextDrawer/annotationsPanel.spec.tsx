@@ -1,25 +1,45 @@
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {CommitAuthorFixture} from 'sentry-fixture/commitAuthor';
+import {DeployFixture} from 'sentry-fixture/deploy';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {ReleaseFixture} from 'sentry-fixture/release';
+
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 
 import {AnnotationsPanel} from './annotationsPanel';
+
+const organization = OrganizationFixture();
+
+const release: AnnotationItem = {
+  id: 'release:frontend@1.2.0',
+  kind: 'release',
+  category: 'release',
+  start: 0,
+  title: 'frontend@1.2.0',
+};
 
 function change(id: string, start = 0, pinned = false): AnnotationItem {
   return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
 }
 
 describe('AnnotationsPanel', () => {
-  it('lists every annotation under a count', () => {
+  it('lists every annotation under a count', async () => {
+    const releasesRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
     render(
       <AnnotationsPanel
         items={[
-          {
-            id: 'release:frontend@1.2.0',
-            kind: 'release',
-            category: 'release',
-            start: 0,
-            title: 'frontend@1.2.0',
-          },
+          release,
           {
             id: 'flag:1',
             kind: 'flag',
@@ -30,14 +50,46 @@ describe('AnnotationsPanel', () => {
           },
           {...change('Delayed ingestion'), category: 'sentry_outage'},
         ]}
-      />
+      />,
+      {organization}
     );
 
     expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
+    await waitFor(() => expect(releasesRequest).toHaveBeenCalled());
     expect(screen.getByText("Release '1.2.0'")).toBeInTheDocument();
     expect(screen.getByText('new-checkout')).toBeInTheDocument();
     expect(screen.getByText('Updated')).toBeInTheDocument();
     expect(screen.getByRole('img', {name: 'Sentry outage'})).toBeInTheDocument();
+  });
+
+  it('describes releases with their details', async () => {
+    const releasesRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      match: [
+        MockApiClient.matchQuery({
+          query: 'release:[frontend@1.2.0]',
+          per_page: 1,
+          status: '',
+        }),
+      ],
+      body: [
+        ReleaseFixture({
+          version: 'frontend@1.2.0',
+          lastDeploy: DeployFixture({environment: 'control'}),
+          commitCount: 4,
+          authors: [CommitAuthorFixture()],
+        }),
+      ],
+    });
+
+    render(<AnnotationsPanel items={[release]} />, {organization});
+
+    expect(
+      await screen.findByText(
+        "Release '1.2.0' deployed to control: 4 commits by 1 author"
+      )
+    ).toBeInTheDocument();
+    expect(releasesRequest).toHaveBeenCalledTimes(1);
   });
 
   it('marks pinned annotations with a pin', () => {

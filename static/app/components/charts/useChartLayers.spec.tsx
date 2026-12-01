@@ -318,6 +318,10 @@ describe('useChartLayers', () => {
     });
 
     it('opens the drawer on the Annotations tab when a bucket is clicked', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${annotationsOrganization.slug}/releases/`,
+        body: [],
+      });
       const {result, router} = renderAnnotationsHook({
         releases: [release],
         timeseriesAnnotations: [flagChange],
