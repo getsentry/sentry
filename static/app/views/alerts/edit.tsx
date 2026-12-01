@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useLocation} from 'react-router';
 
 import {Stack} from '@sentry/scraps/layout';
 
@@ -6,7 +7,6 @@ import * as Layout from 'sentry/components/layouts/thirds';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {UptimeRulesEdit} from 'sentry/views/detectors/components/uptime/edit';
