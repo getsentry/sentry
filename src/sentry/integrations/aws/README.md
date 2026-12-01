@@ -59,8 +59,8 @@ Customer roles must be created under the IAM path `/sentry-seer/`
 `parse_role_arn` rejects any other role. The workload role's policy in
 getsentry/ops allows `sts:AssumeRole` only on `arn:aws:iam::*:role/sentry-seer/*`.
 This is an allowlist: roles that trust Sentry's whole AWS account, such as the AWS
-Lambda integration's `SentryRole`, stay out of Seer's reach. Keep the path in sync
-across this module, Seer's role ARN validation, and the ops policy.
+Lambda integration's `SentryRole`, stay out of Seer's reach. A path change
+also requires updating the workload policy in ops.
 
 The external ID is persisted in the organization option `aws-seer.external-id`
 before the CloudFormation template is returned. It survives pipeline expiry,
@@ -69,12 +69,19 @@ newly imported organization generates its own external ID during setup.
 
 ## Permission Boundary and Verification
 
-Seer supplies its fixed `SEER_TELEMETRY_SESSION_POLICY` to every customer-role
-assumption, including automatic refreshes. The policy allows only the telemetry
+Sentry sends a signed runtime contract both during setup verification and when
+building a run connection. It contains the template’s telemetry actions, MCP
+regions, role ARN pattern, and customer role path from `client.py`. It is bound
+to the organization, role, external ID, region, workload principal, and purpose. Seer checks
+the signature using its Sentry request verification keys before using those
+rules; a missing or invalid contract disables that AWS connection.
+
+Seer builds the STS session policy from the handoff and supplies it to every
+customer-role assumption, including automatic refreshes. The policy allows only the telemetry
 actions in the template and explicitly denies other actions, including role
 chaining. Changing the customer's role policy cannot widen Seer's session beyond
-that ceiling. Keep the template actions aligned with Seer's runtime policy when
-adding a supported telemetry operation.
+that ceiling. A policy change applies on the next handoff; a running connection
+continues to refresh using its original contract.
 
 Verification asks Seer to assume the role, tests rejection of missing and
 incorrect external IDs, and performs CloudWatch, CloudWatch Logs, and X-Ray reads

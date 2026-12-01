@@ -102,11 +102,15 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
             "roleArn": _ROLE_ARN,
             "region": "us-east-1",
         }
-        self.verify.assert_called_once_with(_ROLE_ARN, _EXTERNAL_ID, "us-east-1")
+        self.verify.assert_called_once_with(
+            _ROLE_ARN, _EXTERNAL_ID, "us-east-1", organization_id=self.organization.id
+        )
 
     def test_ignores_external_id_from_request_body(self) -> None:
         self._verify_role(external_id="customer-controlled-value")
-        self.verify.assert_called_once_with(_ROLE_ARN, _EXTERNAL_ID, "us-east-1")
+        self.verify.assert_called_once_with(
+            _ROLE_ARN, _EXTERNAL_ID, "us-east-1", organization_id=self.organization.id
+        )
 
     def test_requires_server_generated_external_id(self) -> None:
         self.organization.delete_option("aws-seer.external-id")

@@ -24,6 +24,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.utils import jwt
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
@@ -803,6 +804,7 @@ class TestGetMonitoringProviderConnections(TestCase):
 
 @with_feature("organizations:seer-infra-telemetry")
 @with_feature("organizations:integrations-aws")
+@override_settings(SEER_API_SHARED_SECRET="test-aws-contract-key-at-least-32-bytes")
 class TestAwsMonitoringProviderConnections(TestCase):
     principal_arn = "arn:aws:iam::987654321098:role/SeerWorkload"
 
@@ -837,7 +839,20 @@ class TestAwsMonitoringProviderConnections(TestCase):
         result = get_monitoring_provider_connections(self.organization, None)
 
         assert len(result) == 1
-        assert result[0].dict() == {
+        handoff = result[0].dict()
+        token = handoff.pop("signed_runtime_contract")
+        claims = jwt.decode(
+            token,
+            "test-aws-contract-key-at-least-32-bytes",
+            audience="seer.aws.run.v1",
+            require_exp=False,
+        )
+        assert claims["organization_id"] == self.organization.id
+        assert claims["connection"] == {
+            field: handoff[field]
+            for field in ("role_arn", "principal_arn", "region", "external_id")
+        }
+        assert handoff == {
             "type": "aws_assume_role",
             "provider_key": "aws",
             "url": "https://aws-mcp.us-east-1.api.aws/mcp",
@@ -852,6 +867,7 @@ class TestAwsMonitoringProviderConnections(TestCase):
             {"connections": [result[0].dict()]}
         )
         assert isinstance(response.connections[0], AwsAssumeRoleConnectionData)
+        assert response.connections[0].signed_runtime_contract == token
 
     def test_org_connection_ignores_inactive_integration(self) -> None:
         integration = self._install()

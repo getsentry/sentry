@@ -5,6 +5,7 @@ from unittest import TestCase, mock
 import orjson
 import pytest
 import responses
+from django.test import override_settings
 from requests import Response
 from requests.exceptions import ConnectionError, HTTPError, Timeout
 from requests.sessions import Session
@@ -33,6 +34,7 @@ from sentry.shared_integrations.exceptions import (
 )
 from sentry.shared_integrations.response.base import BaseApiResponse
 from sentry.testutils.helpers.options import override_options
+from sentry.utils import jwt
 
 
 class ApiClientTest(TestCase):
@@ -495,6 +497,7 @@ class ApiClientTest(TestCase):
             )
 
 
+AWS_TEST_SIGNING_KEY = "test-aws-contract-key-at-least-32-bytes"
 AWS_TEST_ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
 AWS_TEST_PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
 AWS_TEST_EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
@@ -548,10 +551,13 @@ def test_aws_mcp_url_rejects_unsupported_regions(region: str) -> None:
 
 
 @override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN})
+@override_settings(SEER_API_SHARED_SECRET=AWS_TEST_SIGNING_KEY)
 def test_aws_connection_requires_correct_external_id() -> None:
     with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
         verify.return_value = mock.Mock(status=200, data=b'{"connection_status":"connected"}')
-        result = verify_aws_connection(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+        result = verify_aws_connection(
+            AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
+        )
     assert result == {
         "connection_status": AWS_STATUS_CONNECTED,
         "error_detail": None,
@@ -559,7 +565,23 @@ def test_aws_connection_requires_correct_external_id() -> None:
     }
     assert verify.call_args.args[1] == "/v1/monitoring-providers/aws/verify-connection"
     assert verify.call_args.kwargs["retries"] == 0
-    assert orjson.loads(verify.call_args.kwargs["body"]) == {
+    handoff = orjson.loads(verify.call_args.kwargs["body"])
+    claims = jwt.decode(
+        handoff.pop("signed_runtime_contract"),
+        AWS_TEST_SIGNING_KEY,
+        audience="seer.aws.verify.v1",
+        require_exp=False,
+    )
+    assert claims["organization_id"] == 42
+    assert claims["connection"] == handoff
+    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
+    role = template["Resources"]["SeerRole"]["Properties"]
+    assert (
+        claims["contract"]["telemetry_actions"]
+        == role["Policies"][0]["PolicyDocument"]["Statement"][0]["Action"]
+    )
+    assert claims["contract"]["customer_role_path"] == role["Path"]
+    assert handoff == {
         "role_arn": AWS_TEST_ROLE_ARN,
         "external_id": AWS_TEST_EXTERNAL_ID,
         "region": "us-east-1",
@@ -592,10 +614,13 @@ def test_aws_connection_requires_correct_external_id() -> None:
     ],
 )
 @override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN})
+@override_settings(SEER_API_SHARED_SECRET=AWS_TEST_SIGNING_KEY)
 def test_aws_connection_reports_failed_verification(payload: dict[str, str], message: str) -> None:
     with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
         verify.return_value = mock.Mock(status=200, data=orjson.dumps(payload))
-        result = verify_aws_connection(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+        result = verify_aws_connection(
+            AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
+        )
     assert result == {
         "connection_status": AWS_STATUS_ERROR,
         "error_detail": message,
@@ -605,18 +630,23 @@ def test_aws_connection_reports_failed_verification(payload: dict[str, str], mes
 
 @pytest.mark.parametrize("status,data", [(404, b""), (503, b""), (200, b"not json"), (200, b"[]")])
 @override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN})
+@override_settings(SEER_API_SHARED_SECRET=AWS_TEST_SIGNING_KEY)
 def test_aws_connection_fails_closed_for_unavailable_seer(status: int, data: bytes) -> None:
     with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
         verify.return_value = mock.Mock(status=status, data=data)
         with pytest.raises(IntegrationError, match=AWS_VERIFICATION_MESSAGE):
-            verify_aws_connection(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+            verify_aws_connection(
+                AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
+            )
 
 
 @override_options({"aws-seer.principal-arn": ""})
 def test_aws_connection_requires_sentry_workload_configuration() -> None:
     with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
         with pytest.raises(IntegrationConfigurationError, match="not configured"):
-            verify_aws_connection(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+            verify_aws_connection(
+                AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
+            )
         verify.assert_not_called()
 
 

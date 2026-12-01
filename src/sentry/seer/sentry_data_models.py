@@ -891,6 +891,7 @@ class AwsAssumeRoleConnectionData(BaseModel):
     external_id: str
     region: str
     principal_arn: str
+    signed_runtime_contract: str | None = None
     auth_method: Literal["aws_assume_role"] = "aws_assume_role"
     # STS refresh happens in Seer, rather than through the identity-token refresh RPC.
     refreshable: bool = False

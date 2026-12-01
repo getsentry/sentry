@@ -19,6 +19,7 @@ from sentry.integrations.aws.client import (
     AWS_STATUS_UNVERIFIED,
     AwsVerifyConnectionResult,
     build_cloudformation_template,
+    build_role_handoff,
     get_mcp_url,
     parse_role_arn,
 )
@@ -368,7 +369,14 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
             )
             return None
         try:
-            role_arn = parse_role_arn(role_arn)
+            handoff = build_role_handoff(
+                role_arn,
+                external_id,
+                region,
+                config["verified_principal_arn"],
+                organization_id=organization.id,
+                purpose="run",
+            )
         except IntegrationConfigurationError:
             logger.exception(
                 "seer.monitoring_providers.aws_identity_invalid",
@@ -379,9 +387,6 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
             AwsAssumeRoleConnectionData(
                 provider_key=self.provider_key,
                 url=get_mcp_url(region),
-                role_arn=role_arn,
-                external_id=external_id,
-                region=region,
-                principal_arn=config["verified_principal_arn"],
+                **handoff,
             )
         ]

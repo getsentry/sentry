@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 import orjson
+from django.conf import settings
 from urllib3.exceptions import HTTPError
 
 from sentry import options
@@ -13,6 +14,7 @@ from sentry.seer.signed_seer_api import (
     seer_autofix_default_connection_pool,
 )
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
+from sentry.utils import jwt
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +59,6 @@ AWS_STATUS_UNVERIFIED = "unverified"
 AWS_STATUS_CONNECTED = "connected"
 AWS_STATUS_ERROR = "error"
 
-# Keep in sync with Seer's fixed runtime session policy in mcp/aws_credentials.py.
 SEER_TELEMETRY_ACTIONS = [
     "cloudwatch:DescribeAlarms",
     "cloudwatch:GetMetricData",
@@ -158,6 +159,55 @@ def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[
     }
 
 
+class _AwsRoleParameters(TypedDict):
+    role_arn: str
+    external_id: str
+    region: str
+    principal_arn: str
+
+
+class AwsRoleHandoff(_AwsRoleParameters):
+    signed_runtime_contract: str
+
+
+def build_role_handoff(
+    role_arn: str,
+    external_id: str,
+    region: str,
+    principal_arn: str,
+    *,
+    organization_id: int,
+    purpose: Literal["verify", "run"],
+) -> AwsRoleHandoff:
+    if not settings.SEER_API_SHARED_SECRET:
+        raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
+    get_mcp_url(region)
+    connection: _AwsRoleParameters = {
+        "role_arn": parse_role_arn(role_arn),
+        "external_id": external_id,
+        "region": region,
+        "principal_arn": _parse_iam_role_arn(principal_arn),
+    }
+    # Workers reconstruct credentials from persisted run state, without the original
+    # request signature. Attest the policy and its intended connection together.
+    signed_contract = jwt.encode(
+        {
+            "aud": f"seer.aws.{purpose}.v1",
+            "organization_id": organization_id,
+            "connection": connection,
+            "contract": {
+                "mcp_regions": AWS_MCP_REGIONS,
+                "role_arn_pattern": AWS_ROLE_ARN_RE.pattern,
+                "customer_role_path": AWS_CUSTOMER_ROLE_PATH,
+                "telemetry_actions": SEER_TELEMETRY_ACTIONS,
+            },
+        },
+        settings.SEER_API_SHARED_SECRET,
+        algorithm="HS256",
+    )
+    return {**connection, "signed_runtime_contract": signed_contract}
+
+
 class AwsVerifyConnectionResult(TypedDict):
     verified_principal_arn: str
     connection_status: str  # AWS_STATUS_CONNECTED or AWS_STATUS_ERROR
@@ -166,7 +216,7 @@ class AwsVerifyConnectionResult(TypedDict):
 
 
 def verify_aws_connection(
-    role_arn: str, external_id: str, region: str
+    role_arn: str, external_id: str, region: str, *, organization_id: int
 ) -> AwsVerifyConnectionResult:
     """Verify trust and telemetry through Seer's runtime identity and signed MCP transport.
 
@@ -178,21 +228,21 @@ def verify_aws_connection(
     configured and `IntegrationError` when Seer cannot be reached; a reachable Seer
     produces a result, which may carry a fixed user-facing error.
     """
-    role_arn = parse_role_arn(role_arn)
-    get_mcp_url(region)
     principal_arn = get_sentry_principal_arn()
+    handoff = build_role_handoff(
+        role_arn,
+        external_id,
+        region,
+        principal_arn,
+        organization_id=organization_id,
+        purpose="verify",
+    )
     try:
         response = make_signed_seer_api_request(
             seer_autofix_default_connection_pool,
             "/v1/monitoring-providers/aws/verify-connection",
-            body=orjson.dumps(
-                {
-                    "role_arn": role_arn,
-                    "external_id": external_id,
-                    "region": region,
-                    "principal_arn": principal_arn,
-                }
-            ),
+            body=orjson.dumps(handoff),
+            viewer_context={"organization_id": organization_id},
             timeout=AWS_VERIFY_CONNECTION_TIMEOUT,
             # Verification is slow and not idempotent on Seer's side; never retry it.
             retries=0,

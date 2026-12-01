@@ -98,7 +98,9 @@ class OrganizationMonitoringProviderAwsVerifyConnectionEndpoint(OrganizationEndp
             )
 
         try:
-            result = verify_aws_connection(data["role_arn"], external_id, data["region"])
+            result = verify_aws_connection(
+                data["role_arn"], external_id, data["region"], organization_id=organization.id
+            )
         except IntegrationConfigurationError:
             # This cell's Seer workload identity is not configured. Respond with a
             # fixed message so no exception text reaches the client.
