@@ -2,7 +2,7 @@
 
 Load this reference when fixing violations of a specific `@sentry` or `@sentry/scraps` rule. It covers every incubator rule, then the other Scraps rules with manual fixes. None of the incubator rules has an autofix.
 
-When a violation can't be fixed without changing behavior, leave it in the budget. Use an `oxlint-disable-next-line <rule>` comment only to keep deliberate behavior that the rule can't tell apart from a violation, and say why in the comment.
+When a violation of an incubator rule can't be fixed without changing behavior, skip it: it stays counted in the file's entry in `oxlint-suppressions.json` and stays in the backlog. Don't hide it with an `oxlint-disable` comment. Use an `oxlint-disable-next-line <rule>` comment only to keep deliberate behavior that the rule can't tell apart from a violation, and say why in the comment.
 
 Lines that already carry an `oxlint-disable` comment for the rule are deliberate exceptions, not backlog: the backlog doesn't list them, and they aren't yours to fix. Leave the comment and the code under it as they are.
 
