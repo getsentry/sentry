@@ -113,23 +113,15 @@ def test_legacy_dataset_is_not_cache_candidate() -> None:
     assert not cache_candidate(
         request,
         discover,
-        "",
-        ["count()"],
-        3600,
         0,
         None,
-        "api.dashboards.widget.line-chart",
         AdditionalQueries(),
     )
     assert cache_candidate(
         request,
         Spans,
-        "",
-        ["count(span.duration)"],
-        1800,
         0,
         None,
-        "api.performance.homepage",
         AdditionalQueries(),
     )
 
@@ -141,12 +133,8 @@ def test_additional_query_is_not_cache_candidate() -> None:
     assert not cache_candidate(
         request,
         Spans,
-        "",
-        ["count(span.duration)"],
-        1800,
         0,
         None,
-        "api.dashboards.widget.line-chart",
         AdditionalQueries(span=["is_starred_transaction:true"]),
     )
 
@@ -3917,26 +3905,3 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
         assert series_by_group["foo"][-1] == 0
         assert series_by_group[None][0] == 4
         assert series_by_group[None][-1] == 0
-
-    def test_dashboard_row_referrer_is_not_cached(self) -> None:
-        data = {
-            "start": self.start,
-            "end": self.end,
-            "interval": "1h",
-            "yAxis": "count()",
-            "project": self.project.id,
-            "dataset": "spans",
-            "referrer": "api.dashboards.widget.line-chart.row",
-        }
-        features = {
-            "organizations:discover-basic": True,
-            "organizations:explore-incremental-timeseries": True,
-        }
-        with (
-            mock.patch("sentry.api.helpers.timeseries_cache.default_cache.get") as cache_get,
-            mock.patch("sentry.api.helpers.timeseries_cache.default_cache.set") as cache_set,
-        ):
-            response = self._do_request(data=data, features=features)
-        assert response.status_code == 200, response.content
-        cache_get.assert_not_called()
-        cache_set.assert_not_called()

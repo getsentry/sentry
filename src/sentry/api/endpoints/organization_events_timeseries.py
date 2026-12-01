@@ -542,12 +542,9 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             enabled=incremental_loading and not skip_cache,
             request=request,
             dataset=dataset,
-            query=query,
-            query_columns=query_columns,
             rollup=rollup,
             top_events=top_events,
             comparison_delta=comparison_delta,
-            referrer=referrer,
             snuba_params=snuba_params,
             additional_queries=additional_queries,
         )
