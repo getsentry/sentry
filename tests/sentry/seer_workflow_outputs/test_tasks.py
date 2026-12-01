@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from uuid import uuid4
+
 from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.services.workflow_runtime import create_run, update_checkpoint
 from sentry.notebooks.models import Notebook
 from sentry.seer.models.workflow import (
     SeerWorkflowExecutionStatus,
@@ -80,3 +83,73 @@ class FinishInvestigationExecutionsTest(TestCase):
 
         self.execution.refresh_from_db()
         assert self.execution.status == SeerWorkflowExecutionStatus.COMPLETE
+
+
+class FinishWorkflowRunExecutionsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        self.automation_run = Factories.create_seer_workflow_run(
+            self.organization, workflow_config=config, status=SeerWorkflowRunStatus.RUNNING
+        )
+        self.execution = Factories.create_seer_workflow_run_execution(
+            self.automation_run, status=SeerWorkflowExecutionStatus.RUNNING
+        )
+        run_id = str(uuid4())
+        self.run, _ = create_run(
+            self.organization,
+            {
+                "id": run_id,
+                "request_id": str(uuid4()),
+                "workflow_id": str(uuid4()),
+                "input": {},
+                "organization_id": self.organization.id,
+                "execution_identity": {
+                    "actor_type": "user",
+                    "actor_id": self.user.id,
+                    "organization_id": self.organization.id,
+                },
+                "max_attempts": 1,
+                "status": "running",
+            },
+            {"name": "Example", "nodes": {"scan": {}}, "output": "$scan", "notebook": True},
+            [],
+            {"projectIds": []},
+        )
+        self.notebook_id = self.run.checkpoint["notebook_id"]
+        Factories.create_seer_workflow_output_link(self.execution, notebook_id=self.notebook_id)
+
+    def finish_workflow(self, status: str) -> None:
+        self.run.refresh_from_db()
+        with self.tasks(), self.capture_on_commit_callbacks(execute=True):
+            update_checkpoint(
+                self.run,
+                {
+                    "version": self.run.version,
+                    "run": {**self.run.checkpoint, "status": status},
+                    "nodes": [],
+                },
+            )
+
+    def test_running_workflow_keeps_the_execution_open(self) -> None:
+        finish_investigation_executions(investigation_id=self.notebook_id)
+
+        self.execution.refresh_from_db()
+        assert self.execution.status == SeerWorkflowExecutionStatus.RUNNING
+
+    def test_succeeded_workflow_completes_the_run(self) -> None:
+        self.finish_workflow("succeeded")
+
+        self.execution.refresh_from_db()
+        self.automation_run.refresh_from_db()
+        assert self.execution.status == SeerWorkflowExecutionStatus.COMPLETE
+        assert self.automation_run.status == SeerWorkflowRunStatus.COMPLETE
+
+    def test_failed_workflow_fails_the_run(self) -> None:
+        self.finish_workflow("failed")
+
+        self.execution.refresh_from_db()
+        assert self.execution.status == SeerWorkflowExecutionStatus.FAILED
+        assert self.execution.extras["error"]["code"] == "investigation_failed"
