@@ -49,7 +49,7 @@ export const feedbackOnboardingJsLoader: OnboardingConfig = {
         {
           type: 'text',
           text: t(
-            'When using the Loader Script, you can lazy load the User Feedback integration like this:'
+            'When using the Loader Script, you can lazy load the Feedback integration like this:'
           ),
         },
         {
@@ -67,12 +67,12 @@ window.sentryOnLoad = function () {
   Sentry.lazyLoadIntegration("feedbackIntegration")
     .then((feedbackIntegration) => {
       Sentry.addIntegration(feedbackIntegration({
-        // User Feedback configuration options
+        // Feedback configuration options
       }));
     })
     .catch(() => {
       // this can happen if e.g. a network error occurs,
-      // in this case User Feedback will not be enabled
+      // in this case Feedback will not be enabled
     });
 };`,
             },
@@ -81,7 +81,7 @@ window.sentryOnLoad = function () {
         {
           type: 'text',
           text: tct(
-            'For a full list of User Feedback configuration options, [link:read the docs].',
+            'For a full list of Feedback configuration options, [link:read the docs].',
             {
               link: (
                 <ExternalLink href="https://docs.sentry.io/platforms/javascript/user-feedback/configuration/" />

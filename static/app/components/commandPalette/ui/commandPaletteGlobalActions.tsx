@@ -84,6 +84,7 @@ import {
   useGetSavedQueries,
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import {AGENTS_LANDING_SUB_PATH} from 'sentry/views/insights/pages/agents/settings';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/settings';
@@ -408,8 +409,8 @@ export function GlobalCommandPaletteActions() {
               />
             ))}
           <CMDKAction
-            display={{label: t('User Feedback')}}
-            to={`${prefix}/issues/feedback/`}
+            display={{label: t('Feedback')}}
+            to={makeFeedbackPathname({path: '/', organization})}
           />
           <CMDKAction display={{label: t('All Views')}} to={`${prefix}/issues/views/`} />
           {starredViews.map(starredView => (

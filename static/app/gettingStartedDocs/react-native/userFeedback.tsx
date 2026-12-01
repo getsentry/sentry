@@ -16,7 +16,7 @@ export const userFeedback: OnboardingConfig = {
         {
           type: 'text',
           text: t(
-            "If you're using a self-hosted Sentry instance, you'll need to be on version 24.4.2 or higher in order to use the full functionality of the User Feedback feature. Lower versions may have limited functionality."
+            "If you're using a self-hosted Sentry instance, you'll need to be on version 24.4.2 or higher in order to use the full functionality of the Feedback feature. Lower versions may have limited functionality."
           ),
         },
         {

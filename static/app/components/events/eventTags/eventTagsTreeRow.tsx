@@ -28,6 +28,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import {
@@ -171,7 +172,7 @@ function EventTagsTreeRowDropdown({
       label: t('Search feedback with this tag value'),
       hidden: !isFeedback,
       to: {
-        pathname: `/organizations/${organization.slug}/issues/feedback/`,
+        pathname: makeFeedbackPathname({path: '/', organization}),
         query: {...globalSelectionParams, ...query},
       },
     },
