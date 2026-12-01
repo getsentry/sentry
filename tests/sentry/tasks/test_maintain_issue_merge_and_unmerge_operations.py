@@ -11,6 +11,7 @@ from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.types.cell import get_local_cell
 
 
 class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
@@ -77,6 +78,56 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
                 call("merge", newest.id, newest.project_id),
                 call("unmerge", unmerge.id, unmerge.project_id),
             ]
+
+    def test_reports_all_operations_even_when_the_poll_batch_is_full(self) -> None:
+        self.create_merge_at_poll_step()
+        self.create_merge_at_poll_step()
+        self.create_issue_merge_operation([3], 4, status=OperationStatus.RUNNING)
+        self.create_issue_unmerge_operation(5, ["a" * 32], status=OperationStatus.NEEDS_ATTENTION)
+        cell = get_local_cell().name
+        with (
+            self.options({"issues.merge-completion.poll-batch-size": 1}),
+            patch.object(poll_issue_merge_operation, "delay"),
+            patch(
+                "sentry.tasks.maintain_issue_merge_and_unmerge_operations.metrics.gauge"
+            ) as gauge,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+        gauge.assert_has_calls(
+            [
+                call(
+                    "issue_merge.operations",
+                    3,
+                    tags={"kind": "merge", "cell": cell, "status": "running"},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations.waiting_for_snuba",
+                    2,
+                    tags={"kind": "merge", "cell": cell},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations",
+                    1,
+                    tags={"kind": "unmerge", "cell": cell, "status": "needs_attention"},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations",
+                    0,
+                    tags={"kind": "unmerge", "cell": cell, "status": "complete"},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations.waiting_for_snuba",
+                    0,
+                    tags={"kind": "unmerge", "cell": cell},
+                    sample_rate=1.0,
+                ),
+            ],
+            any_order=True,
+        )
 
     def test_disabled_schedule_dispatches_nothing(self) -> None:
         self.create_merge_at_poll_step()

@@ -1,7 +1,8 @@
+from collections import Counter
 from datetime import timedelta
 
 from django.core.cache import cache
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from sentry import options
@@ -15,6 +16,7 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_merge_tasks
+from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
 
 OPERATION_MODELS: dict[str, type[IssueMergeOperation] | type[IssueUnmergeOperation]] = {
@@ -26,6 +28,30 @@ WAITING_FOR_SNUBA = Q(
     step=OperationStep.WAIT_FOR_SNUBA,
     historical_cutoff__isnull=False,
 )
+
+
+def record_operation_counts(
+    model: type[IssueMergeOperation] | type[IssueUnmergeOperation], kind: str, cell: str
+) -> None:
+    totals: Counter[str] = Counter()
+    waiting = 0
+    for status, step, count in model.objects.values_list("status", "step").annotate(
+        total=Count("*")
+    ):
+        totals[status] += count
+        if status == OperationStatus.RUNNING and step == OperationStep.WAIT_FOR_SNUBA:
+            waiting = count
+
+    # Emit zero when the last operation leaves a status so the graph drops back to zero.
+    tags = {"kind": kind, "cell": cell}
+    for status in OperationStatus:
+        metrics.gauge(
+            "issue_merge.operations",
+            totals[status],
+            tags={**tags, "status": status},
+            sample_rate=1.0,
+        )
+    metrics.gauge("issue_merge.operations.waiting_for_snuba", waiting, tags=tags, sample_rate=1.0)
 
 
 @instrumented_task(
@@ -40,7 +66,9 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
     if batch_size <= 0:
         return
 
+    cell = get_local_cell().name
     for kind, model in OPERATION_MODELS.items():
+        record_operation_counts(model, kind, cell)
         # Start with the newest operations, then work back to older ones even as new ones arrive.
         key = f"issue-merge-poll:before-id:{kind}"
         before_id = cache.get(key)
