@@ -57,6 +57,15 @@ function signalAll(pids, signal) {
 }
 
 /**
+ * @param {string[]} options
+ */
+function pgrep(...options) {
+  // macOS sandboxes block `ps`.
+  const {stdout} = spawnSync('pgrep', options, {encoding: 'utf8'});
+  return (stdout?.match(/\d+/g) ?? []).map(Number);
+}
+
+/**
  * pnpm starts the next workspace when a script is killed, so pause the whole tree
  * before killing any of it.
  *
@@ -64,14 +73,17 @@ function signalAll(pids, signal) {
  */
 function stop(code) {
   if (running?.pid) {
+    signalAll([running.pid], 'SIGSTOP');
+    // Once pnpm dies, its watchdog kills scripts that outlived their parent shell.
+    const watchdogs = pgrep('-f', '-P', String(running.pid), 'kill -9 -');
     const tree = new Set([running.pid]);
     for (let size = 0; size !== tree.size;) {
       size = tree.size;
       signalAll(tree, 'SIGSTOP');
-      // macOS sandboxes block `ps`.
-      const {stdout} = spawnSync('pgrep', ['-P', [...tree].join()], {encoding: 'utf8'});
-      for (const pid of stdout?.match(/\d+/g) ?? []) {
-        tree.add(Number(pid));
+      for (const pid of pgrep('-P', [...tree].join())) {
+        if (!watchdogs.includes(pid)) {
+          tree.add(pid);
+        }
       }
     }
     signalAll(tree, 'SIGKILL');

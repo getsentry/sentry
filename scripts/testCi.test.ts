@@ -534,6 +534,7 @@ for (const {name, command, signal, signalRunner} of [
       'run.cjs',
       `const {appendFileSync, existsSync} = require('node:fs');
 const log = ${JSON.stringify(log)};
+process.on('SIGTERM', () => {});
 appendFileSync(log, process.pid + ' ' + process.env.SENTRY_TEST_CI_PID + '\\n');
 setInterval(() => existsSync(log) || process.exit(), 100);
 setTimeout(() => process.exit(), 20000);`
@@ -575,10 +576,21 @@ setTimeout(() => process.exit(), 20000);`
       await delay(50);
     }
     assert.equal(countRunning(), 1);
+    // pnpm starts a script before it can relay signals to it or watch it.
+    await delay(500);
 
     process.kill(signalRunner ? readLog()[0]![1]! : child.pid!, signal);
     await delay(2000);
+    for (let attempt = 0; attempt < 40 && countRunning(); attempt++) {
+      await delay(200);
+    }
 
-    assert.equal(countRunning(), 0);
+    const pids = readLog().map(([pid]) => pid);
+    const {stdout} = spawnSync(
+      'ps',
+      ['-o', 'pid,ppid,pgid,stat,args', '-p', pids.join()],
+      {encoding: 'utf8'}
+    );
+    assert.equal(countRunning(), 0, `Still running:\n${stdout}`);
   });
 }
