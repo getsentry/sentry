@@ -18,7 +18,7 @@ const buckets = Array.from({length: 10}, (_, index) => ({
 }));
 
 function release(version: string, time: number): AnnotationItem {
-  return {id: version, kind: 'release', start: time, title: version};
+  return {id: version, kind: 'release', category: 'release', start: time, title: version};
 }
 
 function bar(minute: number) {
@@ -195,6 +195,7 @@ describe('useAnnotationBand', () => {
     const ongoing: AnnotationItem = {
       id: 'ongoing',
       kind: 'timeseriesAnnotation',
+      category: 'sentry_outage',
       start: -5 * MINUTE,
       end: 'ongoing',
       title: 'Ingestion outage',
@@ -212,6 +213,7 @@ describe('useAnnotationBand', () => {
     const flag: AnnotationItem = {
       id: 'flag-1',
       kind: 'flag',
+      category: 'feature_flag_change',
       start: 2 * MINUTE,
       title: 'my-flag',
     };

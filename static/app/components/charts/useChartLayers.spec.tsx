@@ -144,12 +144,14 @@ describe('useChartLayers', () => {
     const releaseAnnotation: AnnotationItem = {
       id: 'release:ui@1.0.0',
       kind: 'release',
+      category: 'release',
       start: new Date('2026-11-03T12:00:00Z').getTime(),
       title: 'ui@1.0.0',
     };
     const flagAnnotation: AnnotationItem = {
       id: 'flag:1',
       kind: 'flag',
+      category: 'feature_flag_change',
       start: new Date('2026-11-03T13:00:00Z').getTime(),
       title: 'new-checkout',
       action: 'updated',
@@ -180,7 +182,7 @@ describe('useChartLayers', () => {
       start: new Date('2026-11-03T14:00:00Z').getTime(),
       end: 'ongoing',
       title: 'Ingestion outage',
-      annotationType: 'inbound_filter_change',
+      category: 'inbound_filter_change',
       environmentId: null,
       pinned: true,
       severity: 'high',

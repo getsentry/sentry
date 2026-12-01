@@ -3,7 +3,7 @@ import {Flex} from '@sentry/scraps/layout';
 import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
-import {ANNOTATION_KIND_ICONS} from 'sentry/components/charts/annotations/kinds';
+import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import {
   formatAnnotationTime,
   summarizeAnnotation,
@@ -45,12 +45,12 @@ export function AnnotationPinnedTable({items}: AnnotationPinnedTableProps) {
     >
       {rows.map(item => {
         const {heading, description, tag} = summarizeAnnotation(item);
-        const KindIcon = ANNOTATION_KIND_ICONS[item.kind];
+        const CategoryIcon = ANNOTATION_CATEGORIES[item.category].icon;
         return (
           <SimpleTable.Row key={item.id}>
             <SimpleTable.RowCell>
               <Flex align="center" gap="sm">
-                <KindIcon size="xs" variant="muted" />
+                <CategoryIcon size="xs" variant="muted" />
                 <Text>{heading}</Text>
               </Flex>
             </SimpleTable.RowCell>

@@ -9,12 +9,20 @@ import {AnnotationsPanel} from './annotationsPanel';
 const release: AnnotationItem = {
   id: 'release:1.0.0',
   kind: 'release',
+  category: 'release',
   start: 0,
   title: '1.0.0',
 };
 
 function change(id: string, pinned: boolean): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', start: 0, title: id, pinned};
+  return {
+    id,
+    kind: 'timeseriesAnnotation',
+    category: 'custom',
+    start: 0,
+    title: id,
+    pinned,
+  };
 }
 
 describe('AnnotationsPanel', () => {
@@ -42,10 +50,10 @@ describe('AnnotationsPanel', () => {
     render(
       <AnnotationsPanel
         items={[
-          {...change('Delayed ingestion', true), annotationType: 'sentry_outage'},
+          {...change('Delayed ingestion', true), category: 'sentry_outage'},
           {
             ...change('SDK rollout', true),
-            annotationType: 'sdk_update',
+            category: 'sdk_update',
             severity: 'high',
             start: 1000,
           },
@@ -109,6 +117,7 @@ describe('AnnotationsPanel', () => {
           {
             id: 'flag:1',
             kind: 'flag',
+            category: 'feature_flag_change',
             start: 0,
             title: 'new-checkout',
             action: 'updated',

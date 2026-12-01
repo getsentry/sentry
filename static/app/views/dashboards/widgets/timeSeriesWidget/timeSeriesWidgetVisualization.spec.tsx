@@ -47,6 +47,7 @@ const annotations: AnnotationItem[] = [
   {
     id: 'release:ui@0.1.2',
     kind: 'release',
+    category: 'release',
     start: sampleThroughputTimeSeries.values[2]!.timestamp,
     title: 'ui@0.1.2',
   },
