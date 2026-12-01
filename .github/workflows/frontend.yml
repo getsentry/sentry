@@ -177,7 +177,9 @@ jobs:
       - uses: $/.github/actions/setup-node-pnpm
 
       - name: ${{ matrix.command }}
-        run: pnpm run ${{ matrix.command }}
+        env:
+          COMMAND: ${{ matrix.command }}
+        run: pnpm run "$COMMAND"
 
   jest-config:
     if: needs.files-changed.outputs.testable_rules_changed == 'true' || needs.files-changed.outputs.testable_modified == 'true'

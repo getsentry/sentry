@@ -15,9 +15,7 @@ type DockOption = SeerExplorerSidebarPosition | 'windowed';
 interface SeerExplorerSettingsMenuProps {
   isPipSupported: boolean;
   isPoppedOut: boolean;
-  onOverrideBashModeToggle: () => void;
   onTogglePictureInPicture: () => void;
-  overrideBashModeEnabled: boolean;
   conversationsUrl?: string;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
   sidebarPosition?: SeerExplorerSidebarPosition;
@@ -29,18 +27,15 @@ export function SeerExplorerSettingsMenu({
   onTogglePictureInPicture,
   sidebarPosition = 'auto',
   onSidebarPositionChange,
-  overrideBashModeEnabled,
-  onOverrideBashModeToggle,
   conversationsUrl,
 }: SeerExplorerSettingsMenuProps) {
   const isSentryEmployee = useIsSentryEmployee();
 
   const showDockRegion = !isPoppedOut && !!onSidebarPositionChange;
-  const showDebugRegion = isSentryEmployee;
   // The agent trace is an internal view, so it shares the employee gate.
   const showLinksRegion = isSentryEmployee && !!conversationsUrl;
 
-  if (!showDockRegion && !showDebugRegion && !showLinksRegion) {
+  if (!showDockRegion && !showLinksRegion) {
     return null;
   }
 
@@ -80,23 +75,6 @@ export function SeerExplorerSettingsMenu({
             }
           }}
           options={dockOptions}
-        />
-      )}
-      {showDebugRegion && (
-        <CompositeSelect.Region
-          label={t('Debug')}
-          multiple
-          closeOnSelect={false}
-          value={overrideBashModeEnabled ? ['force-bash-mode'] : []}
-          onChange={selectedOptions => {
-            const isEnabled = selectedOptions.some(
-              option => option.value === 'force-bash-mode'
-            );
-            if (isEnabled !== overrideBashModeEnabled) {
-              onOverrideBashModeToggle();
-            }
-          }}
-          options={[{value: 'force-bash-mode', label: t('Force bash mode on')}]}
         />
       )}
       {showLinksRegion && (

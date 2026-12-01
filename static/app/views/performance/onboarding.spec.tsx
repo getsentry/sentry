@@ -191,9 +191,9 @@ describe('Testing new onboarding ui', () => {
     );
     expect(await screen.findByText('AI-Assisted Setup')).toBeInTheDocument();
 
-    // Polling for the first trace replaces the project object. The same project
-    // must not count as a second view.
-    rerender(<Onboarding organization={organization} project={{...projectMock}} />);
+    // Polling for the first trace replaces the project object, and store updates
+    // replace the organization object. Neither is a second view.
+    rerender(<Onboarding organization={{...organization}} project={{...projectMock}} />);
 
     expect(await screen.findByText('AI-Assisted Setup')).toBeInTheDocument();
     expect(countTracked('trace.tracing_onboarding')).toBe(1);

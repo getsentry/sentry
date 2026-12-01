@@ -20,6 +20,8 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
   NODE_OPTIONS: '--max-old-space-size=4096'
 
+permissions: {}
+
 jobs:
   self-hosted:
     runs-on: ${{ matrix.os }}
@@ -37,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
-          persist-credentials: true
+          persist-credentials: false
 
       - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4
         id: setup-node
@@ -155,16 +157,16 @@ jobs:
         if: github.event_name == 'push'
         run: |
           docker buildx imagetools create \
-            --tag ghcr.io/getsentry/sentry:${{ github.sha }} \
+            --tag ghcr.io/getsentry/sentry:${GITHUB_SHA} \
             --tag ghcr.io/getsentry/sentry:nightly \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-amd64 \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-arm64
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-amd64 \
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-arm64
 
       - name: Create distroless multiplatform manifests
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           docker buildx imagetools create \
-            --tag ghcr.io/getsentry/sentry:${{ github.sha }}-distroless \
+            --tag ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless \
             --tag ghcr.io/getsentry/sentry:nightly-distroless \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-distroless-amd64 \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-distroless-arm64
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless-amd64 \
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless-arm64

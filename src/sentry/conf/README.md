@@ -192,7 +192,9 @@ Six persistent application keys retain their original `options.get/set/delete`
 store and cache behavior: `sentry:system-token`, `sentry:install-id`,
 `sentry:latest_version`, `sentry:last_worker_ping`, `sentry:last_worker_version`,
 and `sentry:version-configured`. Their values, fallbacks, coercion and update
-channels retain the existing option semantics. Other unregistered `sentry:*` and
+channels retain the existing option semantics. When `SENTRY_SYSTEM_TOKEN` is
+set, `get_system_token()` returns it and never reads or writes
+`sentry:system-token`. Other unregistered `sentry:*` and
 `getsentry:*` names reject; registered runtime names and project/organization
 state remain supported. Verify state cache repair before deployment.
 

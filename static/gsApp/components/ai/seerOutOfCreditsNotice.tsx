@@ -214,13 +214,16 @@ export function SeerOutOfCreditsNotice({
         )}
         <SeerOutOfCreditsAction
           escalation={escalation}
-          // The designs only ask billing members to turn auto-reload on from
-          // the chat when it's off; otherwise they configure it, which is also
-          // where the daily usage limit is set.
+          // The modal that sets auto-reload also sets the daily usage limit, so
+          // the label names whichever one stopped the viewer. The designs only
+          // ask billing members to turn auto-reload on from the chat when it's
+          // off.
           configureLabel={
-            reason === 'agent-chat' && !isDailyLimitReached && !autoReloadEnabled
-              ? t('Turn on auto-reload')
-              : t('Configure auto-reload')
+            isDailyLimitReached
+              ? t('Configure daily usage limit')
+              : reason === 'agent-chat' && !autoReloadEnabled
+                ? t('Turn on auto-reload')
+                : t('Configure auto-reload')
           }
           size={buttonSize}
           {...actionProps}
