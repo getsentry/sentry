@@ -83,26 +83,28 @@ describe('Container', () => {
   // and wider at 800.
   it.snapshot.each([480, 800])(
     'responsive borders at %s',
-    () => (
+    width => (
       <Flex gap="md" padding="md" wrap="wrap" width="100%" background="primary">
-        <Swatch borderColor={{zero: 'primary', md: 'danger.vibrant'}}>gray → red</Swatch>
+        <Swatch borderColor={{zero: 'primary', md: 'danger.vibrant'}}>
+          {width < 576 ? 'gray' : 'red'}
+        </Swatch>
         <Swatch borderBottomColor={{zero: 'primary', md: 'none'}}>
-          gray bottom → none
+          {width < 576 ? 'gray bottom' : 'no border'}
         </Swatch>
         <Swatch
           borderColor={{zero: 'primary', md: 'danger.vibrant'}}
           borderTopColor="accent.vibrant"
         >
-          gray → red, purple top
+          {width < 576 ? 'gray, purple top' : 'red, purple top'}
         </Swatch>
         <Swatch
           borderColor={{zero: 'primary', md: 'danger.vibrant'}}
           borderTopColor={{zero: 'none', lg: 'accent.vibrant'}}
         >
-          gray, no top → red, purple top
+          {width < 576 ? 'gray, no top' : 'red, purple top'}
         </Swatch>
         <Swatch borderColor={{zero: 'none', md: 'danger.vibrant'}} borderTopColor={{}}>
-          gray top → red
+          {width < 576 ? 'gray top' : 'red'}
         </Swatch>
       </Flex>
     ),
