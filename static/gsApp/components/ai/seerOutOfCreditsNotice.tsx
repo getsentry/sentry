@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {IconMail} from '@sentry/icons/mail';
 
@@ -13,6 +14,9 @@ import type {
 } from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {t, tct} from 'sentry/locale';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 /**
  * What the viewer can do about running out of credits:
@@ -193,6 +197,28 @@ export function SeerOutOfCreditsNotice({
   // The chat has room for a full-size button; Autofix's spots are tighter.
   const buttonSize = size ?? (reason === 'agent-chat' ? 'md' : 'sm');
   const isDailyLimitReached = denialReason === 'daily_cap_exceeded';
+  const organization = useOrganization();
+
+  const trackedAction = (action: 'configure' | 'request', handler?: () => void) =>
+    handler &&
+    (() => {
+      trackGetsentryAnalytics('seer_credits.notice_button_clicked', {
+        organization,
+        surface: reason,
+        escalation,
+        denial_reason: denialReason ?? null,
+        action,
+      });
+      handler();
+    });
+  useEffect(() => {
+    trackGetsentryAnalytics('seer_credits.notice_viewed', {
+      organization,
+      surface: reason,
+      escalation,
+      denial_reason: denialReason ?? null,
+    });
+  }, [organization, reason, escalation, denialReason]);
 
   return (
     <NoticeAlert variant={variant} data-test-id="seer-out-of-credits">
@@ -224,6 +250,11 @@ export function SeerOutOfCreditsNotice({
           }
           size={buttonSize}
           {...actionProps}
+          onConfigureAutoReload={trackedAction(
+            'configure',
+            actionProps.onConfigureAutoReload
+          )}
+          onRequestCredits={trackedAction('request', actionProps.onRequestCredits)}
         />
       </Stack>
     </NoticeAlert>

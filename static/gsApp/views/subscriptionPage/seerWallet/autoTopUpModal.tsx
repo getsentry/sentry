@@ -41,6 +41,7 @@ import {withSubscription} from 'getsentry/components/withSubscription';
 import {usePaymentIntentData} from 'getsentry/hooks/useIntentData';
 import type {Subscription} from 'getsentry/types';
 import {displayPrice, displayPriceWithCents} from 'getsentry/utils/billing';
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {
   seerWalletAutoTopUpOptions,
   seerWalletBalanceOptions,
@@ -436,6 +437,11 @@ function AutoTopUpForm({
         data,
       }),
     onSuccess: data => {
+      trackGetsentryAnalytics('seer_credits.auto_reload_saved', {
+        organization,
+        enabled: data.enabled,
+        result: 'success',
+      });
       refreshWallet();
       if (data.enabled === autoTopUp.enabled) {
         toast.success(t('Settings saved'));
@@ -448,6 +454,11 @@ function AutoTopUpForm({
     },
     onError: (err, settings) => {
       const payment = getPendingPayment(err, settings);
+      trackGetsentryAnalytics('seer_credits.auto_reload_saved', {
+        organization,
+        enabled: settings.enabled,
+        result: payment ? 'payment_pending' : 'error',
+      });
       if (payment) {
         setPendingPayment(payment);
         return;
