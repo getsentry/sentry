@@ -257,43 +257,17 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert response.status_code == 400, response.data
         assert "brief" in response.data
 
-    def test_clears_brief_when_blank(self) -> None:
+    def test_rejects_blank_brief(self) -> None:
         self.store_attribute(my_custom_attr="value")
-        data = {"dataset": "spans", "attributeType": "string"}
-        self.do_request(
-            "my_custom_attr",
-            {
-                **data,
-                "brief": "My custom attribute",
-                "additionalContext": "Longer notes about the attribute.",
-                "examples": ["value"],
-            },
-        )
+        data = {"dataset": "spans", "attributeType": "string", "examples": ["value"]}
+        self.save_context({**data, "brief": "My custom attribute"})
 
         response = self.do_request("my_custom_attr", {**data, "brief": ""})
 
-        assert response.status_code == 200, response.data
-        assert response.data["brief"] is None
-        assert response.data["additionalContext"] == "Longer notes about the attribute."
-        assert response.data["examples"] == ["value"]
+        assert response.status_code == 400, response.data
+        assert "brief" in response.data
         context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
-        assert context.brief is None
-
-    def test_clears_brief_when_null(self) -> None:
-        self.store_attribute(my_custom_attr="value")
-        data = {"dataset": "spans", "attributeType": "string"}
-        self.do_request(
-            "my_custom_attr",
-            {**data, "brief": "My custom attribute", "examples": ["value"]},
-        )
-
-        response = self.do_request("my_custom_attr", {**data, "brief": None})
-
-        assert response.status_code == 200, response.data
-        assert response.data["brief"] is None
-        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
-        assert context.brief is None
-        assert context.examples == ["value"]
+        assert context.brief == "My custom attribute"
 
     def test_clears_additional_context_when_blank(self) -> None:
         self.store_attribute(my_custom_attr="value")
@@ -306,42 +280,6 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert response.data["additionalContext"] is None
         context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
         assert context.additional_context is None
-
-    def test_rejects_clearing_everything(self) -> None:
-        self.store_attribute(my_custom_attr="value")
-        data = {"dataset": "spans", "attributeType": "string"}
-        self.do_request(
-            "my_custom_attr",
-            {
-                **data,
-                "brief": "My custom attribute",
-                "additionalContext": "Longer notes about the attribute.",
-                "examples": ["value"],
-            },
-        )
-
-        response = self.do_request(
-            "my_custom_attr",
-            {**data, "brief": "", "additionalContext": "", "examples": []},
-        )
-
-        assert response.status_code == 400, response.data
-        assert "Use `DELETE`" in response.data["detail"]
-        context = TraceItemAttributeContext.objects.get(attribute_key="my_custom_attr")
-        assert context.brief == "My custom attribute"
-        assert context.additional_context == "Longer notes about the attribute."
-        assert context.examples == ["value"]
-
-    def test_rejects_new_context_with_no_content(self) -> None:
-        self.store_attribute(my_custom_attr="value")
-
-        response = self.do_request(
-            "my_custom_attr",
-            {"dataset": "spans", "attributeType": "string", "brief": ""},
-        )
-
-        assert response.status_code == 400, response.data
-        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_org_wide_context(self) -> None:
         self.store_attribute(my_custom_attr="value")
@@ -643,25 +581,6 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert [context["brief"] for context in response.data["contexts"]] == [
             "Second",
             "Second",
-        ]
-
-    def test_saves_no_context_when_any_dataset_would_have_no_content(self) -> None:
-        self.store_attribute(my_custom_attr="value")
-        self.store_log_attribute(my_custom_attr="value")
-        data = {"attributeType": "string", "brief": "My custom attribute"}
-        self.do_request("my_custom_attr", {**data, "dataset": "logs", "examples": ["value"]})
-        self.do_request("my_custom_attr", {**data, "dataset": "spans"})
-
-        response = self.do_request(
-            "my_custom_attr", {**data, "datasets": ["spans", "logs"], "brief": ""}
-        )
-
-        assert response.status_code == 400, response.data
-        assert "Context in spans" in response.data["detail"]
-        contexts = TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr")
-        assert [context.brief for context in contexts] == [
-            "My custom attribute",
-            "My custom attribute",
         ]
 
     def test_saves_no_context_when_any_dataset_is_rejected(self) -> None:

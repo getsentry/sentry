@@ -85,13 +85,7 @@ class OrganizationTraceItemAttributeContextPutSerializer(serializers.Serializer[
         help_text="The stored type of the attribute.",
     )
     brief = serializers.CharField(
-        max_length=280,
-        allow_blank=True,
-        allow_null=True,
-        help_text=(
-            "A short description of what the attribute represents. Send an empty string "
-            "or null to clear it."
-        ),
+        max_length=280, help_text="A short description of what the attribute represents."
     )
     additionalContext = serializers.CharField(
         source="additional_context",
@@ -296,7 +290,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         attributes cannot be given custom context, and the attribute must have been seen
         in stored data. Send `datasets` to save the same context for several datasets at
         once; it returns them all as `contexts`, and saves none if any dataset is rejected.
-        Context must keep a description, notes, or examples; use `DELETE` to remove it.
         Returns `201` when any new context is created and `200` when only existing context
         is updated.
         """
@@ -328,7 +321,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         if "additional_context" in optional_fields:
             optional_fields["additional_context"] = optional_fields["additional_context"] or None
         defaults = {
-            "brief": data["brief"] or None,
+            "brief": data["brief"],
             "updated_by_id": acting_user_id(request.user),
             **optional_fields,
         }
@@ -338,7 +331,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
             for dataset in sorted(internal_names):
                 # The lookup kwargs match the unique constraints, so a losing
                 # concurrent INSERT normally becomes an update.
-                context, created = TraceItemAttributeContext.objects.update_or_create(
+                saved[dataset] = TraceItemAttributeContext.objects.update_or_create(
                     **get_context_lookup(
                         organization,
                         scope_project,
@@ -354,12 +347,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                         **get_creator_reference(request),
                     },
                 )
-                if not (context.brief or context.additional_context or context.examples):
-                    raise ParseError(
-                        f"Context in {dataset} must keep a description, notes, or examples. "
-                        "Use `DELETE` to remove it."
-                    )
-                saved[dataset] = (context, created)
 
         contexts = [saved[dataset][0] for dataset in datasets]
         status = 201 if any(created for _, created in saved.values()) else 200
