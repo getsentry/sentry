@@ -332,8 +332,6 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         extra_aggregations = self.dependency_aggregations.get(sort_field, [])
         required_aggregations = set([sort_field, "total"] + extra_aggregations)
         for h in having:
-            # The alias isn't always h[0]: negated filters become an OR group of
-            # conditions and has: filters wrap the alias in isNull().
             required_aggregations.update(self._aggregation_aliases_in(h))
 
         aggregations = []
