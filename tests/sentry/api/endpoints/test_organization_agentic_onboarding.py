@@ -647,19 +647,19 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
 
     def test_status_stores_accepted_issues_in_one_spelling(self) -> None:
         issue = self.create_group(project=self.create_project(organization=self.organization))
+        short_id = issue.qualified_short_id
+        assert short_id is not None
         _, token = self._start_run()
 
         response = self._post_status(
             token,
             stage="receive_verification_error",
             status="active",
-            extra={"issueIds": [f"0{issue.id}", issue.qualified_short_id]},
+            extra={"issueIds": [f"0{issue.id}", short_id.lower()]},
         )
 
         assert response.status_code == 200, response.content
-        assert response.data["stages"][6]["extra"] == {
-            "issueIds": [str(issue.id), issue.qualified_short_id]
-        }
+        assert response.data["stages"][6]["extra"] == {"issueIds": [str(issue.id), short_id]}
 
     def test_status_rejects_more_issues_than_the_limit(self) -> None:
         issue = self.create_group(project=self.create_project(organization=self.organization))
@@ -708,7 +708,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         )
 
         assert response.status_code == 400
-        assert response.data == {"detail": "A run can report at most 100 issue IDs"}
+        assert response.data == {"detail": "Invalid onboarding progress update"}
 
     def test_status_rejects_issue_in_project_the_user_cannot_access(self) -> None:
         self.organization.flags.allow_joinleave = False

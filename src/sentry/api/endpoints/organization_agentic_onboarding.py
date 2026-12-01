@@ -30,10 +30,11 @@ from sentry.apidocs.constants import (
     RESPONSE_NOT_FOUND,
 )
 from sentry.auth.principal import require_user
-from sentry.models.group import Group
+from sentry.models.group import Group, parse_short_id
 from sentry.models.organization import Organization
 from sentry.onboarding.agentic_progress.model import (
     MAX_EVENT_NOTE_LENGTH,
+    MAX_STAGE_EXTRA_VALUES,
     STAGE_INDEX,
     ConnectionMethod,
     InvalidProgressUpdate,
@@ -55,20 +56,18 @@ from sentry.onboarding.agentic_progress.service import (
     get_onboarding_progress_service,
 )
 from sentry.utils import metrics
+from sentry.utils.numbers import base32_encode
 
 INVALID_PROGRESS_UPDATE_DETAIL = "Invalid onboarding progress update"
 
-MAX_REPORTED_RESOURCES = 100
 # Long enough for a short ID with the longest project slug.
 MAX_ISSUE_ID_LENGTH = 128
 
-ReportProblem = Literal["unknown_project", "unknown_issue", "too_many_projects", "too_many_issues"]
+ReportProblem = Literal["unknown_project", "unknown_issue"]
 
 REPORT_PROBLEM_DETAILS: dict[ReportProblem, str] = {
     "unknown_project": "Project slugs must name projects in this organization",
     "unknown_issue": "Issue IDs must name issues in this organization",
-    "too_many_projects": f"A run can report at most {MAX_REPORTED_RESOURCES} project slugs",
-    "too_many_issues": f"A run can report at most {MAX_REPORTED_RESOURCES} issue IDs",
 }
 
 StageValue = Literal[
@@ -123,25 +122,34 @@ class AgenticOnboardingRunRequestSerializer(CamelSnakeSerializer[AgenticOnboardi
     origin = serializers.ChoiceField(choices=list(RunOrigin), required=False, default=None)
 
 
+def _canonical_issue_id(issue_id: str) -> str:
+    """Return the one spelling an issue ID is stored in, so an issue isn't held twice."""
+    if issue_id.isdecimal():
+        return str(int(issue_id))
+    short_id = parse_short_id(issue_id)
+    if short_id is None:
+        return issue_id
+    return f"{short_id.project_slug.upper()}-{base32_encode(short_id.short_id)}"
+
+
 class ConnectExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
     method = serializers.ChoiceField(choices=get_args(ConnectionMethod))
 
 
 class CreateProjectExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
     project_slugs = serializers.ListField(
-        child=serializers.SlugField(), max_length=MAX_REPORTED_RESOURCES
+        child=serializers.SlugField(), max_length=MAX_STAGE_EXTRA_VALUES
     )
 
 
 class VerificationErrorExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
     issue_ids = serializers.ListField(
         child=serializers.CharField(max_length=MAX_ISSUE_ID_LENGTH),
-        max_length=MAX_REPORTED_RESOURCES,
+        max_length=MAX_STAGE_EXTRA_VALUES,
     )
 
     def validate_issue_ids(self, issue_ids: list[str]) -> list[str]:
-        # "01" and "1" name the same issue, so keep one spelling.
-        return [str(int(issue_id)) if issue_id.isdecimal() else issue_id for issue_id in issue_ids]
+        return [_canonical_issue_id(issue_id) for issue_id in issue_ids]
 
 
 EXTRA_SERIALIZER_BY_STAGE = {
@@ -275,10 +283,7 @@ def _find_issue_problem(
     run: OnboardingRun,
     update: ProgressUpdate[Any],
 ) -> ReportProblem | None:
-    held = _issue_ids(run)
-    new = _reported_issue_ids(update) - set(held)
-    if len(held) + len(new) > MAX_REPORTED_RESOURCES:
-        return "too_many_issues"
+    new = _reported_issue_ids(update) - set(_issue_ids(run))
     if new and not _can_access_issues(request, organization, new):
         return "unknown_issue"
     return None
@@ -473,11 +478,8 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
         run: OnboardingRun,
         update: ProgressUpdate[Any],
     ) -> ReportProblem | None:
-        held = _project_slugs(run)
         # Values the run already holds were checked when they were first reported.
-        new = _reported_project_slugs(update) - set(held)
-        if len(held) + len(new) > MAX_REPORTED_RESOURCES:
-            return "too_many_projects"
+        new = _reported_project_slugs(update) - set(_project_slugs(run))
         if new:
             try:
                 self.get_projects(request, organization, project_slugs=new)

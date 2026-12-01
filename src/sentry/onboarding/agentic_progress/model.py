@@ -18,6 +18,7 @@ from pydantic import (
 
 SCHEMA_VERSION = 1
 MAX_EVENT_NOTE_LENGTH = 256
+MAX_STAGE_EXTRA_VALUES = 100
 
 
 class RunOrigin(StrEnum):
@@ -125,7 +126,14 @@ ItemT = TypeVar("ItemT")
 
 
 def _merge_unique(current: tuple[ItemT, ...], incoming: tuple[ItemT, ...]) -> tuple[ItemT, ...]:
-    return tuple(dict.fromkeys((*current, *incoming)))
+    merged = tuple(dict.fromkeys((*current, *incoming)))
+    # Re-sending held values stays allowed, so a stage already over the limit can still complete.
+    if len(current) < len(merged) > MAX_STAGE_EXTRA_VALUES:
+        raise InvalidProgressUpdate(
+            ProgressUpdateField.EXTRA,
+            f"A stage can hold at most {MAX_STAGE_EXTRA_VALUES} values",
+        )
+    return merged
 
 
 class PersistedStageState(BaseModel):
