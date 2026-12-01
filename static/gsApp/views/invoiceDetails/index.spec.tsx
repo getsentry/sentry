@@ -438,7 +438,7 @@ describe('InvoiceDetails', () => {
     });
   });
 
-  describe('Usage billed on this receipt', () => {
+  describe('Usage in this period', () => {
     const usageOrganization = OrganizationFixture({
       features: ['invoice-usage-downloads'],
     });
@@ -449,7 +449,7 @@ describe('InvoiceDetails', () => {
       },
       route: '/organizations/:orgId/invoices/:invoiceGuid/',
     };
-    const section = {name: 'Usage billed on this receipt'};
+    const section = {name: 'Usage in this period'};
     const notAvailable = 'Usage details are not available for this receipt.';
     const usagePeriod = {
       periodStart: '2018-01-01',

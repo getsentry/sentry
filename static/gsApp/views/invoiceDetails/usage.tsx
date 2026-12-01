@@ -187,7 +187,7 @@ function UsageSection({children}: {children: React.ReactNode}) {
       radius="md"
     >
       <Heading as="h2" size="lg" id={headingId}>
-        {t('Usage billed on this receipt')}
+        {t('Usage in this period')}
       </Heading>
       {children}
     </Stack>
