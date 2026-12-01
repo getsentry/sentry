@@ -114,13 +114,13 @@ class SecurityHeadersMiddlewareTest(TestCase):
         processed_response = self.middleware.process_response(request, response)
 
         assert json.loads(processed_response["NEL"]) == {
-            "report_to": "browser-reports",
+            "report_to": "nel-endpoint",
             "max_age": 86400,
             "success_fraction": 0.01,
             "failure_fraction": 0.1,
         }
         assert json.loads(processed_response["Report-To"]) == {
-            "group": "browser-reports",
+            "group": "nel-endpoint",
             "max_age": 86400,
             "endpoints": [{"url": "https://example.com/nel/"}],
         }
@@ -137,7 +137,7 @@ class SecurityHeadersMiddlewareTest(TestCase):
         processed_response = self.middleware.process_response(request, response)
 
         groups = json.loads(f"[{processed_response['Report-To']}]")
-        assert [group["group"] for group in groups] == ["coop-endpoint", "browser-reports"]
+        assert [group["group"] for group in groups] == ["coop-endpoint", "nel-endpoint"]
         assert groups[0]["endpoints"] == [{"url": "https://example.com/callback/"}]
         assert groups[1]["endpoints"] == [{"url": "https://example.com/nel/"}]
 

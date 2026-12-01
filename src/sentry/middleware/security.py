@@ -51,7 +51,7 @@ class SecurityHeadersMiddleware(MiddlewareMixin):
         if nel_report_to:
             response["NEL"] = json.dumps(
                 {
-                    "report_to": "browser-reports",
+                    "report_to": "nel-endpoint",
                     "max_age": 86400,
                     "success_fraction": settings.NEL_SUCCESS_FRACTION,
                     "failure_fraction": settings.NEL_FAILURE_FRACTION,
@@ -59,7 +59,7 @@ class SecurityHeadersMiddleware(MiddlewareMixin):
             )
             report_to_groups.append(
                 {
-                    "group": "browser-reports",
+                    "group": "nel-endpoint",
                     "max_age": 86400,
                     "endpoints": [{"url": nel_report_to}],
                 }
