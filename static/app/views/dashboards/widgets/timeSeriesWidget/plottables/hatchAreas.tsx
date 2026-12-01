@@ -1,4 +1,9 @@
-import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItem,
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemParams,
+} from 'echarts';
 
 import {
   BAND_Z,
@@ -31,6 +36,11 @@ type HatchAreasConfig = {
    * must be unique among the chart's plottables
    */
   name: string;
+  /**
+   * Color of the lines between the stripes under the data. Use a faint
+   * translucent color, so empty space in an area reads as hatched
+   */
+  underlayColor: string;
 };
 
 type HatchAreasPlottingOptions = {
@@ -43,10 +53,12 @@ type HatchAreasPlottingOptions = {
 
 /**
  * Hatched areas that span the full height of the plot over stretches of time,
- * drawn over the data. The stripes blend with the overlay blend mode, which
- * lightens the data under them without washing out its hue, and leaves empty
- * space the same color as the background. Canvas patterns are anchored to the
- * chart's origin, so the stripes line up across areas, bars, and gaps without
+ * in two layers. Over the data, stripes blend with the overlay blend mode,
+ * which lightens the data under them without washing out its hue, and leaves
+ * empty space unchanged. Under the data, faint lines fill the gaps between
+ * those stripes, so empty space, such as zero-value buckets or the space around
+ * a line, reads as hatched too. Canvas patterns are anchored to the chart's
+ * origin, so both layers' stripes line up across areas, bars, and gaps without
  * any offsets.
  *
  * Unlike time series plottables, it has no data of its own, so it never takes
@@ -103,64 +115,104 @@ export class HatchAreas implements Plottable {
           .filter(({start, end}) => start < end)
       : this.ranges;
 
+    const series = {
+      type: 'custom',
+      data: ranges.map(({start, end}) => [start, end]),
+      // Mapping only `x` keeps the timestamps out of the Y axis extent
+      encode: {x: [0, 1]},
+      clip: true,
+      silent: true,
+      animation: false,
+      legendHoverLink: false,
+      tooltip: {show: false},
+    } satisfies CustomSeriesOption;
+
     return [
       {
+        ...series,
+        id: `${this.name}${UNDERLAY_SUFFIX}`,
+        name: `${this.name}${UNDERLAY_SUFFIX}`,
+        renderItem: this.renderUnderlay,
+        // Below bar (2), line, and area (3) series, so its lines only show
+        // where they draw nothing
+        z: 1,
+      },
+      {
+        ...series,
         id: this.name,
         name: this.name,
-        type: 'custom',
-        data: ranges.map(({start, end}) => [start, end]),
-        // Mapping only `x` keeps the timestamps out of the Y axis extent
-        encode: {x: [0, 1]},
-        renderItem: this.renderItem,
+        renderItem: this.renderOverlay,
         // ECharts overwrites the `blend` style of every element with the
         // series' blend mode, so it can't be set on the elements themselves
         blendMode: 'overlay',
         // Line and area series default to 3, and each element sets a `z2`
         // that puts the hatch over them
         z: BAND_Z - 1,
-        clip: true,
-        silent: true,
-        animation: false,
-        legendHoverLink: false,
-        tooltip: {show: false},
       },
     ];
   }
 
-  // A custom series rather than a `markArea`, because only custom series render
-  // a `decal`, which ECharts redraws at the device pixel ratio so the stripes
-  // stay crisp
-  private renderItem: CustomSeriesRenderItem = (params, api) => {
-    const [left] = api.coord([api.value(0), 0]);
-    const [right] = api.coord([api.value(1), 0]);
-    if (!defined(left) || !defined(right)) {
-      return null;
-    }
+  // Lines only in the overlay's gaps, rather than background-colored stripes
+  // over a fill, so the grid lines under them stay visible. The zero-length
+  // first dash shifts the lines into those gaps
+  private renderUnderlay: CustomSeriesRenderItem = (params, api) =>
+    renderStripes(params, api, {
+      color: this.config.underlayColor,
+      dashArrayY: [0, STRIPE_WIDTH, STRIPE_GAP, 0],
+    });
 
-    const {y, height} = params.coordSys as CartesianCoordSys;
-
-    return {
-      type: 'rect',
-      silent: true,
+  private renderOverlay: CustomSeriesRenderItem = (params, api) =>
+    renderStripes(params, api, {
+      color: this.config.color,
+      dashArrayY: [STRIPE_WIDTH, STRIPE_GAP],
+      opacity: STRIPE_OPACITY,
       z2: HATCH_Z2,
-      shape: {x: left, y, width: right - left, height},
-      style: {
-        // A decal only draws over a fill
-        fill: 'transparent',
-        opacity: STRIPE_OPACITY,
-        decal: {
-          symbol: 'rect',
-          symbolSize: 1,
-          dashArrayX: [1, 0],
-          dashArrayY: [STRIPE_WIDTH, STRIPE_GAP],
-          rotation: STRIPE_ROTATION,
-          color: this.config.color,
-        },
+    });
+}
+
+// A custom series rather than a `markArea`, because only custom series render
+// a `decal`, which ECharts redraws at the device pixel ratio so the stripes
+// stay crisp
+function renderStripes(
+  params: CustomSeriesRenderItemParams,
+  api: CustomSeriesRenderItemAPI,
+  {
+    color,
+    dashArrayY,
+    opacity = 1,
+    z2 = 0,
+  }: {color: string; dashArrayY: number[]; opacity?: number; z2?: number}
+) {
+  const [left] = api.coord([api.value(0), 0]);
+  const [right] = api.coord([api.value(1), 0]);
+  if (!defined(left) || !defined(right)) {
+    return null;
+  }
+
+  const {y, height} = params.coordSys as CartesianCoordSys;
+
+  return {
+    type: 'rect' as const,
+    silent: true,
+    z2,
+    shape: {x: left, y, width: right - left, height},
+    style: {
+      // A decal only draws over a fill
+      fill: 'transparent',
+      opacity,
+      decal: {
+        symbol: 'rect',
+        symbolSize: 1,
+        dashArrayX: [1, 0],
+        dashArrayY,
+        rotation: STRIPE_ROTATION,
+        color,
       },
-    };
+    },
   };
 }
 
+const UNDERLAY_SUFFIX = '__underlay';
 const STRIPE_WIDTH = 6;
 const STRIPE_GAP = 2;
 const STRIPE_ROTATION = -Math.PI / 6;
