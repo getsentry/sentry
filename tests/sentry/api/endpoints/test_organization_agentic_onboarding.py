@@ -660,6 +660,62 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
             "issueIds": [str(issue.id), issue.qualified_short_id]
         }
 
+    def test_status_rejects_more_issues_than_the_limit(self) -> None:
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(issue.id)] * 101},
+        )
+
+        assert response.status_code == 400
+
+    def test_status_reports_expired_run_before_unknown_project(self) -> None:
+        other_organization = self.create_organization(owner=self.create_user())
+        self.create_project(organization=other_organization, slug="frontend")
+        run, token = self.service.create_or_resume(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            client_run_id=str(uuid4()),
+            onboarding_code="abcdefghij",
+        )
+        assert token is not None
+        expired = replace(run, expires_at=timezone.now() - timedelta(seconds=1))
+        self.service.redis.set(
+            self.service._state_key(run.run_id),
+            self.service._serialize(expired),
+            ex=60,
+        )
+
+        response = self._post_status(
+            token, stage="create_project", status="active", extra={"projectSlugs": ["frontend"]}
+        )
+
+        assert response.status_code == 410
+        assert response.data == {"detail": "Onboarding run has expired"}
+
+    def test_status_accepts_reported_project_after_it_is_renamed(self) -> None:
+        project = self.create_project(organization=self.organization, slug="frontend")
+        _, token = self._start_run()
+        reported = self._post_status(
+            token, stage="create_project", status="active", extra={"projectSlugs": ["frontend"]}
+        )
+        assert reported.status_code == 200, reported.content
+        project.update(slug="web")
+
+        response = self._post_status(
+            token,
+            stage="create_project",
+            status="completed",
+            extra={"projectSlugs": ["frontend"]},
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.data["stages"][2]["status"] == "completed"
+
     def test_connect_stage_rejects_unknown_method(self) -> None:
         _, token = self.service.create_or_resume(
             user_id=self.user.id,
