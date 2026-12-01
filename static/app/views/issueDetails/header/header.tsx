@@ -86,7 +86,7 @@ export function GroupHeader({event, group, project}: GroupHeaderProps) {
             baseUrl,
             eventAndUserCountsEnabled: issueTypeConfig.eventAndUserCounts.enabled,
             eventCount: group.count,
-            search: location.search,
+            location,
             userCount: group.userCount,
             userCountPeriod,
           }),

@@ -4,6 +4,10 @@ import * as constants from 'sentry/constants';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {AuthenticatedApiErrorHandler} from 'sentry/views/app/authenticatedApiErrorHandler';
+import {
+  LegacyActivityDrawerRedirect,
+  LegacyDistributionsDrawerRedirect,
+} from 'sentry/views/issueDetails/legacyIssueDrawerRedirect';
 import type {SettingsBreadcrumb} from 'sentry/views/settings/components/settingsBreadcrumb/types';
 
 import {buildRoutes} from './routes';
@@ -317,6 +321,24 @@ describe('buildRoutes()', () => {
     expect(getRedirectTarget(buildRoutes(), '/test-org/test-project/group/123/')).toBe(
       '/organizations/test-org/issues/123/'
     );
+  });
+
+  it.each([
+    ['/organizations/test-org/issues/123/activity/', LegacyActivityDrawerRedirect],
+    [
+      '/organizations/test-org/issues/123/events/abc/distributions/browser/',
+      LegacyDistributionsDrawerRedirect,
+    ],
+    [
+      '/organizations/test-org/issues/123/tags/browser/',
+      LegacyDistributionsDrawerRedirect,
+    ],
+  ])('redirects the legacy issue drawer route %s', (url, redirect) => {
+    const element = matchRoutes(buildRoutes(), url)?.at(-1)?.route.element as
+      | React.ReactElement
+      | undefined;
+
+    expect(element?.type).toBe(redirect);
   });
 
   it('matches legacy project event redirects under the organization layout', () => {
