@@ -1,17 +1,98 @@
+import {focusManager} from '@tanstack/react-query';
+import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {
+  act,
   render,
   renderGlobalModal,
   screen,
+  userEvent,
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
-import {useConnectScmModalFromUrl} from './connectScmModal';
+import {Button} from '@sentry/scraps/button';
+
+import * as pipelineModal from 'sentry/components/pipeline/modal';
+
+import {openConnectScmModal, useConnectScmModalFromUrl} from './connectScmModal';
 
 const organization = OrganizationFixture();
 const withPrompt = OrganizationFixture({features: ['ask-seer-scm-connect-prompt']});
+function mockRepoAccess(status: string) {
+  return MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/seer/repo-access/`,
+    body: {status, connectedAccounts: []},
+    match: [MockApiClient.matchQuery({repoName: 'acme/app'})],
+  });
+}
+
+describe('ConnectScmModal after the install', () => {
+  beforeEach(() => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/config/integrations/`,
+      body: {providers: [GitHubIntegrationProviderFixture()]},
+    });
+    jest
+      .spyOn(pipelineModal, 'PipelineModal')
+      .mockImplementation(({onComplete, closeModal}) => (
+        <Button
+          onClick={() => {
+            onComplete?.(GitHubIntegrationFixture() as never);
+            closeModal();
+          }}
+        >
+          Finish install
+        </Button>
+      ));
+  });
+
+  async function finishInstall() {
+    await userEvent.click(await screen.findByRole('button', {name: 'Add GitHub'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
+  }
+
+  it('waits while the repos sync', async () => {
+    mockRepoAccess('repos_syncing');
+    renderGlobalModal({organization});
+    act(() => openConnectScmModal({repoName: 'acme/app'}));
+
+    await finishInstall();
+
+    expect(await screen.findByText(/Getting your repos from GitHub/)).toBeInTheDocument();
+  });
+
+  it('shows an error instead of suggesting a permissions change for an ambiguous repo', async () => {
+    mockRepoAccess('repo_ambiguous');
+    renderGlobalModal({organization});
+    act(() => openConnectScmModal({repoName: 'acme/app'}));
+
+    await finishInstall();
+
+    expect(
+      await screen.findByText("Seer couldn't open this repository.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/check that Sentry has access/)).not.toBeInTheDocument();
+  });
+
+  it("says when Seer still can't access the repo, and closes once it can", async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    renderGlobalModal({organization});
+    act(() => openConnectScmModal({repoName: 'acme/app'}));
+
+    await finishInstall();
+
+    expect(await screen.findByText(/Seer still can't access/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Check again'})).not.toBeInTheDocument();
+
+    mockRepoAccess('found');
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    focusManager.setFocused(undefined);
+  });
+});
 
 describe('useConnectScmModalFromUrl', () => {
   beforeEach(() => {

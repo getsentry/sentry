@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useState} from 'react';
+import {Fragment, useEffect, useId, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
@@ -7,6 +7,7 @@ import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ScmProviderPills} from 'sentry/components/onboarding/scm/scmProviderPills';
 import {
   PipelineModal,
@@ -16,26 +17,29 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
+
+import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
 
 const SEER_SCM_PROVIDERS = new Set(['github', 'github_enterprise', 'gitlab']);
 
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
 interface ConnectScmModalProps extends ModalRenderProps {
-  onInstall: (integration: Integration) => void;
   repoName: string;
+  inputId?: string;
 }
 
 export function openConnectScmModal({
   repoName,
-  onInstall,
-}: Pick<ConnectScmModalProps, 'repoName' | 'onInstall'>) {
+  inputId,
+}: Pick<ConnectScmModalProps, 'repoName' | 'inputId'>) {
   openModal(
     modalProps => (
-      <ConnectScmModal {...modalProps} repoName={repoName} onInstall={onInstall} />
+      <ConnectScmModal {...modalProps} repoName={repoName} inputId={inputId} />
     ),
     {closeEvents: 'escape-key'}
   );
@@ -43,7 +47,6 @@ export function openConnectScmModal({
 
 export function useConnectScmModalFromUrl() {
   const organization = useOrganization();
-  const queryClient = useQueryClient();
   const [repoName, setRepoName] = useQueryState(
     CONNECT_SCM_REPO_PARAM,
     parseAsString.withOptions({history: 'replace'})
@@ -60,21 +63,14 @@ export function useConnectScmModalFromUrl() {
     if (!name || !canInstall || !hasPrompt) {
       return;
     }
-    openConnectScmModal({
-      repoName: name,
-      onInstall: () =>
-        queryClient.invalidateQueries(
-          apiOptions.queryFilter('/organizations/$organizationIdOrSlug/integrations/', {
-            path: {organizationIdOrSlug: organization.slug},
-          })
-        ),
-    });
-  }, [repoName, setRepoName, canInstall, hasPrompt, queryClient, organization.slug]);
+    openConnectScmModal({repoName: name});
+  }, [repoName, setRepoName, canInstall, hasPrompt]);
 }
 
-function ConnectScmModal({repoName, onInstall, ...modalProps}: ConnectScmModalProps) {
-  const {Header, Body, closeModal} = modalProps;
+function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProps) {
+  const {Header, Body} = modalProps;
   const organization = useOrganization();
+  const queryClient = useQueryClient();
   const {data, isPending, isLoadingError} = useQuery(
     organizationConfigIntegrationsQueryOptions({organization})
   );
@@ -83,12 +79,42 @@ function ConnectScmModal({repoName, onInstall, ...modalProps}: ConnectScmModalPr
   );
   const [installPipeline, setInstallPipeline] =
     useState<OpenPipelineModalOptions<'integration'>>();
+  const [installed, setInstalled] = useState<Integration>();
 
   useEffect(() => () => installPipeline?.onClose?.(), [installPipeline]);
 
   function handleInstall(integration: Integration) {
-    onInstall(integration);
-    closeModal();
+    if (inputId) {
+      queryClient.setQueryData(
+        repoAccessInstallScope(organization.slug, inputId).queryKey,
+        integration.id
+      );
+    }
+    setInstalled(integration);
+
+    void queryClient.invalidateQueries({
+      ...apiOptions.queryFilter('/organizations/$organizationIdOrSlug/integrations/', {
+        path: {organizationIdOrSlug: organization.slug},
+      }),
+      predicate: ({queryKey}) => {
+        const query = safeParseQueryKey(queryKey)?.options.query;
+        return (
+          (!query?.providerKey || query.providerKey === integration.provider.key) &&
+          (!query?.integrationType || query.integrationType === 'source_code_management')
+        );
+      },
+    });
+  }
+
+  if (installed) {
+    return (
+      <ReposStep
+        {...modalProps}
+        integration={installed}
+        repoName={repoName}
+        inputId={inputId}
+      />
+    );
   }
 
   if (installPipeline) {
@@ -135,6 +161,79 @@ function ConnectScmModal({repoName, onInstall, ...modalProps}: ConnectScmModalPr
               openInstallPipeline={setInstallPipeline}
             />
           )}
+        </Stack>
+      </Body>
+    </Fragment>
+  );
+}
+
+interface ReposStepProps extends ModalRenderProps {
+  integration: Pick<Integration, 'id' | 'name'> & {
+    provider: Pick<Integration['provider'], 'name'>;
+  };
+  repoName: string;
+  inputId?: string;
+}
+
+function ReposStep({
+  integration,
+  repoName,
+  inputId,
+  Header,
+  Body,
+  closeModal,
+}: ReposStepProps) {
+  const organization = useOrganization();
+  const standaloneCheckId = useId();
+  const provider = integration.provider.name;
+  const {data: access, isError} = useQuery({
+    ...repoAccessQueryOptions({
+      orgSlug: organization.slug,
+      repoName,
+      integrationId: integration.id,
+      checkId: inputId ?? standaloneCheckId,
+    }),
+    enabled: !inputId,
+  });
+
+  const canAccess = access?.status === 'found';
+  useEffect(() => {
+    if (canAccess) {
+      closeModal();
+    }
+  }, [canAccess, closeModal]);
+
+  const isWaiting =
+    !isError && (!access || canAccess || access.status === 'repos_syncing');
+  const message = isWaiting ? (
+    <LoadingIndicator>
+      {t('Getting your repos from %s. This usually takes a few seconds.', provider)}
+    </LoadingIndicator>
+  ) : access?.status === 'repo_ambiguous' ? (
+    <Alert variant="danger">{t("Seer couldn't open this repository.")}</Alert>
+  ) : (
+    <Alert variant="warning">
+      {tct(
+        "Seer still can't access [repo]. On [provider], check that Sentry has access to it.",
+        {repo: <Text bold>{repoName}</Text>, provider}
+      )}
+    </Alert>
+  );
+
+  return (
+    <Fragment>
+      <Header closeButton>
+        <Text size="lg">{t('Connect source control')}</Text>
+      </Header>
+      <Body>
+        <Stack gap="lg">
+          <Text>
+            {tct('[provider] connected: [account]', {
+              provider,
+              account: <Text bold>{integration.name}</Text>,
+            })}
+          </Text>
+          {message}
         </Stack>
       </Body>
     </Fragment>
