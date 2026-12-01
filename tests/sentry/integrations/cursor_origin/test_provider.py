@@ -199,7 +199,8 @@ class PostInstallTest(TestCase):
             )
 
         assert mock_sync.call_args.kwargs["kwargs"] == {
-            "organization_integration_id": org_integration.id
+            "organization_integration_id": org_integration.id,
+            "track_status": True,
         }
 
     def test_an_organization_without_the_integration_is_skipped(self) -> None:
