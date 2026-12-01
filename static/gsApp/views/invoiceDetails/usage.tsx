@@ -53,8 +53,8 @@ type Props = {
 /**
  * The section that shows the usage table of the period that a receipt billed.
  * Renders nothing without the invoice-usage-downloads feature, and nothing
- * when the receipt billed no usage, unless a usage request failed first: then
- * the section says that the receipt billed no usage.
+ * when the API has no usage table for the receipt, unless a usage request
+ * failed first: then the section says that usage details are not available.
  */
 export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
   const organization = useOrganization();
@@ -92,14 +92,15 @@ export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
     ) : null;
   }
   if (isError) {
-    // The API answers 404 when the receipt billed no usage. A first 404 shows
-    // nothing. When a failed request came before the 404, the section may
-    // already show a spinner or an error box, so it says why it stays empty
-    // rather than go away. failureCount counts this 404 too, so more than 1
-    // means that an earlier request failed. The note is true only if the API
-    // answers a failed read with 5xx, not 404.
+    // The API answers 404 when it has no usage table for the receipt: the
+    // receipt billed no usage, or it is a platform receipt from before usage
+    // snapshots. A first 404 shows nothing. When a failed request came before
+    // the 404, the section may already show a spinner or an error box, so it
+    // says that usage details are not available rather than go away.
+    // failureCount counts this 404 too, so more than 1 means that an earlier
+    // request failed.
     if (error instanceof RequestError && error.status === 404) {
-      return retried || failureCount > 1 ? <InvoiceNoUsage /> : null;
+      return retried || failureCount > 1 ? <InvoiceUsageNotAvailable /> : null;
     }
     return (
       <UsageSection>
@@ -173,12 +174,12 @@ function formatAccepted({category, usage}: InvoiceUsageCategory): string {
 }
 
 /**
- * The section of a receipt that billed no usage, after a usage request failed.
+ * The section of a receipt that has no usage table, after a usage request failed.
  */
-export function InvoiceNoUsage() {
+export function InvoiceUsageNotAvailable() {
   return (
     <UsageSection>
-      <Text>{t('This receipt billed no usage.')}</Text>
+      <Text>{t('Usage details are not available for this receipt.')}</Text>
     </UsageSection>
   );
 }

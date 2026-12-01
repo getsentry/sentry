@@ -504,12 +504,12 @@ describe('InvoiceDetails', () => {
       ]);
     });
 
-    it('shows no usage when the receipt billed none', async () => {
+    it('shows nothing when the first request gets a 404', async () => {
       const usageRequest = MockApiClient.addMockResponse({
         url: usageUrl,
         method: 'GET',
         statusCode: 404,
-        body: {detail: 'This receipt billed no usage.'},
+        body: {},
       });
       render(<InvoiceDetails />, {organization: usageOrganization, initialRouterConfig});
 
@@ -691,7 +691,7 @@ describe('InvoiceDetails', () => {
       });
       await userEvent.click(within(usage).getByRole('button', {name: 'Retry'}));
       expect(
-        await screen.findByText('This receipt billed no usage.')
+        await screen.findByText('Usage details are not available for this receipt.')
       ).toBeInTheDocument();
 
       // The next receipt's first answer is a 404, with no failure before it.
@@ -718,7 +718,7 @@ describe('InvoiceDetails', () => {
         }
       });
 
-      it('says that the receipt billed no usage when a retry gets a 404', async () => {
+      it('says that usage details are not available when a retry gets a 404', async () => {
         MockApiClient.addMockResponse({
           url: usageUrl,
           method: 'GET',
@@ -747,7 +747,7 @@ describe('InvoiceDetails', () => {
         expect(usageNotFound).toHaveBeenCalledTimes(1);
         expect(
           screen.getByRole('region', {name: 'Usage billed on this receipt'})
-        ).toHaveTextContent('This receipt billed no usage.');
+        ).toHaveTextContent('Usage details are not available for this receipt.');
       });
     });
   });
