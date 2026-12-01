@@ -90,6 +90,16 @@ def test_sparse_burst_recovers_against_the_level_that_opened_it() -> None:
     assert episode.ended_at is not None and episode.ended_at < minute(600)
 
 
+def test_sustained_sparse_rise_stays_open_against_the_level_its_window_opened_against() -> None:
+    # By the time a window opens on one per minute, the hour before its anchor already holds
+    # the rise; judged against a baseline fitted there, the episode would close while elevated.
+    values = repeat(SPARSE, -60, 1000) | repeat([1.0], 500, 1000)
+    history, actions = run_errors(values, 1000)
+    [(action, episode)] = actions
+    assert action == "open"
+    assert history.state.series_states[ERRORS].open is episode
+
+
 def test_open_count_episode_is_held_without_dispersion_from_its_own_excess() -> None:
     # One per minute, then a noisy four per minute whose minutes never clear the minute gate
     # and sometimes look normal on their own, so only the pooled window can hold the episode.

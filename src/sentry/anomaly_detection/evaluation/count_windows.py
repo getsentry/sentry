@@ -45,7 +45,7 @@ class Measurement(NamedTuple):
     actual: float
     expected: float
     ratio: float
-    z: float
+    z_score: float
 
 
 class WindowHit(NamedTuple):

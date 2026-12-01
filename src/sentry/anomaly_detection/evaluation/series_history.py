@@ -346,9 +346,9 @@ class SeriesHistory:
         ratio = (actual + prior) / (expectation.expected + prior)
         up = rule.direction == "up"
         passes_ratio = ratio >= cfg.min_ratio if up else ratio <= 1 / cfg.min_ratio
-        z = zscore(expectation, actual) if passes_ratio else 0.0
-        k = self.baseline.cfg.k
-        beyond = z > k if up else z < -k
+        z_score = zscore(expectation, actual) if passes_ratio else 0.0
+        z_threshold = self.baseline.cfg.k
+        beyond = z_score > z_threshold if up else z_score < -z_threshold
         if up:
             minute_valid, enough = self._up_evidence(key, rule, expectation.expected, observation)
         elif samples is None:
@@ -365,7 +365,7 @@ class SeriesHistory:
         if is_latency:
             state.recent_ratios.append(ratio if (samples or 0) >= cfg.latency_min_samples else None)
 
-        measurement = count_windows.Measurement(actual, expectation.expected, ratio, z)
+        measurement = count_windows.Measurement(actual, expectation.expected, ratio, z_score)
         hit = None
         if counted:
             assert state.counts is not None
@@ -450,7 +450,7 @@ class SeriesHistory:
         hit: count_windows.WindowHit | None,
     ) -> EpisodeAction:
         key, minute = expectation.key, expectation.ts
-        actual, expected, ratio, z = measurement
+        actual, expected, ratio, z_score = measurement
         flagged_readings = [reading for reading in state.recent if reading.flagged]
         anchor = start = flagged_readings[0].minute
         change = rule.change
@@ -468,7 +468,7 @@ class SeriesHistory:
             start,
             actual,
             expected,
-            _confidence(z, self.baseline.cfg.k),
+            _confidence(z_score, self.baseline.cfg.k),
             detected_at=minute,
             peak_ratio=ratio,
             open_ratio=ratio,
@@ -485,8 +485,9 @@ class SeriesHistory:
         state.anchor = anchor
         state.anchor_level = anchor_expectation.expected / self.baseline.shape(key, anchor)
         if hit is not None and hit.level is not None:
-            # Hold the episode to the level its counts opened against; a sparse median is zero.
-            state.anchor_level = max(state.anchor_level, hit.level)
+            # The window's excess predates the anchor and inflates its baseline; hold the
+            # episode to the level the window was judged against.
+            state.anchor_level = hit.level
         state.anchor_sigma = anchor_expectation.sigma
         state.anchor_points = anchor_expectation.point_count
         state.excluded.update(reading.minute for reading in flagged_readings)
@@ -518,7 +519,7 @@ class SeriesHistory:
         cfg = self.cfg
         episode = state.open
         assert episode is not None
-        actual, expected, ratio, z = measurement
+        actual, expected, ratio, z_score = measurement
         if flagged:
             state.score = min(cfg.evidence_cap, state.score + 1)
         elif recovery_valid and not beyond:
@@ -535,8 +536,10 @@ class SeriesHistory:
         direction = 1 if rule.direction == "up" else -1
         if update_evidence and (ratio - episode.peak_ratio) * direction > 0:
             episode.peak_ratio, episode.actual, episode.expected = ratio, actual, expected
-            if z:
-                episode.confidence = max(episode.confidence, _confidence(z, self.baseline.cfg.k))
+            if z_score:
+                episode.confidence = max(
+                    episode.confidence, _confidence(z_score, self.baseline.cfg.k)
+                )
         if flagged and direction * math.log(ratio / state.level_ratio) >= math.log(
             cfg.escalate_factor
         ):
@@ -550,7 +553,8 @@ class SeriesHistory:
             return "escalate", episode
         if state.score == 0:
             return self._close_episode(state, episode, minute, chronic=False)
-        if flagged and minute - episode.start >= timedelta(hours=cfg.chronic_hours):
+        # Elapsed time alone: an episode held between its thresholds never drains or flags.
+        if minute - episode.start >= timedelta(hours=cfg.chronic_hours):
             return self._close_episode(state, episode, minute, chronic=True)
         return None
 
@@ -573,5 +577,5 @@ class SeriesHistory:
         return ("expire" if chronic else "close"), episode
 
 
-def _confidence(z: float, k: float) -> float:
-    return round(min(0.99, 0.5 + 0.1 * (abs(z) - k)), 2)
+def _confidence(z_score: float, z_threshold: float) -> float:
+    return round(min(0.99, 0.5 + 0.1 * (abs(z_score) - z_threshold)), 2)
