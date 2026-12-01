@@ -134,14 +134,12 @@ export function FrameContent({
           />
         ) : null}
         {hasFrameRegisters ? (
-          <Container borderTop="primary">
-            <FrameRegisters
-              registers={expandedFrameRegisters}
-              collapsedByDefault={collapseRegisters}
-              meta={meta?.registers}
-              deviceArch={event.contexts?.device?.arch}
-            />
-          </Container>
+          <FrameRegisters
+            registers={expandedFrameRegisters}
+            collapsedByDefault={collapseRegisters}
+            meta={meta?.registers}
+            deviceArch={event.contexts?.device?.arch}
+          />
         ) : null}
         {hasFrameAssembly ? (
           <Container borderTop="primary">
