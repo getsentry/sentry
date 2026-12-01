@@ -33,12 +33,14 @@ interface AnnotationsListProps {
   page: number;
   pageCount: number;
   rows: readonly AnnotationItem[];
+  isFiltered?: boolean;
 }
 
 export function AnnotationsList({
   rows,
   page,
   pageCount,
+  isFiltered = false,
   onPageChange,
 }: AnnotationsListProps) {
   const {selection} = usePageFilters();
@@ -50,7 +52,11 @@ export function AnnotationsList({
     return (
       <EmptyState
         title={t('No annotations')}
-        description={t('There are no annotations in this time range.')}
+        description={
+          isFiltered
+            ? t('No annotations match the selected types.')
+            : t('There are no annotations in this time range.')
+        }
       />
     );
   }

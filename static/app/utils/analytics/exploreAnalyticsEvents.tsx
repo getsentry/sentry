@@ -25,6 +25,9 @@ type DroppedDataAnalyticsContext = {
 };
 
 export type ExploreAnalyticsEventParameters = {
+  'explore.chart_context.annotation_types_changed': DroppedDataAnalyticsContext & {
+    categories: string[];
+  };
   'explore.chart_context.changes_layer_toggled': DroppedDataAnalyticsContext & {
     selected: boolean;
   };
@@ -101,6 +104,8 @@ export type ExploreAnalyticsEventParameters = {
 type ExploreAnalyticsEventKey = keyof ExploreAnalyticsEventParameters;
 
 export const exploreAnalyticsEventMap = {
+  'explore.chart_context.annotation_types_changed':
+    'Explore: Chart Context Annotation Types Changed',
   'explore.chart_context.changes_layer_toggled':
     'Explore: Chart Context Changes Layer Toggled',
   'explore.chart_context.drawer_opened': 'Explore: Chart Context Drawer Opened',

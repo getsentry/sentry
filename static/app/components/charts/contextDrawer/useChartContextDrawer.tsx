@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef} from 'react';
 import isEqual from 'lodash/isEqual';
-import {createLoader, parseAsInteger, parseAsString, useQueryStates} from 'nuqs';
+import {createLoader, parseAsString, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
@@ -23,12 +23,12 @@ import {
   ChartContextDrawer,
   type ChartContextDrawerTarget,
 } from './chartContextDrawer';
-import {ANNOTATION_LIST_PAGE} from './useAnnotationListRows';
+import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const CHART_CONTEXT_DRAWER_PARSERS = {
   droppedData: parseAsString,
   ...CHART_CONTEXT_TAB_PARSERS,
-  [ANNOTATION_LIST_PAGE]: parseAsInteger,
+  ...ANNOTATION_LIST_PARSERS,
 };
 
 const loadDroppedDataQuery = createLoader(CHART_CONTEXT_DRAWER_PARSERS);
@@ -117,7 +117,7 @@ export function useChartContextDrawer(
           loadDroppedDataQuery(nextLocation.search ?? '').droppedData !== paramValue,
         onClose: () => {
           void setDrawerQuery(
-            {droppedData: null, contextTab: null, [ANNOTATION_LIST_PAGE]: null},
+            {droppedData: null, contextTab: null, contextPage: null, contextTypes: null},
             {history: 'replace'}
           );
         },

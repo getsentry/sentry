@@ -6,8 +6,12 @@ import {ReleaseFixture} from 'sentry-fixture/release';
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {AnnotationsPanel} from './annotationsPanel';
+
+jest.mock('sentry/utils/analytics');
 
 const organization = OrganizationFixture();
 
@@ -32,6 +36,8 @@ describe('AnnotationsPanel', () => {
 
     render(
       <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
         items={[
           release,
           {
@@ -75,7 +81,14 @@ describe('AnnotationsPanel', () => {
       ],
     });
 
-    render(<AnnotationsPanel items={[release]} />, {organization});
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[release]}
+      />,
+      {organization}
+    );
 
     expect(
       await screen.findByText(
@@ -85,7 +98,13 @@ describe('AnnotationsPanel', () => {
   });
 
   it('marks pinned annotations with a pin', () => {
-    render(<AnnotationsPanel items={[change('pinned', 0, true), change('unpinned')]} />);
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[change('pinned', 0, true), change('unpinned')]}
+      />
+    );
 
     const [pinnedRow, unpinnedRow] = within(
       screen.getByRole('table', {name: 'Annotations'})
@@ -101,7 +120,9 @@ describe('AnnotationsPanel', () => {
       change(`annotation-${index}`, index)
     );
 
-    const {router} = render(<AnnotationsPanel items={items} />);
+    const {router} = render(
+      <AnnotationsPanel dataset={DiscoverDatasets.SPANS} source="explore" items={items} />
+    );
 
     expect(screen.queryByText('annotation-0')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Next'}));
@@ -110,8 +131,48 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('annotation-0')).toBeInTheDocument();
   });
 
+  it('filters annotations by type', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[
+          {
+            id: 'release:frontend@1.2.0',
+            kind: 'release',
+            category: 'release',
+            start: 0,
+            title: 'frontend@1.2.0',
+          },
+          change('deploy'),
+          change('rollback'),
+        ]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
+
+    expect(router.location.query.contextTypes).toBe('release');
+    expect(
+      await screen.findByRole('heading', {name: '1 annotation'})
+    ).toBeInTheDocument();
+    expect(screen.queryByText('deploy')).not.toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_types_changed',
+      expect.objectContaining({categories: ['release']})
+    );
+  });
+
   it('says when there are no annotations', () => {
-    render(<AnnotationsPanel items={[]} />);
+    render(
+      <AnnotationsPanel dataset={DiscoverDatasets.SPANS} source="explore" items={[]} />
+    );
 
     expect(screen.getByText('No annotations')).toBeInTheDocument();
   });
