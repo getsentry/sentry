@@ -11,7 +11,7 @@ const usage = {
     {category: 'replays', label: 'Replays', usage: 1_180},
     {category: 'spans', label: 'Spans', usage: 5_800_000},
     {category: 'attachments', label: 'Attachments', usage: 620_000_000},
-    {category: 'log_bytes', label: 'Logs', usage: 1_300_000_000},
+    {category: 'logBytes', label: 'Logs', usage: 1_300_000_000},
   ],
 };
 

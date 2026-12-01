@@ -22,7 +22,10 @@ import {formatUsageWithUnits} from 'getsentry/utils/billing';
  * One category of a receipt's usage CSV.
  */
 type InvoiceUsageCategory = {
-  /** The category name, such as `log_bytes`, or a line item uid. */
+  /**
+   * A data category, such as `logBytes`, or a line item uid. A uid has no
+   * units, so its usage shows as a count.
+   */
   category: string;
   /** The label of the category's column in the usage CSV. */
   label: string;
@@ -147,30 +150,16 @@ export function InvoiceUsagePeriod({usage}: {usage: InvoiceUsage}) {
         {usage.categories.map(row => (
           <SimpleTable.Row key={row.category}>
             <SimpleTable.RowCell>{row.label}</SimpleTable.RowCell>
-            <SimpleTable.RowCell justify="end">{formatAccepted(row)}</SimpleTable.RowCell>
+            <SimpleTable.RowCell justify="end">
+              {formatUsageWithUnits(row.usage, row.category as DataCategory, {
+                useUnitScaling: row.category === DataCategory.ATTACHMENTS,
+              })}
+            </SimpleTable.RowCell>
           </SimpleTable.Row>
         ))}
       </SimpleTable>
     </UsageSection>
   );
-}
-
-/**
- * The accepted usage in the units of its data category, as the Usage History
- * page shows it. A category that is not a data category, such as a line item
- * uid, shows a count.
- */
-function formatAccepted({category, usage}: InvoiceUsageCategory): string {
-  // The API sends category names such as `profile_duration_ui`, and the data
-  // categories are camel case, such as `profileDurationUI`.
-  const name = category.replaceAll('_', '').toLowerCase();
-  const dataCategory = Object.values(DataCategory).find(c => c.toLowerCase() === name);
-  if (dataCategory === undefined) {
-    return usage.toLocaleString();
-  }
-  return formatUsageWithUnits(usage, dataCategory, {
-    useUnitScaling: dataCategory === DataCategory.ATTACHMENTS,
-  });
 }
 
 /**

@@ -474,12 +474,8 @@ describe('InvoiceDetails', () => {
           categories: [
             {category: 'errors', label: 'Errors', usage: 62_000},
             {category: 'attachments', label: 'Attachments', usage: 620_000_000},
-            {category: 'log_bytes', label: 'Logs', usage: 1_300_000_000},
-            {
-              category: 'profile_duration_ui',
-              label: 'UI Profile Hours',
-              usage: 7_200_000,
-            },
+            {category: 'logBytes', label: 'Logs', usage: 1_300_000_000},
+            {category: 'profileDurationUI', label: 'UI Profile Hours', usage: 7_200_000},
             {category: '6a1e2b5c-seer-credits', label: 'Seer Credits', usage: 1_234},
           ],
         },
