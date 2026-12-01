@@ -92,9 +92,8 @@ jobs:
         id: changed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files \
-            --paginate | python3 .github/workflows/scripts/parse-pr-files.py >> "$GITHUB_OUTPUT"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .github/workflows/scripts/list-pr-files.py
 
       # The newest coverage that acceptance-coverage saved on master. The key
       # never matches, so the prefix picks the newest. Without coverage,
