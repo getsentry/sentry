@@ -5,6 +5,7 @@ import isEqual from 'lodash/isEqual';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {getHandoffPrompt} from './handoffPrompt';
@@ -79,47 +80,6 @@ class ClipboardBlockedError extends Error {
     );
     this.name = 'ClipboardBlockedError';
     this.code = code;
-  }
-}
-
-/**
- * The legacy copy command writes through a copy event, so no temporary text field is
- * needed to hold a selection. Some browsers still allow it when the async clipboard API is
- * missing or blocked.
- */
-function legacyCopy(text: string): boolean {
-  let copied = false;
-  const handleCopy = (event: ClipboardEvent) => {
-    if (!event.clipboardData) {
-      return;
-    }
-    event.clipboardData.setData('text/plain', text);
-    event.preventDefault();
-    // The prompt box turns its own copy events into a new copyPrompt call.
-    event.stopImmediatePropagation();
-    copied = true;
-  };
-
-  document.addEventListener('copy', handleCopy, {capture: true});
-  try {
-    return document.execCommand('copy') && copied;
-  } catch {
-    return false;
-  } finally {
-    document.removeEventListener('copy', handleCopy, {capture: true});
-  }
-}
-
-/**
- * writeText works in browsers that lack ClipboardItem, and the legacy command covers some
- * permission policies that block the async clipboard API.
- */
-async function fallbackCopy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return legacyCopy(text);
   }
 }
 
@@ -212,7 +172,12 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
         }
 
         const {code, handoffId, text} = promptResult.value;
-        if (clipboardResult.status === 'rejected' && !(await fallbackCopy(text))) {
+        // The ClipboardItem write fails in some browsers that still allow writeText or
+        // the legacy copy command.
+        if (
+          clipboardResult.status === 'rejected' &&
+          (await copyToClipboard(text, null)) === undefined
+        ) {
           throw new ClipboardBlockedError(code);
         }
 
