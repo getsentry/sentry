@@ -8,7 +8,10 @@ from django.utils import timezone
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
 from sentry.auth.access import Access, from_user
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.models import (
+    InvestigationOrchestrationPhase,
+    InvestigationOrchestrationStatus,
+)
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.commit import Commit
@@ -147,7 +150,9 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
                 "title": "Checkout latency",
                 "status": "active",
                 "runStatus": None,
+                "runPhase": None,
                 "summary": None,
+                "summaryDescription": None,
                 "suggestedActions": [],
             },
             "hypothesisId": "h-1",
@@ -212,21 +217,43 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
 
         initial = serialize(entry, self.user)["data"]["investigation"]
         assert initial["runStatus"] is None
+        assert initial["runPhase"] is None
         assert initial["summary"] is None
+        assert initial["summaryDescription"] is None
         assert initial["suggestedActions"] == []
 
         run = self.create_investigation_orchestration_run(
-            investigation=investigation, status=InvestigationOrchestrationStatus.PROCESSING
+            investigation=investigation,
+            status=InvestigationOrchestrationStatus.PROCESSING,
+            phase=InvestigationOrchestrationPhase.INVESTIGATING,
         )
-        assert serialize(entry, self.user)["data"]["investigation"]["runStatus"] == "processing"
+        running = serialize(entry, self.user)["data"]["investigation"]
+        assert running["runStatus"] == "processing"
+        assert running["runPhase"] == "investigating"
 
-        run.update(status=InvestigationOrchestrationStatus.COMPLETED)
-        investigation.update(summary="Retries exhausted the connection pool.")
+        run.update(
+            status=InvestigationOrchestrationStatus.COMPLETED,
+            phase=InvestigationOrchestrationPhase.COMPLETED,
+        )
+        investigation.update(
+            summary="Retries exhausted the connection pool.",
+            summary_description="Checkout requests timed out while waiting for a connection.",
+        )
         secondary = self.create_notebook_action_request(
-            notebook=investigation, key="logs", title="Connect database logs"
+            notebook=investigation,
+            key="retry",
+            title="Limit retries",
+            rationale="Each retry opens another connection.",
         )
         primary = self.create_notebook_action_request(
-            notebook=investigation, key="retry", title="Limit retries", primary=True
+            notebook=investigation,
+            key="logs",
+            title="Connect database logs",
+            primary=True,
+            action_kind="connect_telemetry",
+            action_payload={"kind": "connect_telemetry", "provider": "datadog"},
+            rationale="Database logs can show which queries held connections.",
+            impact="Make slow queries visible during the next investigation.",
         )
         self.create_notebook_action_request(
             notebook=investigation, key="threshold", state=NotebookActionRequestState.APPLIED
@@ -254,10 +281,26 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
                 "title": "Checkout",
                 "status": "active",
                 "runStatus": "completed",
+                "runPhase": "completed",
                 "summary": "Retries exhausted the connection pool.",
+                "summaryDescription": "Checkout requests timed out while waiting for a connection.",
                 "suggestedActions": [
-                    {"id": str(primary.id), "title": "Limit retries"},
-                    {"id": str(secondary.id), "title": "Connect database logs"},
+                    {
+                        "id": str(primary.id),
+                        "title": "Connect database logs",
+                        "primary": True,
+                        "kind": "connect_telemetry",
+                        "rationale": "Database logs can show which queries held connections.",
+                        "impact": "Make slow queries visible during the next investigation.",
+                    },
+                    {
+                        "id": str(secondary.id),
+                        "title": "Limit retries",
+                        "primary": False,
+                        "kind": None,
+                        "rationale": "Each retry opens another connection.",
+                        "impact": None,
+                    },
                 ],
             }
         }

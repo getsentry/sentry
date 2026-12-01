@@ -253,6 +253,10 @@ def get_serialized_activity_items(
 class SuggestedActionResponse(TypedDict):
     id: str
     title: str
+    primary: Annotated[bool, ApiDescription("Whether this is the recommended next step")]
+    kind: Annotated[str | None, ApiDescription("The action kind, or null for advice")]
+    rationale: Annotated[str, ApiDescription("Why the investigation suggests this step")]
+    impact: Annotated[str | None, ApiDescription("What the step is expected to change")]
 
 
 class InvestigationResponse(TypedDict):
@@ -260,7 +264,9 @@ class InvestigationResponse(TypedDict):
     title: str
     status: str
     runStatus: str | None
+    runPhase: str | None
     summary: str | None
+    summaryDescription: str | None
     suggestedActions: list[SuggestedActionResponse]
 
 
@@ -281,7 +287,16 @@ def _entry_investigations(
             notebook_id=OuterRef("pk"), state=NotebookActionRequestState.SUGGESTED
         )
         .order_by("-primary", "id")
-        .values(action=JSONObject(id=Cast("id", TextField()), title="title"))
+        .values(
+            action=JSONObject(
+                id=Cast("id", TextField()),
+                title="title",
+                primary="primary",
+                kind="action_kind",
+                rationale="rationale",
+                impact="impact",
+            )
+        )
     )
     notebooks = Notebook.objects.filter(id__in={item.data["notebook_id"] for item in links}).values(
         "id",
@@ -289,7 +304,9 @@ def _entry_investigations(
         "title",
         "status",
         "summary",
+        "summary_description",
         run_status=F("orchestration_run__status"),
+        run_phase=F("orchestration_run__phase"),
         suggested_actions=ArraySubquery(suggested_actions),
     )
     details = {
@@ -297,8 +314,10 @@ def _entry_investigations(
             id=str(row["id"]),
             title=row["title"],
             status=row["status"],
-            summary=row["summary"],
             runStatus=row["run_status"],
+            runPhase=row["run_phase"],
+            summary=row["summary"],
+            summaryDescription=row["summary_description"],
             suggestedActions=row["suggested_actions"],
         )
         for row in notebooks
