@@ -94,9 +94,7 @@ describe('OrganizationCreate', () => {
       });
     });
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
-    expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      '/organizations/org-slug/projects/new/?projectCreationOrigin=org_creation'
-    );
+    expect(testableWindowLocation.assign).toHaveBeenCalledWith('/onboarding/org-slug/');
   });
 
   it('creates a new org with customer domain feature', async () => {
@@ -137,7 +135,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -182,7 +180,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -224,7 +222,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -261,7 +259,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 
@@ -309,7 +307,7 @@ describe('OrganizationCreate', () => {
 
     expect(testableWindowLocation.assign).toHaveBeenCalledTimes(1);
     expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-      'https://org-slug.sentry.io/projects/new/?projectCreationOrigin=org_creation'
+      'https://org-slug.sentry.io/onboarding/'
     );
   });
 });

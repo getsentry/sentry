@@ -22,10 +22,6 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {
-  PROJECT_CREATION_ORIGIN_ORG_CREATION,
-  PROJECT_CREATION_ORIGIN_QUERY_KEY,
-} from 'sentry/views/projectInstall/projectCreationOrigin';
 
 export const DATA_STORAGE_DOCS_LINK =
   'https://docs.sentry.io/product/accounts/choose-your-data-center';
@@ -86,20 +82,13 @@ function OrganizationCreate() {
       }),
     onSuccess: createdOrg => {
       const hasCustomerDomain = features.has('system:multi-region');
-      // One-shot seed for sticky journey origin on /projects/new/. Must ride on
-      // the URL: this redirect is a full page reload
-      // (testableWindowLocation.assign), often onto a customer-domain host, so
-      // sessionStorage set here would not survive. Dedicated query key — not
-      // `referrer`, which getting-started back uses for autofill and would
-      // clobber this mid-journey.
-      let nextUrl = normalizeUrl(
-        `/organizations/${createdOrg.slug}/projects/new/?${PROJECT_CREATION_ORIGIN_QUERY_KEY}=${PROJECT_CREATION_ORIGIN_ORG_CREATION}`,
-        {forceCustomerDomain: hasCustomerDomain}
-      );
+      let nextUrl = normalizeUrl(`/onboarding/${createdOrg.slug}/`, {
+        forceCustomerDomain: hasCustomerDomain,
+      });
       if (hasCustomerDomain) {
         nextUrl = `${createdOrg.links.organizationUrl}${nextUrl}`;
       }
-      // redirect to project creation *(BYPASS REACT ROUTER AND FORCE PAGE REFRESH TO GRAB CSRF TOKEN)*
+      // redirect to onboarding *(BYPASS REACT ROUTER AND FORCE PAGE REFRESH TO GRAB CSRF TOKEN)*
       testableWindowLocation.assign(nextUrl);
     },
   });
