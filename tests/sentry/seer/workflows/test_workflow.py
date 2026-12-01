@@ -200,7 +200,9 @@ class SeerWorkflowCreateTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
                 scope=SelectedMonitors(()),
-                extras=SeerWorkflowConfigExtras(trigger_settings={"cron": "0 9 * * 1"}),
+                extras=SeerWorkflowConfigExtras(
+                    trigger_settings={"cron_schedules": [{"crontab": "0 9 * * 1"}]}
+                ),
                 service_account_grant=GRANT,
             )
         with pytest.raises(WorkflowUpdateError, match="cron"):
@@ -209,7 +211,9 @@ class SeerWorkflowCreateTest(TestCase):
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
                 scope=AllProjects(),
-                extras=SeerWorkflowConfigExtras(trigger_settings={"cron": "not a cron"}),
+                extras=SeerWorkflowConfigExtras(
+                    trigger_settings={"cron_schedules": [{"crontab": "not a cron"}]}
+                ),
                 service_account_grant=GRANT,
             )
         assert not SeerWorkflowConfig.objects.exists()
@@ -220,7 +224,9 @@ class SeerWorkflowCreateTest(TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 scope=AllProjects(),
-                extras=SeerWorkflowConfigExtras(trigger_settings={"cron": "0 9 * * 1"}),
+                extras=SeerWorkflowConfigExtras(
+                    trigger_settings={"cron_schedules": [{"crontab": "0 9 * * 1"}]}
+                ),
                 action_settings=action_settings,
                 service_account_grant=GRANT,
             )
@@ -969,6 +975,24 @@ class SeerWorkflowScheduleSyncTest(TestCase):
         assert AutomationDefinition.is_enabled(updated)
         assert updated.version == 2
         assert self.next_scheduled_for(config) == datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
+
+    @freeze_time("2024-03-09 12:00:00")
+    def test_changing_cron_schedules_reschedules(self) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        self.set_enabled(config, True)
+        assert self.next_scheduled_for(config) == datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
+
+        workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
+        with workflow.update_config() as update:
+            update.set_trigger_settings(
+                {"cron_schedules": [{"crontab": "0 9 * * *", "timezone": "America/New_York"}]}
+            )
+
+        assert workflow.get_config().version == 3
+        # 09:00 in New York is 14:00 UTC before its clocks change on March 10th.
+        assert self.next_scheduled_for(config) == datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
 
     def test_disabling_unschedules(self) -> None:
         config = Factories.create_seer_workflow_config(

@@ -54,6 +54,7 @@ from sentry.apidocs.examples.discover_performance_examples import DiscoverAndPer
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams, VisibilityParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import MAX_TOP_EVENTS
+from sentry.discover.arithmetic import is_equation
 from sentry.explore.models import ExploreSavedFormula, ExploreSavedQueryDataset
 from sentry.ingestion_delay.status import IngestionDelayStatus
 from sentry.models.organization import Organization
@@ -64,6 +65,7 @@ from sentry.search.eap.trace_metrics.config import (
     get_trace_metric_from_request,
 )
 from sentry.search.eap.types import AdditionalQueries, SearchResolverConfig
+from sentry.search.events import fields
 from sentry.search.events.types import SnubaParams
 from sentry.snuba import (
     discover,
@@ -327,6 +329,11 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             snuba_params.granularity_secs = rollup
             query_range = (snuba_params.start_date, snuba_params.end_date)
             axes = request.GET.getlist("yAxis", ["count()"])
+            for axis in axes:
+                if not (is_equation(axis) or fields.is_function(axis)):
+                    raise ParseError(
+                        detail=f"Invalid yAxis '{axis}': expected a function or equation"
+                    )
             include_measured_ingestion_delay_metadata = features.has(
                 "organizations:measured-ingestion-delay-metadata",
                 organization,

@@ -8,6 +8,7 @@ from typing import Any, Literal, NotRequired, TypedDict
 
 from django.db.models import OuterRef, Subquery, prefetch_related_objects
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
@@ -25,7 +26,7 @@ from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
-from sentry.cadence.api import ScheduledTriggerType, get_schedules
+from sentry.cadence.api import ScheduledTriggerInfo, ScheduledTriggerType, get_schedules
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ALL_ACCESS_PROJECTS, ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.models.organization import Organization
@@ -56,8 +57,8 @@ from sentry.seer.workflows.breached_metrics import (
     get_config_monitors_bulk,
     get_monitor_project_ids,
 )
-from sentry.seer.workflows.definitions import get_definition
-from sentry.seer.workflows.scheduled import ScheduleDefinition
+from sentry.seer.workflows.definitions import get_definition, is_scheduled
+from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.models import (
     GRANTABLE_SCOPES,
@@ -67,9 +68,13 @@ from sentry.service_accounts.models import (
 from sentry.service_accounts.services.service_account import RpcServiceAccount
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
+from sentry.utils.dates import AVAILABLE_TIMEZONES
 from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 
 logger = logging.getLogger(__name__)
+
+# The most cron schedules one config can store.
+MAX_CRON_SCHEDULES = 20
 
 type ServiceAccountAuditEvent = Literal[
     "SERVICE_ACCOUNT_ADD", "SERVICE_ACCOUNT_EDIT", "SERVICE_ACCOUNT_REMOVE"
@@ -81,6 +86,12 @@ class SeerServiceAccountResponse(TypedDict):
     scopes: list[str]
     projectIds: list[int]
     allProjects: bool
+
+
+class CronScheduleResponse(TypedDict):
+    crontab: str
+    # IANA timezone name the crontab is evaluated in.
+    timezone: str
 
 
 class SeerWorkflowConfigResponse(TypedDict):
@@ -97,8 +108,10 @@ class SeerWorkflowConfigResponse(TypedDict):
     outputPolicy: dict[str, Any]
     seededDefault: str | None
     actionSettings: SeerInvestigationActionData
-    # When the automation next runs on its schedule, or None if it doesn't run on one.
-    nextRunAt: datetime | None
+    # None when no cron schedules are stored.
+    cronSchedules: list[CronScheduleResponse] | None
+    # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
+    nextFireAt: datetime | None
     dateAdded: datetime
     dateUpdated: datetime
     dateLastRun: NotRequired[datetime]
@@ -160,6 +173,25 @@ class ActionSettingsSerializer(serializers.Serializer):
         return data
 
 
+class CronScheduleSerializer(serializers.Serializer):
+    # Five-field cron expression, evaluated in ``timezone``.
+    crontab = serializers.CharField(max_length=64)
+    # IANA timezone name, like ``America/New_York``.
+    timezone = serializers.CharField(default="UTC", max_length=64)
+
+    def validate_timezone(self, value: str) -> str:
+        if value not in AVAILABLE_TIMEZONES:
+            raise serializers.ValidationError("Unknown timezone.")
+        return value
+
+
+def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError, generic: str) -> str:
+    """Say what is wrong with a rejected cron schedule. Other rejections stay generic."""
+    if isinstance(error, PydanticValidationError):
+        return error.errors()[0]["msg"]
+    return generic
+
+
 class WorkflowConfigCreateSerializer(serializers.Serializer):
     strategy = serializers.ChoiceField(
         choices=sorted(s.value for s in SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)
@@ -178,6 +210,8 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
     name = serializers.CharField(default=None, allow_null=True, max_length=64)
     serviceAccount = ServiceAccountGrantSerializer()
     actionSettings = ActionSettingsSerializer(required=False)
+    # Required for scheduled investigations, and rejected for other strategies.
+    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
     # Metric automations only; their projects come from the connected monitors.
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -188,6 +222,13 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
     def validate_projectIds(self, value: list[int]) -> list[int]:
         if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
             raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
+        return value
+
+    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if len(value) > MAX_CRON_SCHEDULES:
+            raise serializers.ValidationError(
+                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
+            )
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -204,10 +245,18 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
                         "schedule": "Metric automations run when a monitor breaches, not on a schedule."
                     }
                 )
+            if "cronSchedules" in data:
+                raise serializers.ValidationError(
+                    {
+                        "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
+                    }
+                )
         elif "monitorIds" in data:
             raise serializers.ValidationError(
                 {"monitorIds": "This automation type does not support monitor selection."}
             )
+        if is_scheduled(data["strategy"]) and "cronSchedules" not in data:
+            raise serializers.ValidationError({"cronSchedules": "This field is required."})
         return data
 
 
@@ -216,6 +265,8 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
     serviceAccount = ServiceAccountGrantSerializer(required=False)
     name = serializers.CharField(required=False, max_length=64)
     actionSettings = ActionSettingsSerializer(required=False)
+    # Omitted leaves the schedules unchanged.
+    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
     # [] selects all environments; omitted leaves them unchanged.
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), required=False, allow_empty=True
@@ -235,6 +286,13 @@ class WorkflowConfigUpdateSerializer(serializers.Serializer):
     def validate_projectIds(self, value: list[int]) -> list[int]:
         if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
             raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
+        return value
+
+    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if len(value) > MAX_CRON_SCHEDULES:
+            raise serializers.ValidationError(
+                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
+            )
         return value
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -384,8 +442,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         ``name`` is the user-supplied name, omitted if unset.
         ``createdBy`` is the ID of the user who created the config, omitted if unset.
         ``updatedBy`` is the ID of the user who last changed it, omitted if unset.
-        ``nextRunAt`` is when the automation next runs on its schedule, or null if it
-        isn't scheduled to run.
+        ``nextFireAt`` is when the automation next starts a run on its schedule, or null
+        if it isn't scheduled to run. Runs are spread out, so it is up to an hour after
+        the time the cron schedule reads.
         ``dateLastRun`` is the latest visible run's creation time and ``lastRunStatus``
         is its status (null for older runs that predate status tracking). Both are
         omitted if no runs are visible under the runs endpoint's project-scope rules.
@@ -442,7 +501,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         service account created for the automation.
 
         Scheduled investigations (``scheduled_investigation``) take ``actionSettings``
-        (a ``prompt`` or a ``skill``).
+        (a ``prompt`` or a ``skill``) and require ``cronSchedules``: a non-empty list of
+        ``crontab`` and the IANA ``timezone`` it is evaluated in, which defaults to UTC.
+        Only the first schedule runs for now.
 
         The number of automations per organization is capped, and creation is rate
         limited. A create the caller isn't allowed to make returns a 403. One that is
@@ -503,12 +564,17 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     environments=data["environments"],
                     name=data.get("name"),
                     created_by_id=acting_user_id(request.user),
+                    extras=SeerWorkflowConfigExtras(
+                        trigger_settings=ScheduleSettings(
+                            cron_schedules=data["cronSchedules"]
+                        ).dict()
+                    ),
                     action_settings=data.get("actionSettings"),
                     service_account_grant=grant,
                 )
             else:
                 raise WorkflowUpdateError(f"{strategy} automations cannot be configured")
-        except WorkflowUpdateError as e:
+        except (WorkflowUpdateError, PydanticValidationError) as e:
             logger.info(
                 "seer.workflow_config.create_rejected",
                 extra={
@@ -517,7 +583,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     "reason": str(e),
                 },
             )
-            return Response({"detail": "Couldn't create the automation."}, status=400)
+            return Response(
+                {"detail": _rejection_detail(e, "Couldn't create the automation.")}, status=400
+            )
 
         account = workflow.get_service_account()
         if account is not None:
@@ -620,6 +688,11 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         - ``actionSettings`` replaces the settings the strategy's action takes, such as a
           scheduled investigation's ``prompt`` or ``skill``. Like enabling, it requires
           access to every project the config covers.
+        - ``cronSchedules`` replaces the schedules of a scheduled investigation and is
+          rejected for other strategies. It can't be empty, and only the first schedule
+          runs for now. Each has a ``crontab`` and the IANA ``timezone`` it is evaluated
+          in, which defaults to UTC. Like enabling, changing the schedules requires access
+          to every project the config covers; sending the current value is a no-op.
 
         An update the caller isn't allowed to make returns a 403. One the automation
         rejects returns a 400 with a generic detail. Returns the updated config in the
@@ -649,11 +722,17 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         # None means not sent; an empty list selects all environments.
         environments: list[str] | None = serializer.validated_data.get("environments")
         action_settings: dict[str, Any] | None = serializer.validated_data.get("actionSettings")
+        # None means not sent.
+        cron_schedules: list[dict[str, str]] | None = serializer.validated_data.get("cronSchedules")
 
         # Checks that depend only on the request run before taking the lock.
         if monitor_ids is not None and get_definition(config.strategy).scoped_by != "monitors":
             return Response(
                 {"detail": "This automation type does not support monitor selection."}, status=400
+            )
+        if cron_schedules is not None and not is_scheduled(config.strategy):
+            return Response(
+                {"detail": "This automation type does not run on a schedule."}, status=400
             )
 
         if project_ids or monitor_ids:
@@ -686,8 +765,24 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 environments_changed = (
                     environments is not None and environments != config_filters.environments
                 )
+                # Nor is resending the stored cron schedules.
+                trigger_settings = (
+                    ScheduleSettings(cron_schedules=cron_schedules).dict()
+                    if cron_schedules is not None
+                    else None
+                )
+                cron_schedules_changed = (
+                    trigger_settings is not None
+                    and trigger_settings
+                    != SeerWorkflowConfigExtras.parse_obj(update.config.extras).trigger_settings
+                )
 
-                if enabled is not None or environments_changed or action_settings is not None:
+                if (
+                    enabled is not None
+                    or environments_changed
+                    or action_settings is not None
+                    or cron_schedules_changed
+                ):
                     denied = _check_project_access(
                         (
                             [ALL_ACCESS_PROJECT_ID]
@@ -773,13 +868,16 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 if action_settings is not None:
                     update.set_action_settings(action_settings)
 
+                if trigger_settings is not None and cron_schedules_changed:
+                    update.set_trigger_settings(trigger_settings)
+
                 if update.changed:
                     user_id = acting_user_id(request.user)
                     extras = SeerWorkflowConfigExtras.parse_obj(update.config.extras)
                     extras.updated_by = "bot" if user_id is None else user_id
                     update.set_extras(extras)
 
-        except WorkflowUpdateError as e:
+        except (WorkflowUpdateError, PydanticValidationError) as e:
             logger.info(
                 "seer.workflow_config.update_rejected",
                 extra={
@@ -788,7 +886,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     "reason": str(e),
                 },
             )
-            return Response({"detail": "Couldn't update the automation."}, status=400)
+            return Response(
+                {"detail": _rejection_detail(e, "Couldn't update the automation.")}, status=400
+            )
 
         account: RpcServiceAccount | None = None
         if grant is not None:
@@ -967,7 +1067,7 @@ def serialize_workflow_configs(
         has_global_access=has_global_access,
     )
     last_runs_by_config_id = {run.config_id: run for run in last_runs}
-    next_run_times = get_next_run_times(configs)
+    triggers = get_scheduled_triggers(configs)
     action_settings = SeerWorkflow.action_settings_bulk(configs)
     return {
         "configs": [
@@ -981,7 +1081,7 @@ def serialize_workflow_configs(
                     if config.service_account_id
                     else None
                 ),
-                next_run_at=next_run_times.get(config.id),
+                trigger=triggers.get(config.id),
                 action_settings=action_settings.get(config.id, SeerInvestigationActionData()),
             )
             for config in configs
@@ -1029,13 +1129,15 @@ def get_config_last_runs(
     ]
 
 
-def get_next_run_times(configs: Sequence[SeerWorkflowConfig]) -> dict[int, datetime | None]:
-    """When each config next runs on its schedule, keyed by config id."""
+def get_scheduled_triggers(
+    configs: Sequence[SeerWorkflowConfig],
+) -> dict[int, ScheduledTriggerInfo]:
+    """Each config's Cadence trigger, keyed by config id. Configs without one are left out."""
     by_organization: defaultdict[int, list[int]] = defaultdict(list)
     for config in configs:
         by_organization[config.organization_id].append(config.id)
     return {
-        config_id: info.next_fire_at
+        config_id: info
         for organization_id, config_ids in by_organization.items()
         for config_id, info in get_schedules(
             organization_id=organization_id,
@@ -1052,10 +1154,14 @@ def serialize_workflow_config(
     connected_monitors: list[ConnectedMonitor],
     last_run: WorkflowConfigLastRun | None,
     service_account: SeerServiceAccountResponse | None,
-    next_run_at: datetime | None,
+    trigger: ScheduledTriggerInfo | None,
     action_settings: SeerInvestigationActionData,
 ) -> SeerWorkflowConfigResponse:
     filters = SeerWorkflowFilters.parse_obj(config.filters)
+    extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
+    cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
+    if not is_scheduled(config.strategy):
+        trigger = None
     monitor_ids = [m.monitor_id for m in connected_monitors]
     if config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
         # Metric automation projects come from their connected monitors.
@@ -1083,9 +1189,19 @@ def serialize_workflow_config(
             snake_to_camel_case,
         ),
         "outputPolicy": config.output_policy,
-        "seededDefault": SeerWorkflowConfigExtras.parse_obj(config.extras).seeded_default,
+        "seededDefault": extras.seeded_default,
         "actionSettings": action_settings,
-        "nextRunAt": next_run_at,
+        "cronSchedules": (
+            None
+            if cron_schedules is None
+            else [
+                CronScheduleResponse(
+                    crontab=schedule["crontab"], timezone=schedule.get("timezone") or "UTC"
+                )
+                for schedule in cron_schedules
+            ]
+        ),
+        "nextFireAt": trigger.next_fire_at if trigger else None,
         "dateAdded": config.date_added,
         "dateUpdated": config.date_updated,
     }
@@ -1097,7 +1213,6 @@ def serialize_workflow_config(
         result["name"] = workflow.name
         if workflow.created_by_id is not None:
             result["createdBy"] = str(workflow.created_by_id)
-    extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     if extras.updated_by is not None:
         result["updatedBy"] = str(extras.updated_by)
     return result

@@ -66,6 +66,8 @@ jobs:
           mode: migrations
 
       - name: Apply migrations
+        env:
+          SENTRY_NO_CREATE_DEFAULT_PROJECT: 1
         run: |
           sentry upgrade --noinput
 
@@ -79,7 +81,7 @@ jobs:
         id: file
         run: |
           echo 'added<<EOF' >> "$GITHUB_OUTPUT"
-          git diff --diff-filter=A --name-only origin/master HEAD -- 'src/sentry/*/migrations/*' 'src/sentry/migrations/*' ':!*/__init__.py' >> "$GITHUB_OUTPUT"
+          git diff --no-renames --diff-filter=A --name-only origin/master HEAD -- 'src/sentry/*/migrations/*' 'src/sentry/migrations/*' ':!*/__init__.py' >> "$GITHUB_OUTPUT"
           echo 'EOF' >> "$GITHUB_OUTPUT"
 
       - name: Generate SQL for migration

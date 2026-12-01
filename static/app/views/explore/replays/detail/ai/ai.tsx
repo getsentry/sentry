@@ -73,7 +73,7 @@ export function Ai() {
     );
   }
 
-  if (!organization.features.includes('replay-ai-summaries') || !areAiFeaturesAllowed) {
+  if (!areAiFeaturesAllowed) {
     return (
       <Stack
         wrap="nowrap"
@@ -85,9 +85,7 @@ export function Ai() {
         <Stack overflow="auto" gap="3xl" padding="xl" align="center">
           <img src={replayEmptyState} height={300} alt="" />
           <Text align="center">
-            {areAiFeaturesAllowed
-              ? t('Replay summaries are not available for this organization.')
-              : t('AI features are not available for this organization.')}
+            {t('AI features are not available for this organization.')}
           </Text>
         </Stack>
       </Stack>
