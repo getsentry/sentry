@@ -187,12 +187,20 @@ export function getStoppedFeedbackMessage(
   return STOPPED_FEEDBACK_MESSAGE[normalizeDenialReason(denialReason)];
 }
 
+const REFUSED_RETRY_TOOLTIP: Record<SeerCreditDenialReason, string> = {
+  not_enough_credits: t('Your organization does not have enough Seer credits for this.'),
+  daily_cap_exceeded: t('Your organization hit its daily usage limit.'),
+};
+
 /**
- * Tooltip for a retry that stays disabled until the organization can afford it.
+ * Tooltip for a retry that stays disabled until the organization can afford it,
+ * with the credit check's `denialReason`.
  */
-export const OUT_OF_CREDITS_RETRY_TOOLTIP = t(
-  'Your organization does not have enough Seer credits for this.'
-);
+export function getRefusedRetryTooltip(
+  denialReason: SeerCreditDenialReason | null
+): string {
+  return REFUSED_RETRY_TOOLTIP[normalizeDenialReason(denialReason)];
+}
 
 const STOPPED_PR_MESSAGE: Record<
   SeerCreditDenialReason,
