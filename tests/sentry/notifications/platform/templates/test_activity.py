@@ -1,5 +1,7 @@
 from urllib.parse import urlencode
 
+from sentry.notifications.platform.email.provider import EmailRenderer
+from sentry.notifications.platform.slack.provider import SlackRenderer
 from sentry.notifications.platform.target import GenericNotificationTarget
 from sentry.notifications.platform.templates.activity.assigned import get_assigned_subject
 from sentry.notifications.platform.templates.activity.base import (
@@ -19,6 +21,7 @@ from sentry.notifications.platform.templates.activity.base import (
     create_activity_notification_example,
     get_issue_description,
 )
+from sentry.notifications.platform.templates.activity.note import get_note_body
 from sentry.notifications.platform.templates.activity.seer.base import (
     get_subject,
 )
@@ -26,11 +29,14 @@ from sentry.notifications.platform.templates.activity.status_change.base import 
     get_status_change_subject,
 )
 from sentry.notifications.platform.types import (
+    BoldTextBlock,
     LinkTextBlock,
     NotificationProviderKey,
     NotificationSource,
     NotificationTargetResourceType,
+    NotificationTextBlock,
     NotificationTextBlockType,
+    PlainTextBlock,
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
@@ -393,3 +399,39 @@ class ActivityAssignedAlertBaseTest(TestCase):
         assert "auto-assigned" in subject_text
         assert "proxy-user.sentry.io" not in subject_text
         assert "the workflows team" in subject_text
+
+
+class NoteActivityTemplateTest(TestCase):
+    def _render_comment(self, text: str) -> list[NotificationTextBlock]:
+        data = create_activity_notification_example(ActivityType.NOTE, activity_data={"text": text})
+        sections = get_note_body(data)
+        assert len(sections) == 1
+        return sections[0].blocks
+
+    def test_mentions_render_as_bold(self) -> None:
+        blocks = self._render_comment("Hi **@Jane Doe** and **#example-team** take a look")
+
+        assert blocks == [
+            PlainTextBlock(text="Hi"),
+            BoldTextBlock(text="@Jane Doe"),
+            PlainTextBlock(text="and"),
+            BoldTextBlock(text="#example-team"),
+            PlainTextBlock(text="take a look"),
+        ]
+        assert EmailRenderer.render_text_blocks_to_html_string(blocks) == (
+            "Hi <strong>@Jane Doe</strong> and <strong>#example-team</strong> take a look"
+        )
+        assert SlackRenderer._render_text_blocks(blocks) == (
+            "Hi *@Jane Doe* and *#example-team* take a look"
+        )
+
+    def test_adjacent_mentions(self) -> None:
+        assert self._render_comment("**@Jane Doe** **@John Doe**") == [
+            BoldTextBlock(text="@Jane Doe"),
+            BoldTextBlock(text="@John Doe"),
+        ]
+
+    def test_text_without_bold_is_unchanged(self) -> None:
+        assert self._render_comment("No mentions, 2 * 3 = 6") == [
+            PlainTextBlock(text="No mentions, 2 * 3 = 6")
+        ]

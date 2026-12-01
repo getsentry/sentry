@@ -1,3 +1,5 @@
+import re
+
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.templates.activity.base import (
     ActivityNotificationData,
@@ -8,6 +10,7 @@ from sentry.notifications.platform.templates.activity.base import (
 )
 from sentry.notifications.platform.types import (
     BlockQuoteSection,
+    BoldTextBlock,
     CodeTextBlock,
     NotificationCategory,
     NotificationRenderedTemplate,
@@ -19,6 +22,9 @@ from sentry.notifications.platform.types import (
     PlainTextBlock,
 )
 from sentry.types.activity import ActivityType
+
+# The comment composer saves each mention as `**@Name**` or `**#team**`.
+BOLD_PATTERN = re.compile(r"\*\*(.+?)\*\*")
 
 
 def get_note_subject(data: ActivityNotificationData) -> list[NotificationTextBlock]:
@@ -33,13 +39,25 @@ def get_note_subject(data: ActivityNotificationData) -> list[NotificationTextBlo
     return blocks
 
 
+def get_comment_text_blocks(text: str) -> list[NotificationTextBlock]:
+    # Renderers join blocks with a space, so whitespace at the edges of a segment is dropped.
+    blocks: list[NotificationTextBlock] = []
+    for index, segment in enumerate(BOLD_PATTERN.split(text)):
+        segment = segment.strip()
+        if not segment:
+            continue
+        is_bold = index % 2 == 1
+        blocks.append(BoldTextBlock(text=segment) if is_bold else PlainTextBlock(text=segment))
+    return blocks
+
+
 def get_note_body(data: ActivityNotificationData) -> list[NotificationSection]:
     if not data.activity_data:
         return []
     text = data.activity_data.get("text")
     if not text:
         return []
-    return [BlockQuoteSection(blocks=[PlainTextBlock(text=str(text))])]
+    return [BlockQuoteSection(blocks=get_comment_text_blocks(str(text)))]
 
 
 @template_registry.register(NotificationSource.ACTIVITY_NOTE)
