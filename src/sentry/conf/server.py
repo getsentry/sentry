@@ -178,7 +178,6 @@ SENTRY_AIR_GAP = False
 SENTRY_DYNAMIC_SAMPLING_RULES_REDIS_CLUSTER = "default"
 SENTRY_INCIDENT_RULES_REDIS_CLUSTER = "default"
 SENTRY_RATE_LIMIT_REDIS_CLUSTER = "default"
-SENTRY_RULE_TASK_REDIS_CLUSTER = "default"
 SENTRY_TRANSACTION_NAMES_REDIS_CLUSTER = "default"
 SENTRY_WEBHOOK_LOG_REDIS_CLUSTER = "default"
 SENTRY_ARTIFACT_BUNDLES_INDEXING_REDIS_CLUSTER = "default"
@@ -993,7 +992,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.auto_ongoing_issues",
     "sentry.tasks.backfill_group_action_log",
     "sentry.tasks.backfill_pr_lifecycle_action_log",
-    "sentry.tasks.auto_remove_inbox",
     "sentry.tasks.auto_resolve_issues",
     "sentry.tasks.auto_source_code_config",
     "sentry.tasks.seer.autofix",
@@ -1133,10 +1131,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "issues:sentry.tasks.schedule_auto_resolution",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
     },
-    "auto-remove-inbox": {
-        "task": "issues:sentry.tasks.auto_remove_inbox",
-        "schedule": crontab("*/15", "*", "*", "*", "*"),
-    },
     "schedule-deletions": {
         "task": "deletions:sentry.deletions.tasks.run_scheduled_deletions",
         "schedule": crontab("*/15", "*", "*", "*", "*"),
@@ -1235,6 +1229,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "seer:sentry.tasks.seer.context_engine_index.index_sentry_knowledge",
         # Run once a month at midnight
         "schedule": crontab("0", "0", "*", "1", "*"),
+    },
+    "seer-expire-workflow-runs": {
+        "task": "seer:sentry.tasks.seer.investigation.expire_workflow_runs",
+        "schedule": crontab("*/5", "*", "*", "*", "*"),
+    },
+    "seer-recover-workflow-nodes": {
+        "task": "seer:sentry.tasks.seer.investigation.recover_workflow_nodes",
+        "schedule": crontab("*", "*", "*", "*", "*"),
     },
     "seer-night-shift": {
         "task": "seer:sentry.tasks.seer.night_shift.schedule_night_shift",
@@ -1736,7 +1738,6 @@ SENTRY_BUFFER = "sentry.buffer.Buffer"
 SENTRY_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Workflow Buffer backend
-SENTRY_WORKFLOW_BUFFER = "sentry.buffer.Buffer"
 SENTRY_WORKFLOW_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Cache backend

@@ -291,7 +291,8 @@ S025_query_msg = (
 S026_msg = (
     f"{ApiRule.S026} {{}} is read straight off the {{}} instead of through a serializer declared in "
     "@extend_schema, so nothing ties the schema to what this endpoint accepts. Read it "
-    "through a declared serializer, or declare this endpoint's input as an exception."
+    "through a declared serializer, or declare this endpoint's input as an exception. An "
+    "OpenApiParameter only documents a param but doesn't validate it."
 )
 S027_msg = (
     f"{ApiRule.S027} the {{}} is read with the computed key {{}}, so no schema can document it. "

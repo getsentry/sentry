@@ -1078,7 +1078,6 @@
     "tests/sentry/issues/endpoints/test_project_stacktrace_link.py": 6.5,
     "tests/sentry/issues/endpoints/test_project_stacktrace_source_context.py": 2.3,
     "tests/sentry/issues/endpoints/test_project_user_issue.py": 2.1,
-    "tests/sentry/issues/endpoints/test_related_issues.py": 7.5,
     "tests/sentry/issues/endpoints/test_shared_group_details.py": 2.2,
     "tests/sentry/issues/endpoints/test_team_all_unresolved_issues.py": 3.4,
     "tests/sentry/issues/endpoints/test_team_groups_old.py": 2.0,

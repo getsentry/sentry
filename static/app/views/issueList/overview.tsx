@@ -212,9 +212,10 @@ function IssueListOverviewInner({
   useEffect(() => {
     const storeGroupIds = groups.map(group => group.id).slice(0, MAX_ISSUES_COUNT);
     if (!isEqual(groupIds, storeGroupIds)) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setGroupIds(storeGroupIds);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [groups]);
 
   useIssuesINPObserver();
@@ -381,6 +382,7 @@ function IssueListOverviewInner({
         }
       } catch (e) {
         setError(parseApiError(e as RequestError));
+        // oxlint-disable-next-line react/todo
       } finally {
         setStatsLoading(false);
         // End navigation transaction to prevent additional page requests from impacting page metrics.
@@ -538,6 +540,7 @@ function IssueListOverviewInner({
           error: parseApiError(err as RequestError),
         });
       }
+      // oxlint-disable-next-line react/todo
     } finally {
       resumePolling();
 
@@ -586,6 +589,7 @@ function IssueListOverviewInner({
   // Fetch data on mount if necessary
   useEffect(() => {
     if (!shouldFetchOnMount) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setIssuesLoading(false);
       return;
     }
@@ -596,7 +600,7 @@ function IssueListOverviewInner({
       // request will be repeated in componentDidUpdate
       fetchData();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const previousSelection = usePrevious(selection);
@@ -609,10 +613,12 @@ function IssueListOverviewInner({
     // If any important url parameter changed or saved search changed
     // reload data.
     if (!isEqual(previousRequestParams, requestParams)) {
+      // oxlint-disable-next-line react/set-state-in-effect
       fetchData();
     }
   }, [
     fetchData,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     selection,
     previousSelection,
     organization.features,
@@ -764,6 +770,7 @@ function IssueListOverviewInner({
     } catch (err) {
       setError(parseApiError(err as RequestError));
       setIssuesLoading(false);
+      // oxlint-disable-next-line react/todo
     } finally {
       fetchData();
     }
