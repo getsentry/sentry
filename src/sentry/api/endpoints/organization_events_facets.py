@@ -2,6 +2,7 @@ from collections import defaultdict
 from typing import TypedDict
 
 from drf_spectacular.utils import extend_schema
+from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces
@@ -55,6 +56,9 @@ class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
             )
 
         dataset = self.get_dataset(request, organization)
+        if not hasattr(dataset, "get_facets"):
+            dataset_label = request.GET.get("dataset", "discover")
+            raise ParseError(detail=f"The {dataset_label} dataset does not support facets.")
 
         def data_fn(offset: int, limit: int) -> list[_KeyTopValues]:
             with traces.start_span(

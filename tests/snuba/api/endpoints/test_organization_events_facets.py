@@ -359,6 +359,28 @@ class OrganizationEventsFacetsEndpointTest(SnubaTestCase, APITestCase):
         assert response.status_code == 200, response.content
         assert response.data == []
 
+    def test_dataset_without_facets(self) -> None:
+        with self.feature(self.features):
+            response = self.client.get(
+                self.url,
+                data={"project": self.project.id, "dataset": "spans"},
+                format="json",
+            )
+
+        assert response.status_code == 400, response.content
+        assert response.data["detail"] == "The spans dataset does not support facets."
+
+    def test_dataset_without_facets_include_all(self) -> None:
+        with self.feature(self.features):
+            response = self.client.get(
+                self.url,
+                data={"project": self.project.id, "dataset": "spans", "includeAll": True},
+                format="json",
+            )
+
+        assert response.status_code == 400, response.content
+        assert response.data["detail"] == "The spans dataset does not support facets."
+
     def test_project_selected(self) -> None:
         self.store_event(
             data={
