@@ -333,4 +333,33 @@ describe('AutofixAgent', () => {
     );
     expect(screen.getByText('Automation Steps')).toBeInTheDocument();
   });
+
+  it('hides Automation Steps from token-billed orgs without a cohort', async () => {
+    mockEndpoints({repos: [seerRepo({provider: 'github'})]});
+
+    render(<AutofixAgent canWrite project={project} />, {
+      organization: OrganizationFixture({
+        features: ['token-billed-seer-enabled'],
+        agenticTriageCohort: null,
+      }),
+    });
+
+    expect(
+      await screen.findByRole('checkbox', {name: 'Auto-Iterate on PRs'})
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Automation Steps')).not.toBeInTheDocument();
+  });
+
+  it('shows Automation Steps to token-billed orgs in an agentic triage cohort', async () => {
+    mockEndpoints({repos: [seerRepo({provider: 'github'})]});
+
+    render(<AutofixAgent canWrite project={project} />, {
+      organization: OrganizationFixture({
+        features: ['token-billed-seer-enabled'],
+        agenticTriageCohort: 'free',
+      }),
+    });
+
+    expect(await screen.findByText('Automation Steps')).toBeInTheDocument();
+  });
 });

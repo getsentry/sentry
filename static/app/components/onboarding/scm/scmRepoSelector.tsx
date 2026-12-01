@@ -155,9 +155,7 @@ export function ScmRepoSelector({
     if (isError) {
       return t('Failed to load repositories. Please try again.');
     }
-    return t(
-      'No repositories found. Check your installation permissions to ensure your integration has access.'
-    );
+    return t('No repositories found.');
   }
 
   return (

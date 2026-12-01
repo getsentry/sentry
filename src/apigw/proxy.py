@@ -61,6 +61,7 @@ proxy_client_h1 = Client(
     follow_redirects=False,
     http1=True,
     http2=False,
+    tcp_user_timeout=105.0,
 )
 proxy_client_h2 = Client(
     limits=punkreq.Limits(
@@ -72,6 +73,8 @@ proxy_client_h2 = Client(
     follow_redirects=False,
     http1=False,
     http2=True,
+    http2_keep_alive_interval=5.0,
+    http2_keep_alive_timeout=5.0,
 )
 proxy_clients_by_proto: dict[str, Client] = {
     "h1": proxy_client_h1,
@@ -196,7 +199,11 @@ def build_proxied_request(
         params=params,
         headers=headers,
         stream=stream,
-        timeout=punkreq.Timeout(client.timeout, total=timeout) if timeout else client.timeout,
+        timeout=punkreq.Timeout(
+            client.timeout, total=timeout, read=max(client.timeout.read, timeout - 5)
+        )
+        if timeout
+        else client.timeout,
     )
 
 

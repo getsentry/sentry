@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -14,6 +17,7 @@ from sentry.integrations.manager import default_manager as integrations
 from sentry.notifications.notifications.organization_request.integration_request import (
     CATEGORY_PROVIDER_TYPE,
     REQUESTABLE_CATEGORIES,
+    SCM_CATEGORY,
     IntegrationRequestNotification,
 )
 from sentry.notifications.utils.tasks import async_send_notification
@@ -50,6 +54,42 @@ def get_provider_name(provider_type: str, provider_slug: str) -> str | _StrPromi
     return None
 
 
+class OrganizationIntegrationRequestSerializer(serializers.Serializer[dict[str, str | None]]):
+    # allows null and blank since post() did, so no request that worked starts 400ing
+    providerType = serializers.ChoiceField(
+        choices=["first_party", "plugin", "sentry_app", CATEGORY_PROVIDER_TYPE],
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text="The kind of provider that providerSlug names.",
+    )
+    providerSlug = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            "Unique string that identifies the integration, or with providerType category, an "
+            "integrations directory category such as source code management. Leave it and "
+            "providerType out to request any integration."
+        ),
+    )
+    message = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text="Optional message from the requester to the owners.",
+    )
+    repoName = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        help_text=(
+            "Repo to connect source control for. Only used with the source code management "
+            "category."
+        ),
+    )
+
+
 @cell_silo_endpoint
 class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
     owner = ApiOwner.INTEGRATION_PLATFORM
@@ -57,6 +97,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         "POST": ApiPublishStatus.PRIVATE,
     }
 
+    @extend_schema(request=OrganizationIntegrationRequestSerializer)
     def post(self, request: Request, organization: Organization) -> Response:
         """
         Email the organization owners asking them to install an integration.
@@ -64,22 +105,19 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         When a non-owner user views integrations in the integrations directory,
         they lack the ability to install them themselves. POSTing to this API
         alerts users with permission that there is demand for this integration.
-
-        :param string providerSlug: Unique string that identifies the integration, or with
-                                    providerType "category", an integrations directory
-                                    category such as "source code management". Leave it and
-                                    providerType out to request any integration.
-        :param string providerType: One of: first_party, plugin, sentry_app, category.
-        :param string message: Optional message from the requester to the owners.
         """
-
-        provider_type = request.data.get("providerType")
-        provider_slug = request.data.get("providerSlug")
-        message_option = request.data.get("message", "").strip()
 
         requester = request.user
         if any(is_acting_user(requester, user.id) for user in organization.get_owners()):
             return Response({"detail": "User can install integration"}, status=200)
+
+        serializer = OrganizationIntegrationRequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+        provider_type = serializer.validated_data.get("providerType")
+        provider_slug = serializer.validated_data.get("providerSlug")
+        message_option = serializer.validated_data.get("message") or ""
+        repo_name = serializer.validated_data.get("repoName")
 
         provider_name = None
         if provider_slug is not None or provider_type is not None:
@@ -89,6 +127,16 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
             if not provider_name:
                 return Response({"detail": f"Provider {provider_slug} not found"}, status=400)
 
+        if (
+            repo_name is None
+            or provider_type != CATEGORY_PROVIDER_TYPE
+            or provider_slug != SCM_CATEGORY
+            or not features.has(
+                "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
+            )
+        ):
+            repo_name = None
+
         async_send_notification(
             IntegrationRequestNotification,
             organization,
@@ -97,6 +145,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
             provider_slug,
             provider_name,
             message_option,
+            **({"repo_name": repo_name} if repo_name else {}),
         )
 
         return Response(status=201)
