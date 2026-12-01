@@ -62,7 +62,6 @@ import {
   type IntegrationChannel,
   type NotificationSelection,
 } from './messagingIntegrationTypes';
-import {useProjectCreationPageOrigin} from './projectCreationOrigin';
 import {validateChannelQueryOptions} from './useValidateChannel';
 
 type FormData = {
@@ -323,11 +322,7 @@ export function CreateProject() {
     'project_creation_page.viewed',
     'Project Create: Creation page viewed'
   );
-  // Journey origin is sticky (sessionStorage seeded by
-  // ?projectCreationOrigin=org_creation from org-create). Orthogonal to
-  // `variant` and to `referrer=getting-started` autofill — back-from-docs
-  // must not reclassify an org-activation visit as existing_org.
-  useRouteAnalyticsParams({variant: 'legacy', origin: useProjectCreationPageOrigin()});
+  useRouteAnalyticsParams({variant: 'legacy'});
 
   const navigateToGettingStarted = useCallback(
     (projectSlug: Project['slug']) => {

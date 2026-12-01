@@ -42,7 +42,6 @@ import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {AgenticCreateProject} from './agenticCreateProject';
 import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';
-import {useProjectCreationPageOrigin} from './projectCreationOrigin';
 import {WIZARD_STORAGE_KEY, type WizardState} from './scmCreateProjectSession';
 
 const CREATE_PROJECT_MAX_WIDTH = '700px';
@@ -73,11 +72,7 @@ export function ScmCreateProject() {
     'project_creation_page.viewed',
     'Project Create: Creation page viewed'
   );
-  // Journey origin is sticky (sessionStorage seeded by
-  // ?projectCreationOrigin=org_creation from org-create). Orthogonal to
-  // `variant` and to `referrer=getting-started` autofill — back-from-docs
-  // must not reclassify an org-activation visit as existing_org.
-  useRouteAnalyticsParams({variant: 'scm', origin: useProjectCreationPageOrigin()});
+  useRouteAnalyticsParams({variant: 'scm'});
 
   // Above the keyed wizard so the per-mount sampling decision survives the
   // restore remount below.
