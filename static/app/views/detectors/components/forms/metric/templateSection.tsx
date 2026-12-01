@@ -1,10 +1,9 @@
-import {useContext, useMemo} from 'react';
+import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {FormContext} from 'sentry/components/forms/formContext';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
@@ -14,6 +13,7 @@ import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
 
 import {
   METRIC_DETECTOR_FORM_FIELDS,
+  useMetricDetectorForm,
   useMetricDetectorFormField,
 } from './metricFormFields';
 import {METRIC_TEMPLATE_OPTIONS} from './metricTemplateOptions';
@@ -35,7 +35,7 @@ const DATASET_LABELS: Record<DetectorDataset, string> = {
 const CUSTOM_TEMPLATE_VALUE = '__custom__' as const;
 
 export function TemplateSection({step}: {step?: number}) {
-  const formContext = useContext(FormContext);
+  const form = useMetricDetectorForm();
   const datasetChoices = useDatasetChoices();
   const allowedDatasets = useMemo(
     () => new Set(datasetChoices.map(choice => choice.value)),
@@ -146,11 +146,8 @@ export function TemplateSection({step}: {step?: number}) {
             // Apply selected template values
             const datasetConfig = getDatasetConfig(meta.detectorDataset);
             const uiAggregate = datasetConfig.fromApiAggregate(meta.aggregate);
-            formContext.form?.setValue(
-              METRIC_DETECTOR_FORM_FIELDS.dataset,
-              meta.detectorDataset
-            );
-            formContext.form?.setValue(
+            form.setFieldValue(METRIC_DETECTOR_FORM_FIELDS.dataset, meta.detectorDataset);
+            form.setFieldValue(
               METRIC_DETECTOR_FORM_FIELDS.aggregateFunction,
               uiAggregate
             );
@@ -160,7 +157,7 @@ export function TemplateSection({step}: {step?: number}) {
                   query: currentQuery,
                 })
               : (meta.query ?? '');
-            formContext.form?.setValue(METRIC_DETECTOR_FORM_FIELDS.query, newQuery);
+            form.setFieldValue(METRIC_DETECTOR_FORM_FIELDS.query, newQuery);
           }}
         />
       </FormSection>

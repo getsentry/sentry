@@ -61,7 +61,7 @@ function getLocationAggregate(
   return allowed.includes(parsedAggregate?.name) ? raw : undefined;
 }
 
-export function useInitialMetricDetectorFormData(): Partial<MetricDetectorFormData> {
+export function useInitialMetricDetectorFormData(): MetricDetectorFormData {
   const [urlParams] = useQueryStates({
     aggregate: parseAsString,
     dataset: parseAsString,
@@ -81,8 +81,14 @@ export function useInitialMetricDetectorFormData(): Partial<MetricDetectorFormDa
 
   return {
     ...DEFAULT_THRESHOLD_METRIC_FORM_DATA,
+    description: null,
     dataset,
     aggregateFunction: aggregateFromUrl ?? defaultAggregate,
+    environment: '',
+    name: '',
+    owner: '',
+    projectId: '',
     query,
-  } satisfies Partial<MetricDetectorFormData>;
+    workflowIds: [],
+  };
 }

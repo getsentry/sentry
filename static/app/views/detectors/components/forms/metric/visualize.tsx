@@ -1,15 +1,14 @@
-import {useContext, useMemo} from 'react';
+import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
 import {Tag, type TagProps} from '@sentry/scraps/badge';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {Input} from '@sentry/scraps/input';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import type {SelectValue} from '@sentry/scraps/select';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {FormContext} from 'sentry/components/forms/formContext';
 import {t} from 'sentry/locale';
 import type {AggregateParameter} from 'sentry/utils/discover/fields';
 import {parseFunction} from 'sentry/utils/discover/fields';
@@ -35,6 +34,7 @@ import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {
   METRIC_DETECTOR_FORM_FIELDS,
+  useMetricDetectorForm,
   useMetricDetectorFormField,
 } from './metricFormFields';
 import {MetricsEquationVisualize} from './metricsEquationVisualize';
@@ -201,23 +201,40 @@ function buildAggregateFunction(aggregate: string, parameters: string[]): string
 
 export function Visualize() {
   const organization = useOrganization();
+  const form = useMetricDetectorForm();
   const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
   const projectId = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.projectId);
   const environment = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.environment);
 
-  if (dataset === DetectorDataset.METRICS) {
-    if (canUseMetricsEquationsInAlerts(organization)) {
-      return (
-        <MetricsEquationVisualize
-          projectIds={projectId ? [Number(projectId)] : undefined}
-          environments={environment ? [environment] : undefined}
-        />
-      );
-    }
-    return <MetricsVisualize />;
-  }
-
-  return <GenericVisualize />;
+  const usesApplicationMetrics = dataset === DetectorDataset.METRICS;
+  const usesEquations =
+    usesApplicationMetrics && canUseMetricsEquationsInAlerts(organization);
+  return (
+    <form.AppField name="aggregateFunction">
+      {field => (
+        <field.Base<HTMLDivElement>>
+          {({disabled, name, ...fieldProps}) => (
+            <Container {...fieldProps} flex={1} minWidth={0} tabIndex={-1}>
+              {usesEquations ? (
+                <form.Field name="query">
+                  {() => (
+                    <MetricsEquationVisualize
+                      projectIds={projectId ? [Number(projectId)] : undefined}
+                      environments={environment ? [environment] : undefined}
+                    />
+                  )}
+                </form.Field>
+              ) : usesApplicationMetrics ? (
+                <MetricsVisualize />
+              ) : (
+                <GenericVisualize />
+              )}
+            </Container>
+          )}
+        </field.Base>
+      )}
+    </form.AppField>
+  );
 }
 
 function GenericVisualize() {
@@ -246,7 +263,7 @@ function GenericVisualize() {
     {projects: [projectId]},
     'boolean'
   );
-  const formContext = useContext(FormContext);
+  const form = useMetricDetectorForm();
 
   const isTransactionsDataset = dataset === DetectorDataset.TRANSACTIONS;
 
@@ -341,7 +358,7 @@ function GenericVisualize() {
   // Helper to update the aggregateFunction field in the form model
   const updateAggregateFunction = (newAggregate: string, newParameters: string[]) => {
     const newAggregateFunction = buildAggregateFunction(newAggregate, newParameters);
-    formContext.form?.setValue(
+    form.setFieldValue(
       METRIC_DETECTOR_FORM_FIELDS.aggregateFunction,
       newAggregateFunction
     );

@@ -4,50 +4,55 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {TextField} from 'sentry/components/forms/fields/textField';
+import {useStore} from '@sentry/scraps/form';
+
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import type {
-  BaseDetectorUpdatePayload,
-  Detector,
-} from 'sentry/types/workflowEngine/detectors';
+import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {DetectorFormProvider} from 'sentry/views/detectors/components/forms/context';
-import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/newDetectorLayout';
+import {useNewDetectorForm} from 'sentry/views/detectors/components/forms/detectorForm';
+import {DetectorFormBreadcrumbs} from 'sentry/views/detectors/components/forms/scraps/common/breadcrumbs';
+import {useSetAutomaticName} from 'sentry/views/detectors/components/forms/scraps/common/useSetAutomaticName';
+import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/newDetectorLayout';
 
-import {useSetAutomaticName} from './useSetAutomaticName';
-
-// Test component that uses the hook
-function TestDetectorForm() {
-  useSetAutomaticName(form => {
-    const testField = form.getValue('testField');
-    if (typeof testField !== 'string' || !testField) {
-      return null;
-    }
-    return `Monitor for ${testField}`;
+function TestDetectorForm({initialName = ''}: {initialName?: string}) {
+  const form = useNewDetectorForm({
+    detectorType: 'error',
+    defaultValues: {
+      projectId: '',
+      name: initialName,
+      owner: '',
+      description: null,
+      workflowIds: [],
+      testField: '',
+    },
+    formDataToEndpointPayload: values => ({...values, type: 'error'}),
   });
+  const testField = useStore(form.store, state => state.values.testField);
+
+  useSetAutomaticName(testField ? `Monitor for ${testField}` : null, name =>
+    form.setFieldValue('name', name, {dontUpdateMeta: true})
+  );
 
   return (
-    <div>
-      <TextField name="testField" label="Test Field" />
-    </div>
+    <NewDetectorLayout
+      form={form}
+      breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
+    >
+      <form.AppField name="testField">
+        {field => (
+          <field.Layout.Stack label="Test Field">
+            <field.Input value={field.state.value} onChange={field.handleChange} />
+          </field.Layout.Stack>
+        )}
+      </form.AppField>
+    </NewDetectorLayout>
   );
 }
 
-function ExampleDetectorForm({
-  detector,
-  initialFormData = {},
-}: {
-  detector?: Detector;
-  initialFormData?: Record<string, unknown>;
-}) {
+function ExampleDetectorForm({detector}: {detector?: Detector}) {
   return (
     <DetectorFormProvider detectorType="error" detector={detector}>
-      <NewDetectorLayout<BaseDetectorUpdatePayload, BaseDetectorUpdatePayload>
-        detectorType="error"
-        formDataToEndpointPayload={data => data}
-        initialFormData={initialFormData}
-      >
-        <TestDetectorForm />
-      </NewDetectorLayout>
+      <TestDetectorForm initialName={detector?.name} />
     </DetectorFormProvider>
   );
 }
@@ -111,10 +116,7 @@ describe('useSetAutomaticName', () => {
       projectId: project.id,
     });
 
-    render(
-      <ExampleDetectorForm detector={detector} initialFormData={{name: detector.name}} />,
-      {organization}
-    );
+    render(<ExampleDetectorForm detector={detector} />, {organization});
 
     await screen.findByText(detector.name);
 

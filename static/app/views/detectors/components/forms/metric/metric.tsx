@@ -1,20 +1,16 @@
-import {Fragment, useContext, useEffect} from 'react';
+import {Fragment, useEffect} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
-import toNumber from 'lodash/toNumber';
+import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Flex, Stack, Grid} from '@sentry/scraps/layout';
+import {Container as LayoutContainer, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
+import {Select, type SelectValue} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip, type TooltipProps} from '@sentry/scraps/tooltip';
 
-import type {RadioOption} from 'sentry/components/forms/controls/radioGroup';
-import {NumberField} from 'sentry/components/forms/fields/numberField';
-import {SegmentedRadioField} from 'sentry/components/forms/fields/segmentedRadioField';
-import {SelectField} from 'sentry/components/forms/fields/selectField';
-import {FormContext} from 'sentry/components/forms/formContext';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t, tct} from 'sentry/locale';
@@ -38,12 +34,18 @@ import {
   TransactionsDatasetWarning,
 } from 'sentry/views/detectors/components/details/metric/transactionsDatasetWarning';
 import {useIsMigratedExtrapolation} from 'sentry/views/detectors/components/details/metric/utils/useIsMigratedExtrapolation';
-import {AutomateSectionDeprecated} from 'sentry/views/detectors/components/forms/automateSection';
-import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/common/issueOwnershipSection';
-import {ProjectEnvironmentSection} from 'sentry/views/detectors/components/forms/common/projectEnvironmentSection';
-import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/editDetectorLayout';
-import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/newDetectorLayout';
-import {SectionLabel} from 'sentry/views/detectors/components/forms/sectionLabel';
+import {AutomateSection} from 'sentry/views/detectors/components/forms/automateSection';
+import {DetectorRadioCards} from 'sentry/views/detectors/components/forms/common/detectorRadioCards';
+import {
+  useEditDetectorForm,
+  useNewDetectorForm,
+} from 'sentry/views/detectors/components/forms/detectorForm';
+import {DetectorFormBreadcrumbs} from 'sentry/views/detectors/components/forms/scraps/common/breadcrumbs';
+import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/scraps/common/issueOwnershipSection';
+import {ProjectEnvironmentSection} from 'sentry/views/detectors/components/forms/scraps/common/projectEnvironmentSection';
+import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/scraps/common/useDetectorFormProject';
+import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/editDetectorLayout';
+import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/newDetectorLayout';
 import {PriorityDot} from 'sentry/views/detectors/components/priorityDot';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
@@ -60,7 +62,8 @@ import {
 } from './metricFormData';
 import type {MetricDetectorFormData} from './metricFormFields';
 import {
-  METRIC_DETECTOR_FORM_FIELDS,
+  MetricDetectorFormContext,
+  useMetricDetectorForm,
   useMetricDetectorFormField,
 } from './metricFormFields';
 import {MetricIssuePreview} from './metricIssuePreview';
@@ -78,18 +81,33 @@ import {Visualize} from './visualize';
 function MetricDetectorForm() {
   useAutoMetricDetectorName();
   const theme = useTheme();
+  const form = useMetricDetectorForm();
+  const project = useDetectorFormProject();
 
   return (
     <Stack gap="2xl" maxWidth={theme.breakpoints.xl}>
       <TransactionsDatasetWarningListener />
       <MigratedAlertWarningListener />
-      <ProjectEnvironmentSection step={1} />
+      <ProjectEnvironmentSection
+        form={form}
+        fields={{projectId: 'projectId', environment: 'environment'}}
+        step={1}
+      />
       <TemplateSection step={2} />
       <CustomizeMetricSection step={3} />
       <DetectSection step={4} />
-      <IssueOwnershipSection step={5} />
+      <IssueOwnershipSection
+        form={form}
+        fields={{projectId: 'projectId', description: 'description', owner: 'owner'}}
+        step={5}
+      />
       <MetricIssuePreview step={6} />
-      <AutomateSectionDeprecated step={7} />
+      <AutomateSection
+        form={form}
+        fields={{workflowIds: 'workflowIds'}}
+        step={7}
+        project={project}
+      />
     </Stack>
   );
 }
@@ -97,16 +115,24 @@ function MetricDetectorForm() {
 export function EditExistingMetricDetectorForm({detector}: {detector: Detector}) {
   const metricDetector = detector.type === 'metric_issue' ? detector : undefined;
 
+  const form = useEditDetectorForm({
+    detector,
+    defaultValues: metricSavedDetectorToFormData(detector),
+    formDataToEndpointPayload: metricDetectorFormDataToEndpointPayload,
+    mapFormErrors: mapMetricDetectorFormErrors,
+  });
+
   return (
-    <EditDetectorLayout
-      detector={detector}
-      previewChart={<MetricDetectorPreviewChart detector={metricDetector} />}
-      formDataToEndpointPayload={metricDetectorFormDataToEndpointPayload}
-      savedDetectorToFormData={metricSavedDetectorToFormData}
-      mapFormErrors={mapMetricDetectorFormErrors}
-    >
-      <MetricDetectorForm />
-    </EditDetectorLayout>
+    <MetricDetectorFormContext.Provider value={form}>
+      <EditDetectorLayout
+        detector={detector}
+        form={form}
+        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
+        previewChart={<MetricDetectorPreviewChart detector={metricDetector} />}
+      >
+        <MetricDetectorForm />
+      </EditDetectorLayout>
+    </MetricDetectorFormContext.Provider>
   );
 }
 
@@ -115,46 +141,42 @@ export function NewMetricDetectorForm({
 }: {
   duplicateDetector?: MetricDetector;
 }) {
-  const initialMetricFormData = useInitialMetricDetectorFormData();
+  const initialValues = useInitialMetricDetectorFormData();
+  const form = useNewDetectorForm({
+    detectorType: 'metric_issue',
+    draftSchema: METRIC_DETECTOR_DRAFT_SCHEMA,
+    defaultValues: duplicateDetector
+      ? metricSavedDetectorToFormData(duplicateDetector)
+      : initialValues,
+    formDataToEndpointPayload: metricDetectorFormDataToEndpointPayload,
+    mapFormErrors: mapMetricDetectorFormErrors,
+  });
 
   return (
-    <NewDetectorLayout
-      detectorType="metric_issue"
-      draftSchema={METRIC_DETECTOR_DRAFT_SCHEMA}
-      previewChart={<MetricDetectorPreviewChart />}
-      formDataToEndpointPayload={metricDetectorFormDataToEndpointPayload}
-      initialFormData={
-        duplicateDetector
-          ? metricSavedDetectorToFormData(duplicateDetector)
-          : initialMetricFormData
-      }
-      mapFormErrors={mapMetricDetectorFormErrors}
-    >
-      <MetricDetectorForm />
-    </NewDetectorLayout>
+    <MetricDetectorFormContext.Provider value={form}>
+      <NewDetectorLayout
+        form={form}
+        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
+        previewChart={<MetricDetectorPreviewChart />}
+      >
+        <MetricDetectorForm />
+      </NewDetectorLayout>
+    </MetricDetectorFormContext.Provider>
   );
 }
 
-// Errors come back as nested objects, we need to flatten them
-// to match the form state
-const mapMetricDetectorFormErrors = (error: unknown) => {
-  if (typeof error !== 'object' || error === null) {
-    return error;
-  }
-
-  if ('dataSource' in error && typeof error.dataSource === 'object') {
+function mapMetricDetectorFormErrors(error: Record<string, unknown> | undefined) {
+  if (error?.dataSource && typeof error.dataSource === 'object') {
     return {...error, ...error.dataSource};
   }
-  if ('dataSources' in error) {
-    if (Array.isArray(error.dataSources)) {
-      return {...error, ...error.dataSources[0]};
-    }
-    if (typeof error.dataSources === 'object') {
-      return {...error, ...error.dataSources};
-    }
+  if (Array.isArray(error?.dataSources)) {
+    return {...error, ...error.dataSources[0]};
+  }
+  if (error?.dataSources && typeof error.dataSources === 'object') {
+    return {...error, ...error.dataSources};
   }
   return error;
-};
+}
 
 const DETECTION_TYPE_MAP: Record<
   MetricDetectorConfig['detectionType'],
@@ -175,78 +197,67 @@ const DETECTION_TYPE_MAP: Record<
 };
 
 function DetectionType() {
-  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
-  const datasetConfig = getDatasetConfig(dataset);
-  const options: RadioOption[] = datasetConfig.supportedDetectionTypes.map(
-    detectionType => [
-      detectionType,
-      DETECTION_TYPE_MAP[detectionType].label,
-      DETECTION_TYPE_MAP[detectionType].description,
-    ]
-  );
+  const form = useMetricDetectorForm();
+  const dataset = useMetricDetectorFormField('dataset');
+  const {supportedDetectionTypes} = getDatasetConfig(dataset);
+  const options = supportedDetectionTypes.map(value => ({
+    value,
+    ...DETECTION_TYPE_MAP[value],
+  }));
 
   return (
-    <DetectionTypeField
-      flexibleControlStateSize
-      inline={false}
-      name={METRIC_DETECTOR_FORM_FIELDS.detectionType}
-      defaultValue="threshold"
-      choices={options}
-      preserveOnUnmount
-    />
+    <form.AppField name="detectionType">
+      {field => (
+        <field.Base<HTMLDivElement>>
+          {props => (
+            <DetectorRadioCards
+              {...props}
+              aria-label={t('Detection type')}
+              value={field.state.value}
+              onChange={field.handleChange}
+              options={options}
+            />
+          )}
+        </field.Base>
+      )}
+    </form.AppField>
   );
 }
 
-function validateMediumThreshold({
-  form,
-}: {
-  form: MetricDetectorFormData;
-  id: string;
-}): Array<[string, string]> {
-  const mediumNum = toNumber(form.mediumThreshold);
-  const highNum = toNumber(form.highThreshold);
-  const {conditionType} = form;
-
-  if (!conditionType || !form.mediumThreshold || form.mediumThreshold === '') {
-    return [];
+function validateMediumThreshold(
+  value: string | undefined,
+  {conditionType, highThreshold}: MetricDetectorFormData
+) {
+  if (!conditionType || !value || !highThreshold) {
+    return;
   }
 
-  if (!Number.isFinite(mediumNum) || !Number.isFinite(highNum)) {
-    return [];
+  const medium = Number(value);
+  const high = Number(highThreshold);
+  if (!Number.isFinite(medium) || !Number.isFinite(high)) {
+    return;
   }
 
-  // For GREATER: medium should be lower than high
-  // For LESS: medium should be higher than high
-  const isValid =
-    conditionType === DataConditionType.GREATER
-      ? mediumNum < highNum
-      : mediumNum > highNum;
-
-  if (!isValid) {
-    const message =
-      conditionType === DataConditionType.GREATER
-        ? t('Medium threshold must be lower than high threshold (%s)', String(highNum))
-        : t('Medium threshold must be higher than high threshold (%s)', String(highNum));
-    return [[METRIC_DETECTOR_FORM_FIELDS.mediumThreshold, message]];
+  const isAbove = conditionType === DataConditionType.GREATER;
+  if (isAbove ? medium >= high : medium <= high) {
+    return {
+      message: isAbove
+        ? t('Medium threshold must be lower than high threshold (%s)', String(high))
+        : t('Medium threshold must be higher than high threshold (%s)', String(high)),
+    };
   }
 
-  return [];
+  return;
 }
 
-// The medium threshold's validation depends on the high threshold value, but the
-// form model only validates the field being edited. Without this, the medium
-// threshold's error tooltip persists after the high threshold is corrected.
-function useRevalidateMediumThreshold() {
-  const formContext = useContext(FormContext);
-  const highThreshold = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.highThreshold
-  );
-
-  useEffect(() => {
-    formContext.form?.validateField(METRIC_DETECTOR_FORM_FIELDS.mediumThreshold);
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [highThreshold, formContext.form]);
-}
+const COMPARISON_OPTIONS = [
+  {value: 5 * 60, label: t('5 minutes')},
+  {value: 15 * 60, label: t('15 minutes')},
+  {value: 60 * 60, label: t('1 hour')},
+  {value: 24 * 60 * 60, label: t('1 day')},
+  {value: 7 * 24 * 60 * 60, label: t('1 week')},
+  {value: 30 * 24 * 60 * 60, label: t('1 month')},
+];
 
 interface PriorityRowProps {
   aggregate: string;
@@ -261,118 +272,113 @@ function PriorityRow({
   aggregate,
   showComparisonAgo,
 }: PriorityRowProps) {
-  const conditionType = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.conditionType
-  );
-  const thresholdSuffix = getMetricDetectorSuffix(detectionType, aggregate);
-  const thresholdPlaceholder = getStaticDetectorThresholdPlaceholder(aggregate);
+  const form = useMetricDetectorForm();
+  const conditionType = useMetricDetectorFormField('conditionType');
   const isHigh = priority === 'high';
   const isStatic = detectionType === 'static';
+  const conditionOptions: Array<
+    SelectValue<NonNullable<MetricDetectorFormData['conditionType']>>
+  > = [
+    {value: DataConditionType.GREATER, label: isStatic ? t('Above') : t('higher')},
+    {value: DataConditionType.LESS, label: isStatic ? t('Below') : t('lower')},
+  ];
 
-  const conditionChoices = isStatic
-    ? ([
-        [DataConditionType.GREATER, t('Above')],
-        [DataConditionType.LESS, t('Below')],
-      ] as const)
-    : ([
-        [DataConditionType.GREATER, t('higher')],
-        [DataConditionType.LESS, t('lower')],
-      ] as const);
+  const directionField = (
+    <LayoutContainer width="16ch">
+      {isHigh ? (
+        <form.AppField
+          name="conditionType"
+          validators={{
+            onDynamic: z.enum([DataConditionType.GREATER, DataConditionType.LESS]),
+          }}
+        >
+          {field => (
+            <field.Select
+              aria-label={t('Threshold direction')}
+              options={conditionOptions}
+              value={field.state.value ?? null}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.AppField>
+      ) : (
+        <Select
+          aria-label={t('Threshold direction')}
+          options={conditionOptions}
+          value={conditionType ?? null}
+          disabled
+        />
+      )}
+    </LayoutContainer>
+  );
 
-  const thresholdFieldName = isHigh
-    ? METRIC_DETECTOR_FORM_FIELDS.highThreshold
-    : METRIC_DETECTOR_FORM_FIELDS.mediumThreshold;
-
-  const thresholdAriaLabel = isHigh ? t('High threshold') : t('Medium threshold');
-
-  const directionField = isHigh ? (
-    <DirectionField
-      aria-label={t('Threshold direction')}
-      name={METRIC_DETECTOR_FORM_FIELDS.conditionType}
-      hideLabel
-      inline
-      flexibleControlStateSize
-      choices={conditionChoices}
-      required
-      preserveOnUnmount
-    />
-  ) : (
-    <DirectionField
-      key={conditionType}
-      aria-label={t('Threshold direction')}
-      name="conditionTypeDisplay"
-      hideLabel
-      inline
-      flexibleControlStateSize
-      choices={conditionChoices}
-      defaultValue={conditionType}
-      disabled
-    />
+  const thresholdSuffix = getMetricDetectorSuffix(detectionType, aggregate);
+  const thresholdField = (
+    <LayoutContainer width={isStatic ? '18ch' : '10ch'}>
+      <form.AppField
+        name={isHigh ? 'highThreshold' : 'mediumThreshold'}
+        validators={
+          isHigh
+            ? {onDynamic: z.string().min(1, t('Enter a high threshold'))}
+            : {
+                onChangeListenTo: ['highThreshold', 'conditionType'],
+                onChange: ({value, fieldApi}) =>
+                  validateMediumThreshold(value, fieldApi.form.state.values),
+              }
+        }
+      >
+        {field => (
+          <field.Input
+            type="number"
+            aria-label={isHigh ? t('High threshold') : t('Medium threshold')}
+            placeholder={
+              isStatic ? getStaticDetectorThresholdPlaceholder(aggregate) : '0'
+            }
+            required={isHigh}
+            step="any"
+            value={field.state.value ?? ''}
+            onChange={field.handleChange}
+            trailingItems={
+              <Text variant="muted" size="sm">
+                {thresholdSuffix}
+              </Text>
+            }
+          />
+        )}
+      </form.AppField>
+    </LayoutContainer>
   );
 
   return (
     <Flex align="center" gap="md">
       <PriorityDot priority={priority} />
-      <PriorityLabel>
-        {isHigh ? t('High priority') : t('Medium priority')}
-        {isHigh && <RequiredAsterisk>*</RequiredAsterisk>}
-      </PriorityLabel>
+      <LayoutContainer minWidth="120px">
+        <Text>
+          {isHigh ? t('High priority') : t('Medium priority')}
+          {isHigh && <RequiredAsterisk>*</RequiredAsterisk>}
+        </Text>
+      </LayoutContainer>
       <Flex align="center" gap="md">
-        {isStatic ? (
-          <Fragment>
-            {directionField}
-            <ThresholdField
-              aria-label={thresholdAriaLabel}
-              flexibleControlStateSize
-              inline={false}
-              hideLabel
-              placeholder={thresholdPlaceholder}
-              name={thresholdFieldName}
-              suffix={thresholdSuffix}
-              required={isHigh}
-              validate={isHigh ? undefined : validateMediumThreshold}
-              preserveOnUnmount
-            />
-          </Fragment>
-        ) : (
-          <Fragment>
-            <ChangePercentField
-              name={thresholdFieldName}
-              aria-label={thresholdAriaLabel}
-              placeholder="0"
-              suffix="%"
-              hideLabel
-              inline
-              required={isHigh}
-              validate={isHigh ? undefined : validateMediumThreshold}
-              preserveOnUnmount
-            />
-            {directionField}
-          </Fragment>
-        )}
+        {isStatic ? directionField : thresholdField}
+        {isStatic ? thresholdField : directionField}
         {showComparisonAgo && (
           <Fragment>
-            <span>{t('than the previous')}</span>
-            <StyledSelectField
-              name={METRIC_DETECTOR_FORM_FIELDS.conditionComparisonAgo}
-              hideLabel
-              inline
-              flexibleControlStateSize
-              choices={
-                [
-                  [5 * 60, '5 minutes'],
-                  [15 * 60, '15 minutes'],
-                  [60 * 60, '1 hour'],
-                  [24 * 60 * 60, '1 day'],
-                  [7 * 24 * 60 * 60, '1 week'],
-                  [30 * 24 * 60 * 60, '1 month'],
-                ] satisfies Array<
-                  [MetricDetectorFormData['conditionComparisonAgo'], string]
-                >
-              }
-              preserveOnUnmount
-              required
-            />
+            <Text>{t('than the previous')}</Text>
+            <LayoutContainer width="180px">
+              <form.AppField
+                name="conditionComparisonAgo"
+                validators={{onDynamic: z.number()}}
+              >
+                {field => (
+                  <field.Select
+                    aria-label={t('Comparison window')}
+                    options={COMPARISON_OPTIONS}
+                    value={field.state.value ?? null}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </form.AppField>
+            </LayoutContainer>
           </Fragment>
         )}
       </Flex>
@@ -381,54 +387,50 @@ function PriorityRow({
 }
 
 function IntervalPicker() {
-  const formContext = useContext(FormContext);
-  const detectionType = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.detectionType
-  );
-  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
-  const interval = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.interval);
+  const form = useMetricDetectorForm();
+  const detectionType = useMetricDetectorFormField('detectionType');
+  const dataset = useMetricDetectorFormField('dataset');
+  const interval = useMetricDetectorFormField('interval');
   const intervalChoices = useIntervalChoices({dataset, detectionType});
 
   useEffect(() => {
-    if (!intervalChoices.some(choice => choice[0] === interval)) {
-      formContext.form?.setValue(
-        METRIC_DETECTOR_FORM_FIELDS.interval,
-        intervalChoices[0]![0]
-      );
+    const firstInterval = intervalChoices[0]?.[0];
+    if (
+      firstInterval !== undefined &&
+      !intervalChoices.some(([value]) => value === interval)
+    ) {
+      form.setFieldValue('interval', firstInterval);
     }
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [intervalChoices, formContext.form, interval, dataset]);
+  }, [form, interval, intervalChoices]);
 
   return (
-    <IntervalField
-      placeholder={t('Interval')}
-      flexibleControlStateSize
-      inline={false}
-      preserveOnUnmount
-      label={
-        <Tooltip
-          title={t('The time period over which to evaluate your metric.')}
-          showUnderline
+    <form.AppField name="interval">
+      {field => (
+        <field.Layout.Stack
+          label={t('Interval')}
+          hintText={t('The time period over which to evaluate your metric.')}
+          variant="compact"
         >
-          <SectionLabel>{t('Interval')}</SectionLabel>
-        </Tooltip>
-      }
-      name={METRIC_DETECTOR_FORM_FIELDS.interval}
-      choices={intervalChoices}
-      disabled={dataset === DetectorDataset.TRANSACTIONS}
-    />
+          <field.Select
+            placeholder={t('Interval')}
+            options={intervalChoices.map(([value, label]) => ({value, label}))}
+            value={field.state.value}
+            onChange={field.handleChange}
+            disabled={dataset === DetectorDataset.TRANSACTIONS}
+          />
+        </field.Layout.Stack>
+      )}
+    </form.AppField>
   );
 }
 
 function CustomizeMetricSection({step}: {step?: number}) {
   const organization = useOrganization();
-  const detectionType = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.detectionType
-  );
+  const detectionType = useMetricDetectorFormField('detectionType');
   const datasetChoices = useDatasetChoices();
-  const formContext = useContext(FormContext);
-  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
-  const query = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.query);
+  const form = useMetricDetectorForm();
+  const dataset = useMetricDetectorFormField('dataset');
+  const query = useMetricDetectorFormField('query');
   const isTransactionsDataset = dataset === DetectorDataset.TRANSACTIONS;
 
   return (
@@ -436,52 +438,45 @@ function CustomizeMetricSection({step}: {step?: number}) {
       <FormSection step={step} title={t('Customize Metric')}>
         <Stack gap="xs">
           <Grid gap="xl" maxWidth="425px" columns="1fr 1fr">
-            <DatasetField
-              placeholder={t('Dataset')}
-              flexibleControlStateSize
-              inline={false}
-              preserveOnUnmount
-              label={
-                <Tooltip
-                  title={t('This reflects the type of information you want to use.')}
-                  showUnderline
+            <form.AppField name="dataset">
+              {field => (
+                <field.Layout.Stack
+                  label={t('Dataset')}
+                  hintText={t('This reflects the type of information you want to use.')}
+                  variant="compact"
                 >
-                  <SectionLabel>{t('Dataset')}</SectionLabel>
-                </Tooltip>
-              }
-              name={METRIC_DETECTOR_FORM_FIELDS.dataset}
-              options={datasetChoices}
-              onChange={newDataset => {
-                // Reset aggregate function to dataset default when dataset changes
-                const datasetConfig = getDatasetConfig(newDataset);
-                const defaultAggregate = generateFieldAsString(
-                  datasetConfig.defaultField
-                );
-                formContext.form?.setValue(
-                  METRIC_DETECTOR_FORM_FIELDS.aggregateFunction,
-                  defaultAggregate
-                );
+                  <field.Select
+                    placeholder={t('Dataset')}
+                    options={datasetChoices}
+                    value={field.state.value}
+                    onChange={newDataset => {
+                      const datasetConfig = getDatasetConfig(newDataset);
+                      const defaultAggregate = generateFieldAsString(
+                        datasetConfig.defaultField
+                      );
+                      const supportedDetectionTypes =
+                        datasetConfig.supportedDetectionTypes;
+                      const sanitizedQuery = sanitizeDetectorQuery({
+                        dataset: newDataset,
+                        query,
+                      });
 
-                const supportedDetectionTypes = datasetConfig.supportedDetectionTypes;
-                if (!supportedDetectionTypes.includes(detectionType)) {
-                  formContext.form?.setValue(
-                    METRIC_DETECTOR_FORM_FIELDS.detectionType,
-                    supportedDetectionTypes[0]
-                  );
-                }
-
-                const sanitizedQuery = sanitizeDetectorQuery({
-                  dataset: newDataset,
-                  query,
-                });
-                if (sanitizedQuery !== query) {
-                  formContext.form?.setValue(
-                    METRIC_DETECTOR_FORM_FIELDS.query,
-                    sanitizedQuery
-                  );
-                }
-              }}
-            />
+                      form.setFieldValue('aggregateFunction', defaultAggregate);
+                      if (!supportedDetectionTypes.includes(detectionType)) {
+                        form.setFieldValue(
+                          'detectionType',
+                          supportedDetectionTypes[0] ?? 'static'
+                        );
+                      }
+                      if (sanitizedQuery !== query) {
+                        form.setFieldValue('query', sanitizedQuery);
+                      }
+                      field.handleChange(newDataset);
+                    }}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
             <Tooltip
               title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
               disabled={!isTransactionsDataset}
@@ -517,17 +512,11 @@ function CustomizeMetricSection({step}: {step?: number}) {
 }
 
 function DetectSection({step}: {step?: number}) {
-  useRevalidateMediumThreshold();
-  const detectionType = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.detectionType
-  );
-  const aggregate = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.aggregateFunction
-  );
-  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
-  const extrapolationMode = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.extrapolationMode
-  );
+  const form = useMetricDetectorForm();
+  const detectionType = useMetricDetectorFormField('detectionType');
+  const aggregate = useMetricDetectorFormField('aggregateFunction');
+  const dataset = useMetricDetectorFormField('dataset');
+  const extrapolationMode = useMetricDetectorFormField('extrapolationMode');
 
   const showThresholdWarning = useIsMigratedExtrapolation({dataset, extrapolationMode});
 
@@ -561,12 +550,12 @@ function DetectSection({step}: {step?: number}) {
         <Stack>
           {(!detectionType || detectionType === 'static') && (
             <Stack>
-              <DefineThresholdParagraph>
+              <Stack gap="sm" margin="md 0 sm" paddingTop="lg" borderTopColor="primary">
                 <Text bold>{t('Define threshold & set priority')}</Text>
                 <Text variant="muted">
                   {t('An issue will be created when query value is:')}
                 </Text>
-              </DefineThresholdParagraph>
+              </Stack>
               <Stack marginTop="md" gap="xl">
                 <PriorityRow
                   priority={PriorityLevel.HIGH}
@@ -583,12 +572,12 @@ function DetectSection({step}: {step?: number}) {
           )}
           {detectionType === 'percent' && (
             <Stack>
-              <DefineThresholdParagraph>
+              <Stack gap="sm" margin="md 0 sm" paddingTop="lg" borderTopColor="primary">
                 <Text bold>{t('Define threshold & set priority')}</Text>
                 <Text variant="muted">
                   {t('An issue will be created when query value is:')}
                 </Text>
-              </DefineThresholdParagraph>
+              </Stack>
               <Stack marginTop="md" gap="xl">
                 <PriorityRow
                   priority={PriorityLevel.HIGH}
@@ -606,46 +595,59 @@ function DetectSection({step}: {step?: number}) {
           )}
           {detectionType === 'dynamic' && (
             <Stack>
-              <SelectField
-                required
-                name={METRIC_DETECTOR_FORM_FIELDS.sensitivity}
-                label={t('Level of responsiveness')}
-                help={t(
-                  'Choose your level of anomaly responsiveness. Higher thresholds means alerts for most anomalies. Lower thresholds means alerts only for larger ones.'
+              <form.AppField name="sensitivity">
+                {field => (
+                  <field.Layout.Row
+                    required
+                    label={t('Level of responsiveness')}
+                    hintText={t(
+                      'Choose your level of anomaly responsiveness. Higher thresholds means alerts for most anomalies. Lower thresholds means alerts only for larger ones.'
+                    )}
+                  >
+                    <field.Select
+                      options={[
+                        {value: AlertRuleSensitivity.HIGH, label: t('High')},
+                        {value: AlertRuleSensitivity.MEDIUM, label: t('Medium')},
+                        {value: AlertRuleSensitivity.LOW, label: t('Low')},
+                      ]}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Row>
                 )}
-                choices={
-                  [
-                    [AlertRuleSensitivity.HIGH, t('High')],
-                    [AlertRuleSensitivity.MEDIUM, t('Medium')],
-                    [AlertRuleSensitivity.LOW, t('Low')],
-                  ] satisfies Array<[MetricDetectorFormData['sensitivity'], string]>
-                }
-                preserveOnUnmount
-              />
-              <SelectField
-                required
-                name={METRIC_DETECTOR_FORM_FIELDS.thresholdType}
-                label={t('Direction of anomaly movement')}
-                help={t(
-                  'Decide if you want to be alerted to anomalies that are moving above, below, or in both directions in relation to your threshold.'
+              </form.AppField>
+              <form.AppField name="thresholdType">
+                {field => (
+                  <field.Layout.Row
+                    required
+                    label={t('Direction of anomaly movement')}
+                    hintText={t(
+                      'Decide if you want to be alerted to anomalies that are moving above, below, or in both directions in relation to your threshold.'
+                    )}
+                  >
+                    <field.Select
+                      options={[
+                        {value: AlertRuleThresholdType.ABOVE, label: t('Above')},
+                        {
+                          value: AlertRuleThresholdType.ABOVE_AND_BELOW,
+                          label: t('Above and Below'),
+                        },
+                        {value: AlertRuleThresholdType.BELOW, label: t('Below')},
+                      ]}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  </field.Layout.Row>
                 )}
-                choices={
-                  [
-                    [AlertRuleThresholdType.ABOVE, t('Above')],
-                    [AlertRuleThresholdType.ABOVE_AND_BELOW, t('Above and Below')],
-                    [AlertRuleThresholdType.BELOW, t('Below')],
-                  ] satisfies Array<[MetricDetectorFormData['thresholdType'], string]>
-                }
-                preserveOnUnmount
-              />
+              </form.AppField>
             </Stack>
           )}
         </Stack>
         {detectionType !== 'dynamic' && (
           <Fragment>
-            <DefineThresholdParagraph>
+            <Stack gap="sm" margin="md 0 sm" paddingTop="lg" borderTopColor="primary">
               <Text bold>{t('Resolve')}</Text>
-            </DefineThresholdParagraph>
+            </Stack>
             <ResolveSection />
           </Fragment>
         )}
@@ -655,7 +657,7 @@ function DetectSection({step}: {step?: number}) {
 }
 
 function TransactionsDatasetWarningListener() {
-  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
+  const dataset = useMetricDetectorFormField('dataset');
   if (dataset !== DetectorDataset.TRANSACTIONS) {
     return null;
   }
@@ -664,10 +666,8 @@ function TransactionsDatasetWarningListener() {
 }
 
 function MigratedAlertWarningListener() {
-  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
-  const extrapolationMode = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.extrapolationMode
-  );
+  const dataset = useMetricDetectorFormField('dataset');
+  const extrapolationMode = useMetricDetectorFormField('extrapolationMode');
   const isMigratedExtrapolation = useIsMigratedExtrapolation({
     dataset,
     extrapolationMode,
@@ -724,93 +724,8 @@ const FilterRow = styled('div')<{disabled: boolean}>`
   ${p => (p.disabled ? 'opacity: 0.6;' : '')}
 `;
 
-const StyledSelectField = styled(SelectField)`
-  width: 180px;
-  padding: 0;
-  margin: 0;
-
-  > div {
-    padding-left: 0;
-  }
-`;
-
-const DirectionField = styled(SelectField)`
-  width: 16ch;
-  padding: 0;
-  margin: 0;
-  border-bottom: none;
-
-  > div {
-    padding-left: 0;
-  }
-`;
-
-const DetectionTypeField = styled(SegmentedRadioField)`
-  padding-left: 0;
-  padding-block: ${p => p.theme.space.md};
-  border-bottom: none;
-  max-width: 840px;
-
-  > div {
-    padding: 0;
-  }
-`;
-
-const ThresholdField = styled(NumberField)`
-  padding: 0;
-  margin: 0;
-  border: none;
-
-  > div {
-    padding: 0;
-    width: 18ch;
-  }
-`;
-
-const ChangePercentField = styled(NumberField)`
-  padding: 0;
-  margin: 0;
-  border: none;
-
-  > div {
-    padding: 0;
-    max-width: 10ch;
-  }
-`;
-
-const DefineThresholdParagraph = styled('p')`
-  display: flex;
-  gap: ${p => p.theme.space.sm};
-  flex-direction: column;
-  margin-bottom: ${p => p.theme.space.sm};
-  padding-top: ${p => p.theme.space.lg};
-  margin-top: ${p => p.theme.space.md};
-  border-top: 1px solid ${p => p.theme.tokens.border.primary};
-`;
-
-const DatasetField = styled(SelectField)`
-  flex: 1;
-  padding: 0;
-  margin-left: 0;
-  border-bottom: none;
-  max-width: 225px;
-`;
-
-const IntervalField = styled(SelectField)`
-  flex: 1;
-  padding: 0;
-  margin-left: 0;
-  border-bottom: none;
-  max-width: 225px;
-`;
-
 const DisabledSection = styled('div')<{disabled: boolean}>`
   ${p => (p.disabled ? 'opacity: 0.6;' : '')}
-`;
-
-const PriorityLabel = styled('span')`
-  min-width: 120px;
-  font-weight: ${p => p.theme.font.weight.sans.regular};
 `;
 
 const RequiredAsterisk = styled('span')`

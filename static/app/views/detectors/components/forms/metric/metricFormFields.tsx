@@ -1,4 +1,5 @@
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
+import {useStore} from '@sentry/scraps/form';
+
 import type {
   DataConditionType,
   DetectorPriorityLevel,
@@ -9,6 +10,7 @@ import type {
   AlertRuleThresholdType,
   ExtrapolationMode,
 } from 'sentry/views/alerts/rules/metric/types';
+import {createDetectorFormContext} from 'sentry/views/detectors/components/forms/detectorForm';
 import type {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
 
 /**
@@ -86,6 +88,9 @@ export interface MetricDetectorFormData
 
 type MetricDetectorFormFieldName = keyof MetricDetectorFormData;
 
+export const {FormContext: MetricDetectorFormContext, useForm: useMetricDetectorForm} =
+  createDetectorFormContext<MetricDetectorFormData>();
+
 /**
  * Enables type-safe form field names.
  * Helps you find areas setting specific fields.
@@ -129,6 +134,6 @@ export const METRIC_DETECTOR_FORM_FIELDS = {
 export function useMetricDetectorFormField<T extends MetricDetectorFormFieldName>(
   name: T
 ): MetricDetectorFormData[T] {
-  const value = useFormField(name);
-  return value;
+  const form = useMetricDetectorForm();
+  return useStore(form.store, state => state.values[name]);
 }
