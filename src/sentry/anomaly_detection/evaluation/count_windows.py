@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     )
 
 LOOKBACK_MINUTES = 60
-# Measured minutes needed before a sparse series' recent mean can stand in for its median.
 MIN_HISTORY_MINUTES = 10
 
 
@@ -64,7 +63,7 @@ class WindowHit(NamedTuple):
     window_minutes: int
     deviation: Deviation
     trial_reference: TrialReference | None = None
-    # Deseasonalized count level per seasonal denominator that the window was judged against.
+    # Deseasonalized level the window was judged against.
     baseline_level: float | None = None
 
 
@@ -73,6 +72,9 @@ class PooledRecoveryCheck(NamedTuple):
 
     is_measurable: bool
     is_still_elevated: bool
+
+
+_UNMEASURABLE = PooledRecoveryCheck(is_measurable=False, is_still_elevated=False)
 
 
 class MinuteObservation(NamedTuple):
@@ -103,7 +105,7 @@ def record_observation(
     episode_open: bool,
     last_closed_at: datetime | None,
 ) -> None:
-    actual, _, numerator_events, denominator_count, rate_denominator_samples = observation
+    actual, _, numerator_events, denominator_count, denominator_samples = observation
     if uses_trials(expectation.key):
         # Failures out of sampled trials. A failed-request rate divides extrapolated counts,
         # which can outnumber its sampled trials, so scale the rate back onto those trials.
@@ -113,11 +115,11 @@ def record_observation(
         denominator, extrapolation_samples = trials, 0.0
         normalized_volume = trials / config.min_samples_per_minute
     elif numerator_events is not None:
-        assert denominator_count and rate_denominator_samples
+        assert denominator_count and denominator_samples
         observed_events, denominator = numerator_events, denominator_count
         # Extrapolated requests add the sampling variance of the samples behind them.
-        extrapolation_samples = rate_denominator_samples
-        normalized_volume = rate_denominator_samples / config.min_samples_per_minute
+        extrapolation_samples = denominator_samples
+        normalized_volume = denominator_samples / config.min_samples_per_minute
     else:
         observed_events, denominator, extrapolation_samples = actual, 1.0, 0.0
         expected_events = expectation.expected
@@ -166,7 +168,7 @@ def evaluate_pooled_recovery(
     prefix_sums = state.count_prefix_sums
     key = expectation.key
     if uses_trials(key) and state.frozen_trial_reference is None:
-        return PooledRecoveryCheck(is_measurable=False, is_still_elevated=False)
+        return _UNMEASURABLE
     assert prefix_sums is not None
     candidate_windows = (
         (state.active_window_minutes,)
@@ -176,12 +178,10 @@ def evaluate_pooled_recovery(
     for window_minutes in candidate_windows:
         if not _can_measure_window(prefix_sums, state.last_closed_at, window_minutes):
             continue
-        if (
-            weight_key(key)
-            and prefix_sums[-1].normalized_volume
-            - prefix_sums[-1 - window_minutes].normalized_volume
-            < 1
-        ):
+        window_volume = (
+            prefix_sums[-1].normalized_volume - prefix_sums[-1 - window_minutes].normalized_volume
+        )
+        if weight_key(key) and window_volume < 1:
             continue
         window_hit = detect_window_excess(
             state,
@@ -192,7 +192,7 @@ def evaluate_pooled_recovery(
             fixed_window_minutes=window_minutes,
         )
         return PooledRecoveryCheck(is_measurable=True, is_still_elevated=window_hit is not None)
-    return PooledRecoveryCheck(is_measurable=False, is_still_elevated=False)
+    return _UNMEASURABLE
 
 
 def detect_window_excess(
@@ -278,12 +278,7 @@ def _test_event_count_window(
         config.min_model_sigma**2, baseline_sigma**2 - 1 / max(expected_per_minute, 1.0)
     )
     extrapolation_samples = window_end.extrapolation_samples - before_window.extrapolation_samples
-    # Do not estimate dispersion from potentially anomalous traffic inside an open episode.
-    dispersion = (
-        1.0
-        if state.active_episode is not None
-        else _pearson_dispersion(prefix_sums, window_minutes)
-    )
+    dispersion = _dispersion(state, prefix_sums, window_minutes)
     # Combine estimation uncertainty, model noise, event clumping, and sampling noise.
     relative_variance = (
         1 / (expected_per_minute * baseline_points)
@@ -362,10 +357,7 @@ def _trial_reference_from_prefix_sums(
 ) -> TrialReference | None:
     start_index = max(0, end_index - LOOKBACK_MINUTES)
     before_history, history_end = prefix_sums[start_index], prefix_sums[end_index]
-    measured_minutes = (
-        end_index - start_index - (history_end.missing_minutes - before_history.missing_minutes)
-    )
-    if measured_minutes < MIN_HISTORY_MINUTES:
+    if _measured_minutes(prefix_sums, start_index, end_index) < MIN_HISTORY_MINUTES:
         return None
     trials = (
         history_end.normalized_volume - before_history.normalized_volume
@@ -405,12 +397,7 @@ def _test_trial_share_window(
     ratio = (observed_failures + 1) / (expected_failures + 1)
     if observed_failures - expected_failures < min_excess_events or ratio < config.min_change_ratio:
         return None
-    # Do not estimate dispersion from potentially anomalous traffic inside an open episode.
-    dispersion = (
-        1.0
-        if state.active_episode is not None
-        else _pearson_dispersion(prefix_sums, window_minutes)
-    )
+    dispersion = _dispersion(state, prefix_sums, window_minutes)
     tail_probability = beta_binomial_sf(
         observed_failures / dispersion,
         window_trials / dispersion,
@@ -477,6 +464,15 @@ def find_excess_onset(
     return onset_minute
 
 
+def _dispersion(
+    state: SeriesState, prefix_sums: deque[WindowPrefixSum], window_minutes: int
+) -> float:
+    """Poisson inside an open episode, whose own traffic may be anomalous; else Pearson."""
+    if state.active_episode is not None:
+        return 1.0
+    return _pearson_dispersion(prefix_sums, window_minutes)
+
+
 def _pearson_dispersion(prefix_sums: deque[WindowPrefixSum], window_minutes: int) -> float:
     """Pearson dispersion in the minutes before the candidate window, floored at Poisson."""
     history_end = len(prefix_sums) - 1 - window_minutes
@@ -501,22 +497,23 @@ def _trailing_mean_baseline_level(
     """Mean events per seasonal denominator in the minutes after `last_closed_at` before the window."""
     history_end = len(prefix_sums) - 1 - window_minutes
     history_start = max(0, history_end - LOOKBACK_MINUTES)
-    # Skip minutes before the last close, so a recovered episode can't inflate the mean.
     while last_closed_at is not None and history_start < history_end:
         start_minute = prefix_sums[history_start].minute
         if start_minute is not None and start_minute >= last_closed_at:
             break
         history_start += 1
-    before_history, history_last = prefix_sums[history_start], prefix_sums[history_end]
-    measured_minutes = (
-        history_end
-        - history_start
-        - (history_last.missing_minutes - before_history.missing_minutes)
-    )
-    if measured_minutes < MIN_HISTORY_MINUTES:
+    if _measured_minutes(prefix_sums, history_start, history_end) < MIN_HISTORY_MINUTES:
         return None
+    before_history, history_last = prefix_sums[history_start], prefix_sums[history_end]
     denominator = history_last.seasonal_denominator - before_history.seasonal_denominator
     return (history_last.events - before_history.events) / denominator if denominator > 0 else 0.0
+
+
+def _measured_minutes(prefix_sums: deque[WindowPrefixSum], start_index: int, end_index: int) -> int:
+    missing_minutes = (
+        prefix_sums[end_index].missing_minutes - prefix_sums[start_index].missing_minutes
+    )
+    return end_index - start_index - missing_minutes
 
 
 def _p_value_to_z_score(tail_probability: float) -> float:

@@ -1,6 +1,7 @@
 """Identify series whose measurements cannot support detection."""
 
 from collections.abc import Mapping
+from statistics import median_high
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey
 from sentry.anomaly_detection.evaluation.series import Series, samples_key
@@ -29,13 +30,12 @@ def assess_p95_quality(series: Mapping[SeriesKey, Series]) -> dict[SeriesKey, st
         if len(eligible_minutes) < MIN_ELIGIBLE_MINUTES:
             continue
         zero_fraction = sum(value == 0 for value, _ in eligible_minutes) / len(eligible_minutes)
-        assessments[key] = None
-        if zero_fraction >= BROKEN_ZERO_FRACTION:
-            median_samples = sorted(sample_count for _, sample_count in eligible_minutes)[
-                len(eligible_minutes) // 2
-            ]
-            assessments[key] = (
-                f"p95 is 0ms in {zero_fraction:.0%} of minutes despite ~{median_samples:,.0f} "
-                "sampled spans/min: durations aren't being measured (e.g. a frozen clock)"
-            )
+        if zero_fraction < BROKEN_ZERO_FRACTION:
+            assessments[key] = None
+            continue
+        median_samples = median_high(sample_count for _, sample_count in eligible_minutes)
+        assessments[key] = (
+            f"p95 is 0ms in {zero_fraction:.0%} of minutes despite ~{median_samples:,.0f} "
+            "sampled spans/min: durations aren't being measured (e.g. a frozen clock)"
+        )
     return assessments

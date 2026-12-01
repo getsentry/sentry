@@ -98,16 +98,14 @@ class Baseline:
     def __init__(
         self, shapes: Mapping[SeriesKey, SeriesShape], cfg: BaselineConfig | None = None
     ) -> None:
-        self.shapes = shapes  # Daily hour-of-day shapes, see inputs.shapes.
+        self.shapes = shapes
         self.cfg = cfg or BaselineConfig()
 
     def shape(self, key: SeriesKey, t: datetime) -> float:
-        """The seasonal shape of t's hour, relative to the series' scale.
+        """The seasonal shape of t's hour relative to the series' scale, or 1.0 without one.
 
-        Relative shapes keep a level in the series' own units whether or not it has stored
-        shapes, so a level frozen before a series' first daily build still projects correctly
-        after it. An hour without a shape carries a neighbour's (see SeriesShape.carried); a
-        series without stored shapes is flat.
+        Relative shapes keep a level in the series' units, so a level frozen before the first
+        daily build still projects correctly after it.
         """
         stored = self.shapes.get(key)
         if stored is None:

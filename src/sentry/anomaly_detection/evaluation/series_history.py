@@ -5,7 +5,7 @@ from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from statistics import median
+from statistics import median, median_high
 from typing import Literal, NamedTuple
 
 from sentry.anomaly_detection.contracts import (
@@ -300,14 +300,18 @@ class SeriesHistory:
     def _value_at(self, key: SeriesKey, minute: datetime) -> float | None:
         return self.series.get(key, {}).get(minute)
 
+    def _weights(self, key: SeriesKey) -> Series | None:
+        denominator_key = weight_key(key)
+        return self.series.get(denominator_key) if denominator_key else None
+
     def _trailing_hour_median(self, key: SeriesKey, minute: datetime) -> float:
         series = self.series.get(key, {})
-        values = sorted(
+        values = [
             value
             for offset in range(1, 61)
             if (value := series.get(minute - offset * MINUTE)) is not None
-        )
-        return values[len(values) // 2] if values else 0.0
+        ]
+        return median_high(values) if values else 0.0
 
     def _ratio_prior(self, key: SeriesKey, minute: datetime) -> float:
         """Size changes against a one-event prior at the usual volume, not an exact zero."""
@@ -333,16 +337,13 @@ class SeriesHistory:
             return self.baseline.anchored(
                 key, minute, frozen.level, frozen.sigma, frozen.point_count
             )
-        denominator_key = weight_key(key)
         return self.baseline.expected(
             key,
             self.series.get(key, {}),
             minute,
             state.excluded_minutes,
-            weights=self.series.get(denominator_key) if denominator_key else None,
-            pending={check.minute for check in state.recent_minutes if check.is_flagged}
-            if denominator_key
-            else None,
+            weights=self._weights(key),
+            pending={check.minute for check in state.recent_minutes if check.is_flagged},
         )
 
     def step_series(
@@ -374,10 +375,12 @@ class SeriesHistory:
                 [WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, None)],
                 maxlen=max(config.count_window_minutes) + count_windows.LOOKBACK_MINUTES + 1,
             )
+        prefix_sums = state.count_prefix_sums if uses_count_windows else None
         # Exclusions only affect recent baseline windows; the open episode's reference is frozen.
         baseline_horizon = self.baseline.cfg.window_min + self.baseline.cfg.reach_back_min
         state.excluded_minutes.discard(minute - (baseline_horizon + 1) * MINUTE)
 
+        is_upward = rule.direction == "up"
         numerator_events, denominator_count, denominator_samples = (
             (self._value_at(part_key, minute) for part_key in parts)
             if parts
@@ -387,28 +390,21 @@ class SeriesHistory:
             numerator_events is None or not denominator_count or not denominator_samples
         )
         missing_share_samples = is_sampled_share and not samples
-        missing_drop_samples = (
-            rule.direction == "down" and sample_key in self.series and samples is None
-        )
+        missing_drop_samples = not is_upward and sample_key in self.series and samples is None
         if actual is None or missing_rate_parts or missing_share_samples or missing_drop_samples:
-            if uses_count_windows:
-                assert state.count_prefix_sums is not None
-                # Explicit zero sample trials contribute nothing; unknown coverage invalidates the window.
-                has_zero_trials = (is_sampled_share and samples == 0) or (
-                    key.signal == Signal.FAILED_RATE
-                    and denominator_samples == numerator_events == 0
-                )
-                count_windows.record_gap(
-                    state.count_prefix_sums, minute, is_missing=not has_zero_trials
-                )
-            self._record_unavailable_minute(state, minute, is_slowdown)
+            # Explicit zero sample trials contribute nothing; unknown coverage invalidates the window.
+            has_zero_trials = (is_sampled_share and samples == 0) or (
+                key.signal == Signal.FAILED_RATE and denominator_samples == numerator_events == 0
+            )
+            self._record_unavailable_minute(
+                state, prefix_sums, minute, is_slowdown, is_missing=not has_zero_trials
+            )
             return None
         expectation = self._baseline_expectation(key, state, minute)
         if expectation is None:
-            if uses_count_windows:
-                assert state.count_prefix_sums is not None
-                count_windows.record_gap(state.count_prefix_sums, minute, is_missing=True)
-            self._record_unavailable_minute(state, minute, is_slowdown)
+            self._record_unavailable_minute(
+                state, prefix_sums, minute, is_slowdown, is_missing=True
+            )
             return None
         observation = MinuteObservation(
             actual, samples, numerator_events, denominator_count, denominator_samples
@@ -416,7 +412,6 @@ class SeriesHistory:
 
         prior = self._ratio_prior(key, minute)
         ratio = (actual + prior) / (expectation.expected + prior)
-        is_upward = rule.direction == "up"
         clears_min_ratio = (
             ratio >= config.min_change_ratio if is_upward else ratio <= 1 / config.min_change_ratio
         )
@@ -442,10 +437,9 @@ class SeriesHistory:
                     >= config.min_samples_per_minute
                 ),
             )
-        minute_has_min_samples = support.has_min_samples
         is_flagged = outside_baseline_band and support.can_flag
         blocks_recovery = outside_baseline_band
-        can_count_recovery = minute_has_min_samples
+        can_count_recovery = support.has_min_samples
         if is_slowdown:
             state.recent_slowdown_ratios.append(
                 ratio if (samples or 0) >= config.sustained_slowdown_min_samples else None
@@ -453,10 +447,9 @@ class SeriesHistory:
 
         deviation = Deviation(actual, expectation.expected, ratio, z_score)
         window_hit: WindowHit | None = None
-        if uses_count_windows:
-            assert state.count_prefix_sums is not None
+        if prefix_sums is not None:
             count_windows.record_observation(
-                state.count_prefix_sums,
+                prefix_sums,
                 minute,
                 expectation,
                 observation,
@@ -479,7 +472,7 @@ class SeriesHistory:
                     deviation = window_hit.deviation
                     is_flagged = blocks_recovery = True
                 elif state.active_episode is not None and (
-                    state.active_window_minutes is not None or not minute_has_min_samples
+                    state.active_window_minutes is not None or not support.has_min_samples
                 ):
                     recovery_check = count_windows.evaluate_pooled_recovery(
                         state, expectation, config, self.baseline
@@ -506,11 +499,20 @@ class SeriesHistory:
             can_count_recovery=can_count_recovery,
             # Pooled recovery can be measurable without making the raw minute
             # trustworthy. Only a strong window hit replaces its deviation.
-            can_update_peak=is_flagged or minute_has_min_samples,
+            can_update_peak=is_flagged or support.has_min_samples,
         )
 
     @staticmethod
-    def _record_unavailable_minute(state: SeriesState, minute: datetime, is_slowdown: bool) -> None:
+    def _record_unavailable_minute(
+        state: SeriesState,
+        prefix_sums: deque[WindowPrefixSum] | None,
+        minute: datetime,
+        is_slowdown: bool,
+        *,
+        is_missing: bool,
+    ) -> None:
+        if prefix_sums is not None:
+            count_windows.record_gap(prefix_sums, minute, is_missing=is_missing)
         state.recent_minutes.append(MinuteCheck(minute, is_flagged=False, actual=None))
         state.escalation_streak_ratios.clear()
         if is_slowdown:
@@ -583,13 +585,12 @@ class SeriesHistory:
             peak_ratio=ratio,
             open_ratio=ratio,
         )
-        denominator_key = weight_key(key)
         anchor_expectation = self.baseline.expected(
             key,
             self.series[key],
             anchor_minute,
             state.excluded_minutes,
-            weights=self.series.get(denominator_key) if denominator_key else None,
+            weights=self._weights(key),
         )
         if anchor_expectation is None:
             anchor_minute, anchor_expectation = minute, expectation
@@ -651,16 +652,15 @@ class SeriesHistory:
             episode.recent_ratio = (
                 median(episode_slowdown_ratios) if len(episode_slowdown_ratios) >= 15 else None
             )
+            sustained = config.sustained_slowdown
             if (
-                config.sustained_slowdown
+                sustained
                 and episode.sustained_at is None
                 and episode.recent_ratio is not None
+                and episode.recent_ratio >= sustained.min_median_ratio
+                and elapsed_minutes >= sustained.min_duration_minutes
             ):
-                if (
-                    episode.recent_ratio >= config.sustained_slowdown.min_median_ratio
-                    and elapsed_minutes >= config.sustained_slowdown.min_duration_minutes
-                ):
-                    episode.sustained_at = minute
+                episode.sustained_at = minute
         state.excluded_minutes.add(minute)
         direction_sign = 1 if rule.direction == "up" else -1
         if can_update_peak and (ratio - episode.peak_ratio) * direction_sign > 0:
