@@ -218,6 +218,41 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         assert timeseries["meta"]["valueType"] == "integer"
         assert timeseries["meta"]["valueUnit"] is None
 
+    def test_timeseries_attribute_aggregates_keep_the_attribute_type(self) -> None:
+        """The metric unit belongs to `value`; aggregates of other attributes keep their own type."""
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "browser.web_vital.lcp",
+                    100.0,
+                    "distribution",
+                    metric_unit="millisecond",
+                    timestamp=self.start + timedelta(hours=1),
+                    attributes={"score.ratio.lcp": 0.5},
+                )
+            ]
+        )
+
+        y_axis = (
+            "avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)"
+        )
+        response = self._do_request(
+            data={
+                "start": self.start,
+                "end": self.end,
+                "interval": "1h",
+                "yAxis": y_axis,
+                "project": self.project.id,
+                "dataset": "tracemetrics",
+            },
+        )
+        assert response.status_code == 200, response.content
+
+        timeseries = response.data["timeSeries"][0]
+        assert timeseries["yAxis"] == y_axis
+        assert timeseries["meta"]["valueType"] == "percentage"
+        assert timeseries["meta"]["valueUnit"] is None
+
     def test_timeseries_count_aggregates_return_integer_in_meta(self) -> None:
         """Test that count aggregates return integer in the timeseries meta."""
         metric_values = [100, 0, 200, 150, 0, 50]
@@ -530,12 +565,11 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         self, vital: str, ratio: float, hour: int, transaction: str = "/"
     ) -> TraceItem:
         return self.create_trace_metric(
-            f"browser.web_vital.{vital}.score",
-            ratio,
+            f"browser.web_vital.{vital}",
+            1000.0,
             "distribution",
-            metric_unit="ratio",
             timestamp=self.start + timedelta(hours=hour, minutes=1),
-            attributes={"sentry.segment.name": transaction},
+            attributes={"sentry.segment.name": transaction, f"score.ratio.{vital}": ratio},
         )
 
     def test_web_vital_total_performance_score(self) -> None:
@@ -555,7 +589,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
                 "start": self.start,
                 "end": self.end,
                 "interval": "1h",
-                "yAxis": "performance_score(measurements.score.total)",
+                "yAxis": "performance_score()",
                 "project": self.project.id,
                 "dataset": "tracemetrics",
             },
@@ -564,7 +598,7 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
         assert response.status_code == 200, response.content
         assert len(response.data["timeSeries"]) == 1
         timeseries = response.data["timeSeries"][0]
-        assert timeseries["yAxis"] == "performance_score(measurements.score.total)"
+        assert timeseries["yAxis"] == "performance_score()"
         # only the vitals with data in each bucket contribute their weight (LCP 0.30, CLS 0.15)
         assert [bucket["value"] for bucket in timeseries["values"]] == pytest.approx(
             [(1.0 * 0.30 + 0.5 * 0.15) / 0.45, 0.5, 1.0]
@@ -593,9 +627,9 @@ class OrganizationEventsStatsTraceMetricsEndpointTest(OrganizationEventsEndpoint
                 "start": self.start,
                 "end": self.end,
                 "interval": "1h",
-                "yAxis": "opportunity_score(measurements.score.total)",
+                "yAxis": "opportunity_score()",
                 "groupBy": ["transaction"],
-                "orderby": "-opportunity_score(measurements.score.total)",
+                "orderby": "-opportunity_score()",
                 "project": self.project.id,
                 "dataset": "tracemetrics",
                 "excludeOther": 0,

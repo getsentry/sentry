@@ -93,9 +93,7 @@ describe('ProjectKeys', () => {
     const otlpEndpoint = screen.getByRole('textbox', {name: 'OTLP Endpoint'});
     expect(otlpEndpoint).toHaveValue(`${projectKeys[0].dsn.integration}otlp`);
 
-    const otlpLogsEndpoint = screen.getByRole('textbox', {
-      name: 'OTLP Logs Endpoint',
-    });
+    const otlpLogsEndpoint = screen.getByRole('textbox', {name: 'OTLP Logs Endpoint'});
     expect(otlpLogsEndpoint).toHaveValue(projectKeys[0].dsn.otlp_logs);
 
     const otlpTracesEndpoint = screen.getByRole('textbox', {
@@ -123,6 +121,16 @@ describe('ProjectKeys', () => {
     });
     // this is empty in the default ProjectKey
     expect(unrealEndpoint).toHaveValue('');
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Heroku Drains'}));
+    const firOtlpEndpoint = await screen.findByRole('textbox', {name: 'OTLP Endpoint'});
+    expect(firOtlpEndpoint).toHaveValue(`${projectKeys[0].dsn.integration}otlp`);
+    const herokuLogDrainUrl = await screen.findByRole('textbox', {
+      name: 'Heroku Log Drain URL',
+    });
+    expect(herokuLogDrainUrl).toHaveValue(
+      `${projectKeys[0].dsn.integration}heroku/logs?sentry_key=${projectKeys[0].public}`
+    );
   });
 
   it('renders for javascript project', async () => {
@@ -134,9 +142,7 @@ describe('ProjectKeys', () => {
 
     const expandButton = screen.queryByRole('button', {name: 'Expand'});
     const dsn = await screen.findByRole('textbox', {name: 'DSN'});
-    const minidumpEndpoint = screen.queryByRole('textbox', {
-      name: 'Minidump Endpoint',
-    });
+    const minidumpEndpoint = screen.queryByRole('textbox', {name: 'Minidump Endpoint'});
     const unrealEndpoint = screen.queryByRole('textbox', {
       name: 'Unreal Engine Endpoint',
     });
@@ -169,9 +175,7 @@ describe('ProjectKeys', () => {
 
     const expandButton = screen.queryByRole('button', {name: 'Expand'});
     const dsn = await screen.findByRole('textbox', {name: 'DSN'});
-    const minidumpEndpoint = screen.queryByRole('textbox', {
-      name: 'Minidump Endpoint',
-    });
+    const minidumpEndpoint = screen.queryByRole('textbox', {name: 'Minidump Endpoint'});
     const unrealEndpoint = screen.queryByRole('textbox', {
       name: 'Unreal Engine Endpoint',
     });
@@ -290,9 +294,7 @@ describe('ProjectKeys', () => {
 
     expect(enableMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({
-        data: {isActive: false},
-      })
+      expect.objectContaining({data: {isActive: false}})
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Enable'}));
@@ -300,9 +302,7 @@ describe('ProjectKeys', () => {
 
     expect(enableMock).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({
-        data: {isActive: true},
-      })
+      expect.objectContaining({data: {isActive: true}})
     );
   });
 

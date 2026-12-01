@@ -1,33 +1,43 @@
-import {useEffect, useRef} from 'react';
-import styled from '@emotion/styled';
+import {Fragment, useEffect, useRef} from 'react';
+import {Outlet, useMatches} from 'react-router';
+import {useTheme} from '@emotion/react';
+import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
-import {useInfiniteQuery, useMutation, useQueryClient} from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+  type UseInfiniteQueryResult,
+} from '@tanstack/react-query';
 
-import {Button} from '@sentry/scraps/button';
+import {FeatureBadge} from '@sentry/scraps/badge';
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
+import {SplitPanel} from '@sentry/scraps/splitPanel';
 
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
-import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
+import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
-import {useResizable} from 'sentry/utils/useResizable';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {inboxItemsApiOptions, updateInboxItemsMutationOptions} from './inboxApiOptions';
-import {InboxFilterMenu, InboxFilterPills} from './inboxFilters';
 import {InboxItemList} from './inboxItemList';
-import {InboxItemPreview} from './inboxItemPreview';
-import type {InboxFilters, InboxItem, InboxSubject} from './types';
-import {useInboxFilters} from './useInboxFilters';
-import {getInboxSubjectFromPath, hasInboxFilters} from './utils';
+import {InboxListHeader} from './inboxListHeader';
+import {
+  INBOX_SUBJECT_TYPES,
+  type InboxFilters,
+  type InboxItem,
+  type InboxSubjectRef,
+} from './types';
+import {useInboxFilters, type SetInboxFilters} from './useInboxFilters';
+import {hasInboxFilters} from './utils';
 
 const INBOX_LIST_SIZE_STORAGE_KEY = 'universal-inbox-list-size';
 const INBOX_LIST_DEFAULT_SIZE = 480;
@@ -37,7 +47,7 @@ const INBOX_LIST_MAX_SIZE = 640;
 interface UseMarkInboxItemReadOnViewOptions {
   isPending: boolean;
   item: InboxItem | undefined;
-  subject: InboxSubject | null;
+  subject: InboxSubjectRef | null;
 }
 
 function useMarkInboxItemReadOnView({
@@ -50,39 +60,104 @@ function useMarkInboxItemReadOnView({
   const {mutate: updateInboxItems} = useMutation(
     updateInboxItemsMutationOptions({organization, queryClient})
   );
-  // Last activity seen per subject when it was marked read, so a failed request is not
-  // retried in a loop. Undefined means it was marked before its item was loaded.
-  const attemptedRef = useRef(new Map<string, string | undefined>());
+  // Last activity seen during the current visit, so a failed request is not retried
+  // in a loop. Undefined means it was marked before its item was loaded.
+  const attemptedRef = useRef<{
+    lastActivityAt: string | undefined;
+    subjectKey: string;
+  } | null>(null);
 
   const isUnread = item?.isUnread;
   const lastActivityAt = item?.lastActivityAt;
 
   useEffect(() => {
-    if (!subject || isPending || isUnread === false) {
+    const subjectKey = subject ? `${subject.type}:${subject.id}` : null;
+    if (attemptedRef.current?.subjectKey !== subjectKey) {
+      attemptedRef.current = null;
+    }
+    if (!subject || !subjectKey || isPending) {
       return;
     }
-    const subjectKey = `${subject.subjectType}:${subject.subjectId}`;
-    const attemptedActivity = attemptedRef.current.get(subjectKey);
+    const attemptedActivity = attemptedRef.current?.lastActivityAt;
     const alreadyAttempted =
-      attemptedRef.current.has(subjectKey) &&
+      attemptedRef.current !== null &&
       (attemptedActivity === undefined || attemptedActivity === lastActivityAt);
 
-    attemptedRef.current.set(subjectKey, lastActivityAt);
-    if (!alreadyAttempted) {
+    attemptedRef.current = {subjectKey, lastActivityAt};
+    // Remember already-read items too, so explicitly marking the open item unread
+    // does not immediately mark it read again without new activity.
+    if (!alreadyAttempted && isUnread !== false) {
       updateInboxItems({subject, update: {isRead: true}});
     }
   }, [subject, isPending, isUnread, lastActivityAt, updateInboxItems]);
 }
 
-interface InboxListBodyProps {
+interface InboxListProps {
   filters: InboxFilters;
-  onClearFilters: () => void;
-  selectedSubject: InboxSubject | null;
+  selectedSubject: InboxSubjectRef | null;
+  setFilters: SetInboxFilters;
 }
 
-function InboxListBody({filters, onClearFilters, selectedSubject}: InboxListBodyProps) {
+function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
   const organization = useOrganization();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const queryOptions = inboxItemsApiOptions(organization, filters);
+  const query = useInfiniteQuery(queryOptions);
+  const items = query.data?.pages.flatMap(page => page.json) ?? [];
+
+  const selectedItem = selectedSubject
+    ? items.find(
+        item =>
+          item.subject.type === selectedSubject.type &&
+          item.subject.id === selectedSubject.id
+      )
+    : undefined;
+  useMarkInboxItemReadOnView({
+    subject: selectedSubject,
+    item: selectedItem,
+    isPending: query.isPending,
+  });
+
+  return (
+    <ListItemCheckboxProvider
+      hits={items.length}
+      knownIds={items.map(item => item.id)}
+      endpointOptions={parseQueryKey(queryOptions.queryKey).options}
+    >
+      <InboxListHeader filters={filters} setFilters={setFilters} />
+      <Container ref={scrollContainerRef} flex={1} overflowY="auto" minHeight={0}>
+        <InboxListBody
+          scrollContainerRef={scrollContainerRef}
+          query={query}
+          items={items}
+          filters={filters}
+          onClearFilters={() =>
+            void setFilters({subjectType: null, eventType: null, recipient: null})
+          }
+          selectedItemId={selectedItem?.id ?? null}
+        />
+      </Container>
+    </ListItemCheckboxProvider>
+  );
+}
+
+interface InboxListBodyProps {
+  filters: InboxFilters;
+  items: InboxItem[];
+  onClearFilters: () => void;
+  query: UseInfiniteQueryResult;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  selectedItemId: string | null;
+}
+
+function InboxListBody({
+  query,
+  scrollContainerRef,
+  items,
+  filters,
+  onClearFilters,
+  selectedItemId,
+}: InboxListBodyProps) {
   const {
     data,
     isPending,
@@ -90,32 +165,43 @@ function InboxListBody({filters, onClearFilters, selectedSubject}: InboxListBody
     refetch,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
-  } = useInfiniteQuery(queryOptions);
-  const items = data?.pages.flatMap(page => page.json) ?? [];
+    isFetchNextPageError,
+  } = query;
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
-  const selectedItem = selectedSubject
-    ? items.find(
-        item =>
-          item.subjectType === selectedSubject.subjectType &&
-          item.subjectId === selectedSubject.subjectId
-      )
-    : undefined;
-  useMarkInboxItemReadOnView({
-    subject: selectedSubject,
-    item: selectedItem,
-    isPending,
-  });
+  // Recheck the footer after each page, even if the fetch finished between renders.
+  useEffect(() => {
+    const footer = loadMoreRef.current;
+    if (
+      !footer ||
+      !data ||
+      isFetching ||
+      isFetchNextPageError ||
+      !('IntersectionObserver' in window)
+    ) {
+      return;
+    }
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          void fetchNextPage({cancelRefetch: false});
+        }
+      },
+      {root: scrollContainerRef.current, rootMargin: '0px 0px 200px'}
+    );
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, [data, isFetching, isFetchNextPageError, fetchNextPage, scrollContainerRef]);
 
-  if (isError && items.length === 0) {
+  if (isError && !isFetchNextPageError && items.length === 0) {
     return <LoadingError onRetry={refetch} />;
   }
 
-  if (items.length === 0) {
+  // Loaded pages can be emptied by removals while later pages still have items
+  if (!isPending && items.length === 0 && !hasNextPage) {
     return hasInboxFilters(filters) ? (
       <EmptyState
         padding="2xl"
@@ -136,100 +222,134 @@ function InboxListBody({filters, onClearFilters, selectedSubject}: InboxListBody
   }
 
   return (
-    <ListItemCheckboxProvider
-      hits={items.length}
-      knownIds={items.map(item => item.id)}
-      endpointOptions={safeParseQueryKey(queryOptions.queryKey)?.options}
-    >
+    <Fragment>
       <InboxItemList
         items={items}
-        selectedItemId={selectedItem?.id ?? null}
+        selectedItemId={selectedItemId}
         filters={filters}
+        isLoading={isPending || isFetchingNextPage}
       />
       {hasNextPage && (
-        <Flex justify="center" padding="md xl">
-          <Button
-            size="sm"
-            busy={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-            icon={<IconChevron direction="down" />}
-          >
-            {t('Show more')}
-          </Button>
+        <Flex ref={loadMoreRef} justify="center" padding="md xl">
+          {isFetchNextPageError ? (
+            <LoadingError
+              message={t('Unable to load more inbox items.')}
+              onRetry={() => void fetchNextPage({cancelRefetch: false})}
+            />
+          ) : (
+            <Button
+              size="sm"
+              busy={isFetchingNextPage}
+              onClick={() => void fetchNextPage({cancelRefetch: false})}
+              icon={<IconChevron direction="down" />}
+            >
+              {t('Show more')}
+            </Button>
+          )}
         </Flex>
       )}
-    </ListItemCheckboxProvider>
+    </Fragment>
   );
 }
 
 function InboxContent() {
   const [filters, setFilters] = useInboxFilters();
-  const {id} = useParams<{id?: string}>();
-  const location = useLocation();
-  const listContainerRef = useRef<HTMLDivElement>(null);
+  const previewMatch = useMatches().at(-1);
+  const handle = previewMatch?.handle;
+  const subjectType =
+    handle && typeof handle === 'object' && 'inboxSubjectType' in handle
+      ? INBOX_SUBJECT_TYPES.find(type => type === handle.inboxSubjectType)
+      : undefined;
+  const subjectId = previewMatch?.params.id;
+  const selectedSubject =
+    subjectType && subjectId ? {type: subjectType, id: subjectId} : null;
+  const organization = useOrganization();
+  const theme = useTheme();
+  // On narrow screens, the split view turns into separate list and details views
+  const isSplitView = useResponsivePropValue({zero: false, '4xl': true});
   const [storedSize, setStoredSize] = useSyncedLocalStorageState(
     INBOX_LIST_SIZE_STORAGE_KEY,
     INBOX_LIST_DEFAULT_SIZE
   );
-  const {onMouseDown: handleStartResize, size} = useResizable({
-    ref: listContainerRef,
-    initialSize: storedSize,
-    minWidth: INBOX_LIST_MIN_SIZE,
-    maxWidth: INBOX_LIST_MAX_SIZE,
-    onResizeEnd: setStoredSize,
-  });
 
-  const selectedSubject = getInboxSubjectFromPath(location.pathname, id);
+  const list = (
+    <Stack
+      as="section"
+      aria-label={t('Inbox items')}
+      flex={1}
+      minWidth={0}
+      minHeight={0}
+      // Stays mounted while hidden so its loaded pages and checkbox state are kept.
+      display={selectedSubject && !isSplitView ? 'none' : 'flex'}
+    >
+      <InboxList
+        filters={filters}
+        setFilters={setFilters}
+        selectedSubject={selectedSubject}
+      />
+    </Stack>
+  );
+
+  const preview = (
+    <Stack
+      as="section"
+      aria-label={t('Inbox item preview')}
+      flex={1}
+      minWidth={0}
+      minHeight={0}
+      display={selectedSubject || isSplitView ? 'flex' : 'none'}
+    >
+      {selectedSubject && !isSplitView && (
+        <Flex
+          align="center"
+          padding="md xl"
+          minHeight={theme.form.sm.height}
+          borderBottomColor="primary"
+          flexShrink={0}
+        >
+          <LinkButton
+            size="xs"
+            variant="link"
+            icon={<IconArrow direction="left" />}
+            to={{pathname: `/organizations/${organization.slug}/inbox/`, query: filters}}
+          >
+            {t('Back to inbox')}
+          </LinkButton>
+        </Flex>
+      )}
+      {/* Keyed so that selecting another item starts the preview scrolled to the top */}
+      <Stack
+        key={selectedSubject ? `${subjectType}:${subjectId}` : undefined}
+        flex={1}
+        minHeight={0}
+        overflowY="auto"
+      >
+        <AnalyticsArea name="inbox.preview" overrideParent>
+          <Outlet />
+        </AnalyticsArea>
+      </Stack>
+    </Stack>
+  );
+
+  if (!isSplitView) {
+    return (
+      <Stack flex={1} minWidth={0} minHeight={0}>
+        {list}
+        {preview}
+      </Stack>
+    );
+  }
 
   return (
-    <Grid columns="max-content minmax(0, 1fr)" flex={1} minHeight={0}>
-      <Stack
-        ref={listContainerRef}
-        position="relative"
-        // useResizable writes an inline width, so the initial width is also set inline.
-        style={{width: `${storedSize}px`}}
-        minWidth={0}
-        minHeight={0}
-        borderRight="primary"
-      >
-        <Stack gap="md" padding="md xl" borderBottom="primary">
-          <Flex justify="end">
-            <InboxFilterMenu filters={filters} setFilters={setFilters} />
-          </Flex>
-          <InboxFilterPills filters={filters} setFilters={setFilters} />
-        </Stack>
-        <Container flex={1} overflowY="auto" minHeight={0}>
-          <InboxListBody
-            filters={filters}
-            onClearFilters={() => void setFilters({subjectType: null, eventType: null})}
-            selectedSubject={selectedSubject}
-          />
-        </Container>
-        <Container top="0" right="0" bottom="0" width="8px" position="absolute">
-          {props => (
-            <ResizeHandle
-              {...props}
-              onMouseDown={handleStartResize}
-              onDoubleClick={() => setStoredSize(INBOX_LIST_DEFAULT_SIZE)}
-              atMinWidth={size === INBOX_LIST_MIN_SIZE}
-              atMaxWidth={size === INBOX_LIST_MAX_SIZE}
-            />
-          )}
-        </Container>
-      </Stack>
-      {/* Keyed so that selecting another item starts the preview scrolled to the top */}
-      <Container
-        key={
-          selectedSubject
-            ? `${selectedSubject.subjectType}:${selectedSubject.subjectId}`
-            : undefined
-        }
-        overflowY="auto"
-        minHeight={0}
-      >
-        <InboxItemPreview subject={selectedSubject} />
-      </Container>
-    </Grid>
+    <SplitPanel
+      defaultSize={INBOX_LIST_DEFAULT_SIZE}
+      initialSize={storedSize}
+      minSize={INBOX_LIST_MIN_SIZE}
+      maxSize={INBOX_LIST_MAX_SIZE}
+      onResizeEnd={({endSize}) => setStoredSize(endSize)}
+      sized={list}
+      fill={preview}
+    />
   );
 }
 
@@ -242,34 +362,17 @@ export default function Inbox() {
 
   return (
     <SentryDocumentTitle title={t('Inbox')} orgSlug={organization.slug}>
-      <TopBar.Slot name="breadcrumbs" title={{type: 'page-title', label: t('Inbox')}} />
+      <TopBar.Slot
+        name="breadcrumbs"
+        title={{
+          type: 'page-title',
+          label: t('Inbox'),
+          trailingActions: {type: 'badge', element: <FeatureBadge type="alpha" />},
+        }}
+      />
       <Stack flex={1} minHeight={0} background="primary" overflow="hidden" contain="size">
         <InboxContent />
       </Stack>
     </SentryDocumentTitle>
   );
 }
-
-const ResizeHandle = styled('div')<{atMaxWidth: boolean; atMinWidth: boolean}>`
-  z-index: ${p => p.theme.zIndex.drawer + 2};
-  cursor: ${p => (p.atMinWidth ? 'e-resize' : p.atMaxWidth ? 'w-resize' : 'ew-resize')};
-
-  &:hover,
-  &:active {
-    &::after {
-      background: ${p => p.theme.tokens.graphics.accent.vibrant};
-    }
-  }
-
-  &::after {
-    content: '';
-    position: absolute;
-    right: -2px;
-    top: 0;
-    bottom: 0;
-    width: 4px;
-    opacity: 0.8;
-    background: transparent;
-    transition: background ${p => p.theme.motion.smooth.slow} 0.1s;
-  }
-`;

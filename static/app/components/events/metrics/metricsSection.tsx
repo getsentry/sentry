@@ -73,9 +73,7 @@ function MetricsSectionContent({event, traceId}: {event: Event; traceId: string}
 
   const onOpenMetricsDrawer = (e: React.MouseEvent) => {
     e.stopPropagation();
-    trackAnalytics('metrics.issue_details.drawer_opened', {
-      organization,
-    });
+    trackAnalytics('metrics.issue_details.drawer_opened', {organization});
 
     setIsDrawerInUrl(true);
   };

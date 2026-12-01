@@ -15,6 +15,7 @@ from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.eap.utils import (
     attribute_name_exists,
     check_attribute_names_exist,
+    get_stats_chunk_count,
     resolve_and_parse_formula,
     serialize_search_type,
 )
@@ -37,6 +38,43 @@ def test_serialize_search_type_maps_to_the_public_type_name(
     search_type: SearchType, expected: str
 ) -> None:
     assert serialize_search_type(search_type) == expected
+
+
+@pytest.mark.parametrize(
+    ("attribute_count", "min_chunks", "expected"),
+    [
+        (0, 2, 2),
+        (140, 1, 1),
+        (141, 1, 2),
+        (1120, 2, 8),
+        (1121, 2, 9),
+        (3360, 2, 24),
+        (3361, 2, 25),
+        (2800, 4, 20),
+    ],
+)
+def test_get_stats_chunk_count(attribute_count: int, min_chunks: int, expected: int) -> None:
+    assert get_stats_chunk_count(attribute_count, min_chunks) == expected
+
+
+@pytest.mark.parametrize(
+    ("attribute_count", "max_buckets", "expected"),
+    [
+        (0, 75, 2),
+        (220, 75, 2),
+        (266, 75, 2),
+        (267, 75, 3),
+        (3000, 75, 23),
+        # 10_000 // 50 is above MAX_STATS_REQUEST_ATTRIBUTES, so that limit still applies
+        (281, 50, 3),
+        # Snuba treats zero as 10 buckets, and MAX_STATS_REQUEST_ATTRIBUTES still applies
+        (281, 0, 3),
+    ],
+)
+def test_get_stats_chunk_count_caps_response_rows(
+    attribute_count: int, max_buckets: int, expected: int
+) -> None:
+    assert get_stats_chunk_count(attribute_count, 2, max_buckets=max_buckets) == expected
 
 
 def test_attribute_name_exists_gives_up_past_the_page_bound() -> None:

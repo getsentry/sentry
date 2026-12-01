@@ -1,6 +1,5 @@
 import {lazy, useEffect, useRef} from 'react';
 import {skipToken, useQueries} from '@tanstack/react-query';
-import {useQueryState} from 'nuqs';
 
 import {Flex, Stack} from '@sentry/scraps/layout';
 
@@ -13,7 +12,6 @@ import type {Event} from 'sentry/types/event';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getStacktraceBody} from 'sentry/utils/getStacktraceBody';
-import {parseAsBooleanLiteral} from 'sentry/utils/url/parseAsBooleanLiteral';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 const SplitDiffLazy = lazy(() => import('sentry/components/splitDiff'));
@@ -62,14 +60,9 @@ export function IssueDiff({
   hasSimilarityEmbeddingsProjectFeature,
 }: IssueDiffProps) {
   const organization = useOrganization();
-  const [similarityEmbeddings] = useQueryState(
-    'similarityEmbeddings',
-    parseAsBooleanLiteral
-  );
   const hasTrackedAnalytics = useRef(false);
 
-  const hasSimilarityEmbeddingsFeature =
-    hasSimilarityEmbeddingsProjectFeature || similarityEmbeddings === true;
+  const hasSimilarityEmbeddingsFeature = hasSimilarityEmbeddingsProjectFeature ?? false;
 
   const newestFirst = isStacktraceNewestFirst();
 

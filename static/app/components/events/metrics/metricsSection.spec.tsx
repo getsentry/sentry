@@ -24,9 +24,7 @@ import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 
 const TRACE_ID = '00000000000000000000000000000000';
 
-const organization = OrganizationFixture({
-  features: ['tracemetrics-enabled'],
-});
+const organization = OrganizationFixture({features: ['tracemetrics-enabled']});
 
 const project = ProjectFixture();
 const group = GroupFixture();
@@ -57,18 +55,10 @@ describe('MetricsSection', () => {
     PageFiltersStore.onInitializeUrlState({
       projects: [parseInt(project.id, 10)],
       environments: [],
-      datetime: {
-        period: '14d',
-        start: null,
-        end: null,
-        utc: null,
-      },
+      datetime: {period: '14d', start: null, end: null, utc: null},
     });
 
-    MockApiClient.addMockResponse({
-      url: '/projects/',
-      body: [project],
-    });
+    MockApiClient.addMockResponse({url: '/projects/', body: [project]});
 
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
@@ -149,9 +139,7 @@ describe('MetricsSection', () => {
         ],
       },
     });
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
     await userEvent.click(
       await screen.findByRole('button', {name: 'Toggle trace details'})
     );
@@ -160,25 +148,17 @@ describe('MetricsSection', () => {
   });
 
   it('renders empty when no trace id', () => {
-    const eventWithoutTrace = EventFixture({
-      contexts: {},
-    });
+    const eventWithoutTrace = EventFixture({contexts: {}});
 
-    render(<MetricsSection event={eventWithoutTrace} />, {
-      organization,
-    });
+    render(<MetricsSection event={eventWithoutTrace} />, {organization});
 
     expect(screen.queryByText(/Metrics/)).not.toBeInTheDocument();
   });
 
   it('does not render when feature flag is disabled', () => {
-    const orgWithoutFeature = OrganizationFixture({
-      features: [],
-    });
+    const orgWithoutFeature = OrganizationFixture({features: []});
 
-    render(<MetricsSection event={event} />, {
-      organization: orgWithoutFeature,
-    });
+    render(<MetricsSection event={event} />, {organization: orgWithoutFeature});
 
     expect(screen.queryByText(/Metrics/)).not.toBeInTheDocument();
   });
@@ -186,15 +166,10 @@ describe('MetricsSection', () => {
   it('renders empty when no metrics data', async () => {
     const mockRequestEmpty = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
-      body: {
-        data: [],
-        meta: {},
-      },
+      body: {data: [], meta: {}},
     });
 
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
 
     await waitFor(() => {
       expect(mockRequestEmpty).toHaveBeenCalledTimes(1);
@@ -210,9 +185,7 @@ describe('MetricsSection', () => {
       initialRouterConfig: {
         location: {
           pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
-          query: {
-            project: project.id,
-          },
+          query: {project: project.id},
         },
       },
     });
@@ -253,9 +226,7 @@ describe('MetricsSection', () => {
       },
     });
 
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
 
     await waitFor(() => {
       expect(mockRequestWithManyMetrics).toHaveBeenCalledTimes(1);
@@ -298,9 +269,7 @@ describe('MetricsSection', () => {
       initialRouterConfig: {
         location: {
           pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
-          query: {
-            project: project.id,
-          },
+          query: {project: project.id},
         },
       },
     });
@@ -456,9 +425,7 @@ describe('MetricsSection', () => {
       },
     });
 
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
 
     await waitFor(() => {
       expect(mockRequestWithFewMetrics).toHaveBeenCalledTimes(1);

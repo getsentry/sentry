@@ -44,10 +44,7 @@ function FlamegraphOptionsMenu({
 
   const onColorChange = useCallback(
     (opt: SelectOption<any>) => {
-      dispatch({
-        type: 'set color coding',
-        payload: opt.value,
-      });
+      dispatch({type: 'set color coding', payload: opt.value});
     },
     [dispatch]
   );
@@ -65,10 +62,7 @@ function FlamegraphOptionsMenu({
       return null;
     }
 
-    return {
-      start: new Date(start).toISOString(),
-      end: new Date(end).toISOString(),
-    };
+    return {start: new Date(start).toISOString(), end: new Date(end).toISOString()};
   }, [profilerId, start, end]);
 
   return (

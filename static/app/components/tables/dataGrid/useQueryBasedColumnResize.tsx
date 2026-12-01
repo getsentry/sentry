@@ -42,8 +42,5 @@ export function useQueryBasedColumnResize<Col extends GridColumnOrder<unknown>>(
     [columns, setWidthParam]
   );
 
-  return {
-    columns: columnsWidthWidths,
-    handleResizeColumn,
-  };
+  return {columns: columnsWidthWidths, handleResizeColumn};
 }

@@ -22,6 +22,7 @@ import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {parseCursor} from 'sentry/utils/cursor';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {MarkedText} from 'sentry/utils/marked/markedText';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {encodeSort} from 'sentry/utils/queryString';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useLocation} from 'sentry/utils/useLocation';
@@ -32,18 +33,12 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {
   ATTRIBUTE_VALUE_TYPES,
   ATTRIBUTES_STATS_PERIOD,
+  DATASET_LABELS,
   type Attribute,
-  type AttributeDataset,
 } from './projectAttributesCommon';
 import {useProjectSettingsOutlet} from './projectSettingsLayout';
 
 const ATTRIBUTES_PER_PAGE = 25;
-
-const DATASET_LABELS: Record<AttributeDataset, string> = {
-  spans: t('Spans'),
-  logs: t('Logs'),
-  tracemetrics: t('Metrics'),
-};
 
 const ALL_OPTION_VALUE = 'all';
 
@@ -154,7 +149,7 @@ function ProjectAttributesSettings() {
         title={{
           type: 'page-title',
           label: t('Attributes'),
-          trailingActions: {type: 'badge', element: <FeatureBadge type="alpha" />},
+          trailingActions: {type: 'badge', element: <FeatureBadge type="beta" />},
         }}
         subtitle={t(
           'Browse the attributes sent with your logs, metrics, and spans in the last 14 days.'
@@ -180,9 +175,7 @@ function ProjectAttributesSettings() {
           value={type}
           options={typeOptions}
           onChange={option =>
-            updateQuery({
-              type: option.value === ALL_OPTION_VALUE ? null : option.value,
-            })
+            updateQuery({type: option.value === ALL_OPTION_VALUE ? null : option.value})
           }
         />
         <Container flexGrow={1}>
@@ -224,7 +217,7 @@ function ProjectAttributesSettings() {
           />
         ))}
       </SimpleTable>
-      <Pagination pageLinks={data?.headers.Link} caption={caption} />
+      <Pagination {...getPaginationProps(data?.headers.Link)} caption={caption} />
     </SentryDocumentTitle>
   );
 }

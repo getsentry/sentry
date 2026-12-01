@@ -34,6 +34,7 @@ import {StepTitles} from './onboarding/gettingStartedDoc/step';
 import type {DocsParams, OnboardingStep} from './onboarding/gettingStartedDoc/types';
 import {useSourcePackageRegistries} from './onboarding/gettingStartedDoc/useSourcePackageRegistries';
 import {useLoadGettingStarted} from './onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
+import {PeekingBug} from './peekingBug/peekingBug';
 
 export function SetupTitle({project}: {project: Project}) {
   return (
@@ -51,31 +52,29 @@ export function SetupTitle({project}: {project: Project}) {
 
 function WaitingIndicator({project}: {project: Project}) {
   const organization = useOrganization();
-  const firstIssue = useEventWaiter({
-    eventType: 'error',
-    organization,
-    project,
-  });
+  const firstIssue = useEventWaiter({eventType: 'error', organization, project});
 
   if (!firstIssue) {
     return <EventWaitingIndicator />;
   }
 
   return (
-    <LinkButton
-      onClick={() =>
-        trackAnalytics('growth.onboarding_take_to_error', {
-          organization,
-          platform: project.platform,
-        })
-      }
-      to={`/organizations/${organization.slug}/issues/${
-        firstIssue !== true && 'id' in firstIssue ? `${firstIssue.id}/` : ''
-      }?referrer=onboarding-first-event-indicator`}
-      variant="primary"
-    >
-      {t('Take me to my error')}
-    </LinkButton>
+    <PeekingBug>
+      <LinkButton
+        onClick={() =>
+          trackAnalytics('growth.onboarding_take_to_error', {
+            organization,
+            platform: project.platform,
+          })
+        }
+        to={`/organizations/${organization.slug}/issues/${
+          firstIssue !== true && 'id' in firstIssue ? `${firstIssue.id}/` : ''
+        }?referrer=onboarding-first-event-indicator`}
+        variant="primary"
+      >
+        {t('Take me to my error')}
+      </LinkButton>
+    </PeekingBug>
   );
 }
 
@@ -134,10 +133,7 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
     isPerformanceSelected: false,
     isProfilingSelected: false,
     isReplaySelected: false,
-    sourcePackageRegistries: {
-      isLoading: isLoadingRegistry,
-      data: registryData,
-    },
+    sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
     platformOptions: {installationMode: 'auto'},
     replayOptions: {block: true, mask: true},
     isSelfHosted,
@@ -145,10 +141,7 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
   };
 
   if (currentPlatformKey === 'java' || currentPlatformKey === 'java-spring-boot') {
-    docParams.platformOptions = {
-      ...docParams.platformOptions,
-      packageManager: 'gradle',
-    };
+    docParams.platformOptions = {...docParams.platformOptions, packageManager: 'gradle'};
   }
 
   if (currentPlatformKey === 'javascript') {
@@ -200,8 +193,8 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
             as="hr"
             height="0px"
             width="95%"
-            border="none"
-            borderTop="primary"
+            borderColor="none"
+            borderTopColor="primary"
             marginTop="0"
             marginBottom="0"
           />
@@ -252,12 +245,12 @@ export default function UpdatedEmptyState({project}: {project?: Project}) {
                 right="50%"
                 top="19%"
                 height="78%"
-                borderRight="primary"
+                borderRightColor="primary"
                 display={{zero: 'none', xl: 'block'}}
               />
             </Container>
             <Container padding="0 3xl" display={{zero: 'block', xl: 'none'}}>
-              <Container as="hr" border="none" borderTop="primary" margin="0" />
+              <Container as="hr" borderColor="none" borderTopColor="primary" margin="0" />
             </Container>
             <Container padding="3xl">
               <BodyTitle>{t('Preview a Sentry Issue')}</BodyTitle>

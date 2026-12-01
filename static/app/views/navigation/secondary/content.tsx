@@ -2,12 +2,11 @@ import type {ReactNode} from 'react';
 
 import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {usePrimaryNavigation} from 'sentry/views/navigation/primaryNavigationContext';
+import type {NavigationGroup} from 'sentry/views/navigation/primaryNavigationContext';
 
 import {AdminSecondaryNavigation} from './sections/admin/adminSecondaryNavigation';
 import {DashboardsSecondaryNavigation} from './sections/dashboards/dashboardsSecondaryNavigation';
 import {ExploreSecondaryNavigation} from './sections/explore/exploreSecondaryNavigation';
-import {InboxSecondaryNavigation} from './sections/inbox/inboxSecondaryNavigation';
 import {InsightsSecondaryNavigation} from './sections/insights/insightsSecondaryNavigation';
 import {IssuesSecondaryNavigation} from './sections/issues/issuesSecondaryNavigation';
 import {MonitorsSecondaryNavigation} from './sections/monitors/monitorsSecondaryNavigation';
@@ -15,13 +14,15 @@ import {ProjectsSecondaryNavigation} from './sections/projects/projectsSecondary
 import {SeerSecondaryNavigation} from './sections/seer/seerSecondaryNavigation';
 import {SettingsSecondaryNavigation} from './sections/settings/settingsSecondaryNavigation';
 
-export function SecondaryNavigationContent(): ReactNode {
-  const {activeGroup} = usePrimaryNavigation();
+export function SecondaryNavigationContent({group}: {group: NavigationGroup}): ReactNode {
   const organization = useOrganization({allowNull: true});
 
-  switch (activeGroup) {
+  switch (group) {
+    // Groups without a secondary navigation must also set
+    // `secondaryNavigation: false` in `PRIMARY_NAVIGATION_GROUP_CONFIG`.
     case 'inbox':
-      return <InboxSecondaryNavigation />;
+    case 'prevent':
+      return null;
     case 'issues':
       return <IssuesSecondaryNavigation />;
     case 'insights':
@@ -39,14 +40,12 @@ export function SecondaryNavigationContent(): ReactNode {
       return <ProjectsSecondaryNavigation />;
     case 'monitors':
       return <MonitorsSecondaryNavigation />;
-    case 'prevent':
-      return null;
     case 'settings':
       return <SettingsSecondaryNavigation />;
     case 'admin':
       return <AdminSecondaryNavigation />;
     default:
-      unreachable(activeGroup);
+      unreachable(group);
       return null;
   }
 }

@@ -38,10 +38,7 @@ describe('parseFunction', () => {
   });
 
   it('handles 0 arg functions', () => {
-    expect(parseFunction('count()')).toEqual({
-      name: 'count',
-      arguments: [],
-    });
+    expect(parseFunction('count()')).toEqual({name: 'count', arguments: []});
     expect(parseFunction('count_unique()')).toEqual({
       name: 'count_unique',
       arguments: [],
@@ -49,10 +46,7 @@ describe('parseFunction', () => {
   });
 
   it('handles 1 arg functions', () => {
-    expect(parseFunction('count(id)')).toEqual({
-      name: 'count',
-      arguments: ['id'],
-    });
+    expect(parseFunction('count(id)')).toEqual({name: 'count', arguments: ['id']});
     expect(parseFunction('count_unique(user)')).toEqual({
       name: 'count_unique',
       arguments: ['user'],
@@ -271,13 +265,17 @@ describe('getAggregateAlias', () => {
     ).toBe('to_other_release__release_beta_1_1_1__2___others_current');
   });
 
-  it('handles EAP conditional aggregates', () => {
+  it('keeps the search filter in EAP conditional aggregate aliases', () => {
     expect(getAggregateAlias('avg_if(`span.op:db`,span.duration)')).toBe(
-      'avg_span_duration'
+      'avg_if__span_op_db__span_duration'
     );
     expect(getAggregateAlias('count_if(`span.op:db`,span.duration)')).toBe(
-      'count_span_duration'
+      'count_if__span_op_db__span_duration'
     );
+    expect(getAggregateAlias('count_if(`span.op:http`,span.duration)')).toBe(
+      'count_if__span_op_http__span_duration'
+    );
+    expect(getAggregateAlias('count(span.duration)')).toBe('count_span_duration');
   });
 });
 
@@ -343,10 +341,7 @@ describe('measurement', () => {
 
 describe('explodeField', () => {
   it('explodes fields', () => {
-    expect(explodeField({field: 'foobar'})).toEqual({
-      kind: 'field',
-      field: 'foobar',
-    });
+    expect(explodeField({field: 'foobar'})).toEqual({kind: 'field', field: 'foobar'});
 
     // has width
     expect(explodeField({field: 'foobar', width: 123})).toEqual({
@@ -491,9 +486,7 @@ describe('fieldAlignment()', () => {
   });
 
   it('can use table metadata', () => {
-    const meta: Record<string, ColumnValueType> = {
-      'transaction.duration': 'duration',
-    };
+    const meta: Record<string, ColumnValueType> = {'transaction.duration': 'duration'};
     expect(fieldAlignment('transaction.duration', 'never', meta)).toBe('right');
     expect(fieldAlignment('transaction.duration', undefined, meta)).toBe('right');
 
@@ -503,12 +496,9 @@ describe('fieldAlignment()', () => {
 
 describe('prettifyParsedFunction', () => {
   it('prettifies typed tag arguments', () => {
-    expect(
-      prettifyParsedFunction({
-        name: 'avg',
-        arguments: ['tags[Limit,number]'],
-      })
-    ).toBe('avg(Limit)');
+    expect(prettifyParsedFunction({name: 'avg', arguments: ['tags[Limit,number]']})).toBe(
+      'avg(Limit)'
+    );
   });
 
   it('prettifies typed tag keys inside conditional filter arguments', () => {
@@ -529,5 +519,48 @@ describe('prettifyParsedFunction', () => {
         filter: 'tags[Limit,number]:>5',
       })
     ).toBe('avg_if(`Limit:>5`,Limit)');
+  });
+
+  it('prettifies a virtual trace metric aggregate by the virtual metric name', () => {
+    expect(
+      prettifyParsedFunction({
+        name: 'avg',
+        arguments: [
+          'tags[score.ratio.lcp,percentage]',
+          'browser.web_vital.lcp',
+          'distribution',
+          'millisecond',
+        ],
+      })
+    ).toBe('avg(browser.web_vital.lcp.score)');
+  });
+
+  it('prettifies conditional trace metric aggregates by the metric name', () => {
+    expect(
+      prettifyParsedFunction({
+        name: 'avg_if',
+        arguments: [
+          '`release:1.0`',
+          'value',
+          'request_duration',
+          'distribution',
+          'millisecond',
+        ],
+        filter: 'release:1.0',
+      })
+    ).toBe('avg_if(`release:1.0`,request_duration)');
+    expect(
+      prettifyParsedFunction({
+        name: 'avg_if',
+        arguments: [
+          '`release:1.0`',
+          'tags[score.ratio.lcp,percentage]',
+          'browser.web_vital.lcp',
+          'distribution',
+          'millisecond',
+        ],
+        filter: 'release:1.0',
+      })
+    ).toBe('avg_if(`release:1.0`,browser.web_vital.lcp.score)');
   });
 });
