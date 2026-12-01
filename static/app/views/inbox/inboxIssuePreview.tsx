@@ -107,7 +107,7 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
         <Tabs value={tab} onChange={setTab}>
           {({TabList, TabPanels}) => (
             <Fragment>
-              <Container padding="0 2xl" borderBottomColor="primary">
+              <Container padding="0 xl" borderBottomColor="primary">
                 <TabList>
                   <TabList.Item key="overview">{t('Overview')}</TabList.Item>
                   <TabList.Item key="telemetry">{t('Telemetry')}</TabList.Item>
@@ -170,7 +170,7 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
   return (
     <Fragment>
       <GroupEntityHeader group={group} project={project} linkTitle />
-      <Flex justify="between" align="center" gap="md" wrap="wrap" padding="lg 2xl">
+      <Flex justify="between" align="center" gap="md" wrap="wrap" padding="md xl">
         <GroupActions group={group} project={project} event={event ?? null} />
         <Flex align="center" gap="md">
           {impact && <ImpactBadge impact={impact} group={group} hovercard />}
