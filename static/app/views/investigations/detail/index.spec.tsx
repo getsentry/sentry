@@ -2327,7 +2327,7 @@ describe('Investigation detail', () => {
     expect(screen.queryByDisplayValue('Generated title preview')).not.toBeInTheDocument();
   });
 
-  describe('renders the persisted title when completion has no preview with fake timers', () => {
+  describe('title generation with fake timers', () => {
     beforeEach(() => {
       jest.useFakeTimers();
     });
@@ -2383,6 +2383,44 @@ describe('Investigation detail', () => {
       // Completion must refresh metadata before the independent 2s detail poll.
       expect(Date.now() - startedAt).toBeLessThan(2000);
       expect(screen.getByText(/Comparison logic triggered breach/)).toBeInTheDocument();
+    });
+
+    it.each([
+      {status: 'completed' as const, title: 'Checkout errors'},
+      {status: 'failed' as const, title: 'Untitled investigation'},
+    ])('stops polling when pending becomes $status', async ({status, title}) => {
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({
+          title: 'Untitled investigation',
+          titleGeneration: {status: 'pending'},
+        }),
+      });
+      const pendingRequest = MockApiClient.addMockResponse({
+        url: titleGenerationUrl,
+        body: {status: 'pending', preview: null},
+      });
+      renderView();
+      await screen.findByDisplayValue('Untitled investigation');
+      await waitFor(() => expect(pendingRequest).toHaveBeenCalled());
+
+      const detailRequest = MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({title, titleGeneration: {status}}),
+      });
+      const settledRequest = MockApiClient.addMockResponse({
+        url: titleGenerationUrl,
+        body: {status, preview: null},
+      });
+
+      await act(() => jest.advanceTimersByTimeAsync(500));
+      await waitFor(() => expect(detailRequest).toHaveBeenCalled());
+      expect(screen.getByRole('textbox', {name: 'Investigation title'})).toHaveValue(
+        title
+      );
+
+      await act(() => jest.advanceTimersByTimeAsync(2000));
+      expect(settledRequest).toHaveBeenCalledTimes(1);
     });
   });
 

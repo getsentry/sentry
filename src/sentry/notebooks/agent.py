@@ -42,7 +42,7 @@ from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import MemoryBlock, SeerRunState
 from sentry.seer.agent.client_utils import AgentUpdateRequest, make_agent_update_request
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
-from sentry.users.services.user.service import user_service
+from sentry.seer.seer_setup import has_seer_access
 from sentry.utils import json
 
 logger = logging.getLogger(__name__)
@@ -79,11 +79,6 @@ class TitleMetadata(TypedDict):
 
 
 IN_FLIGHT_TITLE_STATUSES = (TitleGenerationStatus.PENDING, TitleGenerationStatus.RUNNING)
-NON_RETRYABLE_TITLE_STATUSES = (
-    *IN_FLIGHT_TITLE_STATUSES,
-    TitleGenerationStatus.COMPLETED,
-    TitleGenerationStatus.FAILED,
-)
 
 TITLE_SOURCE_MAX_CHARS = 20_000
 TITLE_CONTEXT_MAX_CHARS = 100_000
@@ -971,88 +966,31 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
             block.version += 1
             block.save()
         transaction.on_commit(
-            lambda: _maybe_start_title_generation(block.notebook, execution.triggered_by_id),
+            lambda: _maybe_start_title_generation(block.notebook),
             using=database,
         )
 
 
-def _maybe_start_title_generation(notebook: Notebook, user_id: int | None) -> None:
-    if notebook.title_generation_status in NON_RETRYABLE_TITLE_STATUSES:
-        return
-    if not has_default_notebook_title(notebook):
-        return
-    if notebook.summary is not None and notebook.summary_description is not None:
-        return
-    blocks = (
-        notebook.blocks.filter(deleted_at__isnull=True)
-        .select_related("result_execution")
-        .order_by("position")
-    )
-    user = user_service.get_user(user_id=user_id) if user_id else None
-    client = SeerAgentClient(
-        notebook.organization,
-        user,
-        category_key=SEER_CATEGORY_KEY,
-        category_value=str(notebook.id),
-        on_completion_hook=InvestigationAgentCompletionHook,
-        enable_code_mode_tools="only",
-        enable_coding=False,
-        enable_embeds=False,
-        enable_streaming=True,
-        max_iterations=3,
-    )
-    block_context = "\n".join(_completion_block_context(block) for block in blocks)
-    prompt = (
-        "Describe a completed Sentry investigation. Do not use tools. Return exactly one raw JSON "
-        "object with the keys title, summary, and summary_description and no other text. title "
-        "must identify the incident in at most 5 words. summary must state what happened in at "
-        "most 10 words. summary_description must use casual, plain language in 1 or 2 short "
-        "newline-separated sentences: lead with the strongest evidence and optionally add the most "
-        "useful next step. Avoid headings and jargon. Distinguish established facts from hypotheses "
-        "and do not invent a cause. Put title "
-        "first in the JSON object. Do not call any function to write or save the result.\n"
-        "<source_context>\n"
-        f"{json.dumps(notebook.source)}\n</source_context>\n"
-        f"<block_context>\n{block_context}\n</block_context>"
-    )
+def _maybe_start_title_generation(notebook: Notebook) -> None:
+    from sentry.notebooks.tasks import generate_notebook_title
 
-    database = router.db_for_write(Notebook)
-    with transaction.atomic(using=database):
-        locked = Notebook.objects.select_for_update().get(id=notebook.id)
-        if locked.title_generation_status in NON_RETRYABLE_TITLE_STATUSES or (
-            locked.summary is not None and locked.summary_description is not None
-        ):
-            return
-        locked.update(title_generation_status=TitleGenerationStatus.PENDING)
-
-    title_seer_run_state_id: int | None = None
-
-    def link_title_run(run: Any) -> None:
-        nonlocal title_seer_run_state_id
-        title_seer_run_state_id = run.seer_run_state_id
-        Notebook.objects.filter(id=notebook.id).update(
-            title_seer_run_id=run.id, title_generation_status=TitleGenerationStatus.RUNNING
+    if not has_default_notebook_title(notebook) or not has_seer_access(notebook.organization):
+        return
+    claimed = (
+        Notebook.objects.filter(id=notebook.id, title_generation_status__isnull=True)
+        .exclude(summary__isnull=False, summary_description__isnull=False)
+        .update(
+            title_generation_status=TitleGenerationStatus.PENDING,
+            title_seer_run=None,
+            date_updated=timezone.now(),
         )
-
+    )
+    if not claimed:
+        return
     try:
-        client.start_run(
-            prompt,
-            metadata={
-                "referrer": "investigation-title",
-                "investigation_id": str(notebook.id),
-            },
-            record_in_history=False,
-            on_run_created=link_title_run,
-        )
+        generate_notebook_title.delay(notebook.id)
     except Exception:
-        Notebook.objects.filter(
-            id=notebook.id, title_generation_status__in=IN_FLIGHT_TITLE_STATUSES
-        ).update(title_generation_status=TitleGenerationStatus.FAILED)
-        record_title_generation_failed(
-            notebook,
-            reason="dispatch_failed",
-            seer_run_id=title_seer_run_state_id,
-        )
+        fail_title_generation(notebook.id, reason="dispatch_failed")
         raise
 
 
