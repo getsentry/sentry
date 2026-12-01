@@ -280,6 +280,7 @@ function OnboardingPanel({
       organization,
       platform: project.platform ?? 'unknown',
       product: 'traces',
+      project_id: project.id,
       source,
     });
   };
@@ -448,13 +449,22 @@ export function Onboarding({
       return;
     }
 
-    traceAnalytics.trackTracingOnboarding(
-      organization,
-      currentPlatform.id,
-      !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
-    );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+    traceAnalytics.trackTracingOnboarding(organization, {
+      platform: currentPlatform.id,
+      project_id: project.id,
+      supports_onboarding_checklist: withPerformanceOnboarding.has(currentPlatform.id),
+      supports_performance: !noPerformanceSupport,
+      variant: 'legacy',
+    });
+  }, [
+    currentPlatform,
+    isLoading,
+    dsn,
+    projectKeyId,
+    organization,
+    noPerformanceSupport,
+    project.id,
+  ]);
 
   const performanceDocs = docs?.performanceOnboarding;
 
@@ -478,10 +488,11 @@ export function Onboarding({
             href="https://docs.sentry.io/platforms/"
             external
             onClick={() => {
-              traceAnalytics.trackPlatformDocsViewed(
-                organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
-              );
+              traceAnalytics.trackPlatformDocsViewed(organization, {
+                platform: currentPlatform?.id ?? project.platform ?? 'unknown',
+                project_id: project.id,
+                variant: 'legacy',
+              });
             }}
           >
             {t('Go to Documentation')}
@@ -506,10 +517,11 @@ export function Onboarding({
             href="https://docs.sentry.io/product/trace-explorer/"
             external
             onClick={() => {
-              traceAnalytics.trackPerformanceSetupDocsViewed(
-                organization,
-                currentPlatform?.id ?? project.platform ?? 'unknown'
-              );
+              traceAnalytics.trackPerformanceSetupDocsViewed(organization, {
+                platform: currentPlatform?.id ?? project.platform ?? 'unknown',
+                project_id: project.id,
+                variant: 'legacy',
+              });
             }}
           >
             {t('Go to Documentation')}
@@ -567,6 +579,7 @@ export function Onboarding({
                     borderless
                     steps={steps}
                     source="performance_onboarding"
+                    projectId={project.id}
                   />
                 ) : undefined
               }

@@ -40,7 +40,6 @@ from sentry.seer.models.workflow import (
     SeerWorkflowConfigProject,
     SeerWorkflowFilters,
     SeerWorkflowRun,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
@@ -98,7 +97,6 @@ class SeerWorkflowConfigResponse(TypedDict):
     id: str
     strategy: str
     enabled: bool
-    schedule: str
     version: int
     projects: list[int]
     monitorIds: list[int]
@@ -197,7 +195,6 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
         choices=sorted(s.value for s in SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)
     )
     enabled = serializers.BooleanField(default=False)
-    schedule = serializers.ChoiceField(choices=SeerWorkflowSchedule.choices, required=False)
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
     )
@@ -239,10 +236,10 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
                         "projectIds": "Metric automation projects are selected by connecting monitors."
                     }
                 )
-            if "schedule" in data:
+            if "cronSchedules" in data:
                 raise serializers.ValidationError(
                     {
-                        "schedule": "Metric automations run when a monitor breaches, not on a schedule."
+                        "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
                     }
                 )
             if "cronSchedules" in data:
@@ -489,9 +486,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
     def post(self, request: Request, organization: Organization) -> Response:
         """Create a Seer automation workflow.
 
-        ``strategy`` and ``serviceAccount`` are required. ``enabled`` defaults to false,
-        ``schedule`` to daily, and ``environments`` to all. ``name`` is optional. Omitting
-        ``projectIds`` selects no projects. Use ``[-1]`` for all projects.
+        ``strategy`` and ``serviceAccount`` are required. ``enabled`` defaults to false
+        and ``environments`` to all. ``name`` is optional. Omitting ``projectIds`` selects
+        no projects. Use ``[-1]`` for all projects.
 
         Metric automations (``breached_metric_investigation``) take ``monitorIds``
         instead of ``projectIds``; their projects come from the connected monitors, and
@@ -555,7 +552,6 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     organization_id=organization.id,
                     strategy=strategy,
                     enabled=data["enabled"],
-                    schedule=SeerWorkflowSchedule(data.get("schedule", SeerWorkflowSchedule.DAILY)),
                     scope=(
                         AllProjects()
                         if set(project_ids) == ALL_ACCESS_PROJECTS
@@ -1174,7 +1170,6 @@ def serialize_workflow_config(
         "id": str(config.id),
         "strategy": config.strategy,
         "enabled": AutomationDefinition.is_enabled(config),
-        "schedule": config.schedule,
         "version": config.version,
         "projects": project_ids,
         "monitorIds": monitor_ids,

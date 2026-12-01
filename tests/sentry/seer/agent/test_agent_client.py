@@ -823,7 +823,7 @@ class TestSeerAgentClient(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
-    def test_continue_run_passes_write_pull_request_and_bash_mode(
+    def test_continue_run_passes_write_pull_request(
         self, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
         mock_access.return_value = (True, None)
@@ -833,7 +833,6 @@ class TestSeerAgentClient(TestCase):
         client = SeerAgentClient(
             self.organization,
             self.user,
-            enable_bash_mode=True,
             enable_coding=True,
             enable_write_pull_request=True,
         )
@@ -841,7 +840,6 @@ class TestSeerAgentClient(TestCase):
 
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_write_pull_request"] is True
-        assert body["agent_run_options"]["enable_bash_mode"] is True
 
     @with_feature("organizations:investigations")
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
@@ -2049,23 +2047,6 @@ class TestStartFeatureRun(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
     @patch("sentry.receivers.outbox.cell.make_feature_run_request")
-    def test_forwards_bash_mode(self, mock_request: MagicMock, _mock_access: MagicMock) -> None:
-        client = SeerAgentClient(self.organization, self.user, enable_bash_mode=True)
-        run = client.start_feature_run(
-            feature_id="night_shift",
-            payload={},
-            title="Test feature run",
-            flush=False,
-            referrer="night_shift",
-        )
-
-        outbox = self._outbox_for(run)
-        assert outbox is not None and outbox.payload is not None
-        body = outbox.payload["body"]
-        assert body["agent_run_options"]["enable_bash_mode"] is True
-
-    @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
-    @patch("sentry.receivers.outbox.cell.make_feature_run_request")
     def test_agent_run_options_use_defaults_without_org_flags(
         self, mock_request: MagicMock, _mock_access: MagicMock
     ) -> None:
@@ -2161,6 +2142,7 @@ class TestContinueFeatureRun(TestCase):
         providers = mock_request.call_args.args[0]["monitoring_providers"]
         assert [provider["provider_key"] for provider in providers] == ["datadog"]
 
+    @with_feature("organizations:seer-explorer-thinking-summary")
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
     @patch("sentry.seer.agent.client.make_feature_run_request")
     def test_merges_client_and_caller_options(
@@ -2168,7 +2150,7 @@ class TestContinueFeatureRun(TestCase):
     ) -> None:
         mock_request.return_value = Mock(status=200)
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=456)
-        client = SeerAgentClient(self.organization, self.user, enable_bash_mode=True)
+        client = SeerAgentClient(self.organization, self.user)
 
         client.continue_feature_run(
             existing_agent_run=self.create_seer_agent_run(run=run, source="autofix"),
@@ -2182,7 +2164,7 @@ class TestContinueFeatureRun(TestCase):
         )
 
         agent_run_options = mock_request.call_args.args[0]["agent_run_options"]
-        assert agent_run_options["enable_bash_mode"] is True
+        assert agent_run_options["enable_tool_summary"] is True
         assert agent_run_options["is_context_engine_enabled"] is False
         assert agent_run_options["enable_frontend_code_search"] is False
 

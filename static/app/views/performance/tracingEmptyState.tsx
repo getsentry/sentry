@@ -154,7 +154,11 @@ function TracingManualSetup({
       <DocsFallback
         href={TRACE_EXPLORER_DOCS_URL}
         onClick={() =>
-          traceAnalytics.trackPerformanceSetupDocsViewed(organization, platformId)
+          traceAnalytics.trackPerformanceSetupDocsViewed(organization, {
+            platform: platformId,
+            project_id: project.id,
+            variant: 'agent_handoff',
+          })
         }
       >
         {tct('Read the docs to instrument tracing in your [platform] project', {
@@ -224,13 +228,22 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
     if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
       return;
     }
-    traceAnalytics.trackTracingOnboarding(
-      organization,
-      currentPlatform.id,
-      !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
-    );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+    traceAnalytics.trackTracingOnboarding(organization, {
+      platform: currentPlatform.id,
+      project_id: project.id,
+      supports_onboarding_checklist: withPerformanceOnboarding.has(currentPlatform.id),
+      supports_performance: !noPerformanceSupport,
+      variant: 'agent_handoff',
+    });
+  }, [
+    currentPlatform,
+    isLoading,
+    dsn,
+    projectKeyId,
+    organization,
+    noPerformanceSupport,
+    project.id,
+  ]);
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -239,10 +252,16 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
   if (noPerformanceSupport) {
     const {platformName, platformId} = getPlatformLabels(project, currentPlatform);
     return (
-      <Container column="1 / -1" border="primary" radius="xl" padding="2xl">
+      <Container column="1 / -1" borderColor="primary" radius="xl" padding="2xl">
         <DocsFallback
           href={PLATFORM_DOCS_URL}
-          onClick={() => traceAnalytics.trackPlatformDocsViewed(organization, platformId)}
+          onClick={() =>
+            traceAnalytics.trackPlatformDocsViewed(organization, {
+              platform: platformId,
+              project_id: project.id,
+              variant: 'agent_handoff',
+            })
+          }
         >
           {tct(
             'Fiddlesticks. Performance isn\u2019t available for your [platform] project yet but we\u2019re definitely still working on it. Stay tuned.',

@@ -471,7 +471,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
                 align="center"
                 gap="sm"
                 background="secondary"
-                borderBottom="secondary"
+                borderBottomColor="secondary"
                 padding="md xl"
               >
                 <IconWarning size="xs" variant="muted" aria-hidden />

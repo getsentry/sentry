@@ -1,9 +1,14 @@
+import {QueryClientProvider} from '@tanstack/react-query';
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
+import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {toast} from '@sentry/scraps/toast';
 
 import type {useExplorerAutofix} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {seerCreditCheckApiOptions} from 'sentry/utils/seer/useSeerCreditCheck';
 
 import {PrIterationFeedbackForm} from './prIterationFeedbackForm';
 
@@ -68,13 +73,54 @@ describe('PrIterationFeedbackForm', () => {
     expect(screen.getByRole('button', {name: 'Submit'})).toBeInTheDocument();
   });
 
-  it('keeps the form rendered but inert when disabled', () => {
-    const autofix = makeAutofix();
-    render(<PrIterationFeedbackForm autofix={autofix} groupId="1" runId={1} disabled />);
+  it.each([
+    [
+      'not_enough_credits',
+      "Seer can't iterate on this pull request because your organization does not have enough credits.",
+    ],
+    [
+      'daily_cap_exceeded',
+      "Seer can't iterate on this pull request because your organization hit its daily usage limit.",
+    ],
+  ] as const)(
+    'says why the form is held when the org is refused for %s',
+    async (denialReason, tooltip) => {
+      const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/credit-check/`,
+        match: [
+          MockApiClient.matchQuery({
+            operation: 'autofix_pr_iteration',
+            billing_feature: 4,
+          }),
+        ],
+        body: {hasEnoughCredits: false, denialReason},
+      });
+      const autofix = makeAutofix({
+        runState: {run_id: 1, blocks: [], billing_feature: 4} as any,
+      });
+      const queryClient = makeTestQueryClient();
+      render(
+        <QueryClientProvider client={queryClient}>
+          <PrIterationFeedbackForm autofix={autofix} groupId="1" runId={1} />
+        </QueryClientProvider>,
+        {organization}
+      );
 
-    expect(screen.getByRole('textbox')).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Submit'})).toBeDisabled();
-  });
+      // The form is held while the check is in flight too, with no tooltip until
+      // the answer comes, so wait for it.
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryState(
+            seerCreditCheckApiOptions(organization, 'autofix_pr_iteration', 4).queryKey
+          )?.status
+        ).toBe('success')
+      );
+      await userEvent.hover(screen.getByRole('button', {name: 'Submit'}));
+      expect(await screen.findByText(tooltip)).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toBeDisabled();
+    }
+  );
 
   it('keeps the form rendered but inert when PR iteration is paused', async () => {
     const autofix = makeAutofix({
