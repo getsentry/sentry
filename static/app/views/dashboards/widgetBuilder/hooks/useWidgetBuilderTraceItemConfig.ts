@@ -5,7 +5,7 @@ import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/con
 import {
   extractTraceMetricFromColumn,
   getTraceMetricAggregates,
-  storedTraceMetric,
+  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import type {TraceItemAttributeConfig} from 'sentry/views/explore/hooks/useTraceItemAttributes';
@@ -21,7 +21,7 @@ export function useWidgetBuilderTraceItemConfig(): TraceItemAttributeConfig {
       ? (getTraceMetricAggregates(state.displayType, state.yAxis, state.fields)
           ?.map(extractTraceMetricFromColumn)
           .filter(defined)
-          .map(storedTraceMetric) ?? [])
+          .map(resolveStoredTraceMetric) ?? [])
       : [];
   const traceMetricFilter = createTraceMetricFilter(traceMetrics[0]);
 

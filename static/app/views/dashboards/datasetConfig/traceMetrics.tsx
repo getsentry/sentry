@@ -21,7 +21,7 @@ import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/con
 import {
   extractTraceMetricFromColumn,
   getTraceMetricDisplayFields,
-  storedTraceMetric,
+  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import {
@@ -217,7 +217,7 @@ function useTraceMetricsSearchScope() {
     displayFields
       ?.map(extractTraceMetricFromColumn)
       .filter(defined)
-      .map(storedTraceMetric) ?? [];
+      .map(resolveStoredTraceMetric) ?? [];
   const hasMultipleMetrics = hasMultipleMetricsSelected(traceMetrics);
   const traceMetricFilter = createTraceMetricFilter(traceMetrics[0]);
   const attributeQuery = hasMultipleMetrics ? undefined : traceMetricFilter;
