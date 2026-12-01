@@ -6,8 +6,8 @@ import sortedLastIndex from 'lodash/sortedLastIndex';
 import {Stack} from '@sentry/scraps/layout';
 
 import {
-  ANNOTATION_KIND_LABELS,
-  ANNOTATION_KINDS,
+  ANNOTATION_CATEGORIES,
+  annotationCategoriesIn,
 } from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {defined} from 'sentry/utils/defined';
@@ -154,8 +154,8 @@ export function useAnnotationBand({
       value: [bucket.start, 0],
     }));
 
-    const kindsInBand = ANNOTATION_KINDS.filter(kind =>
-      bucketsWithItems.some(bucket => bucket.items.some(item => item.kind === kind))
+    const categoriesInBand = annotationCategoriesIn(
+      bucketsWithItems.flatMap(bucket => bucket.items)
     );
     const starts = annotationBuckets.map(bucket => bucket.start);
     const bucketsByStart = new Map(
@@ -178,11 +178,11 @@ export function useAnnotationBand({
         const itemsInHovered = itemsInRange(annotationBuckets, starts, hovered);
         return itemsInHovered ? (
           <Stack as="section" gap="md" padding="lg 0">
-            {kindsInBand.map(kind => (
+            {categoriesInBand.map(category => (
               <ChartBandTooltipHeading
-                key={kind}
-                label={ANNOTATION_KIND_LABELS[kind]}
-                value={itemsInHovered.filter(item => item.kind === kind).length}
+                key={category}
+                label={ANNOTATION_CATEGORIES[category].label}
+                value={itemsInHovered.filter(item => item.category === category).length}
                 padding="0 xl"
               />
             ))}

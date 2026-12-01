@@ -178,7 +178,6 @@ SENTRY_AIR_GAP = False
 SENTRY_DYNAMIC_SAMPLING_RULES_REDIS_CLUSTER = "default"
 SENTRY_INCIDENT_RULES_REDIS_CLUSTER = "default"
 SENTRY_RATE_LIMIT_REDIS_CLUSTER = "default"
-SENTRY_RULE_TASK_REDIS_CLUSTER = "default"
 SENTRY_TRANSACTION_NAMES_REDIS_CLUSTER = "default"
 SENTRY_WEBHOOK_LOG_REDIS_CLUSTER = "default"
 SENTRY_ARTIFACT_BUNDLES_INDEXING_REDIS_CLUSTER = "default"
@@ -981,6 +980,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.entrypoints.slack.messaging",
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
+    "sentry.seer.workflows.slack",
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
@@ -993,7 +993,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.auto_ongoing_issues",
     "sentry.tasks.backfill_group_action_log",
     "sentry.tasks.backfill_pr_lifecycle_action_log",
-    "sentry.tasks.auto_remove_inbox",
     "sentry.tasks.auto_resolve_issues",
     "sentry.tasks.auto_source_code_config",
     "sentry.tasks.seer.autofix",
@@ -1132,10 +1131,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "schedule-auto-resolution": {
         "task": "issues:sentry.tasks.schedule_auto_resolution",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
-    },
-    "auto-remove-inbox": {
-        "task": "issues:sentry.tasks.auto_remove_inbox",
-        "schedule": crontab("*/15", "*", "*", "*", "*"),
     },
     "schedule-deletions": {
         "task": "deletions:sentry.deletions.tasks.run_scheduled_deletions",
@@ -1744,7 +1739,6 @@ SENTRY_BUFFER = "sentry.buffer.Buffer"
 SENTRY_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Workflow Buffer backend
-SENTRY_WORKFLOW_BUFFER = "sentry.buffer.Buffer"
 SENTRY_WORKFLOW_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Cache backend

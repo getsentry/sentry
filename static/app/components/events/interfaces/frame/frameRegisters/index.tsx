@@ -91,7 +91,7 @@ export function FrameRegisters({
 
   if (collapsedByDefault) {
     return (
-      <Container borderTop="primary" padding="xs lg">
+      <Container borderTopColor="primary" padding="xs lg">
         <Disclosure
           expanded={expanded}
           onExpandedChange={setExpanded}
@@ -114,7 +114,7 @@ export function FrameRegisters({
   }
 
   return (
-    <Container borderTop="primary" padding={{zero: 'xs lg', xl: 'md 2xl xl lg'}}>
+    <Container borderTopColor="primary" padding={{zero: 'xs lg', xl: 'md 2xl xl lg'}}>
       <StyledClippedBox clipHeight={CLIPPED_HEIGHT}>
         <Stack gap="md">
           <Flex align="center" justify="between" gap="md" wrap="wrap" paddingLeft="sm">

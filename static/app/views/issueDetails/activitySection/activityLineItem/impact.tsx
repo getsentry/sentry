@@ -62,7 +62,7 @@ export function ActivityLineImpact({
       }
     >
       <Container paddingTop="sm">
-        <Container width="100%" padding="sm md" border="secondary" radius="md">
+        <Container width="100%" padding="sm md" borderColor="secondary" radius="md">
           <ImpactActivityDetails activity={activity} group={group} />
         </Container>
       </Container>
@@ -86,13 +86,13 @@ function ImpactActivityDetails({
       </Text>
       {hasImpactCitations(organization) && (
         <Fragment>
-          <Stack.Separator border="secondary" />
+          <Stack.Separator borderColor="secondary" />
           <ImpactCitations impact={activity.data} group={group} />
         </Fragment>
       )}
       {showFeedback && (
         <Fragment>
-          <Stack.Separator border="secondary" />
+          <Stack.Separator borderColor="secondary" />
           <ImpactFeedback impact={activity.data} group={group} />
         </Fragment>
       )}

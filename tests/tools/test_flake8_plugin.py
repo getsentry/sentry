@@ -1841,12 +1841,7 @@ class E(Endpoint):
         return request.GET.get("truncate")
 """
     errors = _run_input(src, SHAPED)
-    assert errors == [
-        "t.py:5:15: S026 'truncate' is read straight off the query string instead of "
-        "through a serializer declared in @extend_schema, so nothing ties the schema to "
-        "what this endpoint accepts. Read it through a declared serializer, or declare "
-        "this endpoint's input as an exception."
-    ]
+    assert errors == [f"t.py:5:15: {S026_msg.format(repr('truncate'), 'query string')}"]
 
 
 def test_S026_raw_body_read_is_reported() -> None:

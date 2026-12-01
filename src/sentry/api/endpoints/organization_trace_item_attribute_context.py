@@ -7,14 +7,12 @@ from rest_framework.response import Response
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType as ProtoTraceItemType
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import AttributeKey
 
-from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
 from sentry.api.bases.organization import OrganizationEventPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
-    POSSIBLE_ATTRIBUTE_TYPES,
     SUPPORTED_DATASETS,
     OrganizationTraceItemAttributesEndpointBase,
     full_retention_window,
@@ -64,7 +62,7 @@ class OrganizationTraceItemAttributeContextPutSerializer(serializers.Serializer[
         SUPPORTED_DATASETS, help_text="The trace item dataset the attribute belongs to."
     )
     attributeType = serializers.ChoiceField(
-        POSSIBLE_ATTRIBUTE_TYPES,
+        TraceItemAttributeTypes.TYPE_NAMES,
         source="attribute_type",
         help_text="The stored type of the attribute.",
     )
@@ -165,12 +163,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         context is updated.
         """
         if not self.has_feature(organization, request):
-            return Response(status=404)
-
-        # Custom context is gated; sentry conventions context is served separately.
-        if not features.has(
-            "organizations:data-browsing-attribute-context", organization, actor=request.user
-        ):
             return Response(status=404)
 
         serializer = OrganizationTraceItemAttributeContextPutSerializer(data=request.data)
