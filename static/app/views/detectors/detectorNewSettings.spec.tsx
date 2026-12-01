@@ -1771,7 +1771,7 @@ describe('DetectorEdit', () => {
                 intervalSeconds: 60,
                 method: 'POST',
                 timeoutMs: 5000,
-                traceSampling: undefined,
+                traceSampling: false,
                 url: 'https://uptime.example.com',
                 headers: [['X-API-Key', 'secret-key-123']],
                 body: '{"test": "data"}',
@@ -1941,10 +1941,10 @@ describe('DetectorEdit', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             config: {
-              downtimeThreshold: '5',
+              downtimeThreshold: 5,
               environment: 'production',
               mode: 1,
-              recoveryThreshold: '4',
+              recoveryThreshold: 4,
             },
             dataSources: [
               {
@@ -1971,7 +1971,7 @@ describe('DetectorEdit', () => {
                 intervalSeconds: 60,
                 method: 'GET',
                 timeoutMs: 5000,
-                traceSampling: undefined,
+                traceSampling: false,
                 url: 'https://uptime-custom.example.com',
                 headers: [],
                 body: null,

@@ -47,7 +47,7 @@ export function createEmptyAssertionRoot(): UptimeAndOp {
 /**
  * Creates a default assertion root that validates 2xx status codes (>199 AND <300)
  */
-function createDefaultAssertionRoot(): UptimeAndOp {
+export function createDefaultAssertionRoot(): UptimeAndOp {
   return {
     op: UptimeOpType.AND,
     id: uniqueId(),
@@ -68,14 +68,15 @@ function createDefaultAssertionRoot(): UptimeAndOp {
   };
 }
 
-// XXX(epurkhiser): The types of the FormField render props are absolutely
-// abysmal, so we're leaving this untyped for now.
-
-function UptimeAssertionsControl({onChange, onBlur, value}: any) {
+export function UptimeAssertionsControl({
+  onChange,
+  value,
+}: {
+  onChange: (value: UptimeAssertion) => void;
+  value: UptimeAssertion | null;
+}) {
   const previewCheckResult = usePreviewCheckResult();
 
-  // value is an UptimeAssertion object from initialData or defaultValue.
-  // During initial render, value may briefly be undefined before FormField processes defaultValue.
   if (!value?.root) {
     return null;
   }
@@ -89,12 +90,23 @@ function UptimeAssertionsControl({onChange, onBlur, value}: any) {
       value={rootOp}
       erroredOp={erroredOp}
       onChange={op => {
-        previewCheckResult?.resetPreviewCheckResult();
-        onChange({root: op}, {});
-        onBlur({root: op}, {});
+        if (op.op === UptimeOpType.AND) {
+          previewCheckResult?.resetPreviewCheckResult();
+          onChange({root: op});
+        }
       }}
     />
   );
+}
+
+export function getNormalizedUptimeAssertion(
+  assertion: UptimeAssertion | null
+): UptimeAssertion | null {
+  if (!assertion?.root?.children.length) {
+    return null;
+  }
+  const {root} = assertion;
+  return {root: {...root, children: root.children.map(normalizeAssertion)}};
 }
 
 export function UptimeAssertionsField(props: Omit<FormFieldProps, 'children'>) {
@@ -103,22 +115,17 @@ export function UptimeAssertionsField(props: Omit<FormFieldProps, 'children'>) {
       defaultValue={{root: createDefaultAssertionRoot()}}
       {...props}
       flexibleControlStateSize
-      // Use getValue (not getData) to transform field value at submission time.
-      // getData only works for save-on-blur; getValue is used by getTransformedData()
-      // which is called during full form submission via saveForm().
-      getValue={(value: UptimeAssertion) => {
-        // Handle edge cases where FormField may pass undefined/null/empty string
-        if (!value?.root) {
-          return null;
-        }
-        // Empty children = user deleted all assertions or editing monitor with no assertions
-        if (value.root.children.length === 0) {
-          return null;
-        }
-        return {root: normalizeAssertion(value.root)};
-      }}
+      getValue={getNormalizedUptimeAssertion}
     >
-      {({ref: _ref, ...fieldProps}) => <UptimeAssertionsControl {...fieldProps} />}
+      {({onBlur, onChange, value}) => (
+        <UptimeAssertionsControl
+          value={value}
+          onChange={nextValue => {
+            onChange(nextValue, {});
+            onBlur(nextValue, {});
+          }}
+        />
+      )}
     </FormField>
   );
 }

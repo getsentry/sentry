@@ -1,20 +1,25 @@
+import {useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 
 import {Stack} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
-import {AutomateSectionDeprecated} from 'sentry/views/detectors/components/forms/automateSection';
+import {AutomateSection} from 'sentry/views/detectors/components/forms/automateSection';
 import {useInitialDetectorDraft} from 'sentry/views/detectors/components/forms/common/detectorDraft';
-import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/common/issueOwnershipSection';
-import {
-  ProjectEnvironmentSection,
-  type EnvironmentConfig,
-} from 'sentry/views/detectors/components/forms/common/projectEnvironmentSection';
-import {useSetAutomaticName} from 'sentry/views/detectors/components/forms/common/useSetAutomaticName';
 import {useStepCounter} from 'sentry/views/detectors/components/forms/common/useStepCounter';
-import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/editDetectorLayout';
-import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/newDetectorLayout';
+import {
+  useEditDetectorForm,
+  useNewDetectorForm,
+} from 'sentry/views/detectors/components/forms/detectorForm';
+import {DetectorFormBreadcrumbs} from 'sentry/views/detectors/components/forms/scraps/common/breadcrumbs';
+import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/scraps/common/issueOwnershipSection';
+import {ProjectEnvironmentSection} from 'sentry/views/detectors/components/forms/scraps/common/projectEnvironmentSection';
+import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/scraps/common/useDetectorFormProject';
+import {useSetAutomaticName} from 'sentry/views/detectors/components/forms/scraps/common/useSetAutomaticName';
+import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/editDetectorLayout';
+import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/newDetectorLayout';
+import {createDefaultAssertionRoot} from 'sentry/views/detectors/components/uptime/assertions/field';
 import {createMapFormErrors} from 'sentry/views/detectors/components/uptime/formErrors';
 import {
   PreviewCheckResultProvider,
@@ -24,7 +29,14 @@ import {useUptimeAssertionFeatures} from 'sentry/views/detectors/components/upti
 
 import {ConnectedTestUptimeMonitorButton} from './connectedTestUptimeMonitorButton';
 import {UptimeDetectorFormDetectSection} from './detect';
-import {uptimeFormDataToEndpointPayload, uptimeSavedDetectorToFormData} from './fields';
+import {
+  DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP,
+  useUptimeDetectorForm,
+  useUptimeDetectorFormField,
+  UptimeDetectorFormContext,
+  uptimeFormDataToEndpointPayload,
+  uptimeSavedDetectorToFormData,
+} from './fields';
 import {formatUptimeUrl} from './formatUptimeUrl';
 import {PreviewSection} from './previewSection';
 import {UptimeRegionWarning} from './regionWarning';
@@ -36,42 +48,45 @@ import {
 import {UptimeIssuePreview} from './uptimeIssuePreview';
 import {UptimeDetectorVerificationSection} from './verification';
 
-const ENVIRONMENT_CONFIG: EnvironmentConfig = {
-  includeAllEnvironments: false,
-  fieldProps: {required: true},
-};
-
 function UptimeDetectorForm() {
   const theme = useTheme();
   const {hasRuntimeAssertions} = useUptimeAssertionFeatures();
   const nextStep = useStepCounter();
-
-  useSetAutomaticName(form => {
-    const url = form.getValue('url');
-
-    if (typeof url !== 'string') {
-      return null;
+  const form = useUptimeDetectorForm();
+  const project = useDetectorFormProject();
+  const url = useUptimeDetectorFormField('url');
+  const urlName = formatUptimeUrl(url);
+  useSetAutomaticName(urlName ? t('Uptime check for %s', urlName) : null, name => {
+    if (form.getFieldValue('name') !== name) {
+      form.setFieldValue('name', name, {dontRunListeners: true});
     }
-
-    const urlName = formatUptimeUrl(url);
-    if (!urlName) {
-      return null;
-    }
-
-    return t('Uptime check for %s', urlName);
   });
 
   return (
     <Stack gap="2xl" maxWidth={theme.breakpoints.lg}>
       <UptimeRegionWarning />
       <PreviewSection />
-      <ProjectEnvironmentSection step={nextStep()} environment={ENVIRONMENT_CONFIG} />
+      <ProjectEnvironmentSection
+        form={form}
+        fields={{projectId: 'projectId', environment: 'environment'}}
+        step={nextStep()}
+        environment={{includeAllEnvironments: false, required: true}}
+      />
       <UptimeDetectorFormDetectSection step={nextStep()} />
       {hasRuntimeAssertions && <UptimeDetectorVerificationSection step={nextStep()} />}
       <UptimeDetectorResolveSection step={nextStep()} />
-      <IssueOwnershipSection step={nextStep()} />
+      <IssueOwnershipSection
+        form={form}
+        fields={{projectId: 'projectId', description: 'description', owner: 'owner'}}
+        step={nextStep()}
+      />
       <UptimeIssuePreview step={nextStep()} />
-      <AutomateSectionDeprecated step={nextStep()} />
+      <AutomateSection
+        form={form}
+        fields={{workflowIds: 'workflowIds'}}
+        project={project}
+        step={nextStep()}
+      />
     </Stack>
   );
 }
@@ -96,30 +111,40 @@ function NewUptimeDetectorFormContent({
   const {hasRuntimeAssertions} = useUptimeAssertionFeatures();
   const previewCheckResult = usePreviewCheckResult();
   const draft = useInitialDetectorDraft();
+  const [defaultValues] = useState(() =>
+    duplicateDetector
+      ? getUptimeDuplicateFormData(duplicateDetector, draft ?? undefined)
+      : {
+          ...DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP,
+          assertion: hasRuntimeAssertions ? {root: createDefaultAssertionRoot()} : null,
+        }
+  );
+  const form = useNewDetectorForm({
+    detectorType: 'uptime_domain_failure',
+    draftSchema: UPTIME_DETECTOR_DRAFT_SCHEMA,
+    defaultValues,
+    formDataToEndpointPayload: uptimeFormDataToEndpointPayload,
+    mapFormErrors: createMapFormErrors(previewCheckResult),
+  });
 
   return (
-    <NewDetectorLayout
-      detectorType="uptime_domain_failure"
-      draftSchema={UPTIME_DETECTOR_DRAFT_SCHEMA}
-      formDataToEndpointPayload={uptimeFormDataToEndpointPayload}
-      initialFormData={
-        duplicateDetector
-          ? getUptimeDuplicateFormData(duplicateDetector, draft ?? undefined)
-          : {}
-      }
-      extraFooterButton={
-        hasRuntimeAssertions ? <ConnectedTestUptimeMonitorButton /> : undefined
-      }
-      mapFormErrors={createMapFormErrors(previewCheckResult)}
-    >
-      <UptimeDetectorForm />
-    </NewDetectorLayout>
+    <UptimeDetectorFormContext.Provider value={form}>
+      <NewDetectorLayout
+        form={form}
+        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
+        extraFooterButton={
+          hasRuntimeAssertions ? <ConnectedTestUptimeMonitorButton /> : undefined
+        }
+      >
+        <UptimeDetectorForm />
+      </NewDetectorLayout>
+    </UptimeDetectorFormContext.Provider>
   );
 }
 
 export function EditExistingUptimeDetectorForm({detector}: {detector: UptimeDetector}) {
   return (
-    <PreviewCheckResultProvider>
+    <PreviewCheckResultProvider key={detector.id}>
       <EditExistingUptimeDetectorFormContent detector={detector} />
     </PreviewCheckResultProvider>
   );
@@ -128,18 +153,31 @@ export function EditExistingUptimeDetectorForm({detector}: {detector: UptimeDete
 function EditExistingUptimeDetectorFormContent({detector}: {detector: UptimeDetector}) {
   const {hasRuntimeAssertions} = useUptimeAssertionFeatures();
   const previewCheckResult = usePreviewCheckResult();
+  const defaultValues = useMemo(
+    () => uptimeSavedDetectorToFormData(detector),
+    [detector]
+  );
+  const form = useEditDetectorForm({
+    detector,
+    defaultValues,
+    formDataToEndpointPayload: uptimeFormDataToEndpointPayload,
+    mapFormErrors: createMapFormErrors(previewCheckResult),
+  });
 
   return (
-    <EditDetectorLayout
-      detector={detector}
-      formDataToEndpointPayload={uptimeFormDataToEndpointPayload}
-      savedDetectorToFormData={uptimeSavedDetectorToFormData}
-      extraFooterButton={
-        hasRuntimeAssertions ? <ConnectedTestUptimeMonitorButton size="sm" /> : undefined
-      }
-      mapFormErrors={createMapFormErrors(previewCheckResult)}
-    >
-      <UptimeDetectorForm />
-    </EditDetectorLayout>
+    <UptimeDetectorFormContext.Provider value={form}>
+      <EditDetectorLayout
+        form={form}
+        detector={detector}
+        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
+        extraFooterButton={
+          hasRuntimeAssertions ? (
+            <ConnectedTestUptimeMonitorButton size="sm" />
+          ) : undefined
+        }
+      >
+        <UptimeDetectorForm />
+      </EditDetectorLayout>
+    </UptimeDetectorFormContext.Provider>
   );
 }

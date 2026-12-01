@@ -1,52 +1,52 @@
-import styled from '@emotion/styled';
-
 import {getDuration} from '@sentry/scraps/duration';
 
-import {FieldWrapper} from 'sentry/components/forms/fieldGroup/fieldWrapper';
-import {NumberField} from 'sentry/components/forms/fields/numberField';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t, tct} from 'sentry/locale';
 
-import {UPTIME_DEFAULT_RECOVERY_THRESHOLD} from './fields';
+import {
+  UPTIME_DEFAULT_RECOVERY_THRESHOLD,
+  useUptimeDetectorForm,
+  useUptimeDetectorFormField,
+  uptimeThresholdSchema,
+} from './fields';
 
 export function UptimeDetectorResolveSection({step}: {step?: number}) {
+  const form = useUptimeDetectorForm();
+  const intervalSeconds = useUptimeDetectorFormField('intervalSeconds');
+
   return (
     <Container>
       <FormSection step={step} title={t('Issue Resolution')}>
-        <DetectFieldsContainer>
-          <div>
-            <NumberField
-              name="recoveryThreshold"
-              min={1}
-              placeholder={t('Defaults to %s', UPTIME_DEFAULT_RECOVERY_THRESHOLD)}
-              help={({model}) => {
-                const intervalSeconds = Number(model.getValue('intervalSeconds'));
-                const threshold =
-                  Number(model.getValue('recoveryThreshold')) ||
-                  UPTIME_DEFAULT_RECOVERY_THRESHOLD;
-                const upDuration = intervalSeconds * threshold;
+        <form.AppField
+          name="recoveryThreshold"
+          validators={{onDynamic: uptimeThresholdSchema}}
+        >
+          {field => {
+            const threshold = field.state.value ?? UPTIME_DEFAULT_RECOVERY_THRESHOLD;
 
-                return tct(
+            return (
+              <field.Layout.Row
+                label={t('Recovery Threshold')}
+                hintText={tct(
                   'Issue resolved after [threshold] consecutive successes (after [uptime] of recovered uptime).',
                   {
                     threshold: <strong>{threshold}</strong>,
-                    uptime: <strong>{getDuration(upDuration)}</strong>,
+                    uptime: <strong>{getDuration(intervalSeconds * threshold)}</strong>,
                   }
-                );
-              }}
-              label={t('Recovery Threshold')}
-              flexibleControlStateSize
-            />
-          </div>
-        </DetectFieldsContainer>
+                )}
+              >
+                <field.Number
+                  min={1}
+                  placeholder={t('Defaults to %s', UPTIME_DEFAULT_RECOVERY_THRESHOLD)}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Row>
+            );
+          }}
+        </form.AppField>
       </FormSection>
     </Container>
   );
 }
-
-const DetectFieldsContainer = styled('div')`
-  ${FieldWrapper} {
-    padding-left: 0;
-  }
-`;

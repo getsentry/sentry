@@ -24,8 +24,8 @@ import {useCreateDetector, useUpdateDetector} from 'sentry/views/detectors/hooks
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {hasDetectorWriteAccess} from 'sentry/views/detectors/utils/permissions';
 
+import {useDetectorDraft, type DetectorDraftSchema} from './common/detectorDraft';
 import {getDetectorAnalyticsPayload} from './common/getDetectorAnalyticsPayload';
-import {useDetectorDraft, type DetectorDraftSchema} from './scraps/common/detectorDraft';
 
 export interface DetectorBaseValues {
   description: string | null;
@@ -145,7 +145,7 @@ export function useNewDetectorForm<T extends DetectorBaseValues>({
   const [{project: urlProjectIds, environment: urlEnvironments}] =
     useQueryStates(pageFilterParsers);
   const {initialValues: draft, onChange} = useDetectorDraft(draftSchema);
-  const {mutateAsync: createDetector} = useCreateDetector({showErrorToast: false});
+  const {mutateAsync: createDetector} = useCreateDetector();
 
   const writableProjects = projects.filter(project =>
     hasDetectorWriteAccess({organization, project})
