@@ -18,6 +18,12 @@ from uuid import NAMESPACE_URL, uuid5
 from taskbroker_client.retry import Retry
 
 from sentry import features
+from sentry.anomaly_detection.contracts import Signal
+from sentry.anomaly_detection.inputs.measurements import (
+    FAILED_REQUESTS,
+    REQUESTS,
+    SPAN_SLICES,
+)
 from sentry.constants import ObjectStatus
 from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.silo.base import SiloMode
@@ -33,18 +39,18 @@ FEATURE = "organizations:seer-anomaly-fast-step"
 WORKFLOW_NAME = "adv2_fast_then_full"
 
 # What each ADv2 signal measures, as the monitor query the investigation reads it with:
-# (dataset, aggregate, query).
+# (dataset, aggregate, query). Span queries come from ADv2's own collection, so the
+# investigation reads the same population the detector measured.
 SIGNAL_QUERIES: Mapping[str, tuple[str, str, str]] = {
-    "errors": ("events", "count()", "event.type:error"),
-    "errors_by_release": ("events", "count()", "event.type:error"),
-    "new_issue": ("events", "count()", "event.type:error"),
-    "error_rate": ("events", "count()", "event.type:error"),
-    "requests": ("spans", "count()", "is_transaction:true"),
-    "failed_requests": ("spans", "count()", "is_transaction:true span.status:internal_error"),
-    "failed_rate": ("spans", "failure_rate()", "is_transaction:true"),
-    "endpoints": ("spans", "p95(span.duration)", "is_transaction:true"),
-    "outbound_db": ("spans", "p95(span.duration)", "span.op:db*"),
-    "outbound_http": ("spans", "p95(span.duration)", "span.op:http.client"),
+    Signal.ERRORS: ("events", "count()", "event.type:error"),
+    Signal.ERRORS_BY_RELEASE: ("events", "count()", "event.type:error"),
+    Signal.NEW_ISSUE: ("events", "count()", "event.type:error"),
+    Signal.ERROR_RATE: ("events", "count()", "event.type:error"),
+    Signal.REQUESTS: ("spans", "count()", REQUESTS.query),
+    Signal.FAILED_REQUESTS: ("spans", "count()", FAILED_REQUESTS.query),
+    # A rate of failed requests; the count of failures is what the investigation can query.
+    Signal.FAILED_RATE: ("spans", "count()", FAILED_REQUESTS.query),
+    **{signal.name: ("spans", "p95(span.duration)", signal.query) for signal in SPAN_SLICES},
 }
 _DEFAULT_QUERY = ("events", "count()", "")
 _FALLING_CHANGES = frozenset({"drop", "silence"})
