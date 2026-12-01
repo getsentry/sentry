@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
@@ -55,6 +55,7 @@ from sentry.seer.workflows.base import (
 )
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.workflow import SeerWorkflow
+from sentry.seer_workflow_outputs.executions import link_workflow_run_output
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
@@ -459,9 +460,11 @@ def _send(
         )
         _record("skipped", SkipReason.REJECTED)
         return
-    # TODO: Link the run's notebook as the execution's output, as breached metric automations
-    # do, once Seer's workflow runs report back. Until then the execution ends once Seer
-    # accepts the run.
-    run.complete_execution(execution_id)
+    # The execution finishes when the workflow run writing the investigation does.
+    link_workflow_run_output(
+        run.get_run().executions.get(id=execution_id),
+        organization_id=run.organization_id,
+        request_id=UUID(workflow_request_id(detector_id, occurrence_id)),
+    )
     logger.info("seer.anomaly_investigation.started", extra=extra)
     _record("started")
