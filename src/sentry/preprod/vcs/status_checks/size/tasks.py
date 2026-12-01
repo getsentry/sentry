@@ -438,7 +438,9 @@ def _is_artifact_size_skipped(
         return False
 
     return all(
-        m.error_code == PreprodArtifactSizeMetrics.ErrorCode.SKIPPED for m in size_metrics_list
+        m.state == PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN
+        and m.error_code == PreprodArtifactSizeMetrics.ErrorCode.SKIPPED
+        for m in size_metrics_list
     )
 
 
@@ -448,7 +450,8 @@ def _has_no_quota_artifact(
 ) -> bool:
     """Check if any artifact has NO_QUOTA error."""
     return any(
-        m.error_code == PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
+        m.state == PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN
+        and m.error_code == PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
         for artifact in artifacts
         for m in size_metrics_map.get(artifact.id, [])
     )

@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from tools import flake8_plugin
-from tools.api_guidelines.rules import RULES, ApiRule, RuleSource
+from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule, RuleSource
 
 # API rules that only report as flake text so far. ENG-9063 moves them to get_api_violations
 NOT_YET_STRUCTURED = frozenset({ApiRule.S021, ApiRule.S022, ApiRule.S023, ApiRule.S034})
@@ -96,6 +96,17 @@ def test_every_rule_has_a_summary() -> None:
     assert not missing, (
         f"{missing} have no summary. Add a one-line summary to their RuleConfig in "
         "tools/api_guidelines/rules.py, since the report card, Slack post and PR comment show it"
+    )
+
+
+def test_every_baselined_rule_has_a_docs_url() -> None:
+    missing: list[str] = []
+    for rule in BASELINED_RULES:
+        if not RULES[rule].docs_url:
+            missing.append(str(rule))
+    assert not missing, (
+        f"{sorted(missing)} have no docs link. Add one to their RuleConfig in "
+        "tools/api_guidelines/rules.py, since the PR comment links it next to the fix"
     )
 
 

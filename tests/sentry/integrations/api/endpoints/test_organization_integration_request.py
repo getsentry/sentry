@@ -25,6 +25,18 @@ class OrganizationIntegrationRequestTest(APITestCase):
             providerType="first_party",
         )
 
+    def test_integration_request_with_a_null_message(self) -> None:
+        with self.tasks():
+            self.get_success_response(
+                self.organization.slug,
+                providerSlug="github",
+                providerType="first_party",
+                message=None,
+                status_code=201,
+            )
+
+        assert len(mail.outbox) == 1
+
     def test_integration_request_for_category(self) -> None:
         with self.tasks():
             self.get_success_response(

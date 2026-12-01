@@ -3,7 +3,7 @@ import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Badge} from '@sentry/scraps/badge';
 import {DrawerBody, DrawerHeader} from '@sentry/scraps/drawer';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
@@ -34,19 +34,15 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {AnnotationsPanel} from './annotationsPanel';
 
 const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
-const CHART_CONTEXT_SECTIONS = ['activity', 'pinned'] as const;
 
 type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
-export type ChartContextSection = (typeof CHART_CONTEXT_SECTIONS)[number];
 
 export interface ChartContextDrawerTarget {
-  section?: ChartContextSection;
   tab?: ChartContextTab;
 }
 
 export const CHART_CONTEXT_TAB_PARSERS = {
   contextTab: parseAsStringLiteral(CHART_CONTEXT_TABS),
-  contextSection: parseAsStringLiteral(CHART_CONTEXT_SECTIONS),
 };
 
 interface ChartContextDrawerProps extends UseDroppedDataParams {
@@ -67,9 +63,7 @@ export function ChartContextDrawer({
 }: ChartContextDrawerProps) {
   const organization = useOrganization();
   const [scope, setScope] = useState<DroppedDataScope>('unexpected');
-  const [{contextTab, contextSection}, setTabQuery] = useQueryStates(
-    CHART_CONTEXT_TAB_PARSERS
-  );
+  const [{contextTab}, setTabQuery] = useQueryStates(CHART_CONTEXT_TAB_PARSERS);
   const hasDroppedDataTab = organization.features.includes(
     'explore-data-fidelity-annotations'
   );
@@ -140,11 +134,7 @@ export function ChartContextDrawer({
       label: t('Annotations'),
       badge: annotationItems.length,
       panel: (
-        <AnnotationsPanel
-          items={annotationItems}
-          kinds={annotationKinds}
-          section={contextSection}
-        />
+        <AnnotationsPanel items={annotationItems} dataset={dataset} source={source} />
       ),
     },
   ];
@@ -156,7 +146,7 @@ export function ChartContextDrawer({
           value={tab}
           onChange={nextTab => {
             void setTabQuery(
-              {contextTab: nextTab === defaultTab ? null : nextTab, contextSection: null},
+              {contextTab: nextTab === defaultTab ? null : nextTab},
               {history: 'replace'}
             );
             trackAnalytics('explore.chart_context.tab_selected', {
@@ -222,7 +212,9 @@ function ChartContextDrawerLayout({
     <Fragment>
       <DrawerHeader>
         <Flex flex="1" align="center" justify="between" gap="md" paddingRight="lg">
-          {title}
+          <Container flex="1" minWidth="0">
+            {title}
+          </Container>
           {actions}
         </Flex>
       </DrawerHeader>

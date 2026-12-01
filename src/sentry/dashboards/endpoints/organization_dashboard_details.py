@@ -259,11 +259,9 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
 
 class OrganizationDashboardVisitPermission(OrganizationDashboardsPermission):
     # Anyone who can read a dashboard can record a visit to it. A visit only updates
-    # metadata (visit count and last visited times), not the dashboard itself.
-    scope_map = {
-        **OrganizationDashboardsPermission.scope_map,
-        "POST": OrganizationDashboardsPermission.scope_map["GET"],
-    }
+    # metadata (visit count and last visited times), not the dashboard itself. Only the
+    # UI records visits, so the endpoint accepts dashboard:read alone; every role grants it.
+    scope_map = {"POST": ["dashboard:read"]}
 
 
 @extend_schema(tags=["Dashboards"])
@@ -296,14 +294,8 @@ class OrganizationDashboardVisitEndpoint(OrganizationDashboardBase):
         dashboard.last_visited = timezone.now()
         dashboard.save(update_fields=["visits", "last_visited"])
 
-        # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
         user_id = acting_user_id(request.user)
-        if (
-            features.has(
-                "organizations:dashboards-user-last-visited", organization, actor=request.user
-            )
-            and user_id is not None
-        ):
+        if user_id is not None:
             DashboardLastVisited.objects.update_or_create(
                 user_id=user_id,
                 dashboard=dashboard,

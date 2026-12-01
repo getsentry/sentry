@@ -892,6 +892,46 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
         assert pushed is True
         mock_push_changes.assert_called_once()
 
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_ignores_repo_whose_edits_cancelled_out(
+        self, mock_push_changes: MagicMock
+    ) -> None:
+        """The PR's repo is synced. The other repo only had scratch files, created and deleted
+        again, so Seer never pushes it and it never gets a PR. Waiting for one re-pushed the
+        synced PR forever, re-announcing it each time."""
+        block = code_changes_memory_block()
+        block.merged_file_patches = [
+            *(block.merged_file_patches or []),
+            AgentFilePatch(
+                repo_name="scratch-repo",
+                patch=FilePatch(
+                    path="scratch.py",
+                    type="M",
+                    added=0,
+                    removed=0,
+                    source_file="scratch.py",
+                    target_file="scratch.py",
+                ),
+            ),
+        ]
+        block.pr_commit_shas = {"test-repo": "synced-sha"}
+        state = run_state(
+            blocks=[root_cause_memory_block(), solution_memory_block(), block],
+            metadata={
+                "group_id": self.group.id,
+                "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
+            },
+        )
+        state.repo_pr_states = {
+            "test-repo": RepoPRState(
+                repo_name="test-repo", commit_sha="synced-sha", pr_creation_status="completed"
+            )
+        }
+
+        pushed = AutofixOnCompletionHook._push_changes(self.group, 123, state)
+        assert pushed is False
+        mock_push_changes.assert_not_called()
+
 
 HOOK_PATH = "sentry.seer.autofix.on_completion_hook"
 COMPLETION_PATH = "sentry.seer.autofix.pr_iteration.completion"

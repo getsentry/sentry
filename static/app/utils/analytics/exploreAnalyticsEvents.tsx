@@ -25,19 +25,19 @@ type DroppedDataAnalyticsContext = {
 };
 
 export type ExploreAnalyticsEventParameters = {
+  'explore.chart_context.annotation_sort_changed': DroppedDataAnalyticsContext & {
+    direction: string;
+    sort: string;
+  };
+  'explore.chart_context.annotation_types_changed': DroppedDataAnalyticsContext & {
+    categories: string[];
+  };
   'explore.chart_context.changes_layer_toggled': DroppedDataAnalyticsContext & {
     selected: boolean;
   };
-  'explore.chart_context.drawer_opened': DroppedDataAnalyticsContext & {
-    tab: string;
-    section?: string;
-  };
+  'explore.chart_context.drawer_opened': DroppedDataAnalyticsContext & {tab: string};
   'explore.chart_context.tab_selected': DroppedDataAnalyticsContext & {tab: string};
-  'explore.confidence.layer_toggled': {
-    organization: Organization;
-    selected: boolean;
-    source: DroppedDataAnalyticsSource;
-  };
+  'explore.confidence.layer_toggled': DroppedDataAnalyticsContext & {selected: boolean};
   'explore.dropped_data.ask_seer_clicked': DroppedDataAnalyticsContext & {
     outcome: string;
     reason: string;
@@ -108,6 +108,10 @@ export type ExploreAnalyticsEventParameters = {
 type ExploreAnalyticsEventKey = keyof ExploreAnalyticsEventParameters;
 
 export const exploreAnalyticsEventMap = {
+  'explore.chart_context.annotation_sort_changed':
+    'Explore: Chart Context Annotation Sort Changed',
+  'explore.chart_context.annotation_types_changed':
+    'Explore: Chart Context Annotation Types Changed',
   'explore.chart_context.changes_layer_toggled':
     'Explore: Chart Context Changes Layer Toggled',
   'explore.chart_context.drawer_opened': 'Explore: Chart Context Drawer Opened',
