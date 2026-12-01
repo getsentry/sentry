@@ -172,6 +172,8 @@ class FinishWorkflowRunExecutionsTest(TestCase):
         NotebookWorkflowRun.objects.create(
             organization=self.organization, run_id=later_run.uuid, notebook_id=self.notebook_id
         )
+        later_run.checkpoint = {**later_run.checkpoint, "notebook_id": self.notebook_id}
+        later_run.save(update_fields=["checkpoint"])
 
         self.finish_workflow("failed")
         self.execution.refresh_from_db()
