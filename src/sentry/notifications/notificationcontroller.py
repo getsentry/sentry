@@ -346,9 +346,7 @@ class NotificationController:
                     ExternalProviderEnum(setting.provider).value
                 ] = NotificationSettingsOptionEnum(setting.value)
 
-            inbox_fallback = (
-                inbox_fallback_by_user.get(recipient.id, {}) if recipient_is_user(recipient) else {}
-            )
+            inbox_fallback = inbox_fallback_by_user.get(recipient.id, {})
 
             # if we have no settings for this user, use the defaults
             for type in NotificationSettingEnum:
