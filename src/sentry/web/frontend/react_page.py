@@ -26,7 +26,6 @@ from sentry.web.helpers import render_to_response
 
 logger = logging.getLogger(__name__)
 
-COLOR_SCHEMES = frozenset({"light", "dark", "system"})
 
 # url names that should only be accessible from a non-customer domain hostname.
 NON_CUSTOMER_DOMAIN_URL_NAMES = [
@@ -109,13 +108,6 @@ class ReactMixin:
         ):
             user_theme = f"theme-{react_config['user']['options']['theme']}"
 
-        color_scheme = None
-        if org_context is not None and features.has(
-            "organizations:theme-variants", org_context.organization, actor=request.user
-        ):
-            theme = (react_config.get("user") or {}).get("options", {}).get("theme")
-            color_scheme = theme if theme in COLOR_SCHEMES else "system"
-
         context = {
             "CSRF_COOKIE_NAME": settings.CSRF_COOKIE_NAME,
             "meta_tags": [
@@ -130,7 +122,7 @@ class ReactMixin:
             "org_context": org_context,
             "react_config": react_config,
             "user_theme": user_theme,
-            "color_scheme": color_scheme,
+            "color_scheme": react_config["colorScheme"],
             "theme_dark": react_config["themeDark"],
         }
 

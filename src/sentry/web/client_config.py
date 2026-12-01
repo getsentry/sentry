@@ -42,7 +42,9 @@ from sentry.types.cell import (
     get_locality_name_for_cell,
 )
 from sentry.users.api.parsers.display_preference import (
+    Theme,
     ThemeVariantDark,
+    coerce_theme,
     coerce_theme_variant_dark,
 )
 from sentry.users.models.user import User
@@ -208,21 +210,33 @@ class _ClientConfig:
         return self.last_org.slug
 
     @cached_property
-    def theme_dark(self) -> ThemeVariantDark | None:
-        """The dark palette for `data-theme-dark` on <html>, or None for the default dark theme.
+    def _theme_variants_enabled(self) -> bool:
+        """Whether the page's organization has theme variants, as ThemeAndStyleProvider checks.
 
-        Mirrors ThemeAndStyleProvider, which applies the palette only when the page's
-        organization has theme variants enabled. Django pages use the organization they
-        render for, and the SPA's `/api/client-config/` uses the last active one, which is
-        the organization the SPA preloads.
+        Django pages use the organization they render for, and the SPA's
+        `/api/client-config/` uses the last active one, which is the organization the SPA
+        preloads.
         """
-        if not self.user_details:
+        organization = self.org_context.organization if self.org_context else self.last_org
+        if organization is None:
+            return False
+        return features.has("organizations:theme-variants", organization, actor=self.user)
+
+    @cached_property
+    def color_scheme(self) -> Theme | None:
+        """The color scheme for `data-color-scheme` on <html>, or None to render no attribute."""
+        if not self._theme_variants_enabled:
+            return None
+        options = self.user_details["options"] if self.user_details else {}
+        return coerce_theme(options.get("theme"))
+
+    @cached_property
+    def theme_dark(self) -> ThemeVariantDark | None:
+        """The dark palette for `data-theme-dark` on <html>, or None for the default dark theme."""
+        if not self.user_details or not self._theme_variants_enabled:
             return None
         variant = coerce_theme_variant_dark(self.user_details["options"].get("themeVariantDark"))
-        organization = self.org_context.organization if self.org_context else self.last_org
-        if variant == "default" or organization is None:
-            return None
-        if not features.has("organizations:theme-variants", organization, actor=self.user):
+        if variant == "default":
             return None
         return variant
 
@@ -478,6 +492,7 @@ class _ClientConfig:
             # It should only be used on a fresh browser nav to a path where an
             # organization is not in context
             "lastOrganization": self.last_org_slug,
+            "colorScheme": self.color_scheme,
             "themeDark": self.theme_dark,
             "languageCode": self.language_code,
             "cells": self.cells,
