@@ -80,10 +80,7 @@ export function CreditCardPanel({
 
       setIsEditing(true);
 
-      trackGetsentryAnalytics('billing_failure.button_clicked', {
-        organization,
-        referrer,
-      });
+      trackGetsentryAnalytics('billing_failure.button_clicked', {organization, referrer});
     }
   }, [organization, referrer]);
 
@@ -99,7 +96,7 @@ export function CreditCardPanel({
       gap="3xl"
       padding="xl"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       maxWidth={maxPanelWidth}
     >

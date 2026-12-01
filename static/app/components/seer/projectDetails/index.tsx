@@ -5,32 +5,39 @@ import {Text} from '@sentry/scraps/text';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
+import {hasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {DetailedProject} from 'sentry/types/project';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {AutofixAgent} from './autofixAgent';
 import {AutofixRepositoriesList} from './autofixRepositoriesList';
+import {ImpactAssessmentSettings} from './impactAssessmentSettings';
 
 export function SeerProjectDetails({project}: {project: DetailedProject}) {
   const organization = useOrganization();
 
   const canWrite = hasEveryAccess(['project:write'], {organization, project});
+  const docsLink = (
+    <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/#seer-capabilities" />
+  );
 
   return (
     <AnalyticsArea name="project-details">
       <SentryDocumentTitle title={t('Seer for %s', project.slug)} />
       <Stack paddingBottom="xl">
         <Text as="div" variant="muted">
-          {tct(
-            'Connect repositories to projects, and choose which Agent should automatically process issues. [docs:Read the docs] to learn what Seer can do.',
-            {
-              docs: (
-                <ExternalLink href="https://docs.sentry.io/product/ai-in-sentry/seer/#seer-capabilities" />
-              ),
-            }
-          )}
+          {isTokenBilledSeerEnabled(organization)
+            ? tct(
+                'Link repositories to this project, and choose which Agent should automatically process issues. [docs:Read the docs] to learn what Seer can do.',
+                {docs: docsLink}
+              )
+            : tct(
+                'Connect repositories to projects, and choose which Agent should automatically process issues. [docs:Read the docs] to learn what Seer can do.',
+                {docs: docsLink}
+              )}
         </Text>
       </Stack>
       {canWrite ? null : (
@@ -50,6 +57,9 @@ export function SeerProjectDetails({project}: {project: DetailedProject}) {
           project={project}
         />
         <AutofixAgent canWrite={canWrite} project={project} />
+        {hasImpactAssessment(organization) && (
+          <ImpactAssessmentSettings canWrite={canWrite} project={project} />
+        )}
       </Stack>
     </AnalyticsArea>
   );

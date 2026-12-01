@@ -22,26 +22,17 @@ export function OSBrowserDropdownFilter({
       items={[
         {
           key: 'name',
-          label: tct('[type] name: [name]', {
-            type,
-            name: name ? name : t('undefined'),
-          }),
+          label: tct('[type] name: [name]', {type, name: name ? name : t('undefined')}),
           children: [
             {
               key: 'name_add',
               label: t('Add to filter'),
-              onAction: generateAction({
-                key: `${type}.name`,
-                value: name ?? '',
-              }),
+              onAction: generateAction({key: `${type}.name`, value: name ?? ''}),
             },
             {
               key: 'name_exclude',
               label: t('Exclude from filter'),
-              onAction: generateAction({
-                key: `!${type}.name`,
-                value: name ?? '',
-              }),
+              onAction: generateAction({key: `!${type}.name`, value: name ?? ''}),
             },
           ],
         },
@@ -56,18 +47,12 @@ export function OSBrowserDropdownFilter({
             {
               key: 'version_add',
               label: t('Add to filter'),
-              onAction: generateAction({
-                key: `${type}.version`,
-                value: version ?? '',
-              }),
+              onAction: generateAction({key: `${type}.version`, value: version ?? ''}),
             },
             {
               key: 'version_exclude',
               label: t('Exclude from filter'),
-              onAction: generateAction({
-                key: `!${type}.version`,
-                value: version ?? '',
-              }),
+              onAction: generateAction({key: `!${type}.version`, value: version ?? ''}),
             },
           ],
         },

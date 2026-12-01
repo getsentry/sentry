@@ -32,11 +32,7 @@ const frontmatter = {
       file: heroImg,
     },
     actions: [
-      {
-        children: 'Get Started',
-        to: '/scraps/principles/tokens/',
-        variant: 'primary',
-      },
+      {children: 'Get Started', to: '/scraps/principles/tokens/', variant: 'primary'},
       {
         children: 'View on GitHub',
         to: 'https://github.com/getsentry/sentry',
@@ -57,7 +53,7 @@ export function StoryLanding() {
           gap="3xl"
           align="center"
           background="secondary"
-          borderBottom="primary"
+          borderBottomColor="primary"
           padding="3xl 0"
         >
           <Flex
@@ -240,7 +236,7 @@ function Card(props: CardProps) {
       width="calc(100% * 3 / 5)"
       maxWidth={{zero: 'none', '3xl': 'calc(50% - 32px)'}}
       padding="xl"
-      border="secondary"
+      borderColor="secondary"
       radius="md"
       css={cardLinkCss}
     >

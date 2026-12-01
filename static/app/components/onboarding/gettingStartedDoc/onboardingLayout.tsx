@@ -25,9 +25,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {AuthTokenGeneratorProvider} from './authTokenGenerator';
 import {
   docsFlowMarkdownParams,
-  docsFlowProjectIdParams,
   docsFlowVariantParams,
-  DSN_COPIED_EVENT,
   NEXT_STEP_CLICKED_EVENT,
   resolveDocsFlowEvent,
 } from './docsFlowAnalytics';
@@ -42,7 +40,6 @@ import {
   type DocsParams,
 } from './types';
 import {useSourcePackageRegistries} from './useSourcePackageRegistries';
-import {injectCopyDsnButtonIntoFirstConfigureStep} from './utils';
 
 const ProductSelectionAvailabilityHook = OverrideOrDefault({
   overrideName: 'component:product-selection-availability',
@@ -116,10 +113,7 @@ export function OnboardingLayout({
       ),
       isProfilingSelected: activeProductSelection.includes(ProductSolution.PROFILING),
       isReplaySelected: activeProductSelection.includes(ProductSolution.SESSION_REPLAY),
-      sourcePackageRegistries: {
-        isLoading: isLoadingRegistry,
-        data: registryData,
-      },
+      sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
       urlPrefix,
       isSelfHosted,
       platformOptions: selectedOptions,
@@ -136,18 +130,7 @@ export function OnboardingLayout({
       introduction: doc.introduction?.(docParams),
       steps: [
         ...doc.install(docParams),
-        ...injectCopyDsnButtonIntoFirstConfigureStep({
-          configureSteps: doc.configure(docParams),
-          dsn,
-          onCopyDsn: () => {
-            trackAnalytics(resolveDocsFlowEvent(DSN_COPIED_EVENT, docsFlow), {
-              organization,
-              platform: platformKey,
-              ...docsFlowProjectIdParams(docsFlow, project.id),
-              ...docsFlowVariantParams(docsFlow),
-            });
-          },
-        }),
+        ...doc.configure(docParams),
         ...doc.verify(docParams),
       ],
       nextSteps: doc.nextSteps?.(docParams) || [],
@@ -176,7 +159,7 @@ export function OnboardingLayout({
 
   useEffect(() => {
     onPageLoad?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleProductSelectionChange = useCallback(

@@ -598,7 +598,6 @@ function SingleViewLayout({
               </Tooltip>
               <Tooltip title={t('Next (↓)')} skipWrapper>
                 <Button
-                  // oxlint-disable-next-line react/refs
                   ref={navButtonRefs.next}
                   size="sm"
                   icon={<IconArrow direction="down" />}
@@ -628,7 +627,7 @@ const NavGutter = styled('div')`
     &::after {
       transform: translateY(0px);
     }
-    > span:last-child {
+    > [data-button-label] {
       transform: translateY(0px);
     }
   }

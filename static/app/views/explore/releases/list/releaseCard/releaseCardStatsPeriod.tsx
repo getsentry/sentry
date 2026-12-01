@@ -16,9 +16,7 @@ const healthStatsPeriodParsers = {
   healthStatsPeriod: parseAsScalar.withDefault(HealthStatsPeriodOption.AUTO),
 };
 
-type Props = {
-  location: Location;
-};
+type Props = {location: Location};
 
 export function ReleaseCardStatsPeriod({location}: Props) {
   const {selection} = usePageFilters();

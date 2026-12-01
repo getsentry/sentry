@@ -15,7 +15,7 @@ import {defined} from 'sentry/utils/defined';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-export const ERRORS_BASIC_CHART_PERIODS = ['1h', '24h', '7d', '14d', '30d'];
+const ERRORS_BASIC_CHART_PERIODS = ['1h', '24h', '7d', '14d', '30d'];
 type ProjectErrorsResponse = Project & {stats?: ProjectStats};
 
 const periodParsers = {
@@ -24,10 +24,7 @@ const periodParsers = {
   end: pageFilterParsers.end,
 };
 
-type Props = {
-  onTotalValuesChange: (value: number | null) => void;
-  projectId?: string;
-};
+type Props = {onTotalValuesChange: (value: number | null) => void; projectId?: string};
 
 export function ProjectErrorsBasicChart({projectId, onTotalValuesChange}: Props) {
   const organization = useOrganization();
@@ -47,10 +44,7 @@ export function ProjectErrorsBasicChart({projectId, onTotalValuesChange}: Props)
       '/organizations/$organizationIdOrSlug/projects/',
       {
         path: {organizationIdOrSlug: organization.slug},
-        query: {
-          statsPeriod,
-          query: `id:${projectId}`,
-        },
+        query: {statsPeriod, query: `id:${projectId}`},
         staleTime: 0,
       }
     ),

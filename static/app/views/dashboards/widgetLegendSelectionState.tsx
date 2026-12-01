@@ -54,10 +54,7 @@ export class WidgetLegendSelectionState {
     const navigateWithUnselectedSeries = (unselectedSeries: string[]) =>
       navigate(
         applyQueryParamsUpdates(legendQueryParsers, location, {unselectedSeries}),
-        {
-          replace: true,
-          preventScrollReset: true,
-        }
+        {replace: true, preventScrollReset: true}
       );
 
     if (!currentUnselectedSeries.length && widgets) {

@@ -25,34 +25,22 @@ export function NumericDropdownFilter({
         {
           key: 'add',
           label: 'Add to filter',
-          onAction: generateAction({
-            key: type,
-            value: formatter(val),
-          }),
+          onAction: generateAction({key: type, value: formatter(val)}),
         },
         {
           key: 'greater',
           label: 'Show values greater than',
-          onAction: generateAction({
-            key: type,
-            value: '>' + formatter(val),
-          }),
+          onAction: generateAction({key: type, value: '>' + formatter(val)}),
         },
         {
           key: 'less',
           label: 'Show values less than',
-          onAction: generateAction({
-            key: type,
-            value: '<' + formatter(val),
-          }),
+          onAction: generateAction({key: type, value: '<' + formatter(val)}),
         },
         {
           key: 'exclude',
           label: t('Exclude from filter'),
-          onAction: generateAction({
-            key: '!' + type,
-            value: formatter(val),
-          }),
+          onAction: generateAction({key: '!' + type, value: formatter(val)}),
         },
       ]}
       usePortal
