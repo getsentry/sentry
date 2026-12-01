@@ -3,7 +3,13 @@ import {DeployFixture} from 'sentry-fixture/deploy';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -166,6 +172,50 @@ describe('AnnotationsPanel', () => {
     expect(trackAnalytics).toHaveBeenCalledWith(
       'explore.chart_context.annotation_types_changed',
       expect.objectContaining({categories: ['release']})
+    );
+  });
+
+  it('sorts annotations by kind and flips the direction', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[
+          change('deploy', 2),
+          {
+            id: 'release:frontend@1.2.0',
+            kind: 'release',
+            category: 'release',
+            start: 1,
+            title: 'frontend@1.2.0',
+          },
+        ]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Sort by/}));
+    await userEvent.click(screen.getByRole('option', {name: 'Kind'}));
+
+    expect(router.location.query.contextSort).toBe('kind');
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    await waitFor(() =>
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent("Release '1.2.0'")
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Sort ascending'}));
+
+    expect(router.location.query.contextSortDir).toBe('asc');
+    await waitFor(() =>
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('deploy')
+    );
+    expect(trackAnalytics).toHaveBeenLastCalledWith(
+      'explore.chart_context.annotation_sort_changed',
+      expect.objectContaining({sort: 'kind', direction: 'asc'})
     );
   });
 

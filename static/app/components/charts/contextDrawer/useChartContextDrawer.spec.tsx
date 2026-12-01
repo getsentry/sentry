@@ -949,6 +949,8 @@ describe('useChartContextDrawer', () => {
                 contextTab: 'annotations',
                 contextPage: '1',
                 contextTypes: 'release',
+                contextSort: 'kind',
+                contextSortDir: 'asc',
               },
             },
           },
@@ -963,6 +965,8 @@ describe('useChartContextDrawer', () => {
       expect(router.location.query.contextTab).toBeUndefined();
       expect(router.location.query.contextPage).toBeUndefined();
       expect(router.location.query.contextTypes).toBeUndefined();
+      expect(router.location.query.contextSort).toBeUndefined();
+      expect(router.location.query.contextSortDir).toBeUndefined();
     });
 
     it('opens on annotations when dropped data is not enabled', async () => {

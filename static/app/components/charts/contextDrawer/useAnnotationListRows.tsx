@@ -9,24 +9,45 @@ import type {
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 
+const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
+const SORTS = ['time', 'kind'] as const;
+const SORT_DIRECTIONS = ['asc', 'desc'] as const;
+
+export type AnnotationListSort = (typeof SORTS)[number];
+export type AnnotationListSortDirection = (typeof SORT_DIRECTIONS)[number];
+
 /**
  * URL state for the annotations list. A missing `contextTypes` shows every
  * category; it's comma-separated so an empty selection survives in the URL.
  */
 export const ANNOTATION_LIST_PARSERS = {
   contextPage: parseAsInteger.withDefault(0),
-  contextTypes: parseAsArrayOf(
-    parseAsStringLiteral(Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[])
-  ),
+  contextTypes: parseAsArrayOf(parseAsStringLiteral(CATEGORY_ORDER)),
+  contextSort: parseAsStringLiteral(SORTS).withDefault('time'),
+  contextSortDir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('desc'),
 };
 
 const PER_PAGE = 15;
 
+function compareAnnotations(
+  a: AnnotationItem,
+  b: AnnotationItem,
+  sort: AnnotationListSort,
+  direction: AnnotationListSortDirection
+) {
+  const byKind =
+    sort === 'kind'
+      ? CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
+      : 0;
+  const order = byKind || b.start - a.start;
+  return direction === 'desc' ? order : -order;
+}
+
 export function useAnnotationListRows(items: readonly AnnotationItem[]) {
-  const [{contextPage: pageParam, contextTypes}, setQuery] = useQueryStates(
-    ANNOTATION_LIST_PARSERS,
-    {history: 'push'}
-  );
+  const [
+    {contextPage: pageParam, contextTypes, contextSort: sort, contextSortDir: direction},
+    setQuery,
+  ] = useQueryStates(ANNOTATION_LIST_PARSERS, {history: 'push'});
 
   const categoryCounts = annotationCategoriesIn(items).map(category => ({
     category,
@@ -40,7 +61,9 @@ export function useAnnotationListRows(items: readonly AnnotationItem[]) {
   const page = Math.min(Math.max(pageParam, 0), Math.max(pageCount - 1, 0));
   const rows = filtered
     .toSorted(
-      (a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || b.start - a.start
+      (a, b) =>
+        Number(b.pinned ?? false) - Number(a.pinned ?? false) ||
+        compareAnnotations(a, b, sort, direction)
     )
     .slice(page * PER_PAGE, (page + 1) * PER_PAGE);
 
@@ -51,8 +74,16 @@ export function useAnnotationListRows(items: readonly AnnotationItem[]) {
     total: filtered.length,
     categoryCounts,
     selectedTypes: contextTypes,
+    sort,
+    direction,
     setPage: (nextPage: number) => void setQuery({contextPage: nextPage}),
     setTypes: (types: AnnotationCategory[] | null) =>
       void setQuery({contextTypes: types, contextPage: null}),
+    setSort: (nextSort: AnnotationListSort, nextDirection: AnnotationListSortDirection) =>
+      void setQuery({
+        contextSort: nextSort,
+        contextSortDir: nextDirection,
+        contextPage: null,
+      }),
   };
 }

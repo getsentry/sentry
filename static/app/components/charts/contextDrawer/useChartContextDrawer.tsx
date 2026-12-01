@@ -117,7 +117,14 @@ export function useChartContextDrawer(
           loadDroppedDataQuery(nextLocation.search ?? '').droppedData !== paramValue,
         onClose: () => {
           void setDrawerQuery(
-            {droppedData: null, contextTab: null, contextPage: null, contextTypes: null},
+            {
+              droppedData: null,
+              contextTab: null,
+              contextPage: null,
+              contextTypes: null,
+              contextSort: null,
+              contextSortDir: null,
+            },
             {history: 'replace'}
           );
         },

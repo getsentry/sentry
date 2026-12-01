@@ -45,6 +45,30 @@ describe('useAnnotationListRows', () => {
     expect(result.current.rows.map(({id}) => id)).toEqual(['pinned', 'newest']);
   });
 
+  it('groups by kind in reverse when ascending, keeping pinned annotations first', () => {
+    const items: AnnotationItem[] = [
+      annotation('custom-2', 2),
+      {...annotation('outage', 5), category: 'sentry_outage'},
+      {id: 'release', kind: 'release', category: 'release', start: 1, title: 'release'},
+      annotation('custom-3', 3),
+      annotation('pinned', 0, true),
+    ];
+
+    const {result} = renderHookWithProviders(() => useAnnotationListRows(items), {
+      initialRouterConfig: {
+        location: {pathname: '/', query: {contextSort: 'kind', contextSortDir: 'asc'}},
+      },
+    });
+
+    expect(result.current.rows.map(({id}) => id)).toEqual([
+      'pinned',
+      'custom-2',
+      'custom-3',
+      'outage',
+      'release',
+    ]);
+  });
+
   it('filters to the selected types and counts every type', () => {
     const items: AnnotationItem[] = [
       {...annotation('outage', 2), category: 'sentry_outage'},
