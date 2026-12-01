@@ -4,7 +4,6 @@ import ast
 import html
 import logging
 import re
-from datetime import datetime
 from enum import StrEnum
 from functools import partial
 from typing import Any
@@ -27,7 +26,6 @@ from sentry.notebooks.models import (
     NotebookBlockKind,
     NotebookStatus,
 )
-from sentry.notebooks.services.auto_run import schedule_eligible_auto_run_blocks
 from sentry.notebooks.services.executions import freeze_query_links, mark_block_execution_dispatched
 from sentry.notebooks.services.notebooks import has_default_notebook_title
 from sentry.notebooks.telemetry import (
@@ -181,13 +179,9 @@ def build_agent_prompt(execution: NotebookBlockExecution) -> str:
 def start_execution_run(
     execution: NotebookBlockExecution,
     organization: Organization,
-    user: Any,
-    client: SeerAgentClient | None = None,
-    dispatch_claimed_at: datetime | None = None,
+    client: SeerAgentClient,
 ) -> None:
     is_query = execution.block.kind == NotebookBlockKind.QUERY
-    if client is None:
-        client = SeerAgentClient(organization, user)
     client.on_completion_hook = InvestigationAgentCompletionHook
     client.category_key = SEER_CATEGORY_KEY
     client.category_value = str(execution.block.notebook_id)
@@ -201,9 +195,7 @@ def start_execution_run(
 
     def mark_dispatched(run: Any) -> None:
         nonlocal dispatch_won
-        dispatch_won = mark_block_execution_dispatched(
-            execution, seer_run_id=run.id, dispatch_claimed_at=dispatch_claimed_at
-        )
+        dispatch_won = mark_block_execution_dispatched(execution, seer_run_id=run.id)
 
     run = client.start_run(
         build_agent_prompt(execution),
@@ -974,32 +966,20 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
             lambda: _maybe_start_title_generation(block.notebook, execution.triggered_by_id),
             using=database,
         )
-        if execution.triggered_by_id is not None:
-            transaction.on_commit(
-                partial(
-                    schedule_eligible_auto_run_blocks,
-                    notebook_id=block.notebook_id,
-                    user_id=execution.triggered_by_id,
-                ),
-                using=database,
-            )
 
 
 def _maybe_start_title_generation(notebook: Notebook, user_id: int | None) -> None:
     if notebook.title_generation_status in NON_RETRYABLE_TITLE_STATUSES:
         return
-    blocks = list(
-        notebook.blocks.filter(deleted_at__isnull=True)
-        .select_related("content_execution", "result_execution")
-        .order_by("position")
-    )
-    auto_run_blocks = [block for block in blocks if block.config.get("autoRun")]
-    if not auto_run_blocks and not has_default_notebook_title(notebook):
-        return
-    if auto_run_blocks and not all(_block_has_current_result(block) for block in auto_run_blocks):
+    if not has_default_notebook_title(notebook):
         return
     if notebook.summary is not None and notebook.summary_description is not None:
         return
+    blocks = (
+        notebook.blocks.filter(deleted_at__isnull=True)
+        .select_related("result_execution")
+        .order_by("position")
+    )
     user = user_service.get_user(user_id=user_id) if user_id else None
     client = SeerAgentClient(
         notebook.organization,
@@ -1115,17 +1095,6 @@ def synchronize_title(notebook: Notebook, state: SeerRunState) -> None:
             else ("missing_result" if not content else "invalid_result"),
             seer_run_id=state.run_id,
         )
-
-
-def _block_has_current_result(block: NotebookBlock) -> bool:
-    execution = (
-        block.result_execution if block.kind == NotebookBlockKind.QUERY else block.content_execution
-    )
-    return (
-        execution is not None
-        and execution.status == NotebookBlockExecutionStatus.COMPLETED
-        and block.stale_at is None
-    )
 
 
 def _completion_block_context(block: NotebookBlock) -> str:
