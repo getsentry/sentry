@@ -38,8 +38,6 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.silo.util import (
     PROXY_BASE_URL_HEADER,
-    PROXY_ERROR_HEADER,
-    PROXY_ERROR_INVALID_IDENTITY,
     PROXY_KEYID_HEADER,
     PROXY_OI_HEADER,
     PROXY_PATH,
@@ -498,11 +496,10 @@ class InternalIntegrationProxyEndpoint(Endpoint):
         if isinstance(exc, IdentityNotValid):
             logger.warning("hybrid_cloud.integration_proxy.invalid_identity", extra=self.log_extra)
             self._add_failure_metric(IntegrationProxyFailureMetricType.INVALID_IDENTITY)
-            # Mark the response so the cell silo client can raise IdentityNotValid instead of
-            # a generic ApiInvalidRequestError, matching non-proxied behavior.
-            return self.respond(
-                status=400, headers={PROXY_ERROR_HEADER: PROXY_ERROR_INVALID_IDENTITY}
-            )
+            # The integration's credentials can't be refreshed (e.g. a revoked refresh token).
+            # Answer 401 like a relayed third-party 401, so the cell silo client raises
+            # ApiUnauthorized, which callers already handle as an auth failure.
+            return self.respond(status=401)
         elif isinstance(exc, ApiHostError):
             logger.info(
                 "hybrid_cloud.integration_proxy.host_unreachable_error", extra=self.log_extra

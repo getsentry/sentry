@@ -4,10 +4,9 @@ from unittest.mock import MagicMock, patch
 import responses
 from django.test import override_settings
 from pytest import raises
-from requests import PreparedRequest, Request, Response
+from requests import PreparedRequest, Request
 from requests.adapters import HTTPAdapter
 
-from sentry.auth.exceptions import IdentityNotValid
 from sentry.constants import ObjectStatus
 from sentry.net.http import Session
 from sentry.shared_integrations.client.proxy import (
@@ -15,11 +14,9 @@ from sentry.shared_integrations.client.proxy import (
     get_control_silo_ip_address,
     infer_org_integration,
 )
-from sentry.shared_integrations.exceptions import ApiHostError, ApiInvalidRequestError
+from sentry.shared_integrations.exceptions import ApiHostError
 from sentry.silo.base import SiloMode
 from sentry.silo.util import (
-    PROXY_ERROR_HEADER,
-    PROXY_ERROR_INVALID_IDENTITY,
     PROXY_OI_HEADER,
     PROXY_PATH,
     PROXY_SIGNATURE_HEADER,
@@ -247,32 +244,6 @@ class IntegrationProxyClientTest(TestCase):
         client.get(f"{self.base_url}/some/endpoint", params={"query": 1, "user": "me"})
         assert mock_session_send.call_count == 1
         assert mock_session_send.mock_calls[0].kwargs["timeout"] == 10
-
-    @patch.object(Session, "send")
-    def test_raises_identity_not_valid_from_proxy(self, mock_session_send: MagicMock) -> None:
-        client = self.client_cls(org_integration_id=self.oi_id)
-        client._should_proxy_to_control = True
-        client.proxy_url = "http://controlserver/api/0/internal/integration-proxy/"
-        response = MagicMock()
-        response.status_code = 400
-        response.headers = {PROXY_ERROR_HEADER: PROXY_ERROR_INVALID_IDENTITY}
-        mock_session_send.return_value = response
-
-        with override_settings(SENTRY_SUBNET_SECRET="secret"), raises(IdentityNotValid):
-            client.get(f"{self.base_url}/some/endpoint")
-
-    @patch.object(Session, "send")
-    def test_plain_400_from_proxy_is_not_identity_error(self, mock_session_send: MagicMock) -> None:
-        client = self.client_cls(org_integration_id=self.oi_id)
-        client._should_proxy_to_control = True
-        client.proxy_url = "http://controlserver/api/0/internal/integration-proxy/"
-        response = Response()
-        response.status_code = 400
-        response._content = b""
-        mock_session_send.return_value = response
-
-        with override_settings(SENTRY_SUBNET_SECRET="secret"), raises(ApiInvalidRequestError):
-            client.get(f"{self.base_url}/some/endpoint")
 
     @responses.activate
     def test_retries_proxy_requests_by_default(self) -> None:

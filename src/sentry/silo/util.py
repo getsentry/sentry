@@ -16,10 +16,6 @@ PROXY_KEYID_HEADER = "X-Sentry-Subnet-Keyid"
 PROXY_TIMEOUT_HEADER = "X-Sentry-Subnet-Timeout"
 PROXY_DIRECT_LOCATION_HEADER = "X-Sentry-Proxy-URL"
 PROXY_APIGATEWAY_HEADER = "X-Apigateway"
-# Set by the control silo integration proxy on responses it generates itself (as opposed to
-# responses relayed from the third party), so cell silo clients can tell them apart.
-PROXY_ERROR_HEADER = "X-Sentry-Proxy-Error"
-PROXY_ERROR_INVALID_IDENTITY = "invalid_identity"
 WEBHOOK_DELIVERY_SIGNATURE_HEADER = "X-Sentry-Webhook-Delivery-Signature"
 # Delivery signatures use their own key, derived from the subnet secret with this label,
 # so no message can be both a valid delivery signature and a valid proxy signature.
@@ -32,8 +28,6 @@ INVALID_OUTBOUND_HEADERS = INVALID_PROXY_HEADERS | {
     PROXY_BASE_URL_HEADER,
     PROXY_PATH,
     PROXY_TIMEOUT_HEADER,
-    # Only the control silo proxy may set this; never relay it from a third-party response.
-    PROXY_ERROR_HEADER,
 }
 
 # url_names whose request body is forwarded raw through the gateway and whose
