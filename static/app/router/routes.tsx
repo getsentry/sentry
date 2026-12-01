@@ -199,7 +199,7 @@ function buildRoutes(): RouteObject[] {
     },
     {path: '/account/', redirectTo: '/settings/account/details/'},
     // Add redirect from old user feedback to new feedback
-    {path: '/user-feedback/', redirectTo: '/feedback/'},
+    {path: '/user-feedback/', redirectTo: '/issues/feedback/'},
     {
       path: '/organizations/new/',
       component: make(() => import('sentry/views/organizationCreate')),
@@ -662,7 +662,7 @@ function buildRoutes(): RouteObject[] {
         },
       },
       path: 'user-feedback/',
-      name: t('User Feedback'),
+      name: t('Feedback'),
       component: make(() => import('sentry/views/settings/projectUserFeedback')),
     },
     {
@@ -3127,7 +3127,7 @@ function buildRoutes(): RouteObject[] {
         {path: 'members/:memberId/', redirectTo: '/settings/:orgId/members/:memberId/'},
         {path: 'rate-limits/', redirectTo: '/settings/:orgId/rate-limits/'},
         {path: 'repos/', redirectTo: '/settings/:orgId/repos/'},
-        {path: 'user-feedback/', redirectTo: '/organizations/:orgId/feedback/'},
+        {path: 'user-feedback/', redirectTo: '/organizations/:orgId/issues/feedback/'},
       ],
     },
   ];
