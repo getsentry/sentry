@@ -1,7 +1,6 @@
-import {cleanup, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {act, cleanup, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {TagStore} from 'sentry/stores/tagStore';
 
 import {TransactionSearchQueryBuilder} from './transactionSearchQueryBuilder';
 
@@ -19,7 +18,6 @@ describe('TransactionSearchQueryBuilder', () => {
     cleanup();
     MockApiClient.clearMockResponses();
     PageFiltersStore.reset();
-    TagStore.reset();
   });
 
   it('suggests custom tag keys and their transaction values for the selected filters', async () => {
@@ -59,6 +57,37 @@ describe('TransactionSearchQueryBuilder', () => {
         },
       })
     );
+  });
+
+  it('uses cached tag keys when returning to a previously selected project', async () => {
+    const firstProjectRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/tags/',
+      body: [{key: 'custom.region', name: 'custom.region'}],
+      match: [MockApiClient.matchQuery({project: ['1']})],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/tags/',
+      body: [{key: 'custom.team', name: 'custom.team'}],
+      match: [MockApiClient.matchQuery({project: ['2']})],
+    });
+
+    render(<TransactionSearchQueryBuilder initialQuery="" searchSource="test" />);
+
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.keyboard('custom.');
+    expect(
+      await screen.findByRole('option', {name: 'custom.region'})
+    ).toBeInTheDocument();
+
+    act(() => PageFiltersStore.updateProjects([2], null));
+    expect(await screen.findByRole('option', {name: 'custom.team'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'custom.region'})).not.toBeInTheDocument();
+
+    act(() => PageFiltersStore.updateProjects([1], null));
+    expect(
+      await screen.findByRole('option', {name: 'custom.region'})
+    ).toBeInTheDocument();
+    expect(firstProjectRequest).toHaveBeenCalledTimes(1);
   });
 
   it('reports a tag loading failure and still suggests built-in fields', async () => {
