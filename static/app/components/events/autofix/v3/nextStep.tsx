@@ -171,7 +171,7 @@ function RootCauseNextStep({autofix, group, runId, section, referrer}: NextStepP
   );
 
   const rethinkPrompt = t('How can this root cause be improved?');
-  const rethinkInChat = useRethinkInChat({prompt: rethinkPrompt, step: 'root_cause'});
+  const rethinkInChat = useRethinkInChat({step: 'root_cause'});
 
   const artifact = useMemo(() => getAutofixArtifactFromSection(section), [section]);
   const creditsDisabled = useAutofixCreditsDisabled('solution', {
@@ -252,7 +252,7 @@ function SolutionNextStep({autofix, group, runId, section, referrer}: NextStepPr
   );
 
   const rethinkPrompt = t('How can this plan be improved?');
-  const rethinkInChat = useRethinkInChat({prompt: rethinkPrompt, step: 'solution'});
+  const rethinkInChat = useRethinkInChat({step: 'solution'});
 
   const artifact = useMemo(() => getAutofixArtifactFromSection(section), [section]);
   const creditsDisabled = useAutofixCreditsDisabled('code_changes', {
@@ -417,7 +417,7 @@ function CodeChangesNextStepContent({
   );
 
   const rethinkPrompt = t('How can this code change be improved?');
-  const rethinkInChat = useRethinkInChat({prompt: rethinkPrompt, step: 'code_changes'});
+  const rethinkInChat = useRethinkInChat({step: 'code_changes'});
 
   return (
     <NextStepTemplate
@@ -487,8 +487,8 @@ interface NextStepTemplateProps {
   codingAgentIntegrations?: CodingAgentIntegration[];
   onCodingAgentHandoff?: (integration: CodingAgentIntegration) => void;
   /**
-   * When set, "no" (or "Ask Seer" in code mode) opens Seer Agent on
-   * `rethinkPrompt` instead of the textarea below, and the reader types their
+   * When set, "no" (or "Ask Seer" in code mode) opens Seer Agent with this
+   * step attached instead of the textarea below, and the reader types their
    * changes into the chat.
    */
   rethinkInChat?: () => void;

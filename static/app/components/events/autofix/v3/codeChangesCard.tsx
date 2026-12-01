@@ -240,10 +240,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
 
   const showPrIterationForm = hasPRs;
 
-  const rethinkInChat = useRethinkInChat({
-    prompt: t('How can this code change be improved?'),
-    step: 'code_changes',
-  });
+  const rethinkInChat = useRethinkInChat({step: 'code_changes'});
   // Feedback on an open PR goes through the PR iteration form, not the chat.
   const resetInChat = showPrIterationForm ? undefined : rethinkInChat;
   const prIterationForm = (

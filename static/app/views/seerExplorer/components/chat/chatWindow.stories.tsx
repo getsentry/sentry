@@ -154,8 +154,9 @@ function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindo
           <SeerExplorerChatStateContext.Provider
             value={{
               runId: session ? RUN_ID : null,
-              chatPrompt: null,
               chatStates: {},
+              contextChips: [],
+              contextChipsFocusKey: 0,
               pendingRestart: null,
             }}
           >

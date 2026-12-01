@@ -72,7 +72,7 @@ export function SeerSelectionPill({
             : t('Click to let Seer see your selection.')
       }
     >
-      <TogglePill
+      <ToggleComposerPill
         {...pressProps}
         role="button"
         tabIndex={0}
@@ -82,17 +82,25 @@ export function SeerSelectionPill({
         icon={isIncluded ? <Icon /> : <CrossedOutIcon icon={Icon} />}
       >
         {label}
-      </TogglePill>
+      </ToggleComposerPill>
     </Tooltip>
   );
 }
 
+/** The pill the composer toolbar shows what Seer gets with a message in. */
+export const ComposerPill = styled(Tag, {
+  shouldForwardProp: prop => prop !== 'hasTrailingControl',
+})<{hasTrailingControl?: boolean}>`
+  height: 24px;
+  user-select: none;
+  /* A control at the pill's end fills it, and brings its own padding. */
+  ${p => p.hasTrailingControl && 'padding-right: 0;'}
+`;
+
 // The tag is the toggle itself: a Scraps Tag has no button form, and wrapping it
 // in a <button> would put the Tag's <div>s inside the button.
-const TogglePill = styled(Tag)`
-  height: 24px;
+const ToggleComposerPill = styled(ComposerPill)`
   cursor: pointer;
-  user-select: none;
 
   &:focus-visible {
     ${p => p.theme.focusRing()};

@@ -48,7 +48,6 @@ import {useTimeout} from 'sentry/utils/useTimeout';
 import {useUser} from 'sentry/utils/useUser';
 import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversations/utils/urlParams';
 import {PRIMARY_HEADER_HEIGHT} from 'sentry/views/navigation/constants';
-import {getBlockChatPrompt} from 'sentry/views/seerExplorer/chatPrompt';
 import {useChatSuggestions} from 'sentry/views/seerExplorer/hooks/useChatSuggestions';
 import {useCopySessionDataToClipboard} from 'sentry/views/seerExplorer/hooks/useCopySessionDataToClipboard';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
@@ -72,7 +71,6 @@ import {
   useSeerExplorerResumeDeepLink,
 } from 'sentry/views/seerExplorer/utils';
 
-import {ChatPromptMessage} from './chat/chatPrompt';
 import {groupTranscript, ResponseGroup} from './chat/responseGroup';
 import {findLatestTodos} from './chat/toolUse';
 import {BlockComponent} from './chat';
@@ -81,6 +79,7 @@ import {EmptyState, getSuggestionsExitDelay} from './emptyState';
 import {useExplorerMenu} from './explorerMenu';
 import {InputSection} from './inputSection';
 import {getPendingUserInputPrompt, isReauthEnabled} from './pendingUserInputDock';
+import {SeerContextChips} from './seerContextChips';
 import {SeerExplorerHeader} from './seerExplorerHeader';
 import {SeerExplorerSettingsMenu} from './seerExplorerSettingsMenu';
 import {SeerSelectionToggle} from './seerSelectionToggle';
@@ -262,14 +261,14 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart} = useSeerExplorerChatState();
+  const {contextChips, contextChipsFocusKey, pendingRestart} = useSeerExplorerChatState();
   const chatDispatch = useSeerExplorerChatDispatch();
 
-  // Put back the question a failed reply answered, on every failure. The error only exists
+  // Put back the chips a failed message carried, on every failure. The error only exists
   // for the run on screen, and this panel only exists while Explorer is showing.
   useEffect(() => {
-    if (requestError?.chatPrompt) {
-      chatDispatch({type: 'restore chat prompt', payload: requestError.chatPrompt});
+    if (requestError?.contextChips?.length) {
+      chatDispatch({type: 'restore context chips', payload: requestError.contextChips});
     }
   }, [requestError, chatDispatch]);
 
@@ -286,11 +285,7 @@ export function SeerExplorerContent({
     for (let index = blocks.length - 1; index >= 0; index--) {
       const block = blocks[index];
       if (block?.message.role === 'user' && block.message.content?.trim()) {
-        return {
-          insertIndex: index,
-          query: block.message.content,
-          chatPrompt: getBlockChatPrompt(block),
-        };
+        return {insertIndex: index, query: block.message.content};
       }
     }
     return null;
@@ -303,7 +298,6 @@ export function SeerExplorerContent({
   // Only when the error empty state is what's on screen. A live conversation that hits a
   // transient poll error still has its transcript and must keep its composer.
   const showLoadError = isEmptyState && (isError || hasSessionLoadError);
-  const showEmptyState = isEmptyState && (!chatPrompt || showLoadError);
 
   // - Pending user input (file approval + questions) -------------------------
   // The prompt itself comes from `getPendingUserInputPrompt`; the composer carries the question
@@ -396,7 +390,7 @@ export function SeerExplorerContent({
     : denialReason;
 
   const suggestions = useChatSuggestions({
-    enabled: isEmptyState && !chatPrompt && !showLoadError && !isPolling && !readOnly,
+    enabled: isEmptyState && !showLoadError && !isPolling && !readOnly,
     allowStructuredContext: true,
   });
   const handleSuggestionClick = useCallback(
@@ -416,14 +410,14 @@ export function SeerExplorerContent({
     [suggestions, organization, getPageReferrer, sendMessage]
   );
 
-  // A question can't be answered in a run that won't take a reply (someone else's, or one
-  // that failed to load), so it moves to a new chat instead of being lost.
+  // Chips can't go out in a run that won't take a message (someone else's, or one that
+  // failed to load), so they move to a new chat instead of being stranded.
+  const hasContextChips = contextChips.length > 0;
   useEffect(() => {
-    if (chatPrompt && (readOnly || showLoadError)) {
+    if (hasContextChips && (readOnly || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
-      chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, readOnly, showLoadError, chatDispatch]);
+  }, [hasContextChips, readOnly, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -727,13 +721,7 @@ export function SeerExplorerContent({
     if (!retryTarget || readOnly || isSendBlocked) {
       return;
     }
-    // Seer rebuilds the retried message from this request, so resend the question it answered.
-    sendMessage(
-      retryTarget.query,
-      retryTarget.insertIndex,
-      undefined,
-      retryTarget.chatPrompt
-    );
+    sendMessage(retryTarget.query, retryTarget.insertIndex);
     userScrolledUpRef.current = false;
   }, [readOnly, isSendBlocked, retryTarget, sendMessage]);
 
@@ -760,9 +748,9 @@ export function SeerExplorerContent({
     focusInput();
   }, [readOnly, showLoadError, focusInput]);
 
-  // Bring a new "Ask Seer" question into view and focus the composer. Deferred like the
-  // open effect above, so the drawer has mounted and a closing menu can't steal focus.
-  const {start: revealChatPrompt} = useTimeout({
+  // Scroll to the bottom and focus the composer. Deferred like the open effect above, so
+  // the drawer has mounted and a closing menu can't steal focus.
+  const {start: revealComposer} = useTimeout({
     timeMs: 100,
     onTimeout: () => {
       if (scrollContainerRef.current) {
@@ -772,12 +760,20 @@ export function SeerExplorerContent({
     },
   });
   useEffect(() => {
-    if (!chatPrompt && !pendingRestart) {
+    if (!pendingRestart) {
       return;
     }
     userScrolledUpRef.current = false;
-    revealChatPrompt();
-  }, [chatPrompt, pendingRestart, revealChatPrompt]);
+    revealComposer();
+  }, [pendingRestart, revealComposer]);
+
+  // Each "Ask Seer" chip attached, even one already there, hands the composer focus.
+  useEffect(() => {
+    if (contextChipsFocusKey === 0) {
+      return;
+    }
+    revealComposer();
+  }, [contextChipsFocusKey, revealComposer]);
 
   // Auto-scroll to bottom when blocks are added or the transcript resizes, unless scrolled up
   const {height: transcriptHeight} = useDimensions({elementRef: scrollContainerRef});
@@ -848,7 +844,7 @@ export function SeerExplorerContent({
   // Chat alerts and requests for the user's input share one slot above the composer, and only
   // the most pressing one shows.
   const composerAlert = getComposerAlert({
-    pendingUserInputPrompt: showEmptyState
+    pendingUserInputPrompt: isEmptyState
       ? null
       : getPendingUserInputPrompt({
           canReauth: isReauthEnabled(organization),
@@ -867,7 +863,7 @@ export function SeerExplorerContent({
     isTimedOut,
     showSlackUpgrade: showSlackUpgradeAlert,
     showSlackReminder:
-      showEmptyState &&
+      isEmptyState &&
       !isPolling &&
       !showLoadError &&
       hasSlackIntegration &&
@@ -911,7 +907,7 @@ export function SeerExplorerContent({
         )}
         {menu}
         <BlocksContainer ref={scrollContainerRef} onClick={handleBlocksClick}>
-          {showEmptyState ? (
+          {isEmptyState ? (
             <EmptyState
               composerRef={composerRef}
               hasDraft={inputValue.text.length > 0}
@@ -943,7 +939,6 @@ export function SeerExplorerContent({
                 pendingInput={pendingInput}
                 readOnly={readOnly}
               />
-              {chatPrompt ? <ChatPromptMessage text={chatPrompt.text} /> : null}
             </Fragment>
           )}
         </BlocksContainer>
@@ -989,7 +984,10 @@ export function SeerExplorerContent({
                 onOverrideBashModeToggle={() => setOverrideBashModeEnabled(v => !v)}
                 conversationsUrl={conversationsUrl}
               />
-              <SeerSelectionToggle />
+              <Flex align="center" gap="xs" wrap="wrap" minWidth="0">
+                <SeerSelectionToggle />
+                <SeerContextChips onRemove={focusInput} />
+              </Flex>
             </Flex>
           }
           interruptState={interruptState}

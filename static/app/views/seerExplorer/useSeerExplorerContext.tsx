@@ -1,19 +1,22 @@
 import {createContext, useContext, type RefObject} from 'react';
 
 import type {OpenSeerExplorerDrawerOptions} from './components/drawer/useSeerExplorerDrawer';
+import type {ContextChip} from './contextChips';
 import type {SeerExplorerSidebarPosition} from './types';
 
 type SeerExplorerSessionState = 'inactive' | 'thinking' | 'done-thinking';
 
 export type SeerExplorerContextValue = {
+  /**
+   * Opens Explorer with the items attached to the composer draft, then focuses
+   * the composer. Sends nothing: they go out with the user's next message.
+   */
+  addContextChip: (chips: ContextChip | ContextChip[]) => void;
   closeSeerExplorer: () => void;
   isOpen: boolean;
-  /**
-   * Opens Explorer on an "Ask Seer" question from Seer and sends nothing until the user
-   * replies. `context` is any JSON-serializable value describing what the question is about.
-   */
-  openChatPrompt: (options: {prompt: string; context?: unknown}) => void;
   openSeerExplorer: (options?: OpenSeerExplorerDrawerOptions) => void;
+  /** Detaches the chip for this type, with every item it counts. */
+  removeContextChip: (type: ContextChip['type']) => void;
   sessionState: SeerExplorerSessionState;
   /**
    * Persisted sidebar dock preference. Only meaningful in sidebar mode.
@@ -43,10 +46,11 @@ export type SeerExplorerContextValue = {
 };
 
 export const SeerExplorerContext = createContext<SeerExplorerContextValue>({
+  addContextChip: () => {},
   closeSeerExplorer: () => {},
   isOpen: false,
-  openChatPrompt: () => {},
   openSeerExplorer: () => {},
+  removeContextChip: () => {},
   sessionState: 'inactive',
   sidebarContainerRef: {current: null},
   setSidebarPosition: () => {},

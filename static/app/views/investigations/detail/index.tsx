@@ -87,12 +87,12 @@ function InvestigationDetailPageInner({
                       label: t('Ask Seer'),
                       onAction: () =>
                         askSeer({
-                          prompt: t(
-                            'What would you like to know about this investigation?'
-                          ),
+                          type: 'investigation',
+                          id: investigation.id,
+                          title: title.displayedTitle,
                           // This node with everything beneath it, so the
                           // hypotheses and blocks on screen come along.
-                          context: getLLMContext(true).nodes[0],
+                          data: getLLMContext(true).nodes[0],
                         }),
                     },
                   ]

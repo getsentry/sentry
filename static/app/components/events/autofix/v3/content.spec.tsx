@@ -1,5 +1,8 @@
+import {Fragment, useEffect} from 'react';
 import {
   AutofixRepoPRStateFixture,
+  AutofixSolutionArtifactFixture,
+  ExplorerAutofixBlockFixture,
   ExplorerAutofixStateFixture,
 } from 'sentry-fixture/autofix';
 import {GroupFixture} from 'sentry-fixture/group';
@@ -15,6 +18,7 @@ import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits
 import {registerOverride} from 'sentry/overrideRegistry';
 import type {Group} from 'sentry/types/group';
 import type {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
+import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import {SeerDrawerContent} from './content';
 
@@ -96,6 +100,86 @@ describe('SeerDrawerContent', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Start Analysis'}));
 
     expect(startStep).toHaveBeenCalledWith('root_cause', {userContext: ''});
+  });
+
+  it('tells Seer what each step of the analysis found', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/integrations/coding-agents/',
+      body: {integrations: []},
+    });
+    MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/seer/repos/',
+      body: [{provider: 'github'}],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/issues/1/autofix/repos/',
+      body: {repos: [{has_write_access: true}]},
+    });
+    const autofix = makeAutofix({
+      runState: ExplorerAutofixStateFixture({
+        blocks: [
+          ExplorerAutofixBlockFixture(),
+          ExplorerAutofixBlockFixture({
+            id: 'solution',
+            artifacts: [AutofixSolutionArtifactFixture()],
+            message: {
+              content: 'Plan complete',
+              metadata: {step: 'solution'},
+              role: 'assistant',
+            },
+          }),
+        ],
+      }),
+    });
+    const llmContext: {current?: ReturnType<typeof useLLMContext>} = {};
+    function ReadLLMContext() {
+      const reader = useLLMContext();
+      useEffect(() => {
+        llmContext.current = reader;
+      }, [reader]);
+      return null;
+    }
+
+    render(
+      <Fragment>
+        <ReadLLMContext />
+        <SeerDrawerContent
+          aiConfig={makeAiConfig()}
+          autofix={autofix}
+          group={GroupFixture()}
+        />
+      </Fragment>
+    );
+
+    await screen.findByText('Add validation');
+    await waitFor(() =>
+      expect(llmContext.current?.getLLMContext().nodes).toEqual([
+        expect.objectContaining({
+          nodeType: 'autofix',
+          data: {autofixStatus: 'completed'},
+          children: [
+            expect.objectContaining({
+              nodeType: 'autofix-step',
+              data: expect.objectContaining({
+                step: 'root_cause',
+                status: 'completed',
+                content: expect.stringContaining(
+                  'The issue was caused by an unexpected value.'
+                ),
+              }),
+            }),
+            expect.objectContaining({
+              nodeType: 'autofix-step',
+              data: expect.objectContaining({
+                step: 'solution',
+                status: 'completed',
+                content: expect.stringContaining('Add validation'),
+              }),
+            }),
+          ],
+        }),
+      ])
+    );
   });
 
   describe('single runs', () => {

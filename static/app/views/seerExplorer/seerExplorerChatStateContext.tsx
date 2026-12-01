@@ -12,7 +12,7 @@ import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 
 import {useRefreshPageOnSeerWrite} from './hooks/useRefreshPageOnSeerWrite';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
-import type {ChatPrompt} from './chatPrompt';
+import {getContextChipKey, type ContextChip} from './contextChips';
 import type {SeerExplorerRunId} from './types';
 import {SeerExplorerDeepLinkParamProvider} from './utils';
 
@@ -27,9 +27,11 @@ type ChatState = {polling: PollingState};
 type PendingRestart = {onSubmit: (userContext: string) => Promise<void>};
 
 type SeerExplorerChatState = {
-  /** An "Ask Seer" question waiting for the user's reply. Never persisted. */
-  chatPrompt: ChatPrompt | null;
   chatStates: Record<SeerExplorerRunId, ChatState>;
+  /** The items "Ask Seer" entry points attached to the next message. Never persisted. */
+  contextChips: ContextChip[];
+  /** Bumped on each attach, so the composer takes focus even for an item it already has. */
+  contextChipsFocusKey: number;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
 };
@@ -39,10 +41,13 @@ type ChatStateAction =
   | {payload: SeerExplorerRunId | null; type: 'set run id'}
   /** The unsaved chat on screen was created on the server; it's the same conversation. */
   | {payload: SeerExplorerRunId; type: 'set created run id'}
-  | {payload: ChatPrompt | null; type: 'set chat prompt'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
-  /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
-  | {payload: ChatPrompt; type: 'restore chat prompt'};
+  | {payload: ContextChip[]; type: 'add context chips'}
+  /** Detaches every item of a type, which is what its chip stands for. */
+  | {payload: ContextChip['type']; type: 'remove context chips'}
+  | {payload: ContextChip[]; type: 'set context chips'}
+  /** Puts back the chips of a failed send, ahead of any attached since. */
+  | {payload: ContextChip[]; type: 'restore context chips'};
 
 const RUN_ID_STORAGE_KEY = 'seer-explorer-run-id';
 
@@ -62,10 +67,29 @@ function readRunIdFromStorage(): SeerExplorerRunId | null {
 function initState(): SeerExplorerChatState {
   return {
     runId: readRunIdFromStorage(),
-    chatPrompt: null,
     chatStates: {},
+    contextChips: [],
+    contextChipsFocusKey: 0,
     pendingRestart: null,
   };
+}
+
+/** Adds items, replacing one with the same key in place so it isn't counted twice. */
+function mergeContextChips(
+  chips: ContextChip[],
+  added: readonly ContextChip[]
+): ContextChip[] {
+  const merged = [...chips];
+  for (const chip of added) {
+    const key = getContextChipKey(chip);
+    const index = merged.findIndex(existing => getContextChipKey(existing) === key);
+    if (index === -1) {
+      merged.push(chip);
+    } else {
+      merged[index] = chip;
+    }
+  }
+  return merged;
 }
 
 function chatStateReducer(
@@ -89,35 +113,41 @@ function chatStateReducer(
       if (state.runId === action.payload) {
         return state;
       }
-      // A pending question belongs to the conversation it was asked in.
-      return {...state, runId: action.payload, chatPrompt: null, pendingRestart: null};
+      return {...state, runId: action.payload, pendingRestart: null};
     }
     case 'set created run id': {
       if (state.runId === action.payload) {
         return state;
       }
-      // Still on the unsaved chat, so its pending question stays; otherwise the user has
-      // moved on and this is an ordinary run change.
-      return {
-        ...state,
-        runId: action.payload,
-        chatPrompt: state.runId === null ? state.chatPrompt : null,
-      };
-    }
-    case 'set chat prompt': {
-      if (state.chatPrompt === action.payload) {
-        return state;
-      }
-      return {...state, chatPrompt: action.payload};
+      return {...state, runId: action.payload};
     }
     case 'set pending restart': {
       return {...state, pendingRestart: action.payload};
     }
-    case 'restore chat prompt': {
-      if (state.chatPrompt !== null) {
+    case 'add context chips': {
+      return {
+        ...state,
+        contextChips: mergeContextChips(state.contextChips, action.payload),
+        contextChipsFocusKey: state.contextChipsFocusKey + 1,
+      };
+    }
+    case 'remove context chips': {
+      return {
+        ...state,
+        contextChips: state.contextChips.filter(chip => chip.type !== action.payload),
+      };
+    }
+    case 'set context chips': {
+      if (state.contextChips.length === 0 && action.payload.length === 0) {
         return state;
       }
-      return {...state, chatPrompt: action.payload};
+      return {...state, contextChips: action.payload};
+    }
+    case 'restore context chips': {
+      return {
+        ...state,
+        contextChips: mergeContextChips(action.payload, state.contextChips),
+      };
     }
     default:
       return state;
@@ -127,8 +157,9 @@ function chatStateReducer(
 // Exported for stories, which supply a run without the provider's sessionStorage persistence.
 export const SeerExplorerChatStateContext = createContext<SeerExplorerChatState>({
   runId: null,
-  chatPrompt: null,
   chatStates: {},
+  contextChips: [],
+  contextChipsFocusKey: 0,
   pendingRestart: null,
 });
 export const SeerExplorerChatDispatchContext = createContext<Dispatch<ChatStateAction>>(

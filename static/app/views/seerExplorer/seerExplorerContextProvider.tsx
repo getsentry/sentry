@@ -25,8 +25,9 @@ import {
 } from './components/drawer/useSeerExplorerDrawer';
 import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
+import {useContextChipNodes} from './hooks/useContextChips';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
-import {serializeChatPromptContext} from './chatPrompt';
+import {toContextChipData, type ContextChip} from './contextChips';
 import {
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -48,6 +49,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   const {runId, chatStates} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
   const [lastViewedAt, setLastViewedAt] = useState<number>(() => Date.now());
+  useContextChipNodes();
 
   const isSidebarMode = useIsSeerExplorerSidebarEnabled();
 
@@ -173,22 +175,14 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
     if (wasVisible && !isVisible && !isRedocking) {
       removeRunIdParam();
-      // An unanswered "Ask Seer" question doesn't outlive the panel it was shown in.
-      dispatch({type: 'set chat prompt', payload: null});
+      // Chips attached for the next message don't outlive the panel they were shown in.
+      dispatch({type: 'set context chips', payload: []});
       dispatch({type: 'set pending restart', payload: null});
     }
   }, [isOpen, isPoppedOut, removeRunIdParam, dispatch]);
 
   const openSeerExplorer = useCallback(
     (drawerOptions?: OpenSeerExplorerDrawerOptions) => {
-      // Join the conversation on screen; with Explorer closed, the last run may be
-      // unrelated, so start a new chat. Shared chat state reaches the popped-out window.
-      if (drawerOptions?.chatPrompt) {
-        if (!isOpen && !isPoppedOut) {
-          dispatch({type: 'set run id', payload: null});
-        }
-        dispatch({type: 'set chat prompt', payload: drawerOptions.chatPrompt});
-      }
       if (pipWindow) {
         pipWindow.focus();
         return;
@@ -218,24 +212,33 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       }
       openSeerExplorerDrawer(drawerOptions);
     },
-    [
-      pipWindow,
-      isSidebarMode,
-      isOpen,
-      isPoppedOut,
-      dispatch,
-      openSidebar,
-      openSeerExplorerDrawer,
-    ]
+    [pipWindow, isSidebarMode, dispatch, openSidebar, openSeerExplorerDrawer]
   );
 
-  const openChatPrompt = useCallback(
-    ({prompt, context}: {prompt: string; context?: unknown}) => {
-      openSeerExplorer({
-        chatPrompt: {text: prompt, context: serializeChatPromptContext(context)},
+  const addContextChip = useCallback(
+    (chips: ContextChip | ContextChip[]) => {
+      // A chip joins the conversation on screen. With Explorer closed, the last
+      // run may be unrelated, so it starts a new chat. Shared chat state reaches
+      // the popped-out window.
+      if (!isOpen && !isPoppedOut) {
+        dispatch({type: 'set run id', payload: null});
+      }
+      dispatch({
+        type: 'add context chips',
+        payload: (Array.isArray(chips) ? chips : [chips]).map(chip => ({
+          ...chip,
+          data: toContextChipData(chip.data),
+        })),
       });
+      openSeerExplorer();
     },
-    [openSeerExplorer]
+    [dispatch, isOpen, isPoppedOut, openSeerExplorer]
+  );
+
+  const removeContextChip = useCallback(
+    (type: ContextChip['type']) =>
+      dispatch({type: 'remove context chips', payload: type}),
+    [dispatch]
   );
 
   // Outside the chat, "post a message" means opening the Explorer on it;
@@ -397,9 +400,10 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const contextValue = useMemo<SeerExplorerContextValue>(
     () => ({
+      addContextChip,
       isOpen,
-      openChatPrompt,
       openSeerExplorer,
+      removeContextChip,
       closeSeerExplorer,
       toggleSeerExplorer,
       sessionState,
@@ -412,9 +416,10 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
       unreadCount,
     }),
     [
+      addContextChip,
       isOpen,
-      openChatPrompt,
       openSeerExplorer,
+      removeContextChip,
       closeSeerExplorer,
       toggleSeerExplorer,
       sessionState,

@@ -63,6 +63,7 @@ import type {
   InvestigationHypothesis,
   InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
+import type {ContextChip} from 'sentry/views/seerExplorer/contextChips';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import {
@@ -356,37 +357,26 @@ export function InvestigationPageContent({
     {isLoading: Boolean(investigation.orchestration) && orchestrationPending}
   );
   const askSeer = useInvestigationAskSeer();
+  const getHypothesisChip = (hypothesis: InvestigationHypothesis): ContextChip => ({
+    type: 'hypothesis',
+    id: hypothesis.id,
+    title: hypothesis.statement,
+    data: {
+      investigation: getInvestigationReference(investigation),
+      hypothesis: getHypothesisLLMContext(
+        hypothesis,
+        hypothesis.id ===
+          (workflow?.primaryHypothesisId ?? orchestration?.report.primaryHypothesisId)
+      ),
+    },
+  });
   const askSeerAboutHypothesis = askSeer
-    ? (hypothesis: InvestigationHypothesis) =>
-        askSeer({
-          prompt: t('What would you like to know about this hypothesis?'),
-          context: {
-            investigation: getInvestigationReference(investigation),
-            hypothesis: getHypothesisLLMContext(
-              hypothesis,
-              hypothesis.id ===
-                (workflow?.primaryHypothesisId ??
-                  orchestration?.report.primaryHypothesisId)
-            ),
-          },
-        })
+    ? (hypothesis: InvestigationHypothesis) => askSeer(getHypothesisChip(hypothesis))
     : undefined;
+  // Each hypothesis joins the hypothesis chip, so one already attached counts once.
   const askSeerAboutHypotheses = askSeer
     ? (hypotheses: InvestigationHypothesis[]) =>
-        askSeer({
-          prompt: t('What would you like to know about these hypotheses?'),
-          context: {
-            investigation: getInvestigationReference(investigation),
-            hypotheses: hypotheses.map(hypothesis =>
-              getHypothesisLLMContext(
-                hypothesis,
-                hypothesis.id ===
-                  (workflow?.primaryHypothesisId ??
-                    orchestration?.report.primaryHypothesisId)
-              )
-            ),
-          },
-        })
+        askSeer(hypotheses.map(getHypothesisChip))
     : undefined;
   const outline = getInvestigationOutline({
     blocks: visibleBlocks,

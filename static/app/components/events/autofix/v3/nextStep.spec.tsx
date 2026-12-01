@@ -19,6 +19,7 @@ import {
 } from 'sentry/utils/seer/useSeerCreditCheck';
 import type {ExplorerFilePatch} from 'sentry/views/seerExplorer/types';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import * as seerExplorerUtils from 'sentry/views/seerExplorer/utils';
 
 import {SeerDrawerNextStep} from './nextStep';
 
@@ -122,17 +123,18 @@ function makeSection(
 }
 
 describe('SeerDrawerNextStep', () => {
-  const openChatPrompt = jest.fn();
+  const addContextChip = jest.fn();
 
   beforeEach(() => {
-    openChatPrompt.mockClear();
+    addContextChip.mockClear();
     jest
       .mocked(useSeerExplorerContext)
       .mockReturnValue({
+        addContextChip,
         closeSeerExplorer: jest.fn(),
         isOpen: false,
-        openChatPrompt,
         openSeerExplorer: jest.fn(),
+        removeContextChip: jest.fn(),
         sessionState: 'inactive',
         sidebarContainerRef: {current: null},
         setSidebarPosition: jest.fn(),
@@ -153,6 +155,9 @@ describe('SeerDrawerNextStep', () => {
     });
 
     beforeEach(() => {
+      jest
+        .spyOn(seerExplorerUtils, 'usePageRouteString')
+        .mockReturnValue('/issues/:groupId/autofix/');
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/integrations/coding-agents/',
         body: {integrations: []},
@@ -167,33 +172,37 @@ describe('SeerDrawerNextStep', () => {
       });
     });
 
+    afterEach(() => {
+      jest.mocked(seerExplorerUtils.usePageRouteString).mockRestore();
+    });
+
     it.each([
-      ['root_cause', 'How can this root cause be improved?'],
-      ['solution', 'How can this plan be improved?'],
-      ['code_changes', 'How can this code change be improved?'],
-    ])(
-      'asks for changes to %s in Seer Agent instead of the textarea',
-      async (step, question) => {
-        const autofix = makeAutofix();
-        render(
-          <SeerDrawerNextStep
-            group={GroupFixture()}
-            sections={[makeSection(step)]}
-            autofix={autofix}
-          />,
-          {organization: autofixPageOrganization}
-        );
+      ['root_cause', 'Root Cause'],
+      ['solution', 'Plan'],
+      ['code_changes', 'Code Changes'],
+    ])('attaches %s to Seer Agent instead of the textarea', async (step, title) => {
+      const autofix = makeAutofix();
+      render(
+        <SeerDrawerNextStep
+          group={GroupFixture()}
+          sections={[makeSection(step)]}
+          autofix={autofix}
+        />,
+        {organization: autofixPageOrganization}
+      );
 
-        await userEvent.click(await screen.findByRole('button', {name: 'No'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'No'}));
 
-        expect(openChatPrompt).toHaveBeenCalledWith({
-          prompt: question,
-          context: {autofixStep: step},
-        });
-        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-        expect(autofix.startStep).not.toHaveBeenCalled();
-      }
-    );
+      expect(addContextChip).toHaveBeenCalledWith({
+        type: 'autofix-step',
+        id: step,
+        step,
+        title,
+        data: {autofixStep: step},
+      });
+      expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+      expect(autofix.startStep).not.toHaveBeenCalled();
+    });
 
     it('asks through the rethink chat from Ask Seer in code mode', async () => {
       const autofix = makeAutofix();
@@ -217,10 +226,9 @@ describe('SeerDrawerNextStep', () => {
 
       await userEvent.click(await screen.findByRole('button', {name: 'Ask Seer'}));
 
-      expect(openChatPrompt).toHaveBeenCalledWith({
-        prompt: 'How can this root cause be improved?',
-        context: {autofixStep: 'root_cause'},
-      });
+      expect(addContextChip).toHaveBeenCalledWith(
+        expect.objectContaining({type: 'autofix-step', step: 'root_cause'})
+      );
       expect(sendMessage).not.toHaveBeenCalled();
       expect(autofix.startStep).not.toHaveBeenCalled();
     });
@@ -243,7 +251,7 @@ describe('SeerDrawerNextStep', () => {
 
       await userEvent.click(screen.getByRole('button', {name: 'No'}));
 
-      expect(openChatPrompt).not.toHaveBeenCalled();
+      expect(addContextChip).not.toHaveBeenCalled();
       expect(screen.getByRole('textbox')).toBeInTheDocument();
     });
   });

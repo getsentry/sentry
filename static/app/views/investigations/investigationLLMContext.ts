@@ -2,10 +2,7 @@ import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
-import {
-  useSeerExplorerContext,
-  type SeerExplorerContextValue,
-} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import {useAddContextChip} from 'sentry/views/seerExplorer/hooks/useContextChips';
 
 import type {
   InvestigationBlock,
@@ -14,34 +11,29 @@ import type {
   InvestigationOrchestration,
 } from './types';
 
-type InvestigationChatPrompt = Parameters<SeerExplorerContextValue['openChatPrompt']>[0];
-
 /**
  * "Ask Seer" about an investigation, one of its hypotheses, or one of its
- * blocks: Seer Agent opens on a question from Seer, and the user's reply carries
- * what that question is about as context, the way a dashboard widget's "Ask
- * Seer" does. Refining a block or steering the investigation happens in that
+ * blocks: Seer Agent opens with that thing attached to the composer draft, the
+ * way a dashboard widget's "Ask Seer" does, and it goes out with the user's
+ * next message. Refining a block or steering the investigation happens in that
  * chat.
  *
- * The context is what that thing reports to the LLM context tree: the
- * investigation page registers an "investigation" node, and its hypotheses and
- * blocks register their own nodes beneath it.
+ * The chip's node goes under the node the entry point sits in: the
+ * investigation page registers an "investigation" node, and its blocks
+ * register their own nodes beneath it.
  *
  * Returns undefined where that isn't available, and callers leave out their
  * "Ask Seer" entry point.
  */
-export function useInvestigationAskSeer():
-  | ((prompt: InvestigationChatPrompt) => void)
-  | undefined {
+export function useInvestigationAskSeer(): ReturnType<typeof useAddContextChip> {
   const organization = useOrganization();
-  const {openChatPrompt} = useSeerExplorerContext();
+  const addContextChip = useAddContextChip();
 
   const isAvailable =
-    // The chat endpoint drops the question and its context without this flag.
     organization.features.includes('seer-explorer-chat-prompts') &&
     isSeerExplorerEnabled(organization);
 
-  return isAvailable ? openChatPrompt : undefined;
+  return isAvailable ? addContextChip : undefined;
 }
 
 /**
