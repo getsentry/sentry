@@ -34,8 +34,9 @@ type InvoiceUsageCategory = {
 };
 
 /**
- * The usage that a receipt billed: its period, and the categories of its usage
- * CSV in the CSV's order.
+ * The usage in a receipt's period: the period, and the categories of the
+ * receipt's usage CSV in legacy's category order (the order of the Usage
+ * History page). The table shows them in this order.
  */
 type InvoiceUsage = {
   categories: InvoiceUsageCategory[];
