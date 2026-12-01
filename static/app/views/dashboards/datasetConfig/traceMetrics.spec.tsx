@@ -64,6 +64,14 @@ describe('TraceMetricsConfig', () => {
       );
     });
 
+    it('labels a web vital score aggregate by the score metric name', () => {
+      expect(
+        formatTraceMetricsFunction(
+          'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)'
+        )
+      ).toBe('avg(browser.web_vital.lcp.score)');
+    });
+
     it('returns the raw value for unparseable string input', () => {
       expect(formatTraceMetricsFunction('not-a-function')).toBe('not-a-function');
     });
