@@ -315,7 +315,8 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
         return
 
     scope: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
-    if get_viewer_context() is None:
+    viewer = get_viewer_context()
+    if viewer is None:
         scope = viewer_context_scope(
             ViewerContext(
                 actor=Actor(
@@ -331,17 +332,22 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
             case SeerRunType.EXPLORER:
                 organization = _get_organization(run)
                 if organization is not None:
+                    monitoring_user_id = (
+                        None
+                        if viewer is not None and viewer.actor.type == ActorType.SERVICE_ACCOUNT
+                        else run.user_id
+                    )
                     monitoring_provider_connections = get_monitoring_provider_connections(
-                        organization, run.user_id
+                        organization, monitoring_user_id
                     )
                     if monitoring_provider_connections:
                         body["monitoring_providers"] = [
                             connection.dict() for connection in monitoring_provider_connections
                         ]
 
-                    if run.user_id is not None:
+                    if monitoring_user_id is not None:
                         available_monitoring_providers = get_available_monitoring_providers(
-                            organization, run.user_id
+                            organization, monitoring_user_id
                         )
                         if available_monitoring_providers:
                             body["available_monitoring_providers"] = available_monitoring_providers
