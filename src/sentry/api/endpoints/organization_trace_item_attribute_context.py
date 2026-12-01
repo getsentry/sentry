@@ -24,6 +24,7 @@ from sentry.api.endpoints.organization_trace_item_attributes import (
     is_sentry_defined_attribute,
     resolve_attribute_referrer,
 )
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.trace_item_attribute_context import (
     TraceItemAttributeContextListResponse,
@@ -311,7 +312,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                         "additional_context": None,
                         "examples": [],
                         **defaults,
-                        "created_by_id": acting_user_id(request.user),
+                        **get_creator_reference(request),
                     },
                 )
                 if context.brief or context.additional_context or context.examples:

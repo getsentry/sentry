@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from enum import StrEnum
-from typing import Any, ClassVar, TypedDict
+from typing import Any, ClassVar, TypeAlias, TypedDict
 
 from django.conf import settings
 from django.db import models
@@ -22,7 +21,7 @@ from sentry.workflow_engine.models.data_condition_group import (
     DataConditionGroupSnapshot,
 )
 from sentry.workflow_engine.processors.evaluations import DataConditionGroupEvaluation
-from sentry.workflow_engine.types import ConditionError, WorkflowEventData
+from sentry.workflow_engine.types import ConditionError, WorkflowEventData, WorkflowType
 
 from .json_config import JSONConfigBase
 
@@ -31,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 class WorkflowSnapshot(TypedDict):
     id: int
-    type: Workflow.Type
+    type: WorkflowType
     enabled: bool
     environment_id: int | None
     status: int
@@ -64,24 +63,16 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
     objects: ClassVar[WorkflowManager] = WorkflowManager()
     objects_for_deletion: ClassVar[BaseManager[Workflow]] = BaseManager()
 
-    class Type(StrEnum):
-        # A user-configured alert
-        ALERT = "alert"
-
-        # A hidden workflow to support inbox notifications
-        INBOX = "inbox"
-
-        # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
-        SEER_INVESTIGATION = "seer_investigation"
+    Type: TypeAlias = WorkflowType
 
     name = models.CharField(max_length=256)
     organization = FlexibleForeignKey("sentry.Organization")
 
     type = models.CharField(
         max_length=256,
-        choices=[(t.value, t.value) for t in Type],
-        default=Type.ALERT,
-        db_default=Type.ALERT,
+        choices=[(t.value, t.value) for t in WorkflowType],
+        default=WorkflowType.ALERT,
+        db_default=WorkflowType.ALERT,
     )
 
     # If the workflow is not enabled, it will not be evaluated / invoke actions. This is how we "snooze" a workflow
@@ -154,7 +145,7 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
 
         return {
             "id": self.id,
-            "type": Workflow.Type(self.type),
+            "type": WorkflowType(self.type),
             "enabled": self.enabled,
             "environment_id": environment_id,
             "status": self.status,
@@ -226,7 +217,7 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
         return group_evaluation, remaining_conditions
 
 
-VISIBLE_WORKFLOW_TYPES = frozenset({Workflow.Type.ALERT})
+VISIBLE_WORKFLOW_TYPES = frozenset({WorkflowType.ALERT})
 
 
 def get_slow_conditions(workflow: Workflow) -> list[DataCondition]:

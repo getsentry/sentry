@@ -303,7 +303,6 @@ class SeerAgentClient:
         is_interactive: bool = False,
         enable_bash_mode: bool = False,
         enable_coding: bool = False,
-        enable_pr_context_tools: bool = False,
         enable_write_pull_request: bool = False,
         enable_code_mode_tools: str = "off",
         code_review_enabled: bool = False,
@@ -343,7 +342,6 @@ class SeerAgentClient:
 
         self.enable_coding = enable_coding
 
-        self.enable_pr_context_tools = enable_pr_context_tools
         self.enable_write_pull_request = enable_write_pull_request
         # The same gate the investigation endpoints apply, so Code Mode isn't handed
         # operations that would only 404.
@@ -429,7 +427,6 @@ class SeerAgentClient:
             "enable_coding": self.enable_coding,
             "enable_code_mode_tools": self.enable_code_mode_tools,
             "code_review_enabled": self.code_review_enabled,
-            "enable_pr_context_tools": self.enable_pr_context_tools,
             "enable_write_pull_request": self.enable_write_pull_request,
             "enable_bash_mode": self.enable_bash_mode,
             "enable_investigation_tools": self.enable_investigation_tools,
@@ -785,7 +782,6 @@ class SeerAgentClient:
             "enable_coding": self.enable_coding,
             "enable_code_mode_tools": self.enable_code_mode_tools,
             "code_review_enabled": self.code_review_enabled,
-            "enable_pr_context_tools": self.enable_pr_context_tools,
             "enable_write_pull_request": self.enable_write_pull_request,
             "enable_bash_mode": self.enable_bash_mode,
             "enable_investigation_tools": self.enable_investigation_tools,
@@ -821,13 +817,12 @@ class SeerAgentClient:
             chat_body["ui_tools"] = ui_tools
 
         monitoring_user_id = self._user_id
-        monitoring_provider_connections = get_monitoring_provider_connections(
-            self.organization, monitoring_user_id
-        )
-        if monitoring_provider_connections:
-            chat_body["monitoring_providers"] = [
-                connection.dict() for connection in monitoring_provider_connections
-            ]
+        chat_body["monitoring_providers"] = [
+            connection.dict()
+            for connection in get_monitoring_provider_connections(
+                self.organization, monitoring_user_id
+            )
+        ]
 
         if monitoring_user_id is not None:
             available_monitoring_providers = get_available_monitoring_providers(

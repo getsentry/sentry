@@ -536,14 +536,14 @@ importers:
         specifier: ^1.3.1
         version: 1.3.1
       '@sentry/rrweb':
-        specifier: 2.48.0
-        version: 2.48.0
+        specifier: 2.48.1
+        version: 2.48.1
       '@sentry/rrweb-player':
-        specifier: 2.48.0
-        version: 2.48.0
+        specifier: 2.48.1
+        version: 2.48.1
       '@sentry/rrweb-snapshot':
-        specifier: 2.48.0
-        version: 2.48.0
+        specifier: 2.48.1
+        version: 2.48.1
       '@sentry/scraps':
         specifier: workspace:*
         version: link:../packages/scraps
@@ -747,8 +747,8 @@ importers:
         specifier: 3.5.1
         version: 3.5.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@sentry/rrweb-types':
-        specifier: 2.48.0
-        version: 2.48.0
+        specifier: 2.48.1
+        version: 2.48.1
       '@testing-library/react':
         specifier: 16.3.2
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -4129,23 +4129,23 @@ packages:
     resolution: {integrity: sha512-jvIFcLrU/ZBnaFz13xoKBJUtBjVrjWhfND5uBKWejTPEqcnVWt0KvjpoPfqNQtHjCH5jnChqiXawplDXAwp/HQ==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@sentry/rrdom@2.48.0':
-    resolution: {integrity: sha512-CcaxFLjd+fXDRkT84oNqzUmFwdu/kZmXXUt/IH8HwO2lTe6MsDh+/JbKZ0Ip7wdXHtZpQBFdftNTh89kIAKvdg==}
+  '@sentry/rrdom@2.48.1':
+    resolution: {integrity: sha512-LZ3ZUfdwQFvwowjifH0KMkggwwYoPjrNGL6Z2rnV+tUgO0/aAS6i8HiowtgW8EmYkq+Ft+j6HHNzOEP7be+npA==}
 
-  '@sentry/rrweb-packer@2.48.0':
-    resolution: {integrity: sha512-u+c+L8IVLd8StOzfrragAYkjxzcUIFeMyLWhlDrqdedweCvRTsjPp6iQ/kE4fg66dCPuZ8scIwvuRZ76BMV0Lg==}
+  '@sentry/rrweb-packer@2.48.1':
+    resolution: {integrity: sha512-mSkBi8XuFZOoo66G4UlOtmxpgx58adhORFvg7jNrhPt+CQYxEgm39TmAodcUxaJXtWxnhIma2Xx+KKWzFsE+aw==}
 
-  '@sentry/rrweb-player@2.48.0':
-    resolution: {integrity: sha512-n/7wFlJbgtYBPM9g0YSl+4pZ1kIPQdDRFQCFavfk1P0JpWi8LljUDd2abxnjUfEwz1eLEe92ExXhWgL3rfRu4A==}
+  '@sentry/rrweb-player@2.48.1':
+    resolution: {integrity: sha512-uxDWbCSs8dWwldPxJ+3GHLRHmsP/l7UysU/ZlNaHfQBDGks40Dsa9exL0CSCBIcIsUL7nFO0WVfAKZC1nrfFpQ==}
 
-  '@sentry/rrweb-snapshot@2.48.0':
-    resolution: {integrity: sha512-grBSaBCwM34c2JA9iZQWoFf8o8TIfHDp2U0Mqy2l1YKWbrXalO7nckycBoaGdQOhJ3kHDGP45jC8b85sXZMEmg==}
+  '@sentry/rrweb-snapshot@2.48.1':
+    resolution: {integrity: sha512-6YAcH/YATcji6J3SH+hw0cJmLwn6ph5pn+h06tS+EOIkt5OQyvlDZi3/I76PHiq8uM4Un7KxcqJGzgHYfvqrSQ==}
 
-  '@sentry/rrweb-types@2.48.0':
-    resolution: {integrity: sha512-bxyIvVgqYyLzhaCBsluYpNE5Fwt3FMDkTWgVDPXDz5kWYxuwIPLBIg81P6XsjTMfC2tUYCEArzAF4SZYT3wdWg==}
+  '@sentry/rrweb-types@2.48.1':
+    resolution: {integrity: sha512-eabiXfdGSe3XuShX7Q4rkX4ymCKpuCAc3xaqWYXNARra1mxD7TfgEU6kQY9i2tur/e4GMsDV8GvhFIdKE8bSYA==}
 
-  '@sentry/rrweb@2.48.0':
-    resolution: {integrity: sha512-PD+JysvmtkAH7XMUaKFt/vVnPT6YWmfPZgrTyiiINOEj8mz+6Gc/jj/PXqymfRT71m+54M4WyDrHAGGy4YbT5Q==}
+  '@sentry/rrweb@2.48.1':
+    resolution: {integrity: sha512-ql9cB9dO4k0S4PZ0W2VyOcRd2rh0qxaOaDoPOQkstOSDDgKWd+uEWN7W5W2MbTpuJQPItB8xL43H1JlNP6fZng==}
 
   '@sentry/server-runtime-injection@11.20.0':
     resolution: {integrity: sha512-xRF1iyxO51BoD+jR3kEPaBj1TtgT4YGsPDSYvP5xU2+6Kf2xSynR0znkwgeLCc9RPVg7iDpRaXKQEl3heYQLIQ==}
@@ -11811,35 +11811,35 @@ snapshots:
       '@sentry/browser-utils': 11.20.0
       '@sentry/core': 11.20.0
 
-  '@sentry/rrdom@2.48.0':
+  '@sentry/rrdom@2.48.1':
     dependencies:
-      '@sentry/rrweb-snapshot': 2.48.0
+      '@sentry/rrweb-snapshot': 2.48.1
 
-  '@sentry/rrweb-packer@2.48.0':
+  '@sentry/rrweb-packer@2.48.1':
     dependencies:
-      '@sentry/rrweb-types': 2.48.0
+      '@sentry/rrweb-types': 2.48.1
       fflate: 0.4.9
 
-  '@sentry/rrweb-player@2.48.0':
+  '@sentry/rrweb-player@2.48.1':
     dependencies:
-      '@sentry/rrweb': 2.48.0
-      '@sentry/rrweb-packer': 2.48.0
+      '@sentry/rrweb': 2.48.1
+      '@sentry/rrweb-packer': 2.48.1
       '@tsconfig/svelte': 1.0.13
 
-  '@sentry/rrweb-snapshot@2.48.0':
+  '@sentry/rrweb-snapshot@2.48.1':
     dependencies:
       postcss: 8.5.32
 
-  '@sentry/rrweb-types@2.48.0':
+  '@sentry/rrweb-types@2.48.1':
     dependencies:
-      '@sentry/rrweb-snapshot': 2.48.0
+      '@sentry/rrweb-snapshot': 2.48.1
       '@types/css-font-loading-module': 0.0.7
 
-  '@sentry/rrweb@2.48.0':
+  '@sentry/rrweb@2.48.1':
     dependencies:
-      '@sentry/rrdom': 2.48.0
-      '@sentry/rrweb-snapshot': 2.48.0
-      '@sentry/rrweb-types': 2.48.0
+      '@sentry/rrdom': 2.48.1
+      '@sentry/rrweb-snapshot': 2.48.1
+      '@sentry/rrweb-types': 2.48.1
       '@types/css-font-loading-module': 0.0.7
       '@xstate/fsm': 1.6.5
       base64-arraybuffer: 1.0.2
