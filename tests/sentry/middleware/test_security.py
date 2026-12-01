@@ -116,8 +116,8 @@ class SecurityHeadersMiddlewareTest(TestCase):
         assert json.loads(processed_response["NEL"]) == {
             "report_to": "nel-endpoint",
             "max_age": 86400,
-            "success_fraction": 0.01,
-            "failure_fraction": 0.1,
+            "success_fraction": 0.0,
+            "failure_fraction": 1.0,
         }
         assert json.loads(processed_response["Report-To"]) == {
             "group": "nel-endpoint",
