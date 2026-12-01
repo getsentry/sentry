@@ -8,11 +8,13 @@ from django.utils import timezone
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
 from sentry.auth.access import Access, from_user
+from sentry.investigations.models import InvestigationOrchestrationStatus
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.commit import Commit
 from sentry.models.group import GroupStatus
 from sentry.models.pullrequest import PullRequest
+from sentry.notebooks.models import Notebook, NotebookActionRequestState
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.action_log import action_log_activity_enabled
@@ -144,6 +146,9 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
                 "id": str(investigation.id),
                 "title": "Checkout latency",
                 "status": "active",
+                "runStatus": None,
+                "summary": None,
+                "suggestedActions": [],
             },
             "hypothesisId": "h-1",
             "hypothesisStatement": "Payment retries exhaust the pool",
@@ -205,7 +210,40 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         investigation = self.create_notebook(organization=self.organization, title="Checkout")
         entry = self._investigation_start(investigation.id)
 
-        result = serialize(entry, self.user)
+        initial = serialize(entry, self.user)["data"]["investigation"]
+        assert initial["runStatus"] is None
+        assert initial["summary"] is None
+        assert initial["suggestedActions"] == []
+
+        run = self.create_investigation_orchestration_run(
+            investigation=investigation, status=InvestigationOrchestrationStatus.PROCESSING
+        )
+        assert serialize(entry, self.user)["data"]["investigation"]["runStatus"] == "processing"
+
+        run.update(status=InvestigationOrchestrationStatus.COMPLETED)
+        investigation.update(summary="Retries exhausted the connection pool.")
+        secondary = self.create_notebook_action_request(
+            notebook=investigation, key="logs", title="Connect database logs"
+        )
+        primary = self.create_notebook_action_request(
+            notebook=investigation, key="retry", title="Limit retries", primary=True
+        )
+        self.create_notebook_action_request(
+            notebook=investigation, key="threshold", state=NotebookActionRequestState.APPLIED
+        )
+        linked = self._investigation_link(investigation.id)
+        with CaptureQueriesContext(connections[router.db_for_read(Notebook)]) as queries:
+            result, linked_result = serialize([entry, linked], self.user)
+
+        # Both activity types load the notebook, run status and suggestions in one query.
+        detail_queries = [
+            query["sql"]
+            for query in queries
+            if "notebooks_notebook" in query["sql"]
+            or "investigations_investigationorchestrationrun" in query["sql"]
+        ]
+        assert len(detail_queries) == 1
+        assert linked_result["data"]["investigation"] == result["data"]["investigation"]
 
         assert result["type"] == "investigation_started"
         assert result["user"]["id"] == str(self.user.id)
@@ -215,6 +253,12 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
                 "id": str(investigation.id),
                 "title": "Checkout",
                 "status": "active",
+                "runStatus": "completed",
+                "summary": "Retries exhausted the connection pool.",
+                "suggestedActions": [
+                    {"id": str(primary.id), "title": "Limit retries"},
+                    {"id": str(secondary.id), "title": "Connect database logs"},
+                ],
             }
         }
 
