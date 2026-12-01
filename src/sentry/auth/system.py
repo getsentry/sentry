@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 import secrets
+import time
 from typing import Any
 
 from django.conf import settings
@@ -25,12 +26,28 @@ def is_internal_ip(request: HttpRequest) -> bool:
     return any(ip in net for net in INTERNAL_NETWORKS)
 
 
+# API token authentication checks the system token on every request. The TTL
+# bounds how long a process keeps a token that another process replaced.
+SYSTEM_TOKEN_TTL_SECONDS = 60
+_cached_system_token: tuple[str, float] | None = None
+
+
 def get_system_token() -> str:
+    global _cached_system_token
+    now = time.monotonic()
+    if _cached_system_token is not None and now < _cached_system_token[1]:
+        return _cached_system_token[0]
     token = options.get("sentry:system-token")
     if not token:
         token = secrets.token_hex()
         options.set("sentry:system-token", token, channel=options.UpdateChannel.APPLICATION)
+    _cached_system_token = (token, now + SYSTEM_TOKEN_TTL_SECONDS)
     return token
+
+
+def clear_system_token_cache() -> None:
+    global _cached_system_token
+    _cached_system_token = None
 
 
 class SystemToken:

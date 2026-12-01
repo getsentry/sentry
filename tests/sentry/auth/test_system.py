@@ -1,10 +1,26 @@
+from collections.abc import Iterator
 from unittest.mock import patch
 
+import pytest
+
 from sentry import options
-from sentry.auth.system import SystemToken, get_system_token, is_system_auth
+from sentry.auth.system import (
+    SYSTEM_TOKEN_TTL_SECONDS,
+    SystemToken,
+    clear_system_token_cache,
+    get_system_token,
+    is_system_auth,
+)
 from sentry.testutils.cases import TestCase
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.testutils.silo import control_silo_test
+
+
+@pytest.fixture(autouse=True)
+def system_token_cache() -> Iterator[None]:
+    clear_system_token_cache()
+    yield
+    clear_system_token_cache()
 
 
 @control_silo_test
@@ -47,5 +63,28 @@ def test_system_token_preserves_existing_value() -> None:
             assert get_system_token() == "existing-system-token"
         row = options.default_store.model.objects.get(key="sentry:system-token")
         assert row.value == "existing-system-token"
+    finally:
+        options.delete("sentry:system-token")
+
+
+@django_db_all
+@control_silo_test
+def test_system_token_is_reread_after_ttl() -> None:
+    options.set("sentry:system-token", "first-token", channel=options.UpdateChannel.APPLICATION)
+    try:
+        with patch("sentry.auth.system.time.monotonic", return_value=1000.0):
+            assert get_system_token() == "first-token"
+        options.set(
+            "sentry:system-token", "second-token", channel=options.UpdateChannel.APPLICATION
+        )
+        with patch(
+            "sentry.auth.system.time.monotonic",
+            return_value=1000.0 + SYSTEM_TOKEN_TTL_SECONDS - 1,
+        ):
+            assert get_system_token() == "first-token"
+        with patch(
+            "sentry.auth.system.time.monotonic", return_value=1000.0 + SYSTEM_TOKEN_TTL_SECONDS
+        ):
+            assert get_system_token() == "second-token"
     finally:
         options.delete("sentry:system-token")
