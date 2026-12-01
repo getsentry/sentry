@@ -90,10 +90,7 @@ function ReleasesDetail({
       '/organizations/$organizationIdOrSlug/releases/$version/',
       {
         path: {organizationIdOrSlug: organization.slug, version: params.release},
-        query: {
-          adoptionStages: 1,
-          ...normalizeDateTimeParams(releaseQueryParams),
-        },
+        query: {adoptionStages: 1, ...normalizeDateTimeParams(releaseQueryParams)},
         staleTime: Infinity,
       }
     )
@@ -280,20 +277,14 @@ function ReleasesDetailContainer() {
   if (project.length !== 1) {
     return (
       <PickProjectToContinue
-        projects={projects.map(({id, slug}: ReleaseProject) => ({
-          id: String(id),
-          slug,
-        }))}
+        projects={projects.map(({id, slug}: ReleaseProject) => ({id: String(id), slug}))}
         nextPath={{
           pathname: makeReleasesPathname({
             path: `/${encodeURIComponent(release)}/`,
             organization,
           }),
         }}
-        noProjectRedirectPath={makeReleasesPathname({
-          organization,
-          path: '/',
-        })}
+        noProjectRedirectPath={makeReleasesPathname({organization, path: '/'})}
       />
     );
   }

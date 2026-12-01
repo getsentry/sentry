@@ -4,13 +4,13 @@ import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 import {createSerializer, parseAsString, useQueryStates} from 'nuqs';
 
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Count} from 'sentry/components/count';
-import {DateTime} from 'sentry/components/dateTime';
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {
@@ -29,6 +29,7 @@ import type {Release, ReleaseProject} from 'sentry/types/release';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -109,11 +110,7 @@ export function ReleasesDrawerTable({
   const renderBodyCell = useCallback(
     (column: Column, dataRow: ReleaseHealthItem) => {
       const meta: EventsMetaType = {
-        fields: {
-          release: 'string',
-          date: 'date',
-          error_count: 'integer',
-        },
+        fields: {release: 'string', date: 'date', error_count: 'integer'},
         units: {},
       };
 
@@ -176,7 +173,15 @@ export function ReleasesDrawerTable({
       if (column.key === 'date') {
         return (
           <Text tabular variant="muted" wrap="nowrap">
-            {props => <DateTime {...props} date={dataRow.date} seconds timeZone year />}
+            {props => (
+              <DateTime
+                {...props}
+                date={dataRow.date}
+                precision="second"
+                year="always"
+                showTimezone
+              />
+            )}
           </Text>
         );
       }
@@ -217,13 +222,10 @@ export function ReleasesDrawerTable({
         emptyMessage={tableEmptyMessage}
         fit="max-content"
         stickyHeader
-        grid={{
-          renderHeadCell: column => <span>{column.name}</span>,
-          renderBodyCell,
-        }}
+        grid={{renderHeadCell: column => <span>{column.name}</span>, renderBodyCell}}
       />
       <PaginationNoMargin
-        pageLinks={pageLinks}
+        {...getPaginationProps(pageLinks)}
         onCursor={cursor => {
           setDrawerQuery(
             {[ReleasesDrawerFields.LIST_CURSOR]: cursor ?? null},

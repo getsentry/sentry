@@ -30,10 +30,7 @@ describe('Commits', () => {
   function renderComponent({
     query = {},
     onNuqsUrlUpdate,
-  }: {
-    onNuqsUrlUpdate?: OnUrlUpdateFunction;
-    query?: Record<string, string>;
-  } = {}) {
+  }: {onNuqsUrlUpdate?: OnUrlUpdateFunction; query?: Record<string, string>} = {}) {
     return render(
       <ReleaseContext
         value={{
@@ -282,12 +279,7 @@ describe('Commits', () => {
       url: `/projects/org-slug/project-slug/releases/${encodeURIComponent(
         release.version
       )}/commits/`,
-      body: [
-        CommitFixture(),
-        CommitFixture({
-          repository: otherRepo,
-        }),
-      ],
+      body: [CommitFixture(), CommitFixture({repository: otherRepo})],
     });
     render(
       <ReleaseContext

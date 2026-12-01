@@ -40,12 +40,7 @@ describe('ReleasesDetailContainer', () => {
       initialRouterConfig: {
         location: {
           pathname: '/organizations/org-slug/releases/1.0.0/',
-          query: {
-            project: '1',
-            statsPeriod: '14d',
-            utc: 'true',
-            pageStatsPeriod: '7d',
-          },
+          query: {project: '1', statsPeriod: '14d', utc: 'true', pageStatsPeriod: '7d'},
         },
         route: '/organizations/:orgId/releases/:release/',
       },

@@ -13,10 +13,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 import {getReplayTraceSearchQuery} from 'sentry/views/performance/traceDetails/traceApi/replayTraceSearch';
 
-export type ReplayTrace = {
-  timestamp: number | undefined;
-  traceSlug: string;
-};
+export type ReplayTrace = {timestamp: number | undefined; traceSlug: string};
 
 type ReplayTraceDataResults = {
   eventView: EventView | undefined;
@@ -86,11 +83,7 @@ export function useReplayTraces({
       eventView: listEventView,
     });
 
-    let cursor = {
-      cursor: '0:0:0',
-      results: true,
-      href: '',
-    } as ParsedHeader;
+    let cursor = {cursor: '0:0:0', results: true, href: ''} as ParsedHeader;
     while (cursor.results) {
       const payload = {
         ...listEventView.getEventsAPIPayload({
@@ -144,6 +137,7 @@ export function useReplayTraces({
       } catch (indexError) {
         setState(prev => ({
           ...prev,
+          // oxlint-disable-next-line react/invariant
           indexError: indexError as Error,
           indexComplete: true,
         }));
@@ -154,7 +148,6 @@ export function useReplayTraces({
 
   useEffect(() => {
     if (!state.indexComplete) {
-      // oxlint-disable-next-line react/set-state-in-effect
       fetchTransactionData();
     }
   }, [fetchTransactionData, state.indexComplete]);

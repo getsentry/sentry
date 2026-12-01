@@ -62,6 +62,7 @@ from sentry.preprod.api.models.snapshots.snapshot_status import (
 from sentry.preprod.api.schemas import VCS_ERROR_MESSAGES, VCS_SCHEMA_PROPERTIES
 from sentry.preprod.helpers.deletion import delete_artifacts_and_eap_data
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
+from sentry.preprod.retention import get_snapshot_expiry
 from sentry.preprod.snapshots.comparison_categorizer import (
     CategorizedComparison,
     categorize_comparison_images,
@@ -312,7 +313,12 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
             ),
         ],
         request=None,
-        responses={204: None, 403: RESPONSE_FORBIDDEN, 404: RESPONSE_NOT_FOUND},
+        responses={
+            204: None,
+            400: RESPONSE_BAD_REQUEST,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
     )
     def delete(
         self, request: Request, organization: Organization, snapshot_id: str
@@ -939,6 +945,7 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 state=PreprodArtifact.ArtifactState.UPLOADED,
                 app_id=app_id,
                 commit_comparison=commit_comparison,
+                date_expires=get_snapshot_expiry(project.organization, timezone.now()),
             )
 
             manifest_key = f"{project.organization_id}/{project.id}/{artifact.id}/manifest.json"
@@ -1076,9 +1083,9 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                         },
                     )
 
-                    base_metrics = PreprodSnapshotMetrics.objects.filter(
+                    base_metrics = PreprodSnapshotMetrics.objects.get_or_none(
                         preprod_artifact=base_artifact
-                    ).first()
+                    )
                     if base_metrics:
                         try:
                             PreprodSnapshotComparison.objects.get_or_create(

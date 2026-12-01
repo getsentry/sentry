@@ -16,6 +16,7 @@ import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {HealthStatsPeriodOption, type Release} from 'sentry/types/release';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useLocation} from 'sentry/utils/useLocation';
 import {isMobileRelease} from 'sentry/views/explore/releases/utils';
 
@@ -23,7 +24,7 @@ import {ReleaseCard} from './releaseCard';
 import {ReleasesAdoptionChart} from './releasesAdoptionChart';
 import {ReleasesDisplayOption} from './releasesDisplayOptions';
 import {ReleasesPromo} from './releasesPromo';
-import ReleasesRequest from './releasesRequest';
+import {ReleasesRequest} from './releasesRequest';
 import {ReleasesStatusOption} from './releasesStatusOptions';
 import {useReleasesSdkVersions} from './useReleasesSdkVersions';
 
@@ -94,7 +95,6 @@ export function ReleaseListInner({
       releases={releases.map(({version}) => version)}
       organization={organization}
       selection={selection}
-      location={location}
       display={[activeDisplay]}
       releasesReloading={reloading}
       healthStatsPeriod={
@@ -142,7 +142,7 @@ export function ReleaseListInner({
               />
             ))}
             <Pagination
-              pageLinks={releasesPageLinks}
+              {...getPaginationProps(releasesPageLinks)}
               onCursor={cursor => setCursor(cursor ?? null, {history: 'push'})}
             />
           </Fragment>

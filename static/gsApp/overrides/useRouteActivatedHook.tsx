@@ -43,6 +43,7 @@ export function useRouteActivatedHook({location, matches}: Props) {
     organization && !hasSentAnalytics && !disableAnalytics && mountTime > 0;
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     setMountTime(Date.now());
   }, []);
 
@@ -50,7 +51,7 @@ export function useRouteActivatedHook({location, matches}: Props) {
     (route: string, localOrganization: Organization) => {
       const reloadPath = convertToReloadPath(route);
 
-      SubscriptionStore.get(localOrganization.slug, (subscription: any) => {
+      SubscriptionStore.get(localOrganization.slug, subscription => {
         // optional way to override the event name for Reload and Amplitude
         // note null means something different than undefined for eventName so
         // checking for that explicitly
@@ -85,11 +86,13 @@ export function useRouteActivatedHook({location, matches}: Props) {
   useEffect(() => {
     // if the only reason we haven't analytics is because we haven't hit DELAY_TIME_MS
     // the we need to emit it immediately before handing the new route
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     if (considerSendingAnalytics && !readyToSend) {
       sendRouteParams(prevRoute, organization);
     }
 
     // when the route changes, reset the analytics params
+    // oxlint-disable-next-line react/set-state-in-effect
     setHasSentAnalytics(false);
     _setDisableRouteAnalytics(false);
     _setRouteAnalyticsParams({});
@@ -105,6 +108,7 @@ export function useRouteActivatedHook({location, matches}: Props) {
     if (readyToSend && considerSendingAnalytics) {
       sendRouteParams(currentRoute, organization);
       // mark that we have sent the analytics
+      // oxlint-disable-next-line react/set-state-in-effect
       setHasSentAnalytics(true);
       setReadyToSend(false);
     }
@@ -149,6 +153,7 @@ export function useRouteActivatedHook({location, matches}: Props) {
         clearTimeout(timeoutId);
       }
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [organization, analyticsParams, hasSentAnalytics]);
 
   return {

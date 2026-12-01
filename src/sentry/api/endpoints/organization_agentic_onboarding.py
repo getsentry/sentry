@@ -22,6 +22,12 @@ from sentry.api.serializers.models.agentic_onboarding import (
     AgenticOnboardingRunSerializer,
 )
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_CONFLICT,
+    RESPONSE_GONE,
+    RESPONSE_NOT_FOUND,
+)
 from sentry.auth.principal import require_user
 from sentry.models.organization import Organization
 from sentry.onboarding.agentic_progress.model import (
@@ -182,6 +188,13 @@ def _connection_method(run: OnboardingRun) -> str | None:
     return extra.method if extra is not None else None
 
 
+def _project_slugs(run: OnboardingRun) -> list[str]:
+    extra = get_stage_definition(Stage.CREATE_PROJECT).extra_from(
+        run.stages[STAGE_INDEX[Stage.CREATE_PROJECT]]
+    )
+    return list(extra.project_slugs) if extra is not None else []
+
+
 def _record_progress_analytics(
     *,
     user_id: int,
@@ -192,6 +205,7 @@ def _record_progress_analytics(
     stage_status_changed: bool,
 ) -> None:
     connection_method = _connection_method(run)
+    project_slugs = _project_slugs(run)
 
     if stage_status_changed:
         analytics.record(
@@ -203,6 +217,7 @@ def _record_progress_analytics(
                 stage=update.stage.value,
                 status=update.status.value,
                 connection_method=connection_method,
+                project_slugs=project_slugs,
             )
         )
 
@@ -216,6 +231,7 @@ def _record_progress_analytics(
                     stage=update.stage.value,
                     status=update.status.value,
                     connection_method=connection_method,
+                    project_slugs=project_slugs,
                 )
             )
 
@@ -228,6 +244,7 @@ def _record_progress_analytics(
                 origin=run.origin,
                 status=run.run_status.value,
                 connection_method=connection_method,
+                project_slugs=project_slugs,
             )
         )
 
@@ -240,7 +257,11 @@ class OrganizationAgenticOnboardingRunIndexEndpoint(OrganizationEndpoint):
 
     @extend_schema(
         request=AgenticOnboardingRunRequestSerializer,
-        responses={201: AgenticOnboardingRunSerializer},
+        responses={
+            201: AgenticOnboardingRunSerializer,
+            404: RESPONSE_NOT_FOUND,
+            409: RESPONSE_CONFLICT,
+        },
     )
     def post(self, request: Request, organization: Organization) -> Response:
         serializer = AgenticOnboardingRunRequestSerializer(data=request.data)
@@ -280,7 +301,13 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
 
     @extend_schema(
         request=AgenticOnboardingStatusRequestSerializer,
-        responses={200: AgenticOnboardingRunSerializer},
+        responses={
+            200: AgenticOnboardingRunSerializer,
+            400: RESPONSE_BAD_REQUEST,
+            404: RESPONSE_NOT_FOUND,
+            409: RESPONSE_CONFLICT,
+            410: RESPONSE_GONE,
+        },
     )
     def post(self, request: Request, organization: Organization) -> Response:
         serializer = AgenticOnboardingStatusRequestSerializer(data=request.data)

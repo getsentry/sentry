@@ -49,11 +49,7 @@ export default function ProfileAndTransactionProvider(): React.ReactElement {
       return null;
     }
 
-    return {
-      start,
-      end,
-      profiler_id: profilerId,
-    };
+    return {start, end, profiler_id: profilerId};
   }, [queryParams.start, queryParams.end, queryParams.profilerId]);
 
   // Legacy event ID for spans extracted from transactions (`transaction.event_id`)
