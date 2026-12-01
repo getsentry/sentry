@@ -10,6 +10,7 @@ import '@sentry/scraps/theme.css';
 import {printConsoleBanner} from 'sentry/bootstrap/printConsoleBanner';
 import {NODE_ENV} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {GlobalStyles} from 'sentry/styles/global';
 
 const SentryComponentInspector =
@@ -45,9 +46,23 @@ export function ThemeAndStyleProvider({children}: Props) {
     state => state.user?.options.theme ?? 'system'
   );
 
+  // data-color-scheme opts the page into the theme.css styles, so only theme
+  // variants organizations get it and everyone else keeps today's rendering.
+  const hasThemeVariants = useStore(
+    OrganizationStore,
+    state => state.organization?.features.includes('theme-variants') ?? false
+  );
+  const organizationLoading = useStore(OrganizationStore, state => state.loading);
+
   useLayoutEffect(() => {
-    document.documentElement.dataset.colorScheme = colorScheme;
-  }, [colorScheme]);
+    if (hasThemeVariants) {
+      document.documentElement.dataset.colorScheme = colorScheme;
+    } else if (!organizationLoading) {
+      // Django renders the attribute before React mounts, so keep it until the
+      // organization says whether theme variants are enabled.
+      delete document.documentElement.dataset.colorScheme;
+    }
+  }, [colorScheme, hasThemeVariants, organizationLoading]);
 
   const theme = colorMode === 'dark' ? darkTheme : lightTheme;
 

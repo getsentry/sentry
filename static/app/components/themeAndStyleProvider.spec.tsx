@@ -1,8 +1,10 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {act, render} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 
 import {ThemeAndStyleProvider} from './themeAndStyleProvider';
 
@@ -11,36 +13,131 @@ function userWithTheme(theme: 'light' | 'dark' | 'system') {
   return {...user, options: {...user.options, theme}};
 }
 
+const themeVariantsOrganization = OrganizationFixture({features: ['theme-variants']});
+
+/**
+ * The global style rules that set the body background, as the browser would match them.
+ */
+function bodyBackgroundRules() {
+  return Array.from(document.styleSheets)
+    .flatMap(sheet => Array.from(sheet.cssRules))
+    .filter(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule &&
+        rule.style.background !== '' &&
+        document.body.matches(rule.selectorText)
+    )
+    .map(rule => rule.cssText);
+}
+
 describe('ThemeAndStyleProvider', () => {
+  beforeEach(() => {
+    OrganizationStore.reset();
+  });
+
   afterEach(() => {
     delete document.documentElement.dataset.colorScheme;
+    document.body.className = '';
   });
 
-  it('sets data-color-scheme on <html> to the unresolved user setting', () => {
-    ConfigStore.set('user', userWithTheme('system'));
-    ConfigStore.set('theme', 'dark');
+  describe('with theme-variants', () => {
+    beforeEach(() => {
+      OrganizationStore.onUpdate(themeVariantsOrganization);
+    });
 
-    render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+    it('sets data-color-scheme on <html> to the unresolved user setting', () => {
+      ConfigStore.set('user', userWithTheme('system'));
+      ConfigStore.set('theme', 'dark');
 
-    expect(document.documentElement).toHaveAttribute('data-color-scheme', 'system');
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(document.documentElement).toHaveAttribute('data-color-scheme', 'system');
+    });
+
+    it('updates data-color-scheme when the user setting changes', () => {
+      ConfigStore.set('user', userWithTheme('light'));
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+      expect(document.documentElement).toHaveAttribute('data-color-scheme', 'light');
+
+      act(() => ConfigStore.set('user', userWithTheme('dark')));
+      expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
+    });
+
+    it('uses the theme.css body colors', () => {
+      ConfigStore.set('user', userWithTheme('dark'));
+      ConfigStore.set('theme', 'dark');
+      document.body.className = 'theme-dark';
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(bodyBackgroundRules()).toContainEqual(
+        expect.stringContaining('[data-color-scheme] body.theme-dark')
+      );
+    });
+
+    it('defaults to system without a user', () => {
+      // @ts-expect-error logged-out pages have no user
+      ConfigStore.set('user', null);
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(document.documentElement).toHaveAttribute('data-color-scheme', 'system');
+    });
   });
 
-  it('updates data-color-scheme when the user setting changes', () => {
-    ConfigStore.set('user', userWithTheme('light'));
+  describe('without theme-variants', () => {
+    it('does not set data-color-scheme', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: []}));
+      ConfigStore.set('user', userWithTheme('dark'));
 
-    render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
-    expect(document.documentElement).toHaveAttribute('data-color-scheme', 'light');
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
 
-    act(() => ConfigStore.set('user', userWithTheme('dark')));
-    expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
+      expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
+    });
+
+    it('removes a rendered data-color-scheme once the organization loads', () => {
+      document.documentElement.dataset.colorScheme = 'dark';
+      ConfigStore.set('user', userWithTheme('dark'));
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      act(() => OrganizationStore.onUpdate(OrganizationFixture({features: []})));
+      expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
+    });
+
+    it('keeps the dark body colors from the Emotion theme', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: []}));
+      ConfigStore.set('user', userWithTheme('dark'));
+      ConfigStore.set('theme', 'dark');
+      document.body.className = 'theme-dark';
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      const rules = bodyBackgroundRules();
+      expect(rules).toContainEqual(expect.stringMatching(/^body\.theme-dark \{/));
+      expect(rules).not.toContainEqual(expect.stringContaining('--scraps-'));
+    });
   });
 
-  it('defaults to system without a user', () => {
-    // @ts-expect-error logged-out pages have no user
-    ConfigStore.set('user', null);
+  describe('while the organization is loading', () => {
+    it('keeps a rendered data-color-scheme until the organization loads', () => {
+      document.documentElement.dataset.colorScheme = 'dark';
+      ConfigStore.set('user', userWithTheme('dark'));
 
-    render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+      expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
 
-    expect(document.documentElement).toHaveAttribute('data-color-scheme', 'system');
+      act(() => OrganizationStore.onUpdate(themeVariantsOrganization));
+      expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
+    });
+
+    it('does not add data-color-scheme before the organization loads', () => {
+      ConfigStore.set('user', userWithTheme('dark'));
+
+      render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
+
+      expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
+    });
   });
 });
