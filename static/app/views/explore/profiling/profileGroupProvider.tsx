@@ -36,27 +36,49 @@ interface ProfileGroupProviderProps {
   frameFilter?: (frame: Frame) => boolean;
 }
 
-export function ProfileGroupProvider(props: ProfileGroupProviderProps) {
+export function ProfileGroupProvider({
+  children,
+  frameFilter,
+  input,
+  traceID,
+  type,
+}: ProfileGroupProviderProps) {
   const [tid] = useQueryState('tid', parseAsString);
-  const [initialThreadId] = useState(tid);
+  const [importArgs, setImportArgs] = useState({
+    frameFilter,
+    input,
+    threadId: tid,
+    traceID,
+    type,
+  });
+
+  if (
+    importArgs.frameFilter !== frameFilter ||
+    importArgs.input !== input ||
+    importArgs.traceID !== traceID ||
+    importArgs.type !== type
+  ) {
+    setImportArgs({frameFilter, input, threadId: tid, traceID, type});
+  }
+
   const profileGroup = useMemo(() => {
-    if (!props.input) {
+    if (!importArgs.input) {
       return LOADING_PROFILE_GROUP;
     }
 
     try {
       return importProfile(
-        props.input,
-        props.traceID,
-        initialThreadId,
-        props.type,
-        props.frameFilter
+        importArgs.input,
+        importArgs.traceID,
+        importArgs.threadId,
+        importArgs.type,
+        importArgs.frameFilter
       );
     } catch (err) {
       Sentry.captureException(err);
       return LOADING_PROFILE_GROUP;
     }
-  }, [initialThreadId, props.input, props.traceID, props.type, props.frameFilter]);
+  }, [importArgs]);
 
-  return <ProfileGroupContext value={profileGroup}>{props.children}</ProfileGroupContext>;
+  return <ProfileGroupContext value={profileGroup}>{children}</ProfileGroupContext>;
 }
