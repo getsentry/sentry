@@ -224,8 +224,6 @@ export function SeerExplorerContent({
     respondToUserInput,
     interruptRun,
     hasSentInterrupt,
-    overrideBashModeEnabled,
-    setOverrideBashModeEnabled,
   } = useSeerExplorer();
 
   // Persist the input draft per-run so drawer closes / run switches
@@ -623,7 +621,6 @@ export function SeerExplorerContent({
       canInvestigate: startInvestigation !== undefined,
       onFeedback: openFeedbackForm ? handleFeedback : undefined,
       onConversations: conversationsUrl ? handleOpenConversations : undefined,
-      onBashMode: setOverrideBashModeEnabled,
     },
     inputAnchorRef: composerRef,
   });
@@ -985,8 +982,6 @@ export function SeerExplorerContent({
                 onTogglePictureInPicture={handleTogglePictureInPicture}
                 sidebarPosition={sidebarPosition}
                 onSidebarPositionChange={onSidebarPositionChange}
-                overrideBashModeEnabled={overrideBashModeEnabled}
-                onOverrideBashModeToggle={() => setOverrideBashModeEnabled(v => !v)}
                 conversationsUrl={conversationsUrl}
               />
               <SeerSelectionToggle />
