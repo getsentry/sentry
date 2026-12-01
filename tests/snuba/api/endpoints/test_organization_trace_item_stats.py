@@ -208,13 +208,14 @@ class OrganizationTraceItemStatsEndpointTest(
         assert "device" not in attribute_distribution
         assert "sentry.device" not in attribute_distribution
 
-    def test_high_cardinality_gen_ai_attributes_excluded(self) -> None:
+    def test_high_cardinality_attributes_excluded(self) -> None:
         for i in range(2):
             self._store_span(
                 tags={
                     "gen_ai.request.model": "gpt-4o",
                     "gen_ai.input.messages": f"message {i}",
                     "gen_ai.response.id": f"response-{i}",
+                    "gen_ai.prompt": f"prompt {i}",
                 }
             )
 
@@ -230,6 +231,7 @@ class OrganizationTraceItemStatsEndpointTest(
         assert "gen_ai.request.model" in attribute_distribution
         assert "gen_ai.input.messages" not in attribute_distribution
         assert "gen_ai.response.id" not in attribute_distribution
+        assert "gen_ai.prompt" not in attribute_distribution
 
     def test_internal_convention_attributes_without_elevated_mode(self) -> None:
         self._store_span(

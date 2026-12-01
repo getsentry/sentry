@@ -896,32 +896,52 @@ SPANS_REPLACEMENT_MAP: dict[str, str] = {
     if definition.replacement
 }
 
-# gen_ai attributes from sentry-conventions that hold ids, message bodies, or tool payloads.
+# Convention attributes that hold ids, message bodies, tool payloads, or stack traces.
 # Nearly every value is unique, so their distributions show nothing useful and they take
 # rows and attribute slots away from the attributes that do.
-SPANS_STATS_EXCLUDED_GEN_AI_ATTRIBUTES: set[str] = {
-    "gen_ai.conversation.id",
-    "gen_ai.embeddings.input",
-    "gen_ai.input.messages",
-    "gen_ai.memory.query.text",
-    "gen_ai.memory.record.id",
-    "gen_ai.memory.records",
-    "gen_ai.output.messages",
-    "gen_ai.prompt",
-    "gen_ai.request.available_tools",
-    "gen_ai.request.messages",
-    "gen_ai.request.schema",
-    "gen_ai.response.id",
-    "gen_ai.response.text",
-    "gen_ai.response.tool_calls",
-    "gen_ai.system.message",
-    "gen_ai.system_instructions",
-    "gen_ai.tool.call.arguments",
-    "gen_ai.tool.call.result",
-    "gen_ai.tool.definitions",
-    "gen_ai.tool.input",
-    "gen_ai.tool.message",
-    "gen_ai.tool.output",
+_HIGH_CARDINALITY_CONVENTION_ATTRIBUTES: tuple[str, ...] = (
+    ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID,
+    ATTRIBUTE_NAMES.GEN_AI_RESPONSE_ID,
+    ATTRIBUTE_NAMES.GEN_AI_MEMORY_RECORD_ID,
+    ATTRIBUTE_NAMES.GEN_AI_INPUT_MESSAGES,
+    ATTRIBUTE_NAMES.GEN_AI_OUTPUT_MESSAGES,
+    ATTRIBUTE_NAMES.GEN_AI_SYSTEM_INSTRUCTIONS,
+    ATTRIBUTE_NAMES.GEN_AI_EMBEDDINGS_INPUT,
+    ATTRIBUTE_NAMES.GEN_AI_MEMORY_QUERY_TEXT,
+    ATTRIBUTE_NAMES.GEN_AI_MEMORY_RECORDS,
+    ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_ARGUMENTS,
+    ATTRIBUTE_NAMES.GEN_AI_TOOL_CALL_RESULT,
+    ATTRIBUTE_NAMES.GEN_AI_TOOL_DEFINITIONS,
+    ATTRIBUTE_NAMES.MCP_SESSION_ID,
+    ATTRIBUTE_NAMES.JSONRPC_REQUEST_ID,
+    ATTRIBUTE_NAMES.MCP_CANCELLED_REQUEST_ID,
+    ATTRIBUTE_NAMES.MCP_PROGRESS_TOKEN,
+    ATTRIBUTE_NAMES.MCP_LOGGING_MESSAGE,
+    ATTRIBUTE_NAMES.MCP_PROGRESS_MESSAGE,
+    ATTRIBUTE_NAMES.MCP_PROMPT_RESULT_MESSAGE_CONTENT,
+    ATTRIBUTE_NAMES.AWS_REQUEST_ID,
+    ATTRIBUTE_NAMES.AWS_EXTENDED_REQUEST_ID,
+    ATTRIBUTE_NAMES.AWS_S3_UPLOAD_ID,
+    ATTRIBUTE_NAMES.FAAS_INVOCATION_ID,
+    ATTRIBUTE_NAMES.GCP_FUNCTION_CONTEXT_EVENT_ID,
+    ATTRIBUTE_NAMES.GCP_FUNCTION_CONTEXT_ID,
+    ATTRIBUTE_NAMES.MESSAGING_MESSAGE_ID,
+    ATTRIBUTE_NAMES.MESSAGING_MESSAGE_CONVERSATION_ID,
+    ATTRIBUTE_NAMES.MESSAGING_BULLMQ_JOB_IDS,
+    ATTRIBUTE_NAMES.SESSION_ID,
+    ATTRIBUTE_NAMES.SENTRY_REPLAY_ID,
+    ATTRIBUTE_NAMES.SENTRY_PROFILER_ID,
+    ATTRIBUTE_NAMES.SENTRY_PAGELOAD_SPAN_ID,
+    ATTRIBUTE_NAMES.EXCEPTION_STACKTRACE,
+    ATTRIBUTE_NAMES.HTTP_REQUEST_BODY_DATA,
+    ATTRIBUTE_NAMES.GRPC_ERROR_DEBUG_INFO_STACK_ENTRIES,
+)
+
+# Every key a value can be stored under, so deprecated names are excluded too.
+SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES: set[str] = {
+    key
+    for attribute in _HIGH_CARDINALITY_CONVENTION_ATTRIBUTES
+    for key in ATTRIBUTE_METADATA[attribute].keys
 }
 
 # Attributes excluded from stats queries (e.g., attribute distributions)
@@ -934,7 +954,7 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES: set[str] = {
     "sentry.profile_id",
     "sentry.event_id",
     "sentry.group",
-    *SPANS_STATS_EXCLUDED_GEN_AI_ATTRIBUTES,
+    *SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES,
 }
 
 SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
@@ -945,7 +965,10 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
     "profile.id",
     "transaction.event_id",
     "span.group",
-    *SPANS_STATS_EXCLUDED_GEN_AI_ATTRIBUTES,
+    *(
+        SPANS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS["string"].get(attribute, attribute)
+        for attribute in SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES
+    ),
 }
 
 
