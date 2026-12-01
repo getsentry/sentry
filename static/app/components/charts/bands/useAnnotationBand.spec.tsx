@@ -18,7 +18,7 @@ const buckets = Array.from({length: 10}, (_, index) => ({
 }));
 
 function release(version: string, time: number): AnnotationItem {
-  return {id: version, kind: 'release', start: time, title: version};
+  return {id: version, kind: 'release', category: 'release', start: time, title: version};
 }
 
 function bar(minute: number) {
@@ -146,7 +146,7 @@ describe('useAnnotationBand', () => {
     expect(band.tooltipSection?.(bar(20))).toBeNull();
 
     const {unmount} = render(band.tooltipSection!(bar(5))!);
-    expect(screen.getByText('Releases')).toBeInTheDocument();
+    expect(screen.getByText('Release')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     unmount();
 
@@ -195,6 +195,7 @@ describe('useAnnotationBand', () => {
     const ongoing: AnnotationItem = {
       id: 'ongoing',
       kind: 'timeseriesAnnotation',
+      category: 'sentry_outage',
       start: -5 * MINUTE,
       end: 'ongoing',
       title: 'Ingestion outage',
@@ -208,10 +209,11 @@ describe('useAnnotationBand', () => {
     expect(onClick).toHaveBeenCalledWith([ongoing]);
   });
 
-  it('counts each kind in the band on its own tooltip row', () => {
+  it('counts each category in the band on its own tooltip row', () => {
     const flag: AnnotationItem = {
       id: 'flag-1',
       kind: 'flag',
+      category: 'feature_flag_change',
       start: 2 * MINUTE,
       title: 'my-flag',
     };
@@ -224,10 +226,10 @@ describe('useAnnotationBand', () => {
 
     render(result.current!.tooltipSection!(bar(5))!);
 
-    expect(screen.getByText('Releases')).toBeInTheDocument();
+    expect(screen.getByText('Release')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('Flags')).toBeInTheDocument();
+    expect(screen.getByText('Feature flags')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('Changes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sentry outage')).not.toBeInTheDocument();
   });
 });
