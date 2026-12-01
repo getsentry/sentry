@@ -19,11 +19,7 @@ export function describeRelease(version: string, release?: ReleaseDetails): stri
     return t("Release '%s'", shortVersion);
   }
 
-  const event = release.lastDeploy
-    ? t("Release '%s' deployed to %s", shortVersion, release.lastDeploy.environment)
-    : release.dateReleased
-      ? t("Release '%s' finalized", shortVersion)
-      : t("Release '%s' created", shortVersion);
+  const event = describeReleaseEvent(shortVersion, release);
 
   if (!release.commitCount) {
     return event;
@@ -36,4 +32,14 @@ export function describeRelease(version: string, release?: ReleaseDetails): stri
     : commits;
 
   return t('%s: %s', event, changes);
+}
+
+function describeReleaseEvent(shortVersion: string, release: ReleaseDetails): string {
+  if (release.lastDeploy) {
+    return t("Release '%s' deployed to %s", shortVersion, release.lastDeploy.environment);
+  }
+  if (release.dateReleased) {
+    return t("Release '%s' finalized", shortVersion);
+  }
+  return t("Release '%s' created", shortVersion);
 }
