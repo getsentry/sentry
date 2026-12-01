@@ -194,7 +194,7 @@ function InboxIssueOverview({group, project, event}: InboxIssueSectionProps) {
   return (
     <IssueDetailsContextProvider scrollContext="pane">
       <Grid flex={1} columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}>
-        <Stack gap="lg" padding="xl 2xl" minWidth={0}>
+        <Stack gap="lg" padding="lg xl" minWidth={0}>
           <Heading as="h3" size="md">
             {t('Issue timeline')}
           </Heading>
