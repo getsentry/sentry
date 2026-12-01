@@ -42,7 +42,6 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.examples.trace_item_attribute_examples import TraceItemAttributeExamples
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.response_types import (
-    DetailResponse,
     ValidationErrorResponse,
     as_validation_errors,
 )
@@ -146,14 +145,8 @@ def attribute_exists_in_storage(
 def resolve_context_attribute(
     snuba_params: SnubaParams, trace_item_type: SupportedTraceItemType, key: str
 ) -> tuple[SearchResolver, ResolvedAttribute]:
-    # Existence is a property of all the org's data, so always check against
-    # the full retention window and ignore any time range filters
-    # (`statsPeriod`/`start`/`end`) on the request.
-    params = copy(snuba_params)
-    params.start, params.end = full_retention_window(trace_item_type)
-
     resolver = SearchResolver(
-        params=params,
+        params=snuba_params,
         config=SearchResolverConfig(),
         definitions=get_column_definitions(trace_item_type),
     )
@@ -172,7 +165,14 @@ def resolve_custom_attribute(
     snuba_params: SnubaParams, dataset: str, key: str, attribute_type: str
 ) -> str:
     trace_item_type = SupportedTraceItemType(dataset)
-    resolver, resolved_attribute = resolve_context_attribute(snuba_params, trace_item_type, key)
+
+    # Existence is a property of all the org's data, so always check against
+    # the full retention window and ignore any time range filters
+    # (`statsPeriod`/`start`/`end`) on the request.
+    params = copy(snuba_params)
+    params.start, params.end = full_retention_window(trace_item_type)
+
+    resolver, resolved_attribute = resolve_context_attribute(params, trace_item_type, key)
 
     internal_name = resolved_attribute.internal_name
     public_alias = resolved_attribute.public_alias
@@ -294,7 +294,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         self, request: Request, organization: Organization, key: str
     ) -> (
         Response[TraceItemAttributeContextResponse | TraceItemAttributeContextListResponse]
-        | Response[DetailResponse]
         | Response[ValidationErrorResponse]
     ):
         """

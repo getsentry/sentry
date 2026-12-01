@@ -12,6 +12,7 @@ from sentry.explore.models import (
     TraceItemAttributeTypes,
     TraceItemTypes,
 )
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import (
     APITestCase,
     BaseSpansTestCase,
@@ -20,6 +21,7 @@ from sentry.testutils.cases import (
     TraceMetricsTestCase,
 )
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import snuba_rpc
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
@@ -79,10 +81,15 @@ class OrganizationTraceItemAttributeContextEndpointTest(
             )
             return response
 
+    def save_context(self, data: dict[str, Any], query: dict[str, Any] | None = None) -> None:
+        response = self.do_request("my_custom_attr", data, query)
+        assert response.status_code == 201, response.data
+
     def do_delete(
         self,
         key: str,
         features: dict[str, bool] | None = None,
+        extra: dict[str, Any] | None = None,
         **query: Any,
     ) -> Response:
         url = reverse(
@@ -97,7 +104,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         }
         with self.feature(self.feature_flags if features is None else features):
             response: Response[Any] = self.client.delete(
-                f"{url}?{urlencode(query_params, doseq=True)}"
+                f"{url}?{urlencode(query_params, doseq=True)}", **(extra or {})
             )
             return response
 
@@ -750,8 +757,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
     def test_deletes_context(self) -> None:
         self.store_attribute(my_custom_attr="value")
-        self.do_request(
-            "my_custom_attr",
+        self.save_context(
             {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
         )
 
@@ -763,8 +769,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
     def test_deletes_context_for_several_datasets(self) -> None:
         self.store_attribute(my_custom_attr="value")
         self.store_log_attribute(my_custom_attr="value")
-        self.do_request(
-            "my_custom_attr",
+        self.save_context(
             {
                 "datasets": ["spans", "logs"],
                 "attributeType": "string",
@@ -780,8 +785,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
     def test_deletes_context_only_for_the_requested_dataset_and_type(self) -> None:
         self.store_attribute(my_custom_attr="value")
         self.store_log_attribute(my_custom_attr="value")
-        self.do_request(
-            "my_custom_attr",
+        self.save_context(
             {
                 "datasets": ["spans", "logs"],
                 "attributeType": "string",
@@ -802,12 +806,11 @@ class OrganizationTraceItemAttributeContextEndpointTest(
     def test_delete_keeps_org_wide_context_when_scoped_to_a_project(self) -> None:
         self.store_attribute(my_custom_attr="value")
         data = {"dataset": "spans", "attributeType": "string"}
-        self.do_request(
-            "my_custom_attr",
+        self.save_context(
             {**data, "brief": "Org-wide brief"},
             query={"project": -1, "statsPeriod": "7d"},
         )
-        self.do_request("my_custom_attr", {**data, "brief": "Project brief"})
+        self.save_context({**data, "brief": "Project brief"})
 
         response = self.do_delete("my_custom_attr")
 
@@ -819,12 +822,11 @@ class OrganizationTraceItemAttributeContextEndpointTest(
     def test_delete_keeps_project_context_when_org_wide(self) -> None:
         self.store_attribute(my_custom_attr="value")
         data = {"dataset": "spans", "attributeType": "string"}
-        self.do_request(
-            "my_custom_attr",
+        self.save_context(
             {**data, "brief": "Org-wide brief"},
             query={"project": -1, "statsPeriod": "7d"},
         )
-        self.do_request("my_custom_attr", {**data, "brief": "Project brief"})
+        self.save_context({**data, "brief": "Project brief"})
 
         response = self.do_delete("my_custom_attr", project=-1)
 
@@ -838,11 +840,9 @@ class OrganizationTraceItemAttributeContextEndpointTest(
             ".attribute_exists_in_storage",
             return_value=True,
         ):
-            self.do_request(
-                "my_custom_attr",
+            self.save_context(
                 {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
             )
-        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
         response = self.do_delete("my_custom_attr")
 
@@ -851,8 +851,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
     def test_delete_canonicalizes_typed_tag_syntax(self) -> None:
         self.store_attribute(my_custom_attr="value")
-        self.do_request(
-            "my_custom_attr",
+        self.save_context(
             {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
         )
 
@@ -889,8 +888,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
     def test_member_without_event_admin_can_delete_context(self) -> None:
         self.store_attribute(my_custom_attr="value")
-        self.do_request(
-            "my_custom_attr",
+        self.save_context(
             {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
         )
         self.organization.update_option("sentry:events_member_admin", False)
@@ -904,3 +902,37 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 204, response.data
         assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_requires_event_write(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(
+                user=self.user, scope_list=["org:read", "event:read"]
+            )
+            self.client.logout()
+
+        response = self.do_delete(
+            "my_custom_attr", extra={"HTTP_AUTHORIZATION": f"Bearer {token.plaintext_token}"}
+        )
+
+        assert response.status_code == 403, response.data
+        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_rejects_inaccessible_project(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+        )
+        member = self.create_user(is_superuser=False)
+        self.create_member(user=member, organization=self.organization, role="member", teams=[])
+        self.login_as(member)
+
+        response = self.do_delete("my_custom_attr")
+
+        assert response.status_code == 403, response.data
+        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
