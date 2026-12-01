@@ -17,7 +17,9 @@ from sentry.integrations.models.organization_integration import OrganizationInte
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.issues.services.issue import issue_service
+from sentry.ratelimits.config import RateLimitConfig
 from sentry.types.cell import find_cells_for_orgs
+from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 from .base import JiraWebhookBase
 
@@ -28,15 +30,26 @@ FORGE_ISSUE_PANEL_MODULE_KEY = "sentry-issue-panel"
 
 @control_silo_endpoint
 class JiraForgeIssuePanelWebhook(JiraWebhookBase):
-    owner = ApiOwner.PROJECT_MANAGEMENT_INTEGRATIONS
-    publish_status = {
-        "POST": ApiPublishStatus.PRIVATE,
-    }
     """
     Called by the Forge Linked Issues panel for the Sentry issues linked to the Jira issue
     it's rendered on. The issue comes from the invocation token's signed context, never
     from the request, so a Jira user can only see what's linked to an issue they're viewing.
     """
+
+    owner = ApiOwner.PROJECT_MANAGEMENT_INTEGRATIONS
+    publish_status = {
+        "POST": ApiPublishStatus.PRIVATE,
+    }
+    # Forge calls arrive from Atlassian's shared IPs, not each viewer's browser.
+    rate_limits = RateLimitConfig(
+        limit_overrides={
+            "POST": {
+                RateLimitCategory.IP: RateLimit(limit=100, window=1),
+                RateLimitCategory.USER: RateLimit(limit=100, window=1),
+                RateLimitCategory.ORGANIZATION: RateLimit(limit=100, window=1),
+            },
+        }
+    )
 
     def post(self, request: Request, *args: object, **kwargs: object) -> Response:
         try:
