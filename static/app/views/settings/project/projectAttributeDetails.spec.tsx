@@ -520,7 +520,7 @@ describe('ProjectAttributeDetails', () => {
     const {organization: editingOrganization} = initializeOrg({
       organization: {
         access: [...OrganizationFixture().access, 'event:write'],
-        features: ['attribute-management', 'data-browsing-attribute-context'],
+        features: ['attribute-management'],
       },
     });
     const editingDetailsEndpoint = `/organizations/${editingOrganization.slug}/trace-items/attributes/details/`;
@@ -1230,9 +1230,7 @@ describe('ProjectAttributeDetails', () => {
 
     it('disables editing with a reason when the user cannot write events', async () => {
       const {organization: readOnlyOrganization} = initializeOrg({
-        organization: {
-          features: ['attribute-management', 'data-browsing-attribute-context'],
-        },
+        organization: {features: ['attribute-management']},
       });
       MockApiClient.addMockResponse({
         url: `/organizations/${readOnlyOrganization.slug}/trace-items/attributes/details/`,
@@ -1271,21 +1269,6 @@ describe('ProjectAttributeDetails', () => {
       expect(
         await screen.findByText('Applies to every project without its own metadata.')
       ).toBeInTheDocument();
-    });
-
-    it('hides editing when attribute context is disabled', async () => {
-      MockApiClient.addMockResponse({url: detailsEndpoint, body: customAttribute});
-
-      render(<ProjectAttributeDetails />, {
-        organization,
-        outletContext: {project},
-        initialRouterConfig: routerConfig,
-      });
-
-      expect(
-        await screen.findByRole('heading', {level: 2, name: 'cart.size'})
-      ).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'Edit'})).not.toBeInTheDocument();
     });
 
     it('discards changes and refocuses the edit button when editing is cancelled', async () => {

@@ -299,19 +299,18 @@ function AttributeMetadata({
               )
             )}
           </Stack>
-          {organization.features.includes('data-browsing-attribute-context') &&
-            !initialContext && (
-              <Button
-                ref={editButtonRef}
-                size="xs"
-                icon={<IconEdit />}
-                disabled={editDisabledReason !== undefined}
-                tooltipProps={{title: editDisabledReason}}
-                onClick={() => setInitialContext(attribute.context ?? {})}
-              >
-                {t('Edit')}
-              </Button>
-            )}
+          {!initialContext && (
+            <Button
+              ref={editButtonRef}
+              size="xs"
+              icon={<IconEdit />}
+              disabled={editDisabledReason !== undefined}
+              tooltipProps={{title: editDisabledReason}}
+              onClick={() => setInitialContext(attribute.context ?? {})}
+            >
+              {t('Edit')}
+            </Button>
+          )}
         </Flex>
         {(!initialContext || (context?.isCustom && !context.isProjectScoped)) && (
           <AttributeMetadataDetails context={context} />
