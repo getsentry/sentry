@@ -1,6 +1,5 @@
 import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {useParams} from 'react-router';
-import styled from '@emotion/styled';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
@@ -176,11 +175,11 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
       <Grid columns="minmax(0, 1fr) auto" gap="xs xl" align="start">
         <Stack gap="xs" minWidth={0}>
           <Heading as="h2" size="xl">
-            <IssueTitleLink
+            <Link
               to={normalizeUrl(`/organizations/${organization.slug}/issues/${group.id}/`)}
             >
               <AnsiText>{title}</AnsiText>
-            </IssueTitleLink>
+            </Link>
           </Heading>
           <EventMessage
             level={group.level}
@@ -445,10 +444,10 @@ function InboxIssueRelatedRow({
             </Stack>
           }
         >
-          <IssueTitleLink {...linkProps} to={to}>
+          <Link {...linkProps} to={to}>
             {icon}
             <Text ellipsis>{label}</Text>
-          </IssueTitleLink>
+          </Link>
         </Tooltip>
       )}
     </Flex>
@@ -512,17 +511,3 @@ function InboxIssueTelemetry({group, project, event}: InboxIssueSectionProps) {
     </IssueDetailsContextProvider>
   );
 }
-
-const IssueTitleLink = styled(Link)`
-  color: inherit;
-  text-decoration: none;
-
-  &:hover,
-  &:focus-visible {
-    color: inherit;
-  }
-
-  &:hover {
-    text-decoration: underline;
-  }
-`;
