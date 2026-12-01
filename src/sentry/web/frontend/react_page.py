@@ -104,14 +104,17 @@ class ReactMixin:
         react_config = get_client_config(request, org_context)
 
         user_theme = ""
-        color_scheme = "system"
         if react_config.get("user", None) and react_config["user"].get("options", {}).get(
             "theme", None
         ):
-            theme = react_config["user"]["options"]["theme"]
-            user_theme = f"theme-{theme}"
-            if theme in COLOR_SCHEMES:
-                color_scheme = theme
+            user_theme = f"theme-{react_config['user']['options']['theme']}"
+
+        color_scheme = None
+        if org_context is not None and features.has(
+            "organizations:theme-variants", org_context.organization, actor=request.user
+        ):
+            theme = (react_config.get("user") or {}).get("options", {}).get("theme")
+            color_scheme = theme if theme in COLOR_SCHEMES else "system"
 
         context = {
             "CSRF_COOKIE_NAME": settings.CSRF_COOKIE_NAME,

@@ -43,7 +43,29 @@ class ReactPageViewTest(TestCase):
         self.assertTemplateUsed(resp, "sentry/base-react.html")
         assert resp.context["request"]
 
-    def test_renders_color_scheme_from_user_theme(self) -> None:
+    def test_renders_color_scheme_with_theme_variants(self) -> None:
+        org = self.create_organization(owner=self.user)
+        UserOption.objects.set_value(user=self.user, key="theme", value="dark")
+        self.login_as(self.user)
+
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+
+        assert resp.status_code == 200
+        self.assertContains(resp, '<html lang="en" data-color-scheme="dark">')
+        self.assertContains(resp, '<body class="theme-dark')
+
+    def test_renders_default_color_scheme_with_theme_variants(self) -> None:
+        org = self.create_organization(owner=self.user)
+        self.login_as(self.user)
+
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+
+        assert resp.status_code == 200
+        self.assertContains(resp, '<html lang="en" data-color-scheme="system">')
+
+    def test_omits_color_scheme_without_theme_variants(self) -> None:
         org = self.create_organization(owner=self.user)
         UserOption.objects.set_value(user=self.user, key="theme", value="dark")
         self.login_as(self.user)
@@ -51,17 +73,36 @@ class ReactPageViewTest(TestCase):
         resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
 
         assert resp.status_code == 200
-        self.assertContains(resp, '<html lang="en" data-color-scheme="dark">')
+        self.assertContains(resp, '<html lang="en">')
+        self.assertNotContains(resp, "data-color-scheme")
         self.assertContains(resp, '<body class="theme-dark')
 
-    def test_renders_default_color_scheme_without_user_theme(self) -> None:
+    def test_omits_color_scheme_without_organization(self) -> None:
+        user = self.create_user("no-org@example.com")
+        UserOption.objects.set_value(user=user, key="theme", value="dark")
+        self.login_as(user)
+
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-account-settings"))
+
+        assert resp.status_code == 200
+        self.assertTemplateUsed(resp, "sentry/base-react.html")
+        self.assertContains(resp, '<html lang="en">')
+        self.assertNotContains(resp, "data-color-scheme")
+
+    def test_loader_selects_on_body_theme_class(self) -> None:
         org = self.create_organization(owner=self.user)
         self.login_as(self.user)
 
-        resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
+        with self.feature("organizations:theme-variants"):
+            resp = self.client.get(reverse("sentry-organization-home", args=[org.slug]))
 
         assert resp.status_code == 200
-        self.assertContains(resp, '<html lang="en" data-color-scheme="system">')
+        self.assertTemplateUsed(resp, "sentry/partial/loader.html")
+        self.assertContains(resp, ".theme-light #base {")
+        self.assertContains(resp, ".theme-dark #base {")
+        self.assertContains(resp, ".theme-system {")
+        self.assertNotContains(resp, "[data-color-scheme")
 
     def test_redirects_user_to_auth_without_membership(self) -> None:
         owner = self.create_user("bar@example.com")
