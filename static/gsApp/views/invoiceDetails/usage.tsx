@@ -183,7 +183,7 @@ function UsageSection({children}: {children: React.ReactNode}) {
       gap="xl"
       padding="xl"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
     >
       <Heading as="h2" size="lg" id={headingId}>
