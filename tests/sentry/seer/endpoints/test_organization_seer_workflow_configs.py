@@ -115,6 +115,29 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         ]
         assert cron_schedules[str(unscheduled.id)] is None
 
+    @freeze_time("2024-03-09 12:00:00")
+    def test_lists_next_fire_at_for_cron_schedules(self) -> None:
+        scheduled = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 9 * * *", "timezone": "America/New_York"}]
+                }
+            }
+        )
+        with SeerWorkflow(
+            config_id=scheduled.id, organization_id=scheduled.organization_id
+        ).update_config() as update:
+            update.set_enabled(True)
+        unscheduled = self.create_config()
+
+        response = self.get_success_response(self.organization.slug)
+
+        next_fires = {item["id"]: item["nextFireAt"] for item in response.data["configs"]}
+        assert next_fires[str(unscheduled.id)] is None
+        # 09:00 in New York is 14:00 UTC, and runs are spread over the hour after it.
+        scheduled_for = datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
+        assert scheduled_for <= next_fires[str(scheduled.id)] < scheduled_for + timedelta(hours=1)
+
     def test_lists_saved_configs_for_organization(self) -> None:
         project = self.create_project()
         config = self.create_config(
@@ -157,29 +180,6 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "name": "Seer automation",
         }
         assert response.data["configs"][1]["projects"] == []
-
-    @freeze_time("2024-03-09 12:00:00")
-    def test_includes_next_run_of_scheduled_configs(self) -> None:
-        scheduled = self.create_config(
-            extras={
-                "trigger_settings": {
-                    "cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]
-                }
-            }
-        )
-        with SeerWorkflow(
-            config_id=scheduled.id, organization_id=scheduled.organization_id
-        ).update_config() as update:
-            update.set_enabled(True)
-        unscheduled = self.create_config()
-
-        response = self.get_success_response(self.organization.slug)
-
-        next_runs = {item["id"]: item["nextFireAt"] for item in response.data["configs"]}
-        assert next_runs[str(unscheduled.id)] is None
-        # Spread over the hour after the scheduled 10:00 run.
-        scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
-        assert scheduled_for <= next_runs[str(scheduled.id)] < scheduled_for + timedelta(hours=1)
 
     def test_id_filter_is_scoped_and_applies_before_pagination(self) -> None:
         self.create_config()
@@ -459,6 +459,26 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         response = self.get_success_response(self.organization.slug, unscheduled.id)
         assert response.data["cronSchedules"] is None
 
+    @freeze_time("2024-03-09 12:00:00")
+    def test_get_includes_next_fire_at_for_cron_schedules(self) -> None:
+        config = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 9 * * *", "timezone": "America/New_York"}]
+                }
+            }
+        )
+        with SeerWorkflow(
+            config_id=config.id, organization_id=config.organization_id
+        ).update_config() as update:
+            update.set_enabled(True)
+
+        response = self.get_success_response(self.organization.slug, config.id)
+
+        # 09:00 in New York is 14:00 UTC, and runs are spread over the hour after it.
+        scheduled_for = datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
+        assert scheduled_for <= response.data["nextFireAt"] < scheduled_for + timedelta(hours=1)
+
     def test_put_replaces_cron_schedules(self) -> None:
         config = self.create_config(
             extras={
@@ -542,26 +562,6 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         response = self.get_success_response(self.organization.slug, config.id)
 
         assert response.data["createdBy"] == str(self.user.id)
-
-    @freeze_time("2024-03-09 12:00:00")
-    def test_returns_next_run_of_scheduled_config(self) -> None:
-        config = self.create_config(
-            extras={
-                "trigger_settings": {
-                    "cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]
-                }
-            }
-        )
-        with SeerWorkflow(
-            config_id=config.id, organization_id=config.organization_id
-        ).update_config() as update:
-            update.set_enabled(True)
-
-        response = self.get_success_response(self.organization.slug, config.id)
-
-        # Spread over the hour after the scheduled 10:00 run.
-        scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
-        assert scheduled_for <= response.data["nextFireAt"] < scheduled_for + timedelta(hours=1)
 
     def test_unavailable_config_returns_404(self) -> None:
         legacy = Factories.create_seer_workflow_config(
