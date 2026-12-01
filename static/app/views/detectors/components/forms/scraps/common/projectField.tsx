@@ -48,10 +48,11 @@ export const ProjectField = withFieldGroup({
           validators={{
             onDynamic: canEditDetector
               ? z.string().min(1, t('Select a project'))
-              : () =>
-                  t(
+              : () => ({
+                  message: t(
                     'You do not have permission to create or edit monitors in this project'
                   ),
+                }),
           }}
         >
           {field => (
