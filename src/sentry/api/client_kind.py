@@ -242,6 +242,15 @@ def _record_attribution_span(
     route it served rather than its caller's.
     """
     route = get_transaction_name_from_request(request)
+
+    # A token's stored (untranslated) scopes. Not every `request.auth` is a token:
+    # HMAC signature authentication sets it to a string, and the internal API client
+    # can pass a raw token model.
+    get_token_scopes = getattr(request.auth, "get_stored_scopes", None) or getattr(
+        request.auth, "get_scopes", None
+    )
+    token_scopes = sorted(get_token_scopes()) if get_token_scopes else None
+
     with traces.start_span(
         name=route,
         attributes=(
@@ -257,14 +266,13 @@ def _record_attribution_span(
             span.set_attribute("client_host", client_host)
         if user_agent is not None:
             span.set_attribute(ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, user_agent)
+        # Shows which scopes callers hold on each route, to plan moving endpoints off
+        # deprecated scopes. Session requests have no token, so they omit it.
+        if token_scopes is not None:
+            span.set_attribute("token_scopes", token_scopes)
 
-    # A token's stored (untranslated) scopes; otherwise the access resolved for the
-    # request. Not every `request.auth` is a token: HMAC signature authentication sets
-    # it to a string, and the internal API client can pass a raw token model.
-    get_token_scopes = getattr(request.auth, "get_stored_scopes", None) or getattr(
-        request.auth, "get_scopes", None
-    )
-    scopes = get_token_scopes() if get_token_scopes else request.access.scopes
+    # Without a token, fall back to the access resolved for the request.
+    scopes = token_scopes if token_scopes is not None else request.access.scopes
     tags = {ATTRIBUTE_NAMES.HTTP_ROUTE: route, "client_kind": client_kind.value}
     if has_deprecated_scopes(scopes):
         metrics.incr("api.has_deprecated_scopes", tags=tags)
