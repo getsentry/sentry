@@ -735,6 +735,23 @@ export type BillingHistory = {
   reservedBudgets?: ReservedBudget[];
 };
 
+/**
+ * The accepted usage of the period that one receipt billed, as the receipt's
+ * usage CSV shows it. The categories are in the CSV's order. `category` is the
+ * API name of the data category, or the line item's uid when it has no category.
+ */
+export type InvoiceUsage = {
+  categories: Array<{
+    category: string;
+    /** The CSV column's label, for example "Errors". */
+    label: string;
+    /** The accepted usage in base units: bytes, milliseconds or a count. */
+    usage: number;
+  }>;
+  periodEnd: string;
+  periodStart: string;
+};
+
 export type PreviewData = {
   atPeriodEnd: boolean;
   billedAmount: number;
