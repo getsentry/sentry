@@ -529,6 +529,12 @@ for (const {name, command, signal, signalRunner} of [
       'pnpm-workspace.yaml',
       'packages:\n  - packages/*\nverifyDepsBeforeRun: false\n'
     );
+    // Some pnpm launchers, including the one in CI, don't forward signals to pnpm.
+    const {stdout: pnpmPath} = await exec('pnpm', ['exec', 'printenv', 'npm_execpath'], {
+      cwd: directory,
+      env,
+    });
+    env.PATH = `${path.dirname(pnpmPath)}:${env.PATH}`;
     // Deleting the fixture stops any scripts left by a failed test.
     write(
       'run.cjs',
