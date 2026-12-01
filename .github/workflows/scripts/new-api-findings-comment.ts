@@ -158,7 +158,7 @@ function findingsBody(
 This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.
 
 ${privateNote}${sections.join('\n')}
-If a method reads the same input more than once, every read is listed, since we can't tell which one is new.
+If a method reads the same input more than once and we can't tell which read this PR added, every read is listed.
 
 Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.
 
