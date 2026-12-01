@@ -6,10 +6,10 @@ import logging
 import re
 from enum import StrEnum
 from functools import partial
-from typing import Any
+from typing import Any, TypedDict
 
 from django.db import router, transaction
-from django.db.models import F
+from django.db.models import F, QuerySet
 from django.utils import timezone
 from urllib3.exceptions import HTTPError
 
@@ -72,6 +72,12 @@ class TitleGenerationStatus(StrEnum):
     FAILED = "failed"
 
 
+class TitleMetadata(TypedDict):
+    title: str
+    summary: str
+    summary_description: str
+
+
 IN_FLIGHT_TITLE_STATUSES = (TitleGenerationStatus.PENDING, TitleGenerationStatus.RUNNING)
 NON_RETRYABLE_TITLE_STATUSES = (
     *IN_FLIGHT_TITLE_STATUSES,
@@ -79,6 +85,8 @@ NON_RETRYABLE_TITLE_STATUSES = (
     TitleGenerationStatus.FAILED,
 )
 
+TITLE_SOURCE_MAX_CHARS = 20_000
+TITLE_CONTEXT_MAX_CHARS = 100_000
 TITLE_WORD_LIMIT = 5
 SUMMARY_MIN_WORDS = 1
 SUMMARY_WORD_LIMIT = 10
@@ -1078,11 +1086,7 @@ def synchronize_title(notebook: Notebook, state: SeerRunState) -> None:
         )
     }
     if metadata:
-        if has_default_notebook_title(notebook):
-            updates["title"] = metadata["title"]
-        updates["summary"] = metadata["summary"]
-        updates["summary_description"] = metadata["summary_description"]
-        updates["version"] = F("version") + 1
+        updates.update(_title_updates(notebook, metadata))
     notebook.update(**updates)
     if metadata is not None:
         record_title_generation_completed(notebook)
@@ -1097,6 +1101,67 @@ def synchronize_title(notebook: Notebook, state: SeerRunState) -> None:
         )
 
 
+def _title_updates(notebook: Notebook, metadata: TitleMetadata) -> dict[str, Any]:
+    updates: dict[str, Any] = {
+        "summary": metadata["summary"],
+        "summary_description": metadata["summary_description"],
+        "version": F("version") + 1,
+    }
+    if has_default_notebook_title(notebook):
+        updates["title"] = metadata["title"]
+    return updates
+
+
+def pending_titles(notebook_id: int) -> QuerySet[Notebook]:
+    return Notebook.objects.filter(
+        id=notebook_id,
+        title_generation_status=TitleGenerationStatus.PENDING,
+        title_seer_run__isnull=True,
+    )
+
+
+def save_generated_title(notebook_id: int, metadata: TitleMetadata) -> None:
+    with transaction.atomic(using=router.db_for_write(Notebook)):
+        notebook = pending_titles(notebook_id).select_for_update().first()
+        if notebook is None:
+            return
+        if notebook.status != NotebookStatus.ACTIVE:
+            fail_title_generation(notebook_id, reason="unavailable")
+            return
+        notebook.update(
+            title_generation_status=TitleGenerationStatus.COMPLETED,
+            **_title_updates(notebook, metadata),
+        )
+    record_title_generation_completed(notebook)
+    record_notebook_completed(notebook)
+
+
+def fail_title_generation(notebook_id: int, *, reason: str) -> None:
+    if pending_titles(notebook_id).update(title_generation_status=TitleGenerationStatus.FAILED):
+        record_title_generation_failed(
+            Notebook.objects.get(id=notebook_id), reason=reason, seer_run_id=None
+        )
+
+
+def build_title_context(notebook: Notebook) -> str:
+    source = json.dumps(notebook.source)[:TITLE_SOURCE_MAX_CHARS]
+    prefix = f"Source:\n{source}\n\nBlocks:\n"
+    remaining = TITLE_CONTEXT_MAX_CHARS - len(prefix)
+    contexts = []
+    blocks = (
+        notebook.blocks.filter(deleted_at__isnull=True)
+        .select_related("result_execution")
+        .order_by("-position")
+    )
+    for block in blocks:
+        context = _completion_block_context(block)
+        remaining -= len(context) + 1
+        if remaining < 0:
+            break
+        contexts.append(context)
+    return prefix + "\n".join(reversed(contexts))
+
+
 def _completion_block_context(block: NotebookBlock) -> str:
     if block.kind == NotebookBlockKind.QUERY and block.result_execution is not None:
         output = json.dumps(block.result_execution.result)
@@ -1105,12 +1170,16 @@ def _completion_block_context(block: NotebookBlock) -> str:
     return f"- {block.title}\n  Request: {block.prompt[:1000]}\n  Result: {output[:4000]}"
 
 
-def _parse_completion_metadata(content: str) -> dict[str, str] | None:
+def _parse_completion_metadata(content: str) -> TitleMetadata | None:
     content = _strip_json_code_fence(content)
     try:
         payload = json.loads(content)
     except ValueError:
         return None
+    return validate_title_metadata(payload)
+
+
+def validate_title_metadata(payload: Any) -> TitleMetadata | None:
     required_keys = {
         "title",
         "summary",

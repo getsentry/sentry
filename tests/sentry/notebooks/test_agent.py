@@ -11,6 +11,7 @@ from sentry.notebooks.agent import (
     InvestigationAgentCompletionHook,
     _maybe_start_title_generation,
     _parse_completion_metadata,
+    build_title_context,
     sanitize_state,
     start_execution_run,
     synchronize_execution,
@@ -1482,6 +1483,24 @@ class NotebookAgentTest(TestCase):
         self.notebook.refresh_from_db()
         assert self.notebook.title_seer_run_id == self.seer_run.id
         assert self.notebook.title_generation_status == "failed"
+
+    def test_title_context_keeps_the_last_blocks_within_the_limit(self) -> None:
+        self.notebook.update(source={"prompt": "s" * 30_000})
+        for number in range(30):
+            self.create_notebook_block(
+                notebook=self.notebook,
+                kind="text",
+                title=f"Block {number}.",
+                content="c" * 5_000,
+                position=number + 1,
+            )
+
+        context = build_title_context(self.notebook)
+
+        assert len(context) <= 100_000
+        assert context.count("s" * 1_000) == 19
+        assert "Block 0." not in context
+        assert context.index("Block 28.") < context.index("Block 29.")
 
     def test_title_increments_the_notebook_version(self) -> None:
         self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE, title_generation_status="running")
