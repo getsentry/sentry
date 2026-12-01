@@ -1,7 +1,7 @@
 import {Fragment} from 'react';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {AgentHandoffPrompt} from 'sentry/components/agentHandoff/agentHandoffPrompt';
@@ -19,12 +19,15 @@ interface AgentSetupCardProps {
   onSelectSnippet: (source: AgentSetupCopySource) => void;
   run: AgenticProgressRun | undefined;
   feedbackSource?: string;
+  /** Shown above the prompt, for anything the member should tell their agent. */
+  notice?: React.ReactNode;
 }
 
 export function AgentSetupCard({
   feedbackSource = 'onboarding-agent-setup',
   flow,
   onCopyCommand,
+  notice,
   onSelectSnippet,
   run,
 }: AgentSetupCardProps) {
@@ -47,6 +50,8 @@ export function AgentSetupCard({
         <Benefit>{t('Installs and configures the right SDKs')}</Benefit>
         <Benefit>{t('Sends a test error to confirm it works')}</Benefit>
       </Stack>
+
+      {notice ? <Container paddingBottom="xl">{notice}</Container> : null}
 
       <AgentHandoffPrompt
         context={run ? {runId: run.runId} : null}

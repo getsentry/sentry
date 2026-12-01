@@ -316,10 +316,12 @@ export function AgenticProgressList({
 
 function AgenticProgressMeta({
   isComplete,
+  notice,
   onboardingCode,
   updatedAt,
 }: {
   isComplete: boolean;
+  notice: React.ReactNode;
   onboardingCode: string | undefined;
   updatedAt: string;
 }) {
@@ -328,29 +330,32 @@ function AgenticProgressMeta({
   }
 
   return (
-    <Flex align="center" justify={isComplete ? 'end' : 'between'} gap="md" padding="0 lg">
-      {isComplete ? null : (
-        <Flex align="center" gap="sm">
-          <StatusIndicator variant="accent" />
-          <Text size="sm" variant="muted">
-            {tct('Last update [time]', {
-              time: (
-                <TimeSince
-                  date={updatedAt}
-                  disabledAbsoluteTooltip
-                  liveUpdateInterval="second"
-                />
-              ),
-            })}
-          </Text>
-        </Flex>
-      )}
-      {onboardingCode ? (
-        <RunId size="sm" variant="muted" monospace>
-          {t('ID:%s', onboardingCode)}
-        </RunId>
-      ) : null}
-    </Flex>
+    <Stack gap="md" padding="0 lg">
+      <Flex align="center" justify={isComplete ? 'end' : 'between'} gap="md">
+        {isComplete ? null : (
+          <Flex align="center" gap="sm">
+            <StatusIndicator variant="accent" />
+            <Text size="sm" variant="muted">
+              {tct('Last update [time]', {
+                time: (
+                  <TimeSince
+                    date={updatedAt}
+                    disabledAbsoluteTooltip
+                    liveUpdateInterval="second"
+                  />
+                ),
+              })}
+            </Text>
+          </Flex>
+        )}
+        {onboardingCode ? (
+          <RunId size="sm" variant="muted" monospace>
+            {t('ID:%s', onboardingCode)}
+          </RunId>
+        ) : null}
+      </Flex>
+      {isComplete ? null : notice}
+    </Stack>
   );
 }
 
@@ -407,9 +412,12 @@ export function AgenticProgress({
   // oxlint-disable-next-line react/todo
   onboardingCode = run.onboardingCode,
   issueLinkReferrer = 'onboarding-agentic-first-issue',
+  notice,
 }: {
   run: AgenticProgressRun;
   issueLinkReferrer?: string;
+  /** Shown under the run status until the run completes. */
+  notice?: React.ReactNode;
   onboardingCode?: string;
 }) {
   const createProjectStage = run.stages.find(stage => stage.stage === 'create_project');
@@ -464,6 +472,7 @@ export function AgenticProgress({
       ) : null}
       <AgenticProgressMeta
         isComplete={isComplete}
+        notice={notice}
         onboardingCode={onboardingCode}
         updatedAt={run.updatedAt}
       />

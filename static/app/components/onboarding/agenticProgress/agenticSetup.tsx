@@ -34,6 +34,8 @@ interface AgenticSetupProps {
   handoffFlow?: AgentHandoffFlow;
   /** Tilts the setup card and adds the stacked brand border and shadows. */
   layered?: boolean;
+  /** Shown inside the setup card, and next to the run status while the agent works. */
+  notice?: React.ReactNode;
   onboardingCode?: string;
 }
 
@@ -52,6 +54,7 @@ export function AgenticSetup({
   run,
   handoffFlow = AgentHandoffFlow.ONBOARDING,
   layered = false,
+  notice,
 }: AgenticSetupProps) {
   const hasRunFailed = run?.runStatus === 'failed' || run?.runStatus === 'cancelled';
   const showsProgress =
@@ -110,6 +113,7 @@ export function AgenticSetup({
                 run={run}
                 onboardingCode={onboardingCode}
                 issueLinkReferrer={issueLinkReferrer}
+                notice={notice}
               />
             </MotionContainer>
           ) : (
@@ -129,6 +133,7 @@ export function AgenticSetup({
                   onCopyCommand={onCopyCommand}
                   onSelectSnippet={onSelectSnippet}
                   run={run}
+                  notice={notice}
                 />
               </SetupCardFrame>
             </MotionContainer>

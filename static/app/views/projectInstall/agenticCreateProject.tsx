@@ -20,7 +20,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
-import {TeamAdminProjectCreationAlert} from './teamAdminProjectCreationAlert';
+import {TeamAdminProjectCreationNotice} from './teamAdminProjectCreationNotice';
 
 function getSetupHeading({
   hasRunFailed,
@@ -140,16 +140,6 @@ export function AgenticCreateProject({
                   {heading.description}
                 </Text>
               </Stack>
-              {projectCreationTeams.length > 0 && !isSetupComplete && (
-                <TeamAdminProjectCreationAlert
-                  teams={projectCreationTeams}
-                  // AgenticSetup hides its manual link while a run is active,
-                  // which is when an agent stuck on a 403 needs a way out.
-                  onSetupInBrowser={
-                    isAgentConnected && !hasRunFailed ? handleSetupInBrowser : undefined
-                  }
-                />
-              )}
               <AgenticSetup
                 handoffFlow={AgentHandoffFlow.CREATE_PROJECT}
                 run={run}
@@ -164,6 +154,20 @@ export function AgenticCreateProject({
                 feedbackSource="project-creation-agent-setup"
                 issueLinkReferrer="project-creation-agentic-first-issue"
                 onSetupInBrowser={handleSetupInBrowser}
+                notice={
+                  projectCreationTeams.length > 0 && !isSetupComplete ? (
+                    <TeamAdminProjectCreationNotice
+                      teams={projectCreationTeams}
+                      // AgenticSetup hides its manual link while a run is active,
+                      // which is when an agent stuck on a 403 needs a way out.
+                      onSetupInBrowser={
+                        isAgentConnected && !hasRunFailed
+                          ? handleSetupInBrowser
+                          : undefined
+                      }
+                    />
+                  ) : undefined
+                }
               />
               {isSetupComplete && (
                 <LinkButton
