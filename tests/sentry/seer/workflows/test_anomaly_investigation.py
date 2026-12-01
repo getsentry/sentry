@@ -15,6 +15,7 @@ from sentry.seer.workflows.anomaly_investigation import (
 )
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import ActorType, get_viewer_context
 
 DETECTED_AT = datetime(2024, 3, 1, 3, 10, tzinfo=UTC)
@@ -29,6 +30,14 @@ EVIDENCE = {
 class StartAnomalyInvestigationTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
+        self.enterContext(self.feature("organizations:service-accounts"))
+        self.enterContext(self.feature("organizations:investigations"))
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        with outbox_runner():
+            self.account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
         self.detector = self.create_detector(project=self.project)
         self.requests: list[dict[str, Any]] = []
 
@@ -36,7 +45,7 @@ class StartAnomalyInvestigationTest(TestCase):
         start_anomaly_investigation(
             **{
                 "detector_id": self.detector.id,
-                "service_account_id": 42,
+                "service_account_id": self.account.id,
                 "occurrence_id": "occ-1",
                 "title": "Failed requests rose on /checkout",
                 "subtitle": "12x the previous hour",
@@ -67,7 +76,7 @@ class StartAnomalyInvestigationTest(TestCase):
 
         (request,) = self.requests
         assert request["viewer"].actor.type == ActorType.SERVICE_ACCOUNT
-        assert request["viewer"].actor.actor_id == 42
+        assert request["viewer"].actor.actor_id == self.account.id
         assert request["viewer"].organization_id == self.organization.id
         body = request["data"]
         assert body["workflow"] == "adv2_fast_then_full"
@@ -88,6 +97,12 @@ class StartAnomalyInvestigationTest(TestCase):
     def test_does_nothing_without_the_feature(self) -> None:
         with self.seer():
             self.start()
+        assert self.requests == []
+
+    @with_feature(FEATURE)
+    def test_skips_an_unknown_service_account(self) -> None:
+        with self.seer():
+            self.start(service_account_id=self.account.id + 1000)
         assert self.requests == []
 
     @with_feature(FEATURE)

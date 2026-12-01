@@ -15,6 +15,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
 
 from sentry import features
@@ -25,12 +26,14 @@ from sentry.anomaly_detection.inputs.measurements import (
     SPAN_SLICES,
 )
 from sentry.constants import ObjectStatus
+from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.workflow_client import forward_workflow_request
+from sentry.notebooks.services.notebooks import NotebookValidationError
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
-from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
+from sentry.viewer_context import viewer_context_scope
 from sentry.workflow_engine.models import Detector
 
 logger = logging.getLogger(__name__)
@@ -64,6 +67,7 @@ class SkipReason(StrEnum):
     DETECTOR_MISSING = "detector_missing"
     PROJECT_INACTIVE = "project_inactive"
     FEATURE_DISABLED = "feature_disabled"
+    CREATOR_REJECTED = "creator_rejected"
     REJECTED = "rejected"
 
 
@@ -171,6 +175,9 @@ def start_anomaly_investigation(
 ) -> None:
     """Start the fast-step workflow for one anomaly, as the detector's service account.
 
+    The account must still be active, hold an investigation scope and reach the detector's
+    project; otherwise the anomaly is skipped, as `create_detector_investigation` does.
+
     The request id is derived from the occurrence, so retries and redelivery reuse the run
     an earlier attempt started.
     """
@@ -200,10 +207,22 @@ def start_anomaly_investigation(
         detected_at=datetime.fromisoformat(detected_at),
         environment=environment,
     )
-    viewer = ViewerContext(
-        actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account_id),
-        organization_id=organization.id,
-    )
+    try:
+        viewer = resolve_investigation_service_account(
+            organization=organization, account_id=service_account_id, project_ids=[project.id]
+        )
+    except (PermissionDenied, NotebookValidationError) as error:
+        # The account was disabled, lost its investigation scope, or can't reach the project.
+        logger.warning(
+            "seer.anomaly_investigation.creator_rejected",
+            extra={
+                "detector_id": detector.id,
+                "service_account_id": service_account_id,
+                "error": type(error).__name__,
+            },
+        )
+        _record("skipped", SkipReason.CREATOR_REJECTED)
+        return
     with viewer_context_scope(viewer):
         response = forward_workflow_request(
             "POST",
