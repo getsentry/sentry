@@ -182,6 +182,11 @@ export interface Config {
   } | null;
   shouldShowBeaconConsentPrompt?: boolean;
   statuspage?: {api_host: string; id: string};
+  /**
+   * The `data-theme-dark` value for <html>, or null for the default dark theme.
+   * Missing from backends that predate it.
+   */
+  themeDark?: Exclude<NonNullable<User['options']['themeVariantDark']>, 'default'> | null;
 }
 
 export interface Broadcast {

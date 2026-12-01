@@ -53,12 +53,13 @@ async function bootWithHydration() {
 }
 
 /**
- * Django renders `data-theme-dark` on <html>. In SPA mode, set it as soon as the
- * preloaded organization says whether theme variants are enabled, before React mounts.
+ * Django renders `data-theme-dark` on <html>, and in SPA mode the inline script in
+ * index.ejs sets it from client config. Backends that predate `themeDark` leave it
+ * out, so derive it from the preloaded organization instead, before React mounts.
  */
 function applyPreloadedThemeDark(config: Config) {
   const organizationRequest = window.__sentry_preload?.organization;
-  if (!organizationRequest) {
+  if (config.themeDark !== undefined || !organizationRequest) {
     return;
   }
   organizationRequest.then(
