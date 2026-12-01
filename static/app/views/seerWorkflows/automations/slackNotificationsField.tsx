@@ -19,13 +19,15 @@ import type {SeerWorkflowSlackChannel} from 'sentry/views/seerWorkflows/types';
 
 import {getSlackChannelDraft, type SlackChannelDraft} from './slackChannel';
 
+const defaultSlackNotificationsFieldProps: {
+  hintText: string;
+  readOnly: boolean;
+  savedDestination: SeerWorkflowSlackChannel | null;
+} = {hintText: '', readOnly: true, savedDestination: null};
+
 export const SlackNotificationsField = withFieldGroup({
   defaultValues: {slackChannel: getSlackChannelDraft(null)},
-  props: {} as {
-    hintText: string;
-    readOnly: boolean;
-    savedDestination: SeerWorkflowSlackChannel | null;
-  },
+  props: defaultSlackNotificationsFieldProps,
   render: ({group, hintText, readOnly, savedDestination}) => (
     <group.AppField name="slackChannel">
       {field => {

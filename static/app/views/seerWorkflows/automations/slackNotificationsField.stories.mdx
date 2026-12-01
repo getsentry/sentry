@@ -7,12 +7,10 @@ source: sentry/views/seerWorkflows/automations/slackNotificationsField
 
 import {useState} from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 
 import * as Storybook from 'sentry/stories';
-import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {getSlackChannelDraft} from 'sentry/views/seerWorkflows/automations/slackChannel';
 import {SlackNotificationsField} from 'sentry/views/seerWorkflows/automations/slackNotificationsField';
 
@@ -25,21 +23,19 @@ export function SlackNotificationSummary({destination = null}) {
     defaultValues: {slackChannel: getSlackChannelDraft(destination)},
   });
   return (
-    <OrganizationContext value={OrganizationFixture()}>
-      <QueryClientProvider client={queryClient}>
-        <form.AppForm form={form}>
-          <form.FieldGroup>
-            <SlackNotificationsField
-              fields={{slackChannel: 'slackChannel'}}
-              form={form}
-              hintText="Announce each run in a new Slack thread."
-              readOnly
-              savedDestination={destination}
-            />
-          </form.FieldGroup>
-        </form.AppForm>
-      </QueryClientProvider>
-    </OrganizationContext>
+    <QueryClientProvider client={queryClient}>
+      <form.AppForm form={form}>
+        <form.FieldGroup>
+          <SlackNotificationsField
+            fields={{slackChannel: 'slackChannel'}}
+            form={form}
+            hintText="Announce each run in a new Slack thread."
+            readOnly
+            savedDestination={destination}
+          />
+        </form.FieldGroup>
+      </form.AppForm>
+    </QueryClientProvider>
   );
 }
 
