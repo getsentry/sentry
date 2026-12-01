@@ -661,6 +661,54 @@ describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
   });
 });
 
+describe('GlobalCommandPaletteActions - dark theme picker', () => {
+  function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
+    mockOrgApis(organization);
+    render(
+      <CommandPaletteProvider>
+        <GlobalCommandPaletteActions />
+        <SlotOutlets />
+        <CommandPalette {...makeRenderProps(jest.fn())} />
+      </CommandPaletteProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+        },
+      }
+    );
+  }
+
+  it('saves the picked dark theme with the theme-variants feature', async () => {
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/users/me/',
+      method: 'PUT',
+      body: UserFixture(),
+      match: [MockApiClient.matchData({options: {themeVariantDark: 'midnight'}})],
+    });
+    renderPalette(OrganizationFixture({features: ['theme-variants']}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'Midnight');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Change Dark Theme.*Midnight/})
+    );
+
+    await waitFor(() => expect(saveRequest).toHaveBeenCalled());
+  });
+
+  it('hides the dark theme picker without the theme-variants feature', async () => {
+    renderPalette(OrganizationFixture({features: []}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'Midnight');
+
+    expect(
+      screen.queryByRole('option', {name: /Change Dark Theme/})
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe('GlobalCommandPaletteActions - Open my current replay session', () => {
   const organization = OrganizationFixture();
 

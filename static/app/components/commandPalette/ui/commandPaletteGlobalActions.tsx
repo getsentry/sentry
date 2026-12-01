@@ -96,6 +96,7 @@ import {
   toggleXRayMode,
   useXRayModeEnabled,
 } from 'sentry/views/seerExplorer/xray/xrayModeStore';
+import {DARK_VARIANTS} from 'sentry/views/settings/account/themeVariantPicker';
 import {
   getUserNavigationConfiguration,
   getUserOrgNavigationConfiguration,
@@ -1127,6 +1128,23 @@ export function GlobalCommandPaletteActions() {
             }}
           />
         </CMDKAction>
+
+        {organization.features.includes('theme-variants') && (
+          <CMDKAction display={{label: t('Change Dark Theme'), icon: <IconSettings />}}>
+            {DARK_VARIANTS.map(variant => (
+              <CMDKAction
+                key={variant.value}
+                display={{label: variant.label}}
+                keywords={['dark mode', 'dark theme', 'theme variant']}
+                onAction={async () => {
+                  toast.loading(t('Saving…'));
+                  await mutateUserOptions({themeVariantDark: variant.value});
+                  toast.success(t('Dark theme saved: %s', variant.label));
+                }}
+              />
+            ))}
+          </CMDKAction>
+        )}
 
         {organization.features.includes('seer-xray') && (
           <CMDKAction

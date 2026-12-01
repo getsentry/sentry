@@ -32,7 +32,7 @@ const LIGHT_VARIANTS: Array<ThemeVariant<typeof DEFAULT_VARIANT>> = [
 
 // Adding a dark theme is a new entry here and in the schema.
 
-const DARK_VARIANTS: Array<ThemeVariant<ThemeVariants['themeVariantDark']>> = [
+export const DARK_VARIANTS: Array<ThemeVariant<ThemeVariants['themeVariantDark']>> = [
   {value: DEFAULT_VARIANT, label: t('Default')},
   {value: 'ash', label: t('Ash')},
   {value: 'midnight', label: t('Midnight')},
