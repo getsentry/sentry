@@ -267,9 +267,10 @@ def _record_attribution_span(
         if user_agent is not None:
             span.set_attribute(ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, user_agent)
         # Shows which scopes callers hold on each route, to plan moving endpoints off
-        # deprecated scopes. Session requests have no token, so they omit it.
+        # deprecated scopes. Session requests have no token, so they omit it. Keep "token"
+        # and "auth" out of the name: data scrubbing drops attributes whose key has them.
         if token_scopes is not None:
-            span.set_attribute("token_scopes", token_scopes)
+            span.set_attribute("permission_scopes", token_scopes)
 
     # Without a token, fall back to the access resolved for the request.
     scopes = token_scopes if token_scopes is not None else request.access.scopes

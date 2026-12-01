@@ -412,7 +412,7 @@ class AttributionSpanTest(TestCase):
             ("client_kind", "script"),
             ("actor_type", "unknown"),
             (ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL, "curl/8.7.1"),
-            ("token_scopes", []),
+            ("permission_scopes", []),
         ]
 
     def test_records_the_route_for_an_internal_api_client_dispatch(self) -> None:
@@ -450,7 +450,7 @@ class AttributionSpanTest(TestCase):
             ATTRIBUTE_NAMES.HTTP_ROUTE,
             "client_kind",
             "actor_type",
-            "token_scopes",
+            "permission_scopes",
         ]
 
     def test_carries_the_stored_token_scopes(self) -> None:
@@ -459,13 +459,13 @@ class AttributionSpanTest(TestCase):
         )
         _, attributes = self.record(make_request(auth=token))
         # Sorted and untranslated: `org:read` is not expanded to its granular scopes.
-        assert ("token_scopes", ["dashboard:read", "event:read", "org:read"]) in attributes
+        assert ("permission_scopes", ["dashboard:read", "event:read", "org:read"]) in attributes
 
     def test_session_requests_omit_token_scopes(self) -> None:
         request = make_request(user=session_user())
         request.access = SimpleNamespace(scopes=frozenset({"org:read"}))
         _, attributes = self.record(request)
-        assert "token_scopes" not in [key for key, _ in attributes]
+        assert "permission_scopes" not in [key for key, _ in attributes]
 
 
 class CallerScopesMetricTest(TestCase):
