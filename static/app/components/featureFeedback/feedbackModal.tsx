@@ -14,7 +14,7 @@ import {useStore} from 'zustand';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading} from '@sentry/scraps/text';
@@ -49,7 +49,6 @@ const schema = z.object({
 export type FeedbackModalProps = {
   featureName: string;
   feedbackTypes?: string[];
-  secondaryAction?: React.ReactNode;
   /** Use the actual user feedback feature instead of simply creating a message event. */
   useNewUserFeedback?: boolean;
 };
@@ -66,7 +65,6 @@ export function FeedbackModal({
   closeModal,
   featureName,
   feedbackTypes = defaultFeedbackTypes,
-  secondaryAction,
   useNewUserFeedback,
 }: FeedbackModalProps & ModalRenderProps) {
   const organization = useStore(OrganizationStore, state => state.organization);
@@ -174,11 +172,6 @@ export function FeedbackModal({
         </Stack>
       </Body>
       <Footer>
-        {secondaryAction && (
-          <Container flex="1" alignSelf="center">
-            {secondaryAction}
-          </Container>
-        )}
         <Flex align="center" gap="md">
           <Button onClick={closeModal}>{t('Cancel')}</Button>
           <form.SubmitButton>{t('Submit')}</form.SubmitButton>

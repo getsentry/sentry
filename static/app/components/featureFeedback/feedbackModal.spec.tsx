@@ -103,26 +103,26 @@ describe('FeatureFeedback', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
     });
 
-    it('renders an arbitrary secondary action', async () => {
+    it('submits through captureFeedback when useNewUserFeedback is set', async () => {
       renderGlobalModal();
 
       act(() =>
         openModal(modalProps => (
-          <FeedbackModal
-            {...modalProps}
-            featureName="test"
-            secondaryAction={<a href="#">Test Secondary Action Link</a>}
-          />
+          <FeedbackModal {...modalProps} featureName="test" useNewUserFeedback />
         ))
       );
 
       await userEvent.click(screen.getByText('Select type of feedback'));
+      await userEvent.click(screen.getByText('I like this feature'));
+      await userEvent.click(screen.getByRole('button', {name: 'Submit'}));
 
-      // Available feedback types
-      expect(screen.getByText('Test Secondary Action Link')).toBeInTheDocument();
-
-      // Close modal
-      await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+      await waitFor(() =>
+        expect(Sentry.captureFeedback).toHaveBeenCalledWith({
+          message: 'test feedback by foo@example.com - I like this feature',
+          source: 'test',
+          tags: {feature: 'test'},
+        })
+      );
     });
   });
 });
