@@ -13,7 +13,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {AnsiText} from 'sentry/components/ansiText';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {EventMessage} from 'sentry/components/events/eventMessage';
 import {AssessImpactButton} from 'sentry/components/issues/impact/assessImpact';
 import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
 import {
@@ -47,7 +46,7 @@ import {
   type RelatedIssue,
 } from 'sentry/views/issueDetails/groupRelatedIssues/relatedIssuesApiOptions';
 import {GroupHeaderAssigneeSelector} from 'sentry/views/issueDetails/header/assigneeSelector';
-import {EventUserCounts} from 'sentry/views/issueDetails/header/eventUserCounts';
+import {GroupEntityHeader} from 'sentry/views/issueDetails/header/groupEntityHeader';
 import {issueFirstLastReleaseQueryOptions} from 'sentry/views/issueDetails/issueFirstLastReleaseQueryOptions';
 import {
   ExternalIssueListContent,
@@ -154,9 +153,7 @@ interface InboxIssueSectionProps {
 }
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
-  const organization = useOrganization();
   const impact = useAssessedImpact(group);
-  const {title = ''} = getTitle(group);
   const {userParticipants, teamParticipants} = useMemo(
     () => ({
       userParticipants: group.participants.filter(
@@ -171,25 +168,9 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
   const hasParticipants = userParticipants.length > 0 || teamParticipants.length > 0;
 
   return (
-    <Stack gap="lg" padding="lg 2xl">
-      <Grid columns="minmax(0, 1fr) auto" gap="xs xl" align="start">
-        <Stack gap="xs" minWidth={0}>
-          <Heading as="h2" size="xl">
-            <Link
-              to={normalizeUrl(`/organizations/${organization.slug}/issues/${group.id}/`)}
-            >
-              <AnsiText>{title}</AnsiText>
-            </Link>
-          </Heading>
-          <EventMessage
-            level={group.level}
-            message={getMessage(group)}
-            type={group.type}
-          />
-        </Stack>
-        <EventUserCounts group={group} project={project} />
-      </Grid>
-      <Flex justify="between" align="center" gap="md" wrap="wrap">
+    <Fragment>
+      <GroupEntityHeader group={group} project={project} linkTitle />
+      <Flex justify="between" align="center" gap="md" wrap="wrap" padding="lg 2xl">
         <GroupActions group={group} project={project} event={event ?? null} />
         <Flex align="center" gap="md">
           {impact && <ImpactBadge impact={impact} group={group} hovercard />}
@@ -202,7 +183,7 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
           )}
         </Flex>
       </Flex>
-    </Stack>
+    </Fragment>
   );
 }
 
