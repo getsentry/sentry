@@ -228,7 +228,7 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
 
         assert response.data == page
         assert mock_request.call_args.args == ("GET", AGENT, CONVERSATION_ID)
-        assert mock_request.call_args.kwargs["messages"] is True
+        assert mock_request.call_args.kwargs["suffix"] == "messages"
         assert mock_request.call_args.kwargs["query"] == {"after": "m3"}
 
     @patch(REQUEST_PATH)
@@ -249,8 +249,85 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
 
         assert response.data == queued
         assert mock_request.call_args.args == ("POST", AGENT, CONVERSATION_ID)
-        assert mock_request.call_args.kwargs["messages"] is True
+        assert mock_request.call_args.kwargs["suffix"] == "messages"
         assert mock_request.call_args.kwargs["body"] == {
             "content": content,
         }
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-2"
+
+
+class OrganizationSeerAgentConversationCancelEndpointTest(
+    OrganizationSeerAgentConversationsTestBase
+):
+    endpoint = "sentry-api-0-organization-seer-agent-conversation-cancel"
+
+    @patch(REQUEST_PATH)
+    def test_cancel_forwards_key_and_viewer(self, mock_request: MagicMock) -> None:
+        mock_request.return_value = seer_response({}, status=202)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            AGENT,
+            CONVERSATION_ID,
+            method="post",
+            status_code=202,
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "stop-1"},
+        )
+
+        assert response.data == {}
+        assert mock_request.call_args.args == ("POST", AGENT, CONVERSATION_ID)
+        assert mock_request.call_args.kwargs["suffix"] == "cancel"
+        assert mock_request.call_args.kwargs["body"] == {}
+        assert mock_request.call_args.kwargs["idempotency_key"] == "stop-1"
+        self.assert_viewer_context(mock_request)
+
+    @patch(REQUEST_PATH)
+    def test_cancel_requires_idempotency_key(self, mock_request: MagicMock) -> None:
+        response = self.get_error_response(
+            self.organization.slug, AGENT, CONVERSATION_ID, method="post", status_code=400
+        )
+
+        assert response.data == {"detail": "The Idempotency-Key header is required."}
+        mock_request.assert_not_called()
+
+    @with_feature({"organizations:enable-harness-v2": False})
+    @patch(REQUEST_PATH)
+    def test_flag_off_is_not_found(self, mock_request: MagicMock) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            AGENT,
+            CONVERSATION_ID,
+            method="post",
+            status_code=404,
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "stop-1"},
+        )
+        mock_request.assert_not_called()
+
+    @with_feature({"organizations:seer-explorer": False})
+    @patch(REQUEST_PATH)
+    def test_no_seer_agent_access_is_forbidden(self, mock_request: MagicMock) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            AGENT,
+            CONVERSATION_ID,
+            method="post",
+            status_code=403,
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "stop-1"},
+        )
+        mock_request.assert_not_called()
+
+    @patch(REQUEST_PATH)
+    def test_missing_conversation_passes_through(self, mock_request: MagicMock) -> None:
+        error = {"code": "not_found", "detail": "Not found"}
+        mock_request.return_value = seer_response(error, status=404)
+
+        response = self.get_error_response(
+            self.organization.slug,
+            AGENT,
+            CONVERSATION_ID,
+            method="post",
+            status_code=404,
+            extra_headers={"HTTP_IDEMPOTENCY_KEY": "stop-1"},
+        )
+
+        assert response.data == error

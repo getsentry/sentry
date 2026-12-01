@@ -104,6 +104,9 @@ function isSingleRunStopArtifact(value: unknown): value is Artifact<SingleRunSto
 }
 
 export function getSingleRunStop(section: AutofixSection): SingleRunStop | null {
+  if (section.status !== 'completed') {
+    return null;
+  }
   return section.artifacts.findLast(isSingleRunStopArtifact)?.data ?? null;
 }
 

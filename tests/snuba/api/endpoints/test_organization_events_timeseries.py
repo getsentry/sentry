@@ -172,6 +172,27 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
                     "detail": "comparisonDelta is not supported with topEvents"
                 }
 
+    def test_non_aggregate_yaxis_rejected(self) -> None:
+        project = self.create_project(organization=self.org)
+        for dataset in ["errors", "discover"]:
+            with self.feature("organizations:discover-basic"):
+                response = self.client.get(
+                    reverse(
+                        self.endpoint,
+                        kwargs={"organization_id_or_slug": self.org.slug},
+                    ),
+                    data={
+                        "project": project.id,
+                        "dataset": dataset,
+                        "yAxis": ["count()", "release"],
+                    },
+                )
+
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": "Invalid yAxis 'release': expected a function or equation"
+            }
+
     def test_no_transformations_when_feature_disabled(self) -> None:
         with self.feature(
             {

@@ -7,6 +7,7 @@ from typing import Any
 
 from sentry.issue_detection.base import DetectorType, PerformanceDetector
 from sentry.issue_detection.detectors.utils import (
+    BRACKETED_URL_PLACEHOLDER_REGEX,
     fingerprint_http_spans,
     get_notification_attachment_body,
     get_span_description,
@@ -124,6 +125,11 @@ class NPlusOneAPICallsDetector(PerformanceDetector):
             return False
 
         if not url:
+            return False
+
+        # When data scrubbing replaces the whole URL (e.g. `GET [Filtered]`), calls to different
+        # endpoints all look alike, so we can't tell whether anything repeats.
+        if BRACKETED_URL_PLACEHOLDER_REGEX.fullmatch(url.strip()):
             return False
 
         # Once most users update their SDKs to use the latest standard, we
