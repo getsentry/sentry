@@ -139,6 +139,17 @@ class SeerAgentChatSerializer(serializers.Serializer):
         allow_null=True,
         help_text="Optional index to insert the message at.",
     )
+    retry_block_id = serializers.CharField(
+        required=False,
+        allow_null=True,
+        max_length=128,
+        help_text="Optional ID of the user message being retried.",
+    )
+    retry_input_revision = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        help_text="Optional input_revision of the run state being retried.",
+    )
     on_page_context = serializers.CharField(
         required=False,
         allow_null=True,
@@ -401,7 +412,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         Parameters:
         - run_id: Optional session ID to continue an existing session (from URL).
         - query: The user's query.
-        - insert_index: Optional index to insert the message at.
+        - insert_index: Optional index to insert the message at. Ignored without retry_block_id.
+        - retry_block_id: Optional ID of the user message being retried.
+        - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
 
         Returns:
@@ -420,7 +433,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
 
         validated_data = serializer.validated_data
         query = validated_data["query"]
-        insert_index = validated_data.get("insert_index")
+        retry_block_id = validated_data.get("retry_block_id")
+        insert_index = validated_data.get("insert_index") if retry_block_id else None
         on_page_context = validated_data.get("on_page_context")
         page_name = validated_data.get("page_name")
         page_location = validated_data.get("page_location")
@@ -526,6 +540,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     prompt=query,
                     prompt_metadata=prompt_metadata,
                     insert_index=insert_index,
+                    retry_block_id=retry_block_id,
+                    retry_input_revision=validated_data.get("retry_input_revision"),
                     on_page_context=on_page_context,
                     page_name=page_name,
                     page_location=page_location,
@@ -563,6 +579,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:
+            if retry_block_id and e.status == 409:
+                return Response({"detail": "This message can't be retried."}, status=409)
             sentry_sdk.capture_exception(e)
             return Response(
                 {"detail": "Failed to start or continue chat session"},
