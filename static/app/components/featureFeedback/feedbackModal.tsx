@@ -41,10 +41,12 @@ const defaultFeedbackTypes = [
   t('Other reason'),
 ];
 
-const schema = z.object({
-  subject: z.string().min(1, t('Type of feedback is required')),
-  additionalInfo: z.string(),
-});
+function makeSchema(feedbackTypes: string[]) {
+  return z.object({
+    subject: z.enum(feedbackTypes, t('Type of feedback is required')),
+    additionalInfo: z.string(),
+  });
+}
 
 export type FeedbackModalProps = {
   featureName: string;
@@ -81,6 +83,7 @@ export function FeedbackModal({
     return;
   }, [projectsLoaded, projects, projectIds]);
 
+  const schema = useMemo(() => makeSchema(feedbackTypes), [feedbackTypes]);
   const defaultValues: z.input<typeof schema> = {subject: '', additionalInfo: ''};
 
   const form = useScrapsForm({
