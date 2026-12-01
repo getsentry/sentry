@@ -15,6 +15,7 @@ import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {
   DISTRIBUTION_SENTRY_APP_PERMISSION,
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
   SERVICE_ACCOUNT_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
@@ -56,6 +57,7 @@ const INITIAL_PERMISSIONS: Permissions = {
   Organization: 'no-access',
   Alerts: 'no-access',
   Distribution: 'no-access',
+  SavedQuery: 'no-access',
   ServiceAccount: 'no-access',
   UserPreference: 'no-access',
 };
@@ -65,6 +67,7 @@ const INITIAL_PERMISSIONS: Permissions = {
 // using personal tokens for that.
 const DISPLAYED_PERMISSIONS = [
   ...SENTRY_APP_PERMISSIONS.filter(o => o !== DISTRIBUTION_SENTRY_APP_PERMISSION),
+  SAVED_QUERY_SENTRY_APP_PERMISSION,
   USER_PREFERENCE_SENTRY_APP_PERMISSION,
 ];
 
