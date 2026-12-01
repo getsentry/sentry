@@ -342,7 +342,6 @@ def _continue_single_run(
         group=group,
         user=user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
     return client.continue_feature_run(
         existing_agent_run=agent_run,
@@ -485,7 +484,6 @@ def trigger_autofix_feature(
         group=group,
         user=args.user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
 
     agent_run_options = AgentRunOptions(
