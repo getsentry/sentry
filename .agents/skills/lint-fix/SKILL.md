@@ -49,7 +49,7 @@ pnpm run lint:suppressions --backlog --rule $0 | grep '^$1'     # file:line:col 
 pnpm run lint:suppressions --backlog --rule $0 | grep -c '^$1'  # count
 ```
 
-The backlog takes no path and scans the whole repository (about 30 seconds), so filter its output. Narrow to one file with `--file <path>`, or get JSON with `--json`.
+The backlog takes no path and scans the whole repository (about 30 seconds), so filter its output. It leaves out lines with an `oxlint-disable` comment for the rule. Those are deliberate exceptions: don't fix them or remove their comments, even when you find them by searching. Narrow to one file with `--file <path>`, or get JSON with `--json`.
 
 **Regular rule** (just enabled for a small fix):
 

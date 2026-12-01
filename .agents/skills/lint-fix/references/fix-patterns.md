@@ -4,6 +4,8 @@ Load this reference when fixing violations of a specific `@sentry` or `@sentry/s
 
 When a violation can't be fixed without changing behavior, leave it in the budget. Use an `oxlint-disable-next-line <rule>` comment only to keep deliberate behavior that the rule can't tell apart from a violation, and say why in the comment.
 
+Lines that already carry an `oxlint-disable` comment for the rule are deliberate exceptions, not backlog: the backlog doesn't list them, and they aren't yours to fix. Leave the comment and the code under it as they are.
+
 ## Incubator Rules
 
 ### @sentry/prefer-nuqs
@@ -246,7 +248,7 @@ const Layout = styled('div')`
 
 **Check the result.** Container and viewport widths differ: a sidebar or drawer is much narrower than the viewport. Look at the page at a few widths, and pick the breakpoint that matches the old layout in its real container, not the same name. A component that needs to reflow by its own width gets a parent `<Container containerType="inline-size">`.
 
-When the behavior has to follow the viewport (for example, hiding text the whole page layout depends on), keep a `screen:` key with a reasoned suppression:
+Leave `screen:` keys that already have a suppression alone. When the behavior you're fixing has to follow the viewport (for example, hiding text the whole page layout depends on), use a `screen:` key with a suppression that says why. Don't use one just to avoid choosing a container breakpoint:
 
 ```tsx
 // Hide by viewport width; a container query would change where first seen appears.
