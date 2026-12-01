@@ -8,7 +8,13 @@ from statistics import median
 
 from sentry.anomaly_detection.contracts import ExpectedValue, SeriesKey
 from sentry.anomaly_detection.evaluation.distributions import MAD_TO_SIGMA
-from sentry.anomaly_detection.evaluation.series import Series, is_share, rate_parts, samples_key
+from sentry.anomaly_detection.evaluation.series import (
+    Series,
+    is_rate,
+    is_share,
+    rate_parts,
+    samples_key,
+)
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 MINUTE = timedelta(minutes=1)
@@ -23,7 +29,7 @@ def weight_key(key: SeriesKey) -> SeriesKey | None:
 
 
 def offset_for(key: SeriesKey) -> float:
-    return 1e-4 if weight_key(key) is not None else 1.0
+    return 1e-4 if is_rate(key) else 1.0
 
 
 @dataclass
@@ -48,16 +54,16 @@ class Baseline:
         self.cfg = cfg or BaselineConfig()
 
     def shape(self, key: SeriesKey, t: datetime) -> float:
-        """The seasonal shape of t's hour.
+        """The seasonal shape of t's hour, relative to the series' scale.
 
-        An hour without a shape still needs the same units as fitted seasonal observations,
-        so it falls back to the series' scale; a series without history has a flat shape.
+        Relative shapes keep a level in the series' own units whether or not it has stored
+        shapes, so a level frozen before a series' first daily build still projects correctly
+        after it. An hour without a shape carries a neighbour's (see SeriesShape.carried); a
+        series without stored shapes is flat.
         """
         stored = self.shapes.get(key)
-        if stored is None:
-            return 1.0
-        shape = stored.at(_hour(t))
-        return stored.scale if shape is None else shape
+        shape = stored.carried(t) if stored is not None else None
+        return 1.0 if shape is None else shape
 
     def expected(
         self,
@@ -70,8 +76,15 @@ class Baseline:
     ) -> ExpectedValue | None:
         """Estimate the level from prior minutes, replacing excluded observations with earlier ones."""
         points: list[tuple[datetime, float, float]] = []
-        skipped = 0
         hour_shapes: dict[datetime, float] = {}
+
+        def add(minute: datetime, value: float) -> None:
+            hour = _hour(minute)
+            if hour not in hour_shapes:
+                hour_shapes[hour] = self.shape(key, hour)
+            points.append((minute, hour_shapes[hour], value))
+
+        skipped = 0
         for i in range(self.cfg.window_min, 0, -1):
             minute = t - i * MINUTE
             value = series.get(minute)
@@ -80,20 +93,18 @@ class Baseline:
             if minute in excluded_minutes:
                 skipped += 1
             else:
-                hour = _hour(minute)
-                if hour not in hour_shapes:
-                    hour_shapes[hour] = self.shape(key, hour)
-                points.append((minute, hour_shapes[hour], value))
+                add(minute, value)
         if skipped:
             minute = t - self.cfg.window_min * MINUTE
-            for _ in range(self.cfg.reach_back_min):
-                minute -= MINUTE
+            earliest = minute - self.cfg.reach_back_min * MINUTE
+            if (stored := self.shapes.get(key)) is not None:
+                # Stored shapes start at first_hour; an earlier minute's shape would be a guess.
+                earliest = max(earliest, stored.first_hour)
+            while skipped and (minute := minute - MINUTE) >= earliest:
                 value = series.get(minute)
                 if value is not None and minute not in excluded_minutes:
-                    points.append((minute, self.shape(key, minute), value))
+                    add(minute, value)
                     skipped -= 1
-                    if not skipped:
-                        break
         if len(points) < self.cfg.min_points:
             return None
         ratios = [value / shape for _, shape, value in points]
@@ -121,7 +132,7 @@ class Baseline:
     def anchored(
         self, key: SeriesKey, t: datetime, level: float, sigma: float, point_count: int
     ) -> ExpectedValue:
-        """Project a frozen episode baseline through the current hour's seasonal shape."""
+        """Project a frozen episode level, in the series' units, through t's seasonal shape."""
         expected = self.shape(key, t) * level
         return ExpectedValue(
             key,
