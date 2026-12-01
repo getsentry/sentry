@@ -1,8 +1,20 @@
 """Shared data for aggregate series and change episodes.
 
-Timestamps are timezone-aware UTC. Series keys, services and change events are persisted by
-position in every organization's evaluator checkpoint, so keep them small and append fields
-rather than reorder them.
+Timestamps are timezone-aware UTC. Series keys, services and episodes are persisted by
+position, in daily shapes and in every organization's evaluator checkpoint, so keep them
+small and append fields rather than reorder them.
+
+Terms:
+    series: one metric of one signal slice in a project and environment (`SeriesKey`).
+    episode: one change on one series, from its start until it closes or expires
+        (`Episode`, `EpisodeKey`).
+    unusual / routine: admission's verdict on an episode, i.e. whether novelty finds it
+        rare enough to report on its own.
+    supporting member: a routine episode attached to an anomaly as evidence
+        (`MemberState.routine`); it never opens an anomaly.
+    anomaly: correlated episodes with one root; the unit the detector reports (`Anomaly`,
+        `AnomalyKey`).
+    decision: what Workflow Engine is told about an anomaly at a minute (`AnomalyDecision`).
 """
 
 from datetime import datetime
@@ -107,7 +119,7 @@ class Service(NamedTuple):
 
 
 # Stable identity of a correlated anomaly; also the Workflow Engine detector group key.
-AnomalyGroupKey = NewType("AnomalyGroupKey", str)
+AnomalyKey = NewType("AnomalyKey", str)
 
 
 class ExpectedValue(NamedTuple):
@@ -138,7 +150,7 @@ class EpisodeKey(NamedTuple):
     start: datetime
 
 
-class ChangeEvent:
+class Episode:
     """One change episode on one series.
 
     Deliberately not a dataclass, because msgspec encodes dataclasses inline: the
@@ -203,30 +215,30 @@ class ChangeEvent:
         self.sustained_at = sustained_at
         self.issue_ids = issue_ids
 
-    def replace(self, **changes: Any) -> "ChangeEvent":
+    def replace(self, **changes: Any) -> "Episode":
         """A new, independent episode with the given fields changed.
 
         Copies the escalations list; every other field is immutable.
         """
         fields = {name: getattr(self, name) for name in self.__slots__}
         fields["escalations"] = list(self.escalations)
-        return ChangeEvent(**(fields | changes))
+        return Episode(**(fields | changes))
 
     def __repr__(self) -> str:
-        return f"ChangeEvent({self.key}, {self.change_type}, start={self.start.isoformat()})"
+        return f"Episode({self.key}, {self.change_type}, start={self.start.isoformat()})"
 
     def __eq__(self, other: object) -> bool:
-        if not isinstance(other, ChangeEvent):
+        if not isinstance(other, Episode):
             return NotImplemented
         return all(getattr(self, name) == getattr(other, name) for name in self.__slots__)
 
     __hash__ = None  # type: ignore[assignment]  # Mutable, so unhashable.
 
 
-# A detector's report on an episode at a minute. "latent" is an open judged routine,
+# A detector's report on an episode at a minute. "routine" is an open episode judged routine,
 # kept as supporting evidence; "expire" ends an episode without observing recovery.
-ChangeActionKind = Literal["open", "latent", "escalate", "close", "expire"]
-ChangeAction = tuple[ChangeActionKind, ChangeEvent]
+EpisodeActionKind = Literal["open", "routine", "escalate", "close", "expire"]
+EpisodeAction = tuple[EpisodeActionKind, Episode]
 
 
 class Urgency(StrEnum):

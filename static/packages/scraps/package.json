@@ -13,6 +13,9 @@
     "fonts/OFL.txt"
   ],
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     "./fonts.css": "./fonts.css",
     "./fonts/*.woff2": "./fonts/*.woff2",
@@ -28,6 +31,7 @@
       "types": "./dist/theme/index.d.ts",
       "import": "./dist/theme/index.js"
     },
+    "./theme.css": "./dist/theme/variables.css",
     "./form": {
       "types": "./dist/form/index.d.ts",
       "import": "./dist/form/index.js"

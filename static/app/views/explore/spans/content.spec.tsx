@@ -432,6 +432,12 @@ describe('ExploreContent', () => {
         expect(views[0]![1]).toEqual(
           expect.objectContaining({project_id: project.id, variant})
         );
+        // Only the agent handoff empty state has the setup card and its view event.
+        expect(
+          trackAnalytics.mock.calls.filter(
+            ([key]) => key === 'product_empty_state.agent_setup_viewed'
+          )
+        ).toHaveLength(variant === 'agent_handoff' ? 1 : 0);
       });
 
       it('shows the data page once the first trace can be queried', async () => {

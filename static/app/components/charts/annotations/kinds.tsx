@@ -8,19 +8,7 @@ import type {SVGIconProps} from '@sentry/icons/svgIcon';
 
 import {t} from 'sentry/locale';
 
-import type {AnnotationCategory, AnnotationItem, AnnotationKind} from './types';
-
-export const ANNOTATION_KINDS: AnnotationKind[] = [
-  'release',
-  'flag',
-  'timeseriesAnnotation',
-];
-
-export const ANNOTATION_KIND_LABELS: Record<AnnotationKind, string> = {
-  release: t('Releases'),
-  flag: t('Flags'),
-  timeseriesAnnotation: t('Changes'),
-};
+import type {AnnotationCategory, AnnotationItem} from './types';
 
 interface AnnotationCategoryConfig {
   icon: ComponentType<SVGIconProps>;

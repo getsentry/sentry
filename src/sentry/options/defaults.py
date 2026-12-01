@@ -2861,6 +2861,11 @@ register(
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+register(
+    "hybridcloud.outbox.sentry_app_installation_delete_async.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # 2FA logins don't wait for cells to clear their cached user; the scheduled outbox drain does it.
 register(
     "hybridcloud.outbox.authenticator_mark_used_async.enabled",
