@@ -662,7 +662,7 @@ def make_agent_conversations_request(
     agent: str,
     conversation_id: str | None = None,
     *,
-    messages: bool = False,
+    suffix: Literal["messages", "cancel"] | None = None,
     query: dict[str, str] | None = None,
     body: dict[str, Any] | None = None,
     timeout: int | float | None = None,
@@ -674,9 +674,9 @@ def make_agent_conversations_request(
     if conversation_id is not None:
         path += f"{quote(conversation_id, safe='')}/"
         metrics_endpoint += ":conversation_id/"
-    if messages:
-        path += "messages/"
-        metrics_endpoint += "messages/"
+    if suffix is not None:
+        path += f"{suffix}/"
+        metrics_endpoint += f"{suffix}/"
     if query:
         path += f"?{urlencode(query)}"
     return make_signed_seer_api_request(

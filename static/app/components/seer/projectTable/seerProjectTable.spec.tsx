@@ -663,6 +663,45 @@ describe('SeerProjectTable', () => {
     });
   });
 
+  describe('Automation Steps', () => {
+    it('shows Automation Steps to orgs that are not token-billed', async () => {
+      render(<SeerProjectTable />, {organization});
+
+      expect(await screen.findByText('Auto-Iterate on PRs')).toBeInTheDocument();
+      expect(screen.getByText('Automation Steps')).toBeInTheDocument();
+    });
+
+    it('shows Automation Steps to token-billed orgs in an agentic triage cohort', async () => {
+      render(<SeerProjectTable />, {
+        organization: OrganizationFixture({
+          access: ['org:write'],
+          features: ['token-billed-seer-enabled'],
+          agenticTriageCohort: 'seat',
+        }),
+      });
+
+      expect(await screen.findByText('Auto-Iterate on PRs')).toBeInTheDocument();
+      expect(screen.getByText('Automation Steps')).toBeInTheDocument();
+    });
+
+    it('hides Automation Steps from token-billed orgs without a cohort', async () => {
+      render(<SeerProjectTable />, {
+        organization: OrganizationFixture({
+          access: ['org:write'],
+          features: ['token-billed-seer-enabled'],
+          agenticTriageCohort: null,
+        }),
+      });
+
+      expect(await screen.findByText('Auto-Iterate on PRs')).toBeInTheDocument();
+      expect(screen.queryByText('Automation Steps')).not.toBeInTheDocument();
+      await selectAllProjects();
+      expect(
+        screen.queryByRole('button', {name: 'Automation Steps'})
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe('empty state', () => {
     beforeEach(() => {
       MockApiClient.addMockResponse({

@@ -17,7 +17,6 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
@@ -100,6 +99,7 @@ interface InboxListProps {
 
 function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
   const organization = useOrganization();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const queryOptions = inboxItemsApiOptions(organization, filters);
   const query = useInfiniteQuery(queryOptions);
   const items = query.data?.pages.flatMap(page => page.json) ?? [];
@@ -124,8 +124,9 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
       endpointOptions={parseQueryKey(queryOptions.queryKey).options}
     >
       <InboxListHeader filters={filters} setFilters={setFilters} />
-      <Container flex={1} overflowY="auto" minHeight={0}>
+      <Container ref={scrollContainerRef} flex={1} overflowY="auto" minHeight={0}>
         <InboxListBody
+          scrollContainerRef={scrollContainerRef}
           query={query}
           items={items}
           filters={filters}
@@ -144,29 +145,62 @@ interface InboxListBodyProps {
   items: InboxItem[];
   onClearFilters: () => void;
   query: UseInfiniteQueryResult;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
   selectedItemId: string | null;
 }
 
 function InboxListBody({
   query,
+  scrollContainerRef,
   items,
   filters,
   onClearFilters,
   selectedItemId,
 }: InboxListBodyProps) {
-  const {isPending, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage} =
-    query;
+  const {
+    data,
+    isPending,
+    isError,
+    refetch,
+    hasNextPage,
+    fetchNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = query;
+  const loadMoreRef = useRef<HTMLDivElement>(null);
 
-  if (isPending) {
-    return <LoadingIndicator />;
-  }
+  // Recheck the footer after each page, even if the fetch finished between renders.
+  useEffect(() => {
+    const footer = loadMoreRef.current;
+    if (
+      !footer ||
+      !data ||
+      isFetching ||
+      isFetchNextPageError ||
+      !('IntersectionObserver' in window)
+    ) {
+      return;
+    }
 
-  if (isError && items.length === 0) {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          void fetchNextPage({cancelRefetch: false});
+        }
+      },
+      {root: scrollContainerRef.current, rootMargin: '0px 0px 200px'}
+    );
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, [data, isFetching, isFetchNextPageError, fetchNextPage, scrollContainerRef]);
+
+  if (isError && !isFetchNextPageError && items.length === 0) {
     return <LoadingError onRetry={refetch} />;
   }
 
   // Loaded pages can be emptied by removals while later pages still have items
-  if (items.length === 0 && !hasNextPage) {
+  if (!isPending && items.length === 0 && !hasNextPage) {
     return hasInboxFilters(filters) ? (
       <EmptyState
         padding="2xl"
@@ -188,17 +222,29 @@ function InboxListBody({
 
   return (
     <Fragment>
-      <InboxItemList items={items} selectedItemId={selectedItemId} filters={filters} />
+      <InboxItemList
+        items={items}
+        selectedItemId={selectedItemId}
+        filters={filters}
+        isLoading={isPending || isFetchingNextPage}
+      />
       {hasNextPage && (
-        <Flex justify="center" padding="md xl">
-          <Button
-            size="sm"
-            busy={isFetchingNextPage}
-            onClick={() => void fetchNextPage()}
-            icon={<IconChevron direction="down" />}
-          >
-            {t('Show more')}
-          </Button>
+        <Flex ref={loadMoreRef} justify="center" padding="md xl">
+          {isFetchNextPageError ? (
+            <LoadingError
+              message={t('Unable to load more inbox items.')}
+              onRetry={() => void fetchNextPage({cancelRefetch: false})}
+            />
+          ) : (
+            <Button
+              size="sm"
+              busy={isFetchingNextPage}
+              onClick={() => void fetchNextPage({cancelRefetch: false})}
+              icon={<IconChevron direction="down" />}
+            >
+              {t('Show more')}
+            </Button>
+          )}
         </Flex>
       )}
     </Fragment>

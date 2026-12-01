@@ -1,3 +1,53 @@
+## 3.14.0
+
+- No documented changes.
+
+## 3.13.0
+
+- No documented changes.
+
+## 3.12.0
+
+- No documented changes.
+
+## 3.11.0
+
+- No documented changes.
+
+## 3.10.0
+
+- No documented changes.
+
+## 3.9.0
+
+- No documented changes.
+
+## 3.8.0
+
+- No documented changes.
+
+## 3.7.0
+
+- No documented changes.
+
+## 3.6.0
+
+- No documented changes.
+
+## 3.5.0
+
+- No documented changes.
+
+## 3.4.1
+
+### Bug Fixes 🐛
+
+- (api) Add `errors` data source; document `discover` deprecation by @mjq in [#132793](https://github.com/getsentry/sentry/pull/132793)
+
+## 3.4.0
+
+- No documented changes.
+
 ## 3.3.0
 
 ### New Features ✨
