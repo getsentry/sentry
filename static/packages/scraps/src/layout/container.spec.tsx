@@ -102,6 +102,14 @@ describe('Container', () => {
       });
     });
 
+    it('draws a side in the primary color when its responsive color is empty', () => {
+      expect(renderBorder({borderTopColor: {}, borderWidth: 'xl'})).toHaveStyle({
+        borderTopStyle: 'solid',
+        borderTopColor: tokens.border.primary,
+        borderTopWidth: border.xl,
+      });
+    });
+
     it('overrides one side of a full border', () => {
       expect(
         renderBorder({borderColor: 'primary', borderTopColor: 'danger.vibrant'})

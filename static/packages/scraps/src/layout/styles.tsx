@@ -318,6 +318,22 @@ const BORDER_SIDES = [
 ] as const;
 
 /**
+ * Draws a solid `primary` edge, then applies the responsive color on top so
+ * breakpoints without a value (or an empty object) still draw the edge.
+ */
+function getBorderEdge(
+  property: string,
+  value: Responsive<BorderVariant> | undefined,
+  theme: Theme
+): Array<string | undefined> {
+  return [
+    `${property}-style: solid; ${property}-color: ${theme.tokens.border.primary};`,
+    rc(`${property}-style`, value, theme, getBorderStyle),
+    rc(`${property}-color`, value, theme, getBorderColor),
+  ];
+}
+
+/**
  * Resolves the border props into CSS. `borderColor` draws all sides, a side
  * color draws one side, and `borderWidth` sets the width of the drawn sides.
  * The width defaults to 1px, and `borderWidth` alone draws all sides in the
@@ -336,18 +352,11 @@ export function getBorderStyles(props: BorderProps, theme: Theme): string | unde
   const declarations: Array<string | undefined> = [];
 
   if (drawsAllSides) {
-    declarations.push(
-      `border-style: solid; border-color: ${theme.tokens.border.primary};`,
-      rc('border-style', props.borderColor, theme, getBorderStyle),
-      rc('border-color', props.borderColor, theme, getBorderColor)
-    );
+    declarations.push(...getBorderEdge('border', props.borderColor, theme));
   }
 
   for (const [side, prop] of sides) {
-    declarations.push(
-      rc(`border-${side}-style`, props[prop], theme, getBorderStyle),
-      rc(`border-${side}-color`, props[prop], theme, getBorderColor)
-    );
+    declarations.push(...getBorderEdge(`border-${side}`, props[prop], theme));
   }
 
   declarations.push(
