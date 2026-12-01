@@ -3,7 +3,7 @@ import isPropValid from '@emotion/is-prop-valid';
 import styled from '@emotion/styled';
 
 import type {ContainerProps} from '@sentry/scraps/layout/container';
-import {getBorder, getMargin, getSpacing, rc} from '@sentry/scraps/layout/styles';
+import {getBorderEdge, getMargin, getSpacing, rc} from '@sentry/scraps/layout/styles';
 
 export type SeparatorProps = Pick<
   ContainerProps,
@@ -43,10 +43,10 @@ export const Separator = styled(
 
   border: none;
   ${p =>
-    rc(
+    getBorderEdge(
       p.orientation === 'horizontal' ? 'border-bottom' : 'border-left',
       p.borderColor ?? 'primary',
-      p.theme,
-      (...args) => `${getBorder(...args)} !important`
+      p.theme
     )};
+  border-width: ${p => p.theme.border.md};
 `;

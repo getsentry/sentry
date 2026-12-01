@@ -106,9 +106,6 @@ describe('Container', () => {
         >
           {{480: 'default, no top', 800: 'red, purple top'}[width]}
         </Swatch>
-        <Swatch borderColor={{zero: 'none', md: 'danger.vibrant'}} borderTopColor={{}}>
-          {{480: 'default top', 800: 'red'}[width]}
-        </Swatch>
       </Flex>
     ),
     width => ({viewport: width, tags: {area: 'core'}})

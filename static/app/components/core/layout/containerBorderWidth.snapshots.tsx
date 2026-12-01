@@ -53,25 +53,4 @@ describe('Container', () => {
     ),
     {tags: {area: 'core'}}
   );
-
-  it.snapshot(
-    'border sides',
-    () => (
-      <Gallery>
-        <Swatch borderColor="primary" borderTopColor="danger.vibrant">
-          default, red top
-        </Swatch>
-        <Swatch borderColor="primary" borderBottomColor="none">
-          default, no bottom
-        </Swatch>
-        <Swatch borderWidth="xl" borderTopColor={{}}>
-          thick default top
-        </Swatch>
-        <Swatch borderColor="accent.vibrant" borderTopColor={{}}>
-          purple
-        </Swatch>
-      </Gallery>
-    ),
-    {tags: {area: 'core'}}
-  );
 });

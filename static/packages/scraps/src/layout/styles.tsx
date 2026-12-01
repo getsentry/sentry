@@ -231,24 +231,6 @@ function borderValue(path: BorderToken, theme: Theme): string {
   return node as string;
 }
 
-export function getBorder(
-  border: BorderVariant | undefined,
-  theme: Theme
-): string | undefined {
-  if (border === undefined) {
-    return undefined;
-  }
-
-  if (border === 'none') {
-    return 'none';
-  }
-
-  return border
-    .split(' ')
-    .map(b => `1px solid ${borderValue(b as BorderToken, theme)}`)
-    .join(' ');
-}
-
 export function getBorderWidth(
   borderWidth: BorderWidthToken | undefined,
   theme: Theme
@@ -295,21 +277,28 @@ const BORDER_SIDES = [
   ['right', 'borderRightColor'],
 ] as const;
 
+// An empty responsive object sets nothing, so it counts as omitted.
+function hasValue<T>(value: Responsive<T> | undefined): value is Responsive<T> {
+  if (isResponsive(value)) {
+    return Object.values(value).some(v => v !== undefined);
+  }
+  return value !== undefined;
+}
+
 /**
- * Draws a solid edge, then applies the responsive color on top so breakpoints
- * without a value (or an empty object) still draw the edge in the color it
- * already has.
+ * Sets the style and color of one border edge (or of all edges, for `border`).
+ * `rc` makes the first defined breakpoint the base, so the edge is drawn at
+ * every width.
  */
-function getBorderEdge(
+export function getBorderEdge(
   property: string,
-  value: Responsive<BorderVariant> | undefined,
+  value: Responsive<BorderVariant>,
   theme: Theme
-): Array<string | undefined> {
+): string {
   return [
-    `${property}-style: solid;`,
     rc(`${property}-style`, value, theme, getBorderStyle),
     rc(`${property}-color`, value, theme, getBorderColor),
-  ];
+  ].join('');
 }
 
 /**
@@ -319,41 +308,32 @@ function getBorderEdge(
  * `primary` color.
  */
 export function getBorderStyles(props: BorderProps, theme: Theme): string | undefined {
-  const sides = BORDER_SIDES.filter(([, prop]) => props[prop] !== undefined);
-  const drawsAllSides =
-    props.borderColor !== undefined ||
-    (props.borderWidth !== undefined && sides.length === 0);
+  const sides = BORDER_SIDES.flatMap(([side, prop]) => {
+    const value = props[prop];
+    return hasValue(value) ? [[side, value] as const] : [];
+  });
+  const allSides = hasValue(props.borderColor)
+    ? props.borderColor
+    : hasValue(props.borderWidth) && sides.length === 0
+      ? 'primary'
+      : undefined;
 
-  if (!drawsAllSides && sides.length === 0) {
+  if (allSides === undefined && sides.length === 0) {
     return undefined;
   }
 
-  const declarations: Array<string | undefined> = [
-    `border-color: ${theme.tokens.border.primary};`,
-  ];
-
-  if (drawsAllSides) {
-    declarations.push(...getBorderEdge('border', props.borderColor, theme));
-  }
-
-  // The doubled class outranks the full border's rules at every breakpoint, so
-  // a side keeps its own value where only `borderColor` changes.
-  if (sides.length > 0) {
-    declarations.push(
-      '&&{',
-      ...sides.flatMap(([side, prop]) =>
-        getBorderEdge(`border-${side}`, props[prop], theme)
-      ),
-      '}'
-    );
-  }
-
-  declarations.push(
+  return [
+    allSides === undefined ? undefined : getBorderEdge('border', allSides, theme),
+    // The nested rule is emitted after the full border's breakpoint rules, so a
+    // side keeps its own value where only `borderColor` changes.
+    sides.length === 0
+      ? undefined
+      : `&{${sides.map(([side, value]) => getBorderEdge(`border-${side}`, value, theme)).join('')}}`,
     `border-width: ${theme.border.md};`,
-    rc('border-width', props.borderWidth, theme, getBorderWidth)
-  );
-
-  return declarations.filter(Boolean).join('');
+    rc('border-width', props.borderWidth, theme, getBorderWidth),
+  ]
+    .filter(Boolean)
+    .join('');
 }
 
 export function getRadius(
