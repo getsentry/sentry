@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 from collections import Counter
 from collections.abc import Generator, Iterator
 from dataclasses import dataclass
@@ -48,6 +49,53 @@ class GeneralRule(StrEnum):
     S032 = "S032"
     S033 = "S033"
     S035 = "S035"
+    S036 = "S036"
+
+
+S036_msg = f"{GeneralRule.S036} Keep legacy global option access at the existing store boundary."
+_S036_MODEL_MODULES = {
+    "sentry.models",
+    "sentry.models.options",
+    "sentry.models.options.option",
+}
+_S036_MODEL_NAMES = {"Option", "ControlOption"}
+_S036_STORE_MEMBERS = {"model", "get_store", "set_store", "delete_store", "get_last_update_channel"}
+_S036_ORM_MEMBERS = {"objects", "_default_manager", "_base_manager"}
+_S036_REFERENCE_ATTRIBUTES = (
+    _S036_MODEL_NAMES
+    | _S036_STORE_MEMBERS
+    | _S036_ORM_MEMBERS
+    | {"default_store", "OptionsStore", "store"}
+)
+_S036_IMPORT_MODULES = _S036_MODEL_MODULES | {"sentry", "sentry.options", "sentry.options.store"}
+_S036_LEGACY_LITERAL = re.compile(
+    r"\b(?:sentry_(?:control)?option|sentry\.(?:models\.options\.(?:option\.)?)?(?:control)?option)\b",
+    re.IGNORECASE,
+)
+_S036_ALLOWLIST: dict[str, dict[str, int]] = {
+    "src/sentry/api/endpoints/system_options.py": {"default_store": 1, "default_store.model": 1},
+    "src/sentry/backup/dependencies.py": {"legacy model or table name": 2},
+    "src/sentry/migrations/0001_squashed_1118_add_group_derived_data.py": {
+        "legacy model or table name": 2
+    },
+    "src/sentry/models/options/__init__.py": {"import ControlOption": 1, "import Option": 1},
+    "src/sentry/models/options/option.py": {"legacy model or table name": 2},
+    "src/sentry/options/__init__.py": {"import OptionsStore": 1},
+    "src/sentry/options/manager.py": {"import OptionsStore": 1},
+    "src/sentry/options/store.py": {"import ControlOption": 2, "import Option": 2},
+    "src/sentry/runner/initializer.py": {"import default_store": 1},
+    "src/sentry/tasks/options.py": {"default_store": 2, "default_store.model": 1},
+    "src/sentry/testutils/pytest/sentry.py": {"default_store": 1},
+    "src/sentry/testutils/helpers/options.py": {"default_manager.store": 2},
+    "src/sentry/testutils/helpers/backups.py": {
+        "import ControlOption": 1,
+        "import Option": 1,
+        "Option.objects": 1,
+        "ControlOption.objects": 1,
+    },
+    "getsentry/api/spend_allocations/spend_allocation_toggle.py": {"import Option": 1},
+    "bin/options_inventory.py": {"import default_store": 1, "default_store.model": 2},
+}
 
 
 S001_fmt = (
@@ -1073,7 +1121,7 @@ def _joined_str(node: ast.expr) -> str | None:
 def _repo_relative(filename: str) -> str:
     """Repo-relative path for safelist matching, tolerant of absolute paths."""
     normalized = filename.replace("\\", "/")
-    for marker in ("/src/sentry/", "/tools/", "/tests/"):
+    for marker in ("/src/sentry/", "/tools/", "/tests/", "/bin/", "/getsentry/"):
         idx = normalized.rfind(marker)
         if idx != -1:
             return normalized[idx + 1 :]
@@ -1645,6 +1693,8 @@ class SentryVisitor(ast.NodeVisitor):
         self._s030_legacy_names: dict[str, str] = {}
         self._s030_module_aliases: set[str] = set()
         self._s030_uses: list[tuple[int, int, str, str]] = []
+        self._s036_imports: dict[str, str] = {}
+        self._s036_uses: list[tuple[int, int, str]] = []
         # Module-level classes, indexed as encountered. A base is always defined
         # before its subclass at module level, so in-order indexing suffices.
         self._module_classes: dict[str, ast.ClassDef] = {}
@@ -1674,6 +1724,26 @@ class SentryVisitor(ast.NodeVisitor):
         self._reported_inputs: set[tuple[ApiRule, str, str, _StartEnd]] = set()
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        module = node.module
+        if node.level:
+            package = _repo_relative(self.filename).removeprefix("src/").split("/")[:-1]
+            if package and package[0] == "sentry" and len(package) >= node.level:
+                parents = package[: len(package) - node.level + 1]
+                module = ".".join([*parents, module] if module else parents)
+            else:
+                module = None
+        if module in _S036_IMPORT_MODULES:
+            for alias in node.names:
+                self._s036_imports[alias.asname or alias.name] = f"{module}.{alias.name}"
+                if module in _S036_MODEL_MODULES and alias.name in _S036_MODEL_NAMES | {"*"}:
+                    self._s036_record(node, f"import {alias.name}")
+                elif module == "sentry.options" and alias.name in {"default_store", "*"}:
+                    self._s036_record(node, f"import {alias.name}")
+                elif module == "sentry.options" and alias.name == "OptionsStore":
+                    self._s036_record(node, "import OptionsStore")
+                elif module == "sentry.options.store" and alias.name in {"OptionsStore", "*"}:
+                    self._s036_record(node, f"import {alias.name}")
+
         if node.module == _S030_LEGACY_MODULE and not node.level:
             for alias in node.names:
                 if alias.name in _S030_LEGACY_NAMES:
@@ -1730,6 +1800,8 @@ class SentryVisitor(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
+            if alias.asname and alias.name in _S036_IMPORT_MODULES:
+                self._s036_imports[alias.asname] = alias.name
             if alias.name == _S030_LEGACY_MODULE:
                 if alias.asname:
                     self._s030_module_aliases.add(alias.asname)
@@ -1752,6 +1824,28 @@ class SentryVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
+        if node.attr in _S036_REFERENCE_ATTRIBUTES and isinstance(
+            node.value, (ast.Attribute, ast.Name)
+        ):
+            receiver = self._s036_imported_name(node.value)
+            module, _, name = receiver.rpartition(".")
+            if receiver in _S036_MODEL_MODULES and node.attr in _S036_MODEL_NAMES:
+                self._s036_record(node, node.attr)
+            elif receiver == "sentry.options" and node.attr == "default_store":
+                self._s036_record(node, "default_store")
+            elif receiver in {"sentry.options", "sentry.options.store"} and node.attr == "OptionsStore":
+                self._s036_record(node, "OptionsStore")
+            elif receiver == "sentry.options.default_manager" and node.attr == "store":
+                self._s036_record(node, "default_manager.store")
+            elif receiver == "sentry.options.default_store" and node.attr in _S036_STORE_MEMBERS:
+                self._s036_record(node, f"default_store.{node.attr}")
+            elif (
+                module in _S036_MODEL_MODULES
+                and name in _S036_MODEL_NAMES
+                and node.attr in _S036_ORM_MEMBERS
+            ):
+                self._s036_record(node, f"{name}.{node.attr}")
+
         if node.attr in S001_methods:
             self.errors.append((node.lineno, node.col_offset, S001_fmt.format(node.attr)))
         elif node.attr in S004_methods:
@@ -1774,12 +1868,21 @@ class SentryVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Constant(self, node: ast.Constant) -> None:
+        if isinstance(node.value, str) and _S036_LEGACY_LITERAL.search(node.value):
+            self._s036_record(node, "legacy model or table name")
         if isinstance(node.value, str) and node.value == S018_fqn:
             self.errors.append((node.lineno, node.col_offset, S018_msg))
         elif isinstance(node.value, str) and node.value == _S030_LEGACY_ROUTE:
             self._s030_record(node, f"use {_S030_LEGACY_ROUTE}")
 
         self.generic_visit(node)
+
+    def _s036_imported_name(self, node: ast.expr) -> str:
+        root, sep, attributes = _name_of(node).partition(".")
+        return f"{self._s036_imports.get(root, root)}{sep}{attributes}"
+
+    def _s036_record(self, node: ast.stmt | ast.expr, kind: str) -> None:
+        self._s036_uses.append((node.lineno, node.col_offset, kind))
 
     def visit_arg(self, node: ast.arg) -> None:
         if node.arg == "monkeypatch":
@@ -2886,6 +2989,14 @@ class SentryVisitor(ast.NodeVisitor):
             )
 
     def visit_Call(self, node: ast.Call) -> None:
+        if (
+            isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get_model"
+            and len(node.args) >= 2
+            and _joined_str(node.args[0]) == "sentry"
+            and (_joined_str(node.args[1]) or "").lower() in {"option", "controloption"}
+        ):
+            self._s036_record(node, "legacy model or table name")
         self._s024_visit_call(node)
         if legacy_name := self._s030_call_name(node.func):
             self._s030_record(node, f"call {legacy_name}")
@@ -3025,6 +3136,7 @@ class SentryCheck:
         yield from self._s024(visitor)
         yield from self._s029(visitor)
         yield from self._s030(visitor)
+        yield from self._s036(visitor)
 
         for e in visitor.errors:
             yield (*e, type(self))
@@ -3040,6 +3152,18 @@ class SentryCheck:
             assert visitor._s024_parses is not None
             line, col = visitor._s024_parses
             yield (line, col, S024_msg, type(self))
+
+    def _s036(self, visitor: SentryVisitor) -> Generator[tuple[int, int, str, type[Any]]]:
+        rel = _repo_relative(self.filename)
+        if not rel.startswith(("src/sentry/", "getsentry/", "bin/")):
+            return
+
+        allowed = _S036_ALLOWLIST.get(rel, {})
+        seen: Counter[str] = Counter()
+        for line, col, kind in visitor._s036_uses:
+            seen[kind] += 1
+            if seen[kind] > allowed.get(kind, 0):
+                yield (line, col, f"{S036_msg} ({kind})", type(self))
 
     def _s029(self, visitor: SentryVisitor) -> Generator[tuple[int, int, str, type[Any]]]:
         for line, col, receiver in visitor._s029_urlopen_calls:
