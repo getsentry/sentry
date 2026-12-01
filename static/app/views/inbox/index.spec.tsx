@@ -161,6 +161,7 @@ describe('Inbox', () => {
   });
 
   beforeEach(() => {
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1024);
     ProjectsStore.reset();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/inbox/',
@@ -171,6 +172,10 @@ describe('Inbox', () => {
       method: 'PUT',
       body: {updatedCount: 1},
     });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('shows subject titles and event summaries with short IDs and project icons for issues', async () => {
