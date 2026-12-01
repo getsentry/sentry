@@ -121,6 +121,10 @@ ALWAYS_RUN_TESTS: set[str] = {
     # anywhere in src/ can change the output without running under this test's
     # coverage context.
     "tests/sentry/apidocs/test_generate_schema_types.py",
+    # Compares monitorAggregates.generated.json with EAP_MONITOR_FUNCTIONS, which
+    # is built at import time from the EAP span and log definitions, so an
+    # aggregate edit there never runs under this test's coverage context.
+    "tests/sentry/workflow_engine/endpoints/validators/test_metric_data_source_schema.py",
 }
 
 # Seer public-API matrix discovers published mutations at collection time, so
