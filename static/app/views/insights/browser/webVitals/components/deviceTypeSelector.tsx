@@ -10,11 +10,6 @@ import {
 } from 'sentry/views/insights/browser/webVitals/utils/deviceType';
 import type {BrowserType} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
 
-const DEVICE_TYPE_LABELS: Record<DeviceType, string> = {
-  desktop: t('Desktop Web'),
-  mobile: t('Mobile Web'),
-};
-
 /**
  * Picks the device type the panel shows. When the browser filter only has one
  * device type, that type wins and there's nothing to choose.
@@ -53,11 +48,8 @@ export function DeviceTypeDrawerHeader({
       <Tabs<DeviceType> value={value} onChange={onChange} size="sm">
         {({TabList}) => (
           <TabList aria-label={t('Device type')} variant="floating">
-            {(['desktop', 'mobile'] as const).map(deviceType => (
-              <TabList.Item key={deviceType}>
-                {DEVICE_TYPE_LABELS[deviceType]}
-              </TabList.Item>
-            ))}
+            <TabList.Item key="desktop">{t('Desktop Web')}</TabList.Item>
+            <TabList.Item key="mobile">{t('Mobile Web')}</TabList.Item>
           </TabList>
         )}
       </Tabs>
