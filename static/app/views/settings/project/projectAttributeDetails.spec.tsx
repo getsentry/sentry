@@ -672,19 +672,11 @@ describe('ProjectAttributeDetails', () => {
     });
 
     it.each([
-      {
-        kept: 'notes',
-        context: {details: ['Counted at checkout.']},
-        saved: {additionalContext: 'Counted at checkout.', examples: []},
-      },
-      {
-        kept: 'examples',
-        context: {examples: ['3']},
-        saved: {additionalContext: '', examples: ['3']},
-      },
+      {kept: 'notes', context: {details: ['Counted at checkout.']}},
+      {kept: 'examples', context: {examples: ['3']}},
     ])(
-      'keeps the saved $kept when only the description is cleared',
-      async ({context, saved}) => {
+      'requires a description when only the description is cleared and $kept remain',
+      async ({context}) => {
         MockApiClient.addMockResponse({
           url: editingDetailsEndpoint,
           body: {
@@ -697,18 +689,10 @@ describe('ProjectAttributeDetails', () => {
             },
           },
         });
-        const save = MockApiClient.addMockResponse({
+        const save = MockApiClient.addMockResponse({url: contextEndpoint, method: 'PUT'});
+        const deleteContext = MockApiClient.addMockResponse({
           url: contextEndpoint,
-          method: 'PUT',
-          body: {
-            contexts: [
-              {
-                brief: null,
-                additionalContext: saved.additionalContext || null,
-                examples: saved.examples,
-              },
-            ],
-          },
+          method: 'DELETE',
         });
 
         render(<ProjectAttributeDetails />, {
@@ -720,11 +704,12 @@ describe('ProjectAttributeDetails', () => {
         await userEvent.clear(screen.getByRole('textbox', {name: 'Description'}));
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-        expect(await screen.findByText('Saved attribute metadata.')).toBeInTheDocument();
-        expect(save).toHaveBeenCalledWith(
-          contextEndpoint,
-          expect.objectContaining({data: expect.objectContaining({brief: '', ...saved})})
-        );
+        expect(
+          await screen.findByText('Enter a description to save notes or examples.')
+        ).toBeInTheDocument();
+        expect(screen.getByRole('textbox', {name: 'Description'})).toBeInvalid();
+        expect(save).not.toHaveBeenCalled();
+        expect(deleteContext).not.toHaveBeenCalled();
       }
     );
 

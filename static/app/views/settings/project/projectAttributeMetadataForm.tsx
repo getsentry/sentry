@@ -20,16 +20,22 @@ import {DATASET_LABELS, type Attribute} from './projectAttributesCommon';
 
 const MAX_BRIEF_LENGTH = 280;
 
-const schema = z.object({
-  brief: z
-    .string()
-    .max(
-      MAX_BRIEF_LENGTH,
-      t('Keep the description under %s characters.', MAX_BRIEF_LENGTH)
-    ),
-  additionalContext: z.string(),
-  examples: z.string(),
-});
+const schema = z
+  .object({
+    brief: z
+      .string()
+      .max(
+        MAX_BRIEF_LENGTH,
+        t('Keep the description under %s characters.', MAX_BRIEF_LENGTH)
+      ),
+    additionalContext: z.string(),
+    examples: z.string(),
+  })
+  .refine(
+    value =>
+      value.brief.trim() || (!value.additionalContext.trim() && !value.examples.trim()),
+    {message: t('Enter a description to save notes or examples.'), path: ['brief']}
+  );
 
 interface AttributeContextPayload {
   additionalContext: string;
@@ -39,15 +45,16 @@ interface AttributeContextPayload {
 
 interface SavedAttributeContext {
   additionalContext: string | null;
-  brief: string | null;
+  brief: string;
   examples: string[];
 }
 
 function toAttributeContext(saved: SavedAttributeContext) {
-  const context: Attribute['context'] = {isCustom: true, isProjectScoped: true};
-  if (saved.brief) {
-    context.brief = saved.brief;
-  }
+  const context: Attribute['context'] = {
+    isCustom: true,
+    isProjectScoped: true,
+    brief: saved.brief,
+  };
   if (saved.additionalContext) {
     context.details = [saved.additionalContext];
   }
