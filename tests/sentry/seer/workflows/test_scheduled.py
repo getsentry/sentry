@@ -252,9 +252,38 @@ class ScheduleForTest(TestCase):
             self.organization,
             strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             enabled=True,
-            extras={"trigger_settings": {"cron": "0 9 * * 1"}},
+            extras={"trigger_settings": {"cron_schedules": [{"crontab": "0 9 * * 1"}]}},
         )
         assert schedule_for(config) == cron("0 9 * * 1")
+
+    def test_config_cron_is_evaluated_in_its_timezone(self) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=True,
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 9 * * 1", "timezone": "America/New_York"}]
+                }
+            },
+        )
+        assert schedule_for(config) == cron("0 9 * * 1", "America/New_York")
+
+    def test_only_the_first_cron_schedule_is_used(self) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=True,
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [
+                        {"crontab": "0 9 * * 1", "timezone": "America/New_York"},
+                        {"crontab": "0 18 * * 5", "timezone": "Asia/Tokyo"},
+                    ]
+                }
+            },
+        )
+        assert schedule_for(config) == cron("0 9 * * 1", "America/New_York")
 
     def test_disabled_config_is_unscheduled(self) -> None:
         config = Factories.create_seer_workflow_config(

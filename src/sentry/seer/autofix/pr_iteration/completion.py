@@ -27,6 +27,7 @@ from sentry.seer.autofix.pr_iteration.emit import (
     PrIterationOutcome,
     complete_pr_iteration_details,
     outcome_for_failed_run,
+    record_pr_iteration_push_error,
 )
 from sentry.seer.autofix.pr_iteration.feedback import latest_iteration_feedback_kind
 from sentry.seer.autofix.pr_iteration.feedback_sources.base import ConsumeTriggerSource, Decision
@@ -43,6 +44,7 @@ from sentry.seer.autofix.pr_iteration.out_of_credits import (
     get_out_of_credits,
     mark_out_of_credits,
 )
+from sentry.seer.autofix.pr_iteration.out_of_credits_comment import queue_out_of_credits_comment
 from sentry.seer.autofix.pr_iteration.pause import PauseReason, pause_pr_iteration
 from sentry.seer.autofix.pr_iteration.pr_state import (
     iteration_prs_any_closed,
@@ -114,10 +116,15 @@ def fail_pr_iteration(
 
     # Don't pause a run that ran out of credits, since the next feedback after a top-up resumes it.
     if state.failure_reason == "out_of_credits":
+        denial_reason = get_run_denial_reason(state)
         mark_out_of_credits(
+            run_id=run_id, organization_id=organization.id, denial_reason=denial_reason
+        )
+        queue_out_of_credits_comment(
             run_id=run_id,
             organization_id=organization.id,
-            denial_reason=get_run_denial_reason(state),
+            state=state,
+            denial_reason=denial_reason,
         )
         paused = False
     else:
@@ -280,10 +287,16 @@ def iteration_completed_webhook_fields(
         )
         return None
 
+    if not is_synced:
+        outcome, reason = "push_failed", "pr_creation_errored"
+    elif _iteration_found_nothing_to_push(state):
+        outcome, reason = "no_changes", "empty_delta"
+    else:
+        outcome, reason = "changes_pushed", "all_repos_synced"
     log_ctx.info(
         "autofix.pr_iteration.iteration_outcome",
-        outcome="changes_pushed" if is_synced else "push_failed",
-        reason="all_repos_synced" if is_synced else "pr_creation_errored",
+        outcome=outcome,
+        reason=reason,
         webhook_emitted=True,
         iteration_index=iteration_index,
         errored_repos=errored_repos,
@@ -328,15 +341,22 @@ def continue_pr_iteration(
         ]
         errored_codes = {pr.pr_creation_error_code for pr in errored_prs}
         if OUT_OF_CREDITS in errored_codes:
+            denial_reason = get_pr_denial_reason(
+                pr for pr in errored_prs if pr.pr_creation_error_code == OUT_OF_CREDITS
+            )
             # Mark the run stopped on credits, with the push for the next drain to redo.
             mark_out_of_credits(
                 run_id=run_id,
                 organization_id=organization.id,
                 # A single run's agent pushes on its next turn, so it has no push to redo.
                 stranded_action=None if is_single_run(state) else StrandedAction.PUSH,
-                denial_reason=get_pr_denial_reason(
-                    pr for pr in errored_prs if pr.pr_creation_error_code == OUT_OF_CREDITS
-                ),
+                denial_reason=denial_reason,
+            )
+            queue_out_of_credits_comment(
+                run_id=run_id,
+                organization_id=organization.id,
+                state=state,
+                denial_reason=denial_reason,
             )
         elif (
             state.status == "completed"
@@ -430,17 +450,18 @@ def consume_queued_feedback(
 
 
 def iteration_terminal_errored_repos(state: SeerRunState) -> list[str]:
-    diffs_by_repo = state.get_diffs_by_repo()
+    # The same repos has_code_changes checks, or an errored repo it waits on could be re-pushed.
+    repos = state.get_repos_to_push()
     errored_repos = [
         repo
-        for repo in diffs_by_repo
+        for repo in repos
         if (pr_state := state.repo_pr_states.get(repo)) is not None
         and pr_state.pr_creation_status == "error"
     ]
     if not errored_repos:
         return []
 
-    if all(state._is_repo_synced(repo) or repo in errored_repos for repo in diffs_by_repo):
+    if all(state._is_repo_synced(repo) or repo in errored_repos for repo in repos):
         return errored_repos
 
     return []
@@ -469,6 +490,22 @@ def _latest_iteration_touched_files(log_ctx: PrIterationLogContext, state: SeerR
         return True
 
     return bool(iteration_repos(iterations[-1]))
+
+
+def _iteration_found_nothing_to_push(state: SeerRunState) -> bool:
+    """Whether Seer's push found nothing to push for every repo the latest iteration edited."""
+    try:
+        iterations = get_iterations(state)
+    except Exception:
+        logger.exception("autofix.pr_iteration.get_iterations_failed")
+        return False
+    if not iterations:
+        return False
+    started_at = iterations[-1].blocks[0].timestamp
+    repos = iteration_repos(iterations[-1])
+    return bool(repos) and all(
+        state.found_nothing_to_push(repo, since=started_at) for repo in repos
+    )
 
 
 @traces.trace
@@ -504,6 +541,19 @@ def pr_iteration_push_outcome(
     _, is_synced = state.has_code_changes()
 
     if is_synced:
+        if _iteration_found_nothing_to_push(state):
+            # Its edits cancelled out, e.g. a scratch file created and deleted again.
+            log_ctx.info("autofix.pr_iteration.push", outcome="not_pushed", reason="empty_delta")
+            metrics.incr(
+                "autofix.pr_iteration.step",
+                tags={
+                    "checkpoint": "empty_delta",
+                    "referrer": referrer.value,
+                    "feedback_kind": latest_iteration_feedback_kind(state),
+                },
+                sample_rate=1.0,
+            )
+            return PrIterationOutcome.NO_CODE_CHANGES
         log_ctx.info("autofix.pr_iteration.push", outcome="not_pushed", reason="already_synced")
         return PrIterationOutcome.ALREADY_PUSHED
 
@@ -583,6 +633,12 @@ def _push_iteration_changes(
             stranded_action=StrandedAction.PUSH,
             denial_reason=e.denial_reason,
         )
+        queue_out_of_credits_comment(
+            run_id=run_id,
+            organization_id=group.organization.id,
+            state=state,
+            denial_reason=e.denial_reason,
+        )
         return PrIterationOutcome.SENTRY_OUT_OF_CREDITS
     except Exception as e:
         log_ctx.error(
@@ -590,6 +646,9 @@ def _push_iteration_changes(
             outcome="failed",
             reason="exception",
             error_type=type(e).__name__,
+        )
+        record_pr_iteration_push_error(
+            log_ctx=log_ctx, run_state=state, organization_id=group.organization.id, error=e
         )
         return PrIterationOutcome.PUSH_FAILED
 
@@ -770,6 +829,12 @@ def _retry_push_on_moved_branch(
             stranded_action=StrandedAction.BRANCH_MOVED_RETRY,
             denial_reason=e.denial_reason,
         )
+        queue_out_of_credits_comment(
+            run_id=run_id,
+            organization_id=group.organization.id,
+            state=state,
+            denial_reason=e.denial_reason,
+        )
         return PrIterationOutcome.SENTRY_OUT_OF_CREDITS
     except Exception as e:
         # End the iteration as errored, so the caller pauses the run and records the outcome.
@@ -778,6 +843,9 @@ def _retry_push_on_moved_branch(
             outcome="not_pushed",
             reason="branch_moved_retry_failed",
             error_type=type(e).__name__,
+        )
+        record_pr_iteration_push_error(
+            log_ctx=log_ctx, run_state=state, organization_id=group.organization.id, error=e
         )
         return PrIterationOutcome.PR_CREATION_ERRORED
     log_ctx.info("autofix.pr_iteration.push", outcome="retrying", reason="branch_moved")
