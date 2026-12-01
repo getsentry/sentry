@@ -3,6 +3,7 @@ from uuid import UUID
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -29,6 +30,7 @@ from sentry.apidocs.constants import (
     RESPONSE_NOT_FOUND,
 )
 from sentry.auth.principal import require_user
+from sentry.models.group import Group, get_group_with_redirect
 from sentry.models.organization import Organization
 from sentry.onboarding.agentic_progress.model import (
     MAX_EVENT_NOTE_LENGTH,
@@ -55,6 +57,13 @@ from sentry.onboarding.agentic_progress.service import (
 from sentry.utils import metrics
 
 INVALID_PROGRESS_UPDATE_DETAIL = "Invalid onboarding progress update"
+
+UnknownResource = Literal["project", "issue"]
+
+UNKNOWN_RESOURCE_DETAILS: dict[UnknownResource, str] = {
+    "project": "Project slugs must name projects in this organization",
+    "issue": "Issue IDs must name issues in this organization",
+}
 
 StageValue = Literal[
     "connect_agent",
@@ -195,6 +204,29 @@ def _project_slugs(run: OnboardingRun) -> list[str]:
     return list(extra.project_slugs) if extra is not None else []
 
 
+def _reported_project_slugs(update: ProgressUpdate[Any]) -> tuple[str, ...]:
+    if update.stage is not Stage.CREATE_PROJECT:
+        return ()
+    extra = get_stage_definition(Stage.CREATE_PROJECT).extra_for_update(update)
+    return extra.project_slugs if extra is not None else ()
+
+
+def _reported_issue_ids(update: ProgressUpdate[Any]) -> tuple[str, ...]:
+    if update.stage is not Stage.RECEIVE_VERIFICATION_ERROR:
+        return ()
+    extra = get_stage_definition(Stage.RECEIVE_VERIFICATION_ERROR).extra_for_update(update)
+    return extra.issue_ids if extra is not None else ()
+
+
+def _can_access_issue(request: Request, organization: Organization, issue_id: str) -> bool:
+    # Accepts the numeric ID or a short ID like REACT-1, as the issue details API does.
+    try:
+        group, _ = get_group_with_redirect(issue_id, organization=organization)
+    except Group.DoesNotExist:
+        return False
+    return request.access.has_project_access(group.project)
+
+
 def _record_progress_analytics(
     *,
     user_id: int,
@@ -321,6 +353,14 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
                 tags={"input": values["stage_input"]},
             )
 
+        unknown_resource = self._find_unknown_resource(request, organization, values["update"])
+        if unknown_resource is not None:
+            metrics.incr(
+                "agentic_onboarding.unknown_resource_reported",
+                tags={"resource": unknown_resource},
+            )
+            return Response({"detail": UNKNOWN_RESOURCE_DETAILS[unknown_resource]}, status=400)
+
         try:
             run, changed, stage_status_changed = get_onboarding_progress_service().update(
                 token=values["run_token"],
@@ -348,3 +388,19 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
 
         snapshot = serialize(run, request.user, AgenticOnboardingRunSerializer())
         return Response(snapshot)
+
+    def _find_unknown_resource(
+        self, request: Request, organization: Organization, update: ProgressUpdate[Any]
+    ) -> UnknownResource | None:
+        project_slugs = _reported_project_slugs(update)
+        if project_slugs:
+            try:
+                self.get_projects(request, organization, project_slugs=set(project_slugs))
+            except PermissionDenied:
+                return "project"
+
+        issue_ids = _reported_issue_ids(update)
+        if not all(_can_access_issue(request, organization, issue_id) for issue_id in issue_ids):
+            return "issue"
+
+        return None

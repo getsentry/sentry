@@ -89,6 +89,8 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         assert "origin" in response.data
 
     def test_create_and_update_run(self) -> None:
+        self.create_project(organization=self.organization, slug="frontend")
+        self.create_project(organization=self.organization, slug="backend")
         index_path = reverse(
             "sentry-api-0-organization-agentic-onboarding-run-index",
             args=[self.organization.slug],
@@ -346,6 +348,8 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         assert response.data == {"detail": "Invalid onboarding progress update"}
 
     def test_records_each_stage_status_once(self) -> None:
+        self.create_project(organization=self.organization, slug="frontend")
+        self.create_project(organization=self.organization, slug="backend")
         run, token = self.service.create_or_resume(
             user_id=self.user.id,
             organization_id=self.organization.id,
@@ -595,6 +599,66 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
 
     def test_connect_mcp_records_mcp_method(self) -> None:
         self._assert_connect_stage_records_method("connect_mcp", "mcp")
+
+    def _start_run(self) -> tuple[str, str]:
+        run, token = self.service.create_or_resume(
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            client_run_id=str(uuid4()),
+            onboarding_code="abcdefghij",
+        )
+        assert token is not None
+        return run.run_id, token
+
+    def test_status_rejects_project_from_another_organization(self) -> None:
+        other_organization = self.create_organization(owner=self.create_user())
+        self.create_project(organization=other_organization, slug="frontend")
+        run_id, token = self._start_run()
+
+        response = self._post_status(
+            token, stage="create_project", status="active", extra={"projectSlugs": ["frontend"]}
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "Project slugs must name projects in this organization"}
+        run = self.service.get(
+            run_id=run_id, user_id=self.user.id, organization_id=self.organization.id
+        )
+        assert run is not None
+        assert run.sequence == 0
+
+    def test_status_rejects_issue_from_another_organization(self) -> None:
+        other_organization = self.create_organization(owner=self.create_user())
+        other_issue = self.create_group(
+            project=self.create_project(organization=other_organization)
+        )
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(other_issue.id)]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "Issue IDs must name issues in this organization"}
+
+    def test_status_accepts_issue_by_id_and_short_id(self) -> None:
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(issue.id), issue.qualified_short_id]},
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.data["stages"][6]["extra"] == {
+            "issueIds": [str(issue.id), issue.qualified_short_id]
+        }
 
     def test_connect_stage_rejects_unknown_method(self) -> None:
         _, token = self.service.create_or_resume(
