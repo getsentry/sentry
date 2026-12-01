@@ -1,6 +1,6 @@
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 
-import {annotationsToSeries} from './annotationsChart';
+import {annotationsToSeries, clipFocus} from './annotationsChart';
 
 function annotation(category: AnnotationItem['category'], start: number): AnnotationItem {
   return {
@@ -49,5 +49,20 @@ describe('annotationsToSeries', () => {
       {timestamp: 180_000, value: 0},
       {timestamp: 240_000, value: 0},
     ]);
+  });
+});
+
+describe('clipFocus', () => {
+  const timeRange = {start: 30_000, end: 300_000};
+
+  it('clips the focus to the buckets of the time range', () => {
+    expect(clipFocus({start: -600_000, end: 120_000}, 60_000, timeRange)).toEqual({
+      start: 0,
+      end: 120_000,
+    });
+  });
+
+  it('drops a focus outside the time range', () => {
+    expect(clipFocus({start: -600_000, end: -300_000}, 60_000, timeRange)).toBeNull();
   });
 });

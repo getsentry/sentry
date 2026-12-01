@@ -190,16 +190,22 @@ describe('AnnotationsPanel', () => {
   });
 
   it('highlights the clicked stretch in the chart and still lists every annotation', () => {
+    const hour = 60 * 60 * 1000;
+    const start = Date.now() - 3 * hour;
+    const end = start + hour;
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('before'), change('inside', 1000), change('after', 2000)]}
+        items={[change('before'), change('inside', start), change('after', end)]}
       />,
       {
         initialRouterConfig: {
-          location: {pathname: '/', query: {contextStart: '1000', contextEnd: '2000'}},
+          location: {
+            pathname: '/',
+            query: {contextStart: String(start), contextEnd: String(end)},
+          },
         },
       }
     );

@@ -37,6 +37,26 @@ export const ANNOTATION_FOCUS_PARSERS = {
 
 const CHART_HEIGHT = '112px';
 
+function bucketedRange(interval: number, timeRange: TimeRange): TimeRange {
+  const bucketOf = (time: number) => Math.floor(time / interval) * interval;
+  return {start: bucketOf(timeRange.start), end: bucketOf(timeRange.end - 1) + interval};
+}
+
+/**
+ * The focus stays in the URL when the page time range changes, so clip it to
+ * the chart's buckets. Any part past them would widen the X axis.
+ */
+export function clipFocus(
+  focus: TimeRange,
+  interval: number,
+  timeRange: TimeRange
+): TimeRange | null {
+  const bounds = bucketedRange(interval, timeRange);
+  const start = Math.max(focus.start, bounds.start);
+  const end = Math.min(focus.end, bounds.end);
+  return start < end ? {start, end} : null;
+}
+
 export function annotationsToSeries(
   items: readonly AnnotationItem[],
   interval: number,
@@ -47,8 +67,9 @@ export function annotationsToSeries(
   }
 
   const bucketOf = (time: number) => Math.floor(time / interval) * interval;
-  const firstTimestamp = bucketOf(timeRange.start);
-  const lastTimestamp = bucketOf(timeRange.end - 1);
+  const bounds = bucketedRange(interval, timeRange);
+  const firstTimestamp = bounds.start;
+  const lastTimestamp = bounds.end - interval;
   const countByCategoryAndTimestamp = new Map<AnnotationCategory, Map<number, number>>();
   for (const item of items) {
     const timestamp = clamp(bucketOf(item.start), firstTimestamp, lastTimestamp);
@@ -100,10 +121,8 @@ export function AnnotationsChart({items, colors, interval}: AnnotationsChartProp
 
   const plottables = useMemo((): Plottable[] => {
     const intervalMs = intervalToMilliseconds(interval);
-    const series = annotationsToSeries(items, intervalMs, {
-      start: rangeStart,
-      end: rangeEnd,
-    });
+    const timeRange = {start: rangeStart, end: rangeEnd};
+    const series = annotationsToSeries(items, intervalMs, timeRange);
 
     const bars = annotationCategoriesIn(items).map(
       category =>
@@ -115,13 +134,18 @@ export function AnnotationsChart({items, colors, interval}: AnnotationsChartProp
           alias: ANNOTATION_CATEGORIES[category].label,
         })
     );
-    return defined(contextStart) && defined(contextEnd) && bars.length > 0
+    const focus =
+      defined(contextStart) && defined(contextEnd) && bars.length > 0
+        ? clipFocus({start: contextStart, end: contextEnd}, intervalMs, timeRange)
+        : null;
+    return focus
       ? [
           ...bars,
-          new FocusArea(
-            {start: contextStart, end: contextEnd},
-            {name: FOCUS_AREA_NAME, dataType: 'integer', barInterval: intervalMs}
-          ),
+          new FocusArea(focus, {
+            name: FOCUS_AREA_NAME,
+            dataType: 'integer',
+            barInterval: intervalMs,
+          }),
         ]
       : bars;
   }, [items, colors, interval, contextStart, contextEnd, rangeStart, rangeEnd]);
