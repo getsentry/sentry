@@ -47,7 +47,11 @@ describe('getGroupStatItems', () => {
     baseUrl: '/organizations/org-slug/issues/1/',
     eventAndUserCountsEnabled: true,
     eventCount: '1234567',
-    search: '?project=1',
+    location: {
+      pathname: '/organizations/org-slug/issues/1/',
+      query: {project: '1'},
+      search: '?project=1',
+    },
     userCount: 4321,
     userCountPeriod: '(30d)',
   };
@@ -81,7 +85,10 @@ describe('getGroupStatItems', () => {
       label: {
         type: 'link',
         content: 'Users (30d)',
-        to: '/organizations/org-slug/issues/1/distributions/user/?project=1',
+        to: {
+          pathname: '/organizations/org-slug/issues/1/',
+          query: {project: '1', drawer: 'distributions', tagKey: 'user'},
+        },
       },
       value: {
         type: 'text',
