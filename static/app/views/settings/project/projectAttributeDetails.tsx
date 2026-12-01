@@ -100,9 +100,12 @@ function AttributeDetails({
   function handleSave(context: NonNullable<Attribute['context']>) {
     const detailsFilter = {queryKey: detailsOptions.queryKey, exact: true};
     queryClient.cancelQueries(detailsFilter);
-    queryClient.setQueryData(
-      detailsOptions.queryKey,
-      previous => previous && {...previous, json: {...previous.json, context}}
+    queryClient.setQueryData(detailsOptions.queryKey, previous =>
+      previous &&
+      previous.json.name === attribute?.name &&
+      previous.json.attributeSource.source_type === attribute.attributeSource.source_type
+        ? {...previous, json: {...previous.json, context}}
+        : previous
     );
     if (!context.isProjectScoped) {
       queryClient.invalidateQueries(detailsFilter);

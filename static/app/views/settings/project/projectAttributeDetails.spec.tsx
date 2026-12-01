@@ -700,7 +700,15 @@ describe('ProjectAttributeDetails', () => {
         const save = MockApiClient.addMockResponse({
           url: contextEndpoint,
           method: 'PUT',
-          body: {contexts: [{brief: null, ...saved}]},
+          body: {
+            contexts: [
+              {
+                brief: null,
+                additionalContext: saved.additionalContext || null,
+                examples: saved.examples,
+              },
+            ],
+          },
         });
 
         render(<ProjectAttributeDetails />, {
@@ -1127,6 +1135,49 @@ describe('ProjectAttributeDetails', () => {
         await screen.findByRole('heading', {level: 2, name: 'cart.size'})
       ).toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('keeps the metadata of a different attribute when it loads before a save finishes', async () => {
+      const queryClient = makeTestQueryClient();
+      const saveResponse = Promise.withResolvers<void>();
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {...customAttribute, name: 'sentry.cart.size'},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${editingOrganization.slug}/trace-items/attributes/sentry.cart.size/context/`,
+        method: 'PUT',
+        body: {
+          contexts: [{brief: 'Prefixed cart.', additionalContext: null, examples: []}],
+        },
+        asyncDelay: saveResponse.promise,
+      });
+
+      render(<ProjectAttributeDetails />, {
+        organization: editingOrganization,
+        outletContext: {project},
+        initialRouterConfig: routerConfig,
+        additionalWrapper: ({children}) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      await userEvent.click(await screen.findByRole('button', {name: 'Edit'}));
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Description'}),
+        'Prefixed cart.'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+      MockApiClient.addMockResponse({
+        url: editingDetailsEndpoint,
+        body: {...customAttribute, context: {isCustom: true, brief: 'Plain cart.'}},
+      });
+      await act(() => queryClient.refetchQueries());
+      await screen.findByText('Plain cart.');
+      saveResponse.resolve();
+
+      expect(await screen.findByText('Saved attribute metadata.')).toBeInTheDocument();
+      expect(screen.getByText('Plain cart.')).toBeInTheDocument();
+      expect(screen.queryByText('Prefixed cart.')).not.toBeInTheDocument();
     });
 
     it('shows the field error when the description is rejected', async () => {
