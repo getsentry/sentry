@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {parseAsInteger} from 'nuqs';
 
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -21,6 +22,11 @@ import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/tim
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
 const STACK_NAME = 'annotations';
+
+export const ANNOTATION_FOCUS_PARSERS = {
+  contextStart: parseAsInteger,
+  contextEnd: parseAsInteger,
+};
 
 const CHART_HEIGHT = '112px';
 

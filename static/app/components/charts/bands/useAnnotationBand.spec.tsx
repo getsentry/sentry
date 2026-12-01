@@ -172,7 +172,7 @@ describe('useAnnotationBand', () => {
     expect(screen.getByText('1')).toBeInTheDocument();
   });
 
-  it('passes the annotations of a clicked bucket to onClick, even when it has none', () => {
+  it('passes the range and annotations of a clicked bucket to onClick, even when it has none', () => {
     const onClick = jest.fn();
     const items = [release('1.1.0', 5 * MINUTE), release('1.1.1', 5 * MINUTE)];
     const {result} = renderHookWithProviders(() =>
@@ -184,10 +184,10 @@ describe('useAnnotationBand', () => {
     );
 
     result.current!.onClick?.(5 * MINUTE);
-    expect(onClick).toHaveBeenCalledWith(items);
+    expect(onClick).toHaveBeenCalledWith({...bar(5), items});
 
     result.current!.onClick?.(3 * MINUTE);
-    expect(onClick).toHaveBeenLastCalledWith([]);
+    expect(onClick).toHaveBeenLastCalledWith({...bar(3), items: []});
   });
 
   it('counts ranges that started before the chart and are still running in the first bucket', () => {
@@ -206,7 +206,7 @@ describe('useAnnotationBand', () => {
     );
 
     result.current!.onClick?.(0);
-    expect(onClick).toHaveBeenCalledWith([ongoing]);
+    expect(onClick).toHaveBeenCalledWith({...bar(0), items: [ongoing]});
   });
 
   it('counts each category in the band on its own tooltip row', () => {
