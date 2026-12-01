@@ -96,8 +96,8 @@ function DroppedDataTrigger({
   return (
     <Fragment>
       <Button onClick={() => openContextDrawer()}>Open dropped data</Button>
-      <Button onClick={() => openContextDrawer({tab: 'annotations', section: 'pinned'})}>
-        Open pinned annotations
+      <Button onClick={() => openContextDrawer({tab: 'annotations'})}>
+        Open annotations
       </Button>
     </Fragment>
   );
@@ -764,11 +764,7 @@ describe('useChartContextDrawer', () => {
   });
 
   describe('annotation tabs', () => {
-    let scrollIntoView: jest.Mock;
-
     beforeEach(() => {
-      scrollIntoView = jest.fn();
-      Element.prototype.scrollIntoView = scrollIntoView;
       mockDroppedData(10, '14d');
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/releases/stats/`,
@@ -923,37 +919,28 @@ describe('useChartContextDrawer', () => {
       ).toBeInTheDocument();
     });
 
-    it('opens on the tab and section it is asked for', async () => {
+    it('opens on the tab it is asked for', async () => {
       const {router} = render(
         <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
         {organization, initialRouterConfig: {location: {pathname: '/explore/traces/'}}}
       );
 
-      await userEvent.click(
-        screen.getByRole('button', {name: 'Open pinned annotations'})
-      );
+      await userEvent.click(screen.getByRole('button', {name: 'Open annotations'}));
 
       expect(await screen.findByRole('tab', {name: /Annotations/})).toHaveAttribute(
         'aria-selected',
         'true'
       );
-      expect(scrollIntoView.mock.contexts).toEqual([
-        screen.getByRole('region', {name: 'Pinned'}),
-      ]);
       expect(router.location.query.contextTab).toBe('annotations');
-      expect(router.location.query.contextSection).toBe('pinned');
-      expect(trackAnalytics).toHaveBeenCalledWith(
-        'explore.chart_context.drawer_opened',
-        expect.objectContaining({
-          dataset: DiscoverDatasets.SPANS,
-          source: 'explore',
-          tab: 'annotations',
-          section: 'pinned',
-        })
-      );
+      expect(trackAnalytics).toHaveBeenCalledWith('explore.chart_context.drawer_opened', {
+        organization,
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        tab: 'annotations',
+      });
     });
 
-    it('scrolls to the section when it changes while open', async () => {
+    it('removes the tab and table cursors from the URL when closed', async () => {
       const {router} = render(
         <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
         {
@@ -964,42 +951,6 @@ describe('useChartContextDrawer', () => {
               query: {
                 droppedData: 'spans',
                 contextTab: 'annotations',
-                contextSection: 'activity',
-              },
-            },
-          },
-        }
-      );
-
-      const activity = await screen.findByRole('region', {name: 'Activity'});
-      expect(scrollIntoView.mock.contexts).toEqual([activity]);
-
-      act(() =>
-        router.navigate(
-          '/explore/traces/?droppedData=spans&contextTab=annotations&contextSection=pinned'
-        )
-      );
-
-      await waitFor(() =>
-        expect(scrollIntoView.mock.contexts).toEqual([
-          activity,
-          screen.getByRole('region', {name: 'Pinned'}),
-        ])
-      );
-    });
-
-    it('removes the tab, section, and table cursors from the URL when closed', async () => {
-      const {router} = render(
-        <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
-        {
-          organization,
-          initialRouterConfig: {
-            location: {
-              pathname: '/explore/traces/',
-              query: {
-                droppedData: 'spans',
-                contextTab: 'annotations',
-                contextSection: 'pinned',
                 rdListCursor: '0:15:0',
                 contextFlagsPage: '1',
               },
@@ -1014,7 +965,6 @@ describe('useChartContextDrawer', () => {
 
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();
-      expect(router.location.query.contextSection).toBeUndefined();
       expect(router.location.query.rdListCursor).toBeUndefined();
       expect(router.location.query.contextFlagsPage).toBeUndefined();
     });

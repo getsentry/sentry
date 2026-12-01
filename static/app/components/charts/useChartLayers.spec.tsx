@@ -321,8 +321,7 @@ describe('useChartLayers', () => {
       });
     });
 
-    it('opens the drawer on the activity section when a bucket is clicked', async () => {
-      Element.prototype.scrollIntoView = jest.fn();
+    it('opens the drawer on the Annotations tab when a bucket is clicked', async () => {
       const {result, router} = renderAnnotationsHook({
         releases: [release],
         timeseriesAnnotations: [flagChange],
@@ -332,14 +331,12 @@ describe('useChartLayers', () => {
       act(() => result.current.onAnnotationClick());
 
       await waitFor(() => expect(router.location.query.contextTab).toBe('annotations'));
-      expect(router.location.query.contextSection).toBe('activity');
       expect(router.location.query.droppedData).toBe('spans');
       expect(trackAnalytics).toHaveBeenCalledWith('explore.chart_context.drawer_opened', {
         organization: annotationsOrganization,
         dataset: DiscoverDatasets.SPANS,
         source: 'explore',
         tab: 'annotations',
-        section: 'activity',
       });
     });
 
