@@ -48,6 +48,11 @@ function makeSchema(feedbackTypes: string[]) {
   });
 }
 
+const defaultValues: z.input<ReturnType<typeof makeSchema>> = {
+  subject: '',
+  additionalInfo: '',
+};
+
 export type FeedbackModalProps = {
   featureName: string;
   feedbackTypes?: string[];
@@ -83,8 +88,7 @@ export function FeedbackModal({
     return;
   }, [projectsLoaded, projects, projectIds]);
 
-  const schema = useMemo(() => makeSchema(feedbackTypes), [feedbackTypes]);
-  const defaultValues: z.input<typeof schema> = {subject: '', additionalInfo: ''};
+  const schema = makeSchema(feedbackTypes);
 
   const form = useScrapsForm({
     ...defaultFormOptions,
