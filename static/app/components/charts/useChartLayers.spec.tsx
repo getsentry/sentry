@@ -203,10 +203,6 @@ describe('useChartLayers', () => {
         url: `/organizations/${hookOrganization.slug}/releases/stats/`,
         body: releases,
       });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${hookOrganization.slug}/releases/`,
-        body: [],
-      });
       annotationsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${hookOrganization.slug}/timeseries-annotations/`,
         body: timeseriesAnnotations,

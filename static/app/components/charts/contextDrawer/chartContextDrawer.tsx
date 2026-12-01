@@ -133,7 +133,7 @@ export function ChartContextDrawer({
       key: 'annotations',
       label: t('Annotations'),
       badge: annotationItems.length,
-      panel: <AnnotationsPanel items={annotationItems} kinds={annotationKinds} />,
+      panel: <AnnotationsPanel items={annotationItems} />,
     },
   ];
 

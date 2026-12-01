@@ -22,7 +22,6 @@ import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {useReleasesDrawer} from 'sentry/views/explore/releases/drawer/useReleasesDrawer';
 import {SeerExplorerSidebarLayout} from 'sentry/views/seerExplorer/components/sidebar/seerExplorerSidebarLayout';
 import {SeerExplorerChatStateProvider} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
 import {SeerExplorerContextProvider} from 'sentry/views/seerExplorer/seerExplorerContextProvider';
@@ -101,11 +100,6 @@ function DroppedDataTrigger({
       </Button>
     </Fragment>
   );
-}
-
-function ReleasesDrawerOpener() {
-  useReleasesDrawer();
-  return null;
 }
 
 const ANNOTATION_KINDS: AnnotationKind[] = ['release', 'flag'];
@@ -797,10 +791,6 @@ describe('useChartContextDrawer', () => {
           } satisfies TimeseriesAnnotation,
         ],
       });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/releases/`,
-        body: [],
-      });
     });
 
     it('shows a tab with a badge for dropped data and annotations', async () => {
@@ -840,7 +830,9 @@ describe('useChartContextDrawer', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
       await userEvent.click(await screen.findByRole('tab', {name: /Annotations/}));
 
-      expect(await screen.findByRole('heading', {name: 'Pinned'})).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', {name: '3 annotations'})
+      ).toBeInTheDocument();
       expect(screen.queryByText('10 dropped and filtered spans')).not.toBeInTheDocument();
       expect(
         screen.queryByRole('radiogroup', {name: 'Filter dropped events'})
@@ -879,10 +871,10 @@ describe('useChartContextDrawer', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.getByRole('heading', {name: 'Pinned'})).toBeInTheDocument();
+      expect(screen.getByRole('heading', {name: '0 annotations'})).toBeInTheDocument();
     });
 
-    it('shows a section for each annotation layer that is on', async () => {
+    it('lists the annotations of each layer that is on', async () => {
       const {rerender} = render(
         <DroppedDataTrigger
           dataset={DiscoverDatasets.SPANS}
@@ -900,7 +892,7 @@ describe('useChartContextDrawer', () => {
         }
       );
 
-      expect(await screen.findByRole('heading', {name: 'Flags'})).toBeInTheDocument();
+      expect(await screen.findByText('new-checkout')).toBeInTheDocument();
 
       rerender(
         <DroppedDataTrigger
@@ -911,9 +903,9 @@ describe('useChartContextDrawer', () => {
       );
 
       await waitFor(() =>
-        expect(screen.queryByRole('heading', {name: 'Flags'})).not.toBeInTheDocument()
+        expect(screen.queryByText('new-checkout')).not.toBeInTheDocument()
       );
-      expect(screen.getByRole('heading', {name: 'Releases'})).toBeInTheDocument();
+      expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
       expect(
         within(screen.getByRole('tab', {name: /Annotations/})).getByText('2')
       ).toBeInTheDocument();
@@ -940,7 +932,7 @@ describe('useChartContextDrawer', () => {
       });
     });
 
-    it('removes the tab and table cursors from the URL when closed', async () => {
+    it('removes the tab and list page from the URL when closed', async () => {
       const {router} = render(
         <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
         {
@@ -948,12 +940,7 @@ describe('useChartContextDrawer', () => {
           initialRouterConfig: {
             location: {
               pathname: '/explore/traces/',
-              query: {
-                droppedData: 'spans',
-                contextTab: 'annotations',
-                rdListCursor: '0:15:0',
-                contextFlagsPage: '1',
-              },
+              query: {droppedData: 'spans', contextTab: 'annotations', contextPage: '1'},
             },
           },
         }
@@ -965,49 +952,7 @@ describe('useChartContextDrawer', () => {
 
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();
-      expect(router.location.query.rdListCursor).toBeUndefined();
-      expect(router.location.query.contextFlagsPage).toBeUndefined();
-    });
-
-    it('comes back on its tab after the releases drawer it opened closes', async () => {
-      const {router} = render(
-        <Fragment>
-          <ReleasesDrawerOpener />
-          <DroppedDataTrigger
-            dataset={DiscoverDatasets.SPANS}
-            annotationKinds={ANNOTATION_KINDS}
-            showAnnotationTabs
-          />
-        </Fragment>,
-        {
-          organization,
-          initialRouterConfig: {
-            location: {
-              pathname: '/explore/traces/',
-              query: {droppedData: 'spans', contextTab: 'annotations'},
-            },
-          },
-        }
-      );
-
-      await screen.findByRole('complementary', {name: 'Chart Context'});
-      act(() =>
-        router.navigate(
-          '/explore/traces/?droppedData=spans&contextTab=annotations&rd=show'
-        )
-      );
-      await waitForDrawerToHide('Chart Context');
-      expect(
-        await screen.findByRole('complementary', {name: 'Releases drawer'})
-      ).toBeInTheDocument();
-
-      await userEvent.keyboard('{Escape}');
-
-      expect(await screen.findByRole('tab', {name: /Annotations/})).toHaveAttribute(
-        'aria-selected',
-        'true'
-      );
-      expect(router.location.query.rd).toBeUndefined();
+      expect(router.location.query.contextPage).toBeUndefined();
     });
 
     it('opens on annotations when dropped data is not enabled', async () => {
