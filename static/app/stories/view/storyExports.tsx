@@ -162,7 +162,7 @@ function MDXStoryTitle({
       columns="subgrid"
       background="secondary"
       padding="3xl 0 0 0"
-      borderBottom="primary"
+      borderBottomColor="primary"
     >
       <Stack
         width="100%"
