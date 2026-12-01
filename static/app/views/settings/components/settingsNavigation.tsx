@@ -147,7 +147,7 @@ function SettingsProjectSelector() {
       {containerProps => (
         <CompactSelect
           {...containerProps}
-          size="sm"
+          size="md"
           position="bottom-start"
           // Same max width as the environment page filter menu
           menuWidth="24em"
@@ -256,10 +256,10 @@ function SettingsOrganizationHeader() {
     <Flex
       align="center"
       gap="md"
-      height="32px"
+      height="36px"
       minWidth="0"
-      paddingLeft="lg"
-      paddingRight="lg"
+      paddingLeft="xl"
+      paddingRight="xl"
     >
       <Flex flexShrink={0}>
         <OrganizationAvatar organization={organization} size={16} />
@@ -294,7 +294,7 @@ function SettingsOrganizationSelector() {
       {containerProps => (
         <CompactSelect
           {...containerProps}
-          size="sm"
+          size="md"
           position="bottom-start"
           menuWidth="24em"
           preventOverflowOptions={{boundary: 'clippingAncestors'}}
