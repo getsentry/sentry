@@ -2,6 +2,7 @@ import {AutomationFixture} from 'sentry-fixture/automations';
 import {
   ErrorDetectorFixture,
   MetricDetectorFixture,
+  PreprodDetectorFixture,
   SnubaQueryDataSourceFixture,
 } from 'sentry-fixture/detectors';
 import {MetricsFieldFixture} from 'sentry-fixture/metrics';
@@ -265,6 +266,29 @@ describe('DetectorEdit', () => {
       );
       expect(save).not.toHaveBeenCalled();
     });
+  });
+
+  it('explains why a read-only user cannot save a Mobile Build monitor', async () => {
+    const readOnlyOrganization = OrganizationFixture({
+      features: ['preprod-size-monitors-frontend'],
+      access: ['org:read', 'project:read'],
+    });
+    const detector = PreprodDetectorFixture({id: '1', projectId: project.id});
+    const url = `/organizations/${readOnlyOrganization.slug}/detectors/${detector.id}/`;
+
+    MockApiClient.addMockResponse({url, body: detector});
+    const save = MockApiClient.addMockResponse({url, method: 'PUT', body: detector});
+
+    render(<DetectorEdit />, {organization: readOnlyOrganization, initialRouterConfig});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByText(
+        'You do not have permission to create or edit monitors in this project'
+      )
+    ).toBeVisible();
+    expect(save).not.toHaveBeenCalled();
   });
 
   describe('Error', () => {
