@@ -116,6 +116,11 @@ ALWAYS_RUN_TESTS: set[str] = {
     # data_schema, class attributes set at import time, so a schema edit in any
     # handler module never runs under this test's coverage context.
     "tests/sentry/workflow_engine/endpoints/serializers/test_response_schemas.py",
+    # Regenerates TypedDicts from JSON Schemas that include enums built from the
+    # group type registry, which fills at import time, so a change in import order
+    # anywhere in src/ can change the output without running under this test's
+    # coverage context.
+    "tests/sentry/apidocs/test_generate_schema_types.py",
 }
 
 # Seer public-API matrix discovers published mutations at collection time, so
