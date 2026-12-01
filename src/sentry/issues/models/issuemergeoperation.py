@@ -136,6 +136,8 @@ class IssueMergeOperation(BaseIssueOperation):
 
 @cell_silo_model
 class IssueUnmergeOperation(BaseIssueOperation):
+    # Chosen at admission. A tracking-only worker cannot safely replay a batch.
+    is_resumable = models.BooleanField(default=False, db_default=False)
     source_group_id = BoundedBigIntegerField()
     # GroupHash.hash values selected in a single unmerge request.
     group_hashes = ArrayField(models.CharField(max_length=32))

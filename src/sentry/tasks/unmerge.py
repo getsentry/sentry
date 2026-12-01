@@ -40,7 +40,13 @@ from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.types.activity import ActivityType
-from sentry.unmerge import InitialUnmergeArgs, SuccessiveUnmergeArgs, UnmergeArgs, UnmergeArgsBase
+from sentry.unmerge import (
+    InitialUnmergeArgs,
+    SuccessiveUnmergeArgs,
+    UnmergeArgs,
+    UnmergeArgsBase,
+    UnmergeReplacement,
+)
 from sentry.utils import metrics
 from sentry.utils.query import task_run_batch_query
 
@@ -229,43 +235,55 @@ def migrate_events(
         eventstream_state = args.replacement.start_snuba_replacement(
             project, args.source_id, destination_id
         )
-
-        args.replacement.run_postgres_replacement(project, destination_id, locked_primary_hashes)
-
-        # Create activity records for the source and destination group.
-        Activity.objects.create(
-            project_id=project.id,
-            group_id=destination_id,
-            type=ActivityType.UNMERGE_DESTINATION.value,
-            user_id=args.actor_id,
-            data={"source_id": args.source_id, **args.replacement.get_activity_args()},
-        )
-
-        Activity.objects.create(
-            project_id=project.id,
-            group_id=args.source_id,
-            type=ActivityType.UNMERGE_SOURCE.value,
-            user_id=args.actor_id,
-            data={"destination_id": destination_id, **args.replacement.get_activity_args()},
+        move_hashes_and_record_activity(
+            project,
+            args.source_id,
+            destination_id,
+            args.actor_id,
+            args.replacement,
+            locked_primary_hashes,
         )
     else:
         eventstream_state = opt_eventstream_state
 
-    event_id_set = {event.event_id for event in events}
-
     for event in events:
         event.group = destination
-
-    event_id_set = {event.event_id for event in events}
-
-    UserReport.objects.filter(project_id=project.id, event_id__in=event_id_set).update(
-        group_id=destination_id
-    )
-    EventAttachment.objects.filter(project_id=project.id, event_id__in=event_id_set).update(
-        group_id=destination_id
-    )
-
+    move_event_records(project.id, destination_id, [event.event_id for event in events])
     return (destination.id, eventstream_state)
+
+
+def move_hashes_and_record_activity(
+    project: Project,
+    source_id: int,
+    destination_id: int,
+    actor_id: int | None,
+    replacement: UnmergeReplacement,
+    locked_hashes: Sequence[str],
+) -> None:
+    replacement.run_postgres_replacement(project, destination_id, locked_hashes)
+    Activity.objects.create(
+        project_id=project.id,
+        group_id=destination_id,
+        type=ActivityType.UNMERGE_DESTINATION.value,
+        user_id=actor_id,
+        data={"source_id": source_id, **replacement.get_activity_args()},
+    )
+    Activity.objects.create(
+        project_id=project.id,
+        group_id=source_id,
+        type=ActivityType.UNMERGE_SOURCE.value,
+        user_id=actor_id,
+        data={"destination_id": destination_id, **replacement.get_activity_args()},
+    )
+
+
+def move_event_records(project_id: int, destination_id: int, event_ids: Sequence[str]) -> None:
+    UserReport.objects.filter(project_id=project_id, event_id__in=event_ids).update(
+        group_id=destination_id
+    )
+    EventAttachment.objects.filter(project_id=project_id, event_id__in=event_ids).update(
+        group_id=destination_id
+    )
 
 
 def truncate_denormalizations(project: Project, group: Group) -> None:
@@ -403,7 +421,9 @@ def publish_destination_first_seen(project: Project, destination_ids: Collection
         )
 
 
-def lock_hashes(project_id: int, source_id: int, fingerprints: Sequence[str]) -> list[str]:
+def lock_hashes(
+    project_id: int, source_id: int, fingerprints: Sequence[str], *, require_all: bool = False
+) -> list[str]:
     with transaction.atomic(router.db_for_write(GroupHash)):
         eligible_hashes = list(
             GroupHash.objects.filter(
@@ -412,6 +432,8 @@ def lock_hashes(project_id: int, source_id: int, fingerprints: Sequence[str]) ->
             .exclude(state=GroupHash.State.LOCKED_IN_MIGRATION)
             .select_for_update()
         )
+        if require_all and len(eligible_hashes) != len(fingerprints):
+            return []
 
         GroupHash.objects.filter(id__in=[h.id for h in eligible_hashes]).update(
             state=GroupHash.State.LOCKED_IN_MIGRATION

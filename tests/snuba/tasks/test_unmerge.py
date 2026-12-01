@@ -12,15 +12,18 @@ from typing import Any
 from unittest import mock
 from unittest.mock import patch
 
+import pytest
 from django.utils import timezone
 
-from sentry import eventstream, tsdb
+from sentry import eventstream, nodestore, tsdb
 from sentry.issues.action_log.types import (
     ActionSource,
     GroupActionType,
     first_seen_idempotency_key,
 )
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
+from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
+from sentry.models.activity import Activity
 from sentry.models.environment import Environment
 from sentry.models.group import Group
 from sentry.models.groupenvironment import GroupEnvironment
@@ -30,7 +33,10 @@ from sentry.models.release import Release
 from sentry.models.userreport import UserReport
 from sentry.services.eventstore.models import GroupEvent
 from sentry.similarity import _make_index_backend, features
+from sentry.tasks.maintain_issue_merge_and_unmerge_operations import poll_issue_merge_operation
 from sentry.tasks.merge import merge_groups
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source
+from sentry.tasks.resumable_unmerge import resume_unmerge
 from sentry.tasks.unmerge import (
     get_caches,
     get_fingerprint,
@@ -55,6 +61,213 @@ index = _make_index_backend(redis.redis_clusters.get_binary("default"))
 
 @patch.object(features, "index", new=index)
 class UnmergeTestCase(TestCase, SnubaTestCase):
+    def test_resume_at_each_committed_boundary(self) -> None:
+        timestamp = before_now(minutes=2).replace(microsecond=0)
+        data = {
+            "message": "selected",
+            "environment": "prod",
+            "release": "v1",
+            "timestamp": timestamp.isoformat(),
+        }
+        first = self.store_group_event(dict(data))
+        second = self.store_group_event(dict(data))
+        source = first.group
+        group_hash = GroupHash.objects.get(project=self.project, group=source)
+        operation = self.create_issue_unmerge_operation(
+            source.id, [group_hash.hash], is_resumable=True
+        )
+        report = self.create_userreport(project=self.project)
+        report.update(group_id=source.id, event_id=first.event_id)
+
+        with (
+            patch.object(resume_unmerge, "delay") as dispatch,
+            patch("sentry.tasks.resumable_unmerge.MAX_EVENTS", 1),
+        ):
+            resume_unmerge(self.project.id, operation.id)
+            operation.refresh_from_db()
+            group_hash.refresh_from_db()
+            assert operation.batch_cursor == {"phase": "scan"}
+            assert group_hash.state == GroupHash.State.LOCKED_IN_MIGRATION
+            old_token = str(operation.worker_token)
+
+            operation.update(lease_expires_at=before_now(minutes=1))
+            resume_unmerge(self.project.id, operation.id)
+            operation.refresh_from_db()
+            destination_id = operation.destination_group_id
+            assert destination_id is not None
+            destination = Group.objects.get(id=destination_id)
+            assert destination.times_seen == 0
+            operation.update(lease_expires_at=before_now(minutes=1))
+            resume_unmerge(self.project.id, operation.id)
+            operation.refresh_from_db()
+            assert GroupHash.objects.get(id=group_hash.id).group_id == destination_id
+            token = str(operation.worker_token)
+            resume_unmerge(self.project.id, operation.id, old_token)
+            with (
+                patch(
+                    "sentry.tasks.resumable_unmerge.repair_group_release_data",
+                    side_effect=RuntimeError,
+                ),
+                pytest.raises(RuntimeError),
+            ):
+                resume_unmerge(self.project.id, operation.id, token)
+            destination.refresh_from_db()
+            assert destination.times_seen == 0
+            operation.refresh_from_db()
+            assert "position" not in operation.batch_cursor
+
+            operation.update(lease_expires_at=before_now(minutes=1))
+            with patch.object(
+                nodestore.backend, "get", side_effect=AssertionError("batch fetched a payload")
+            ):
+                resume_unmerge(self.project.id, operation.id)
+            operation.refresh_from_db()
+            destination.refresh_from_db()
+            assert destination.times_seen == 1
+            assert operation.batch_cursor["position"]["event_id"] == max(
+                first.event_id, second.event_id
+            )
+            operation.update(lease_expires_at=before_now(minutes=1))
+            resume_unmerge(self.project.id, operation.id)
+            resume_unmerge(*dispatch.call_args.args)
+            operation.refresh_from_db()
+            assert operation.step == OperationStep.WAIT_FOR_SNUBA
+            assert operation.historical_cutoff is not None
+            dispatch.reset_mock()
+            resume_unmerge(self.project.id, operation.id)
+            dispatch.assert_not_called()
+        assert operation.destination_group_id == destination_id
+        assert Activity.objects.filter(group=destination).count() == 1
+        destination.refresh_from_db()
+        assert destination.times_seen == 2
+        assert destination.first_release and destination.first_release.version == "v1"
+        assert GroupRelease.objects.get(group_id=destination_id).environment == "prod"
+        report.refresh_from_db()
+        assert report.group_id == destination_id
+        group_hash.refresh_from_db()
+        assert group_hash.state == GroupHash.State.UNLOCKED
+
+    def test_resumable_worker_ignores_tracking_only_operations(self) -> None:
+        source = self.create_group()
+        operation = self.create_issue_unmerge_operation(source.id, ["a" * 32])
+        with patch.object(resume_unmerge, "delay") as dispatch:
+            resume_unmerge(self.project.id, operation.id)
+        dispatch.assert_not_called()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.QUEUED
+
+    def test_disjoint_unmerges_from_one_source(self) -> None:
+        source = self.store_group_event({"message": "stays"}).group
+        a = self.store_group_event({"message": "moves to A"}).get_primary_hash()
+        b = self.store_group_event({"message": "moves to B"}).get_primary_hash()
+        GroupHash.objects.filter(project=self.project, hash__in=[a, b]).update(group_id=source.id)
+        assert self.store_group_event({"message": "moves to A"}).group_id == source.id
+        assert self.store_group_event({"message": "moves to B"}).group_id == source.id
+        first = self.create_issue_unmerge_operation(source.id, [a], is_resumable=True)
+        second = self.create_issue_unmerge_operation(source.id, [b], is_resumable=True)
+        with patch.object(resume_unmerge, "delay"):
+            resume_unmerge(self.project.id, first.id)
+            resume_unmerge(self.project.id, second.id)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        with self.tasks():
+            resume_unmerge(self.project.id, first.id, str(first.worker_token))
+            resume_unmerge(self.project.id, second.id, str(second.worker_token))
+        first.refresh_from_db()
+        second.refresh_from_db()
+        assert first.step == second.step == OperationStep.WAIT_FOR_SNUBA
+        assert first.destination_group_id != second.destination_group_id
+        assert (
+            GroupHash.objects.get(project=self.project, hash=a).group_id
+            == first.destination_group_id
+        )
+        assert (
+            GroupHash.objects.get(project=self.project, hash=b).group_id
+            == second.destination_group_id
+        )
+        assert Group.objects.get(id=first.destination_group_id).times_seen == 1
+        assert Group.objects.get(id=second.destination_group_id).times_seen == 1
+        with (
+            patch.object(refresh_unmerge_source, "delay") as refresh,
+            self.capture_on_commit_callbacks(execute=True),
+        ):
+            poll_issue_merge_operation("unmerge", first.id, self.project.id)
+            poll_issue_merge_operation("unmerge", first.id, self.project.id)
+        refresh.assert_called_once_with(self.project.id, source.id)
+        with (
+            patch.object(refresh_unmerge_source, "delay", side_effect=RuntimeError),
+            pytest.raises(RuntimeError),
+            self.capture_on_commit_callbacks(execute=True),
+        ):
+            poll_issue_merge_operation("unmerge", second.id, self.project.id)
+        second.refresh_from_db()
+        assert second.status == OperationStatus.COMPLETE
+
+    def test_partial_selection_leaves_available_hash_unlocked(self) -> None:
+        event = self.store_group_event({"message": "selected"})
+        group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        operation = self.create_issue_unmerge_operation(
+            event.group_id, [group_hash.hash, "a" * 32], is_resumable=True
+        )
+        with self.tasks():
+            resume_unmerge(self.project.id, operation.id)
+        operation.refresh_from_db()
+        group_hash.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert group_hash.state != GroupHash.State.LOCKED_IN_MIGRATION
+
+    def test_unconfirmed_end_send_is_not_replayed(self) -> None:
+        event = self.store_group_event({"message": "selected"})
+        operation = self.create_issue_unmerge_operation(
+            event.group_id, [event.get_primary_hash()], is_resumable=True
+        )
+        with patch.object(eventstream.backend, "end_unmerge", side_effect=RuntimeError) as send:
+            with self.tasks(), pytest.raises(RuntimeError):
+                resume_unmerge(self.project.id, operation.id)
+            operation.refresh_from_db()
+            assert operation.status == OperationStatus.NEEDS_ATTENTION
+            assert operation.batch_cursor["phase"] == "end"
+            resume_unmerge(self.project.id, operation.id)
+            send.assert_called_once()
+
+    def test_refresh_source_from_remaining_events(self) -> None:
+        timestamp = before_now(minutes=5).replace(microsecond=0)
+        first = self.store_group_event(
+            {
+                "message": "remaining",
+                "environment": "prod",
+                "release": "earlier",
+                "timestamp": timestamp.isoformat(),
+            }
+        )
+        last = self.store_group_event(
+            {
+                "message": "remaining",
+                "environment": "prod",
+                "release": "later",
+                "timestamp": (timestamp + timedelta(minutes=1)).isoformat(),
+            }
+        )
+        source = first.group
+        self.create_group_release(
+            project=self.project,
+            group=source,
+            release=self.create_release(project=self.project, version="moved"),
+        )
+        old_env = self.create_environment(project=self.project, name="moved")
+        GroupEnvironment.get_or_create(source.id, old_env.id)
+        source.update(times_seen=100)
+        refresh_unmerge_source(self.project.id, source.id)
+        source.refresh_from_db()
+        assert source.times_seen == 2
+        assert source.first_seen == first.datetime
+        assert source.last_seen == last.datetime
+        assert source.first_release and source.first_release.version == "earlier"
+        assert (
+            GroupEnvironment.objects.get(group=source).first_release_id == source.first_release_id
+        )
+        assert GroupRelease.objects.filter(group_id=source.id).count() == 2
+
     def store_group_event(self, data: dict[str, Any]) -> GroupEvent:
         event = self.store_event(data=data, project_id=self.project.id)
         assert event.group is not None

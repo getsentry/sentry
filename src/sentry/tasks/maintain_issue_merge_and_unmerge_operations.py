@@ -1,7 +1,9 @@
 from collections import Counter
 from datetime import timedelta
+from functools import partial
 
 from django.core.cache import cache
+from django.db import router, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -15,6 +17,7 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
@@ -109,3 +112,8 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             tags={"kind": kind},
             sample_rate=1.0,
         )
+        if isinstance(operation, IssueUnmergeOperation) and operation.is_resumable:
+            transaction.on_commit(
+                partial(refresh_unmerge_source.delay, project_id, operation.source_group_id),
+                using=router.db_for_write(IssueUnmergeOperation),
+            )

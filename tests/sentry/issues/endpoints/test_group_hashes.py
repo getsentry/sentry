@@ -13,6 +13,7 @@ from sentry.issues.models.issuemergeoperation import (
     OperationStep,
 )
 from sentry.models.grouphash import GroupHash
+from sentry.tasks.resumable_unmerge import resume_unmerge
 from sentry.tasks.unmerge import start_unmerge
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -21,6 +22,28 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer
 
 
 class GroupHashesTest(APITestCase, SnubaTestCase):
+    @with_feature(
+        ["organizations:issue-merge-operation-tracking", "organizations:resumable-issue-unmerge"]
+    )
+    def test_dispatches_resumable_unmerge(self) -> None:
+        self.login_as(user=self.user)
+        event = self.store_event(data={"message": "selected"}, project_id=self.project.id)
+        group = event.group
+        assert group is not None
+        group_hash = GroupHash.objects.get(project=self.project, group_id=group.id)
+        url = f"/api/0/organizations/{self.organization.slug}/issues/{group.id}/hashes/?id={group_hash.hash}"
+        with (
+            patch.object(resume_unmerge, "delay") as dispatch,
+            self.capture_on_commit_callbacks(execute=True),
+        ):
+            response = self.client.put(url)
+        assert response.status_code == 202
+        operation = IssueUnmergeOperation.objects.get(project=group.project)
+        assert operation.group_hashes == [group_hash.hash]
+        assert operation.is_resumable
+        assert operation.batch_cursor == {}
+        dispatch.assert_called_once_with(group.project_id, operation.id)
+
     def test_only_return_latest_event(self) -> None:
         self.login_as(user=self.user)
 

@@ -3,6 +3,7 @@ from functools import partial
 from typing import Annotated, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
+from django.db import router, transaction
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.request import Request
@@ -37,6 +38,7 @@ from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.services import eventstore
+from sentry.tasks.resumable_unmerge import resume_unmerge
 from sentry.tasks.unmerge import start_unmerge
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -175,15 +177,21 @@ class GroupHashesEndpoint(GroupEndpoint):
             tags={"platform": group.platform or "unknown", "sdk": group.sdk or "unknown"},
         )
 
-        operation_id = record_unmerge_request(group, grouphashes, get_creator_reference(request))
-        start_unmerge.delay(
-            group.project_id,
-            group.id,
-            None,
-            grouphashes,
-            acting_user_id(request.user),
-            **operation_kwargs(operation_id),
-        )
+        operation = record_unmerge_request(group, grouphashes, get_creator_reference(request))
+        if operation and operation.is_resumable:
+            transaction.on_commit(
+                partial(resume_unmerge.delay, group.project_id, operation.id),
+                using=router.db_for_write(type(operation)),
+            )
+        else:
+            start_unmerge.delay(
+                group.project_id,
+                group.id,
+                None,
+                grouphashes,
+                acting_user_id(request.user),
+                **operation_kwargs(operation.id if operation else None),
+            )
 
         return Response(status=202)
 

@@ -52,19 +52,21 @@ def record_merge_request(
 
 def record_unmerge_request(
     source: Group, hashes: Sequence[str], creator: CreatorReference
-) -> int | None:
+) -> IssueUnmergeOperation | None:
     if source.issue_category != GroupCategory.ERROR or not features.has(
         "organizations:issue-merge-operation-tracking", source.project.organization
     ):
         return None
 
+    resumable = features.has("organizations:resumable-issue-unmerge", source.project.organization)
     return IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
+        is_resumable=resumable,
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
-    ).id
+    )
 
 
 def record_progress(
@@ -90,6 +92,7 @@ def record_end_send(
     project_id: int,
     operation_id: int | None,
     cutoff: datetime | None,
+    **completed_fields: Any,
 ) -> None:
     if cutoff is None:
         record_progress(model, project_id, operation_id, status=OperationStatus.NEEDS_ATTENTION)
@@ -100,6 +103,7 @@ def record_end_send(
             operation_id,
             historical_cutoff=cutoff,
             step=OperationStep.WAIT_FOR_SNUBA,
+            **completed_fields,
         )
 
 
