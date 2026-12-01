@@ -432,6 +432,40 @@ def test_table_empty_orderby_is_ignored(orderby: list[str]) -> None:
     )
 
 
+@pytest.mark.parametrize("dataset", [Spans, OurLogs])
+@django_db_all
+def test_table_aggregate_filter_requires_aggregate_column(dataset: type[RPCBase]) -> None:
+    owner = Factories.create_user()
+    organization = Factories.create_organization(owner=owner)
+    project = Factories.create_project(organization=organization)
+    end = datetime.now(timezone.utc)
+    params = SnubaParams(
+        start=end - timedelta(days=1), end=end, organization=organization, projects=[project]
+    )
+    resolver = dataset.get_resolver(params, SearchResolverConfig())
+    query = TableQuery("count():>1", ["id"], None, 0, 1, "TestReferrer", None, resolver)
+
+    with pytest.raises(InvalidSearchQuery, match="Aggregate filters require an aggregate column"):
+        dataset.get_table_rpc_request(query)
+
+
+@django_db_all
+def test_table_aggregate_filter_with_aggregate_column() -> None:
+    owner = Factories.create_user()
+    organization = Factories.create_organization(owner=owner)
+    project = Factories.create_project(organization=organization)
+    end = datetime.now(timezone.utc)
+    params = SnubaParams(
+        start=end - timedelta(days=1), end=end, organization=organization, projects=[project]
+    )
+    resolver = Spans.get_resolver(params, SearchResolverConfig())
+    query = TableQuery("count():>1", ["count()"], None, 0, 1, "TestReferrer", None, resolver)
+
+    request = Spans.get_table_rpc_request(query).rpc_request
+
+    assert request.HasField("aggregation_filter")
+
+
 @django_db_all
 def test_table_orderby_still_rejects_unselected_column() -> None:
     """Dropping empty entries must not make genuinely-invalid orderbys pass."""

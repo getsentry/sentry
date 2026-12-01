@@ -459,6 +459,10 @@ class RPCBase:
         has_aggregations = any(col for col in columns if col.is_aggregate) or any(
             col for col in equations if col.is_aggregate
         )
+        if having is not None and not has_aggregations:
+            raise InvalidSearchQuery(
+                "Aggregate filters require an aggregate column in table queries"
+            )
 
         labeled_columns = [cls.categorize_column(col) for col in all_columns]
         if has_aggregations:
