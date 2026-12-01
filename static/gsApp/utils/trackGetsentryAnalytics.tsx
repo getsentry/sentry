@@ -137,9 +137,6 @@ type GetsentryEventParameters = {
     enabled: boolean;
     result: 'success' | 'payment_pending' | 'error';
   };
-  'seer_credits.notice_button_clicked': SeerCreditsNoticeEvent & {
-    action: 'configure' | 'request';
-  };
   'seer_credits.notice_viewed': SeerCreditsNoticeEvent;
   'spend_allocations.open_form': {create_or_edit: string} & HasSub;
   'spend_allocations.submit': {create_or_edit: string} & HasSub;
@@ -234,7 +231,6 @@ const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'intercom_link.viewed': 'Intercom Link Viewed',
   'learn_more_link.clicked': 'Learn More Link Clicked',
   'seer_credits.auto_reload_saved': 'Seer Credits: Auto-reload Saved',
-  'seer_credits.notice_button_clicked': 'Seer Credits: Notice Button Clicked',
   'seer_credits.notice_viewed': 'Seer Credits: Notice Viewed',
   'spend_allocations.open_form': 'Spend Allocations: Form Opened',
   'spend_allocations.submit': 'Spend Allocations: Form Submitted',

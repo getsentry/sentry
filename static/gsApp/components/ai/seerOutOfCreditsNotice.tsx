@@ -199,18 +199,6 @@ export function SeerOutOfCreditsNotice({
   const isDailyLimitReached = denialReason === 'daily_cap_exceeded';
   const organization = useOrganization();
 
-  const trackedAction = (action: 'configure' | 'request', handler?: () => void) =>
-    handler &&
-    (() => {
-      trackGetsentryAnalytics('seer_credits.notice_button_clicked', {
-        organization,
-        surface: reason,
-        escalation,
-        denial_reason: denialReason ?? null,
-        action,
-      });
-      handler();
-    });
   useEffect(() => {
     trackGetsentryAnalytics('seer_credits.notice_viewed', {
       organization,
@@ -249,12 +237,12 @@ export function SeerOutOfCreditsNotice({
               : t('Configure auto-reload')
           }
           size={buttonSize}
+          analyticsParams={{
+            surface: reason,
+            escalation,
+            denial_reason: denialReason ?? null,
+          }}
           {...actionProps}
-          onConfigureAutoReload={trackedAction(
-            'configure',
-            actionProps.onConfigureAutoReload
-          )}
-          onRequestCredits={trackedAction('request', actionProps.onRequestCredits)}
         />
       </Stack>
     </NoticeAlert>
@@ -280,11 +268,16 @@ function SeerOutOfCreditsAction({
   escalation,
   configureLabel,
   size,
+  analyticsParams,
   onConfigureAutoReload,
   onRequestCredits,
   isRequestingCredits,
   hasRequestedCredits,
-}: {configureLabel: string; size: ButtonProps['size']} & Pick<
+}: {
+  analyticsParams: ButtonProps['analyticsParams'];
+  configureLabel: string;
+  size: ButtonProps['size'];
+} & Pick<
   SeerOutOfCreditsNoticeProps,
   | 'escalation'
   | 'onConfigureAutoReload'
@@ -294,7 +287,13 @@ function SeerOutOfCreditsAction({
 >) {
   if (escalation === 'configure' && onConfigureAutoReload) {
     return (
-      <Button size={size} onClick={onConfigureAutoReload}>
+      <Button
+        size={size}
+        onClick={onConfigureAutoReload}
+        analyticsEventKey="seer_credits.notice_button_clicked"
+        analyticsEventName="Seer Credits: Notice Button Clicked"
+        analyticsParams={{...analyticsParams, action: 'configure'}}
+      >
         {configureLabel}
       </Button>
     );
@@ -304,6 +303,9 @@ function SeerOutOfCreditsAction({
     return (
       <SeerContactAdminButton
         size={size}
+        analyticsEventKey="seer_credits.notice_button_clicked"
+        analyticsEventName="Seer Credits: Notice Button Clicked"
+        analyticsParams={{...analyticsParams, action: 'request'}}
         onRequestCredits={onRequestCredits}
         isRequestingCredits={isRequestingCredits}
         hasRequestedCredits={hasRequestedCredits}
@@ -323,7 +325,10 @@ export function SeerContactAdminButton({
   isRequestingCredits,
   hasRequestedCredits,
   ...buttonProps
-}: Pick<ButtonProps, 'size' | 'variant'> &
+}: Pick<
+  ButtonProps,
+  'size' | 'variant' | 'analyticsEventKey' | 'analyticsEventName' | 'analyticsParams'
+> &
   Pick<SeerOutOfCreditsNoticeProps, 'isRequestingCredits' | 'hasRequestedCredits'> & {
     onRequestCredits: () => void;
   }) {
