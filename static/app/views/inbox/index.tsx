@@ -1,5 +1,7 @@
 import {Fragment, useEffect, useRef} from 'react';
 import {Outlet, useMatches} from 'react-router';
+import {useTheme} from '@emotion/react';
+import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
 import {
   useInfiniteQuery,
@@ -9,9 +11,9 @@ import {
 } from '@tanstack/react-query';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
-import {Button} from '@sentry/scraps/button';
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
 import {SplitPanel} from '@sentry/scraps/splitPanel';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
@@ -261,10 +263,83 @@ function InboxContent() {
   const subjectId = previewMatch?.params.id;
   const selectedSubject =
     subjectType && subjectId ? {type: subjectType, id: subjectId} : null;
+  const organization = useOrganization();
+  const theme = useTheme();
+  // On narrow screens, the split view turns into separate list and details views
+  const isSplitView = useResponsivePropValue({zero: false, '4xl': true});
   const [storedSize, setStoredSize] = useSyncedLocalStorageState(
     INBOX_LIST_SIZE_STORAGE_KEY,
     INBOX_LIST_DEFAULT_SIZE
   );
+
+  const list = (
+    <Stack
+      as="section"
+      aria-label={t('Inbox items')}
+      flex={1}
+      minWidth={0}
+      minHeight={0}
+      // Stays mounted while hidden so its loaded pages and checkbox state are kept.
+      display={selectedSubject && !isSplitView ? 'none' : 'flex'}
+    >
+      <InboxList
+        filters={filters}
+        setFilters={setFilters}
+        selectedSubject={selectedSubject}
+      />
+    </Stack>
+  );
+
+  const preview = (
+    <Stack
+      as="section"
+      aria-label={t('Inbox item preview')}
+      flex={1}
+      minWidth={0}
+      minHeight={0}
+      display={selectedSubject || isSplitView ? 'flex' : 'none'}
+    >
+      {selectedSubject && !isSplitView && (
+        <Flex
+          align="center"
+          padding="md xl"
+          minHeight={theme.form.sm.height}
+          borderBottomColor="primary"
+          flexShrink={0}
+        >
+          <LinkButton
+            size="xs"
+            variant="link"
+            icon={<IconArrow direction="left" />}
+            to={{pathname: `/organizations/${organization.slug}/inbox/`, query: filters}}
+          >
+            {t('Back to inbox')}
+          </LinkButton>
+        </Flex>
+      )}
+      {/* Keyed so that selecting another item starts the preview scrolled to the top */}
+      <Stack
+        key={selectedSubject ? `${subjectType}:${subjectId}` : undefined}
+        flex={1}
+        minHeight={0}
+        overflowY="auto"
+      >
+        <AnalyticsArea name="inbox.preview" overrideParent>
+          <Outlet />
+        </AnalyticsArea>
+      </Stack>
+    </Stack>
+  );
+
+  if (!isSplitView) {
+    return (
+      <Stack flex={1} minWidth={0} minHeight={0}>
+        {list}
+        {preview}
+      </Stack>
+    );
+  }
+
   return (
     <SplitPanel
       defaultSize={INBOX_LIST_DEFAULT_SIZE}
@@ -272,26 +347,8 @@ function InboxContent() {
       minSize={INBOX_LIST_MIN_SIZE}
       maxSize={INBOX_LIST_MAX_SIZE}
       onResizeEnd={({endSize}) => setStoredSize(endSize)}
-      sized={
-        <InboxList
-          filters={filters}
-          setFilters={setFilters}
-          selectedSubject={selectedSubject}
-        />
-      }
-      fill={
-        // Keyed so that selecting another item starts the preview scrolled to the top.
-        <Stack
-          key={selectedSubject ? `${subjectType}:${subjectId}` : undefined}
-          flex={1}
-          minHeight={0}
-          overflowY="auto"
-        >
-          <AnalyticsArea name="inbox.preview" overrideParent>
-            <Outlet />
-          </AnalyticsArea>
-        </Stack>
-      }
+      sized={list}
+      fill={preview}
     />
   );
 }
