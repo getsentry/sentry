@@ -661,7 +661,7 @@ describe('GlobalCommandPaletteActions - Seer XRay Mode gating', () => {
   });
 });
 
-describe('GlobalCommandPaletteActions - dark theme picker', () => {
+describe('GlobalCommandPaletteActions - Appearance', () => {
   function renderPalette(organization: ReturnType<typeof OrganizationFixture>) {
     mockOrgApis(organization);
     render(
@@ -679,7 +679,44 @@ describe('GlobalCommandPaletteActions - dark theme picker', () => {
     );
   }
 
-  it('saves the picked dark theme with the theme-variants feature', async () => {
+  beforeEach(() => {
+    const user = UserFixture();
+    ConfigStore.set('user', {
+      ...user,
+      options: {...user.options, theme: 'dark', themeVariantDark: 'ash'},
+    });
+  });
+
+  it('shows the current color scheme and theme variant', async () => {
+    renderPalette(OrganizationFixture({features: ['theme-variants']}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'Change theme');
+
+    expect(
+      await screen.findByRole('option', {name: 'Change theme: Dark / Ash'})
+    ).toBeInTheDocument();
+  });
+
+  it('saves the picked color scheme', async () => {
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/users/me/',
+      method: 'PUT',
+      body: UserFixture(),
+      match: [MockApiClient.matchData({options: {theme: 'system'}})],
+    });
+    renderPalette(OrganizationFixture({features: ['theme-variants']}));
+
+    const input = await screen.findByRole('searchbox', {name: 'Search commands'});
+    await userEvent.type(input, 'Default to system');
+    await userEvent.click(
+      await screen.findByRole('option', {name: /Color scheme.*Default to system/})
+    );
+
+    await waitFor(() => expect(saveRequest).toHaveBeenCalled());
+  });
+
+  it('saves the picked theme variant', async () => {
     const saveRequest = MockApiClient.addMockResponse({
       url: '/users/me/',
       method: 'PUT',
@@ -691,21 +728,22 @@ describe('GlobalCommandPaletteActions - dark theme picker', () => {
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
     await userEvent.type(input, 'Midnight');
     await userEvent.click(
-      await screen.findByRole('option', {name: /Change Dark Theme.*Midnight/})
+      await screen.findByRole('option', {name: /Theme variant.*Midnight/})
     );
 
     await waitFor(() => expect(saveRequest).toHaveBeenCalled());
   });
 
-  it('hides the dark theme picker without the theme-variants feature', async () => {
+  it('keeps Change Color Theme without the theme-variants feature', async () => {
     renderPalette(OrganizationFixture({features: []}));
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'Midnight');
+    await userEvent.type(input, 'theme');
 
     expect(
-      screen.queryByRole('option', {name: /Change Dark Theme/})
-    ).not.toBeInTheDocument();
+      await screen.findAllByRole('option', {name: /Change Color Theme/})
+    ).not.toHaveLength(0);
+    expect(screen.queryByRole('option', {name: /Change theme:/})).not.toBeInTheDocument();
   });
 });
 

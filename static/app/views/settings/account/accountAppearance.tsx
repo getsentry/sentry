@@ -11,7 +11,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
-import {THEME_OPTIONS, themeSchema} from './accountDetails';
+import {themeSchema} from './accountDetails';
+import {THEME_OPTIONS} from './themeOptions';
 import {ThemeVariantPicker} from './themeVariantPicker';
 
 const appearanceSchema = z.object({theme: themeSchema});

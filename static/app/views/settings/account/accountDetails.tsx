@@ -24,6 +24,8 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
+import {THEME_OPTIONS} from './themeOptions';
+
 // The avatar endpoint ("/users/me/avatar/") returns a User-like type without `options` and other properties that are present in User
 export type ChangeAvatarUser = Omit<
   User,
@@ -64,12 +66,6 @@ const preferencesSchema = z.object({
 });
 
 type Preferences = z.infer<typeof preferencesSchema>;
-
-export const THEME_OPTIONS: Array<{label: string; value: User['options']['theme']}> = [
-  {value: 'light', label: t('Light')},
-  {value: 'dark', label: t('Dark')},
-  {value: 'system', label: t('Default to system')},
-];
 
 const LANGUAGE_OPTIONS = languages.map(([value, label]) => ({value, label}));
 
