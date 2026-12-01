@@ -1,13 +1,11 @@
-import {Fragment, useMemo} from 'react';
-import styled from '@emotion/styled';
+import {Fragment} from 'react';
 import {IconInfo} from '@sentry/icons/info';
 
 import {InlineCode} from '@sentry/scraps/code';
 import {Flex, Stack} from '@sentry/scraps/layout';
+import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
-import {NumberField} from 'sentry/components/forms/fields/numberField';
-import {SegmentedRadioField} from 'sentry/components/forms/fields/segmentedRadioField';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t, tct} from 'sentry/locale';
@@ -15,9 +13,9 @@ import {
   DETECTOR_PRIORITY_LEVEL_TO_PRIORITY_LEVEL,
   DetectorPriorityLevel,
 } from 'sentry/types/workflowEngine/dataConditions';
-import {useProjects} from 'sentry/utils/useProjects';
+import {DetectorRadioCards} from 'sentry/views/detectors/components/forms/common/detectorRadioCards';
+import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/scraps/common/useDetectorFormProject';
 import {PriorityDot} from 'sentry/views/detectors/components/priorityDot';
-import type {Platform} from 'sentry/views/preprod/types/sharedTypes';
 import {
   getMetricLabelForPlatform,
   guessPlatformForProject,
@@ -26,61 +24,56 @@ import {
   METRIC_OPTIONS,
 } from 'sentry/views/settings/project/preprod/types';
 
-import {
-  PREPROD_DETECTOR_FORM_FIELDS,
-  usePreprodDetectorFormField,
-} from './mobileBuildFormData';
-
-function getMetricOptions(platform: Platform | undefined): Array<[string, string]> {
-  return METRIC_OPTIONS.map(({value}) => [
-    value,
-    getMetricLabelForPlatform(value, platform),
-  ]);
-}
-
-function getThresholdTypeOptions(): Array<[string, string, string]> {
-  return MEASUREMENT_OPTIONS.map(({value, label, description}) => [
-    value,
-    label,
-    description,
-  ]);
-}
+import {usePreprodDetectorForm, usePreprodDetectorFormField} from './mobileBuildFormData';
 
 export function MobileBuildDetectSection() {
-  const thresholdType =
-    usePreprodDetectorFormField(PREPROD_DETECTOR_FORM_FIELDS.thresholdType) ?? 'absolute';
-  const projectId = usePreprodDetectorFormField(PREPROD_DETECTOR_FORM_FIELDS.projectId);
-  const {projects} = useProjects();
-
-  const project = projects.find(p => p.id === projectId);
-  const maybePlatform = project ? guessPlatformForProject(project) : undefined;
-
-  const metricOptions = useMemo(() => getMetricOptions(maybePlatform), [maybePlatform]);
-  const thresholdTypeOptions = useMemo(() => getThresholdTypeOptions(), []);
+  const form = usePreprodDetectorForm();
+  const thresholdType = usePreprodDetectorFormField('thresholdType');
+  const platform = guessPlatformForProject(useDetectorFormProject());
 
   return (
     <Fragment>
       <Container>
         <FormSection step={2} title={t('Choose Your Measurement')}>
-          <MetricField
-            name={PREPROD_DETECTOR_FORM_FIELDS.measurement}
-            choices={metricOptions}
-            inline={false}
-            flexibleControlStateSize
-            preserveOnUnmount
-          />
+          <form.AppField name="measurement">
+            {field => (
+              <field.Base<HTMLDivElement>>
+                {props => (
+                  <DetectorRadioCards
+                    {...props}
+                    aria-label={t('Measurement')}
+                    maxWidth="420px"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    options={METRIC_OPTIONS.map(({value}) => ({
+                      value,
+                      label: getMetricLabelForPlatform(value, platform),
+                    }))}
+                  />
+                )}
+              </field.Base>
+            )}
+          </form.AppField>
         </FormSection>
       </Container>
 
       <Container>
         <FormSection step={3} title={t('Issue Detection')}>
-          <MeasurementField
-            name={PREPROD_DETECTOR_FORM_FIELDS.thresholdType}
-            choices={thresholdTypeOptions}
-            inline={false}
-            flexibleControlStateSize
-            preserveOnUnmount
-          />
+          <form.AppField name="thresholdType">
+            {field => (
+              <field.Base<HTMLDivElement>>
+                {props => (
+                  <DetectorRadioCards
+                    {...props}
+                    aria-label={t('Threshold type')}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    options={MEASUREMENT_OPTIONS}
+                  />
+                )}
+              </field.Base>
+            )}
+          </form.AppField>
           {isDiffThreshold(thresholdType) && (
             <Flex align="center" gap="sm">
               <IconInfo size="xs" />
@@ -96,152 +89,71 @@ export function MobileBuildDetectSection() {
               </Text>
             </Flex>
           )}
-          <ThresholdSection thresholdType={thresholdType} />
+          <Separator orientation="horizontal" />
+          <Stack gap="sm">
+            <Text bold>{t('Define threshold & set priority')}</Text>
+            <Text variant="muted">
+              {t('Issues will be created when the query value passes the set threshold.')}
+            </Text>
+            <Stack gap="lg">
+              <PriorityRow priority={DetectorPriorityLevel.HIGH} />
+              <PriorityRow priority={DetectorPriorityLevel.LOW} />
+            </Stack>
+          </Stack>
         </FormSection>
       </Container>
     </Fragment>
   );
 }
 
-function ThresholdSection({
-  thresholdType,
-}: {
-  thresholdType: 'absolute' | 'absolute_diff' | 'relative_diff';
-}) {
-  const isPercentage = thresholdType === 'relative_diff';
-
-  return (
-    <section>
-      <DefineThresholdParagraph>
-        <Text bold>{t('Define threshold & set priority')}</Text>
-        <Text variant="muted">
-          {t('Issues will be created when the query value passes the set threshold.')}
-        </Text>
-      </DefineThresholdParagraph>
-      <Stack marginTop="md" gap="xl">
-        <PriorityRow priority={DetectorPriorityLevel.HIGH} isPercentage={isPercentage} />
-        <PriorityRow priority={DetectorPriorityLevel.LOW} isPercentage={isPercentage} />
-      </Stack>
-    </section>
-  );
-}
-
-type SupportedPriorityLevel = Extract<
-  DetectorPriorityLevel,
-  DetectorPriorityLevel.HIGH | DetectorPriorityLevel.LOW
->;
-
-function validateAtLeastOneThreshold({
-  id,
-  form,
-}: {
-  form: Record<string, any>;
-  id: string;
-}): Array<[string, string]> {
-  const high = form[PREPROD_DETECTOR_FORM_FIELDS.highThreshold];
-  const low = form[PREPROD_DETECTOR_FORM_FIELDS.lowThreshold];
-
-  if (!high && !low) {
-    return [[id, t('At least one threshold is required')]];
-  }
-  return [];
-}
-
 function PriorityRow({
   priority,
-  isPercentage,
 }: {
-  isPercentage: boolean;
-  priority: SupportedPriorityLevel;
+  priority: DetectorPriorityLevel.HIGH | DetectorPriorityLevel.LOW;
 }) {
-  let priorityLabel: string;
-  let thresholdFieldName: string;
-  switch (priority) {
-    case DetectorPriorityLevel.HIGH:
-      priorityLabel = t('High priority');
-      thresholdFieldName = PREPROD_DETECTOR_FORM_FIELDS.highThreshold;
-      break;
-    case DetectorPriorityLevel.LOW:
-      priorityLabel = t('Low priority');
-      thresholdFieldName = PREPROD_DETECTOR_FORM_FIELDS.lowThreshold;
-      break;
-    default:
-      return null;
-  }
+  const form = usePreprodDetectorForm();
+  const thresholdType = usePreprodDetectorFormField('thresholdType');
+  const isHigh = priority === DetectorPriorityLevel.HIGH;
+  const label = isHigh ? t('High priority') : t('Low priority');
+  const name = isHigh ? 'highThreshold' : 'lowThreshold';
 
   return (
-    <Flex align="center" gap="md">
-      <PriorityDot priority={DETECTOR_PRIORITY_LEVEL_TO_PRIORITY_LEVEL[priority]} />
-      <PriorityLabel>{priorityLabel}</PriorityLabel>
-      <Flex align="center" gap="md">
-        <ThresholdField
-          name={thresholdFieldName}
-          placeholder="-"
-          hideLabel
-          inline
-          required={false}
-          validate={
-            priority === DetectorPriorityLevel.HIGH
-              ? validateAtLeastOneThreshold
-              : undefined
-          }
-          preserveOnUnmount
-        />
-        <ThresholdSuffix>{isPercentage ? '%' : 'MB'}</ThresholdSuffix>
-      </Flex>
-    </Flex>
+    <form.AppField
+      name={name}
+      validators={
+        isHigh
+          ? {
+              onChangeListenTo: ['lowThreshold'],
+              onDynamic: ({value}) =>
+                value || form.getFieldValue('lowThreshold')
+                  ? undefined
+                  : t('At least one threshold is required'),
+            }
+          : undefined
+      }
+    >
+      {field => (
+        <Flex align="center" gap="md">
+          <PriorityDot priority={DETECTOR_PRIORITY_LEVEL_TO_PRIORITY_LEVEL[priority]} />
+          <Stack width="120px">
+            <field.Meta.Label>{label}</field.Meta.Label>
+          </Stack>
+          <Stack width="120px">
+            <field.Input
+              type="number"
+              step="any"
+              placeholder="-"
+              value={field.state.value}
+              onChange={field.handleChange}
+              trailingItems={
+                <Text variant="muted">
+                  {thresholdType === 'relative_diff' ? '%' : 'MB'}
+                </Text>
+              }
+            />
+          </Stack>
+        </Flex>
+      )}
+    </form.AppField>
   );
 }
-
-const MetricField = styled(SegmentedRadioField)`
-  padding-left: 0;
-  padding-block: ${p => p.theme.space.md};
-  border-bottom: none;
-  max-width: 420px;
-
-  > div {
-    padding: 0;
-  }
-`;
-
-const MeasurementField = styled(SegmentedRadioField)`
-  padding-left: 0;
-  padding-block: ${p => p.theme.space.md};
-  border-bottom: none;
-  max-width: 840px;
-
-  > div {
-    padding: 0;
-  }
-`;
-
-const DefineThresholdParagraph = styled('div')`
-  display: flex;
-  gap: ${p => p.theme.space.sm};
-  flex-direction: column;
-  margin-bottom: ${p => p.theme.space.sm};
-  padding-top: ${p => p.theme.space.lg};
-  margin-top: ${p => p.theme.space.md};
-  border-top: 1px solid ${p => p.theme.tokens.border.primary};
-`;
-
-const PriorityLabel = styled('span')`
-  min-width: 120px;
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-`;
-
-const ThresholdField = styled(NumberField)`
-  padding: 0;
-  margin: 0;
-  border: none;
-
-  > div {
-    padding: 0;
-    width: 10ch;
-  }
-`;
-
-const ThresholdSuffix = styled('span')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.md};
-`;

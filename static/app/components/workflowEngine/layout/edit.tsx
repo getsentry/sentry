@@ -1,3 +1,4 @@
+import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import type {CSS} from '@sentry/scraps/cssTypes';
@@ -21,13 +22,26 @@ interface EditLayoutProps {
    * Expected to include `<EditLayout.Body>`, `<EditLayout.Header>`, and `<EditLayout.Footer>` components.
    */
   children: React.ReactNode;
+  formId?: string;
 }
 
-function EditLayoutComponent({children}: EditLayoutProps) {
+const EditLayoutContainer = styled(FullHeightForm)<{formId?: string}>`
+  ${p =>
+    p.formId &&
+    css`
+      [id='${p.formId}'] {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+      }
+    `}
+`;
+
+function EditLayoutComponent({children, formId}: EditLayoutProps) {
   return (
-    <FullHeightForm>
+    <EditLayoutContainer formId={formId}>
       <Stack flex="unset">{children}</Stack>
-    </FullHeightForm>
+    </EditLayoutContainer>
   );
 }
 
@@ -146,7 +160,14 @@ function Footer({children, label, maxWidth}: FooterProps) {
   );
 }
 
-export const EditLayout = Object.assign(EditLayoutComponent, {Body, Footer});
+export const EditLayout = Object.assign(EditLayoutComponent, {
+  Header,
+  HeaderContent,
+  Actions,
+  HeaderFields,
+  Body,
+  Footer,
+});
 
 /**
  * This component is for forms still using the legacy `FormModel` system.
