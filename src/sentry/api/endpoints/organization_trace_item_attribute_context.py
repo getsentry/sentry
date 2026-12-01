@@ -4,7 +4,7 @@ from typing import Any, Literal, Never
 from django.db import router, transaction
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import ParseError, PermissionDenied
+from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType as ProtoTraceItemType
@@ -46,7 +46,6 @@ from sentry.apidocs.response_types import (
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
-from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidSearchQuery
 from sentry.explore.models import (
     TraceItemAttributeContext,
@@ -402,9 +401,8 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         Delete the authored context for a custom trace item attribute, from a single
         project or from the whole organization when all projects (`-1`) are requested.
         Deleting a project's context makes it go back to any organization-wide context.
-        Deleting organization-wide context requires access to every project. The attribute
-        doesn't need to be in stored data, and returns `204` even when there is no context
-        to delete.
+        The attribute doesn't need to be in stored data, and returns `204` even when there
+        is no context to delete.
         """
         if not self.has_feature(organization, request):
             return Response(status=404)
@@ -415,15 +413,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         data = serializer.validated_data
 
         snuba_params, scope_project = self.get_context_scope(request, organization)
-        if (
-            scope_project is None
-            and Project.objects.filter(organization_id=organization.id, status=ObjectStatus.ACTIVE)
-            .exclude(id__in=snuba_params.project_ids)
-            .exists()
-        ):
-            raise PermissionDenied(
-                "Deleting organization-wide context requires access to every project."
-            )
 
         internal_names: dict[str, str] = {}
         for dataset in data["dataset"]:
