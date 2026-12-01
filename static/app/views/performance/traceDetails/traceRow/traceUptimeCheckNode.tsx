@@ -4,14 +4,15 @@ import {IconSentry} from '@sentry/icons/sentry';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {TraceIcons} from 'sentry/views/performance/traceDetails/traceIcons';
 import type {UptimeCheckNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/uptimeCheckNode';
-import {TraceBar} from 'sentry/views/performance/traceDetails/traceRow/traceBar';
+
+import {TraceBar} from './traceBar';
 import {
   maybeFocusTraceRow,
   TRACE_COUNT_FORMATTER,
   TraceChildrenButton,
   TraceRowConnectors,
   type TraceRowProps,
-} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
+} from './traceRow';
 
 export function TraceUptimeCheckNodeRow(props: TraceRowProps<UptimeCheckNode>) {
   const spanId = props.node.id;
@@ -35,7 +36,6 @@ export function TraceUptimeCheckNodeRow(props: TraceRowProps<UptimeCheckNode>) {
       <div
         className="TraceLeftColumn"
         ref={props.registerListColumnRef}
-        // oxlint-disable-next-line react/refs
         onDoubleClick={props.onRowDoubleClick}
       >
         <div className="TraceLeftColumnInner" style={props.listColumnStyle}>

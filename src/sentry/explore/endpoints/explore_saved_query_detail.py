@@ -128,7 +128,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot modify prebuilt queries")
+            raise ParseError(detail="Cannot modify prebuilt queries")
 
         try:
             params = self.get_filter_params(
@@ -152,6 +152,9 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
             query=data["query"],
             dataset=data["dataset"],
             changed_reason=None,
+            query_priority=(
+                data["query_priority"] if "query_priority" in data else query.query_priority
+            ),
         )
 
         query.set_projects(data["project_ids"])
@@ -163,6 +166,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         parameters=[GlobalParams.ORG_ID_OR_SLUG, ExploreSavedQueryParams.EXPLORE_SAVED_QUERY_ID],
         responses={
             204: RESPONSE_NO_CONTENT,
+            400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
@@ -179,36 +183,56 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot delete prebuilt queries")
+            raise ParseError(detail="Cannot delete prebuilt queries")
 
         query.delete()
 
         return Response(status=204)
 
 
+class ExploreSavedQueryVisitPermission(ExploreSavedQueryPermission):
+    # Anyone who can read a saved query can record a visit to it. A visit only updates
+    # metadata (visit count and last visited times), not the query itself. Only the UI
+    # records visits, so the endpoint accepts saved_query:read alone; every role grants it.
+    scope_map = {"POST": ["saved_query:read"]}
+
+
+@extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class ExploreSavedQueryVisitEndpoint(ExploreSavedQueryBase):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (ExploreSavedQueryVisitPermission,)
 
     def has_feature(self, organization: Organization, request: Request) -> bool:
         return features.has(
             "organizations:visibility-explore-view", organization, actor=request.user
         )
 
+    @extend_schema(
+        operation_id="Record a Visit to an Organization's Explore Saved Query",
+        parameters=[GlobalParams.ORG_ID_OR_SLUG, ExploreSavedQueryParams.EXPLORE_SAVED_QUERY_ID],
+        request=None,
+        responses={
+            204: RESPONSE_NO_CONTENT,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
     def post(
         self, request: Request, organization: Organization, query: ExploreSavedQuery
-    ) -> Response:
+    ) -> Response[None]:
         """
-        Update last_visited and increment visits counter
+        Record that the requesting user visited a saved query. Increments the query's
+        visit count and updates its last visited time.
         """
         if not self.has_feature(organization, request):
             return self.respond(status=404)
 
         self.check_object_permissions(request, query)
 
-        query.visits = cast(int, F("visits") + 1)
+        query.visits = F("visits") + 1
         query.last_visited = timezone.now()
         query.save(update_fields=["visits", "last_visited"])
 

@@ -17,6 +17,7 @@ from sentry.integrations.services.integration.model import (
     RpcIntegrationIdentityContext,
     RpcOrganizationContext,
     RpcOrganizationContextList,
+    RpcScmRepoSyncState,
 )
 from sentry.silo.base import SiloMode
 
@@ -324,7 +325,7 @@ class IntegrationService(RpcService):
     @rpc_method
     @abstractmethod
     def get_access_token(
-        self, *, integration_id: int, organization_id: int
+        self, *, integration_id: int, organization_id: int, force_refresh: bool = False
     ) -> RpcAccessToken | None:
         """Return an access token for the integration's provider, minted or refreshed in control.
 
@@ -332,7 +333,9 @@ class IntegrationService(RpcService):
         can't retry after a 401, so the token has at least five minutes left. A GitLab instance
         can configure tokens that last under ten minutes; those have at least half their
         lifetime left instead. For a new token once ``expires_at`` passes, call this again.
-        Supports GitHub, GitHub Enterprise, Cursor Origin and GitLab.
+        Supports GitHub, GitHub Enterprise, Cursor Origin, GitLab and Linear.
+        ``force_refresh`` obtains a replacement for a rejected Linear token; other providers
+        do not support forced renewal through this method and return None when requested.
 
         None when the organization has no active install of an active integration with that id
         from one of those providers, or when there's no token to give (the provider refused or
@@ -358,6 +361,20 @@ class IntegrationService(RpcService):
 
         None when the integration is missing, not GitHub, not active, or not
         installed on that organization.
+        """
+
+    @rpc_method
+    @abstractmethod
+    def get_scm_repo_sync_state(
+        self,
+        *,
+        organization_id: int,
+        providers: list[str],
+        sync_integration_ids: list[int] | None = None,
+    ) -> RpcScmRepoSyncState:
+        """Whether supported SCM is connected, and sync state for the selected active integrations.
+
+        With no IDs supplied, check syncs for all active integrations from these providers.
         """
 
     @rpc_method

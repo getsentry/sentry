@@ -104,6 +104,7 @@ class ProcessedTimeseries:
     transformation_aliases: dict[int, str] = field(default_factory=dict)
     transformation_flags: dict[int, TimeseriesTransformationFlags] = field(default_factory=dict)
     comparison_transformation_flags: TimeseriesTransformationFlags | None = None
+    externally_scoped: bool = False
 
 
 @dataclass
@@ -180,6 +181,25 @@ def check_timeseries_has_data(timeseries: SnubaData, y_axes: list[str]) -> bool:
             if row[axis] and row[axis] != 0:
                 return True
     return False
+
+
+def build_empty_timeseries(
+    params: SnubaParams, aggregates: list[ResolvedColumn], *, zerofill_timeseries: bool
+) -> SnubaData:
+    """Build the buckets for a timeseries query that returned no results."""
+    timeseries = zerofill(
+        [],
+        params.start_date,
+        params.end_date,
+        params.timeseries_granularity_secs,
+        ["time"],
+    )
+    if not zerofill_timeseries:
+        # Serializers default a missing value to 0, so mark each bucket as empty explicitly
+        for row in timeseries:
+            for aggregate in aggregates:
+                row[aggregate.public_alias] = None
+    return timeseries
 
 
 def apply_resolved_literals(timeseries: SnubaData, resolved_fields: list[ResolvedColumn]) -> None:
@@ -834,9 +854,10 @@ class RPCBase:
 
         series_by_label = {series.label: series for series in timeseries_list}
         output_timestamps = [row["time"] for row in result.timeseries]
-        for axis_index, pipeline in transformations.items():
+        for axis_index, axis_transformations in transformations.items():
             has_fill = any(
-                isinstance(transformation, FillTransformation) for transformation in pipeline
+                isinstance(transformation, FillTransformation)
+                for transformation in axis_transformations
             )
             series = series_by_label.get(y_axes[axis_index])
             timestamps = (
@@ -857,7 +878,7 @@ class RPCBase:
             )
             filled = [False] * len(values)
             smoothed = [False] * len(values)
-            for transformation in pipeline:
+            for transformation in axis_transformations:
                 if isinstance(transformation, FillTransformation):
                     filled_timeseries = fill_timeseries(timestamps, values, config=transformation)
                     values = filled_timeseries.values
@@ -933,12 +954,13 @@ class RPCBase:
         TimeSeriesRequest,
         list[ResolvedColumn],
         list[ResolvedAttribute],
+        bool,
     ]:
         selected_equations, selected_axes = arithmetic.categorize_columns(
             list(dict.fromkeys(y_axes))
         )
-        (functions, _) = search_resolver.resolve_functions(selected_axes)
-        equations, _ = search_resolver.resolve_equations(selected_equations)
+        functions, function_contexts = search_resolver.resolve_functions(selected_axes)
+        equations, equation_contexts = search_resolver.resolve_equations(selected_equations)
         groupbys, groupby_contexts = search_resolver.resolve_attributes(groupby)
 
         timeseries_filter, params = cls.update_timestamps(params, search_resolver)
@@ -947,10 +969,21 @@ class RPCBase:
             sampling_mode=sampling_mode,
             filter_project=cls.filter_project,
         )
-        query, _, _ = search_resolver.resolve_query_with_columns(
+        query, _, query_contexts = search_resolver.resolve_query_with_columns(
             query_string,
             selected_axes,
             selected_equations,
+        )
+        externally_scoped = any(
+            column.externally_scoped for column in (*functions, *equations, *groupbys)
+        ) or any(
+            context is not None and context.externally_scoped
+            for context in (
+                *function_contexts,
+                *equation_contexts,
+                *groupby_contexts,
+                *query_contexts,
+            )
         )
 
         cross_trace_queries = cls.get_cross_trace_queries(
@@ -1005,6 +1038,7 @@ class RPCBase:
             ),
             (functions + equations),
             groupbys,
+            externally_scoped,
         )
 
     @classmethod
@@ -1021,12 +1055,14 @@ class RPCBase:
         comparison_delta: timedelta | None = None,
         additional_queries: AdditionalQueries | None = None,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        search_resolver: SearchResolver | None = None,
     ) -> SnubaTSResult:
         """Make the query"""
         cls.validate_granularity(params)
         comparison_params = params.copy()
-        search_resolver = cls.get_resolver(params, config)
-        rpc_request, aggregates, groupbys = cls.get_timeseries_query(
+        if search_resolver is None:
+            search_resolver = cls.get_resolver(params, config)
+        rpc_request, aggregates, groupbys, externally_scoped = cls.get_timeseries_query(
             search_resolver=search_resolver,
             params=params,
             query_string=query_string,
@@ -1059,14 +1095,10 @@ class RPCBase:
                 for attr in ["timeseries", "confidence", "sample_count", "sampling_rate"]:
                     for existing, new in zip(getattr(result, attr), getattr(processed, attr)):
                         existing.update(new)
-        if len(result.timeseries) == 0 and config.zerofill_timeseries:
-            # The rpc only zerofills for us when there are results, if there aren't any we have to do it ourselves
-            result.timeseries = zerofill(
-                [],
-                params.start_date,
-                params.end_date,
-                params.timeseries_granularity_secs,
-                ["time"],
+        if len(result.timeseries) == 0:
+            # The rpc only returns buckets when there are results, if there aren't any we have to build them ourselves
+            result.timeseries = build_empty_timeseries(
+                params, aggregates, zerofill_timeseries=config.zerofill_timeseries
             )
         apply_resolved_literals(result.timeseries, aggregates)
 
@@ -1085,15 +1117,17 @@ class RPCBase:
             comp_query_params.end = comp_query_params.end_date - comparison_delta
 
             search_resolver = cls.get_resolver(comp_query_params, config)
-            comp_rpc_request, aggregates, groupbys = cls.get_timeseries_query(
-                search_resolver=search_resolver,
-                params=comp_query_params,
-                query_string=query_string,
-                y_axes=y_axes,
-                groupby=[],
-                referrer=referrer,
-                sampling_mode=sampling_mode,
-                additional_queries=additional_queries,
+            comp_rpc_request, aggregates, groupbys, comparison_externally_scoped = (
+                cls.get_timeseries_query(
+                    search_resolver=search_resolver,
+                    params=comp_query_params,
+                    query_string=query_string,
+                    y_axes=y_axes,
+                    groupby=[],
+                    referrer=referrer,
+                    sampling_mode=sampling_mode,
+                    additional_queries=additional_queries,
+                )
             )
             comp_rpc_response = snuba_rpc.timeseries_rpc([comp_rpc_request])[0]
 
@@ -1115,7 +1149,9 @@ class RPCBase:
             result.comparison_transformation_flags = processed.transformation_flags.get(0)
             for existing, new in zip(result.timeseries, processed.timeseries):
                 existing["comparisonCount"] = new.get(comparison_column, 0)
+            externally_scoped = externally_scoped or comparison_externally_scoped
 
+        result.externally_scoped = externally_scoped
         return SnubaTSResult(
             {"data": result.timeseries, "processed_timeseries": result, "meta": final_meta},
             params.start,
@@ -1128,6 +1164,11 @@ class RPCBase:
     def build_top_event_conditions(
         cls, resolver: SearchResolver, top_events: EAPResponse, groupby_columns: list[str]
     ) -> Any:
+        exact_resolver = resolver
+        if resolver.params.case_insensitive:
+            exact_params = resolver.params.copy()
+            exact_params.case_insensitive = False
+            exact_resolver = replace(resolver, params=exact_params)
         conditions = []
         other_conditions = []
         for event in top_events["data"]:
@@ -1143,7 +1184,7 @@ class RPCBase:
                         ]
                 else:
                     value = event[key]
-                resolved_term, context = resolver.resolve_term(
+                resolved_term, context = exact_resolver.resolve_term(
                     SearchFilter(
                         key=SearchKey(name=key),
                         operator="=",
@@ -1152,7 +1193,7 @@ class RPCBase:
                 )
                 if resolved_term is not None:
                     row_conditions.extend(resolved_term)
-                other_term, context = resolver.resolve_term(
+                other_term, context = exact_resolver.resolve_term(
                     SearchFilter(
                         key=SearchKey(name=key),
                         operator="!=",
@@ -1243,7 +1284,7 @@ class RPCBase:
 
         """Make the queries"""
         other_params = params.copy()
-        rpc_request, aggregates, groupbys = cls.get_timeseries_query(
+        rpc_request, aggregates, groupbys, _ = cls.get_timeseries_query(
             search_resolver=search_resolver,
             params=params,
             query_string=query_string,
@@ -1256,7 +1297,7 @@ class RPCBase:
         )
         requests = [rpc_request]
         if include_other:
-            other_request, _, _ = cls.get_timeseries_query(
+            other_request, _, _, _ = cls.get_timeseries_query(
                 search_resolver=cls.get_resolver(other_params, config),
                 params=other_params,
                 query_string=query_string,

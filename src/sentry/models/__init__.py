@@ -5,6 +5,7 @@ from .apidevicecode import *  # NOQA
 from .apigrant import *  # NOQA
 from .apikey import *  # NOQA
 from .apiscopes import *  # NOQA
+from .apisetupcode import *  # NOQA
 from .apitoken import *  # NOQA
 from .artifactbundle import *  # NOQA
 from .assistant import *  # NOQA
@@ -46,7 +47,6 @@ from .groupenvironment import *  # NOQA
 from .grouphash import *  # NOQA
 from .grouphashmetadata import *  # NOQA
 from .grouphistory import *  # NOQA
-from .groupinbox import *  # NOQA
 from .grouplink import *  # NOQA
 from .groupmeta import *  # NOQA
 from .groupopenperiod import *  # NOQA

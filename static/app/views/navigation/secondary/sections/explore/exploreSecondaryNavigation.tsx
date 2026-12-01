@@ -1,8 +1,6 @@
 import {Fragment} from 'react';
 
-import {FeatureBadge} from '@sentry/scraps/badge';
-
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/views/explore/conversations/settings';
@@ -17,7 +15,6 @@ import {
   useInvestigationsEnabled,
 } from 'sentry/views/investigations/utils';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
-import {ExploreSavedQueryNavigationItems} from 'sentry/views/navigation/secondary/sections/explore/exploreSavedQueryNavigationItems';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {
@@ -25,6 +22,8 @@ import {
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
+
+import {ExploreSavedQueryNavigationItems} from './exploreSavedQueryNavigationItems';
 
 function ExploreSecondaryNavigationImpl() {
   const settingsV3 = useSettingsV3();
@@ -49,10 +48,7 @@ function ExploreSecondaryNavigationImpl() {
   // the explore-errors and discover-basic branches) but point elsewhere.
   const navItems: Array<{label: string; to: string; badge?: 'new' | 'beta' | 'alpha'}> =
     [];
-  if (
-    organization.features.includes('performance-view') &&
-    organization.features.includes('visibility-explore-view')
-  ) {
+  if (organization.features.includes('visibility-explore-view')) {
     navItems.push({label: 'Traces', to: `${baseUrl}/traces/`});
   }
   if (organization.features.includes('ourlogs-enabled')) {
@@ -65,10 +61,7 @@ function ExploreSecondaryNavigationImpl() {
     navItems.push({label: 'Errors', badge: 'alpha', to: `${baseUrl}/errors-v2/`});
   }
   if (organization.features.includes('discover-basic')) {
-    navItems.push({
-      label: 'Errors',
-      to: `${baseUrl}/errors/`,
-    });
+    navItems.push({label: 'Errors', to: `${baseUrl}/errors/`});
   }
   if (organization.features.includes('profiling')) {
     navItems.push({label: 'Profiles', to: `${baseUrl}/profiles/`});
@@ -77,13 +70,11 @@ function ExploreSecondaryNavigationImpl() {
     navItems.push({label: 'Replays', to: `${baseUrl}/replays/`});
   }
   navItems.push({label: 'Releases', to: `${baseUrl}/releases/`});
-  if (organization.features.includes('gen-ai-conversations')) {
-    navItems.push({
-      label: 'Agents',
-      badge: 'new',
-      to: `${baseUrl}/${EXPLORE_AGENTS_SUB_PATH}/`,
-    });
-  }
+  navItems.push({
+    label: 'Agents',
+    badge: 'new',
+    to: `${baseUrl}/${EXPLORE_AGENTS_SUB_PATH}/`,
+  });
   if (automationsEnabled) {
     navItems.push({label: 'Automations', badge: 'alpha', to: automationsPath});
   }
@@ -114,25 +105,27 @@ function ExploreSecondaryNavigationImpl() {
     })),
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>{t('Explore')}</SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Explore')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const mainTabs = [
+    {
+      id: 'explore-main',
+      label: t('Explore'),
+      content: (
         <SecondaryNavigation.Section id="explore-main">
           <SecondaryNavigation.List>
-            <Feature features={['performance-view']}>
-              <Feature features={['visibility-explore-view']}>
-                <SecondaryNavigation.ListItem>
-                  <SecondaryNavigation.Link
-                    to={`${baseUrl}/traces/`}
-                    analyticsItemName="explore_traces"
-                  >
-                    {t('Traces')}
-                  </SecondaryNavigation.Link>
-                </SecondaryNavigation.ListItem>
-              </Feature>
+            <Feature features={['visibility-explore-view']}>
+              <SecondaryNavigation.ListItem>
+                <SecondaryNavigation.Link
+                  to={`${baseUrl}/traces/`}
+                  analyticsItemName="explore_traces"
+                >
+                  {t('Traces')}
+                </SecondaryNavigation.Link>
+              </SecondaryNavigation.ListItem>
             </Feature>
             <Feature features="ourlogs-enabled">
               <SecondaryNavigation.ListItem>
@@ -160,8 +153,12 @@ function ExploreSecondaryNavigationImpl() {
                   to={`${baseUrl}/errors-v2/`}
                   activeTo={`${baseUrl}/errors-v2/`}
                   analyticsItemName="explore_errors"
-                  leadingItems={settingsV3 ? <FeatureBadge type="alpha" /> : null}
-                  trailingItems={settingsV3 ? null : <FeatureBadge type="alpha" />}
+                  leadingItems={
+                    settingsV3 ? <SecondaryNavigation.FeatureBadge type="alpha" /> : null
+                  }
+                  trailingItems={
+                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="alpha" />
+                  }
                 >
                   {t('Errors')}
                 </SecondaryNavigation.Link>
@@ -219,29 +216,35 @@ function ExploreSecondaryNavigationImpl() {
                 {t('Releases')}
               </SecondaryNavigation.Link>
             </SecondaryNavigation.ListItem>
-            <Feature features="gen-ai-conversations">
-              <SecondaryNavigation.ListItem>
-                <SecondaryNavigation.Link
-                  // TODO: Remove once query performance is improved - defaults to 24h to avoid slow loads
-                  to={{
-                    pathname: `${baseUrl}/${EXPLORE_AGENTS_SUB_PATH}/`,
-                    search: '?statsPeriod=24h&referrer=sidebar',
-                  }}
-                  analyticsItemName="explore_conversations"
-                  leadingItems={settingsV3 ? <FeatureBadge type="new" /> : null}
-                  trailingItems={settingsV3 ? null : <FeatureBadge type="new" />}
-                >
-                  {t('Agents')}
-                </SecondaryNavigation.Link>
-              </SecondaryNavigation.ListItem>
-            </Feature>
+            <SecondaryNavigation.ListItem>
+              <SecondaryNavigation.Link
+                // TODO: Remove once query performance is improved - defaults to 24h to avoid slow loads
+                to={{
+                  pathname: `${baseUrl}/${EXPLORE_AGENTS_SUB_PATH}/`,
+                  search: '?statsPeriod=24h&referrer=sidebar',
+                }}
+                analyticsItemName="explore_conversations"
+                leadingItems={
+                  settingsV3 ? <SecondaryNavigation.FeatureBadge type="new" /> : null
+                }
+                trailingItems={
+                  settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="new" />
+                }
+              >
+                {t('Agents')}
+              </SecondaryNavigation.Link>
+            </SecondaryNavigation.ListItem>
             {automationsEnabled && (
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
                   to={automationsPath}
                   analyticsItemName="explore_automations"
-                  leadingItems={settingsV3 ? <FeatureBadge type="alpha" /> : null}
-                  trailingItems={settingsV3 ? null : <FeatureBadge type="alpha" />}
+                  leadingItems={
+                    settingsV3 ? <SecondaryNavigation.FeatureBadge type="alpha" /> : null
+                  }
+                  trailingItems={
+                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="alpha" />
+                  }
                 >
                   {t('Automations')}
                 </SecondaryNavigation.Link>
@@ -252,8 +255,12 @@ function ExploreSecondaryNavigationImpl() {
                 <SecondaryNavigation.Link
                   to={investigationsPath}
                   analyticsItemName="explore_investigations"
-                  leadingItems={settingsV3 ? <FeatureBadge type="alpha" /> : null}
-                  trailingItems={settingsV3 ? null : <FeatureBadge type="alpha" />}
+                  leadingItems={
+                    settingsV3 ? <SecondaryNavigation.FeatureBadge type="alpha" /> : null
+                  }
+                  trailingItems={
+                    settingsV3 ? null : <SecondaryNavigation.FeatureBadge type="alpha" />
+                  }
                 >
                   {t('Investigations')}
                 </SecondaryNavigation.Link>
@@ -261,44 +268,70 @@ function ExploreSecondaryNavigationImpl() {
             )}
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <Feature features={['visibility-explore-view', 'performance-view']}>
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <SecondaryNavigation.Section id="explore-all-queries">
-              <SecondaryNavigation.List>
-                <SecondaryNavigation.ListItem>
-                  <SecondaryNavigation.Link to={`${baseUrl}/saved-queries/`}>
-                    {t('All Queries')}
-                  </SecondaryNavigation.Link>
-                </SecondaryNavigation.ListItem>
-                <Feature features="organizations:explore-saved-formulas">
-                  <SecondaryNavigation.ListItem>
-                    <SecondaryNavigation.Link
-                      to={`${baseUrl}/saved-formulas/`}
-                      analyticsItemName="explore_saved_formulas"
-                      leadingItems={settingsV3 ? <FeatureBadge type="alpha" /> : null}
-                      trailingItems={settingsV3 ? null : <FeatureBadge type="alpha" />}
-                    >
-                      {t('Saved Formulas')}
-                    </SecondaryNavigation.Link>
-                  </SecondaryNavigation.ListItem>
-                </Feature>
-              </SecondaryNavigation.List>
-            </SecondaryNavigation.Section>
-            {starredQueries && starredQueries.length > 0 && (
-              <Fragment>
-                <SecondaryNavigation.Separator />
-                <SecondaryNavigation.Section
-                  id="explore-starred-queries"
-                  title={t('Starred Queries')}
-                >
-                  <ExploreSavedQueryNavigationItems queries={starredQueries} />
-                </SecondaryNavigation.Section>
-              </Fragment>
-            )}
-          </Fragment>
-        </Feature>
-      </SecondaryNavigation.Body>
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <Feature features={['visibility-explore-view']}>
+        {({hasFeature}) => (
+          <SecondaryNavigation.Body
+            tabs={[
+              ...mainTabs,
+              hasFeature && {
+                id: 'explore-saved-queries',
+                label: t('Saved Queries'),
+                content: (
+                  <Fragment>
+                    <SecondaryNavigation.Section id="explore-saved-queries">
+                      <SecondaryNavigation.List>
+                        <SecondaryNavigation.ListItem>
+                          <SecondaryNavigation.Link to={`${baseUrl}/saved-queries/`}>
+                            {t('Saved Queries')}
+                          </SecondaryNavigation.Link>
+                        </SecondaryNavigation.ListItem>
+                        <Feature features="organizations:explore-saved-formulas">
+                          <SecondaryNavigation.ListItem>
+                            <SecondaryNavigation.Link
+                              to={`${baseUrl}/saved-formulas/`}
+                              analyticsItemName="explore_saved_formulas"
+                              leadingItems={
+                                settingsV3 ? (
+                                  <SecondaryNavigation.FeatureBadge type="alpha" />
+                                ) : null
+                              }
+                              trailingItems={
+                                settingsV3 ? null : (
+                                  <SecondaryNavigation.FeatureBadge type="alpha" />
+                                )
+                              }
+                            >
+                              {t('Saved Formulas')}
+                            </SecondaryNavigation.Link>
+                          </SecondaryNavigation.ListItem>
+                        </Feature>
+                      </SecondaryNavigation.List>
+                    </SecondaryNavigation.Section>
+                    {starredQueries && starredQueries.length > 0 && (
+                      <Fragment>
+                        <SecondaryNavigation.Separator />
+                        <SecondaryNavigation.Section
+                          id="explore-starred-queries"
+                          title={t('Starred Queries')}
+                        >
+                          <ExploreSavedQueryNavigationItems queries={starredQueries} />
+                        </SecondaryNavigation.Section>
+                      </Fragment>
+                    )}
+                  </Fragment>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Feature>
     </Fragment>
   );
 }

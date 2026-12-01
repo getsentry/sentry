@@ -3,8 +3,7 @@ import {LocationFixture} from 'sentry-fixture/locationFixture';
 
 import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {EventView} from 'sentry/utils/discover/eventView';
-
+import {EventView} from './eventView';
 import {
   doDiscoverQuery,
   GenericDiscoverQuery,

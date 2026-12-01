@@ -2,11 +2,17 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {hasAnnotations, stripAnnotations} from '@sentry/scraps/markdown/annotation';
+
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {getToolOutputBytes} from 'sentry/views/insights/pages/agents/utils/getToolOutputBytes';
 import {SpanFields} from 'sentry/views/insights/types';
 
-import {useConversation, type ConversationStats} from './useConversation';
+import {
+  buildConversationNodes,
+  useConversation,
+  type ConversationStats,
+} from './useConversation';
 
 const BASE_SPAN = {
   'gen_ai.conversation.id': 'conv-123',
@@ -96,13 +102,7 @@ describe('useConversation', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/agents/conversations/conv-title/`,
       body: envelope(
-        [
-          {
-            ...BASE_SPAN,
-            'gen_ai.conversation.id': 'conv-title',
-            span_id: 'span-title',
-          },
-        ],
+        [{...BASE_SPAN, 'gen_ai.conversation.id': 'conv-title', span_id: 'span-title'}],
         'My great conversation'
       ),
     });
@@ -134,16 +134,20 @@ describe('useConversation', () => {
     expect(result.current.title).toBeNull();
   });
 
-  it('stops loading after reaching the pagination cap', async () => {
+  it.each([
+    {name: 'fetching automatically', autoFetchAll: true, load: async () => {}},
+    {
+      name: 'loading the remaining pages',
+      autoFetchAll: false,
+      load: (loadRemainingPages: (signal: AbortSignal) => Promise<number>) =>
+        act(() => loadRemainingPages(new AbortController().signal)),
+    },
+  ])('stops at the pagination cap when $name', async ({autoFetchAll, load}) => {
     const url = `/organizations/${organization.slug}/agents/conversations/conv-123/`;
     const requests = Array.from({length: 100}, (_, index) =>
       MockApiClient.addMockResponse({
         url,
-        match: [
-          MockApiClient.matchQuery({
-            cursor: index === 0 ? undefined : `${index}`,
-          }),
-        ],
+        match: [MockApiClient.matchQuery({cursor: index === 0 ? undefined : `${index}`})],
         body: envelope([{...BASE_SPAN, span_id: `span-${index}`}]),
         headers: {
           Link: `<${url}?cursor=${
@@ -154,9 +158,12 @@ describe('useConversation', () => {
     );
 
     const {result} = renderHookWithProviders(
-      () => useConversation({conversationId: 'conv-123'}),
+      () => useConversation({conversationId: 'conv-123', autoFetchAll}),
       {organization}
     );
+
+    await waitFor(() => expect(result.current.loadedPageCount).toBeGreaterThan(0));
+    await load(result.current.loadRemainingPages);
 
     await waitFor(() => {
       expect(requests.map(request => request.mock.calls.length)).toEqual(
@@ -166,6 +173,14 @@ describe('useConversation', () => {
 
     expect(result.current.isLoading).toBe(false);
     expect(result.current.nodes).toHaveLength(100);
+
+    const pastLimit = MockApiClient.addMockResponse({
+      url,
+      match: [MockApiClient.matchQuery({cursor: '100'})],
+      body: envelope([]),
+    });
+    await act(() => Promise.resolve(result.current.loadNextPage()));
+    expect(pastLimit).not.toHaveBeenCalled();
   });
 
   it.each([4096, 0, null, undefined])(
@@ -227,9 +242,72 @@ describe('useConversation', () => {
 
     expect(result.current.nodes).toHaveLength(1);
     const node = result.current.nodes[0];
-    const attrs = (node?.value as {additional_attributes?: Record<string, unknown>})
-      .additional_attributes;
+    const attrs = (
+      node?.value as {additional_attributes?: Record<string, unknown>} | undefined
+    )?.additional_attributes;
     expect(attrs?.[SpanFields.GEN_AI_INPUT_MESSAGES]).toBe(inputMessages);
+  });
+
+  describe('scrubbed values', () => {
+    const inputMessages = JSON.stringify([{role: 'user', content: 'Mail [email] now'}]);
+    const start = inputMessages.indexOf('[email]');
+    const meta = {
+      'gen_ai.input.messages': {
+        meta: {
+          value: {
+            '': {rem: [['@email:replace', 's', start, start + '[email]'.length]], len: 0},
+          },
+        },
+      },
+    };
+
+    async function loadInputMessages(span: Record<string, unknown>) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/agents/conversations/conv-123/`,
+        body: envelope([
+          {...BASE_SPAN, 'gen_ai.input.messages': inputMessages, meta, ...span},
+        ]),
+      });
+
+      const {result} = renderHookWithProviders(
+        () => useConversation({conversationId: 'conv-123'}),
+        {organization}
+      );
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false);
+      });
+
+      return result.current.nodes[0]?.attributes?.[
+        SpanFields.GEN_AI_INPUT_MESSAGES
+      ] as string;
+    }
+
+    it('marks the values that PII scrubbing changed', async () => {
+      const marked = await loadInputMessages({});
+
+      expect(hasAnnotations(marked)).toBe(true);
+      expect(stripAnnotations(marked)).toBe(inputMessages);
+    });
+
+    it('leaves them alone unless asked to mark them, like for the export', () => {
+      const {nodes} = buildConversationNodes(
+        [{...BASE_SPAN, 'gen_ai.input.messages': inputMessages, meta}],
+        {organization}
+      );
+
+      expect(nodes[0]?.attributes?.[SpanFields.GEN_AI_INPUT_MESSAGES]).toBe(
+        inputMessages
+      );
+    });
+
+    it.each(['decide', 'extract'])(
+      'leaves %s spans, which are rendered as plain text, alone',
+      async operationName => {
+        const value = await loadInputMessages({'gen_ai.operation.name': operationName});
+
+        expect(value).toBe(inputMessages);
+      }
+    );
   });
 
   it('maps gen_ai.output.messages to node attributes', async () => {
@@ -268,8 +346,9 @@ describe('useConversation', () => {
 
     expect(result.current.nodes).toHaveLength(1);
     const node = result.current.nodes[0];
-    const attrs = (node?.value as {additional_attributes?: Record<string, unknown>})
-      .additional_attributes;
+    const attrs = (
+      node?.value as {additional_attributes?: Record<string, unknown>} | undefined
+    )?.additional_attributes;
     expect(attrs?.[SpanFields.GEN_AI_OUTPUT_MESSAGES]).toBe(outputMessages);
   });
 
@@ -306,8 +385,9 @@ describe('useConversation', () => {
 
     expect(result.current.nodes).toHaveLength(1);
     const node = result.current.nodes[0];
-    const attrs = (node?.value as {additional_attributes?: Record<string, unknown>})
-      .additional_attributes;
+    const attrs = (
+      node?.value as {additional_attributes?: Record<string, unknown>} | undefined
+    )?.additional_attributes;
     expect(attrs?.[SpanFields.GEN_AI_EMBEDDINGS_INPUT]).toBe('search query text');
   });
 
@@ -349,8 +429,9 @@ describe('useConversation', () => {
 
     expect(result.current.nodes).toHaveLength(1);
     const node = result.current.nodes[0];
-    const attrs = (node?.value as {additional_attributes?: Record<string, unknown>})
-      .additional_attributes;
+    const attrs = (
+      node?.value as {additional_attributes?: Record<string, unknown>} | undefined
+    )?.additional_attributes;
     expect(attrs?.[SpanFields.GEN_AI_MEMORY_STORE_ID]).toBe('user-prefs');
     expect(attrs?.[SpanFields.GEN_AI_MEMORY_QUERY_TEXT]).toBe('dietary preferences');
     expect(attrs?.[SpanFields.GEN_AI_MEMORY_RECORD_ID]).toBe('mem_123');
@@ -393,8 +474,9 @@ describe('useConversation', () => {
 
     expect(result.current.nodes).toHaveLength(1);
     const node = result.current.nodes[0];
-    const attrs = (node?.value as {additional_attributes?: Record<string, unknown>})
-      .additional_attributes;
+    const attrs = (
+      node?.value as {additional_attributes?: Record<string, unknown>} | undefined
+    )?.additional_attributes;
     expect(attrs?.[SpanFields.GEN_AI_OPERATION_NAME]).toBe('evaluate');
   });
 
@@ -430,8 +512,9 @@ describe('useConversation', () => {
 
     expect(result.current.nodes).toHaveLength(1);
     const node = result.current.nodes[0];
-    const attrs = (node?.value as {additional_attributes?: Record<string, unknown>})
-      .additional_attributes;
+    const attrs = (
+      node?.value as {additional_attributes?: Record<string, unknown>} | undefined
+    )?.additional_attributes;
     // Should default to empty string for missing fields
     expect(attrs?.[SpanFields.GEN_AI_INPUT_MESSAGES]).toBe('');
   });
@@ -677,9 +760,7 @@ describe('useConversation', () => {
 
     expect(mockRequest).toHaveBeenCalledWith(
       expect.stringContaining('/agents/conversations/conv-123/'),
-      expect.objectContaining({
-        query: expect.objectContaining({project: [456]}),
-      })
+      expect.objectContaining({query: expect.objectContaining({project: [456]})})
     );
   });
 
@@ -734,11 +815,7 @@ describe('useConversation', () => {
 
     expect(mockRequest).toHaveBeenCalledWith(
       expect.stringContaining('/agents/conversations/conv-123/'),
-      expect.objectContaining({
-        query: expect.objectContaining({
-          project: [-1],
-        }),
-      })
+      expect.objectContaining({query: expect.objectContaining({project: [-1]})})
     );
     // No statsPeriod sent — backend uses its 30d retention fallback
     const queryArg = mockRequest.mock.calls[0]![1]!.query;
@@ -749,12 +826,7 @@ describe('useConversation', () => {
 
   it('uses relative period from page filters when explicitly set', async () => {
     act(() =>
-      PageFiltersStore.updateDateTime({
-        period: '7d',
-        start: null,
-        end: null,
-        utc: null,
-      })
+      PageFiltersStore.updateDateTime({period: '7d', start: null, end: null, utc: null})
     );
 
     const mockRequest = MockApiClient.addMockResponse({
@@ -771,18 +843,14 @@ describe('useConversation', () => {
 
     expect(mockRequest).toHaveBeenCalledWith(
       expect.stringContaining('/agents/conversations/conv-123/'),
-      expect.objectContaining({
-        query: expect.objectContaining({
-          statsPeriod: '7d',
-        }),
-      })
+      expect.objectContaining({query: expect.objectContaining({statsPeriod: '7d'})})
     );
     const queryArg = mockRequest.mock.calls[0]![1]!.query;
     expect(queryArg).not.toHaveProperty('start');
     expect(queryArg).not.toHaveProperty('end');
   });
 
-  it('filters to only gen_ai spans', async () => {
+  it('filters to spans with a gen_ai operation type', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/agents/conversations/conv-filter/`,
       body: envelope([
@@ -806,9 +874,9 @@ describe('useConversation', () => {
           'precise.start_ts': 1001,
           project: 'test-project',
           'project.id': 1,
-          'span.name': 'http.client',
+          'span.name': 'gen_ai.generate',
           'span.status': 'ok',
-          span_id: 'span-http',
+          span_id: 'span-untyped',
           trace: 'trace-1',
           // No gen_ai.operation.type - should be filtered out
         },
@@ -887,11 +955,7 @@ describe('useConversation', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/agents/conversations/conv-no-issues/`,
       body: envelope([
-        {
-          ...BASE_SPAN,
-          'gen_ai.conversation.id': 'conv-no-issues',
-          span_id: 'span-x',
-        },
+        {...BASE_SPAN, 'gen_ai.conversation.id': 'conv-no-issues', span_id: 'span-x'},
       ]),
     });
 

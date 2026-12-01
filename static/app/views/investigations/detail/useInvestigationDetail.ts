@@ -7,11 +7,13 @@ import {
   getInvestigationDetailQueryOptions,
   investigationOrchestrationQueryOptions,
   isFollowUpPending,
+  workflowPollInterval,
 } from 'sentry/views/investigations/api';
-import {shouldPollInvestigationBlocks} from 'sentry/views/investigations/detail/block';
-import {isTitleGenerationActive} from 'sentry/views/investigations/detail/utils';
 import {shouldPollInvestigationRun} from 'sentry/views/investigations/hypotheses/investigationHypotheses';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+
+import {shouldPollInvestigationBlocks} from './block';
+import {isTitleGenerationActive} from './utils';
 
 export function useInvestigationDetail(investigationId: string) {
   const organization = useOrganization();
@@ -41,9 +43,11 @@ export function useInvestigationDetail(investigationId: string) {
         shouldPollInvestigationBlocks(data?.blocks ?? []) ||
         isTitleGenerationActive(data?.titleGeneration?.status)
         ? 2000
-        : false;
+        : workflowPollInterval(data);
     },
     refetchOnWindowFocus: query =>
+      query.state.data?.json.workflowReport ||
+      query.state.data?.json.workflowLaunch ||
       query.state.data?.json.actionRequests?.some(shouldRefreshOnFocus)
         ? 'always'
         : false,

@@ -1,8 +1,8 @@
 import {useLayoutEffect, useState} from 'react';
 
 import type {Event} from 'sentry/types/event';
-import {IssuesTraceTree} from 'sentry/views/performance/traceDetails/traceModels/issuesTraceTree';
 
+import {IssuesTraceTree} from './traceModels/issuesTraceTree';
 import {TraceTree} from './traceModels/traceTree';
 import type {useTraceScrollToPath} from './useTraceScrollToPath';
 
@@ -17,12 +17,10 @@ function maybeAutoExpandTrace(tree: TraceTree): TraceTree {
     return tree;
   }
 
-  if (
-    !(
-      tree.collapsed_nodes < AUTO_EXPAND_TRANSACTIONS_THRESHOLD ||
-      tree.eap_spans_count < AUTO_EXPAND_SPANS_THRESHOLD
-    )
-  ) {
+  if (!(
+    tree.collapsed_nodes < AUTO_EXPAND_TRANSACTIONS_THRESHOLD ||
+    tree.eap_spans_count < AUTO_EXPAND_SPANS_THRESHOLD
+  )) {
     return tree;
   }
 

@@ -16,13 +16,10 @@ import {Text} from '@sentry/scraps/text';
 
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {t} from 'sentry/locale';
-import {
-  isCall,
-  isThought,
-  type SeerStatusActivity,
-} from 'sentry/views/investigations/statusBlock/statusActivity';
 import type {InvestigationToolActivity} from 'sentry/views/investigations/types';
 import {ThinkingProse} from 'sentry/views/seerExplorer/components/chat/responseGroup';
+
+import {isCall, isThought, type SeerStatusActivity} from './statusActivity';
 
 /**
  * Where an agentic run has got to, as one line the viewer can read without
@@ -205,6 +202,8 @@ type SeerStatusBlockProps = {
    * something to count.
    */
   meta?: string;
+  /** The worker has not started the queued run yet. */
+  showThinking?: boolean;
   /**
    * When the run started working, on this browser's clock. A running block's
    * thinking block counts up from it, so its clock is the run's rather than how
@@ -246,6 +245,7 @@ export function SeerStatusBlock({
   elapsed,
   meta,
   startTime,
+  showThinking = true,
   title,
   toolActivity,
   trailing,
@@ -254,7 +254,7 @@ export function SeerStatusBlock({
   return (
     <Container
       className={className}
-      border="primary"
+      borderColor="primary"
       radius="md"
       background="primary"
       padding="lg"
@@ -303,7 +303,7 @@ export function SeerStatusBlock({
                 </Text>
               ) : null}
 
-              {variant === 'running' ? (
+              {variant === 'running' && showThinking ? (
                 <SeerThinking startTime={startTime} toolActivity={toolActivity} />
               ) : null}
             </Stack>

@@ -2,11 +2,11 @@ import {useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 
 import {useNavigate} from 'sentry/utils/useNavigate';
-import {useTraceState} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
 import {TraceScheduler} from './traceRenderers/traceScheduler';
 import {TraceView} from './traceRenderers/traceView';
 import {VirtualizedViewManager} from './traceRenderers/virtualizedViewManager';
+import {useTraceState} from './traceState/traceStateProvider';
 
 export function useTraceWaterfallModels() {
   const theme = useTheme();
@@ -26,9 +26,10 @@ export function useTraceWaterfallModels() {
       theme
     );
     // We only care about initial state when we initialize the view manager
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, []);
 
+  // oxlint-disable-next-line react/immutability
   viewManager.navigate = navigate;
 
   return {traceView, traceScheduler, viewManager};

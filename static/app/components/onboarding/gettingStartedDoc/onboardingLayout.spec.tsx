@@ -3,20 +3,14 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {OnboardingLayout} from 'sentry/components/onboarding/gettingStartedDoc/onboardingLayout';
-import type {
-  Docs,
-  OnboardingConfig,
-} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import {OnboardingLayout} from './onboardingLayout';
+import type {Docs, OnboardingConfig} from './types';
+import {StepType} from './types';
 
 function makeDocsConfig(overrides: Partial<OnboardingConfig> = {}): Docs {
   const base: OnboardingConfig = {
     install: () => [
-      {
-        type: StepType.INSTALL,
-        content: [{type: 'text', text: 'Install the SDK'}],
-      },
+      {type: StepType.INSTALL, content: [{type: 'text', text: 'Install the SDK'}]},
     ],
     configure: () => [],
     verify: () => [],
@@ -74,6 +68,29 @@ function renderLayout(docsConfig: Docs, features: string[] = []) {
 }
 
 describe('OnboardingLayout', () => {
+  it('shows the DSN in the configure snippet without a separate copy DSN button', () => {
+    renderLayout(
+      makeDocsConfig({
+        configure: params => [
+          {
+            type: StepType.CONFIGURE,
+            content: [
+              {
+                type: 'code',
+                language: 'javascript',
+                code: `Sentry.init({dsn: "${params.dsn.public}"});`,
+              },
+            ],
+          },
+        ],
+      })
+    );
+
+    expect(screen.getByRole('heading', {name: 'Configure SDK'})).toBeInTheDocument();
+    expect(screen.getByText(/test-dsn/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Copy DSN'})).not.toBeInTheDocument();
+  });
+
   describe('hideInstructionsCopy', () => {
     it('shows copy instructions button', () => {
       renderLayout(makeDocsConfig());

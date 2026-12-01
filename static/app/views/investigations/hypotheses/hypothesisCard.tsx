@@ -12,13 +12,11 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {Timeline} from 'sentry/components/timeline';
 import {t, tn} from 'sentry/locale';
-import {HypothesisEvidencePlaceholder} from 'sentry/views/investigations/hypotheses/hypothesisPlaceholder';
-import {
-  getHypothesisCardBorder,
-  HypothesisStatus,
-} from 'sentry/views/investigations/hypotheses/hypothesisStatus';
 import {HypothesisLLMContext} from 'sentry/views/investigations/investigationLLMContext';
 import type {InvestigationHypothesis} from 'sentry/views/investigations/types';
+
+import {HypothesisEvidencePlaceholder} from './hypothesisPlaceholder';
+import {getHypothesisCardBorder, HypothesisStatus} from './hypothesisStatus';
 
 /** States where missing checks mean "not yet"; anything else finished without them. */
 const PENDING_EVIDENCE_STATUSES = new Set<string>(['pending', 'investigating']);
@@ -29,9 +27,9 @@ const MAX_UNCOLLAPSED_STEPS = 2;
 type HypothesisCardProps = {
   hypothesis: InvestigationHypothesis;
   /**
-   * Menu items for the card's overflow menu. The card does not own commands —
-   * the surface rendering it decides which of accept, reject, retry, and Ask
-   * Seer apply, and supplies them here. No menu renders when this is empty.
+   * Menu items for the card's overflow menu. The card does not own actions —
+   * the surface rendering it supplies them here, like "Ask Seer". No menu
+   * renders when this is empty.
    */
   actions?: MenuItemProps[];
   /**
@@ -41,6 +39,7 @@ type HypothesisCardProps = {
    * landed; this says which one the report is built around.
    */
   isPrimary?: boolean;
+  showFindings?: boolean;
 };
 
 /**
@@ -54,10 +53,11 @@ type HypothesisCardProps = {
 export function HypothesisCard({
   actions,
   hypothesis,
+  showFindings,
   isPrimary = false,
 }: HypothesisCardProps) {
   const theme = useTheme();
-  const steps = [...(hypothesis.verificationSteps ?? [])].sort(
+  const steps = (hypothesis.verificationSteps ?? []).toSorted(
     (a, b) => a.order - b.order
   );
   // Once a verdict lands the checks are supporting detail, so they fold away
@@ -138,6 +138,12 @@ export function HypothesisCard({
         </Text>
       ) : null}
 
+      {showFindings && hypothesis.agentVerdict?.rationale && (
+        <Text as="p" size="sm">
+          {hypothesis.agentVerdict.rationale}
+        </Text>
+      )}
+
       {steps.length > 0 ? (
         <EvidenceList as="ol" aria-label={t('Verification steps')}>
           {isCollapsible ? (
@@ -206,7 +212,11 @@ export function HypothesisCard({
                       : step.title}
                   </StepTitle>
                 }
-              />
+              >
+                {showFindings && step.result ? (
+                  <Timeline.Text>{step.result}</Timeline.Text>
+                ) : null}
+              </Timeline.Item>
             );
           })}
         </EvidenceList>
@@ -237,9 +247,9 @@ const HypothesisDescription = styled(Text)`
 
 /**
  * The card border carries the verdict, which is why it is CSS rather than the
- * `border` prop: `getBorder` only ever emits `1px solid`, and a hypothesis that
- * has not been established needs a broken edge. The colors still come from
- * border tokens.
+ * border props: they only draw solid borders, and a hypothesis that has not
+ * been established needs a broken edge. The colors still come from border
+ * tokens.
  *
  * Both variants are driven by data attributes because `Stack` forwards props it
  * does not recognize to the DOM, where a bare `isPrimary` would land as an

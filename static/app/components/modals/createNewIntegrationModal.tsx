@@ -5,9 +5,9 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
-import type {ModalRenderProps} from 'sentry/actionCreators/modal';
 import {t, tct} from 'sentry/locale';
 import {
   platformEventLinkMap,
@@ -53,7 +53,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
         <Stack gap="xl">
           <Stack gap="sm">
             <Text bold>{t('Start from scratch')}</Text>
-            <Stack border="primary" radius="md">
+            <Stack borderColor="primary" radius="md">
               <ChoiceRow
                 title={t('Internal Integration')}
                 description={tct(
@@ -139,7 +139,7 @@ function CreateNewIntegrationModal({Body, Header, Footer, closeModal}: ModalRend
                   {t('Get started with a pre-configured internal integration.')}
                 </Text>
               </Stack>
-              <Stack border="primary" radius="md">
+              <Stack borderColor="primary" radius="md">
                 {templates.map((template, index) => (
                   <Fragment key={template.slug}>
                     {index > 0 && <Stack.Separator />}

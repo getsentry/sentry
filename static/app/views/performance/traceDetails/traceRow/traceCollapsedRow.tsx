@@ -8,7 +8,8 @@ import {
 } from 'sentry/views/performance/traceDetails/traceGuards';
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {CollapsedNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/collapsedNode';
-import type {TraceRowProps} from 'sentry/views/performance/traceDetails/traceRow/traceRow';
+
+import type {TraceRowProps} from './traceRow';
 
 export function TraceCollapsedRow(props: TraceRowProps<CollapsedNode>) {
   const stats = useMemo(() => {
@@ -45,7 +46,6 @@ export function TraceCollapsedRow(props: TraceRowProps<CollapsedNode>) {
       style={props.style}
     >
       <div className="TraceLeftColumn" ref={props.registerListColumnRef}>
-        {/* oxlint-disable-next-line react/refs */}
         <div className="TraceLeftColumnInner" style={props.listColumnStyle}>
           {stats.events > 0 ? stats.events : null}{' '}
           {stats.events > 0

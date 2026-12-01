@@ -1,7 +1,6 @@
 import {useCallback, useLayoutEffect, useRef, useState} from 'react';
 
-import {localStorageWrapper} from 'sentry/utils/localStorage';
-
+import {localStorageWrapper} from './localStorage';
 import {scheduleMicroTask} from './scheduleMicroTask';
 
 const SUPPORTS_LOCAL_STORAGE = window && 'localStorage' in window;
@@ -117,7 +116,7 @@ export function useLocalStorageState<S>(
 
     setValue(initializeStorage(key, initialState));
     // We only want to update the value when the key changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [key]);
 
   const setStoredValue = useCallback(

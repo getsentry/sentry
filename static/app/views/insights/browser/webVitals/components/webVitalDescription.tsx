@@ -8,16 +8,13 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {t, tct} from 'sentry/locale';
 import {WebVital} from 'sentry/utils/fields';
 import {Browser} from 'sentry/utils/performance/vitals/constants';
-import {PerformanceBadge} from 'sentry/views/insights/browser/webVitals/components/performanceBadge';
 import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
 import {scoreToStatus} from 'sentry/views/insights/browser/webVitals/utils/scoreToStatus';
 import {vitalSupportedBrowsers} from 'sentry/views/performance/vitalDetail/utils';
 
-type Props = {
-  webVital: WebVitals;
-  score?: number;
-  value?: string;
-};
+import {PerformanceBadge} from './performanceBadge';
+
+type Props = {webVital: WebVitals; score?: number; value?: string};
 
 export const WEB_VITAL_FULL_NAME_MAP = {
   cls: t('Cumulative Layout Shift'),
@@ -152,6 +149,7 @@ export function WebVitalDescription({score, value, webVital}: Props) {
 
 const Value = styled('h2')`
   margin-bottom: 0;
+  line-height: 1;
 `;
 
 const WebVitalName = styled('h6')`
@@ -165,7 +163,7 @@ const WebVitalName = styled('h6')`
 
 const WebVitalScore = styled('div')`
   display: flex;
-  align-items: anchor-center;
+  align-items: center;
   font-weight: ${p => p.theme.font.weight.sans.medium};
   margin-bottom: ${p => p.theme.space.md};
   gap: ${p => p.theme.space.md};
