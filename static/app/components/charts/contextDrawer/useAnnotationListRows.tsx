@@ -16,10 +16,6 @@ const SORT_DIRECTIONS = ['asc', 'desc'] as const;
 export type AnnotationListSort = (typeof SORTS)[number];
 export type AnnotationListSortDirection = (typeof SORT_DIRECTIONS)[number];
 
-/**
- * URL state for the annotations list. A missing `contextTypes` shows every
- * category; it's comma-separated so an empty selection survives in the URL.
- */
 export const ANNOTATION_LIST_PARSERS = {
   contextPage: parseAsInteger.withDefault(0),
   contextTypes: parseAsArrayOf(parseAsStringLiteral(CATEGORY_ORDER)),
