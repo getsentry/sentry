@@ -316,7 +316,7 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
     def _aggregation_aliases_in(self, expr: Any) -> set[str]:
         if isinstance(expr, str):
             return {expr} if expr in self.aggregation_defs else set()
-        if isinstance(expr, (list, tuple)):
+        if isinstance(expr, Sequence):
             return set().union(*(self._aggregation_aliases_in(item) for item in expr))
         return set()
 
