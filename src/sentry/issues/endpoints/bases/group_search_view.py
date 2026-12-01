@@ -18,6 +18,10 @@ class GroupSearchViewPermission(OrganizationPermission):
         "DELETE": ["saved_query:write"],
     }
 
+    # No deprecated scopes are listed, so this is a no-op. It keeps the class covered
+    # by the opted-in permission tests in tests/sentry/api/bases/test_organization.py.
+    rejects_deprecated_scopes = True
+
     def has_object_permission(self, request: Request, view: APIView, obj: object) -> bool:
         if isinstance(obj, Organization):
             return super().has_object_permission(request, view, obj)
