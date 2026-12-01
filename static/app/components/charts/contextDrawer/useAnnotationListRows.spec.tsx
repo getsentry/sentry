@@ -1,4 +1,4 @@
-import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 
@@ -43,6 +43,64 @@ describe('useAnnotationListRows', () => {
     const {result} = renderHookWithProviders(() => useAnnotationListRows(items));
 
     expect(result.current.rows.map(({id}) => id)).toEqual(['pinned', 'newest']);
+  });
+
+  it('groups by kind in reverse when ascending, keeping pinned annotations first', () => {
+    const items: AnnotationItem[] = [
+      annotation('custom-2', 2),
+      {...annotation('outage', 5), category: 'sentry_outage'},
+      {id: 'release', kind: 'release', category: 'release', start: 1, title: 'release'},
+      annotation('custom-3', 3),
+      annotation('pinned', 0, true),
+    ];
+
+    const {result} = renderHookWithProviders(() => useAnnotationListRows(items), {
+      initialRouterConfig: {
+        location: {pathname: '/', query: {contextSort: 'kind', contextSortDir: 'asc'}},
+      },
+    });
+
+    expect(result.current.rows.map(({id}) => id)).toEqual([
+      'pinned',
+      'custom-2',
+      'custom-3',
+      'outage',
+      'release',
+    ]);
+  });
+
+  it('filters to the selected types and counts every type', () => {
+    const items: AnnotationItem[] = [
+      {...annotation('outage', 2), category: 'sentry_outage'},
+      annotation('deploy', 1),
+      annotation('rollback', 3),
+    ];
+
+    const {result} = renderHookWithProviders(() => useAnnotationListRows(items), {
+      initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}},
+    });
+
+    expect(result.current.rows.map(({id}) => id)).toEqual(['rollback', 'deploy']);
+    expect(result.current.total).toBe(2);
+    expect(result.current.categoryCounts).toEqual([
+      {category: 'sentry_outage', count: 1},
+      {category: 'custom', count: 2},
+    ]);
+  });
+
+  it('goes back to the first page when the types change', async () => {
+    const items = Array.from({length: 20}, (_, index) =>
+      annotation(`annotation-${index}`, index)
+    );
+
+    const {result, router} = renderHookWithProviders(() => useAnnotationListRows(items), {
+      initialRouterConfig: {location: {pathname: '/', query: {contextPage: '1'}}},
+    });
+
+    act(() => result.current.setTypes(['custom']));
+
+    await waitFor(() => expect(router.location.query.contextTypes).toBe('custom'));
+    expect(router.location.query.contextPage).toBeUndefined();
   });
 
   it('clamps the page to the last one', () => {

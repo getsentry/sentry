@@ -936,7 +936,7 @@ describe('useChartContextDrawer', () => {
       });
     });
 
-    it('removes the tab and list page from the URL when closed', async () => {
+    it('removes the tab and list state from the URL when closed', async () => {
       const {router} = render(
         <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
         {
@@ -944,7 +944,14 @@ describe('useChartContextDrawer', () => {
           initialRouterConfig: {
             location: {
               pathname: '/explore/traces/',
-              query: {droppedData: 'spans', contextTab: 'annotations', contextPage: '1'},
+              query: {
+                droppedData: 'spans',
+                contextTab: 'annotations',
+                contextPage: '1',
+                contextTypes: 'release',
+                contextSort: 'kind',
+                contextSortDir: 'asc',
+              },
             },
           },
         }
@@ -957,6 +964,9 @@ describe('useChartContextDrawer', () => {
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();
       expect(router.location.query.contextPage).toBeUndefined();
+      expect(router.location.query.contextTypes).toBeUndefined();
+      expect(router.location.query.contextSort).toBeUndefined();
+      expect(router.location.query.contextSortDir).toBeUndefined();
     });
 
     it('opens on annotations when dropped data is not enabled', async () => {
