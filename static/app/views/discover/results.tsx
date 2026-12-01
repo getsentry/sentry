@@ -66,6 +66,7 @@ import {
   DisplayModes,
   MULTI_Y_AXIS_SUPPORTED_DISPLAY_MODES,
   SavedQueryDatasets,
+  supportsTagSummary,
 } from 'sentry/utils/discover/types';
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
@@ -89,7 +90,6 @@ import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import {getSaveAsAlertMenuItem} from 'sentry/views/explore/utils/saveAsAlertMenuItem';
-import {deprecateTransactionAlerts} from 'sentry/views/insights/common/utils/hasEAPAlerts';
 import {addRoutePerformanceContext} from 'sentry/views/performance/utils';
 import {makeTracesPathname} from 'sentry/views/traces/pathnames';
 
@@ -646,6 +646,7 @@ class ResultsContent extends Component<Props, State> {
     const hasDatasetSelectorFeature = hasDatasetSelector(organization);
 
     const transactionsUnsupported = this.isTransactionsUnsupported();
+    const showTagSummary = showTags && supportsTagSummary(eventView.dataset);
 
     const query = eventView.query;
     const title = this.getDocumentTitle();
@@ -722,7 +723,7 @@ class ResultsContent extends Component<Props, State> {
               )}
             </Top>
             <Layout.Main
-              width={showTags && !transactionsUnsupported ? 'twothirds' : 'full'}
+              width={showTagSummary && !transactionsUnsupported ? 'twothirds' : 'full'}
             >
               {transactionsUnsupported ? (
                 <Alert.Container>
@@ -747,7 +748,7 @@ class ResultsContent extends Component<Props, State> {
                   title={title}
                   setError={this.setError}
                   onChangeShowTags={this.handleChangeShowTags}
-                  showTags={showTags}
+                  showTags={showTagSummary}
                   confirmedQuery={confirmedQuery}
                   onCursor={this.handleCursor}
                   isHomepage={isHomepage}
@@ -766,7 +767,7 @@ class ResultsContent extends Component<Props, State> {
                 />
               )}
             </Layout.Main>
-            {showTags && !transactionsUnsupported ? (
+            {showTagSummary && !transactionsUnsupported ? (
               <TagsTable
                 confirmedQuery={confirmedQuery}
                 eventView={eventView}
@@ -1228,9 +1229,7 @@ function SaveQueryButton({
     location,
     savedQuery?.queryDataset
   );
-  const deprecatingTransactionsDataset =
-    currentDataset === DiscoverDatasets.TRANSACTIONS &&
-    organization.features.includes('discover-saved-queries-deprecation');
+  const deprecatingTransactionsDataset = currentDataset === DiscoverDatasets.TRANSACTIONS;
   const tracesUrl = getExploreUrl({organization, query: 'is_transaction:true'});
 
   const handleCreate = async ({name, starred}: {name: string; starred?: boolean}) => {
@@ -1313,32 +1312,18 @@ function SaveQueryButton({
     },
   });
 
-  const shouldHideCreateAlert =
-    currentDataset === DiscoverDatasets.TRANSACTIONS &&
-    (deprecateTransactionAlerts(organization) ||
-      organization.features.includes('discover-saved-queries-deprecation'));
-
-  if (!shouldHideCreateAlert) {
-    let alertType: MetricAlertType | undefined;
-    let alertEventView = eventView;
-    if (hasDatasetSelector(organization)) {
-      if (currentDataset === DiscoverDatasets.ERRORS) {
-        alertType = 'num_errors';
-      } else if (currentDataset === DiscoverDatasets.TRANSACTIONS) {
-        alertType = 'throughput';
-        alertEventView = eventView.clone();
-        alertEventView.query = eventView.query
-          ? `(${eventView.query}) AND (event.type:transaction)`
-          : 'event.type:transaction';
-      }
-    }
+  if (!deprecatingTransactionsDataset) {
+    const alertType: MetricAlertType | undefined =
+      hasDatasetSelector(organization) && currentDataset === DiscoverDatasets.ERRORS
+        ? 'num_errors'
+        : undefined;
 
     const canCreateAlert = canCreateAlerts(organization, projects);
     items.push({
       ...getSaveAsAlertMenuItem({
         to: getCreateAlertFromViewUrl({
           projects,
-          eventView: alertEventView,
+          eventView,
           organization,
           referrer: 'discover',
           alertType,

@@ -13,6 +13,10 @@ import {toast} from '@sentry/scraps/toast';
 
 import * as llmContextModule from 'sentry/views/seerExplorer/contexts/llmContext';
 import {
+  useSeerSelection,
+  useSeerSelectionContext,
+} from 'sentry/views/seerExplorer/contexts/seerSelection';
+import {
   SeerExplorerChatStateProvider,
   useSeerExplorerChatDispatch,
   useSeerExplorerChatState,
@@ -482,6 +486,129 @@ describe('useSeerExplorer', () => {
       ]);
     });
 
+    it('shows where the run is when another answer got there first', async () => {
+      const runId = 'run-answered-elsewhere';
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            blocks: [],
+            status: 'awaiting_user_input',
+            pending_user_input: {
+              id: 'input-1',
+              input_type: 'ask_user_question',
+              data: {questions: [{question: 'Which one?', options: [{label: 'A'}]}]},
+            },
+          },
+        },
+      });
+      const onError = jest.fn();
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.sessionData?.status).toBe('awaiting_user_input');
+      });
+
+      // Another tab answered, and the run moved on.
+      MockApiClient.clearMockResponses();
+      const reload = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {session: {blocks: [], status: 'processing'}},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-update/${runId}/`,
+        method: 'POST',
+        statusCode: 409,
+        body: {detail: 'This input was already answered.', code: 'input_not_pending'},
+      });
+      act(() => {
+        result.current.respondToUserInput('input-1', {answers: ['A']}, {onError});
+      });
+
+      await waitFor(() => expect(reload).toHaveBeenCalled());
+      await waitFor(() => {
+        expect(result.current.sessionData?.status).toBe('processing');
+      });
+      expect(result.current.sessionData?.pending_user_input).toBeUndefined();
+      expect(result.current.requestError).toBeNull();
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('clears an earlier error when another answer got there first', async () => {
+      const runId = 'run-failed-then-answered-elsewhere';
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            blocks: [],
+            status: 'awaiting_user_input',
+            pending_user_input: {
+              id: 'input-1',
+              input_type: 'ask_user_question',
+              data: {questions: [{question: 'Which one?', options: [{label: 'A'}]}]},
+            },
+          },
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-update/${runId}/`,
+        method: 'POST',
+        statusCode: 500,
+        body: {detail: 'Server error'},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.sessionData?.status).toBe('awaiting_user_input');
+      });
+
+      // The first answer fails, which shows the error alert.
+      act(() => {
+        result.current.respondToUserInput('input-1', {answers: ['A']});
+      });
+      await waitFor(() => {
+        expect(result.current.requestError).toEqual({});
+      });
+
+      // Before the retry, another tab answered and the run moved on.
+      MockApiClient.clearMockResponses();
+      const reload = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {session: {blocks: [], status: 'processing'}},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-update/${runId}/`,
+        method: 'POST',
+        statusCode: 409,
+        body: {detail: 'This input was already answered.', code: 'input_not_pending'},
+      });
+      act(() => {
+        result.current.respondToUserInput('input-1', {answers: ['A']});
+      });
+
+      await waitFor(() => expect(reload).toHaveBeenCalled());
+      await waitFor(() => {
+        expect(result.current.sessionData?.status).toBe('processing');
+      });
+      expect(result.current.requestError).toBeNull();
+    });
+
     it('keeps a newer send in another chat when an older send fails', async () => {
       const runId = 'run-a';
       let failOldSend!: () => void;
@@ -903,6 +1030,109 @@ describe('useSeerExplorer', () => {
     });
   });
 
+  describe('table selection', () => {
+    const rows = [
+      {id: '1', shortId: 'PROJ-1', title: 'TypeError'},
+      {id: '2', shortId: 'PROJ-2', title: 'KeyError'},
+      {id: '3', shortId: 'PROJ-3', title: 'ValueError'},
+    ];
+    const selectedIds = ['1', '2'];
+    const toSummary = ({shortId, title}: (typeof rows)[number]) => ({shortId, title});
+
+    beforeEach(() => {
+      // The selection reaches the page context through the real LLM context registry.
+      jest.mocked(llmContextModule.useLLMContext).mockRestore();
+    });
+
+    function useExplorerWithSelection() {
+      useSeerSelectionContext({itemType: 'issue', rows, selectedIds, toSummary});
+      return {explorer: useSeerExplorer(), selection: useSeerSelection()};
+    }
+
+    function mockChat() {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/`,
+        method: 'GET',
+        body: {session: null},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/1/`,
+        method: 'GET',
+        body: {session: {blocks: [], run_id: 1, status: 'completed', updated_at: ''}},
+      });
+      return MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/`,
+        method: 'POST',
+        body: {run_id: 1},
+      });
+    }
+
+    it('sends the selected rows with the page context', async () => {
+      const postMock = mockChat();
+      const {result} = renderHookWithProviders(useExplorerWithSelection, {organization});
+      await waitFor(() => expect(result.current.selection.selection).not.toBeNull());
+
+      act(() => {
+        result.current.explorer.sendMessage('what do these have in common?');
+      });
+
+      await waitFor(() => expect(postMock).toHaveBeenCalled());
+      const snapshot = JSON.parse(postMock.mock.calls[0][1].data.on_page_context);
+      expect(snapshot.nodes).toContainEqual(
+        expect.objectContaining({
+          nodeType: 'selection',
+          priority: 0,
+          data: expect.objectContaining({
+            itemType: 'issue',
+            selectedCount: 2,
+            allSelected: false,
+            selectedItems: [
+              {shortId: 'PROJ-1', title: 'TypeError'},
+              {shortId: 'PROJ-2', title: 'KeyError'},
+            ],
+          }),
+        })
+      );
+    });
+
+    it('sends no selection on a page without structured page context', async () => {
+      jest
+        .spyOn(seerExplorerUtils, 'usePageReferrer')
+        .mockReturnValue({getPageReferrer: () => '/settings/account/details/'});
+      const postMock = mockChat();
+      const {result} = renderHookWithProviders(useExplorerWithSelection, {organization});
+      await waitFor(() => expect(result.current.selection.selection).not.toBeNull());
+
+      act(() => {
+        result.current.explorer.sendMessage('what is on this page?');
+      });
+
+      await waitFor(() => expect(postMock).toHaveBeenCalled());
+      const pageContext = postMock.mock.calls[0][1].data.on_page_context;
+      expect(() => JSON.parse(pageContext)).toThrow();
+      expect(pageContext).not.toContain('selectedCount');
+    });
+
+    it('leaves the selection out when it is turned off', async () => {
+      const postMock = mockChat();
+      const {result} = renderHookWithProviders(useExplorerWithSelection, {organization});
+      await waitFor(() => expect(result.current.selection.selection).not.toBeNull());
+
+      act(() => {
+        result.current.selection.setIncluded(false);
+      });
+      act(() => {
+        result.current.explorer.sendMessage('what is on this page?');
+      });
+
+      await waitFor(() => expect(postMock).toHaveBeenCalled());
+      const snapshot = JSON.parse(postMock.mock.calls[0][1].data.on_page_context);
+      expect(snapshot.nodes).not.toContainEqual(
+        expect.objectContaining({nodeType: 'selection'})
+      );
+    });
+  });
+
   describe('chat prompts', () => {
     it('clears a pending question only when a retry answers that same question', async () => {
       const postMock = MockApiClient.addMockResponse({
@@ -1307,7 +1537,35 @@ describe('useSeerExplorer', () => {
       await act(() => jest.advanceTimersByTimeAsync(500));
       await waitFor(() =>
         expect(errorSpy).toHaveBeenCalledWith(
-          "Seer couldn't open a pull request in acme/web because your organization is out of credits."
+          "Seer couldn't open a pull request in acme/web because your organization does not have enough credits."
+        )
+      );
+    });
+
+    it('toasts daily usage limit copy when the push hit the limit', async () => {
+      const errorSpy = jest.spyOn(toast, 'error');
+      mockPRState({pr_creation_status: 'creating'});
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => expect(result.current.isPolling).toBe(true));
+
+      mockPRState({
+        pr_creation_status: 'error',
+        pr_creation_error: "Your organization doesn't have enough Seer credits for this.",
+        pr_creation_error_code: 'out_of_credits',
+        credit_denial_reason: 'daily_cap_exceeded',
+      });
+
+      await act(() => jest.advanceTimersByTimeAsync(500));
+      await waitFor(() =>
+        expect(errorSpy).toHaveBeenCalledWith(
+          "Seer couldn't open a pull request in acme/web because your organization hit its daily usage limit."
         )
       );
     });

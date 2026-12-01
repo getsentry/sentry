@@ -2,6 +2,7 @@ from typing import Any
 from unittest import mock
 from uuid import uuid4
 
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.response import Response
 
@@ -13,6 +14,7 @@ from sentry.explore.models import (
 from sentry.testutils.cases import APITestCase, BaseSpansTestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.utils import snuba_rpc
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 TRUNCATED_ATTRIBUTE_NAME_LIMIT = 5
 
@@ -24,7 +26,6 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
     feature_flags = {
         "organizations:visibility-explore-view": True,
-        "organizations:data-browsing-attribute-context": True,
     }
 
     def setUp(self) -> None:
@@ -47,6 +48,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         data: dict[str, Any],
         query: dict[str, Any] | None = None,
         features: dict[str, bool] | None = None,
+        **extra: Any,
     ) -> Response:
         if features is None:
             features = self.feature_flags
@@ -62,6 +64,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
                 data,
                 format="json",
                 QUERY_STRING="&".join(f"{name}={value}" for name, value in query.items()),
+                **extra,
             )
             return response
 
@@ -100,6 +103,35 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert context.attribute_type == TraceItemAttributeTypes.get_id_for_type_name("string")
         assert context.created_by_id == self.user.id
         assert context.updated_by_id == self.user.id
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    def test_creates_context_as_service_account(self) -> None:
+        self.store_attribute(my_custom_attr="value")
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "event:write"],
+            project_ids=[self.project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.do_request(
+            "my_custom_attr",
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+            features={**self.feature_flags, "organizations:service-accounts": True},
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 201, response.data
+        context = TraceItemAttributeContext.objects.get(id=response.data["id"])
+        assert context.created_by_id is None
+        assert context.created_by_service_account_id == service_account.id
+        assert context.created_by_org_auth_token_id is None
 
     def test_updates_existing_context(self) -> None:
         self.store_attribute(my_custom_attr="value")
@@ -374,7 +406,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
                 "attributeType": "string",
                 "brief": "My custom attribute",
             },
-            features={"organizations:visibility-explore-view": True},
+            features={},
         )
 
         assert response.status_code == 404
@@ -391,6 +423,35 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 400, response.data
         assert "dataset" in response.data
+
+    def test_accepts_attribute_name_containing_slashes(self) -> None:
+        self.store_attribute(**{"checkout/payment/step": "value"})
+
+        response = self.do_request(
+            "checkout/payment/step",
+            {
+                "dataset": "spans",
+                "attributeType": "string",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 201, response.data
+        assert response.data["attributeKey"] == "checkout/payment/step"
+
+    def test_rejects_array_attribute_type(self) -> None:
+        response = self.do_request(
+            "my_custom_attr",
+            {
+                "dataset": "spans",
+                "attributeType": "array",
+                "brief": "My custom attribute",
+            },
+        )
+
+        assert response.status_code == 400, response.data
+        assert "attributeType" in response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
 
     def test_member_role_can_write_context(self) -> None:
         # Authoring attribute context is scoped to `event:write`, which the

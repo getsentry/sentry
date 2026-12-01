@@ -3,7 +3,7 @@ import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Badge} from '@sentry/scraps/badge';
 import {DrawerBody, DrawerHeader} from '@sentry/scraps/drawer';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
@@ -34,7 +34,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {AnnotationsPanel} from './annotationsPanel';
 
 const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
-const CHART_CONTEXT_SECTIONS = ['activity', 'severe'] as const;
+const CHART_CONTEXT_SECTIONS = ['activity', 'pinned'] as const;
 
 type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 export type ChartContextSection = (typeof CHART_CONTEXT_SECTIONS)[number];
@@ -222,7 +222,9 @@ function ChartContextDrawerLayout({
     <Fragment>
       <DrawerHeader>
         <Flex flex="1" align="center" justify="between" gap="md" paddingRight="lg">
-          {title}
+          <Container flex="1" minWidth="0">
+            {title}
+          </Container>
           {actions}
         </Flex>
       </DrawerHeader>

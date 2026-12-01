@@ -135,9 +135,7 @@ class AgentRunOptions(TypedDict):
     enable_assisted_query_code_mode: NotRequired[bool]
     enable_frontend_code_search: NotRequired[bool | None]
     is_context_engine_enabled: NotRequired[bool]
-    enable_bash_mode: NotRequired[bool]
     enable_coding: NotRequired[bool]
-    enable_pr_context_tools: NotRequired[bool]
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]
@@ -155,6 +153,7 @@ class SeerFeatureRunRequest(TypedDict):
     agent_run_options: NotRequired[AgentRunOptions]
     user_org_context: NotRequired[UserOrgContext]
     proxy_headers: NotRequired[dict[str, str] | None]
+    monitoring_providers: NotRequired[list[dict[str, Any]]]
     referrer: str
 
 

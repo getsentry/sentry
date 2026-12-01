@@ -9,12 +9,20 @@ import {AnnotationsPanel} from './annotationsPanel';
 const release: AnnotationItem = {
   id: 'release:1.0.0',
   kind: 'release',
+  category: 'release',
   start: 0,
   title: '1.0.0',
 };
 
-function change(id: string, severity: AnnotationItem['severity']): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', start: 0, title: id, severity};
+function change(id: string, pinned: boolean): AnnotationItem {
+  return {
+    id,
+    kind: 'timeseriesAnnotation',
+    category: 'custom',
+    start: 0,
+    title: id,
+    pinned,
+  };
 }
 
 describe('AnnotationsPanel', () => {
@@ -22,10 +30,10 @@ describe('AnnotationsPanel', () => {
     MockApiClient.addMockResponse({url: '/organizations/org-slug/releases/', body: []});
   });
 
-  it('lists severe items under Severe and the rest under their kind', () => {
+  it('lists pinned items under Pinned and the rest under their kind', () => {
     render(
       <AnnotationsPanel
-        items={[change('outage', 'high'), change('sdk-update', 'low')]}
+        items={[change('outage', true), change('sdk-update', false)]}
         kinds={['timeseriesAnnotation']}
       />
     );
@@ -34,23 +42,28 @@ describe('AnnotationsPanel', () => {
       within(screen.getByRole('region', {name: 'Changes'})).getByText('1')
     ).toBeInTheDocument();
     expect(
-      within(screen.getByRole('region', {name: 'Severe'})).getByText('1')
+      within(screen.getByRole('region', {name: 'Pinned'})).getByText('1')
     ).toBeInTheDocument();
   });
 
-  it('lists severe items newest first with their type and severity', () => {
+  it('lists pinned items newest first with their type and severity', () => {
     render(
       <AnnotationsPanel
         items={[
-          {...change('Delayed ingestion', 'high'), annotationType: 'sentry_outage'},
-          {...change('SDK rollout', 'high'), annotationType: 'sdk_update', start: 1000},
+          {...change('Delayed ingestion', true), category: 'sentry_outage'},
+          {
+            ...change('SDK rollout', true),
+            category: 'sdk_update',
+            severity: 'high',
+            start: 1000,
+          },
         ]}
         kinds={['timeseriesAnnotation']}
       />
     );
 
     const [, newest, oldest] = within(
-      screen.getByRole('table', {name: 'Severe annotations'})
+      screen.getByRole('table', {name: 'Pinned annotations'})
     ).getAllByRole('row');
     expect(within(newest!).getByText('SDK update')).toBeInTheDocument();
     expect(within(newest!).getByText('SDK rollout')).toBeInTheDocument();
@@ -59,11 +72,11 @@ describe('AnnotationsPanel', () => {
     expect(within(oldest!).getByText('Delayed ingestion')).toBeInTheDocument();
   });
 
-  it('says when nothing is severe', async () => {
+  it('says when nothing is pinned', async () => {
     render(<AnnotationsPanel items={[release]} kinds={['release']} />);
 
     expect(
-      screen.getByText('No severe annotations in this time range')
+      screen.getByText('No pinned annotations in this time range')
     ).toBeInTheDocument();
     expect(await screen.findByText('No releases')).toBeInTheDocument();
   });
@@ -97,28 +110,25 @@ describe('AnnotationsPanel', () => {
     );
   });
 
-  it('lists flag changes', async () => {
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/flags/logs/',
-      body: {
-        data: [
+  it('lists flag changes', () => {
+    render(
+      <AnnotationsPanel
+        items={[
           {
-            id: 1,
+            id: 'flag:1',
+            kind: 'flag',
+            category: 'feature_flag_change',
+            start: 0,
+            title: 'new-checkout',
             action: 'updated',
-            createdAt: '2026-11-03T13:00:00Z',
-            createdBy: 'user@example.com',
-            createdByType: 'email',
-            flag: 'new-checkout',
-            tags: {},
           },
-        ],
-      },
-    });
-
-    render(<AnnotationsPanel items={[]} kinds={['flag']} />);
+        ]}
+        kinds={['flag']}
+      />
+    );
 
     const flags = screen.getByRole('region', {name: 'Flags'});
-    expect(await within(flags).findByText('new-checkout')).toBeInTheDocument();
+    expect(within(flags).getByText('new-checkout')).toBeInTheDocument();
     expect(within(flags).getByText('Updated')).toBeInTheDocument();
   });
 });

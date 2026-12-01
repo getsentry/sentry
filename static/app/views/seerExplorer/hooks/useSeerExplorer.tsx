@@ -108,6 +108,14 @@ function normalizeBlocks(blocks: Block[] | undefined): Block[] {
   });
 }
 
+/**
+ * Whether Seer turned an answer away because it isn't waiting on that input any more, which
+ * happens when another answer to it got there first.
+ */
+function isInputNotPendingError(error: RequestError) {
+  return error.status === 409 && error.responseJSON?.code === 'input_not_pending';
+}
+
 export const useSeerExplorer = () => {
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -115,24 +123,6 @@ export const useSeerExplorer = () => {
   const capturePageContext = usePageContextCapture();
   const {getPageReferrer} = usePageReferrer();
   const timezone = useTimezone();
-  type CodeModeValue = 'off' | 'only';
-  const [overrideCodeModeEnable, setOverrideCodeModeEnable] =
-    useLocalStorageState<CodeModeValue>(
-      'seer-explorer.override.code-mode',
-      (storedValue?: unknown): CodeModeValue => {
-        if (storedValue === 'off' || storedValue === 'only') {
-          return storedValue;
-        }
-        // Migrate the legacy boolean
-        if (storedValue === false) {
-          return 'off';
-        }
-        // Everything else, including the retired 'on' and its legacy `true`, gets the server's own
-        // default for a flagged org. This value is sent on every request, so it is not really an
-        // override until someone picks one.
-        return 'only';
-      }
-    );
   const [overrideBashModeEnabled, setOverrideBashModeEnabled] = useLocalStorageState(
     'seer-explorer.override.bash-mode',
     false
@@ -262,7 +252,6 @@ export const useSeerExplorer = () => {
       insertIndex: number;
       orgSlug: string;
       overrideBashModeEnabled: boolean;
-      overrideCodeModeEnable: 'off' | 'only';
       pageLocation: LLMContextLocation | undefined;
       pageName: string;
       /** The pending prompt this send took from chat state, put back if it fails. */
@@ -293,7 +282,6 @@ export const useSeerExplorer = () => {
           page_location: params.pageLocation,
           sent_at: params.sentAt,
           override_bash_mode_enabled: params.overrideBashModeEnabled,
-          override_code_mode_enable: params.overrideCodeModeEnable,
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
         },
@@ -385,8 +373,20 @@ export const useSeerExplorer = () => {
         queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
       });
     },
-    onError: (_e, params, context) => {
+    onError: (error, params, context) => {
       if (!isLatestRequest(params)) {
+        return;
+      }
+      if (isInputNotPendingError(error)) {
+        // Another answer (say, from a second tab) got there first, so the run has moved on. Show
+        // where it is now instead of asking again, and drop the alert from any earlier failed
+        // answer, since that failure no longer applies.
+        if (isCurrentRun(params.runId)) {
+          setRequestError(null);
+        }
+        queryClient.invalidateQueries({
+          queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
+        });
         return;
       }
       // Keep the existing conversation and pending input so the user can answer again.
@@ -585,7 +585,6 @@ export const useSeerExplorer = () => {
         ],
         screenshot,
         overrideBashModeEnabled,
-        overrideCodeModeEnable,
       });
     },
     [
@@ -597,7 +596,6 @@ export const useSeerExplorer = () => {
       getPageReferrer,
       organization,
       overrideBashModeEnabled,
-      overrideCodeModeEnable,
       pendingChatPrompt,
       sendMessageMutate,
       setLastSentMessage,
@@ -623,7 +621,13 @@ export const useSeerExplorer = () => {
       }
       userInputMutate(
         {inputId, responseData, orgSlug, runId, requestId: uniqueId()},
-        {onError: () => options?.onError?.()}
+        {
+          onError: error => {
+            if (!isInputNotPendingError(error)) {
+              options?.onError?.();
+            }
+          },
+        }
       );
     },
     [orgSlug, runId, userInputMutate]
@@ -646,7 +650,7 @@ export const useSeerExplorer = () => {
       ) {
         toast.error(
           isOutOfCreditsPRState(currentState)
-            ? getRefusedPRMessage(currentState, null)
+            ? getRefusedPRMessage(currentState, currentState.credit_denial_reason)
             : (currentState.pr_creation_error ?? 'Failed to create PR')
         );
       }
@@ -778,7 +782,5 @@ export const useSeerExplorer = () => {
     respondToUserInput,
     overrideBashModeEnabled,
     setOverrideBashModeEnabled,
-    overrideCodeModeEnable,
-    setOverrideCodeModeEnable,
   };
 };

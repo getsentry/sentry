@@ -653,6 +653,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 # API lint tooling
 /tools/api_guidelines/                                      @getsentry/owners-api
 /tests/tools/api_guidelines/                                @getsentry/owners-api
+/api_exceptions/                                            @getsentry/owners-api
 
 # Permission scopes
 /src/sentry/models/apiscopes.py                             @getsentry/owners-api
@@ -811,7 +812,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/eventstore/models.py                            @getsentry/issue-detection-backend
 /src/sentry/grouping/                                       @getsentry/issue-detection-backend
 /src/sentry/issues/auto_source_code_config/                 @getsentry/agent-interfaces-sentry-backend
-/src/sentry/issues/endpoints/related_issues.py              @getsentry/issue-detection-backend
 /src/sentry/issues/ingest.py                                @getsentry/issue-detection-backend
 /src/sentry/issues/issue_occurrence.py                      @getsentry/issue-detection-backend
 /src/sentry/issues/merge.py                                 @getsentry/issue-detection-backend

@@ -6,7 +6,6 @@ import {t} from 'sentry/locale';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
-import {DEFAULT_PREBUILT_SORT} from 'sentry/views/dashboards/manage/settings';
 import {getIsOnlyPrebuilt} from 'sentry/views/dashboards/manage/utils/getIsOnlyPrebuilt';
 import {
   CUSTOM_DASHBOARD_LABEL,
@@ -28,9 +27,6 @@ function DashboardsSecondaryNavigationImpl() {
   const {data: starredDashboards = []} = useGetStarredDashboards();
   const hasPrebuiltDashboards = organization.features.includes(
     'dashboards-prebuilt-insights-dashboards'
-  );
-  const hasUserLastVisited = organization.features.includes(
-    'dashboards-user-last-visited'
   );
   const [urlFilter] = useQueryState(
     'filter',
@@ -55,14 +51,16 @@ function DashboardsSecondaryNavigationImpl() {
     })),
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>
-          {t('Dashboards')}
-        </SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Dashboards')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'dashboards-all',
+      label: t('Dashboards'),
+      content: (
         <SecondaryNavigation.Section id="dashboards-all">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -78,11 +76,7 @@ function DashboardsSecondaryNavigationImpl() {
             {hasPrebuiltDashboards ? (
               <SecondaryNavigation.ListItem>
                 <SecondaryNavigation.Link
-                  to={
-                    hasUserLastVisited
-                      ? `${baseUrl}/?filter=${DashboardFilter.ONLY_PREBUILT}`
-                      : `${baseUrl}/?filter=${DashboardFilter.ONLY_PREBUILT}&sort=${DEFAULT_PREBUILT_SORT}`
-                  }
+                  to={`${baseUrl}/?filter=${DashboardFilter.ONLY_PREBUILT}`}
                   isActive={isOnDashboardsList && isOnlyPrebuilt}
                   analyticsItemName="dashboards_sentry_built"
                 >
@@ -103,20 +97,28 @@ function DashboardsSecondaryNavigationImpl() {
             ) : null}
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        {starredDashboards.length > 0 ? (
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <SecondaryNavigation.Section
-              id="dashboards-starred"
-              title={t('Starred Dashboards')}
-            >
-              <ErrorBoundary mini>
-                <DashboardsNavigationItems dashboards={starredDashboards} />
-              </ErrorBoundary>
-            </SecondaryNavigation.Section>
-          </Fragment>
-        ) : null}
-      </SecondaryNavigation.Body>
+      ),
+    },
+    starredDashboards.length > 0 && {
+      id: 'dashboards-starred',
+      label: t('Starred Dashboards'),
+      content: (
+        <SecondaryNavigation.Section
+          id="dashboards-starred"
+          title={t('Starred Dashboards')}
+        >
+          <ErrorBoundary mini>
+            <DashboardsNavigationItems dashboards={starredDashboards} />
+          </ErrorBoundary>
+        </SecondaryNavigation.Section>
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }
