@@ -1,7 +1,4 @@
-import {
-  InvoiceUsageNotAvailable,
-  InvoiceUsagePeriod,
-} from 'getsentry/views/invoiceDetails/usage';
+import {InvoiceUsagePeriod} from 'getsentry/views/invoiceDetails/usage';
 
 const usage = {
   periodStart: '2026-10-01',
@@ -19,14 +16,6 @@ describe('InvoiceUsagePeriod', () => {
   it.snapshot.each<number>([390, 1024])(
     'billed-usage',
     () => <InvoiceUsagePeriod usage={usage} />,
-    width => ({viewport: width, tags: {area: 'billing'}})
-  );
-});
-
-describe('InvoiceUsageNotAvailable', () => {
-  it.snapshot.each<number>([390, 1024])(
-    'usage-not-available-note',
-    () => <InvoiceUsageNotAvailable />,
     width => ({viewport: width, tags: {area: 'billing'}})
   );
 });

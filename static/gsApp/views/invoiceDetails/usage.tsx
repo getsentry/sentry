@@ -165,7 +165,7 @@ export function InvoiceUsagePeriod({usage}: {usage: InvoiceUsage}) {
 /**
  * The section of a receipt that has no usage table, after a usage request failed.
  */
-export function InvoiceUsageNotAvailable() {
+function InvoiceUsageNotAvailable() {
   return (
     <UsageSection>
       <Text>{t('Usage details are not available for this receipt.')}</Text>
