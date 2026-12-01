@@ -77,7 +77,7 @@ class ErrorEvent(BaseEvent):
     def compute_title(self, metadata: Mapping[str, Any]) -> str:
         title = metadata.get("type")
         if title is not None:
-            value = metadata.get("value")
+            value = (metadata.get("value") or "").strip()
             if value:
                 title += f": {truncatechars(value.splitlines()[0], 256)}"
 
