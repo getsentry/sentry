@@ -3,20 +3,23 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
-from uuid import NAMESPACE_URL, UUID, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from django.db import router, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.response import Response
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.actor_access import actor_can_investigate
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
+    breached_metric_orchestration_source,
     get_or_create_metric_workflow_notebook,
 )
+from sentry.investigations.services.workflow_client import forward_workflow_request
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -27,6 +30,7 @@ PAUSED_RECOVERY_INTERVAL = timedelta(hours=1)
 RECOVERY_CLAIM_TTL = timedelta(minutes=1)
 # The Seer recovery endpoint accepts at most 100 UUIDs per request.
 RECOVERY_BATCH_SIZE = 100
+TERMINAL_RUN_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
 
 
 def public_workflow_launch(notebook: Notebook) -> dict[str, str] | None:
@@ -44,6 +48,58 @@ def public_workflow_launch(notebook: Notebook) -> dict[str, str] | None:
 
 def metric_workflow_request_id(notebook_id: int) -> UUID:
     return uuid5(NAMESPACE_URL, f"sentry:metric-investigation-v2:{notebook_id}")
+
+
+def claim_metric_workflow_launch(notebook: Notebook) -> dict[str, str] | None:
+    """Record a launch attempt for a v2 metric notebook that has no run and none starting.
+    Call inside a transaction, then pass the attempt to send_metric_workflow_launch after it
+    commits.
+    """
+    notebook = Notebook.objects.select_for_update().get(pk=notebook.pk)
+    launch = public_workflow_launch(notebook)
+    if notebook.notebookworkflowrun_set.exists() or (
+        launch is not None and launch["status"] == "starting"
+    ):
+        return None
+    attempt = {
+        "attempt": str(uuid4()),
+        "requestId": str(metric_workflow_request_id(notebook.id)),
+        "startedAt": timezone.now().isoformat(),
+        "status": "starting",
+    }
+    notebook.update(workflow_launch=attempt)
+    return attempt
+
+
+def send_metric_workflow_launch(notebook: Notebook, attempt: dict[str, str]) -> Response:
+    """Ask Seer to start the breached_metrics workflow as the current viewer."""
+    accepted = forward_workflow_request(
+        "POST",
+        "/runs",
+        operation="runs",
+        data={
+            "workflow": "breached_metrics",
+            "requestId": attempt["requestId"],
+            "input": {
+                **breached_metric_orchestration_source(notebook.source),
+                "notebookId": str(notebook.id),
+            },
+        },
+    )
+    # create_run clears this attempt in the same transaction as its binding.
+    # A late response from an earlier attempt must never overwrite that commit.
+    rejected = 400 <= accepted.status_code < 500 and accepted.status_code not in (408, 429)
+    detail = accepted.data.get("detail") if isinstance(accepted.data, dict) else None
+    Notebook.objects.filter(pk=notebook.pk, workflow_launch=attempt).update(
+        workflow_launch={
+            **attempt,
+            "status": "failed" if rejected else "unconfirmed",
+            "detail": str(detail or "Seer rejected the investigation.")[:1000]
+            if rejected
+            else "Waiting for Seer to confirm the start.",
+        }
+    )
+    return accepted
 
 
 class StaleWorkflow(APIException):
@@ -159,11 +215,12 @@ def create_run(
         identity["organization_id"] != organization.id
         or checkpoint["organization_id"] != organization.id
         or not identity["actor_id"]
-        or identity["actor_type"] != "user"
+        or identity["actor_type"] not in (ActorType.USER.value, ActorType.SERVICE_ACCOUNT.value)
     ):
         raise serializers.ValidationError("Invalid workflow owner.")
     source = _breach_source(definition, checkpoint["input"], destination)
-    creator = ActorId(ActorType.USER, identity["actor_id"])
+    creator = ActorId(ActorType(identity["actor_type"]), identity["actor_id"])
+    is_user = creator.type == ActorType.USER
     if source is not None and not actor_can_investigate(
         organization=organization, actor=creator, project_ids=[]
     ):
@@ -176,7 +233,8 @@ def create_run(
                 "uuid": UUID(checkpoint["id"]),
                 "checkpoint": checkpoint,
                 "definition": definition,
-                "user_id": identity["actor_id"],
+                "user_id": creator.id if is_user else None,
+                "service_account_id": None if is_user else creator.id,
             },
         )
         if created:
@@ -225,7 +283,7 @@ def create_run(
                         creator={
                             "created_by_id": run.user_id,
                             "created_by_org_auth_token_id": None,
-                            "created_by_service_account_id": None,
+                            "created_by_service_account_id": run.service_account_id,
                         },
                     )
                 except NotebookSourceNotFound as exc:
@@ -349,6 +407,19 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
+        notebook_id = run.checkpoint.get("notebook_id")
+        if (
+            notebook_id is not None
+            and run.checkpoint["status"] in TERMINAL_RUN_STATUSES
+            and previous["status"] not in TERMINAL_RUN_STATUSES
+        ):
+            # Imported here to avoid a cycle, as in schedule_investigation_updates.
+            from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
+
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+                using=router.db_for_write(WorkflowRun),
+            )
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:

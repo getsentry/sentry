@@ -15,7 +15,13 @@ from sentry import features
 from sentry.constants import ObjectStatus
 from sentry.incidents.grouptype import MetricIssue
 from sentry.investigations.services import create_agentic_breached_metric_investigation
+from sentry.investigations.services.actor_access import resolve_investigation_service_account
 from sentry.investigations.services.breached_metrics import resolve_breached_metric_sources
+from sentry.investigations.services.issue_links import record_investigation_started
+from sentry.investigations.services.workflow_runtime import (
+    claim_metric_workflow_launch,
+    send_metric_workflow_launch,
+)
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
 from sentry.models.group import Group
 from sentry.models.groupopenperiod import get_latest_open_period
@@ -47,7 +53,7 @@ from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer_workflow_outputs.executions import finish_execution_if_outputs_done
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.services.eventstore.models import GroupEvent
-from sentry.viewer_context import ActorId, ActorType
+from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
 from sentry.workflow_engine.models import (
     Action,
     DataCondition,
@@ -263,15 +269,33 @@ class MetricAlertDefinition(AutomationDefinition[MetricBreachInputs]):
                     )
                 # Automations run as a service account, which the action log records as the system.
                 with action_context_scope(ActionSource.SYSTEM, SYSTEM_ACTOR):
-                    notebook, _ = create_agentic_breached_metric_investigation(
+                    notebook, created = create_agentic_breached_metric_investigation(
                         organization=group.organization,
                         creator=ActorId(ActorType.SERVICE_ACCOUNT, config.service_account_id),
                         title=None,
                         resolved_source=source,
                         project_ids=[source.project_id],
                         filters={},
+                        use_workflow=True,
                     )
+                    if created:
+                        record_investigation_started(
+                            investigation=notebook, group_id=group.id, project_id=group.project_id
+                        )
                 SeerWorkflowOutputLink.objects.get_or_create(execution=execution, notebook=notebook)
+                attempt = claim_metric_workflow_launch(notebook)
+            if attempt is not None:
+                viewer = resolve_investigation_service_account(
+                    organization=group.organization,
+                    account_id=config.service_account_id,
+                    project_ids=[source.project_id],
+                )
+                with viewer_context_scope(viewer):
+                    accepted = send_metric_workflow_launch(notebook, attempt)
+                if accepted.status_code >= 300:
+                    return WorkflowRunError(
+                        code="dispatch_failed", message="Seer did not start the investigation."
+                    )
         except Exception:
             logger.exception(
                 "seer.workflow.investigation_dispatch_failed",

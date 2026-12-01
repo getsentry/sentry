@@ -86,6 +86,28 @@ class WorkflowStorageTest(APITestCase):
             notebook=notebook, run_id=self.run_id
         ).preserve_title
 
+    def test_service_account_owns_its_run_and_notebook_but_gets_no_owner_view(self) -> None:
+        self.checkpoint["execution_identity"] = {
+            "actor_type": "service_account",
+            "actor_id": 7,
+            "organization_id": self.organization.id,
+        }
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        assert (run.user_id, run.service_account_id) == (None, 7)
+        notebook = Notebook.objects.get(id=run.checkpoint["notebook_id"])
+        assert (notebook.created_by_id, notebook.created_by_service_account_id) == (None, 7)
+        for owner in ("7", "None", ""):
+            response = self.client.get(self.url, {"view": "check", "owner": owner}, **self.system)
+            assert response.status_code == 404
+
+    def test_rejects_system_owner(self) -> None:
+        self.checkpoint["execution_identity"]["actor_type"] = "system"
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 400
+        assert not WorkflowRun.objects.exists()
+
     def test_atomic_creation_checkpoint_activity_and_notebook_projection(self) -> None:
         def create() -> Response:
             return self.client.post(self.url, self.payload, format="json", **self.system)

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from uuid import uuid4
+
+from sentry.investigations.models import InvestigationOrchestrationStatus, WorkflowRun
+from sentry.investigations.services.workflow_runtime import create_run
 from sentry.notebooks.models import Notebook
 from sentry.seer.models.workflow import (
     SeerWorkflowExecutionStatus,
@@ -80,3 +83,53 @@ class FinishInvestigationExecutionsTest(TestCase):
 
         self.execution.refresh_from_db()
         assert self.execution.status == SeerWorkflowExecutionStatus.COMPLETE
+
+    def link_workflow_notebook(self) -> Notebook:
+        notebook = self.create_notebook(self.organization, title="Example error spike")
+        Factories.create_seer_workflow_output_link(self.execution, notebook=notebook)
+        return notebook
+
+    def test_workflow_notebook_waits_until_seer_binds_a_run(self) -> None:
+        notebook = self.link_workflow_notebook()
+
+        finish_investigation_executions(investigation_id=notebook.id)
+
+        self.execution.refresh_from_db()
+        assert self.execution.status == SeerWorkflowExecutionStatus.RUNNING
+
+    def test_failed_workflow_run_fails_the_execution(self) -> None:
+        notebook = self.link_workflow_notebook()
+        run_id = str(uuid4())
+        create_run(
+            self.organization,
+            {
+                "id": run_id,
+                "request_id": str(uuid4()),
+                "workflow_id": str(uuid4()),
+                "input": {},
+                "organization_id": self.organization.id,
+                "execution_identity": {
+                    "actor_type": "service_account",
+                    "actor_id": 7,
+                    "organization_id": self.organization.id,
+                },
+                "max_attempts": 1,
+                "status": "running",
+            },
+            {"name": "breached_metrics", "nodes": {}, "output": "$notebook", "notebook": True},
+            [],
+            {"projectIds": [], "notebookId": str(notebook.id)},
+        )
+
+        finish_investigation_executions(investigation_id=notebook.id)
+        self.execution.refresh_from_db()
+        assert self.execution.status == SeerWorkflowExecutionStatus.RUNNING
+
+        WorkflowRun.objects.filter(uuid=run_id).update(
+            checkpoint={"status": "failed", "notebook_id": notebook.id}
+        )
+        finish_investigation_executions(investigation_id=notebook.id)
+
+        self.execution.refresh_from_db()
+        assert self.execution.status == SeerWorkflowExecutionStatus.FAILED
+        assert self.execution.extras["error"]["code"] == "investigation_failed"

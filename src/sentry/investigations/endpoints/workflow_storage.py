@@ -50,9 +50,12 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
                 raise ResourceDoesNotExist
             if request.GET.get("view") in ("check", "public"):
                 identity = run.checkpoint["execution_identity"]
-                if request.GET.get("owner") != str(run.user_id) or request.GET.get(
-                    "delegate", ""
-                ) != str(identity.get("delegated_user_id") or ""):
+                if (
+                    run.user_id is None
+                    or request.GET.get("owner") != str(run.user_id)
+                    or request.GET.get("delegate", "")
+                    != str(identity.get("delegated_user_id") or "")
+                ):
                     raise ResourceDoesNotExist
                 return Response(
                     {}

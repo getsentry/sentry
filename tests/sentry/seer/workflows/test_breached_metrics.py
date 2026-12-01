@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
@@ -12,13 +13,19 @@ import pytest
 from django.db import connections, router
 from django.test.utils import CaptureQueriesContext
 from pydantic import ValidationError
+from rest_framework.response import Response
 
 from sentry.constants import ObjectStatus
 from sentry.eventstream.base import GroupState
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
-from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.workflow_runtime import (
+    create_run,
+    metric_workflow_request_id,
+    update_checkpoint,
+)
 from sentry.issues.action_log.types import SYSTEM_ACTOR, ActionSource, InvestigationStartedAction
 from sentry.models.groupopenperiod import get_latest_open_period
 from sentry.models.project import Project
@@ -43,7 +50,6 @@ from sentry.seer.workflows.base import (
 from sentry.seer.workflows.breached_metrics import MetricBreachInputs, get_config_monitors_bulk
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
-from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
 from sentry.service_accounts.models import ServiceAccountReplica
 from sentry.services.eventstore.models import GroupEvent
 from sentry.snuba.dataset import Dataset
@@ -54,7 +60,7 @@ from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
-from sentry.viewer_context import ActorId, ActorType
+from sentry.viewer_context import ActorId, ActorType, get_viewer_context
 from sentry.workflow_engine.buffer.batch_client import DelayedWorkflowClient
 from sentry.workflow_engine.models import (
     Action,
@@ -581,21 +587,30 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert not SeerWorkflowOutputLink.objects.exists()
 
     @with_feature(["organizations:investigations", "organizations:service-accounts"])
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
-    def test_breach_runs_an_investigation_to_completion(self, dispatch: mock.Mock) -> None:
+    def test_breach_runs_a_workflow_investigation_to_completion(self) -> None:
         self.attach_service_account()
         event = self.breach_event(detector_id=self.detector.id)
 
-        self.process_breach_workflow(event)
-        # A redelivered breach must not start a second investigation or dispatch.
-        self.process_breach_workflow(event)
+        with self.seer_accepts_launch() as launch:
+            self.process_breach_workflow(event)
+            # A redelivered breach must not start a second investigation or launch.
+            self.process_breach_workflow(event)
 
         notebook = Notebook.objects.get()
+        assert notebook.source_key is not None and notebook.source_key.startswith("v2:")
         assert notebook.creator_actor == ActorId(
             ActorType.SERVICE_ACCOUNT, self.config.service_account_id
         )
         assert notebook.created_by_id is None
-        dispatch.assert_called_once_with(notebook.orchestration_run.id)
+        assert not hasattr(notebook, "orchestration_run")
+        launch.assert_called_once()
+        (method, path), request = launch.call_args.args, launch.call_args.kwargs
+        assert (method, path) == ("POST", "/runs")
+        assert request["data"]["workflow"] == "breached_metrics"
+        assert request["data"]["input"]["notebookId"] == str(notebook.id)
+        assert self.launch_viewers == [
+            (ActorType.SERVICE_ACCOUNT, self.config.service_account_id, self.organization.id)
+        ]
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.RUNNING
         execution = SeerWorkflowRunExecution.objects.get(run=run)
@@ -604,13 +619,35 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             (execution.id, notebook.id)
         ]
 
-        notebook.orchestration_run.update(status=InvestigationOrchestrationStatus.COMPLETED)
-        finish_investigation_executions(investigation_id=notebook.id)
+        workflow_run = WorkflowRun.objects.get()
+        with self.captureOnCommitCallbacks(execute=True), self.tasks():
+            update_checkpoint(
+                workflow_run,
+                {"version": workflow_run.version, "run": {"status": "succeeded"}, "nodes": []},
+            )
 
         run.refresh_from_db()
         execution.refresh_from_db()
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         assert execution.status == SeerWorkflowExecutionStatus.COMPLETE
+
+    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    def test_rejected_launch_fails_the_run(self) -> None:
+        self.attach_service_account()
+
+        with mock.patch(
+            "sentry.investigations.services.workflow_runtime.forward_workflow_request",
+            return_value=Response({"detail": "Unknown workflow"}, status=404),
+        ):
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+
+        run = SeerWorkflowRun.objects.get(workflow_config=self.config)
+        assert run.status == SeerWorkflowRunStatus.FAILED
+        execution = SeerWorkflowRunExecution.objects.get(run=run)
+        assert execution.extras == {
+            "error": {"code": "dispatch_failed", "message": "Seer did not start the investigation."}
+        }
+        assert Notebook.objects.get().workflow_launch["status"] == "failed"
 
     @with_feature(
         [
@@ -619,12 +656,11 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             "organizations:service-accounts",
         ]
     )
-    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
-    def test_breach_records_the_investigation_on_the_issue(self, dispatch: mock.Mock) -> None:
+    def test_breach_records_the_investigation_on_the_issue(self) -> None:
         self.attach_service_account()
         event = self.breach_event(detector_id=self.detector.id)
 
-        with capture_action_log() as action_log:
+        with capture_action_log() as action_log, self.seer_accepts_launch():
             self.process_breach_workflow(event)
             self.process_breach_workflow(event)
 
@@ -642,9 +678,14 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         self,
     ) -> None:
         self.attach_service_account()
-        notebook = self.create_active_investigation(InvestigationOrchestrationStatus.COMPLETED)
+        notebook = self.create_active_investigation("succeeded")
 
-        self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        with mock.patch(
+            "sentry.investigations.services.workflow_runtime.forward_workflow_request"
+        ) as launch:
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+
+        launch.assert_not_called()
 
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.COMPLETE
@@ -654,18 +695,66 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
             execution=execution, notebook=notebook
         ).exists()
 
-    def create_active_investigation(self, status: InvestigationOrchestrationStatus) -> Notebook:
+    def create_active_investigation(self, status: str) -> Notebook:
         open_period = get_latest_open_period(self.group)
         assert open_period is not None
         notebook = self.create_notebook(
             self.organization,
             title="Example error spike",
             source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source_key=f"metric_open_period:{self.group.id}:{open_period.id}",
+            source_key=f"v2:metric_open_period:{self.group.id}:{open_period.id}",
             source_revision=1,
         )
-        Factories.create_investigation_orchestration_run(notebook, status=status)
+        self.bind_workflow_run(notebook, status=status)
         return notebook
+
+    def bind_workflow_run(self, notebook: Notebook, *, status: str) -> WorkflowRun:
+        """Store the run as Seer does when it accepts a launch for this notebook."""
+        run_id = str(uuid4())
+        run, _ = create_run(
+            self.organization,
+            {
+                "id": run_id,
+                "request_id": str(metric_workflow_request_id(notebook.id)),
+                "workflow_id": str(uuid4()),
+                "input": {},
+                "organization_id": self.organization.id,
+                "execution_identity": {
+                    "actor_type": "service_account",
+                    "actor_id": self.config.service_account_id,
+                    "organization_id": self.organization.id,
+                },
+                "max_attempts": 1,
+                "status": status,
+            },
+            {"name": "breached_metrics", "nodes": {}, "output": "$notebook", "notebook": True},
+            [],
+            {"projectIds": [self.project.id], "notebookId": str(notebook.id)},
+        )
+        return run
+
+    @contextmanager
+    def seer_accepts_launch(self) -> Iterator[mock.MagicMock]:
+        """Accept launches like Seer, which binds the run to the notebook before replying."""
+        self.launch_viewers: list[tuple[ActorType, int | None, int | None]] = []
+
+        def accept(method: str, path: str, *, operation: str, data: Any) -> Response:
+            viewer = get_viewer_context()
+            assert viewer is not None
+            self.launch_viewers.append(
+                (viewer.actor.type, viewer.actor.actor_id, viewer.organization_id)
+            )
+            notebook = Notebook.objects.get(id=int(data["input"]["notebookId"]))
+            run = self.bind_workflow_run(notebook, status="running")
+            assert run.user_id is None
+            assert run.service_account_id == self.config.service_account_id
+            return Response({"id": str(run.uuid), "notebook": True})
+
+        with mock.patch(
+            "sentry.investigations.services.workflow_runtime.forward_workflow_request",
+            side_effect=accept,
+        ) as launch:
+            yield launch
 
     def attach_service_account(self) -> None:
         self.organization.flags.allow_joinleave = True
