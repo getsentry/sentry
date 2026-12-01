@@ -29,7 +29,12 @@ export enum DiscoverDatasets {
 }
 
 export function supportsTagSummary(dataset: DiscoverDatasets | undefined): boolean {
-  return dataset !== DiscoverDatasets.ISSUE_PLATFORM;
+  return (
+    dataset === undefined ||
+    dataset === DiscoverDatasets.DISCOVER ||
+    dataset === DiscoverDatasets.ERRORS ||
+    dataset === DiscoverDatasets.TRANSACTIONS
+  );
 }
 
 export const DiscoverDatasetsToDatasetMap = {
