@@ -431,6 +431,18 @@ class NoteActivityTemplateTest(TestCase):
             BoldTextBlock(text="@John Doe"),
         ]
 
+    def test_mention_on_its_own_line_keeps_line_breaks(self) -> None:
+        blocks = self._render_comment("First paragraph\n\n**@Jane Doe**\n\nSecond paragraph")
+
+        assert blocks == [
+            PlainTextBlock(text="First paragraph\n\n"),
+            BoldTextBlock(text="@Jane Doe"),
+            PlainTextBlock(text="\n\nSecond paragraph"),
+        ]
+        assert EmailRenderer.render_text_blocks_to_txt_string(blocks) == (
+            "First paragraph\n\n **@Jane Doe** \n\nSecond paragraph"
+        )
+
     def test_text_without_bold_is_unchanged(self) -> None:
         assert self._render_comment("No mentions, 2 * 3 = 6") == [
             PlainTextBlock(text="No mentions, 2 * 3 = 6")

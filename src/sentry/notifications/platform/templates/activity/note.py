@@ -40,10 +40,11 @@ def get_note_subject(data: ActivityNotificationData) -> list[NotificationTextBlo
 
 
 def get_comment_text_blocks(text: str) -> list[NotificationTextBlock]:
-    # Renderers join blocks with a space, so whitespace at the edges of a segment is dropped.
+    # Renderers join blocks with a space, so spaces at the edges of a segment are dropped.
+    # Newlines are kept so a multiline comment keeps its line breaks.
     blocks: list[NotificationTextBlock] = []
     for index, segment in enumerate(BOLD_PATTERN.split(text)):
-        segment = segment.strip()
+        segment = segment.strip(" ")
         if not segment:
             continue
         is_bold = index % 2 == 1
