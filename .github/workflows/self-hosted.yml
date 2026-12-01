@@ -155,16 +155,16 @@ jobs:
         if: github.event_name == 'push'
         run: |
           docker buildx imagetools create \
-            --tag ghcr.io/getsentry/sentry:${{ github.sha }} \
+            --tag ghcr.io/getsentry/sentry:${GITHUB_SHA} \
             --tag ghcr.io/getsentry/sentry:nightly \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-amd64 \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-arm64
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-amd64 \
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-arm64
 
       - name: Create distroless multiplatform manifests
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           docker buildx imagetools create \
-            --tag ghcr.io/getsentry/sentry:${{ github.sha }}-distroless \
+            --tag ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless \
             --tag ghcr.io/getsentry/sentry:nightly-distroless \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-distroless-amd64 \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-distroless-arm64
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless-amd64 \
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless-arm64
