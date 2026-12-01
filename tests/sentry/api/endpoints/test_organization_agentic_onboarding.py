@@ -15,6 +15,7 @@ from sentry.onboarding.agentic_progress.model import (
     RunStatus,
     Stage,
     StageStatus,
+    VerificationErrorExtra,
     apply_update,
 )
 from sentry.onboarding.agentic_progress.service import OnboardingProgressService
@@ -644,7 +645,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         assert response.status_code == 400
         assert response.data == {"detail": "Issue IDs must name issues in this organization"}
 
-    def test_status_accepts_issue_by_id_and_short_id(self) -> None:
+    def test_status_stores_accepted_issues_in_one_spelling(self) -> None:
         issue = self.create_group(project=self.create_project(organization=self.organization))
         _, token = self._start_run()
 
@@ -652,7 +653,7 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
             token,
             stage="receive_verification_error",
             status="active",
-            extra={"issueIds": [str(issue.id), issue.qualified_short_id]},
+            extra={"issueIds": [f"0{issue.id}", issue.qualified_short_id]},
         )
 
         assert response.status_code == 200, response.content
@@ -672,6 +673,67 @@ class OrganizationAgenticOnboardingEndpointTest(APITestCase):
         )
 
         assert response.status_code == 400
+
+    def test_status_rejects_overlong_issue_id(self) -> None:
+        _, token = self._start_run()
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": ["1" * 5000]},
+        )
+
+        assert response.status_code == 400
+
+    def test_status_rejects_issues_beyond_what_a_run_can_hold(self) -> None:
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        _, token = self._start_run()
+        self.service.update(
+            token=token,
+            user_id=self.user.id,
+            organization_id=self.organization.id,
+            update=ProgressUpdate(
+                stage=Stage.RECEIVE_VERIFICATION_ERROR,
+                status=StageStatus.ACTIVE,
+                extra=VerificationErrorExtra(issue_ids=tuple(f"held-{n}" for n in range(100))),
+            ),
+        )
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(issue.id)]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "A run can report at most 100 issue IDs"}
+
+    def test_status_rejects_issue_in_project_the_user_cannot_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        issue = self.create_group(project=self.create_project(organization=self.organization))
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member")
+        self.login_as(member)
+        _, token = self.service.create_or_resume(
+            user_id=member.id,
+            organization_id=self.organization.id,
+            client_run_id=str(uuid4()),
+            onboarding_code="abcdefghij",
+        )
+        assert token is not None
+
+        response = self._post_status(
+            token,
+            stage="receive_verification_error",
+            status="active",
+            extra={"issueIds": [str(issue.id)]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"detail": "Issue IDs must name issues in this organization"}
 
     def test_status_reports_expired_run_before_unknown_project(self) -> None:
         other_organization = self.create_organization(owner=self.create_user())

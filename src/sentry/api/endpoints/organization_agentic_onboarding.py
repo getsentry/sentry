@@ -59,12 +59,16 @@ from sentry.utils import metrics
 INVALID_PROGRESS_UPDATE_DETAIL = "Invalid onboarding progress update"
 
 MAX_REPORTED_RESOURCES = 100
+# Long enough for a short ID with the longest project slug.
+MAX_ISSUE_ID_LENGTH = 128
 
-UnknownResource = Literal["project", "issue"]
+ReportProblem = Literal["unknown_project", "unknown_issue", "too_many_projects", "too_many_issues"]
 
-UNKNOWN_RESOURCE_DETAILS: dict[UnknownResource, str] = {
-    "project": "Project slugs must name projects in this organization",
-    "issue": "Issue IDs must name issues in this organization",
+REPORT_PROBLEM_DETAILS: dict[ReportProblem, str] = {
+    "unknown_project": "Project slugs must name projects in this organization",
+    "unknown_issue": "Issue IDs must name issues in this organization",
+    "too_many_projects": f"A run can report at most {MAX_REPORTED_RESOURCES} project slugs",
+    "too_many_issues": f"A run can report at most {MAX_REPORTED_RESOURCES} issue IDs",
 }
 
 StageValue = Literal[
@@ -131,8 +135,13 @@ class CreateProjectExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
 
 class VerificationErrorExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
     issue_ids = serializers.ListField(
-        child=serializers.CharField(), max_length=MAX_REPORTED_RESOURCES
+        child=serializers.CharField(max_length=MAX_ISSUE_ID_LENGTH),
+        max_length=MAX_REPORTED_RESOURCES,
     )
+
+    def validate_issue_ids(self, issue_ids: list[str]) -> list[str]:
+        # "01" and "1" name the same issue, so keep one spelling.
+        return [str(int(issue_id)) if issue_id.isdecimal() else issue_id for issue_id in issue_ids]
 
 
 EXTRA_SERIALIZER_BY_STAGE = {
@@ -210,24 +219,69 @@ def _project_slugs(run: OnboardingRun) -> list[str]:
     return list(extra.project_slugs) if extra is not None else []
 
 
-def _new_project_slugs(run: OnboardingRun, update: ProgressUpdate[Any]) -> set[str]:
+def _issue_ids(run: OnboardingRun) -> list[str]:
+    extra = get_stage_definition(Stage.RECEIVE_VERIFICATION_ERROR).extra_from(
+        run.stages[STAGE_INDEX[Stage.RECEIVE_VERIFICATION_ERROR]]
+    )
+    return list(extra.issue_ids) if extra is not None else []
+
+
+def _reported_project_slugs(update: ProgressUpdate[Any]) -> set[str]:
     if update.stage is not Stage.CREATE_PROJECT:
         return set()
-    reported = get_stage_definition(Stage.CREATE_PROJECT).extra_for_update(update)
-    if reported is None:
-        return set()
-    return set(reported.project_slugs) - set(_project_slugs(run))
+    extra = get_stage_definition(Stage.CREATE_PROJECT).extra_for_update(update)
+    return set(extra.project_slugs) if extra is not None else set()
 
 
-def _new_issue_ids(run: OnboardingRun, update: ProgressUpdate[Any]) -> set[str]:
+def _reported_issue_ids(update: ProgressUpdate[Any]) -> set[str]:
     if update.stage is not Stage.RECEIVE_VERIFICATION_ERROR:
         return set()
-    definition = get_stage_definition(Stage.RECEIVE_VERIFICATION_ERROR)
-    reported = definition.extra_for_update(update)
-    if reported is None:
-        return set()
-    known = definition.extra_from(run.stages[STAGE_INDEX[Stage.RECEIVE_VERIFICATION_ERROR]])
-    return set(reported.issue_ids) - set(known.issue_ids if known is not None else ())
+    extra = get_stage_definition(Stage.RECEIVE_VERIFICATION_ERROR).extra_for_update(update)
+    return set(extra.issue_ids) if extra is not None else set()
+
+
+def _can_access_issues(request: Request, organization: Organization, issue_ids: set[str]) -> bool:
+    # An ID is either numeric or a short ID like REACT-1, as on the issue details API.
+    numeric_ids = {int(issue_id) for issue_id in issue_ids if issue_id.isdecimal()}
+    max_id = Group._meta.get_field("id").MAX_VALUE
+    if any(numeric_id > max_id for numeric_id in numeric_ids):
+        return False
+    groups = list(
+        Group.objects.filter(
+            project__organization_id=organization.id, id__in=numeric_ids
+        ).select_related("project")
+    )
+    if len(groups) != len(numeric_ids):
+        return False
+
+    short_ids = [issue_id for issue_id in issue_ids if not issue_id.isdecimal()]
+    if short_ids:
+        try:
+            # Access to each issue's project is checked below.
+            groups.extend(
+                Group.objects.by_qualified_short_id_bulk(
+                    organization.id, short_ids, project_ids=None
+                )
+            )
+        except Group.DoesNotExist:
+            return False
+
+    return request.access.has_projects_access(group.project for group in groups)
+
+
+def _find_issue_problem(
+    request: Request,
+    organization: Organization,
+    run: OnboardingRun,
+    update: ProgressUpdate[Any],
+) -> ReportProblem | None:
+    held = _issue_ids(run)
+    new = _reported_issue_ids(update) - set(held)
+    if len(held) + len(new) > MAX_REPORTED_RESOURCES:
+        return "too_many_issues"
+    if new and not _can_access_issues(request, organization, new):
+        return "unknown_issue"
+    return None
 
 
 def _record_progress_analytics(
@@ -356,15 +410,12 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
                 tags={"input": values["stage_input"]},
             )
 
-        unknown_resource = self._find_unknown_resource(
+        problem = self._find_report_problem(
             request, organization, token=values["run_token"], update=values["update"]
         )
-        if unknown_resource is not None:
-            metrics.incr(
-                "agentic_onboarding.unknown_resource_reported",
-                tags={"resource": unknown_resource},
-            )
-            return Response({"detail": UNKNOWN_RESOURCE_DETAILS[unknown_resource]}, status=400)
+        if problem is not None:
+            metrics.incr("agentic_onboarding.report_rejected", tags={"problem": problem})
+            return Response({"detail": REPORT_PROBLEM_DETAILS[problem]}, status=400)
 
         try:
             run, changed, stage_status_changed = get_onboarding_progress_service().update(
@@ -394,14 +445,14 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
         snapshot = serialize(run, request.user, AgenticOnboardingRunSerializer())
         return Response(snapshot)
 
-    def _find_unknown_resource(
+    def _find_report_problem(
         self,
         request: Request,
         organization: Organization,
         *,
         token: str,
         update: ProgressUpdate[Any],
-    ) -> UnknownResource | None:
+    ) -> ReportProblem | None:
         if update.extra is None:
             return None
 
@@ -412,44 +463,24 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
             # The update itself reports why this run can't take the report.
             return None
 
+        project_problem = self._find_project_problem(request, organization, run, update)
+        return project_problem or _find_issue_problem(request, organization, run, update)
+
+    def _find_project_problem(
+        self,
+        request: Request,
+        organization: Organization,
+        run: OnboardingRun,
+        update: ProgressUpdate[Any],
+    ) -> ReportProblem | None:
+        held = _project_slugs(run)
         # Values the run already holds were checked when they were first reported.
-        project_slugs = _new_project_slugs(run, update)
-        if project_slugs:
+        new = _reported_project_slugs(update) - set(held)
+        if len(held) + len(new) > MAX_REPORTED_RESOURCES:
+            return "too_many_projects"
+        if new:
             try:
-                self.get_projects(request, organization, project_slugs=project_slugs)
+                self.get_projects(request, organization, project_slugs=new)
             except PermissionDenied:
-                return "project"
-
-        issue_ids = _new_issue_ids(run, update)
-        if issue_ids and not self._can_access_issues(request, organization, issue_ids):
-            return "issue"
-
+                return "unknown_project"
         return None
-
-    def _can_access_issues(
-        self, request: Request, organization: Organization, issue_ids: set[str]
-    ) -> bool:
-        project_ids = [
-            project.id
-            for project in self.get_projects(request, organization, include_all_accessible=True)
-        ]
-
-        # An ID is either numeric or a short ID like REACT-1, as on the issue details API.
-        numeric_ids = {int(issue_id) for issue_id in issue_ids if issue_id.isdecimal()}
-        max_id = Group._meta.get_field("id").MAX_VALUE
-        if any(numeric_id > max_id for numeric_id in numeric_ids):
-            return False
-        accessible = Group.objects.filter(project_id__in=project_ids, id__in=numeric_ids)
-        if accessible.count() != len(numeric_ids):
-            return False
-
-        short_ids = [issue_id for issue_id in issue_ids if not issue_id.isdecimal()]
-        if short_ids:
-            try:
-                Group.objects.by_qualified_short_id_bulk(
-                    organization.id, short_ids, project_ids=project_ids
-                )
-            except Group.DoesNotExist:
-                return False
-
-        return True
