@@ -1,3 +1,4 @@
+import logging
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
@@ -24,6 +25,8 @@ INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
 # We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, so the actual max is closer to one
 # million, doing 500k so we have room to grow
 MAX_CACHE_LENGTH = 500_000
+
+logger = logging.getLogger(__name__)
 
 
 def is_dashboard_chart_referrer(referrer: str) -> bool:
@@ -296,8 +299,22 @@ def update_result_with_cache(
         processed.sampling_rate = sampling_rate
         processed.confidence = confidence
     default_cache.set(cache_key, cached, timeout=INCREMENTAL_CACHE_TTL)
+    record_cache_write_size(cached, merged=bool(loaded.cached))
     result.data["data"] = final_result
     result.data["is_cached"] = bool(loaded.cached) and loaded.merge_from is not None
+
+
+def record_cache_write_size(cached: list[dict[str, Any]], merged: bool) -> None:
+    """Record the JSON size of the series written to the cache."""
+    try:
+        sentry_sdk.metrics.distribution(
+            "events.timeseries.cache.write_bytes",
+            len(json.dumps(cached).encode()),
+            unit="byte",
+            attributes={"merged": merged},
+        )
+    except Exception:
+        logger.exception("events.timeseries.cache.write_bytes")
 
 
 def update_complete_through_cache(loaded: TimeseriesCache, complete_through: float | None) -> None:
