@@ -40,7 +40,7 @@ def upsert_organization_by_org_id_with_outbox_message(
 def mark_organization_as_pending_deletion_with_outbox_message(
     *, org_id: int
 ) -> Organization | None:
-    with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+    with outbox_context(transaction.atomic(router.db_for_write(Organization)), flush=True):
         update_count = Organization.objects.filter(
             id=org_id,
             status__in=[OrganizationStatus.ACTIVE, OrganizationStatus.RELOCATION_PENDING_APPROVAL],
@@ -58,7 +58,7 @@ def mark_organization_as_pending_deletion_with_outbox_message(
 def unmark_organization_as_pending_deletion_with_outbox_message(
     *, org_id: int
 ) -> Organization | None:
-    with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+    with outbox_context(transaction.atomic(router.db_for_write(Organization)), flush=True):
         update_count = Organization.objects.filter(
             id=org_id,
             status__in=[
