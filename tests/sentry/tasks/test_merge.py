@@ -74,6 +74,20 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         assert operation.step == OperationStep.MOVE
         assert operation.historical_cutoff is None
 
+    def test_missing_destination_marks_merge_as_needing_attention(self) -> None:
+        source = self.create_group()
+        destination = self.create_group()
+        operation = self.create_issue_merge_operation([source.id], destination.id)
+        destination.delete()
+
+        assert (
+            merge_groups([source.id], operation.destination_group_id, operation_id=operation.id)
+            is False
+        )
+
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+
     @patch("sentry.tasks.merge.current_task")
     def test_selfchain_skips_when_already_spawned(self, mock_current_task: MagicMock) -> None:
         # A prior delivery of this activation already spawned its continuation.
