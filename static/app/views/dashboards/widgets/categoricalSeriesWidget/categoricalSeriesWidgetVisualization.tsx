@@ -363,7 +363,6 @@ export function CategoricalSeriesWidgetVisualization(
                   false
                 );
               },
-              // oxlint-disable-next-line react/refs
               selected: props.legendSelection,
             }
           : undefined

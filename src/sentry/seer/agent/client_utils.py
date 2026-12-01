@@ -135,7 +135,6 @@ class AgentRunOptions(TypedDict):
     enable_assisted_query_code_mode: NotRequired[bool]
     enable_frontend_code_search: NotRequired[bool | None]
     is_context_engine_enabled: NotRequired[bool]
-    enable_bash_mode: NotRequired[bool]
     enable_coding: NotRequired[bool]
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]

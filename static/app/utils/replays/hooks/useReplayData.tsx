@@ -382,6 +382,7 @@ export function useReplayData({replayId, orgSlug}: Options): Result {
   // if a new feedback is submitted, then the length will increase, which is
   // the only thing we care about.
   const feedbackEvents = useMemo(() => {
+    // oxlint-disable-next-line react/memo-dependencies
     return rawFeedbackEvents;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawFeedbackEvents?.length]);

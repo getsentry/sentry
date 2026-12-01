@@ -1,125 +1,229 @@
+import {CommitAuthorFixture} from 'sentry-fixture/commitAuthor';
+import {DeployFixture} from 'sentry-fixture/deploy';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {AnnotationsPanel} from './annotationsPanel';
 
+jest.mock('sentry/utils/analytics');
+
+const organization = OrganizationFixture();
+
 const release: AnnotationItem = {
-  id: 'release:1.0.0',
+  id: 'release:frontend@1.2.0',
   kind: 'release',
+  category: 'release',
   start: 0,
-  title: '1.0.0',
+  title: 'frontend@1.2.0',
 };
 
-function change(id: string, pinned: boolean): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', start: 0, title: id, pinned};
+function change(id: string, start = 0, pinned = false): AnnotationItem {
+  return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
 }
 
 describe('AnnotationsPanel', () => {
-  beforeEach(() => {
-    MockApiClient.addMockResponse({url: '/organizations/org-slug/releases/', body: []});
-  });
-
-  it('lists pinned items under Pinned and the rest under their kind', () => {
-    render(
-      <AnnotationsPanel
-        items={[change('outage', true), change('sdk-update', false)]}
-        kinds={['timeseriesAnnotation']}
-      />
-    );
-
-    expect(
-      within(screen.getByRole('region', {name: 'Changes'})).getByText('1')
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('region', {name: 'Pinned'})).getByText('1')
-    ).toBeInTheDocument();
-  });
-
-  it('lists pinned items newest first with their type and severity', () => {
-    render(
-      <AnnotationsPanel
-        items={[
-          {...change('Delayed ingestion', true), annotationType: 'sentry_outage'},
-          {
-            ...change('SDK rollout', true),
-            annotationType: 'sdk_update',
-            severity: 'high',
-            start: 1000,
-          },
-        ]}
-        kinds={['timeseriesAnnotation']}
-      />
-    );
-
-    const [, newest, oldest] = within(
-      screen.getByRole('table', {name: 'Pinned annotations'})
-    ).getAllByRole('row');
-    expect(within(newest!).getByText('SDK update')).toBeInTheDocument();
-    expect(within(newest!).getByText('SDK rollout')).toBeInTheDocument();
-    expect(within(newest!).getByText('High')).toBeInTheDocument();
-    expect(within(oldest!).getByText('Sentry outage')).toBeInTheDocument();
-    expect(within(oldest!).getByText('Delayed ingestion')).toBeInTheDocument();
-  });
-
-  it('says when nothing is pinned', async () => {
-    render(<AnnotationsPanel items={[release]} kinds={['release']} />);
-
-    expect(
-      screen.getByText('No pinned annotations in this time range')
-    ).toBeInTheDocument();
-    expect(await screen.findByText('No releases')).toBeInTheDocument();
-  });
-
-  it('lists releases that open the releases drawer', async () => {
+  it('lists every annotation under a count', async () => {
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/releases/',
-      body: [ReleaseFixture({version: 'frontend@1.2.0'})],
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
     });
 
-    const {router} = render(<AnnotationsPanel items={[release]} kinds={['release']} />, {
-      initialRouterConfig: {
-        location: {
-          pathname: '/explore/traces/',
-          query: {droppedData: 'spans', contextTab: 'annotations'},
-        },
-      },
-    });
-
-    const releases = screen.getByRole('region', {name: 'Releases'});
-    await userEvent.click(await within(releases).findByRole('link', {name: /1\.2\.0/}));
-
-    expect(router.location.query).toEqual(
-      expect.objectContaining({
-        droppedData: 'spans',
-        contextTab: 'annotations',
-        rd: 'show',
-        rdRelease: 'frontend@1.2.0',
-        rdSource: 'chart-context-drawer',
-      })
-    );
-  });
-
-  it('lists flag changes', () => {
     render(
       <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
         items={[
+          release,
           {
             id: 'flag:1',
             kind: 'flag',
+            category: 'feature_flag_change',
             start: 0,
             title: 'new-checkout',
             action: 'updated',
           },
+          {...change('Delayed ingestion'), category: 'sentry_outage'},
         ]}
-        kinds={['flag']}
+      />,
+      {organization}
+    );
+
+    expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
+    expect(await screen.findByText("Release '1.2.0'")).toBeInTheDocument();
+    expect(screen.getByText('new-checkout')).toBeInTheDocument();
+    expect(screen.getByText('Updated')).toBeInTheDocument();
+    expect(screen.getByRole('img', {name: 'Sentry outage'})).toBeInTheDocument();
+  });
+
+  it('describes releases with their details', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      match: [
+        MockApiClient.matchQuery({
+          query: 'release:[frontend@1.2.0]',
+          per_page: 1,
+          status: '',
+        }),
+      ],
+      body: [
+        ReleaseFixture({
+          version: 'frontend@1.2.0',
+          lastDeploy: DeployFixture({environment: 'control'}),
+          commitCount: 4,
+          authors: [CommitAuthorFixture()],
+        }),
+      ],
+    });
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[release]}
+      />,
+      {organization}
+    );
+
+    expect(
+      await screen.findByText(
+        "Release '1.2.0' deployed to control: 4 commits by 1 author"
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('marks pinned annotations with a pin', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[change('pinned', 0, true), change('unpinned')]}
       />
     );
 
-    const flags = screen.getByRole('region', {name: 'Flags'});
-    expect(within(flags).getByText('new-checkout')).toBeInTheDocument();
-    expect(within(flags).getByText('Updated')).toBeInTheDocument();
+    const [pinnedRow, unpinnedRow] = within(
+      screen.getByRole('table', {name: 'Annotations'})
+    ).getAllByRole('row');
+    expect(within(pinnedRow!).getByRole('img', {name: 'Pinned'})).toBeInTheDocument();
+    expect(
+      within(unpinnedRow!).queryByRole('img', {name: 'Pinned'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('pages through annotations 15 at a time', async () => {
+    const items = Array.from({length: 16}, (_, index) =>
+      change(`annotation-${index}`, index)
+    );
+
+    const {router} = render(
+      <AnnotationsPanel dataset={DiscoverDatasets.SPANS} source="explore" items={items} />
+    );
+
+    expect(screen.queryByText('annotation-0')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Next'}));
+
+    expect(router.location.query.contextPage).toBe('1');
+    expect(await screen.findByText('annotation-0')).toBeInTheDocument();
+  });
+
+  it('filters annotations by type', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[
+          {
+            id: 'release:frontend@1.2.0',
+            kind: 'release',
+            category: 'release',
+            start: 0,
+            title: 'frontend@1.2.0',
+          },
+          change('deploy'),
+          change('rollback'),
+        ]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
+
+    expect(router.location.query.contextTypes).toBe('release');
+    expect(
+      await screen.findByRole('heading', {name: '1 annotation'})
+    ).toBeInTheDocument();
+    expect(screen.queryByText('deploy')).not.toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_types_changed',
+      expect.objectContaining({categories: ['release']})
+    );
+  });
+
+  it('sorts annotations by kind and flips the direction', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
+        items={[
+          change('deploy', 2),
+          {
+            id: 'release:frontend@1.2.0',
+            kind: 'release',
+            category: 'release',
+            start: 1,
+            title: 'frontend@1.2.0',
+          },
+        ]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Sort by/}));
+    await userEvent.click(screen.getByRole('option', {name: 'Kind'}));
+
+    expect(router.location.query.contextSort).toBe('kind');
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    await waitFor(() =>
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent("Release '1.2.0'")
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Sort ascending'}));
+
+    expect(router.location.query.contextSortDir).toBe('asc');
+    await waitFor(() =>
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('deploy')
+    );
+    expect(trackAnalytics).toHaveBeenLastCalledWith(
+      'explore.chart_context.annotation_sort_changed',
+      expect.objectContaining({sort: 'kind', direction: 'asc'})
+    );
+  });
+
+  it('says when there are no annotations', () => {
+    render(
+      <AnnotationsPanel dataset={DiscoverDatasets.SPANS} source="explore" items={[]} />
+    );
+
+    expect(screen.getByText('No annotations')).toBeInTheDocument();
   });
 });

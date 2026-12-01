@@ -290,7 +290,6 @@ export function UsageStatsProjects({
           stat[SortBy.ACCEPTED_STORED] > 0 &&
           stat[SortBy.ACCEPTED_STORED] !== stat[SortBy.ACCEPTED]
         ) {
-          // oxlint-disable-next-line react/immutability
           hasStoredOutcome = true;
         }
         return {project: {...proj}, ...getProjectLink(proj), ...stat};
@@ -317,6 +316,7 @@ export function UsageStatsProjects({
       Sentry.withScope(scope => {
         scope.setContext('query', endpointQuery);
         scope.setContext('body', {...projectStats});
+        // oxlint-disable-next-line react/invariant
         Sentry.captureException(err);
       });
 

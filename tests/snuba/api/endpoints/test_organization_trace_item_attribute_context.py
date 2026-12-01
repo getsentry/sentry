@@ -35,7 +35,6 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
     feature_flags = {
         "organizations:visibility-explore-view": True,
-        "organizations:data-browsing-attribute-context": True,
     }
 
     def setUp(self) -> None:
@@ -532,7 +531,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
                 "attributeType": "string",
                 "brief": "My custom attribute",
             },
-            features={"organizations:visibility-explore-view": True},
+            features={},
         )
 
         assert response.status_code == 404
@@ -880,9 +879,7 @@ class OrganizationTraceItemAttributeContextEndpointTest(
         assert "single `project`" in response.data["detail"]
 
     def test_delete_requires_feature_flag(self) -> None:
-        response = self.do_delete(
-            "my_custom_attr", features={"organizations:visibility-explore-view": True}
-        )
+        response = self.do_delete("my_custom_attr", features={})
 
         assert response.status_code == 404
 
@@ -936,3 +933,51 @@ class OrganizationTraceItemAttributeContextEndpointTest(
 
         assert response.status_code == 403, response.data
         assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_rejects_org_wide_without_access_to_every_project(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        self.create_project(
+            organization=self.organization,
+            teams=[self.create_team(organization=self.organization)],
+        )
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+            query={"project": -1, "statsPeriod": "7d"},
+        )
+        member = self.create_user(is_superuser=False)
+        self.create_member(
+            user=member, organization=self.organization, role="member", teams=[self.team]
+        )
+        self.login_as(member)
+
+        response = self.do_delete("my_custom_attr", project=-1)
+
+        assert response.status_code == 403, response.data
+        assert "every project" in response.data["detail"]
+        assert TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()
+
+    def test_delete_allows_org_wide_when_teams_give_access_to_every_project(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        other_team = self.create_team(organization=self.organization)
+        self.create_project(organization=self.organization, teams=[other_team])
+        self.store_attribute(my_custom_attr="value")
+        self.save_context(
+            {"dataset": "spans", "attributeType": "string", "brief": "My custom attribute"},
+            query={"project": -1, "statsPeriod": "7d"},
+        )
+        member = self.create_user(is_superuser=False)
+        self.create_member(
+            user=member,
+            organization=self.organization,
+            role="member",
+            teams=[self.team, other_team],
+        )
+        self.login_as(member)
+
+        response = self.do_delete("my_custom_attr", project=-1)
+
+        assert response.status_code == 204, response.data
+        assert not TraceItemAttributeContext.objects.filter(attribute_key="my_custom_attr").exists()

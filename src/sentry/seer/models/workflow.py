@@ -69,10 +69,6 @@ class SeerWorkflowFilters(BaseModel):
     environments: list[str] = []
 
 
-class SeerWorkflowSchedule(models.TextChoices):
-    DAILY = "daily"
-
-
 @cell_silo_model
 class SeerWorkflowConfig(DefaultFieldsModel):
     """A workflow's saved configuration.
@@ -100,9 +96,6 @@ class SeerWorkflowConfig(DefaultFieldsModel):
     # Deprecated and being removed: automations read and write their enabled state, name and
     # creator on `backing_workflow`.
     enabled = models.BooleanField(default=False)
-    schedule = models.CharField(
-        max_length=256, choices=SeerWorkflowSchedule.choices, default=SeerWorkflowSchedule.DAILY
-    )
     # Metadata in the shape of SeerWorkflowConfigExtras.
     extras = models.JSONField(db_default={}, default=dict)
     # Incremented on every saved change, so runs can record which configuration they used.

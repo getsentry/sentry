@@ -158,7 +158,6 @@ function ZoomPane({
   return (
     <ZoomViewport ref={zoom.containerRef}>
       <ImageSizer {...imageSizerProps(image)}>
-        {/* oxlint-disable-next-line react/refs */}
         <ZoomTransformLayer style={zoomTransformStyle(zoom.transform)}>
           {children}
         </ZoomTransformLayer>

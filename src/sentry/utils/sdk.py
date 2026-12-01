@@ -276,7 +276,7 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
 
 # Metric name -> metrics per second each process keeps for window sampling.
 # Metrics not in this list are untouched (though there are possibly side effects from the new batcher which gets used when this is turned on).
-METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 0.2}
+METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 0.05}
 
 
 class Dsns(NamedTuple):

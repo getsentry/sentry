@@ -67,6 +67,36 @@ def write_base_files(root: Path, merge_base: str, paths: list[str], into: Path) 
     return existing
 
 
+def added_lines(diff: str) -> dict[str, set[int]]:
+    """The lines a diff adds to each file, read off its hunk headers
+    `diff` the output of `git diff -U0`, so each hunk header covers only changed lines
+    Returns {repo path: line numbers in the new version}, i.e {"src/sentry/x.py": {5, 6}}
+    """
+    added: dict[str, set[int]] = {}
+    path: str | None = None
+    # file headers come between "diff --git" and the first hunk, so an added line that happens
+    # to start with "++ " isn't read as one
+    in_header = False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            in_header = True
+            path = None
+        elif in_header and line.startswith("+++ "):
+            target = line.removeprefix("+++ ")
+            # a deleted file's target is /dev/null
+            path = target.removeprefix("b/") if target.startswith("b/") else None
+        elif line.startswith("@@ "):
+            in_header = False
+            if path is None:
+                continue
+            # "@@ -a,b +c,d @@": the new version's d lines start at c, and d is 1 when left out
+            start, _, length = line.split(" ")[2].removeprefix("+").partition(",")
+            lines = added.setdefault(path, set())
+            for number in range(int(start), int(start) + int(length or 1)):
+                lines.add(number)
+    return added
+
+
 def scan(root: Path, paths: list[str]) -> tuple[dict[Key, list[Finding]], list[str]]:
     """Scans `paths` and groups the baselined rules' findings by signature and publish status
     `root` the folder the paths are under
@@ -116,16 +146,19 @@ def _rank(status: PublishStatus) -> int:
 
 
 def find_new(
-    root: Path, paths: list[str], counts: dict[Key, int]
+    root: Path, paths: list[str], counts: dict[Key, int], added: dict[str, set[int]]
 ) -> tuple[list[Finding], list[str]]:
     """Rescans `paths` and keeps the findings their base versions don't have
     `root` the checkout to scan
     `paths` repo paths of the files to rescan
     `counts` {(signature, publish status): count} from base_counts
+    `added` {repo path: line numbers} the PR's diff adds, from added_lines
     Returns (new findings, paths that couldn't be parsed). A finding's base count is its signature's
     findings at the same status or a more public one, so a flip toward public makes them all new
-    and a flip toward private doesn't. When the count goes up, every finding with that signature
-    and status is new, since there's no way to tell which line was added
+    and a flip toward private doesn't. When the count goes up, only the findings on lines the PR
+    added are new, as long as there are at least as many of them as the increase. Otherwise, i.e
+    after a status flip, every finding with that signature and status is new, since there's no
+    way to tell which ones the PR caused
     """
     by_key, unparsed = scan(root, paths)
 
@@ -137,7 +170,18 @@ def find_new(
             if base_signature == signature and _rank(base_status) <= rank:
                 base += count
         if len(found) > base:
-            new += found
+            in_diff: list[Finding] = []
+            for path, violation in found:
+                # check if the PR is editing the middle of a multi-line call
+                span = range(violation.line, violation.end_line + 1)
+                if not added.get(path, set()).isdisjoint(span):
+                    in_diff.append((path, violation))
+            # the diff only explains the increase when it covers all of it, i.e not after a flip
+            # toward public that also touched one read
+            if len(in_diff) >= len(found) - base:
+                new += in_diff
+            else:
+                new += found
     new.sort(key=lambda finding: (finding[0], finding[1].line))
     return new, unparsed
 
@@ -208,12 +252,25 @@ def main(root: Path = _REPO_ROOT) -> int:
     with tempfile.TemporaryDirectory() as base_dir:
         try:
             base_paths = write_base_files(root, merge_base, paths, Path(base_dir))
+            # diffs the checkout, which is the PR's head in CI. Renames are off so a renamed
+            # file counts as added, the same way base_counts sees it
+            diff = _git(
+                root,
+                "diff",
+                "-U0",
+                "--no-renames",
+                "--no-color",
+                "--no-ext-diff",
+                merge_base,
+                "--",
+                *paths,
+            )
         except subprocess.CalledProcessError:
             print(f"Couldn't read the changed files at {merge_base}, so no files were checked")
             return 1
         counts = base_counts(Path(base_dir), base_paths)
 
-    new, unparsed = find_new(root, paths, counts)
+    new, unparsed = find_new(root, paths, counts, added_lines(diff.decode()))
     for path in unparsed:
         print(f"::notice file={_escape_property(path)}::doesn't parse, so it wasn't checked")
 
