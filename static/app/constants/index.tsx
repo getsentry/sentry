@@ -152,7 +152,7 @@ export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
 export const SAVED_QUERY_SENTRY_APP_PERMISSION: PermissionObj = {
   resource: 'SavedQuery',
   label: 'Saved Queries',
-  help: 'Saved Discover and Explore queries, and issue views',
+  help: 'Saved Explore Queries and Issue Views',
   choices: {
     'no-access': {label: 'No Access', scopes: []},
     read: {label: 'Read', scopes: ['saved_query:read']},
