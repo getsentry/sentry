@@ -21,6 +21,7 @@ import {useTrace} from './traceApi/useTrace';
 import {useTraceMeta} from './traceApi/useTraceMeta';
 import {useTraceRootEvent} from './traceApi/useTraceRootEvent';
 import {useTraceTree} from './traceApi/useTraceTree';
+import {useTraceWebVitalMetrics} from './traceApi/useTraceWebVitalMetrics';
 import {TraceAiTab} from './traceDrawer/tabs/traceAiTab';
 import {TraceProfiles} from './traceDrawer/tabs/traceProfiles';
 import type {TraceTree} from './traceModels/traceTree';
@@ -110,7 +111,12 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
       SEARCH_PAGE__SERVER_RENDERING__TYPE,
     ],
   });
-  const tree = useTraceTree({trace, replay: null});
+  const webVitalMetrics = useTraceWebVitalMetrics({
+    enabled: organization.features.includes('dashboards-web-vitals-trace-metrics'),
+    queryParams,
+    traceSlug,
+  });
+  const tree = useTraceTree({trace, replay: null, webVitalMetrics});
   const overview = useTraceOverviewData({
     logsEnabled,
     meta: meta.data,

@@ -1,5 +1,12 @@
 import type {Measurement} from 'sentry/types/event';
 import {MobileVital, WebVital} from 'sentry/utils/fields';
+import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
+import {webVitalMetricName} from 'sentry/views/explore/metrics/virtualMetricNames';
+import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
+import {
+  webVitalScoreRatioField,
+  type WebVitalMetricRow,
+} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 
 import type {BaseNode} from './traceTreeNode/baseNode';
 import type {TraceTree} from './traceTree';
@@ -173,6 +180,52 @@ export function collectTraceMeasurements(
     }
   }
 
+  return indicators;
+}
+
+/**
+ * Adds the web vitals read from trace metrics to the nodes they were measured
+ * on. A node that already has a vital from its span keeps the span's value.
+ */
+export function collectWebVitalMetrics(
+  tree: TraceTree,
+  traceNode: BaseNode,
+  rows: WebVitalMetricRow[]
+): TraceTree.Indicator[] {
+  const nodes = new Map<string, BaseNode>();
+  traceNode.forEachChild(node => nodes.set(node.id, node));
+
+  const measurements = new Map<BaseNode, Record<string, Measurement>>();
+  for (const row of rows) {
+    const node = nodes.get(row[TraceMetricKnownFieldKey.SPAN_ID]);
+    const vital = ORDER.find(
+      v => webVitalMetricName(v) === row[TraceMetricKnownFieldKey.METRIC_NAME]
+    );
+    if (!node || !vital || tree.vitals.get(node)?.some(v => v.key === vital)) {
+      continue;
+    }
+    const nodeMeasurements = measurements.get(node) ?? {};
+    nodeMeasurements[vital] = {value: Number(row[TraceMetricKnownFieldKey.METRIC_VALUE])};
+    const ratio = row[webVitalScoreRatioField(vital)];
+    if (typeof ratio === 'number') {
+      nodeMeasurements[`score.ratio.${vital}`] = {value: ratio};
+    }
+    measurements.set(node, nodeMeasurements);
+  }
+
+  let indicators: TraceTree.Indicator[] = [];
+  for (const [node, nodeMeasurements] of measurements) {
+    indicators = indicators.concat(
+      collectTraceMeasurements(
+        tree,
+        node,
+        traceNode.traceOrigin || node.space[0],
+        nodeMeasurements,
+        tree.vitals,
+        tree.vital_types
+      )
+    );
+  }
   return indicators;
 }
 

@@ -455,6 +455,73 @@ describe('TraceTree', () => {
       );
     });
 
+    it('collects web vitals from trace metrics', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: 'eap-span-1',
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+              'tags[score.ratio.lcp,number]': 0.9,
+            },
+          ],
+        }
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({
+          key: 'lcp',
+          measurement: {value: 200},
+          score: 90,
+          timestamp: start * 1e3 + 200,
+        }),
+      ]);
+      expect(tree.vital_types.has('web')).toBe(true);
+      expect(tree.indicators).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({type: 'lcp', label: 'LCP', score: 90}),
+        ])
+      );
+    });
+
+    it('keeps the span web vital over the trace metric', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            measurements: {'measurements.lcp': 500},
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {span_id: 'eap-span-1', 'metric.name': 'browser.web_vital.lcp', value: 200},
+          ],
+        }
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({key: 'lcp', measurement: {value: 500}}),
+      ]);
+    });
+
     it('falls back to browser web vital values for zero measurements', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([

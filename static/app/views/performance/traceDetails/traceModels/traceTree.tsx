@@ -20,6 +20,7 @@ import type {
   TracePerformanceIssue as TracePerformanceIssueType,
 } from 'sentry/views/performance/traceDetails/traceApi/types';
 import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
+import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
   isEAPError,
@@ -47,6 +48,7 @@ import {traceChronologicalSort} from './traceTreeNode/utils';
 import {makeExampleTraceData} from './makeExampleTraceData';
 import {
   collectTraceMeasurements,
+  collectWebVitalMetrics,
   type RENDERABLE_MEASUREMENTS,
 } from './traceTree.measurements';
 import {TraceTreeEventDispatcher} from './traceTreeEventDispatcher';
@@ -396,6 +398,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
       // us to merge them into one trace. We still need to keep track of the original traceSlug
       // to be able to fetch the correct trace-item details from EAP, in the trace drawer.
       replayTraceSlug?: string;
+      webVitalMetrics?: WebVitalMetricRow[];
     }
   ): TraceTree {
     const tree = new TraceTree();
@@ -549,6 +552,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
     tree.root.space = [space[0]!, space[1]!];
     traceNode.space = [space[0]!, space[1]!];
+
+    if (options.webVitalMetrics?.length) {
+      tree.indicators = tree.indicators.concat(
+        collectWebVitalMetrics(tree, traceNode, options.webVitalMetrics)
+      );
+    }
 
     tree.indicators.sort((a, b) => a.start - b.start);
 
