@@ -55,7 +55,9 @@ from sentry.explore.models import (
     TraceItemTypes,
 )
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.search.eap import constants
+from sentry.search.eap.columns import ResolvedAttribute
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.types import SearchResolverConfig, SupportedTraceItemType
 from sentry.search.eap.utils import attribute_name_exists
@@ -112,6 +114,19 @@ class OrganizationTraceItemAttributeContextPutSerializer(serializers.Serializer[
         return attrs
 
 
+class OrganizationTraceItemAttributeContextDeleteSerializer(serializers.Serializer[Never]):
+    dataset = serializers.MultipleChoiceField(
+        choices=SUPPORTED_DATASETS,
+        allow_empty=False,
+        help_text="The trace item datasets to delete the context from. Repeat for several.",
+    )
+    attributeType = serializers.ChoiceField(
+        TraceItemAttributeTypes.TYPE_NAMES,
+        source="attribute_type",
+        help_text="The stored type of the attribute.",
+    )
+
+
 def attribute_exists_in_storage(
     resolver: SearchResolver,
     item_type: SupportedTraceItemType,
@@ -128,35 +143,41 @@ def attribute_exists_in_storage(
         return attribute_name_exists(meta, attr_type, internal_name)
 
 
-def resolve_custom_attribute(
-    snuba_params: SnubaParams, dataset: str, key: str, attribute_type: str
-) -> str:
-    trace_item_type = SupportedTraceItemType(dataset)
-
+def resolve_context_attribute(
+    snuba_params: SnubaParams, trace_item_type: SupportedTraceItemType, key: str
+) -> tuple[SearchResolver, ResolvedAttribute]:
     # Existence is a property of all the org's data, so always check against
     # the full retention window and ignore any time range filters
     # (`statsPeriod`/`start`/`end`) on the request.
     params = copy(snuba_params)
     params.start, params.end = full_retention_window(trace_item_type)
 
-    column_definitions = get_column_definitions(trace_item_type)
     resolver = SearchResolver(
         params=params,
         config=SearchResolverConfig(),
-        definitions=column_definitions,
+        definitions=get_column_definitions(trace_item_type),
     )
 
-    # Canonicalize the key to its internal name so every check and the upsert
+    # Canonicalize the key to its internal name so every check and write
     # share one identity and equivalent key forms collapse to a single row.
     try:
         resolved_attribute, _ = resolver.resolve_attribute(key)
     except InvalidSearchQuery:
         raise ParseError("Invalid attribute query.")
 
+    return resolver, resolved_attribute
+
+
+def resolve_custom_attribute(
+    snuba_params: SnubaParams, dataset: str, key: str, attribute_type: str
+) -> str:
+    trace_item_type = SupportedTraceItemType(dataset)
+    resolver, resolved_attribute = resolve_context_attribute(snuba_params, trace_item_type, key)
+
     internal_name = resolved_attribute.internal_name
     public_alias = resolved_attribute.public_alias
 
-    if is_sentry_defined_attribute(resolved_attribute, column_definitions):
+    if is_sentry_defined_attribute(resolved_attribute, resolver.definitions):
         raise ParseError(f"`{public_alias}` is a reserved sentry attribute in {dataset}.")
 
     attr_type = constants.ATTRIBUTES_QUERY_PARAM_TO_ATTRIBUTE_TYPE_MAP.get(
@@ -168,14 +189,75 @@ def resolve_custom_attribute(
     return internal_name
 
 
+def get_context_lookup(
+    organization: Organization,
+    project: Project | None,
+    dataset: str,
+    internal_name: str,
+    attribute_type: str,
+) -> dict[str, Any]:
+    return {
+        "organization": organization,
+        "project": project,
+        "item_type": TraceItemTypes.get_id_for_type_name(dataset),
+        "attribute_key": internal_name,
+        "attribute_type": TraceItemAttributeTypes.get_id_for_type_name(attribute_type),
+    }
+
+
+CONTEXT_PROJECT_PARAM = OpenApiParameter(
+    name="project",
+    location="query",
+    required=False,
+    type=str,
+    description=(
+        "The ID or slug of the single project to scope the context to, or `-1` "
+        "for organization-wide context. May only be omitted when the "
+        "organization has exactly one accessible project."
+    ),
+)
+
+
+class OrganizationTraceItemAttributeContextPermission(OrganizationEventPermission):
+    scope_map = {
+        **OrganizationEventPermission.scope_map,
+        "DELETE": ["event:write", "event:admin"],
+    }
+
+
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttributesEndpointBase):
     publish_status = {
+        "DELETE": ApiPublishStatus.PRIVATE,
         "PUT": ApiPublishStatus.PRIVATE,
     }
     owner = ApiOwner.DATA_BROWSING
-    permission_classes = (OrganizationEventPermission,)
+    permission_classes = (OrganizationTraceItemAttributeContextPermission,)
+
+    def has_context_feature(self, organization: Organization, request: Request) -> bool:
+        # Custom context is gated; sentry conventions context is served separately.
+        return self.has_feature(organization, request) and features.has(
+            "organizations:data-browsing-attribute-context", organization, actor=request.user
+        )
+
+    def get_context_scope(
+        self, request: Request, organization: Organization
+    ) -> tuple[SnubaParams, Project | None]:
+        try:
+            snuba_params = self.get_snuba_params(request, organization)
+        except NoProjects:
+            raise ParseError("No projects available.")
+
+        # Scope to a single project, or org-wide for the all-projects sentinel
+        # (`-1`/`$all`); no subset in between.
+        if self.get_requested_project_params_unchecked(request).has_all_projects_sentinel:
+            return snuba_params, None
+        if len(snuba_params.projects) == 1:
+            return snuba_params, snuba_params.projects[0]
+        raise ParseError(
+            "Pass a single `project`, or all projects (`-1`/`$all`) for organization-wide context."
+        )
 
     @extend_schema(
         operation_id="updateOrganizationTraceItemAttributeContext",
@@ -189,17 +271,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 type=str,
                 description="The custom attribute key to set context for.",
             ),
-            OpenApiParameter(
-                name="project",
-                location="query",
-                required=False,
-                type=str,
-                description=(
-                    "The ID or slug of the single project to scope the context to, or `-1` "
-                    "for organization-wide context. May only be omitted when the "
-                    "organization has exactly one accessible project."
-                ),
-            ),
+            CONTEXT_PROJECT_PARAM,
         ],
         request=OrganizationTraceItemAttributeContextPutSerializer,
         responses={
@@ -211,7 +283,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 "TraceItemAttributeContextPutResponse",
                 TraceItemAttributeContextResponse | TraceItemAttributeContextListResponse,
             ),
-            204: RESPONSE_NO_CONTENT,
             400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
@@ -223,7 +294,6 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         self, request: Request, organization: Organization, key: str
     ) -> (
         Response[TraceItemAttributeContextResponse | TraceItemAttributeContextListResponse]
-        | Response[None]
         | Response[DetailResponse]
         | Response[ValidationErrorResponse]
     ):
@@ -234,18 +304,11 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         attributes cannot be given custom context, and the attribute must have been seen
         in stored data. Send `datasets` to save the same context for several datasets at
         once; it returns them all as `contexts`, and saves none if any dataset is rejected.
-        Context left with no description, notes, or examples is deleted, so a project goes
-        back to any organization-wide context. Deleted context is left out of `contexts`;
-        with `dataset`, the response is an empty `204`. Otherwise, returns `201` when any
-        new context is created and `200` when none is.
+        Context must keep a description, notes, or examples; use `DELETE` to remove it.
+        Returns `201` when any new context is created and `200` when only existing context
+        is updated.
         """
-        if not self.has_feature(organization, request):
-            return Response(status=404)
-
-        # Custom context is gated; sentry conventions context is served separately.
-        if not features.has(
-            "organizations:data-browsing-attribute-context", organization, actor=request.user
-        ):
+        if not self.has_context_feature(organization, request):
             return Response(status=404)
 
         serializer = OrganizationTraceItemAttributeContextPutSerializer(data=request.data)
@@ -258,25 +321,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
             list(dict.fromkeys(data["datasets"])) if "datasets" in data else [data["dataset"]]
         )
 
-        try:
-            snuba_params = self.get_snuba_params(request, organization)
-        except NoProjects:
-            return Response({"detail": "No projects available."}, status=400)
-
-        # Scope to a single project, or org-wide for the all-projects sentinel
-        # (`-1`/`$all`); no subset in between.
-        if self.get_requested_project_params_unchecked(request).has_all_projects_sentinel:
-            scope_project = None
-        elif len(snuba_params.projects) == 1:
-            scope_project = snuba_params.projects[0]
-        else:
-            return Response(
-                {
-                    "detail": "Pass a single `project`, or all projects "
-                    "(`-1`/`$all`) for organization-wide context."
-                },
-                status=400,
-            )
+        snuba_params, scope_project = self.get_context_scope(request, organization)
 
         internal_names = {
             dataset: resolve_custom_attribute(snuba_params, dataset, key, attribute_type)
@@ -302,11 +347,13 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 # The lookup kwargs match the unique constraints, so a losing
                 # concurrent INSERT normally becomes an update.
                 context, created = TraceItemAttributeContext.objects.update_or_create(
-                    organization=organization,
-                    project=scope_project,
-                    item_type=TraceItemTypes.get_id_for_type_name(dataset),
-                    attribute_key=internal_names[dataset],
-                    attribute_type=TraceItemAttributeTypes.get_id_for_type_name(attribute_type),
+                    **get_context_lookup(
+                        organization,
+                        scope_project,
+                        dataset,
+                        internal_names[dataset],
+                        attribute_type,
+                    ),
                     defaults=defaults,
                     create_defaults={
                         "additional_context": None,
@@ -315,15 +362,14 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                         **get_creator_reference(request),
                     },
                 )
-                if context.brief or context.additional_context or context.examples:
-                    saved[dataset] = (context, created)
-                else:
-                    context.delete()
+                if not (context.brief or context.additional_context or context.examples):
+                    raise ParseError(
+                        f"Context in {dataset} must keep a description, notes, or examples. "
+                        "Use `DELETE` to remove it."
+                    )
+                saved[dataset] = (context, created)
 
-        if "dataset" in data and not saved:
-            return Response(status=204)
-
-        contexts = [saved[dataset][0] for dataset in datasets if dataset in saved]
+        contexts = [saved[dataset][0] for dataset in datasets]
         status = 201 if any(created for _, created in saved.values()) else 200
         response_serializer = TraceItemAttributeContextSerializer()
         body: TraceItemAttributeContextResponse | TraceItemAttributeContextListResponse
@@ -332,3 +378,67 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
         else:
             body = serialize(contexts[0], request.user, response_serializer)
         return Response(body, status=status)
+
+    @extend_schema(
+        operation_id="deleteOrganizationTraceItemAttributeContext",
+        summary="Delete a Trace Item Attribute's Context",
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            OpenApiParameter(
+                name="key",
+                location="path",
+                required=True,
+                type=str,
+                description="The custom attribute key to delete context for.",
+            ),
+            CONTEXT_PROJECT_PARAM,
+            OrganizationTraceItemAttributeContextDeleteSerializer,
+        ],
+        responses={
+            204: RESPONSE_NO_CONTENT,
+            400: RESPONSE_BAD_REQUEST,
+            401: RESPONSE_UNAUTHORIZED,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+    def delete(
+        self, request: Request, organization: Organization, key: str
+    ) -> Response[None] | Response[ValidationErrorResponse]:
+        """
+        Delete the authored context for a custom trace item attribute, from a single
+        project or from the whole organization when all projects (`-1`) are requested.
+        Deleting a project's context makes it go back to any organization-wide context.
+        The attribute doesn't need to be in stored data, and returns `204` even when there
+        is no context to delete.
+        """
+        if not self.has_context_feature(organization, request):
+            return Response(status=404)
+
+        serializer = OrganizationTraceItemAttributeContextDeleteSerializer(data=request.GET)
+        if not serializer.is_valid():
+            return Response(as_validation_errors(serializer), status=400)
+        data = serializer.validated_data
+
+        snuba_params, scope_project = self.get_context_scope(request, organization)
+
+        internal_names: dict[str, str] = {}
+        for dataset in data["dataset"]:
+            _, attribute = resolve_context_attribute(
+                snuba_params, SupportedTraceItemType(dataset), key
+            )
+            internal_names[dataset] = attribute.internal_name
+
+        with transaction.atomic(router.db_for_write(TraceItemAttributeContext)):
+            for dataset in sorted(internal_names):
+                TraceItemAttributeContext.objects.filter(
+                    **get_context_lookup(
+                        organization,
+                        scope_project,
+                        dataset,
+                        internal_names[dataset],
+                        data["attribute_type"],
+                    )
+                ).delete()
+
+        return Response(status=204)
