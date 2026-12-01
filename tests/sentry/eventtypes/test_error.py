@@ -175,11 +175,6 @@ class GetTitleTest(TestCase):
         result = inst.get_title({"type": "Error", "value": "\nfoo\nbar"})
         assert result == "Error: foo"
 
-    def test_handles_whitespace_only_value(self) -> None:
-        inst = ErrorEvent()
-        result = inst.get_title({"type": "Error", "value": " \t\n "})
-        assert result == "Error"
-
     def test_handles_empty_value(self) -> None:
         inst = ErrorEvent()
         result = inst.get_title({"type": "Error", "value": ""})

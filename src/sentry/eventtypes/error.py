@@ -77,9 +77,11 @@ class ErrorEvent(BaseEvent):
     def compute_title(self, metadata: Mapping[str, Any]) -> str:
         title = metadata.get("type")
         if title is not None:
-            value = (metadata.get("value") or "").strip()
+            value = metadata.get("value")
             if value:
-                title += f": {truncatechars(value.splitlines()[0], 256)}"
+                lines = value.splitlines()
+                first_line = next((line for line in lines if line.strip()), lines[0])
+                title += f": {truncatechars(first_line, 256)}"
 
         # Synthetic exceptions (dummy exceptions created by the SDK to carry a stacktrace)
         # have types which are platform-specific and not reflective of what actually went
