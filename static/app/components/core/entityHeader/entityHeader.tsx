@@ -196,7 +196,6 @@ export function EntityHeader({
                 gap="md"
                 wrap="wrap"
                 minWidth={0}
-                minHeight={CONTEXT_ROW_HEIGHT}
               >
                 {metadataSlots.map(({item, index, hasGraphic}, position) => {
                   const isLast = position === metadataSlots.length - 1;
