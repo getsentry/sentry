@@ -127,7 +127,7 @@ function PriorityRow({
               onDynamic: ({value}) =>
                 value || form.getFieldValue('lowThreshold')
                   ? undefined
-                  : t('At least one threshold is required'),
+                  : {message: t('At least one threshold is required')},
             }
           : undefined
       }
