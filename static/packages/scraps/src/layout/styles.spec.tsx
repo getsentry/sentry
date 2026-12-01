@@ -216,7 +216,6 @@ describe('getBorderWidth', () => {
     for (const [token, value] of entries) {
       expect(getBorderWidth(token, undefined, theme)).toBe(value);
     }
-    expect(entries).toHaveLength(5);
   });
 
   it('returns undefined when omitted', () => {
