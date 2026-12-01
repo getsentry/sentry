@@ -1506,8 +1506,7 @@ describe('DetectorEdit', () => {
       const create = screen.getByRole('button', {name: 'Create Monitor'});
       await userEvent.click(create);
 
-      const highThreshold = screen.getByRole('spinbutton', {name: 'High priority'});
-      expect(highThreshold).toHaveAttribute('aria-invalid', 'true');
+      expect(await screen.findByText('At least one threshold is required')).toBeVisible();
       expect(createDetector).not.toHaveBeenCalled();
 
       await userEvent.type(screen.getByRole('spinbutton', {name: 'Low priority'}), '0');
