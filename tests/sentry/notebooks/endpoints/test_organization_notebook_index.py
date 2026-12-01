@@ -133,9 +133,7 @@ class OrganizationNotebookIndexTest(APITestCase):
     def _started_count(metrics_count: mock.MagicMock) -> int:
         # sentry_sdk.metrics.count is patched globally, so other emitters such as
         # viewer_context also land on this mock.
-        return sum(
-            1 for c in metrics_count.call_args_list if c.args[0] == "investigations.started"
-        )
+        return sum(1 for c in metrics_count.call_args_list if c.args[0] == "investigations.started")
 
     @mock.patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
     def test_create_for_a_producer_source(self, metrics_count: mock.MagicMock) -> None:
