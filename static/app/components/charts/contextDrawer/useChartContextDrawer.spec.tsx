@@ -875,7 +875,7 @@ describe('useChartContextDrawer', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.getByRole('heading', {name: '0 annotations'})).toBeInTheDocument();
+      expect(screen.getByText('No annotations')).toBeInTheDocument();
     });
 
     it('lists the annotations of each layer that is on', async () => {
