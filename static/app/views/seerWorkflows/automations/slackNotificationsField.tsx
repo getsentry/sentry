@@ -114,7 +114,7 @@ function SlackNotificationsControl({
   const showsSavedRecipient =
     draft?.integrationId === savedDestination?.integrationId &&
     draft?.recipient === savedDestination?.channelId &&
-    draft?.method !== 'name';
+    draft?.method === 'id';
   const savedName = showsSavedRecipient ? savedDestination?.channelName : undefined;
   const workspaceLabel = workspaces.length > 1 ? savedWorkspace?.name : undefined;
   const workspaceUnavailable = !savedWorkspace && workspacesLoaded;
@@ -173,7 +173,7 @@ function SlackNotificationsControl({
                 setWorkspaceId(value);
                 setShowIdInput(false);
                 if (draft) {
-                  onChange({integrationId: value, method: 'channel', recipient: ''});
+                  onChange({integrationId: value, method: 'name', recipient: ''});
                 }
               }}
             />
@@ -262,12 +262,9 @@ function SlackRecipientInput({
     )
   );
   const channelOptions = channels.data?.results ?? [];
-  const selectedChannel =
-    draft?.method === 'name'
-      ? undefined
-      : channelOptions.find(option => option.id === draft?.recipient);
+  const id = draft?.method === 'id' ? draft.recipient : undefined;
+  const selectedChannel = channelOptions.find(option => option.id === id);
   const name = selectedChannel?.display ?? savedName ?? draft?.recipient ?? '';
-  const id = draft && draft.method !== 'name' ? draft.recipient : '';
   const hasSuggestions = !showIdInput && channelOptions.length > 0;
 
   function updateRecipient(value: string) {
@@ -276,17 +273,14 @@ function SlackRecipientInput({
       return;
     }
 
-    if (showIdInput) {
-      onChange({integrationId: workspaceId, method: 'id', recipient: value});
-      return;
-    }
-
-    const channel = channelOptions.find(option => option.display === value);
-    onChange(
-      channel
-        ? {integrationId: workspaceId, method: 'channel', recipient: channel.id}
-        : {integrationId: workspaceId, method: 'name', recipient: value}
-    );
+    const channelId = showIdInput
+      ? value
+      : channelOptions.find(option => option.display === value)?.id;
+    onChange({
+      integrationId: workspaceId,
+      method: channelId === undefined ? 'name' : 'id',
+      recipient: channelId ?? value,
+    });
   }
 
   return (
@@ -308,7 +302,7 @@ function SlackRecipientInput({
               ? t('Paste a Slack channel or user ID')
               : t('Search channels or enter a name')
           }
-          value={showIdInput ? id : name}
+          value={showIdInput ? (id ?? '') : name}
           onChange={event => updateRecipient(event.target.value)}
         />
         {removeButton && (

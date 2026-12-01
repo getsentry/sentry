@@ -11,7 +11,7 @@ const MAX_RECIPIENT_LENGTH = 255;
 export const slackChannelSchema = z
   .object({
     integrationId: z.string(),
-    method: z.enum(['channel', 'name', 'id']),
+    method: z.enum(['name', 'id']),
     recipient: z.string().trim(),
   })
   .nullable()
@@ -46,11 +46,10 @@ export function getSlackChannelChange(
     return initial ? {slackChannel: null} : {};
   }
 
-  const byName = draft.method === 'name';
   if (
     draft.integrationId === initial?.integrationId &&
     draft.recipient === initial.recipient &&
-    byName === (initial.method === 'name')
+    draft.method === initial.method
   ) {
     return {};
   }
@@ -58,7 +57,9 @@ export function getSlackChannelChange(
   return {
     slackChannel: {
       integrationId: draft.integrationId,
-      ...(byName ? {channelName: draft.recipient} : {channelId: draft.recipient}),
+      ...(draft.method === 'name'
+        ? {channelName: draft.recipient}
+        : {channelId: draft.recipient}),
     },
   };
 }

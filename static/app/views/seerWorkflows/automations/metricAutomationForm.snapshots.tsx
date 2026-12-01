@@ -18,7 +18,6 @@ import {
   minutesAgo,
   SNAPSHOT_TAGS,
   snapshotOrganization,
-  snapshotSlackQueries,
 } from './snapshotTestUtils';
 
 // Under SSR a nested query container never measures itself and reports zero width.
@@ -101,7 +100,6 @@ function makeQueryClient(monitorIds: string[], monitors: 'loaded' | 'pending') {
       }).queryKey,
       {json: [], headers: {}},
     ],
-    ...snapshotSlackQueries(),
   ]);
 }
 
@@ -151,10 +149,7 @@ describe('MetricAutomationForm', () => {
   it.snapshot(
     'create',
     () => (
-      <AutomationSnapshotFrame
-        width={1024}
-        queryClient={makeSnapshotQueryClient(snapshotSlackQueries())}
-      >
+      <AutomationSnapshotFrame width={1024}>
         <MetricAutomationForm mode="create" />
       </AutomationSnapshotFrame>
     ),

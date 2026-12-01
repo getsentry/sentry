@@ -4,7 +4,6 @@ import {css, Global} from '@emotion/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {NuqsTestingAdapter} from 'nuqs/adapters/testing';
 import {OrganizationFixture} from 'sentry-fixture/organization';
-import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 
 import {Container, ContainerQueryContext} from '@sentry/scraps/layout';
 import {lightTheme} from '@sentry/scraps/theme';
@@ -12,7 +11,6 @@ import {lightTheme} from '@sentry/scraps/theme';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 
 /**
@@ -26,44 +24,6 @@ export const snapshotOrganization = OrganizationFixture({
   features: ['seer-automations'],
   access: ['org:read', 'project:read', 'team:read', 'member:read', 'event:read'],
 });
-
-export const snapshotSlackDestination = {
-  integrationId: '15',
-  channelId: 'C123',
-  channelName: '#deploys',
-};
-
-export function snapshotSlackQueries(): Array<[readonly unknown[], unknown]> {
-  const organizationIdOrSlug = snapshotOrganization.slug;
-  const {integrationId, channelId, channelName} = snapshotSlackDestination;
-  return [
-    [
-      apiOptions.asInfinite()('/organizations/$organizationIdOrSlug/integrations/', {
-        path: {organizationIdOrSlug},
-        query: {providerKey: 'slack', includeConfig: 0},
-        staleTime: 0,
-      }).queryKey,
-      {
-        pages: [
-          {
-            json: [
-              OrganizationIntegrationsFixture({id: integrationId, name: 'Engineering'}),
-            ],
-            headers: {},
-          },
-        ],
-        pageParams: [undefined],
-      },
-    ],
-    [
-      apiOptions.as()(
-        '/organizations/$organizationIdOrSlug/integrations/$integrationId/channels/',
-        {path: {organizationIdOrSlug, integrationId}, staleTime: 0}
-      ).queryKey,
-      {json: {results: [{id: channelId, display: channelName}]}, headers: {}},
-    ],
-  ];
-}
 
 export function minutesAgo(minutes: number) {
   return new Date(SNAPSHOT_NOW.getTime() - minutes * 60_000).toISOString();

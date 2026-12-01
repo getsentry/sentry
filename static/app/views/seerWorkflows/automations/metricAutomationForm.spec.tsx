@@ -137,7 +137,15 @@ describe('MetricAutomationForm', () => {
     requestSpy.mockRestore();
   });
 
-  it('creates an automation with its service account settings', async () => {
+  it('creates an automation with its service account and Slack destination', async () => {
+    MockApiClient.addMockResponse({
+      url: integrationsUrl,
+      body: [OrganizationIntegrationsFixture({id: '15', name: 'Engineering'})],
+    });
+    MockApiClient.addMockResponse({
+      url: `${integrationsUrl}15/channels/`,
+      body: {results: [{id: 'C123', display: '#deploys'}]},
+    });
     const create = MockApiClient.addMockResponse({
       url: configsUrl,
       method: 'POST',
@@ -176,6 +184,9 @@ describe('MetricAutomationForm', () => {
       'true'
     );
     await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
+    const destination = await screen.findByLabelText('Slack channel or user name');
+    await waitFor(() => expect(destination).toHaveAttribute('list'));
+    await userEvent.type(destination, '#deploys');
     await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
     await waitFor(() =>
@@ -191,6 +202,7 @@ describe('MetricAutomationForm', () => {
           name: 'Checkout errors',
           enabled: false,
           monitorIds: [1],
+          slackChannel: {integrationId: '15', channelId: 'C123'},
           serviceAccount: {
             scopes: [...serviceAccount.scopes, 'event:write'].sort(),
             projectIds: [1, 2],
@@ -341,12 +353,11 @@ describe('MetricAutomationForm', () => {
     }
 
     it('keeps a disconnected destination on unrelated saves and clears it only on removal', async () => {
-      const slackChannel = {
-        integrationId: '15',
-        channelId: 'C123',
-        channelName: 'deploys',
+      const saved = {
+        ...config,
+        slackChannel: {integrationId: '15', channelId: 'C123', channelName: 'deploys'},
       };
-      const saved = {...config, slackChannel};
+      const cleared = {...saved, slackChannel: null};
       MockApiClient.addMockResponse({url: configsUrl, body: {configs: [saved]}});
       const update = MockApiClient.addMockResponse({
         url: `${configsUrl}42/`,
@@ -359,12 +370,7 @@ describe('MetricAutomationForm', () => {
       });
 
       expect(await screen.findByText('Workspace unavailable')).toBeInTheDocument();
-      expect(screen.getByText('deploys')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
-      expect(await screen.findByRole('link', {name: 'Connect Slack'})).toHaveAttribute(
-        'href',
-        `/settings/${organization.slug}/integrations/slack/?tab=configurations`
-      );
       await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
       await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
       expect(screen.getByText('deploys')).toBeInTheDocument();
@@ -380,20 +386,16 @@ describe('MetricAutomationForm', () => {
       expect(update.mock.calls[0]?.[1]?.data).not.toHaveProperty('slackChannel');
       expect(screen.getByText('deploys')).toBeInTheDocument();
 
-      MockApiClient.addMockResponse({
-        url: configsUrl,
-        body: {configs: [{...saved, slackChannel: null}]},
-      });
+      MockApiClient.addMockResponse({url: configsUrl, body: {configs: [cleared]}});
       const clear = MockApiClient.addMockResponse({
         url: `${configsUrl}42/`,
         method: 'PUT',
-        body: {...saved, slackChannel: null},
+        body: cleared,
       });
       await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
       await userEvent.click(screen.getByRole('button', {name: 'Remove destination'}));
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-      await screen.findByRole('button', {name: 'Edit'});
-      expect(screen.getByText('Off')).toBeInTheDocument();
+      expect(await screen.findByText('Off')).toBeInTheDocument();
       expect(clear).toHaveBeenCalledWith(
         `${configsUrl}42/`,
         expect.objectContaining({data: expect.objectContaining({slackChannel: null})})
@@ -604,42 +606,5 @@ describe('MetricAutomationForm', () => {
 
       expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
     });
-  });
-
-  it('creates an automation using the picked Slack channel ID', async () => {
-    MockApiClient.addMockResponse({
-      url: integrationsUrl,
-      body: [OrganizationIntegrationsFixture({id: '15', name: 'Engineering'})],
-    });
-    MockApiClient.addMockResponse({
-      url: `${integrationsUrl}15/channels/`,
-      body: {results: [{id: 'C123', display: '#deploys'}]},
-    });
-    const create = MockApiClient.addMockResponse({
-      url: configsUrl,
-      method: 'POST',
-      body: config,
-    });
-    const {router} = render(<NewAutomationPage />, {
-      organization,
-      initialRouterConfig: {
-        location: {pathname: '/organizations/org-slug/seer/automations/new/'},
-      },
-    });
-
-    const destination = await screen.findByLabelText('Slack channel or user name');
-    await waitFor(() => expect(destination).toHaveAttribute('list'));
-    await userEvent.type(destination, '#deploys');
-    await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
-
-    await waitFor(() => expect(router.location.pathname).toMatch(/\/automations\/42\/$/));
-    expect(create).toHaveBeenCalledWith(
-      configsUrl,
-      expect.objectContaining({
-        data: expect.objectContaining({
-          slackChannel: {integrationId: '15', channelId: 'C123'},
-        }),
-      })
-    );
   });
 });

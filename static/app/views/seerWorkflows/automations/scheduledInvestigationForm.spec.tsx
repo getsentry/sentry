@@ -464,7 +464,7 @@ describe('ScheduledInvestigationForm', () => {
       });
       MockApiClient.addMockResponse({
         url: `${integrationsUrl}15/channels/`,
-        body: {results: []},
+        statusCode: 503,
       });
       const error = 'Slack channel or user not found.';
       MockApiClient.addMockResponse({
@@ -498,7 +498,7 @@ describe('ScheduledInvestigationForm', () => {
       });
       const refresh = MockApiClient.addMockResponse({url: configsUrl, statusCode: 500});
       await userEvent.clear(recipient);
-      await userEvent.type(recipient, '@Riley');
+      await userEvent.type(recipient, ' @Riley ');
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
       await screen.findByRole('button', {name: 'Edit'});

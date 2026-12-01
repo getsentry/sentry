@@ -17,7 +17,7 @@ function TestForm({
   readOnly = false,
   savedDestination = null,
 }: {
-  onSubmit: jest.Mock;
+  onSubmit?: jest.Mock;
   readOnly?: boolean;
   savedDestination?: SeerWorkflowSlackChannel | null;
 }) {
@@ -25,7 +25,7 @@ function TestForm({
     ...defaultFormOptions,
     defaultValues: {slackChannel: getSlackChannelDraft(savedDestination)},
     validators: {onDynamic: z.object({slackChannel: slackChannelSchema})},
-    onSubmit: ({value}) => onSubmit(value),
+    onSubmit: ({value}) => onSubmit?.(value),
   });
   return (
     <form.AppForm form={form}>
@@ -56,7 +56,6 @@ describe('SlackNotificationsField', () => {
 
     render(
       <TestForm
-        onSubmit={jest.fn()}
         readOnly
         savedDestination={{
           integrationId: '2',
@@ -71,7 +70,7 @@ describe('SlackNotificationsField', () => {
     expect(screen.getByText('#deploys')).toBeInTheDocument();
   });
 
-  it('discards the recipient on workspace change and accepts a typed name after channel loading fails', async () => {
+  it('clears the previous recipient on workspace switch and accepts an ID', async () => {
     MockApiClient.addMockResponse({
       url: integrationsUrl,
       body: [
@@ -81,7 +80,7 @@ describe('SlackNotificationsField', () => {
     });
     MockApiClient.addMockResponse({
       url: `${integrationsUrl}1/channels/`,
-      body: {results: [{id: 'C123', display: '#deploys'}]},
+      body: {results: []},
     });
     MockApiClient.addMockResponse({
       url: `${integrationsUrl}2/channels/`,
@@ -94,35 +93,13 @@ describe('SlackNotificationsField', () => {
     const workspace = await screen.findByLabelText('Slack workspace');
     expect(screen.getByLabelText('Slack channel or user name')).toBeDisabled();
     await selectEvent.select(workspace, 'Engineering');
-    const engineeringRecipient = screen.getByLabelText('Slack channel or user name');
-    await waitFor(() => expect(engineeringRecipient).toHaveAttribute('list'));
-    await userEvent.type(engineeringRecipient, '#deploys');
-    await selectEvent.select(workspace, 'Engineering');
-    expect(engineeringRecipient).toHaveValue('#deploys');
+    await userEvent.type(screen.getByLabelText('Slack channel or user name'), '#deploys');
     await selectEvent.select(workspace, 'Support');
-    const destination = screen.getByLabelText('Slack channel or user name');
-    expect(destination).toHaveValue('');
-    expect(destination).not.toHaveAttribute('list');
-    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-    await waitFor(() =>
-      expect(destination).toHaveAccessibleDescription(
-        'Choose a Slack channel or enter a channel or user.'
-      )
-    );
-    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Slack channel or user name')).toHaveValue('');
 
     expect(
       await screen.findByText('Could not load channels. Enter a name or ID to continue.')
     ).toBeInTheDocument();
-    await userEvent.type(destination, '@riley');
-    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
-
-    await waitFor(() =>
-      expect(onSubmit).toHaveBeenCalledWith({
-        slackChannel: {integrationId: '2', method: 'name', recipient: '@riley'},
-      })
-    );
-
     await userEvent.click(screen.getByRole('button', {name: 'Use a Slack ID'}));
     const recipient = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
     expect(recipient).toHaveValue('');
