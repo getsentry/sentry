@@ -633,7 +633,7 @@ class TestAnomalySchedule(TestCase):
         collect.assert_not_called()
         assert get_state(self.organization.id) is None
 
-    def test_missing_shapes_request_one_build_and_wait(self) -> None:
+    def test_missing_shapes_request_a_build_and_wait(self) -> None:
         self.make_detector(self.project)
         with (
             self.feature(FEATURES),
@@ -642,10 +642,8 @@ class TestAnomalySchedule(TestCase):
             patch.object(metrics, "incr") as incr,
         ):
             assert not schedule._run_organization(self.organization.id, END)
-            assert not schedule._run_organization(self.organization.id, END)
 
         collect.assert_not_called()
-        # The second run finds the first run's build request still standing.
         build.assert_called_once_with(self.organization.id, day_of(END).isoformat())
         incr.assert_any_call("anomaly_detection.shapes_unavailable", tags={"reason": "missing"})
         assert get_state(self.organization.id) is None

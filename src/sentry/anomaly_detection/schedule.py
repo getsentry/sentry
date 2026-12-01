@@ -24,7 +24,7 @@ from sentry.anomaly_detection.inputs.new_failures import (
     collect_new_failure_modes,
     new_failure_thresholds,
 )
-from sentry.anomaly_detection.inputs.shapes import build_shapes, claim_build, day_of
+from sentry.anomaly_detection.inputs.shapes import build_shapes, day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
 from sentry.anomaly_detection.state import delete_state, get_state, set_state
@@ -229,7 +229,7 @@ def _run_organization(organization_id: int, target: datetime) -> bool:
     if shapes is None or not shapes.projects >= detectors.keys():
         reason = "missing" if shapes is None else "scope"
         metrics.incr("anomaly_detection.shapes_unavailable", tags={"reason": reason})
-        _request_shapes(organization_id, day)
+        build_anomaly_detection_shapes.delay(organization_id, day.isoformat())
         return False
 
     rows = collect(organization, projects, fetch_start, end, "1m")
@@ -270,12 +270,6 @@ def _scoped_detectors(organization_id: int, max_projects: int) -> list[Detector]
     )
 
 
-def _request_shapes(organization_id: int, day: datetime) -> None:
-    """Build the day's shapes in their own task, once while a build may be running."""
-    if claim_build(organization_id, day):
-        build_anomaly_detection_shapes.delay(organization_id, day.isoformat())
-
-
 @instrumented_task(
     name="sentry.anomaly_detection.schedule.build_anomaly_detection_shapes",
     namespace=workflow_engine_tasks,
@@ -286,8 +280,8 @@ def _request_shapes(organization_id: int, day: datetime) -> None:
 def build_anomaly_detection_shapes(organization_id: int, day: str) -> None:
     """Build an organization's shapes for a day from the hourly history before it.
 
-    The first run of each day requests this, so shapes are built once a day per
-    organization, or again when a newly enabled project needs them.
+    Each run that finds the day's shapes missing, or missing a newly enabled project,
+    requests this. One build runs at a time, and requests after it find the shapes built.
     """
     midnight = datetime.fromisoformat(day)
     if midnight.utcoffset() != timedelta(0) or midnight != day_of(midnight):
