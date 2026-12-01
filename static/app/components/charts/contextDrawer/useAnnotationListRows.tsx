@@ -43,7 +43,7 @@ export function useAnnotationListRows(items: readonly AnnotationItem[]) {
   const [
     {contextPage: pageParam, contextTypes, contextSort: sort, contextSortDir: direction},
     setQuery,
-  ] = useQueryStates(ANNOTATION_LIST_PARSERS, {history: 'push'});
+  ] = useQueryStates(ANNOTATION_LIST_PARSERS, {history: 'replace'});
 
   const categoryCounts = annotationCategoriesIn(items).map(category => ({
     category,
