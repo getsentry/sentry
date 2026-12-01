@@ -54,8 +54,8 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
     Workflows are triggered by other systems. For example, alert workflows are triggered
     after detectors have been processed.
 
-    Not every workflow is user-facing. The `type` field says what the workflow is for, and the public
-    API only exposes workflows with a type in `VISIBLE_WORKFLOW_TYPES`
+    Not every workflow is user-facing. The `type` field says what the workflow is for, and a
+    the `workflow_settings_registry` indicates the API availability for that type.
     """
 
     __relocation_scope__ = RelocationScope.Organization
@@ -215,9 +215,6 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
             group, workflow_event_data, when_data_conditions
         )
         return group_evaluation, remaining_conditions
-
-
-VISIBLE_WORKFLOW_TYPES = frozenset({WorkflowType.ALERT})
 
 
 def get_slow_conditions(workflow: Workflow) -> list[DataCondition]:
