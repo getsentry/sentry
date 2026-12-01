@@ -5,21 +5,32 @@ import {Stack} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import type {CronDetector} from 'sentry/types/workflowEngine/detectors';
-import {AutomateSectionDeprecated} from 'sentry/views/detectors/components/forms/automateSection';
+import {isRecord} from 'sentry/utils/object/isRecord';
+import {AutomateSection} from 'sentry/views/detectors/components/forms/automateSection';
 import {useInitialDetectorDraft} from 'sentry/views/detectors/components/forms/common/detectorDraft';
-import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/common/issueOwnershipSection';
-import {ProjectSection} from 'sentry/views/detectors/components/forms/common/projectSection';
-import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/editDetectorLayout';
-import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/newDetectorLayout';
+import {
+  useEditDetectorForm,
+  useNewDetectorForm,
+} from 'sentry/views/detectors/components/forms/detectorForm';
+import {DetectorFormBreadcrumbs} from 'sentry/views/detectors/components/forms/scraps/common/breadcrumbs';
+import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/scraps/common/issueOwnershipSection';
+import {ProjectSection} from 'sentry/views/detectors/components/forms/scraps/common/projectSection';
+import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/scraps/common/useDetectorFormProject';
+import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/editDetectorLayout';
+import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/newDetectorLayout';
 import {useCronsUpsertGuideState} from 'sentry/views/insights/crons/components/useCronsUpsertGuideState';
+import {ScheduleType} from 'sentry/views/insights/crons/types';
 
 import {CRON_DETECTOR_DRAFT_SCHEMA} from './cronDraftConfig';
 import {CronIssuePreview} from './cronIssuePreview';
 import {CronDetectorFormDetectSection} from './detect';
 import {
-  CRON_DEFAULT_SCHEDULE_TYPE,
+  CronDetectorFormContext,
   cronFormDataToEndpointPayload,
   cronSavedDetectorToFormData,
+  DEFAULT_CRON_DETECTOR_FORM_DATA,
+  useCronDetectorForm,
+  type CronDetectorFormData,
 } from './fields';
 import {InstrumentationGuide} from './instrumentationGuide';
 import {PreviewSection} from './previewSection';
@@ -27,49 +38,52 @@ import {CronDetectorFormResolveSection} from './resolve';
 
 function useIsShowingPlatformGuide() {
   const {platformKey, guideKey} = useCronsUpsertGuideState();
-  return platformKey && guideKey !== 'manual';
+  return Boolean(platformKey && guideKey !== 'manual');
 }
 
-const FORM_SECTIONS = [
-  ProjectSection,
-  CronDetectorFormDetectSection,
-  CronDetectorFormResolveSection,
-  IssueOwnershipSection,
-  CronIssuePreview,
-  AutomateSectionDeprecated,
-];
-/**
- * Maps API errors in the `dataSources` property to the correct form fields.
- * For Crons, `slug` may return error messages, and we want those to show
- * up under the `name` field.
- *
- * TODO: When converting to the new form components, find a less fragile way to do this.
- */
-const mapCronDetectorFormErrors = (error: unknown) => {
-  if (typeof error !== 'object' || error === null) {
+function mapCronDetectorFormErrors(
+  error: Record<string, unknown> | undefined,
+  values: CronDetectorFormData
+) {
+  const dataSources = error?.dataSources;
+  if (!isRecord(dataSources)) {
     return error;
   }
 
-  if ('dataSources' in error) {
-    if (typeof error.dataSources === 'object' && error.dataSources !== null) {
-      if ('slug' in error.dataSources) {
-        return {...error, name: error.dataSources.slug};
-      }
-      if ('config' in error.dataSources) {
-        const {schedule, ...rest} = error.dataSources.config as Record<string, unknown>;
-        return {
-          ...error,
-          ...rest,
-          ...(schedule
-            ? {scheduleCrontab: schedule, scheduleIntervalValue: schedule}
-            : {}),
-        };
-      }
-      return {...error, ...error.dataSources};
-    }
+  if ('slug' in dataSources) {
+    return {...error, name: dataSources.slug};
   }
-  return error;
-};
+
+  if (isRecord(dataSources.config)) {
+    const {config} = dataSources;
+    const {
+      schedule,
+      checkin_margin,
+      max_runtime,
+      failure_issue_threshold,
+      recovery_threshold,
+      schedule_type,
+      ...rest
+    } = config;
+    const scheduleField =
+      values.scheduleType === ScheduleType.INTERVAL
+        ? 'scheduleIntervalValue'
+        : 'scheduleCrontab';
+
+    return {
+      ...error,
+      ...rest,
+      [scheduleField]: schedule,
+      checkinMargin: checkin_margin ?? rest.checkinMargin,
+      maxRuntime: max_runtime ?? rest.maxRuntime,
+      failureIssueThreshold: failure_issue_threshold ?? rest.failureIssueThreshold,
+      recoveryThreshold: recovery_threshold ?? rest.recoveryThreshold,
+      scheduleType: schedule_type ?? rest.scheduleType,
+    };
+  }
+
+  return {...error, ...dataSources};
+}
 
 function CronDetectorForm({
   detector,
@@ -80,6 +94,8 @@ function CronDetectorForm({
   hideInstrumentationGuide?: boolean;
   isDraft?: boolean;
 }) {
+  const form = useCronDetectorForm();
+  const project = useDetectorFormProject();
   const dataSource = detector?.dataSources[0];
   const theme = useTheme();
   const showingPlatformGuide = useIsShowingPlatformGuide() && !hideInstrumentationGuide;
@@ -87,7 +103,10 @@ function CronDetectorForm({
   return (
     <Stack gap="2xl" maxWidth={theme.breakpoints.xl}>
       {!detector && !hideInstrumentationGuide && (
-        <InstrumentationGuide skipDetectionForInitialProject={isDraft} />
+        <InstrumentationGuide
+          projectId={project.id}
+          skipDetectionForInitialProject={isDraft}
+        />
       )}
       <Stack
         data-test-id="form-sections"
@@ -102,9 +121,21 @@ function CronDetectorForm({
           </Alert>
         )}
         <PreviewSection />
-        {FORM_SECTIONS.map((FormSection, index) => (
-          <FormSection key={index} step={index + 1} />
-        ))}
+        <ProjectSection form={form} fields={{projectId: 'projectId'}} step={1} />
+        <CronDetectorFormDetectSection step={2} />
+        <CronDetectorFormResolveSection step={3} />
+        <IssueOwnershipSection
+          form={form}
+          fields={{projectId: 'projectId', description: 'description', owner: 'owner'}}
+          step={4}
+        />
+        <CronIssuePreview step={5} />
+        <AutomateSection
+          form={form}
+          fields={{workflowIds: 'workflowIds'}}
+          project={project}
+          step={6}
+        />
       </Stack>
     </Stack>
   );
@@ -118,43 +149,55 @@ export function NewCronDetectorForm({
   const hasDraft = Boolean(useInitialDetectorDraft());
   const hideInstrumentationGuide = Boolean(duplicateDetector);
   const showingPlatformGuide = useIsShowingPlatformGuide() && !hideInstrumentationGuide;
+  const form = useNewDetectorForm({
+    detectorType: 'monitor_check_in_failure',
+    draftSchema: CRON_DETECTOR_DRAFT_SCHEMA,
+    formDataToEndpointPayload: cronFormDataToEndpointPayload,
+    defaultValues: duplicateDetector
+      ? cronSavedDetectorToFormData(duplicateDetector)
+      : DEFAULT_CRON_DETECTOR_FORM_DATA,
+    mapFormErrors: mapCronDetectorFormErrors,
+  });
 
   return (
-    <NewDetectorLayout
-      detectorType="monitor_check_in_failure"
-      draftSchema={CRON_DETECTOR_DRAFT_SCHEMA}
-      formDataToEndpointPayload={cronFormDataToEndpointPayload}
-      initialFormData={
-        duplicateDetector
-          ? cronSavedDetectorToFormData(duplicateDetector)
-          : {scheduleType: CRON_DEFAULT_SCHEDULE_TYPE}
-      }
-      mapFormErrors={mapCronDetectorFormErrors}
-      disabledCreate={
-        showingPlatformGuide
-          ? t(
-              'Using Auto-Instrumentation does not require you to create a monitor via the Sentry UI'
-            )
-          : undefined
-      }
-    >
-      <CronDetectorForm
-        hideInstrumentationGuide={hideInstrumentationGuide}
-        isDraft={hasDraft}
-      />
-    </NewDetectorLayout>
+    <CronDetectorFormContext.Provider value={form}>
+      <NewDetectorLayout
+        form={form}
+        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
+        disabledCreate={
+          showingPlatformGuide
+            ? t(
+                'Using Auto-Instrumentation does not require you to create a monitor via the Sentry UI'
+              )
+            : undefined
+        }
+      >
+        <CronDetectorForm
+          hideInstrumentationGuide={hideInstrumentationGuide}
+          isDraft={hasDraft}
+        />
+      </NewDetectorLayout>
+    </CronDetectorFormContext.Provider>
   );
 }
 
 export function EditExistingCronDetectorForm({detector}: {detector: CronDetector}) {
+  const form = useEditDetectorForm({
+    detector,
+    formDataToEndpointPayload: cronFormDataToEndpointPayload,
+    defaultValues: cronSavedDetectorToFormData(detector),
+    mapFormErrors: mapCronDetectorFormErrors,
+  });
+
   return (
-    <EditDetectorLayout
-      detector={detector}
-      formDataToEndpointPayload={cronFormDataToEndpointPayload}
-      savedDetectorToFormData={cronSavedDetectorToFormData}
-      mapFormErrors={mapCronDetectorFormErrors}
-    >
-      <CronDetectorForm detector={detector} />
-    </EditDetectorLayout>
+    <CronDetectorFormContext.Provider value={form}>
+      <EditDetectorLayout
+        detector={detector}
+        form={form}
+        breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
+      >
+        <CronDetectorForm detector={detector} />
+      </EditDetectorLayout>
+    </CronDetectorFormContext.Provider>
   );
 }

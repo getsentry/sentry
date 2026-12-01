@@ -1,13 +1,38 @@
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
-import {selectEvent} from 'sentry-test/selectEvent';
 
-import {SentryProjectSelectorField} from 'sentry/components/forms/fields/sentryProjectSelectorField';
-import {Form} from 'sentry/components/forms/form';
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {Project} from 'sentry/types/project';
 
 import {InstrumentationGuide} from './instrumentationGuide';
+
+function GuideWithProjectPicker({projects}: {projects: [Project, ...Project[]]}) {
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues: {projectId: projects[0].id},
+  });
+
+  return (
+    <form.AppForm form={form}>
+      <form.AppField name="projectId">
+        {field => (
+          <field.Select
+            aria-label="Project"
+            value={field.state.value}
+            onChange={field.handleChange}
+            options={projects.map(project => ({value: project.id, label: project.slug}))}
+          />
+        )}
+      </form.AppField>
+      <form.Subscribe selector={state => state.values.projectId}>
+        {projectId => <InstrumentationGuide projectId={projectId} />}
+      </form.Subscribe>
+    </form.AppForm>
+  );
+}
 
 describe('InstrumentationGuide', () => {
   beforeEach(() => {
@@ -113,16 +138,11 @@ describe('InstrumentationGuide', () => {
       const nodeProject = ProjectFixture({id: '7', platform: 'node'});
       ProjectsStore.loadInitialData([nodeProject]);
 
-      render(
-        <Form initialData={{projectId: nodeProject.id}}>
-          <InstrumentationGuide />
-        </Form>,
-        {
-          initialRouterConfig: {
-            location: {pathname: '/test/', query: {skipGuideDetection: 'true'}},
-          },
-        }
-      );
+      render(<InstrumentationGuide projectId={nodeProject.id} />, {
+        initialRouterConfig: {
+          location: {pathname: '/test/', query: {skipGuideDetection: 'true'}},
+        },
+      });
 
       // Verify that the guide content is NOT shown
       expect(screen.queryByText(/Auto-Instrument with/)).not.toBeInTheDocument();
@@ -137,16 +157,11 @@ describe('InstrumentationGuide', () => {
       ProjectsStore.loadInitialData([pythonProject, phpProject]);
 
       // Start with PHP guide already selected in query params
-      const {router} = render(
-        <Form initialData={{projectId: pythonProject.id}}>
-          <InstrumentationGuide />
-        </Form>,
-        {
-          initialRouterConfig: {
-            location: {pathname: '/test/', query: {platform: 'php', guide: 'upsert'}},
-          },
-        }
-      );
+      const {router} = render(<InstrumentationGuide projectId={pythonProject.id} />, {
+        initialRouterConfig: {
+          location: {pathname: '/test/', query: {platform: 'php', guide: 'upsert'}},
+        },
+      });
 
       // Verify router has correct query params
       expect(router.location.query.platform).toBe('php');
@@ -162,11 +177,7 @@ describe('InstrumentationGuide', () => {
       const pythonProject = ProjectFixture({id: '99', platform: 'python'});
       ProjectsStore.loadInitialData([pythonProject]);
 
-      render(
-        <Form initialData={{projectId: pythonProject.id}}>
-          <InstrumentationGuide />
-        </Form>
-      );
+      render(<InstrumentationGuide projectId={pythonProject.id} />);
 
       // Should auto-select Python platform and show the guide
       expect(await screen.findByText('Auto-Instrument with Python')).toBeInTheDocument();
@@ -176,11 +187,7 @@ describe('InstrumentationGuide', () => {
       const nodeExpressProject = ProjectFixture({id: '98', platform: 'node-express'});
       ProjectsStore.loadInitialData([nodeExpressProject]);
 
-      render(
-        <Form initialData={{projectId: nodeExpressProject.id}}>
-          <InstrumentationGuide />
-        </Form>
-      );
+      render(<InstrumentationGuide projectId={nodeExpressProject.id} />);
 
       // Should fall back to 'node' since 'node-express' has no guide
       expect(await screen.findByText('Auto-Instrument with NodeJS')).toBeInTheDocument();
@@ -196,28 +203,18 @@ describe('InstrumentationGuide', () => {
       ProjectsStore.loadInitialData([pythonProject, nodeProject]);
 
       // Start with PHP guide in query params and python project selected
-      render(
-        <Form initialData={{projectId: pythonProject.id}}>
-          <SentryProjectSelectorField
-            name="projectId"
-            label="Project"
-            projects={[pythonProject, nodeProject]}
-          />
-          <InstrumentationGuide />
-        </Form>,
-        {
-          initialRouterConfig: {
-            location: {pathname: '/test/', query: {platform: 'php', guide: 'upsert'}},
-          },
-        }
-      );
+      render(<GuideWithProjectPicker projects={[pythonProject, nodeProject]} />, {
+        initialRouterConfig: {
+          location: {pathname: '/test/', query: {platform: 'php', guide: 'upsert'}},
+        },
+      });
 
       // Should initially show PHP guide (from query params)
       expect(await screen.findByText('Auto-Instrument with PHP')).toBeInTheDocument();
 
       // Change to node project
-      const projectSelector = screen.getByRole('textbox', {name: 'Project'});
-      await selectEvent.select(projectSelector, 'node-proj');
+      await userEvent.click(screen.getByRole('textbox', {name: 'Project'}));
+      await userEvent.click(screen.getByRole('menuitemradio', {name: 'node-proj'}));
 
       // Should now show NodeJS guide
       expect(await screen.findByText('Auto-Instrument with NodeJS')).toBeInTheDocument();
