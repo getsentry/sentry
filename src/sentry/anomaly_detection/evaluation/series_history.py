@@ -19,6 +19,13 @@ from sentry.anomaly_detection.contracts import (
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
 from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key, zscore
+from sentry.anomaly_detection.evaluation.count_windows import (
+    Deviation,
+    MinuteObservation,
+    TrialReference,
+    WindowHit,
+    WindowPrefixSum,
+)
 from sentry.anomaly_detection.evaluation.series import (
     Series,
     has_traffic,
@@ -29,105 +36,142 @@ from sentry.anomaly_detection.evaluation.series import (
 )
 
 
+class OpenQuorum(NamedTuple):
+    """How many flagged minutes within a rolling window are needed to open an episode."""
+
+    required_minutes: int
+    window_minutes: int
+
+
 @dataclass(frozen=True)
-class Rule:
+class WatchRule:
+    """Which series to watch, which direction of change to look for, and how to label it."""
+
     signal: Signal
     metric: Metric
     direction: Literal["up", "down"]
-    change: ChangeType
-    slices: bool = False
-    only_without_traffic: bool = False
-    persist: tuple[int, int] = (3, 5)
+    change_type: ChangeType
+    is_sliced: bool = False
+    only_without_requests: bool = False
+    open_quorum: OpenQuorum = OpenQuorum(required_minutes=3, window_minutes=5)
 
 
-RULES = (
-    Rule(Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST, "up", ChangeType.SPIKE),
-    Rule(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST, "up", ChangeType.SPIKE),
-    Rule(Signal.ERRORS, Metric.COUNT_UNIQUE_USER, "up", ChangeType.SPIKE),
-    Rule(Signal.ERRORS, Metric.COUNT, "up", ChangeType.SPIKE, only_without_traffic=True),
-    Rule(Signal.REQUESTS, Metric.COUNT, "down", ChangeType.DROP, persist=(8, 10)),
-    Rule(Signal.ENDPOINTS, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN, slices=True),
-    Rule(Signal.OUTBOUND_DB, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN, slices=True),
-    Rule(Signal.OUTBOUND_HTTP, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN, slices=True),
-    Rule(Signal.ENDPOINTS, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, slices=True),
-    Rule(Signal.OUTBOUND_HTTP, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, slices=True),
+WATCH_RULES = (
+    WatchRule(Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST, "up", ChangeType.SPIKE),
+    WatchRule(Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST, "up", ChangeType.SPIKE),
+    WatchRule(Signal.ERRORS, Metric.COUNT_UNIQUE_USER, "up", ChangeType.SPIKE),
+    WatchRule(Signal.ERRORS, Metric.COUNT, "up", ChangeType.SPIKE, only_without_requests=True),
+    WatchRule(
+        Signal.REQUESTS,
+        Metric.COUNT,
+        "down",
+        ChangeType.DROP,
+        open_quorum=OpenQuorum(required_minutes=8, window_minutes=10),
+    ),
+    WatchRule(Signal.ENDPOINTS, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN, is_sliced=True),
+    WatchRule(Signal.OUTBOUND_DB, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN, is_sliced=True),
+    WatchRule(Signal.OUTBOUND_HTTP, Metric.P95_DURATION, "up", ChangeType.SLOWDOWN, is_sliced=True),
+    WatchRule(Signal.ENDPOINTS, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
+    WatchRule(Signal.OUTBOUND_HTTP, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
 )
 
 
+class SustainedSlowdownConfig(NamedTuple):
+    """Thresholds for marking an open slowdown episode as sustained."""
+
+    min_median_ratio: float
+    min_duration_minutes: float
+
+
 @dataclass
-class DetectConfig:
-    min_ratio: float = 1.5
-    min_samples: float = 20.0
-    min_abs_excess: float = 5.0
-    min_latency_excess_ms: float = 20.0
-    pseudo_events: float = 1.0
-    windows: tuple[int, ...] = (5, 15, 60, 240)
-    window_p: float = 3.2e-5
-    hold_p: float = 0.01
-    model_floor: float = 0.1
-    latency_min_samples: float = 3.0  # For sustained severity, not to open or recover.
-    escalate_factor: float = 3.0
-    escalate_n: int = 3
-    close_after: int = 10
-    evidence_cap: float = 20.0
-    chronic_hours: float = 24.0
-    sustained: tuple[float, float] | None = (3.0, 30.0)
+class SeriesHistoryConfig:
+    min_change_ratio: float = 1.5
+    min_samples_per_minute: float = 20.0
+    min_excess_events: float = 5.0
+    min_excess_latency_ms: float = 20.0
+    ratio_prior_events: float = 1.0
+    count_window_minutes: tuple[int, ...] = (5, 15, 60, 240)
+    window_open_max_p: float = 3.2e-5
+    window_hold_max_p: float = 0.01
+    min_model_sigma: float = 0.1
+    sustained_slowdown_min_samples: float = 3.0
+    escalation_factor: float = 3.0
+    escalation_streak_minutes: int = 3
+    recovery_minutes_to_close: int = 10
+    max_recovery_minutes: int = 20
+    chronic_expiry_hours: float = 24.0
+    sustained_slowdown: SustainedSlowdownConfig | None = SustainedSlowdownConfig(
+        min_median_ratio=3.0, min_duration_minutes=30.0
+    )
 
 
-class RecentMinute(NamedTuple):
-    """A minute's reading and whether it contributed evidence of an episode."""
+class MinuteCheck(NamedTuple):
+    """A minute's evaluation outcome for the open-quorum buffer."""
 
     minute: datetime
-    flagged: bool
+    is_flagged: bool
     actual: float | None
+
+
+class MinuteSupport(NamedTuple):
+    """Whether a minute has the volume to count toward recovery, and to be flagged."""
+
+    has_min_samples: bool
+    can_flag: bool
+
+
+@dataclass(frozen=True)
+class FrozenBaseline:
+    """Baseline snapshot frozen when an episode opens, used until it closes."""
+
+    level: float
+    sigma: float
+    point_count: int
 
 
 @dataclass
 class SeriesState:
-    """Rolling evidence and a frozen baseline for one measured series."""
+    """Rolling detection state and frozen episode baseline for one watched series."""
 
-    recent: deque[RecentMinute] = field(default_factory=lambda: deque(maxlen=5))
-    open: Episode | None = None
-    anchor: datetime | None = None
-    anchor_level: float | None = None
-    anchor_sigma: float = 0.0
-    anchor_points: int = 0
-    excluded: set[datetime] = field(default_factory=set)
-    score: float = 0.0
-    level_ratio: float = 1.0
-    worse_run: list[float] = field(default_factory=list)
-    counts: deque[count_windows.CountTotals] | None = None
-    window: int = 0
-    failure_reference: tuple[float, float] | None = None
-    closed_at: datetime | None = None
-    recent_ratios: deque[float | None] = field(default_factory=lambda: deque(maxlen=30))
+    recent_minutes: deque[MinuteCheck] = field(default_factory=lambda: deque(maxlen=5))
+    active_episode: Episode | None = None
+    frozen_baseline: FrozenBaseline | None = None
+    excluded_minutes: set[datetime] = field(default_factory=set)
+    recovery_countdown: int = 0
+    escalation_base_ratio: float = 1.0
+    escalation_streak_ratios: list[float] = field(default_factory=list)
+    count_prefix_sums: deque[WindowPrefixSum] | None = None
+    active_window_minutes: int | None = None
+    frozen_trial_reference: TrialReference | None = None
+    last_closed_at: datetime | None = None
+    recent_slowdown_ratios: deque[float | None] = field(default_factory=lambda: deque(maxlen=30))
 
 
 @dataclass
 class SeriesHistoryState:
-    """Watched series, their rolling evidence, and exclusions; everything a restart needs."""
+    """Watched series, their rolling detection state, and exclusions; everything a restart needs."""
 
-    watched: dict[SeriesKey, Rule] = field(default_factory=dict)
+    watched_rules: dict[SeriesKey, WatchRule] = field(default_factory=dict)
     series_states: dict[SeriesKey, SeriesState] = field(default_factory=dict)
-    exclude: dict[SeriesKey, str] = field(default_factory=dict)
-    # Pseudo-event floors are computed on the first observation in an hour, not at the
-    # hour boundary; recomputing a floor mid-hour after a restart would change sizing.
-    pseudo: dict[tuple[SeriesKey, datetime], float] = field(default_factory=dict)
+    excluded_series: dict[SeriesKey, str] = field(default_factory=dict)
+    # Ratio priors are computed on the first observation in an hour, not at the hour
+    # boundary; recomputing a prior mid-hour after a restart would change sizing.
+    hourly_ratio_priors: dict[tuple[SeriesKey, datetime], float] = field(default_factory=dict)
 
 
 class SeriesHistory:
-    """Shared measurement history and numerical helpers for episode scoring."""
+    """Evaluate watched series minute by minute and track their change episodes."""
 
     def __init__(
         self,
         series: dict[SeriesKey, Series],
         baseline: Baseline,
-        cfg: DetectConfig | None = None,
+        config: SeriesHistoryConfig | None = None,
         state: SeriesHistoryState | None = None,
     ):
         self.series = series
         self.baseline = baseline
-        self.cfg = cfg or DetectConfig()
+        self.config = config or SeriesHistoryConfig()
         self.state = state or SeriesHistoryState()
         self.refresh()
 
@@ -135,40 +179,44 @@ class SeriesHistory:
         """Start watching newly available series; preserve existing episode state."""
         added = 0
         state = self.state
-        for key in sorted(self.series.keys() - state.watched.keys() - state.exclude.keys()):
+        for key in sorted(
+            self.series.keys() - state.watched_rules.keys() - state.excluded_series.keys()
+        ):
             if project_id is not None and key.project_id != project_id:
                 continue
-            for rule in RULES:
+            for rule in WATCH_RULES:
                 if (key.signal, key.metric, bool(key.dim_value)) != (
                     rule.signal,
                     rule.metric,
-                    rule.slices,
+                    rule.is_sliced,
                 ):
                     continue
-                if rule.only_without_traffic and has_traffic(self.series, key.project_id, key.env):
+                if rule.only_without_requests and has_traffic(self.series, key.project_id, key.env):
                     continue
-                state.watched[key] = rule
-                state.series_states[key] = SeriesState(recent=deque(maxlen=rule.persist[1]))
+                state.watched_rules[key] = rule
+                state.series_states[key] = SeriesState(
+                    recent_minutes=deque(maxlen=rule.open_quorum.window_minutes)
+                )
                 added += 1
                 break
         return added
 
-    def prune_pseudo(self, hour: datetime, *, project_id: int) -> None:
-        pseudo = self.state.pseudo
-        for key in list(pseudo):
-            if key[0].project_id == project_id and key[1] != hour:
-                del pseudo[key]
+    def prune_ratio_priors(self, current_hour: datetime, *, project_id: int) -> None:
+        priors = self.state.hourly_ratio_priors
+        for cache_key in list(priors):
+            if cache_key[0].project_id == project_id and cache_key[1] != current_hour:
+                del priors[cache_key]
 
-    def check_quality(self, minute: datetime, *, project_id: int) -> None:
+    def update_quality_exclusions(self, minute: datetime, *, project_id: int) -> None:
         """Exclude series whose last hour can't support detection; restore recovered ones.
 
         Uses only observed history and doesn't abandon recovery of an open episode.
         """
-        recent_minutes = [minute - offset * MINUTE for offset in range(60)]
-        measurements = {
+        lookback_minutes = [minute - offset * MINUTE for offset in range(60)]
+        hourly_series = {
             key: {
                 observed_minute: values[observed_minute]
-                for observed_minute in recent_minutes
+                for observed_minute in lookback_minutes
                 if observed_minute in values
             }
             for key, values in self.series.items()
@@ -177,25 +225,25 @@ class SeriesHistory:
         }
         state = self.state
         restored_series = False
-        for key, invalid_reason in quality.check(measurements).items():
-            if invalid_reason is not None:
-                state.exclude[key] = invalid_reason
-            elif state.exclude.pop(key, None) is not None:
+        for key, exclusion_reason in quality.assess_p95_quality(hourly_series).items():
+            if exclusion_reason is not None:
+                state.excluded_series[key] = exclusion_reason
+            elif state.excluded_series.pop(key, None) is not None:
                 restored_series = True
-        for key in state.exclude.keys() & state.watched.keys():
-            if key.project_id == project_id and state.series_states[key].open is None:
-                del state.watched[key]
+        for key in state.excluded_series.keys() & state.watched_rules.keys():
+            if key.project_id == project_id and state.series_states[key].active_episode is None:
+                del state.watched_rules[key]
                 del state.series_states[key]
         if restored_series:
             self.refresh(project_id=project_id)
 
     def has_novelty_observation(self, key: SeriesKey, minute: datetime) -> bool:
-        rule = self.state.watched.get(key)
-        if rule is None or key in self.state.exclude or self._get(key, minute) is None:
+        rule = self.state.watched_rules.get(key)
+        if rule is None or key in self.state.excluded_series or self._value_at(key, minute) is None:
             return False
-        if rule.change == ChangeType.SLOWDOWN:
-            samples = self._get(samples_key(key), minute)
-            return samples is not None and samples >= self.cfg.min_samples
+        if rule.change_type == ChangeType.SLOWDOWN:
+            samples = self._value_at(samples_key(key), minute)
+            return samples is not None and samples >= self.config.min_samples_per_minute
         return True
 
     def has_anomalous_observation(self, episode: Episode, minute: datetime) -> bool:
@@ -203,379 +251,473 @@ class SeriesHistory:
         state = self.state.series_states.get(episode.key)
         if (
             state is None
-            or state.open is not episode
-            or episode.key in self.state.exclude
-            or not state.recent
+            or state.active_episode is not episode
+            or episode.key in self.state.excluded_series
+            or not state.recent_minutes
         ):
             return False
-        reading = state.recent[-1]
-        return reading.minute == minute and reading.flagged
+        latest_check = state.recent_minutes[-1]
+        return latest_check.minute == minute and latest_check.is_flagged
 
     def open_keys(self) -> set[SeriesKey]:
-        return {key for key, state in self.state.series_states.items() if state.open}
+        return {
+            key
+            for key, state in self.state.series_states.items()
+            if state.active_episode is not None
+        }
 
     def expire(self, key: SeriesKey, at: datetime) -> Episode | None:
-        """End the series' open episode without observing recovery, and reset its evidence."""
+        """End the series' open episode without observing recovery, and reset its state."""
         state = self.state.series_states.get(key)
-        if state is None or state.open is None:
+        if state is None or state.active_episode is None:
             return None
-        episode = state.open
+        episode = state.active_episode
         episode.ended_at = at
-        self.state.series_states[key] = SeriesState(recent=deque(maxlen=state.recent.maxlen))
+        self.state.series_states[key] = SeriesState(
+            recent_minutes=deque(maxlen=state.recent_minutes.maxlen)
+        )
         return episode
 
     def forget(self, keys: Iterable[SeriesKey]) -> None:
         state = self.state
         forgotten = set(keys)
         for key in forgotten:
-            state.watched.pop(key, None)
+            state.watched_rules.pop(key, None)
             state.series_states.pop(key, None)
-            state.exclude.pop(key, None)
-        for pseudo_key in list(state.pseudo):
-            if pseudo_key[0] in forgotten:
-                del state.pseudo[pseudo_key]
+            state.excluded_series.pop(key, None)
+        for cache_key in list(state.hourly_ratio_priors):
+            if cache_key[0] in forgotten:
+                del state.hourly_ratio_priors[cache_key]
 
     def drop_projects(self, keep: set[int]) -> None:
         state = self.state
-        keys = state.watched.keys() | state.series_states.keys() | state.exclude.keys()
-        keys |= {key for key, _ in state.pseudo}
+        keys = (
+            state.watched_rules.keys() | state.series_states.keys() | state.excluded_series.keys()
+        )
+        keys |= {key for key, _ in state.hourly_ratio_priors}
         self.forget(key for key in keys if key.project_id not in keep)
 
-    def _get(self, key: SeriesKey, t: datetime) -> float | None:
-        return self.series.get(key, {}).get(t)
+    def _value_at(self, key: SeriesKey, minute: datetime) -> float | None:
+        return self.series.get(key, {}).get(minute)
 
-    def _window_median(self, key: SeriesKey, t: datetime) -> float:
+    def _trailing_hour_median(self, key: SeriesKey, minute: datetime) -> float:
         series = self.series.get(key, {})
         values = sorted(
-            value for i in range(1, 61) if (value := series.get(t - i * MINUTE)) is not None
+            value
+            for offset in range(1, 61)
+            if (value := series.get(minute - offset * MINUTE)) is not None
         )
         return values[len(values) // 2] if values else 0.0
 
-    def pseudo(self, key: SeriesKey, t: datetime) -> float:
+    def _ratio_prior(self, key: SeriesKey, minute: datetime) -> float:
         """Size changes against a one-event prior at the usual volume, not an exact zero."""
-        volume_key = weight_key(key)
-        if volume_key is None:
-            return self.cfg.pseudo_events if key.metric.is_count else 1e-9
-        cache_key = (key, t.replace(minute=0))
-        pseudo = self.state.pseudo
-        if cache_key not in pseudo:
-            typical = self._window_median(volume_key, t)
-            pseudo[cache_key] = min(1.0, self.cfg.pseudo_events / typical) if typical > 0 else 1.0
-        return pseudo[cache_key]
+        denominator_key = weight_key(key)
+        if denominator_key is None:
+            return self.config.ratio_prior_events if key.metric.is_count else 1e-9
+        cache_key = (key, minute.replace(minute=0))
+        priors = self.state.hourly_ratio_priors
+        if cache_key not in priors:
+            typical_volume = self._trailing_hour_median(denominator_key, minute)
+            priors[cache_key] = (
+                min(1.0, self.config.ratio_prior_events / typical_volume)
+                if typical_volume > 0
+                else 1.0
+            )
+        return priors[cache_key]
 
-    def _expected(
+    def _baseline_expectation(
         self, key: SeriesKey, state: SeriesState, minute: datetime
     ) -> ExpectedValue | None:
-        if state.anchor_level is not None:
+        if state.frozen_baseline is not None:
+            frozen = state.frozen_baseline
             return self.baseline.anchored(
-                key, minute, state.anchor_level, state.anchor_sigma, state.anchor_points
+                key, minute, frozen.level, frozen.sigma, frozen.point_count
             )
-        weights = weight_key(key)
+        denominator_key = weight_key(key)
         return self.baseline.expected(
             key,
             self.series.get(key, {}),
             minute,
-            state.excluded,
-            weights=self.series.get(weights) if weights else None,
-            pending={reading.minute for reading in state.recent if reading.flagged}
-            if weights
+            state.excluded_minutes,
+            weights=self.series.get(denominator_key) if denominator_key else None,
+            pending={check.minute for check in state.recent_minutes if check.is_flagged}
+            if denominator_key
             else None,
         )
 
-    def step_series(self, key: SeriesKey, rule: Rule, minute: datetime) -> EpisodeAction | None:
-        cfg, state = self.cfg, self.state.series_states[key]
+    def step_series(
+        self, key: SeriesKey, rule: WatchRule, minute: datetime
+    ) -> EpisodeAction | None:
+        config, state = self.config, self.state.series_states[key]
         # An excluded series can finish recovering, but cannot reopen before the
         # next quality check re-enables it.
-        if state.open is None and (
-            key in self.state.exclude
-            or (rule.only_without_traffic and has_traffic(self.series, key.project_id, key.env))
+        if state.active_episode is None and (
+            key in self.state.excluded_series
+            or (rule.only_without_requests and has_traffic(self.series, key.project_id, key.env))
         ):
-            state.recent.clear()
-            state.counts = None
+            state.recent_minutes.clear()
+            state.count_prefix_sums = None
             return None
-        actual = self._get(key, minute)
+        actual = self._value_at(key, minute)
         parts = rate_parts(key)
-        is_latency = rule.change == ChangeType.SLOWDOWN
-        sampled_share = is_share(key)
+        is_slowdown = rule.change_type == ChangeType.SLOWDOWN
+        is_sampled_share = is_share(key)
         sample_key = samples_key(key)
-        samples = self._get(sample_key, minute)
-        counted = bool(cfg.windows) and (
+        samples = self._value_at(sample_key, minute)
+        uses_count_windows = bool(config.count_window_minutes) and (
             parts is not None
-            or sampled_share
+            or is_sampled_share
             or (key.signal, key.metric) == (Signal.ERRORS, Metric.COUNT)
         )
-        if counted and state.counts is None:
-            state.counts = deque(
-                [count_windows.CountTotals(None, 0, 0, 0, 0, 0, 0, None)],
-                maxlen=max(cfg.windows) + count_windows.DISPERSION_MIN + 1,
+        if uses_count_windows and state.count_prefix_sums is None:
+            state.count_prefix_sums = deque(
+                [WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, None)],
+                maxlen=max(config.count_window_minutes) + count_windows.LOOKBACK_MINUTES + 1,
             )
         # Exclusions only affect recent baseline windows; the open episode's reference is frozen.
-        horizon = self.baseline.cfg.window_min + self.baseline.cfg.reach_back_min
-        state.excluded.discard(minute - (horizon + 1) * MINUTE)
+        baseline_horizon = self.baseline.cfg.window_min + self.baseline.cfg.reach_back_min
+        state.excluded_minutes.discard(minute - (baseline_horizon + 1) * MINUTE)
 
-        rate_events, rate_denominator, rate_samples = (
-            (self._get(k, minute) for k in parts) if parts else (None, None, None)
+        numerator_events, denominator_count, denominator_samples = (
+            (self._value_at(part_key, minute) for part_key in parts)
+            if parts
+            else (None, None, None)
         )
-        rate_missing = parts is not None and (
-            rate_events is None or not rate_denominator or not rate_samples
+        missing_rate_parts = parts is not None and (
+            numerator_events is None or not denominator_count or not denominator_samples
         )
-        share_missing = sampled_share and not samples
-        drop_missing = rule.direction == "down" and sample_key in self.series and samples is None
-        if actual is None or rate_missing or share_missing or drop_missing:
-            if counted:
-                assert state.counts is not None
+        missing_share_samples = is_sampled_share and not samples
+        missing_drop_samples = (
+            rule.direction == "down" and sample_key in self.series and samples is None
+        )
+        if actual is None or missing_rate_parts or missing_share_samples or missing_drop_samples:
+            if uses_count_windows:
+                assert state.count_prefix_sums is not None
                 # Explicit zero sample trials contribute nothing; unknown coverage invalidates the window.
-                zero_trials = (sampled_share and samples == 0) or (
-                    key.signal == Signal.FAILED_RATE and rate_samples == rate_events == 0
+                has_zero_trials = (is_sampled_share and samples == 0) or (
+                    key.signal == Signal.FAILED_RATE
+                    and denominator_samples == numerator_events == 0
                 )
-                count_windows.push(state.counts, minute, missing=not zero_trials)
-            self._unavailable(state, minute, is_latency)
+                count_windows.record_gap(
+                    state.count_prefix_sums, minute, is_missing=not has_zero_trials
+                )
+            self._record_unavailable_minute(state, minute, is_slowdown)
             return None
-        expectation = self._expected(key, state, minute)
+        expectation = self._baseline_expectation(key, state, minute)
         if expectation is None:
-            if counted:
-                assert state.counts is not None
-                count_windows.push(state.counts, minute, missing=True)
-            self._unavailable(state, minute, is_latency)
+            if uses_count_windows:
+                assert state.count_prefix_sums is not None
+                count_windows.record_gap(state.count_prefix_sums, minute, is_missing=True)
+            self._record_unavailable_minute(state, minute, is_slowdown)
             return None
-        observation = count_windows.Reading(
-            actual, samples, rate_events, rate_denominator, rate_samples
+        observation = MinuteObservation(
+            actual, samples, numerator_events, denominator_count, denominator_samples
         )
 
-        prior = self.pseudo(key, minute)
+        prior = self._ratio_prior(key, minute)
         ratio = (actual + prior) / (expectation.expected + prior)
-        up = rule.direction == "up"
-        passes_ratio = ratio >= cfg.min_ratio if up else ratio <= 1 / cfg.min_ratio
-        z_score = zscore(expectation, actual) if passes_ratio else 0.0
+        is_upward = rule.direction == "up"
+        clears_min_ratio = (
+            ratio >= config.min_change_ratio if is_upward else ratio <= 1 / config.min_change_ratio
+        )
+        z_score = zscore(expectation, actual) if clears_min_ratio else 0.0
         z_threshold = self.baseline.cfg.k
-        beyond = z_score > z_threshold if up else z_score < -z_threshold
-        if up:
-            minute_valid, enough = self._up_evidence(key, rule, expectation.expected, observation)
+        outside_baseline_band = z_score > z_threshold if is_upward else z_score < -z_threshold
+        if is_upward:
+            support = self._check_upward_support(key, rule, expectation.expected, observation)
         elif samples is None:
-            minute_valid, enough = True, expectation.expected >= cfg.min_samples
+            support = MinuteSupport(
+                has_min_samples=True,
+                can_flag=expectation.expected >= config.min_samples_per_minute,
+            )
         else:
-            minute_valid = samples >= cfg.min_samples
             # A genuine drop reduces its own sample count. Judge it against its pre-drop volume,
             # and retain that evidence once the drop is open.
-            enough = beyond and (
-                state.open is not None or self._window_median(sample_key, minute) >= cfg.min_samples
+            support = MinuteSupport(
+                has_min_samples=samples >= config.min_samples_per_minute,
+                can_flag=outside_baseline_band
+                and (
+                    state.active_episode is not None
+                    or self._trailing_hour_median(sample_key, minute)
+                    >= config.min_samples_per_minute
+                ),
             )
-        flagged = beyond and enough
-        recovery_valid = minute_valid
-        if is_latency:
-            state.recent_ratios.append(ratio if (samples or 0) >= cfg.latency_min_samples else None)
+        minute_has_min_samples = support.has_min_samples
+        is_flagged = outside_baseline_band and support.can_flag
+        blocks_recovery = outside_baseline_band
+        can_count_recovery = minute_has_min_samples
+        if is_slowdown:
+            state.recent_slowdown_ratios.append(
+                ratio if (samples or 0) >= config.sustained_slowdown_min_samples else None
+            )
 
-        measurement = count_windows.Measurement(actual, expectation.expected, ratio, z_score)
-        hit = None
-        if counted:
-            assert state.counts is not None
-            count_windows.record(
-                state.counts,
+        deviation = Deviation(actual, expectation.expected, ratio, z_score)
+        window_hit: WindowHit | None = None
+        if uses_count_windows:
+            assert state.count_prefix_sums is not None
+            count_windows.record_observation(
+                state.count_prefix_sums,
                 minute,
                 expectation,
                 observation,
-                cfg=cfg,
+                config=config,
                 shape=self.baseline.shape(key, minute),
-                episode_open=state.open is not None,
-                closed_at=state.closed_at,
+                episode_open=state.active_episode is not None,
+                last_closed_at=state.last_closed_at,
             )
-            if not flagged:
-                if state.open is None or state.window:
-                    hit = count_windows.window_test(
+            if not is_flagged:
+                if state.active_episode is None or state.active_window_minutes is not None:
+                    window_hit = count_windows.detect_window_excess(
                         state,
                         expectation,
-                        cfg,
+                        config,
                         self.baseline,
-                        cfg.window_p,
-                        only_minutes=state.window,
+                        config.window_open_max_p,
+                        fixed_window_minutes=state.active_window_minutes,
                     )
-                if hit is not None:
-                    measurement = hit.measurement
-                    flagged = beyond = True
-                elif state.open is not None and (state.window or not minute_valid):
-                    recovery_valid, held = count_windows.pooled_recovery(
-                        state, expectation, cfg, self.baseline
+                if window_hit is not None:
+                    deviation = window_hit.deviation
+                    is_flagged = blocks_recovery = True
+                elif state.active_episode is not None and (
+                    state.active_window_minutes is not None or not minute_has_min_samples
+                ):
+                    recovery_check = count_windows.evaluate_pooled_recovery(
+                        state, expectation, config, self.baseline
                     )
-                    beyond = beyond or held
+                    can_count_recovery = recovery_check.is_measurable
+                    blocks_recovery = blocks_recovery or recovery_check.is_still_elevated
 
-        state.recent.append(RecentMinute(minute, flagged, actual))
-        if state.open is None:
-            if flagged and sum(reading.flagged for reading in state.recent) >= rule.persist[0]:
-                return self._open_episode(rule, state, expectation, measurement, hit)
+        state.recent_minutes.append(MinuteCheck(minute, is_flagged, actual))
+        if state.active_episode is None:
+            if (
+                is_flagged
+                and sum(check.is_flagged for check in state.recent_minutes)
+                >= rule.open_quorum.required_minutes
+            ):
+                return self._open_episode(rule, state, expectation, deviation, window_hit)
             return None
         return self._update_episode(
             state,
             rule,
             minute,
-            measurement,
-            beyond=beyond,
-            flagged=flagged,
-            recovery_valid=recovery_valid,
+            deviation,
+            blocks_recovery=blocks_recovery,
+            is_flagged=is_flagged,
+            can_count_recovery=can_count_recovery,
             # Pooled recovery can be measurable without making the raw minute
-            # trustworthy. Only a strong window hit replaces its measurement.
-            update_evidence=flagged or minute_valid,
+            # trustworthy. Only a strong window hit replaces its deviation.
+            can_update_peak=is_flagged or minute_has_min_samples,
         )
 
     @staticmethod
-    def _unavailable(state: SeriesState, minute: datetime, is_latency: bool) -> None:
-        state.recent.append(RecentMinute(minute, flagged=False, actual=None))
-        state.worse_run.clear()
-        if is_latency:
-            state.recent_ratios.append(None)
+    def _record_unavailable_minute(state: SeriesState, minute: datetime, is_slowdown: bool) -> None:
+        state.recent_minutes.append(MinuteCheck(minute, is_flagged=False, actual=None))
+        state.escalation_streak_ratios.clear()
+        if is_slowdown:
+            state.recent_slowdown_ratios.append(None)
 
-    def _up_evidence(
-        self, key: SeriesKey, rule: Rule, expected: float, observation: count_windows.Reading
-    ) -> tuple[bool, bool]:
-        """Return whether normal and anomalous readings are sufficiently supported, respectively."""
-        cfg = self.cfg
-        actual, samples, rate_events, rate_denominator, rate_samples = observation
+    def _check_upward_support(
+        self,
+        key: SeriesKey,
+        rule: WatchRule,
+        expected: float,
+        observation: MinuteObservation,
+    ) -> MinuteSupport:
+        """Return whether normal and anomalous readings are sufficiently supported."""
+        config = self.config
+        actual, samples, numerator_events, denominator_count, denominator_samples = observation
         if uses_trials(key):
-            trials = observation.trials
-            valid = trials >= cfg.min_samples
-            return valid, valid and (actual - expected) * trials >= cfg.min_abs_excess
-        if rate_events is not None and rate_denominator and rate_samples:
-            valid = rate_samples >= cfg.min_samples
-            return valid, valid and rate_events - expected * rate_denominator >= cfg.min_abs_excess
-        if rule.change == ChangeType.SLOWDOWN:
-            valid = (samples or 0.0) >= cfg.min_samples
-            return valid, valid and actual - expected >= cfg.min_latency_excess_ms
-        return True, actual - expected >= cfg.min_abs_excess
+            trials = observation.sampled_trials
+            has_min_samples = trials >= config.min_samples_per_minute
+            return MinuteSupport(
+                has_min_samples,
+                has_min_samples and (actual - expected) * trials >= config.min_excess_events,
+            )
+        if numerator_events is not None and denominator_count and denominator_samples:
+            has_min_samples = denominator_samples >= config.min_samples_per_minute
+            return MinuteSupport(
+                has_min_samples,
+                has_min_samples
+                and numerator_events - expected * denominator_count >= config.min_excess_events,
+            )
+        if rule.change_type == ChangeType.SLOWDOWN:
+            has_min_samples = (samples or 0.0) >= config.min_samples_per_minute
+            return MinuteSupport(
+                has_min_samples,
+                has_min_samples and actual - expected >= config.min_excess_latency_ms,
+            )
+        return MinuteSupport(True, actual - expected >= config.min_excess_events)
 
     def _open_episode(
         self,
-        rule: Rule,
+        rule: WatchRule,
         state: SeriesState,
         expectation: ExpectedValue,
-        measurement: count_windows.Measurement,
-        hit: count_windows.WindowHit | None,
+        deviation: Deviation,
+        window_hit: WindowHit | None,
     ) -> EpisodeAction:
         key, minute = expectation.key, expectation.ts
-        actual, expected, ratio, z_score = measurement
-        flagged_readings = [reading for reading in state.recent if reading.flagged]
-        anchor = start = flagged_readings[0].minute
-        change = rule.change
-        if change == ChangeType.DROP and all(reading.actual == 0 for reading in flagged_readings):
-            change = ChangeType.SILENCE
-        window_minutes = hit.minutes if hit else 0
-        if window_minutes:
-            assert state.counts is not None
-            start = min(
-                start, count_windows.excess_start(state.counts, window_minutes, self.cfg.min_ratio)
+        actual, expected, ratio, z_score = deviation
+        flagged_checks = [check for check in state.recent_minutes if check.is_flagged]
+        anchor_minute = episode_start = flagged_checks[0].minute
+        change_type = rule.change_type
+        if change_type == ChangeType.DROP and all(check.actual == 0 for check in flagged_checks):
+            change_type = ChangeType.SILENCE
+        opening_window_minutes = window_hit.window_minutes if window_hit is not None else None
+        if opening_window_minutes is not None:
+            assert state.count_prefix_sums is not None
+            episode_start = min(
+                episode_start,
+                count_windows.find_excess_onset(
+                    state.count_prefix_sums, opening_window_minutes, self.config.min_change_ratio
+                ),
             )
         episode = Episode(
             key,
-            change,
-            start,
+            change_type,
+            episode_start,
             actual,
             expected,
-            _confidence(z_score, self.baseline.cfg.k),
+            _confidence_from_z_score(z_score, self.baseline.cfg.k),
             detected_at=minute,
             peak_ratio=ratio,
             open_ratio=ratio,
         )
+        denominator_key = weight_key(key)
         anchor_expectation = self.baseline.expected(
             key,
             self.series[key],
-            anchor,
-            state.excluded,
-            weights=self.series.get(weights) if (weights := weight_key(key)) else None,
+            anchor_minute,
+            state.excluded_minutes,
+            weights=self.series.get(denominator_key) if denominator_key else None,
         )
         if anchor_expectation is None:
-            anchor, anchor_expectation = minute, expectation
-        state.anchor = anchor
-        state.anchor_level = anchor_expectation.expected / self.baseline.shape(key, anchor)
-        if hit is not None and hit.level is not None:
+            anchor_minute, anchor_expectation = minute, expectation
+        frozen_level = anchor_expectation.expected / self.baseline.shape(key, anchor_minute)
+        if window_hit is not None and window_hit.baseline_level is not None:
             # The window's excess predates the anchor and inflates its baseline; hold the
             # episode to the level the window was judged against.
-            state.anchor_level = hit.level
-        state.anchor_sigma = anchor_expectation.sigma
-        state.anchor_points = anchor_expectation.point_count
-        state.excluded.update(reading.minute for reading in flagged_readings)
+            frozen_level = window_hit.baseline_level
+        state.frozen_baseline = FrozenBaseline(
+            level=frozen_level,
+            sigma=anchor_expectation.sigma,
+            point_count=anchor_expectation.point_count,
+        )
+        state.excluded_minutes.update(check.minute for check in flagged_checks)
         if uses_trials(key):
-            state.failure_reference = (
-                hit.failure_reference
-                if hit
-                else count_windows.failure_reference(self._get, key, state.excluded, anchor)
+            state.frozen_trial_reference = (
+                window_hit.trial_reference
+                if window_hit is not None
+                else count_windows.trial_reference_from_series(
+                    self._value_at, key, state.excluded_minutes, anchor_minute
+                )
             )
-        state.open = episode
-        state.window = window_minutes
-        state.score = float(self.cfg.close_after)
-        state.level_ratio = ratio
-        state.worse_run.clear()
+        state.active_episode = episode
+        state.active_window_minutes = opening_window_minutes
+        state.recovery_countdown = self.config.recovery_minutes_to_close
+        state.escalation_base_ratio = ratio
+        state.escalation_streak_ratios.clear()
         return "open", episode
 
     def _update_episode(
         self,
         state: SeriesState,
-        rule: Rule,
+        rule: WatchRule,
         minute: datetime,
-        measurement: count_windows.Measurement,
+        deviation: Deviation,
         *,
-        beyond: bool,
-        flagged: bool,
-        recovery_valid: bool,
-        update_evidence: bool,
+        blocks_recovery: bool,
+        is_flagged: bool,
+        can_count_recovery: bool,
+        can_update_peak: bool,
     ) -> EpisodeAction | None:
-        cfg = self.cfg
-        episode = state.open
+        config = self.config
+        episode = state.active_episode
         assert episode is not None
-        actual, expected, ratio, z_score = measurement
-        if flagged:
-            state.score = min(cfg.evidence_cap, state.score + 1)
-        elif recovery_valid and not beyond:
-            state.score = max(0.0, state.score - 1)
-        if rule.change == ChangeType.SLOWDOWN:
-            duration = (minute - episode.start) // MINUTE
-            recent = [r for r in list(state.recent_ratios)[-duration - 1 :] if r is not None]
-            episode.recent_ratio = median(recent) if len(recent) >= 15 else None
-            if cfg.sustained and episode.sustained_at is None and episode.recent_ratio is not None:
-                min_ratio, minutes = cfg.sustained
-                if episode.recent_ratio >= min_ratio and duration >= minutes:
+        actual, expected, ratio, z_score = deviation
+        if is_flagged:
+            state.recovery_countdown = min(
+                config.max_recovery_minutes, state.recovery_countdown + 1
+            )
+        elif can_count_recovery and not blocks_recovery:
+            state.recovery_countdown = max(0, state.recovery_countdown - 1)
+        if rule.change_type == ChangeType.SLOWDOWN:
+            elapsed_minutes = (minute - episode.start) // MINUTE
+            episode_slowdown_ratios = [
+                ratio_value
+                for ratio_value in list(state.recent_slowdown_ratios)[-elapsed_minutes - 1 :]
+                if ratio_value is not None
+            ]
+            episode.recent_ratio = (
+                median(episode_slowdown_ratios) if len(episode_slowdown_ratios) >= 15 else None
+            )
+            if (
+                config.sustained_slowdown
+                and episode.sustained_at is None
+                and episode.recent_ratio is not None
+            ):
+                if (
+                    episode.recent_ratio >= config.sustained_slowdown.min_median_ratio
+                    and elapsed_minutes >= config.sustained_slowdown.min_duration_minutes
+                ):
                     episode.sustained_at = minute
-        state.excluded.add(minute)
-        direction = 1 if rule.direction == "up" else -1
-        if update_evidence and (ratio - episode.peak_ratio) * direction > 0:
+        state.excluded_minutes.add(minute)
+        direction_sign = 1 if rule.direction == "up" else -1
+        if can_update_peak and (ratio - episode.peak_ratio) * direction_sign > 0:
             episode.peak_ratio, episode.actual, episode.expected = ratio, actual, expected
             if z_score:
                 episode.confidence = max(
-                    episode.confidence, _confidence(z_score, self.baseline.cfg.k)
+                    episode.confidence, _confidence_from_z_score(z_score, self.baseline.cfg.k)
                 )
-        if flagged and direction * math.log(ratio / state.level_ratio) >= math.log(
-            cfg.escalate_factor
-        ):
-            state.worse_run.append(ratio)
+        if is_flagged and direction_sign * math.log(
+            ratio / state.escalation_base_ratio
+        ) >= math.log(config.escalation_factor):
+            state.escalation_streak_ratios.append(ratio)
         else:
-            state.worse_run.clear()
-        if len(state.worse_run) >= cfg.escalate_n:
-            state.level_ratio = median(state.worse_run)
-            episode.escalations.append((minute - (cfg.escalate_n - 1) * MINUTE, state.level_ratio))
-            state.worse_run.clear()
+            state.escalation_streak_ratios.clear()
+        if len(state.escalation_streak_ratios) >= config.escalation_streak_minutes:
+            state.escalation_base_ratio = median(state.escalation_streak_ratios)
+            episode.escalations.append(
+                (
+                    minute - (config.escalation_streak_minutes - 1) * MINUTE,
+                    state.escalation_base_ratio,
+                )
+            )
+            state.escalation_streak_ratios.clear()
             return "escalate", episode
-        if state.score == 0:
-            return self._close_episode(state, episode, minute, chronic=False)
+        if state.recovery_countdown == 0:
+            return self._close_episode(state, episode, minute, as_chronic_expiry=False)
         # Elapsed time alone: an episode held between its thresholds never drains or flags.
-        if minute - episode.start >= timedelta(hours=cfg.chronic_hours):
-            return self._close_episode(state, episode, minute, chronic=True)
+        if minute - episode.start >= timedelta(hours=config.chronic_expiry_hours):
+            return self._close_episode(state, episode, minute, as_chronic_expiry=True)
         return None
 
     def _close_episode(
-        self, st: SeriesState, episode: Episode, t: datetime, chronic: bool
+        self,
+        state: SeriesState,
+        episode: Episode,
+        minute: datetime,
+        *,
+        as_chronic_expiry: bool,
     ) -> EpisodeAction:
-        episode.ended_at = t
-        if chronic:
-            # Not recovered after chronic_hours: taken as the new level.
-            st.excluded = {minute for minute in st.excluded if minute < episode.start}
-        st.open = st.anchor = st.anchor_level = None
-        st.anchor_sigma = 0.0
-        st.anchor_points = 0
-        st.score = 0.0
-        st.window = 0
-        st.failure_reference = None
-        st.closed_at = t
-        st.recent.clear()
-        st.recent_ratios.clear()
-        return ("expire" if chronic else "close"), episode
+        episode.ended_at = minute
+        if as_chronic_expiry:
+            # Not recovered after chronic_expiry_hours: taken as the new level.
+            state.excluded_minutes = {
+                excluded_minute
+                for excluded_minute in state.excluded_minutes
+                if excluded_minute < episode.start
+            }
+        state.active_episode = None
+        state.frozen_baseline = None
+        state.recovery_countdown = 0
+        state.active_window_minutes = None
+        state.frozen_trial_reference = None
+        state.last_closed_at = minute
+        state.recent_minutes.clear()
+        state.recent_slowdown_ratios.clear()
+        return ("expire" if as_chronic_expiry else "close"), episode
 
 
-def _confidence(z_score: float, z_threshold: float) -> float:
+def _confidence_from_z_score(z_score: float, z_threshold: float) -> float:
     return round(min(0.99, 0.5 + 0.1 * (abs(z_score) - z_threshold)), 2)

@@ -23,7 +23,7 @@ def repeat(pattern: list[float], start: int, end: int) -> dict[int, float]:
 
 def run_errors(values: dict[int, float], end: int) -> tuple[SeriesHistory, list[EpisodeAction]]:
     history = SeriesHistory({ERRORS: {minute(i): v for i, v in values.items()}}, Baseline({}))
-    rule = history.state.watched[ERRORS]
+    rule = history.state.watched_rules[ERRORS]
     actions = [
         action for i in range(end) if (action := history.step_series(ERRORS, rule, minute(i)))
     ]
@@ -53,7 +53,7 @@ def run_failed_rate(
         )
     ]
     history = SeriesHistory(build(rows), Baseline({}))
-    rule = history.state.watched[FAILED_RATE]
+    rule = history.state.watched_rules[FAILED_RATE]
     actions = [
         action for i in range(end) if (action := history.step_series(FAILED_RATE, rule, minute(i)))
     ]
@@ -76,7 +76,7 @@ def test_burst_over_steady_sparse_errors_opens_from_short_count_windows() -> Non
     history, actions = run_errors(values, 560)
     [(action, episode)] = actions
     assert action == "open"
-    assert history.state.series_states[ERRORS].window == 15
+    assert history.state.series_states[ERRORS].active_window_minutes == 15
     assert episode.start == minute(500)
     assert episode.detected_at is not None and episode.detected_at < minute(520)
 
@@ -97,7 +97,7 @@ def test_sustained_sparse_rise_stays_open_against_the_level_its_window_opened_ag
     history, actions = run_errors(values, 1000)
     [(action, episode)] = actions
     assert action == "open"
-    assert history.state.series_states[ERRORS].open is episode
+    assert history.state.series_states[ERRORS].active_episode is episode
 
 
 def test_open_count_episode_is_held_without_dispersion_from_its_own_excess() -> None:
@@ -109,8 +109,9 @@ def test_open_count_episode_is_held_without_dispersion_from_its_own_excess() -> 
     [(action, episode)] = actions
     assert action == "open"
     assert episode.start <= minute(70)
-    assert history.state.series_states[ERRORS].window > 0
-    assert history.state.series_states[ERRORS].open is episode
+    series_state = history.state.series_states[ERRORS]
+    assert series_state.active_window_minutes is not None and series_state.active_window_minutes > 0
+    assert series_state.active_episode is episode
 
 
 def test_failed_rate_is_judged_on_sampled_trials_not_extrapolated_failures() -> None:

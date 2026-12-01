@@ -21,7 +21,7 @@ def test_episode_held_between_its_thresholds_expires_after_chronic_hours() -> No
     p95 |= {minute(i): 60.0 if i < 30 else 18.0 for i in range(0, end)}
     samples: Series = {t: 50.0 for t in p95}
     history = SeriesHistory({ENDPOINT_P95: p95, samples_key(ENDPOINT_P95): samples}, Baseline({}))
-    rule = history.state.watched[ENDPOINT_P95]
+    rule = history.state.watched_rules[ENDPOINT_P95]
 
     actions = [
         action
