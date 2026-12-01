@@ -99,7 +99,7 @@ class FinishWorkflowRunExecutionsTest(TestCase):
             self.automation_run, status=SeerWorkflowExecutionStatus.RUNNING
         )
         self.request_id = uuid4()
-        self.run, _ = create_run(
+        self.platform_run, _ = create_run(
             self.organization,
             {
                 "id": str(uuid4()),
@@ -119,19 +119,19 @@ class FinishWorkflowRunExecutionsTest(TestCase):
             [],
             {"projectIds": []},
         )
-        self.notebook_id = self.run.checkpoint["notebook_id"]
+        self.notebook_id = self.platform_run.checkpoint["notebook_id"]
         link_workflow_run_output(
             self.execution, organization_id=self.organization.id, request_id=self.request_id
         )
 
     def finish_workflow(self, status: str) -> None:
-        self.run.refresh_from_db()
+        self.platform_run.refresh_from_db()
         with self.tasks(), self.capture_on_commit_callbacks(execute=True):
             update_checkpoint(
-                self.run,
+                self.platform_run,
                 {
-                    "version": self.run.version,
-                    "run": {**self.run.checkpoint, "status": status},
+                    "version": self.platform_run.version,
+                    "run": {**self.platform_run.checkpoint, "status": status},
                     "nodes": [],
                 },
             )
