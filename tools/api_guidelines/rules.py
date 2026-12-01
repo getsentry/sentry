@@ -45,6 +45,7 @@ class RuleConfig:
     always enforced (S021-S023, S034) have no baseline
     `title` a plain-words heading for the PR comment, which only lists baselined rules
     `fix` one line on how to fix it, shown under `title`
+    `docs_url` a link to the docs on how to fix it, shown after `fix`
     """
 
     summary: str
@@ -52,7 +53,11 @@ class RuleConfig:
     baselined: bool = False
     title: str = ""
     fix: str = ""
+    docs_url: str = ""
 
+
+# how to declare inputs in @extend_schema, which is the fix for every input rule
+METHOD_DECORATOR_DOCS = "https://develop.sentry.dev/backend/api/public/#5-method-decorator"
 
 RULES: dict[ApiRule, RuleConfig] = {
     ApiRule.S021: RuleConfig(
@@ -72,13 +77,15 @@ RULES: dict[ApiRule, RuleConfig] = {
         baselined=True,
         title="Validated input that isn't in the schema",
         fix="Add the serializer to `@extend_schema(parameters=...)` or `request=`.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S026: RuleConfig(
         "query or body param read without a declared serializer",
         source=RuleSource.FLAKE8,
         baselined=True,
         title="Params read straight off the request",
-        fix="Read them through a serializer declared in `@extend_schema` so they show up in the docs.",
+        fix="Read them through a serializer declared in `@extend_schema`, so the schema matches what the code accepts.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S027: RuleConfig(
         "query or body param read with a computed key",
@@ -86,6 +93,7 @@ RULES: dict[ApiRule, RuleConfig] = {
         baselined=True,
         title="Params read with a computed key",
         fix="Read them through a serializer declared in `@extend_schema`, since no schema can document a computed key.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S028: RuleConfig(
         "the whole query string or body is passed into a call",
@@ -93,6 +101,7 @@ RULES: dict[ApiRule, RuleConfig] = {
         baselined=True,
         title="The whole query string or body passed into a call",
         fix="Validate it with a serializer declared in `@extend_schema` before passing it on.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S034: RuleConfig(
         "a returned status code isn't declared in @extend_schema responses",

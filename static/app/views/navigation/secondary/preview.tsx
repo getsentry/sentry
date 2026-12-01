@@ -88,7 +88,7 @@ export function SecondaryNavigationPreviewBody({
     <Tabs size="sm" value={selectedTab.id} onChange={setSelectedId}>
       {({TabList, TabPanels}) => (
         <Fragment>
-          <Container hidden={!showTabs} borderBottom="primary" padding="0 md">
+          <Container hidden={!showTabs} borderBottomColor="primary" padding="0 md">
             <TabList aria-label={t('Navigation sections')}>
               {tabs.map(({id, label}) => (
                 <TabList.Item key={id}>{label}</TabList.Item>

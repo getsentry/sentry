@@ -14,7 +14,6 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
 from sentry.api.bases.organization import OrganizationEventPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
-    POSSIBLE_ATTRIBUTE_TYPES,
     SUPPORTED_DATASETS,
     OrganizationTraceItemAttributesEndpointBase,
     full_retention_window,
@@ -22,6 +21,7 @@ from sentry.api.endpoints.organization_trace_item_attributes import (
     is_known_attribute,
     resolve_attribute_referrer,
 )
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.trace_item_attribute_context import (
     TraceItemAttributeContextResponse,
@@ -63,7 +63,7 @@ class OrganizationTraceItemAttributeContextPutSerializer(serializers.Serializer[
         SUPPORTED_DATASETS, help_text="The trace item dataset the attribute belongs to."
     )
     attributeType = serializers.ChoiceField(
-        POSSIBLE_ATTRIBUTE_TYPES,
+        TraceItemAttributeTypes.TYPE_NAMES,
         source="attribute_type",
         help_text="The stored type of the attribute.",
     )
@@ -268,7 +268,7 @@ class OrganizationTraceItemAttributeContextEndpoint(OrganizationTraceItemAttribu
                 "additional_context": None,
                 "examples": [],
                 **defaults,
-                "created_by_id": acting_user_id(request.user),
+                **get_creator_reference(request),
             },
         )
 
