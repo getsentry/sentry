@@ -155,7 +155,7 @@ class RecordScheduledAutomationRunTest(TestCase):
             "channel_id": "C123",
             "channel_name": "ops",
         }
-        self.config.update(extras={"slack_destination": destination})
+        self.config.update(extras=self.config.extras | {"slack_destination": destination})
 
     @patch("sentry.integrations.slack.integration.SlackIntegration.send_notification")
     def test_completed_run_announces_once_in_original_channel(self, send: MagicMock) -> None:
@@ -170,7 +170,7 @@ class RecordScheduledAutomationRunTest(TestCase):
             self.run_task()
         (run,) = self.runs()
         enqueue.assert_called_once_with(organization_id=self.organization.id, run_id=run.id)
-        self.config.update(extras={})
+        self.config.update(extras=DAILY)
 
         send.side_effect = [
             IntegrationConfigurationError(message="ratelimited", error_code=429),

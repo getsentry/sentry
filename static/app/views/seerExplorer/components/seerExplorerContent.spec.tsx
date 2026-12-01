@@ -87,7 +87,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: null,
-  overrideBashModeEnabled: false,
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -95,7 +94,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
 };
 
 describe('SeerExplorerContent', () => {
@@ -1725,12 +1723,19 @@ describe('SeerExplorerContent', () => {
       expect(screen.getByTestId('seer-composer-toolbar')).toContainElement(commands);
     });
 
-    it('shows settings in the composer toolbar to employees', async () => {
-      ConfigStore.set(
-        'user',
-        UserFixture({emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}]})
+    it('shows settings in the composer toolbar when Seer can be docked', async () => {
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onSidebarPositionChange={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
       );
-      renderContent();
       const settings = await screen.findByRole('button', {name: 'Seer settings'});
       expect(screen.getByTestId('seer-composer-toolbar')).toContainElement(settings);
     });
