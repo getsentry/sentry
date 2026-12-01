@@ -89,6 +89,21 @@ describe('Container', () => {
           primary → danger
         </Swatch>
         <Swatch borderBottomColor={{zero: 'primary', md: 'none'}}>bottom → none</Swatch>
+        <Swatch
+          borderColor={{zero: 'primary', md: 'danger.vibrant'}}
+          borderTopColor="accent.vibrant"
+        >
+          top stays accent
+        </Swatch>
+        <Swatch
+          borderColor={{zero: 'primary', md: 'danger.vibrant'}}
+          borderTopColor={{zero: 'none', lg: 'accent.vibrant'}}
+        >
+          top none → accent
+        </Swatch>
+        <Swatch borderColor={{zero: 'none', md: 'danger.vibrant'}} borderTopColor={{}}>
+          top only → danger
+        </Swatch>
       </Flex>
     ),
     width => ({viewport: width, tags: {area: 'core'}})

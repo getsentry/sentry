@@ -70,15 +70,6 @@ describe('Container', () => {
         <Swatch borderColor="accent.vibrant" borderTopColor={{}}>
           empty top on color
         </Swatch>
-        <Swatch borderColor={{zero: 'none', '5xl': 'danger.vibrant'}} borderTopColor={{}}>
-          empty top before a color
-        </Swatch>
-        <Swatch
-          borderColor="accent.vibrant"
-          borderTopColor={{zero: 'none', '5xl': 'danger.vibrant'}}
-        >
-          top none before a color
-        </Swatch>
       </Gallery>
     ),
     {tags: {area: 'core'}}
