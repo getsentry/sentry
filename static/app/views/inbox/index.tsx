@@ -273,13 +273,11 @@ function InboxContent() {
       maxSize={INBOX_LIST_MAX_SIZE}
       onResizeEnd={({endSize}) => setStoredSize(endSize)}
       sized={
-        <Stack flex={1} minHeight={0} position="relative">
-          <InboxList
-            filters={filters}
-            setFilters={setFilters}
-            selectedSubject={selectedSubject}
-          />
-        </Stack>
+        <InboxList
+          filters={filters}
+          setFilters={setFilters}
+          selectedSubject={selectedSubject}
+        />
       }
       fill={
         // Keyed so that selecting another item starts the preview scrolled to the top.
