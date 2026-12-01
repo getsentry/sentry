@@ -13,8 +13,9 @@ from sentry.api.endpoints.timeseries import INGESTION_DELAY
 from sentry.cache import default_cache
 from sentry.search.eap.types import AdditionalQueries
 from sentry.search.events.types import SnubaParams
+from sentry.snuba.ourlogs import OurLogs
 from sentry.snuba.spans_rpc import Spans
-from sentry.snuba.utils import RPC_DATASETS
+from sentry.snuba.trace_metrics import TraceMetrics
 from sentry.utils import json
 from sentry.utils.hashlib import md5_text
 
@@ -25,6 +26,8 @@ INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
 # We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, so the actual max is closer to one
 # million, doing 500k so we have room to grow
 MAX_CACHE_LENGTH = 500_000
+# Only datasets with a measured ingestion delay
+CACHEABLE_DATASETS = {Spans, OurLogs, TraceMetrics}
 
 logger = logging.getLogger(__name__)
 
@@ -50,35 +53,20 @@ def has_additional_query(additional_queries: AdditionalQueries) -> bool:
 def cache_candidate(
     request: Request,
     dataset: Any,
-    query: str,
-    query_columns: list[str],
-    rollup: int,
     top_events: int,
     comparison_delta: timedelta | None,
-    referrer: str,
     additional_queries: AdditionalQueries,
 ) -> bool:
-    """Check if this query is a good candidate for caching.
-
-    Only RPC datasets. Only statsPeriod queries. Those windows all end at now, so one series stays nested
-    instead of holding two disjoint ranges.
-    """
+    """Check if this query is a good candidate for caching"""
     if (
-        dataset not in RPC_DATASETS
+        dataset not in CACHEABLE_DATASETS
         or not request.GET.get("statsPeriod")
         or top_events != 0
         or comparison_delta is not None
         or has_additional_query(additional_queries)
     ):
         return False
-    if is_dashboard_chart_referrer(referrer):
-        return True
-    return (
-        dataset == Spans
-        and query == ""
-        and query_columns == ["count(span.duration)"]
-        and rollup in [1800, 10_800]
-    )
+    return True
 
 
 def add_cache_time_filter(query: str, filter_start: datetime) -> str:
@@ -334,12 +322,9 @@ def read_timeseries_cache(
     enabled: bool,
     request: Request,
     dataset: Any,
-    query: str,
-    query_columns: list[str],
     rollup: int,
     top_events: int,
     comparison_delta: timedelta | None,
-    referrer: str,
     snuba_params: SnubaParams,
     additional_queries: AdditionalQueries,
 ) -> TimeseriesCache:
@@ -352,12 +337,8 @@ def read_timeseries_cache(
         if not cache_candidate(
             request,
             dataset,
-            query,
-            query_columns,
-            rollup,
             top_events,
             comparison_delta,
-            referrer,
             additional_queries,
         ):
             sentry_sdk.set_tag("query.cache.invalid_reason", "non_candidate")
