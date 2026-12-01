@@ -325,8 +325,12 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         extra_aggregations = self.dependency_aggregations.get(sort_field, [])
         required_aggregations = set([sort_field, "total"] + extra_aggregations)
         for h in having:
-            alias = h[0]
-            required_aggregations.add(alias)
+            # Negated filters become an OR group that also matches nulls, e.g.
+            # [[["isNull", ["times_seen"]], "=", 1], ["times_seen", "!=", 100]].
+            conditions = [h] if isinstance(h[1], str) else h
+            for condition in conditions:
+                if isinstance(condition[0], str):
+                    required_aggregations.add(condition[0])
 
         aggregations = []
         for alias in required_aggregations:
