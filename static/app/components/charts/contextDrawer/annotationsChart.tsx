@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
-import {parseAsInteger} from 'nuqs';
+import clamp from 'lodash/clamp';
+import {parseAsInteger, useQueryStates} from 'nuqs';
 
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -13,15 +14,21 @@ import type {
   AnnotationCategory,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
+import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {t, tn} from 'sentry/locale';
+import {defined} from 'sentry/utils/defined';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/bars';
+import {FocusArea} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/focusArea';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
 const STACK_NAME = 'annotations';
+const FOCUS_AREA_NAME = 'focus';
 
 export const ANNOTATION_FOCUS_PARSERS = {
   contextStart: parseAsInteger,
@@ -32,19 +39,19 @@ const CHART_HEIGHT = '112px';
 
 export function annotationsToSeries(
   items: readonly AnnotationItem[],
-  interval: number
+  interval: number,
+  timeRange: TimeRange
 ): Partial<Record<AnnotationCategory, TimeSeries>> {
   if (items.length === 0 || interval <= 0) {
     return {};
   }
 
+  const bucketOf = (time: number) => Math.floor(time / interval) * interval;
+  const firstTimestamp = bucketOf(timeRange.start);
+  const lastTimestamp = bucketOf(timeRange.end - 1);
   const countByCategoryAndTimestamp = new Map<AnnotationCategory, Map<number, number>>();
-  let firstTimestamp = Infinity;
-  let lastTimestamp = -Infinity;
   for (const item of items) {
-    const timestamp = Math.floor(item.start / interval) * interval;
-    firstTimestamp = Math.min(firstTimestamp, timestamp);
-    lastTimestamp = Math.max(lastTimestamp, timestamp);
+    const timestamp = clamp(bucketOf(item.start), firstTimestamp, lastTimestamp);
 
     const countByTimestamp =
       countByCategoryAndTimestamp.get(item.category) ?? new Map<number, number>();
@@ -54,7 +61,7 @@ export function annotationsToSeries(
 
   // Bars only stack when every series has a value at the same timestamps, and
   // the chart expects no gaps between buckets, so zerofill each category onto
-  // every bucket between the first and last annotation.
+  // every bucket of the time range.
   const timestamps: number[] = [];
   for (
     let timestamp = firstTimestamp;
@@ -86,18 +93,38 @@ interface AnnotationsChartProps {
 }
 
 export function AnnotationsChart({items, colors, interval}: AnnotationsChartProps) {
-  const plottables = useMemo(() => {
-    const series = annotationsToSeries(items, intervalToMilliseconds(interval));
+  const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
+  const {since, until} = usePageFilterDates();
+  const rangeStart = since.getTime();
+  const rangeEnd = until.getTime();
 
-    return annotationCategoriesIn(items).map(
+  const plottables = useMemo((): Plottable[] => {
+    const intervalMs = intervalToMilliseconds(interval);
+    const series = annotationsToSeries(items, intervalMs, {
+      start: rangeStart,
+      end: rangeEnd,
+    });
+
+    const bars = annotationCategoriesIn(items).map(
       category =>
         new Bars(series[category]!, {
           stack: STACK_NAME,
+          // Leaves room on either side of the bar for the focus highlight
+          barWidth: '50%',
           color: colors[category],
           alias: ANNOTATION_CATEGORIES[category].label,
         })
     );
-  }, [items, colors, interval]);
+    return defined(contextStart) && defined(contextEnd) && bars.length > 0
+      ? [
+          ...bars,
+          new FocusArea(
+            {start: contextStart, end: contextEnd},
+            {name: FOCUS_AREA_NAME, dataType: 'integer', barInterval: intervalMs}
+          ),
+        ]
+      : bars;
+  }, [items, colors, interval, contextStart, contextEnd, rangeStart, rangeEnd]);
 
   return (
     <Stack gap="md">

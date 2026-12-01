@@ -189,6 +189,26 @@ describe('AnnotationsPanel', () => {
     );
   });
 
+  it('highlights the clicked stretch in the chart and still lists every annotation', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('before'), change('inside', 1000), change('after', 2000)]}
+      />,
+      {
+        initialRouterConfig: {
+          location: {pathname: '/', query: {contextStart: '1000', contextEnd: '2000'}},
+        },
+      }
+    );
+
+    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    expect([series].flat().map(({id}: any) => id)).toContain('focus');
+    expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
+  });
+
   it('colors each type the same in the chart and the list', () => {
     render(
       <AnnotationsPanel
