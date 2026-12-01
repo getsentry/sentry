@@ -896,6 +896,34 @@ SPANS_REPLACEMENT_MAP: dict[str, str] = {
     if definition.replacement
 }
 
+# gen_ai attributes from sentry-conventions that hold ids, message bodies, or tool payloads.
+# Nearly every value is unique, so their distributions show nothing useful and they take
+# rows and attribute slots away from the attributes that do.
+SPANS_STATS_EXCLUDED_GEN_AI_ATTRIBUTES: set[str] = {
+    "gen_ai.conversation.id",
+    "gen_ai.embeddings.input",
+    "gen_ai.input.messages",
+    "gen_ai.memory.query.text",
+    "gen_ai.memory.record.id",
+    "gen_ai.memory.records",
+    "gen_ai.output.messages",
+    "gen_ai.prompt",
+    "gen_ai.request.available_tools",
+    "gen_ai.request.messages",
+    "gen_ai.request.schema",
+    "gen_ai.response.id",
+    "gen_ai.response.text",
+    "gen_ai.response.tool_calls",
+    "gen_ai.system.message",
+    "gen_ai.system_instructions",
+    "gen_ai.tool.call.arguments",
+    "gen_ai.tool.call.result",
+    "gen_ai.tool.definitions",
+    "gen_ai.tool.input",
+    "gen_ai.tool.message",
+    "gen_ai.tool.output",
+}
+
 # Attributes excluded from stats queries (e.g., attribute distributions)
 # These are typically system-level identifiers that don't provide useful distribution insights
 SPANS_STATS_EXCLUDED_ATTRIBUTES: set[str] = {
@@ -906,6 +934,7 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES: set[str] = {
     "sentry.profile_id",
     "sentry.event_id",
     "sentry.group",
+    *SPANS_STATS_EXCLUDED_GEN_AI_ATTRIBUTES,
 }
 
 SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
@@ -916,6 +945,7 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
     "profile.id",
     "transaction.event_id",
     "span.group",
+    *SPANS_STATS_EXCLUDED_GEN_AI_ATTRIBUTES,
 }
 
 
