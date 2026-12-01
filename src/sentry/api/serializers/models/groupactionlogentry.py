@@ -251,8 +251,8 @@ def get_serialized_activity_items(
 
 
 class SuggestedActionResponse(TypedDict):
-    id: str
-    title: str
+    id: Annotated[str, ApiDescription("The action request ID")]
+    title: Annotated[str, ApiDescription("A short title for the step")]
     primary: Annotated[bool, ApiDescription("Whether this is the recommended next step")]
     kind: Annotated[str | None, ApiDescription("The action kind, or null for advice")]
     rationale: Annotated[str, ApiDescription("Why the investigation suggests this step")]
