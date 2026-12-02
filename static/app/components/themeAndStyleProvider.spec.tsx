@@ -13,6 +13,7 @@ import {
   lightTheme,
   lightVariableTheme,
   type Theme,
+  useInvertedTheme,
 } from '@sentry/scraps/theme';
 
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -53,6 +54,16 @@ function expectEmotionTheme(theme: Theme) {
     ([key, value]) => emotionTheme?.[key as keyof Theme] !== value
   );
   expect(mismatches.map(([key]) => key)).toEqual([]);
+}
+
+let invertedTheme: Theme | undefined;
+
+function InvertedThemeReader() {
+  const theme = useInvertedTheme();
+  useLayoutEffect(() => {
+    invertedTheme = theme;
+  });
+  return null;
 }
 
 function themeColorMeta() {
@@ -346,6 +357,28 @@ describe('ThemeAndStyleProvider', () => {
       }
     );
 
+    it('inverts a light page to the saved dark variant', async () => {
+      jest.mocked(loadThemeCss).mockResolvedValueOnce(undefined);
+      OrganizationStore.onUpdate(OrganizationFixture({features: ['theme-variants']}));
+      ConfigStore.set('user', userWithDarkTheme('midnight'));
+      ConfigStore.set('theme', 'light');
+
+      render(
+        <ThemeAndStyleProvider>
+          <ThemeReader />
+          <InvertedThemeReader />
+        </ThemeAndStyleProvider>
+      );
+      await waitFor(() => expect(emotionTheme?.tokens).toBe(lightVariableTheme.tokens));
+
+      expect(emotionTheme?.themeDark).toBe('midnight');
+      expect(invertedTheme).toBe(darkMidnightTheme);
+      expect(themeColorMeta()).toHaveAttribute(
+        'content',
+        lightTheme.tokens.background.primary
+      );
+    });
+
     it('keeps the literal dark theme with a saved variant without theme-variants', () => {
       OrganizationStore.onUpdate(OrganizationFixture({features: []}));
       ConfigStore.set('user', userWithDarkTheme('midnight'));
@@ -359,6 +392,20 @@ describe('ThemeAndStyleProvider', () => {
 
       expectEmotionTheme(darkTheme);
       expect(emotionTheme?.themeDark).toBeUndefined();
+    });
+
+    it('inverts to the literal default dark theme without theme-variants', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: []}));
+      ConfigStore.set('user', userWithDarkTheme('midnight'));
+      ConfigStore.set('theme', 'light');
+
+      render(
+        <ThemeAndStyleProvider>
+          <InvertedThemeReader />
+        </ThemeAndStyleProvider>
+      );
+
+      expect(invertedTheme).toBe(darkTheme);
     });
   });
 });
