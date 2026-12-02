@@ -32,6 +32,12 @@ def operation_kwargs(operation_id: int | None) -> OperationKwargs:
     return {"operation_id": operation_id} if operation_id is not None else {}
 
 
+def uses_legacy_similarity(project: Project) -> bool:
+    return features.has(
+        "projects:similarity-indexing", project
+    ) and not project_uses_seer_similarity(project)
+
+
 def record_merge_request(
     project: Project,
     source_ids: list[int],
@@ -39,13 +45,12 @@ def record_merge_request(
     creator: CreatorReference,
     eventstream_state: Mapping[str, Any],
 ) -> IssueMergeOperation | None:
-    if not features.has("organizations:issue-merge-operation-tracking", project.organization):
+    if not features.has("organizations:resumable-issue-merge", project.organization):
         return None
 
-    resumable = features.has("organizations:resumable-issue-merge", project.organization)
     # Merging a legacy MinHash index changes Redis outside the operation's transaction.
-    if resumable and features.has("projects:similarity-indexing", project):
-        resumable = project_uses_seer_similarity(project)
+    if uses_legacy_similarity(project):
+        return None
     hashes = GroupHash.objects.filter(project=project, group_id__in=source_ids)
     return IssueMergeOperation.objects.create(
         project=project,
@@ -54,10 +59,7 @@ def record_merge_request(
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
         source_hashes_at_acceptance=list(hashes.values_list("hash", flat=True)),
-        is_resumable=resumable,
-        batch_cursor={"phase": MergePhase.SAMPLE_EVENTS, "eventstream_state": eventstream_state}
-        if resumable
-        else {},
+        batch_cursor={"phase": MergePhase.SAMPLE_EVENTS, "eventstream_state": eventstream_state},
     )
 
 
@@ -65,20 +67,18 @@ def record_unmerge_request(
     source: Group, hashes: Sequence[str], creator: CreatorReference
 ) -> IssueUnmergeOperation | None:
     if source.issue_category != GroupCategory.ERROR or not features.has(
-        "organizations:issue-merge-operation-tracking", source.project.organization
+        "organizations:resumable-issue-unmerge", source.project.organization
     ):
         return None
 
-    resumable = features.has("organizations:resumable-issue-unmerge", source.project.organization)
     # MinHash can only delete a whole issue's index. The legacy worker rebuilds it
     # from the remaining events, which the resumable worker doesn't scan.
-    if resumable and features.has("projects:similarity-indexing", source.project):
-        resumable = project_uses_seer_similarity(source.project)
+    if uses_legacy_similarity(source.project):
+        return None
     return IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
-        is_resumable=resumable,
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
     )

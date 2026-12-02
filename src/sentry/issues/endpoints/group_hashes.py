@@ -32,7 +32,7 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
-from sentry.issues.merge_tracking import operation_kwargs, record_unmerge_request
+from sentry.issues.merge_tracking import record_unmerge_request
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
@@ -177,7 +177,7 @@ class GroupHashesEndpoint(GroupEndpoint):
         )
 
         operation = record_unmerge_request(group, grouphashes, get_creator_reference(request))
-        if operation and operation.is_resumable:
+        if operation is not None:
             run_unmerge_operation.delay(group.project_id, operation.id)
         else:
             start_unmerge.delay(
@@ -186,7 +186,6 @@ class GroupHashesEndpoint(GroupEndpoint):
                 None,
                 grouphashes,
                 acting_user_id(request.user),
-                **operation_kwargs(operation.id if operation else None),
             )
 
         return Response(status=202)

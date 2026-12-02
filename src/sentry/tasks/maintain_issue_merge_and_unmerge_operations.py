@@ -14,7 +14,6 @@ from sentry.issues.models.issuemergeoperation import (
     MergePhase,
     OperationStatus,
     OperationStep,
-    UnmergePhase,
 )
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
@@ -70,26 +69,21 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
     if batch_size <= 0:
         return
 
+    # A merge worker lost during the final send may already have published the historical move.
+    IssueMergeOperation.objects.filter(
+        status=OperationStatus.RUNNING,
+        step=OperationStep.MOVE,
+        batch_cursor__phase=MergePhase.SENDING_END_MERGE,
+        lease_expires_at__lte=Now(),
+    ).update(
+        status=OperationStatus.NEEDS_ATTENTION,
+        worker_token=None,
+        lease_expires_at=None,
+        date_updated=Now(),
+    )
+
     cell = get_local_cell().name
     for kind, model in OPERATION_MODELS.items():
-        # A worker lost during the final send may already have published the historical move.
-        sending = (
-            MergePhase.SENDING_END_MERGE
-            if model is IssueMergeOperation
-            else UnmergePhase.SENDING_END_UNMERGE
-        )
-        model.objects.filter(
-            is_resumable=True,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.MOVE,
-            batch_cursor__phase=sending,
-            lease_expires_at__lte=Now(),
-        ).update(
-            status=OperationStatus.NEEDS_ATTENTION,
-            worker_token=None,
-            lease_expires_at=None,
-            date_updated=Now(),
-        )
         record_operation_counts(model, kind, cell)
         # Start with the newest operations, then work back to older ones even as new ones arrive.
         key = f"issue-merge-poll:before-id:{kind}"
@@ -131,5 +125,5 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             tags={"kind": kind},
             sample_rate=1.0,
         )
-        if isinstance(operation, IssueUnmergeOperation) and operation.is_resumable:
+        if isinstance(operation, IssueUnmergeOperation):
             refresh_unmerge_source.delay(project_id, operation.source_group_id)

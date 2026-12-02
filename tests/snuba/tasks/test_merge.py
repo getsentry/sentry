@@ -12,22 +12,7 @@ from sentry.testutils.requests import drf_request_from_request
 
 
 class TrackedMergeTest(TestCase, SnubaTestCase):
-    def test_track_merge_through_end_message(self) -> None:
-        operation = self.merge_and_check_samples()
-        assert not operation.is_resumable
-        assert operation.batch_cursor == {"completed_source_id": operation.source_group_ids[-1]}
-
     def test_resumable_merge_through_end_message(self) -> None:
-        with self.feature(
-            {"organizations:resumable-issue-merge": True, "projects:similarity-indexing": False}
-        ):
-            operation = self.merge_and_check_samples()
-        assert operation.is_resumable
-        assert operation.batch_cursor == {}
-        assert operation.worker_token is None
-        assert operation.lease_expires_at is None
-
-    def merge_and_check_samples(self) -> IssueMergeOperation:
         # The survivor already has an event. Only events from the original sources
         # can serve as evidence that their history later reached the survivor.
         original = self.store_event(
@@ -58,7 +43,7 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
                 "hash", flat=True
             )
         )
-        with self.feature("organizations:issue-merge-operation-tracking"), self.tasks():
+        with self.feature("organizations:resumable-issue-merge"), self.tasks():
             request = drf_request_from_request(self.make_request(user=self.user))
             result = handle_merge(
                 [survivor, *sources],
@@ -92,4 +77,6 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
                 "group_id", flat=True
             )
         ) == {survivor.id}
-        return operation
+        assert operation.batch_cursor == {}
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None

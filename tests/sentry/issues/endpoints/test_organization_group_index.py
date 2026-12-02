@@ -4515,9 +4515,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert not r4.exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(
-        ["organizations:service-accounts", "organizations:issue-merge-operation-tracking"]
-    )
+    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-merge"])
     def test_merge_records_service_account(self) -> None:
         groups = [self.create_group(), self.create_group()]
         service_account = self.create_service_account(
@@ -4532,7 +4530,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             ),
             key="service-account-secret",
         )
-        with patch("sentry.issues.merge.start_merge_groups.delay"):
+        with patch("sentry.issues.merge.run_merge_operation.delay"):
             response = self.get_success_response(
                 qs_params={"id": [group.id for group in groups]},
                 merge="1",

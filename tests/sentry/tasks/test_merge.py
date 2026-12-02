@@ -41,7 +41,6 @@ class ResumableMergeTest(TestCase):
         return self.create_issue_merge_operation(
             [source.id for source in sources],
             survivor.id,
-            is_resumable=True,
             batch_cursor={
                 "phase": MergePhase.SAMPLE_EVENTS,
                 "eventstream_state": {"transaction_id": "test-merge"},
@@ -142,7 +141,6 @@ class ResumableMergeTest(TestCase):
         operation = self.create_issue_merge_operation(
             [1],
             self.create_group().id,
-            is_resumable=True,
             historical_cutoff=cutoff,
             batch_cursor={"phase": MergePhase.SEND_END_MERGE, "eventstream_state": state},
         )
@@ -193,7 +191,6 @@ class ConcurrentMergeTest(TransactionTestCase):
             self.create_issue_merge_operation(
                 [self.create_group(times_seen=count).id],
                 survivor.id,
-                is_resumable=True,
                 batch_cursor={
                     "phase": MergePhase.MOVE_SOURCES,
                     "source_index": 0,

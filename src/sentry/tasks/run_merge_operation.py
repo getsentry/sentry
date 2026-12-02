@@ -14,6 +14,7 @@ from sentry.issues.models.issuemergeoperation import (
     OperationStatus,
     OperationStep,
     StaleOperationBatch,
+    release_claim,
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
@@ -42,7 +43,6 @@ def run_merge_operation(
     operation = IssueMergeOperation.objects.get_or_none(
         project_id=project_id,
         id=operation_id,
-        is_resumable=True,
         step=OperationStep.MOVE,
         status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
     )
@@ -66,14 +66,14 @@ def run_merge_operation(
         if operation.worker_token != token:
             return
     if paused:
-        operation.release_claim(token, OperationStatus.QUEUED)
+        release_claim(operation, token, OperationStatus.QUEUED)
         return
     try:
         more = apply_merge_batch(operation, token)
     except StaleOperationBatch:
         return
     except Group.DoesNotExist:
-        operation.release_claim(token, OperationStatus.NEEDS_ATTENTION)
+        release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
         return
     if more:
         run_merge_operation.delay(project_id, operation_id, str(token))

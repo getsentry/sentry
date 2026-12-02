@@ -11,7 +11,7 @@ from sentry import eventstream
 from sentry.api.helpers.creator import CreatorReference
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.issues.grouptype import GroupCategory
-from sentry.issues.merge_tracking import operation_kwargs, record_merge_request
+from sentry.issues.merge_tracking import record_merge_request
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
@@ -67,7 +67,7 @@ def handle_merge(
             status=GroupStatus.PENDING_MERGE, substatus=None
         )
 
-    if operation and operation.is_resumable:
+    if operation is not None:
         run_merge_operation.delay(primary_group.project_id, operation.id)
     else:
         start_merge_groups.delay(
@@ -75,7 +75,6 @@ def handle_merge(
             to_object_id=primary_group.id,
             transaction_id=uuid4().hex,
             eventstream_state=eventstream_state,
-            **operation_kwargs(operation.id if operation else None),
         )
 
     Activity.objects.create(

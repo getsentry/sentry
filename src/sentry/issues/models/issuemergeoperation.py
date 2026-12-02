@@ -37,16 +37,6 @@ class MergePhase(StrEnum):
     SENDING_END_MERGE = "sending_end_merge"
 
 
-class UnmergePhase(StrEnum):
-    """Saved in batch_cursor after the hashes have been locked."""
-
-    CREATE_DESTINATION = "create_destination"
-    MOVE_HASHES = "move_hashes"
-    COPY_EVENTS = "copy_events"
-    # Committed before sending. A retry cannot tell whether Snuba received the command.
-    SENDING_END_UNMERGE = "sending_end_unmerge"
-
-
 UNFINISHED_STATUSES = (
     OperationStatus.QUEUED,
     OperationStatus.RUNNING,
@@ -75,8 +65,6 @@ class BaseIssueOperation(DefaultFieldsModel):
     retries_without_progress = models.PositiveIntegerField(default=0)
     historical_cutoff = models.DateTimeField(null=True)
     batch_cursor = models.JSONField(default=dict)
-    # Chosen at admission. A tracking-only worker cannot safely replay a batch.
-    is_resumable = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         abstract = True
@@ -107,28 +95,18 @@ class BaseIssueOperation(DefaultFieldsModel):
         )
         return token if claimed else None
 
-    def release_claim(self, token: UUID, status: OperationStatus) -> None:
-        """Release only the batch this worker read. A newer batch may own the same operation."""
-        type(self).objects.filter(
-            project_id=self.project_id,
-            id=self.id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.MOVE,
-            worker_token=token,
-            lease_expires_at__gt=Now(),
-            batch_cursor=self.batch_cursor,
-        ).update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
-
     @contextmanager
     def apply_batch(
         self,
         *,
         worker_token: UUID,
         expected_cursor: dict[str, Any],
-        next_cursor: dict[str, Any],
+        next_cursor: dict[str, Any] | None = None,
         lease_duration: timedelta,
     ) -> Iterator[Self]:
-        """Commit the caller's local writes and the cursor in the same transaction."""
+        """Commit local writes and renew the claim together. Omit next_cursor when
+        another field, such as destination_group_id or step, records the progress.
+        """
         if expected_cursor == next_cursor:
             raise ValueError("A batch must advance the cursor")
         cls = type(self)
@@ -145,8 +123,8 @@ class BaseIssueOperation(DefaultFieldsModel):
                 raise StaleOperationBatch(self.id)
             yield operation
             cls.objects.filter(pk=operation.pk).update(
-                batch_cursor=next_cursor,
-                lease_expires_at=Now() + lease_duration,
+                batch_cursor=expected_cursor if next_cursor is None else next_cursor,
+                lease_expires_at=Now() + lease_duration if operation.worker_token else None,
                 retries_without_progress=0,
                 date_updated=Now(),
             )
@@ -176,6 +154,22 @@ class IssueUnmergeOperation(BaseIssueOperation):
     class Meta(BaseIssueOperation.Meta):
         app_label = "sentry"
         db_table = "sentry_issueunmergeoperation"
+
+
+def release_claim(
+    operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID, status: OperationStatus
+) -> None:
+    """Release only the batch this worker read. A newer batch may own the same operation."""
+    type(operation).objects.filter(
+        project_id=operation.project_id,
+        id=operation.id,
+        status=OperationStatus.RUNNING,
+        step=OperationStep.MOVE,
+        worker_token=token,
+        lease_expires_at__gt=Now(),
+        batch_cursor=operation.batch_cursor,
+        destination_group_id=operation.destination_group_id,
+    ).update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
 
 
 class UnfinishedIssueOperations(NamedTuple):
