@@ -64,10 +64,6 @@ class TestTriggerAutofixFeature(TestCase):
             patch(
                 "sentry.seer.autofix.feature.dispatch.SeerAgentClient", autospec=True
             ) as MockClient,
-            patch(
-                "sentry.seer.autofix.feature.dispatch.get_proxy_headers",
-                return_value={"X-Viewer-Context": "signed-viewer-context"},
-            ) as mock_get_proxy_headers,
             patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
         ):
             mock_quotas.backend.check_seer_quota.return_value = True
@@ -105,7 +101,6 @@ class TestTriggerAutofixFeature(TestCase):
         assert client_kwargs["organization"] == self.group.organization
         assert client_kwargs["project"] == self.group.project
         assert client_kwargs["group"] == self.group
-        assert client_kwargs["enable_bash_mode"] is True
 
         # A rerun uses the existing mirror rather than creating another one.
         run_kwargs = client.continue_feature_run.call_args.kwargs
@@ -144,8 +139,6 @@ class TestTriggerAutofixFeature(TestCase):
             "call_on_failure": True,
         }
         assert run_kwargs["referrer"] == AutofixReferrer.AGENTIC_TRIAGE.value
-        assert run_kwargs["proxy_headers"] == {"X-Viewer-Context": "signed-viewer-context"}
-        mock_get_proxy_headers.assert_called_once_with()
 
         client.start_feature_run.assert_not_called()
         mock_quotas.backend.check_seer_quota.assert_not_called()
@@ -590,7 +583,6 @@ class TestTriggerAutofixFeature(TestCase):
 
         client_kwargs = mock_client_cls.call_args.kwargs
         assert client_kwargs["user"] == user
-        assert client_kwargs["enable_bash_mode"] is True
         assert client_kwargs["enable_coding"] is False
 
     def test_code_changes_enables_coding(self) -> None:

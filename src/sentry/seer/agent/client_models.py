@@ -411,6 +411,7 @@ class SeerRunState(BaseModel):
     updated_at: str
     owner_user_id: int | None = None
     pending_user_input: PendingUserInput | None = None
+    input_revision: int | None = None
     repo_pr_states: dict[str, RepoPRState] = Field(default_factory=dict)
     credit_denial_reason: str | None = None
     # exclude=True omits these from .dict() so they're not exposed via the public

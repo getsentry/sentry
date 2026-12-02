@@ -210,7 +210,7 @@ const swcReactLoaderConfig = (options: {reactCompiler: boolean}): SwcLoaderOptio
   env: {
     mode: 'usage',
     // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-    coreJs: '3.45.0',
+    coreJs: '3.51.0',
     targets: packageJson.browserslist.production,
     shippedProposals: true,
   },
@@ -493,6 +493,15 @@ const appConfig: Configuration = {
     alias: {
       'sentry-images': path.join(staticPrefix, 'images'),
       'sentry-logos': path.join(sentryDjangoAppPath, 'images', 'logos'),
+      // Mirrors the package's `./theme.css` export, which has no file of that name in src.
+      '@sentry/scraps/theme.css$': path.join(
+        staticPrefix,
+        'packages',
+        'scraps',
+        'src',
+        'theme',
+        'variables.css'
+      ),
       'getsentry-images': path.join(staticPrefix, 'images'),
       'getsentry-test': path.join(import.meta.dirname, 'tests', 'js', 'getsentry-test'),
 
@@ -600,7 +609,7 @@ const workerConfig: Configuration = {
           env: {
             mode: 'usage',
             // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-            coreJs: '3.45.0',
+            coreJs: '3.51.0',
             targets: packageJson.browserslist.production,
             shippedProposals: true,
           },

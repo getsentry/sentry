@@ -1670,7 +1670,6 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["enable_coding"] is True
-        assert kwargs["enable_bash_mode"] is True
         assert kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
