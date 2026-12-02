@@ -1,6 +1,7 @@
 import {Fragment, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconSort} from '@sentry/icons/sort';
+import {useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -16,12 +17,17 @@ import {Count} from 'sentry/components/count';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {getAnnotationCategoryColors} from './annotationCategoryColors';
-import {AnnotationsChart, getAnnotationBucket} from './annotationsChart';
+import {
+  ANNOTATION_FOCUS_PARSERS,
+  AnnotationsChart,
+  getAnnotationBucket,
+} from './annotationsChart';
 import {AnnotationsList} from './annotationsList';
 import {
   useAnnotationListRows,
@@ -49,6 +55,14 @@ export function AnnotationsPanel({
   const [hoveredBucket, setHoveredBucket] = useState<number | null>(null);
   const bucketOf = (item: AnnotationItem) =>
     getAnnotationBucket(item.start, intervalToMilliseconds(interval), timeRange);
+  const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
+  const isSelected =
+    defined(contextStart) && defined(contextEnd)
+      ? (item: AnnotationItem) => {
+          const bucket = bucketOf(item);
+          return bucket >= contextStart && bucket < contextEnd;
+        }
+      : undefined;
   const {
     filteredItems,
     rows,
@@ -61,7 +75,7 @@ export function AnnotationsPanel({
     setPage,
     setTypes,
     setSort,
-  } = useAnnotationListRows(items);
+  } = useAnnotationListRows(items, isSelected);
 
   const categories = categoryCounts.map(({category}) => category);
   const selectedCategories = selectedTypes
@@ -176,6 +190,7 @@ export function AnnotationsPanel({
             page={page}
             pageCount={pageCount}
             onPageChange={setPage}
+            isRowSelected={isSelected}
             onRowHover={item => setHoveredBucket(item ? bucketOf(item) : null)}
           />
         )}

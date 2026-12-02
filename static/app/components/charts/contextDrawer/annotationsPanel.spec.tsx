@@ -348,6 +348,50 @@ describe('AnnotationsPanel', () => {
     expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
   });
 
+  it('marks the annotations in the clicked stretch', () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {
+          start: '2026-01-01T00:00:00Z',
+          end: '2026-01-01T06:00:00Z',
+          period: null,
+          utc: true,
+        },
+      })
+    );
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('inside', Date.parse('2026-01-01T02:10:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: '/',
+            query: {
+              contextStart: String(Date.parse('2026-01-01T02:00:00Z')),
+              contextEnd: String(Date.parse('2026-01-01T03:00:00Z')),
+            },
+          },
+        },
+      }
+    );
+
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('row', {name: /inside/})).toHaveAttribute(
+      'data-selected'
+    );
+    expect(within(table).getByRole('row', {name: /outside/})).not.toHaveAttribute(
+      'data-selected'
+    );
+  });
+
   it('says when there are no annotations', () => {
     render(
       <AnnotationsPanel
