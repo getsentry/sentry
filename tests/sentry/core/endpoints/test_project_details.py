@@ -1966,19 +1966,17 @@ class FilterListUpdatedByTest(APITestCase):
         for updated_by in editors.values():
             self.assert_user_editor(updated_by)
 
-    def test_saving_a_filter_list_replaces_a_service_account_editor(self) -> None:
-        service_account = self.create_service_account(
-            organization=self.organization, name="filter-bot", scope_list=["project:write"]
-        )
+    def test_saving_a_filter_list_replaces_the_previous_editor(self) -> None:
+        other_user = self.create_user()
         self.create_project_custom_inbound_filter(
             project=self.project,
             data_type="error",
             conditions=[{"type": "error_message", "operator": "glob", "value": ["Old*"]}],
             legacy_filter=LegacyFilter.ERROR_MESSAGE,
-            updated_by_service_account_id=service_account.id,
+            updated_by_id=other_user.id,
         )
-        assert self.editors_by_legacy_filter(self.project)["error-message"]["type"] == (
-            "service_account"
+        assert self.editors_by_legacy_filter(self.project)["error-message"]["id"] == str(
+            other_user.id
         )
 
         self.save_options(self.project, {"filters:error_messages": "TypeError*"})
@@ -2001,23 +1999,21 @@ class FilterListUpdatedByTest(APITestCase):
 
     def test_copying_from_a_project_records_the_requesting_user(self) -> None:
         source = self.create_project(organization=self.organization)
-        service_account = self.create_service_account(
-            organization=self.organization, name="filter-bot", scope_list=["project:write"]
-        )
+        other_user = self.create_user()
         for project, lines in ((source, ["1.*"]), (self.project, ["0.*"])):
             self.create_project_custom_inbound_filter(
                 project=project,
                 data_type="all",
                 conditions=[{"type": "release", "operator": "glob", "value": lines}],
                 legacy_filter=LegacyFilter.RELEASE_VERSION,
-                updated_by_service_account_id=service_account.id,
+                updated_by_id=other_user.id,
             )
         self.create_project_custom_inbound_filter(
             project=source,
             data_type="error",
             conditions=[{"type": "error_message", "operator": "glob", "value": ["TypeError*"]}],
             legacy_filter=LegacyFilter.ERROR_MESSAGE,
-            updated_by_service_account_id=service_account.id,
+            updated_by_id=other_user.id,
         )
 
         with self.feature(self.features):
@@ -2031,7 +2027,7 @@ class FilterListUpdatedByTest(APITestCase):
             self.assert_user_editor(updated_by)
         # The source project keeps its own editor.
         source_editors = self.editors_by_legacy_filter(source)
-        assert {e["type"] for e in source_editors.values()} == {"service_account"}
+        assert {e["id"] for e in source_editors.values()} == {str(other_user.id)}
 
 
 class ProjectDeleteTest(APITestCase):
