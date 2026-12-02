@@ -3984,7 +3984,7 @@ register(
 )
 
 # Maximum active projects per organization; 0 means no limit. The organization's
-# projects-limit-* or more-projects flag picks which one applies, see
+# projects-limit-large or projects-limit-xlarge flag picks the larger limits, see
 # sentry.projects.limits.
 register(
     "projects.max_per_org.default",
@@ -3993,25 +3993,13 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "projects.max_per_org.team",
+    "projects.max_per_org.large",
     type=Int,
     default=0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "projects.max_per_org.business",
-    type=Int,
-    default=0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "projects.max_per_org.enterprise",
-    type=Int,
-    default=0,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "projects.max_per_org.extended",
+    "projects.max_per_org.xlarge",
     type=Int,
     default=0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,

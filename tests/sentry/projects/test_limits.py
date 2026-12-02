@@ -6,10 +6,8 @@ from sentry.testutils.helpers.options import override_options
 
 TIER_LIMITS = {
     "projects.max_per_org.default": 1,
-    "projects.max_per_org.team": 2,
-    "projects.max_per_org.business": 3,
-    "projects.max_per_org.enterprise": 4,
-    "projects.max_per_org.extended": 5,
+    "projects.max_per_org.large": 2,
+    "projects.max_per_org.xlarge": 3,
 }
 
 
@@ -19,30 +17,14 @@ class GetMaxProjectsTest(TestCase):
         assert get_max_projects(self.organization) == 1
 
     @override_options(TIER_LIMITS)
-    @with_feature("organizations:projects-limit-team")
-    def test_team(self) -> None:
+    @with_feature("organizations:projects-limit-large")
+    def test_large(self) -> None:
         assert get_max_projects(self.organization) == 2
 
     @override_options(TIER_LIMITS)
-    @with_feature(["organizations:projects-limit-team", "organizations:projects-limit-business"])
-    def test_business_wins_over_team(self) -> None:
+    @with_feature(["organizations:projects-limit-large", "organizations:projects-limit-xlarge"])
+    def test_xlarge_wins_over_large(self) -> None:
         assert get_max_projects(self.organization) == 3
-
-    @override_options(TIER_LIMITS)
-    @with_feature(
-        [
-            "organizations:projects-limit-team",
-            "organizations:projects-limit-business",
-            "organizations:projects-limit-enterprise",
-        ]
-    )
-    def test_enterprise_wins_over_business(self) -> None:
-        assert get_max_projects(self.organization) == 4
-
-    @override_options(TIER_LIMITS)
-    @with_feature(["organizations:projects-limit-enterprise", "organizations:more-projects"])
-    def test_more_projects_wins_over_plan(self) -> None:
-        assert get_max_projects(self.organization) == 5
 
 
 class GetProjectLimitErrorTest(TestCase):
