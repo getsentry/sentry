@@ -31,10 +31,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {useTopOffset} from 'sentry/views/navigation/useTopOffset';
-import {
-  getNextUpdate,
-  type AutomationConfig,
-} from 'sentry/views/seerWorkflows/automations';
+import type {AutomationConfig} from 'sentry/views/seerWorkflows/automations';
 import type {AutomationFormHandle} from 'sentry/views/seerWorkflows/automations/baseForm';
 import {
   useDeleteConfig,
@@ -108,10 +105,6 @@ export default function AutomationDetail() {
   const {data: displayUser} = useUserFromId({
     id: displayUserId ? Number(displayUserId) : undefined,
   });
-  const nextUpdate =
-    config?.enabled && config.strategy !== 'breached_metric_investigation'
-      ? getNextUpdate(config.schedule)
-      : undefined;
 
   if (!automationsEnabled) {
     return <NotFound />;
@@ -147,11 +140,11 @@ export default function AutomationDetail() {
             })}
       </Text>
       <Stack.Separator />
-      {nextUpdate && (
+      {config.nextFireAt && (
         <Fragment>
           <Text size="sm" variant="muted">
             {tct('Next run [time]', {
-              time: <TimeSince date={nextUpdate} tooltipPrefix={t('Next run')} />,
+              time: <TimeSince date={config.nextFireAt} tooltipPrefix={t('Next run')} />,
             })}
           </Text>
           <Stack.Separator />
@@ -331,7 +324,7 @@ export default function AutomationDetail() {
           gap="lg"
           padding="xl xl 0 xl"
           background="secondary"
-          borderBottom="primary"
+          borderBottomColor="primary"
           position="sticky"
           top={pageContentTop}
           style={{zIndex: theme.zIndex.stickyHeader}}

@@ -209,6 +209,7 @@ function SpansTabHeader() {
   useEffect(() => {
     if (defined(id) && defined(savedQuery)) {
       trackAnalytics('trace_explorer.open_saved_query', {
+        // oxlint-disable-next-line react/exhaustive-effect-dependencies
         organization,
         query_name: savedQuery.name,
         is_prebuilt: savedQuery.isPrebuilt ?? false,

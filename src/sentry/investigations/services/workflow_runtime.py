@@ -147,6 +147,15 @@ def _breach_notebook(
     )
 
 
+def run_owner(actor: ActorId) -> dict[str, int | None]:
+    """The owner columns of a run started by a user or a service account."""
+    if actor.type == ActorType.SERVICE_ACCOUNT:
+        return {"user_id": None, "service_account_id": actor.id}
+    if actor.type == ActorType.USER:
+        return {"user_id": actor.id, "service_account_id": None}
+    raise PermissionDenied
+
+
 def create_run(
     organization: Organization,
     checkpoint: dict[str, Any],
@@ -158,12 +167,14 @@ def create_run(
     if (
         identity["organization_id"] != organization.id
         or checkpoint["organization_id"] != organization.id
-        or not identity["actor_id"]
-        or identity["actor_type"] != "user"
+        or identity["actor_type"] not in (ActorType.USER, ActorType.SERVICE_ACCOUNT)
+        or type(identity["actor_id"]) is not int
+        or identity["actor_id"] <= 0
     ):
         raise serializers.ValidationError("Invalid workflow owner.")
     source = _breach_source(definition, checkpoint["input"], destination)
-    creator = ActorId(ActorType.USER, identity["actor_id"])
+    creator = ActorId(ActorType(identity["actor_type"]), identity["actor_id"])
+    owner = run_owner(creator)
     if source is not None and not actor_can_investigate(
         organization=organization, actor=creator, project_ids=[]
     ):
@@ -176,7 +187,7 @@ def create_run(
                 "uuid": UUID(checkpoint["id"]),
                 "checkpoint": checkpoint,
                 "definition": definition,
-                "user_id": identity["actor_id"],
+                **owner,
             },
         )
         if created:
@@ -225,7 +236,7 @@ def create_run(
                         creator={
                             "created_by_id": run.user_id,
                             "created_by_org_auth_token_id": None,
-                            "created_by_service_account_id": None,
+                            "created_by_service_account_id": run.service_account_id,
                         },
                     )
                 except NotebookSourceNotFound as exc:

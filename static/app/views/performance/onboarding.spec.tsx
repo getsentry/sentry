@@ -16,6 +16,11 @@ import {LegacyOnboarding, Onboarding} from './onboarding';
 
 jest.mock('sentry/utils/analytics');
 
+function countTracked(eventKey: string) {
+  return jest.mocked(trackAnalytics).mock.calls.filter(([key]) => key === eventKey)
+    .length;
+}
+
 describe('Performance Onboarding View > Unsupported Banner', () => {
   beforeEach(() => {
     PageFiltersStore.reset();
@@ -42,6 +47,7 @@ describe('Testing new onboarding ui', () => {
   const organization = OrganizationFixture();
 
   beforeEach(() => {
+    jest.clearAllMocks();
     MockApiClient.addMockResponse({
       url: '/projects/org-slug/project-slug/keys/',
       method: 'GET',
@@ -144,16 +150,53 @@ describe('Testing new onboarding ui', () => {
       organization,
       platform: 'javascript-react',
       product: 'traces',
+      project_id: projectMock.id,
       source: 'install_command',
     });
+    expect(countTracked('onboarding.ai_prompt_copied')).toBe(1);
 
     await userEvent.click(prompt!);
     expect(trackAnalytics).toHaveBeenCalledWith('onboarding.ai_prompt_copied', {
       organization,
       platform: 'javascript-react',
       product: 'traces',
+      project_id: projectMock.id,
       source: 'prompt',
     });
+    expect(countTracked('onboarding.ai_prompt_copied')).toBe(2);
+  });
+
+  it('tracks the view once, with the project and the legacy variant', async () => {
+    const projectMock = ProjectFixture({platform: 'javascript-react'});
+
+    MockApiClient.addMockResponse({
+      url: '/projects/org-slug/project-slug/',
+      method: 'GET',
+      body: projectMock,
+    });
+
+    const {rerender} = render(
+      <Onboarding organization={organization} project={projectMock} />
+    );
+
+    await waitFor(() =>
+      expect(trackAnalytics).toHaveBeenCalledWith('trace.tracing_onboarding', {
+        organization,
+        platform: 'javascript-react',
+        project_id: projectMock.id,
+        supports_onboarding_checklist: true,
+        supports_performance: true,
+        variant: 'legacy',
+      })
+    );
+    expect(await screen.findByText('AI-Assisted Setup')).toBeInTheDocument();
+
+    // Polling for the first trace replaces the project object, and store updates
+    // replace the organization object. Neither is a second view.
+    rerender(<Onboarding organization={{...organization}} project={{...projectMock}} />);
+
+    expect(await screen.findByText('AI-Assisted Setup')).toBeInTheDocument();
+    expect(countTracked('trace.tracing_onboarding')).toBe(1);
   });
 
   it('links to Trace Explorer docs when the tracing checklist is unavailable', async () => {
