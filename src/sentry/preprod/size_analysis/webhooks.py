@@ -20,10 +20,12 @@ from sentry.sentry_apps.utils.webhooks import PreprodArtifactActionType
 
 logger = logging.getLogger(__name__)
 
+type StatusChangedFeatureType = Literal["size", "snapshots"]
+
 
 class StatusChangedPayload(TypedDict):
     buildId: str
-    featureType: Literal["size"]
+    featureType: StatusChangedFeatureType
     organizationSlug: str
     projectSlug: str
     platform: str | None
@@ -112,11 +114,13 @@ def send_size_analysis_webhook(
         )
 
 
-def build_status_changed_payload(artifact: PreprodArtifact) -> StatusChangedPayload:
+def build_status_changed_payload(
+    artifact: PreprodArtifact, feature_type: StatusChangedFeatureType
+) -> StatusChangedPayload:
     platform = artifact.platform
     return {
         "buildId": str(artifact.id),
-        "featureType": "size",
+        "featureType": feature_type,
         "organizationSlug": artifact.project.organization.slug,
         "projectSlug": artifact.project.slug,
         "platform": platform.value.upper() if platform is not None else None,
@@ -125,18 +129,20 @@ def build_status_changed_payload(artifact: PreprodArtifact) -> StatusChangedPayl
     }
 
 
-def send_status_changed_webhook(artifact: PreprodArtifact) -> None:
+def send_status_changed_webhook(
+    artifact: PreprodArtifact, feature_type: StatusChangedFeatureType
+) -> None:
     try:
         broadcast_webhooks_for_organization.delay(
             resource_name="preprod_artifact",
             event_name=PreprodArtifactActionType.STATUS_CHANGED.value,
             organization_id=artifact.project.organization_id,
-            payload=dict(build_status_changed_payload(artifact)),
+            payload=dict(build_status_changed_payload(artifact, feature_type)),
         )
     except Exception:
         logger.exception(
             "preprod.size_analysis.status_changed_webhook.failed",
-            extra={"preprod_artifact_id": artifact.id},
+            extra={"preprod_artifact_id": artifact.id, "feature_type": feature_type},
         )
 
 

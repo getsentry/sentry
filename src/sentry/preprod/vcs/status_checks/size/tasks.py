@@ -297,7 +297,7 @@ def create_preprod_status_check_task(
         )
         return
 
-    send_status_changed_webhook(preprod_artifact)
+    send_status_changed_webhook(preprod_artifact, feature_type="size")
 
     # Get all artifacts for this commit across all projects in the organization
     all_artifacts = list(preprod_artifact.get_sibling_artifacts_for_commit())
