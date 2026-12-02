@@ -37,6 +37,7 @@ from sentry.preprod.models import (
     PreprodArtifactSizeMetrics,
 )
 from sentry.preprod.size_analysis.models import SizeAnalysisResults
+from sentry.preprod.size_analysis.status import get_size_status
 from sentry.utils import json
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ logger = logging.getLogger(__name__)
 def _base_response(
     head_artifact: PreprodArtifact,
 ) -> SizeAnalysisResponseDict:
+    status = get_size_status(head_artifact)
     return {
         "buildId": str(head_artifact.id),
         "state": "PENDING",
@@ -61,6 +63,7 @@ def _base_response(
         "baseBuildId": None,
         "baseAppInfo": None,
         "comparisons": None,
+        "status": status.value if status else None,
     }
 
 
@@ -121,6 +124,9 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         - `PROCESSING`: Analysis is currently running.
         - `FAILED` / `NOT_RAN`: Analysis did not complete; `errorCode` and `errorMessage` are included.
         - `COMPLETED`: Analysis finished successfully with full size data.
+
+        The response `status` field is the build's size status check result: `in_progress`,
+        `success`, `failure`, or `action_required`. It's null when the build wasn't checked.
         """
 
         try:
@@ -133,12 +139,10 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         if not request.access.has_project_access(head_artifact.project):
             return Response({"detail": "The requested preprod artifact does not exist"}, status=404)
 
-        response_data = _base_response(head_artifact)
-
         size_metrics = list(head_artifact.get_size_metrics())
 
         if not size_metrics:
-            return Response(response_data)
+            return Response(_base_response(head_artifact))
 
         main_metric = next(
             (
@@ -161,6 +165,7 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
                 {"detail": "There was an error retrieving size analysis results"}, status=500
             )
 
+        response_data = _base_response(head_artifact)
         response_data["state"] = cast(SizeAnalysisStateName, state_enum.name)
 
         match state_enum:

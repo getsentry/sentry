@@ -371,6 +371,12 @@ class SizeAnalysisResponseDict(_SizeAnalysisBaseResponseDict):
             "Size comparisons against the base build, one per component. Null when there's no base build"
         ),
     ]
+    status: Annotated[
+        str | None,
+        ApiDescription(
+            'Size status of the build: "in_progress", "success", "failure", or "action_required". Null when the build wasn\'t checked'
+        ),
+    ]
 
 
 def build_comparison_data(
