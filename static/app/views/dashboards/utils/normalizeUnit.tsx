@@ -2,16 +2,19 @@ import {
   DURATION_UNIT_MULTIPLIERS,
   RATE_UNIT_MULTIPLIERS,
   SIZE_UNIT_MULTIPLIERS,
+  type DurationUnit,
+  type RateUnit,
+  type SizeUnit,
 } from 'sentry/utils/discover/fields';
 
 export function normalizeUnit(value: number, unit: string, dataType: string): number {
-  const multipliers: Record<string, number> | undefined =
+  const multiplier =
     dataType === 'rate'
-      ? RATE_UNIT_MULTIPLIERS
+      ? RATE_UNIT_MULTIPLIERS[unit as RateUnit]
       : dataType === 'duration'
-        ? DURATION_UNIT_MULTIPLIERS
+        ? DURATION_UNIT_MULTIPLIERS[unit as DurationUnit]
         : dataType === 'size'
-          ? SIZE_UNIT_MULTIPLIERS
-          : undefined;
-  return value * (multipliers ? (multipliers[unit] ?? NaN) : 1);
+          ? SIZE_UNIT_MULTIPLIERS[unit as SizeUnit]
+          : 1;
+  return value * multiplier;
 }
