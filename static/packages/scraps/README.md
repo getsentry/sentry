@@ -58,15 +58,30 @@ The stylesheet uses relative URLs to separate WOFF2 files. For direct asset impo
 
 To self-host without a bundler, copy `fonts.css` and the `fonts/` directory from the installed package into the same public directory, then link to `fonts.css` in your page. Keep `fonts/OFL.txt` with the font files.
 
+## Theme CSS
+
+`@sentry/scraps/theme.css` is the one stylesheet a page needs: it loads
+`fonts.css`, the theme variables, and a small reset in `@layer scraps.reset`
+(`box-sizing`, body margin, and body font and colors from the variables).
+Unlayered styles override the reset. Layers that are declared after `scraps`
+also override it, so with Tailwind import `theme.css` before `tailwindcss`:
+
+```css
+@import '@sentry/scraps/theme.css';
+@import 'tailwindcss';
+```
+
+To load only the variables, import `@sentry/scraps/variables.css` instead.
+
 ## Theme CSS variables
 
-`@sentry/scraps/theme.css` declares the theme's semantic tokens as `--scraps-*`
+`@sentry/scraps/variables.css` declares the theme's semantic tokens as `--scraps-*`
 custom properties in `@layer scraps.tokens`. It is generated from the
 [design tokens](https://github.com/getsentry/design-engineering/tree/main/packages/tokens);
 do not edit `src/theme/variables.css` or `src/theme/variables.tsx` by hand.
 
 ```css
-@import '@sentry/scraps/theme.css';
+@import '@sentry/scraps/variables.css';
 
 .panel {
   padding: var(--scraps-space-md);
