@@ -201,6 +201,7 @@ def evaluate_size_and_format_messages(
         result = size_approval_result(
             size_metrics_map.get(approval.preprod_artifact_id, []),
             base_size_metrics_map.get(base_artifact.id, []) if base_artifact else None,
+            rules,
         )
         if approval_matches(approval, result):
             approvals_map[approval.preprod_artifact_id] = approval

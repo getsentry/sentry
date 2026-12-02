@@ -61,6 +61,7 @@ from sentry.preprod.api.models.snapshots.snapshot_status import (
     derive_snapshot_status,
 )
 from sentry.preprod.api.schemas import VCS_ERROR_MESSAGES, VCS_SCHEMA_PROPERTIES
+from sentry.preprod.approvals import approval_matches, snapshot_approval_result
 from sentry.preprod.helpers.deletion import delete_artifacts_and_eap_data
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.retention import get_snapshot_expiry
@@ -660,12 +661,16 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
         else:
             comparison_type = "solo"
 
-        all_approvals = list(
-            PreprodComparisonApproval.objects.filter(
+        approval_result = snapshot_approval_result(latest_comparison)
+        all_approvals = [
+            a
+            for a in PreprodComparisonApproval.objects.filter(
                 preprod_artifact=artifact,
                 preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
             )
-        )
+            if a.approval_status != PreprodComparisonApproval.ApprovalStatus.APPROVED
+            or approval_matches(a, approval_result)
+        ]
         approved = [
             a
             for a in all_approvals

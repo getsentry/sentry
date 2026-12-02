@@ -14,6 +14,7 @@ from sentry.preprod.models import (
 from sentry.preprod.snapshots.constants import MISSING_BASE_GRACE_PERIOD_SECONDS
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison
 from sentry.preprod.vcs.status_checks.size.rules import get_status_check_rules
+from sentry.preprod.vcs.status_checks.size.types import StatusCheckRule
 
 
 def can_approve(
@@ -45,20 +46,22 @@ def can_approve(
 
 def snapshot_approval_result(comparison: PreprodSnapshotComparison | None) -> dict[str, object]:
     if comparison is None:
-        return {"no_base": True}
+        return {"comparison_id": None}
     return {"comparison_id": comparison.id, "state": comparison.state}
 
 
 def size_approval_result(
     size_metrics: list[PreprodArtifactSizeMetrics],
     base_size_metrics: list[PreprodArtifactSizeMetrics] | None,
+    rules: list[StatusCheckRule],
 ) -> dict[str, object]:
+    uses_base = any(rule.measurement in ("absolute_diff", "relative_diff") for rule in rules)
     return {
         "size_analysis": sorted([m.id, m.state] for m in size_metrics),
         "base_size_analysis": (
-            None
-            if base_size_metrics is None
-            else sorted([m.id, m.state] for m in base_size_metrics)
+            sorted([m.id, m.state] for m in base_size_metrics)
+            if uses_base and base_size_metrics is not None
+            else None
         ),
     }
 
@@ -83,6 +86,7 @@ def get_approval_result(
                 if base_artifact
                 else None
             ),
+            get_status_check_rules(artifact.project),
         )
     else:
         assert_never(feature_type)

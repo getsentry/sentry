@@ -326,13 +326,15 @@ def _find_approved_sibling(
     sibling_comparison = (
         PreprodSnapshotComparison.objects.filter(
             head_snapshot_metrics__preprod_artifact=approved_sibling,
-            state=PreprodSnapshotComparison.State.SUCCESS,
         )
         .select_related("head_snapshot_metrics")
-        .order_by("-date_updated")
+        .order_by("-id")
         .first()
     )
-    if not sibling_comparison:
+    if (
+        not sibling_comparison
+        or sibling_comparison.state != PreprodSnapshotComparison.State.SUCCESS
+    ):
         return None
 
     sibling_result = snapshot_approval_result(sibling_comparison)

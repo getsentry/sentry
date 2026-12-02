@@ -7,6 +7,10 @@ from django.utils import timezone
 
 from sentry.integrations.source_code_management.status_check import StatusCheckStatus
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
+from sentry.preprod.api.models.project_preprod_build_details_models import (
+    SizeInfoCompleted,
+    transform_preprod_artifact_to_build_details,
+)
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeMetrics,
@@ -405,6 +409,40 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         self.create_preprod_artifact_size_metrics(artifact)
 
         assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
+
+    def test_build_details_hides_size_approval_after_rerun(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        assert self._post(artifact, "size") == 201
+        size_info = transform_preprod_artifact_to_build_details(artifact).size_info
+        assert isinstance(size_info, SizeInfoCompleted)
+        assert size_info.approval_status == "approved"
+
+        PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=artifact).delete()
+        self.create_preprod_artifact_size_metrics(artifact)
+
+        size_info = transform_preprod_artifact_to_build_details(
+            PreprodArtifact.objects.get(id=artifact.id)
+        ).size_info
+        assert isinstance(size_info, SizeInfoCompleted)
+        assert size_info.approval_status is None
+
+    def test_absolute_rule_approval_survives_base_completing(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        assert artifact.commit_comparison is not None
+        base = self.create_preprod_artifact(
+            project=self.project_b,
+            commit_comparison=self.create_commit_comparison(
+                organization=self.org, head_sha=artifact.commit_comparison.base_sha
+            ),
+        )
+        base_metrics = self.create_preprod_artifact_size_metrics(
+            base, state=PreprodArtifactSizeMetrics.SizeAnalysisState.PENDING
+        )
+        assert self._post(artifact, "size") == 201
+
+        base_metrics.update(state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED)
+
+        assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
 
     def test_size_approval_kept_for_unchanged_result_and_not_needed_when_passing(self) -> None:
         artifact = self._size_build(LOW_LIMIT_RULES)
