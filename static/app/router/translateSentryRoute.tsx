@@ -61,7 +61,8 @@ export function translateSentryRoute(tree: SentryRouteObject): RouteObject {
     return {index: tree.index, path, element: <Redirect to={redirectTo} replace />};
   }
 
-  // Analytics, referrers, and issue tabs read the unresolved path from the match handle.
+  // Analytics, referrers, issue tabs, and redirect spans use the unresolved path
+  // from the match handle.
   const handle: Record<string, unknown> = {...tree.handle, name, path};
 
   if (component && PRELOAD_HANDLE in component) {
