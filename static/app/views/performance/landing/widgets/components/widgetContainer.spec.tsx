@@ -702,6 +702,102 @@ describe('Performance > Widgets > WidgetContainer', () => {
     expect(await screen.findByTestId('empty-state')).toBeInTheDocument();
   });
 
+  it('loads the slow screens by TTID list when a primary release is selected', async () => {
+    const data = initializeData({primaryRelease: '1.0.0'});
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/releases/',
+      body: [{version: '1.0.0', dateCreated: '2024-01-01T00:00:00Z'}],
+    });
+    const listMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {
+        data: [
+          {
+            transaction: 'MainActivity',
+            'project.id': 1,
+            'avg(measurements.time_to_initial_display)': 100,
+            'count()': 10,
+          },
+        ],
+        meta: {},
+      },
+      match: [
+        MockApiClient.matchQuery({
+          referrer: 'api.insights.generic-widget-chart.slow-screens-by-ttid',
+        }),
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {'1.0.0': {data: [[1704067200, [{count: 100}]]], order: 0}},
+      match: [MockApiClient.matchQuery({referrer: 'performance-line-chart-widget'})],
+    });
+
+    render(
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.SLOW_SCREENS_BY_TTID}
+      />,
+      {initialRouterConfig: data.initialRouterConfig}
+    );
+
+    expect(await screen.findByText('MainActivity')).toBeInTheDocument();
+    expect(listMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({query: expect.stringContaining('release:1.0.0')}),
+      })
+    );
+  });
+
+  it('loads the slow screens by TTID list when no primary release is selected', async () => {
+    const data = initializeData();
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/releases/',
+      body: [{version: '1.0.0', dateCreated: '2024-01-01T00:00:00Z'}],
+    });
+    const listMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {
+        data: [
+          {
+            transaction: 'MainActivity',
+            'project.id': 1,
+            'avg(measurements.time_to_initial_display)': 100,
+            'count()': 10,
+          },
+        ],
+        meta: {},
+      },
+      match: [
+        MockApiClient.matchQuery({
+          referrer: 'api.insights.generic-widget-chart.slow-screens-by-ttid',
+        }),
+      ],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {'1.0.0': {data: [[1704067200, [{count: 100}]]], order: 0}},
+      match: [MockApiClient.matchQuery({referrer: 'performance-line-chart-widget'})],
+    });
+
+    render(
+      <WrappedComponent
+        data={data}
+        defaultChartSetting={PerformanceWidgetSetting.SLOW_SCREENS_BY_TTID}
+      />,
+      {initialRouterConfig: data.initialRouterConfig}
+    );
+
+    expect(await screen.findByText('MainActivity')).toBeInTheDocument();
+    expect(listMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({query: expect.not.stringContaining('release:')}),
+      })
+    );
+  });
+
   it('Able to change widget type from dropdown', async () => {
     const data = initializeData();
 
