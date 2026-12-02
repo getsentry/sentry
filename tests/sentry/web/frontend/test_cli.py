@@ -76,11 +76,33 @@ class GetCliDownloadUrlTestCase(TestCase):
             == "https://release-registry.services.sentry.io/apps/sentry/latest?response=download&arch=arm64&platform=darwin&package=sentry"
         )
 
-    def test_platform_without_v4_build(self) -> None:
-        resp = self.client.get(reverse("get_cli_download_url", args=("Linux", "i686")))
+    def test_windows_arm64(self) -> None:
+        resp = self.client.get(reverse("get_cli_download_url", args=("Windows", "aarch64")))
 
         assert resp.status_code == 302
         assert (
             resp["Location"]
-            == "https://release-registry.services.sentry.io/apps/sentry-cli/3.8.2?response=download&arch=i686&platform=Linux&package=sentry-cli"
+            == "https://release-registry.services.sentry.io/apps/sentry/latest?response=download&arch=arm64&platform=windows&package=sentry"
         )
+
+    def test_darwin_universal(self) -> None:
+        resp = self.client.get(reverse("get_cli_download_url", args=("Darwin", "universal")))
+
+        assert resp.status_code == 302
+        assert (
+            resp["Location"]
+            == "https://release-registry.services.sentry.io/apps/sentry/latest?response=download&arch=arm64&platform=darwin&package=sentry"
+        )
+
+    def test_platform_without_v4_build(self) -> None:
+        for platform, arch in (
+            ("Linux", "i686"),
+            ("Linux", "armv7"),
+            ("Windows", "i686"),
+            ("Linux", "universal"),
+        ):
+            resp = self.client.get(reverse("get_cli_download_url", args=(platform, arch)))
+
+            assert resp.status_code == 404, (platform, arch)
+            assert resp["Content-Type"] == "text/plain"
+            assert b"SENTRY_CLI_VERSION=3.8.2" in resp.content

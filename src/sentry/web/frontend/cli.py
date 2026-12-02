@@ -1,15 +1,10 @@
-from urllib.parse import quote_plus
-
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 
 from sentry.utils import metrics
 from sentry.web.decorators import ai_machine_readable
 from sentry.web.frontend.base import control_silo_view
 
 RELEASE_REGISTRY_URL = "https://release-registry.services.sentry.io/apps"
-
-# The last sentry-cli v3 release. It serves the platforms that v4 has no build for.
-LEGACY_CLI_VERSION = "3.8.2"
 
 # Sentry CLI v4 builds, by (platform, arch) as the release registry names them.
 V4_BUILDS = frozenset(
@@ -18,12 +13,19 @@ V4_BUILDS = frozenset(
         ("darwin", "x64"),
         ("linux", "arm64"),
         ("linux", "x64"),
+        ("windows", "arm64"),
         ("windows", "x64"),
     }
 )
 
 # v3 (`uname -m`) and v4 arch names, mapped to v4 names.
 V4_ARCHS = {"x86_64": "x64", "amd64": "x64", "x64": "x64", "aarch64": "arm64", "arm64": "arm64"}
+
+UNSUPPORTED_PLATFORM_MESSAGE = """\
+error: Sentry CLI v4 has no build for this platform and architecture.
+To install the last sentry-cli v3 release instead, run:
+  curl -sL https://sentry.io/get-cli/ | SENTRY_CLI_VERSION=3.8.2 sh
+"""
 
 # Served as a POSIX sh script, not a redirect to the v4 installer: people pipe it to
 # `sh`, and some clients (such as sentry-wizard) fetch it without following redirects.
@@ -240,11 +242,16 @@ def get_cli(request: HttpRequest) -> HttpResponse:
 
 @control_silo_view
 @ai_machine_readable
-def get_cli_download_url(request: HttpRequest, platform: str, arch: str) -> HttpResponseRedirect:
+def get_cli_download_url(request: HttpRequest, platform: str, arch: str) -> HttpResponse:
     v4_platform = platform.lower()
-    v4_arch = V4_ARCHS.get(arch.lower())
-    if (v4_platform, v4_arch) in V4_BUILDS:
-        url = f"{RELEASE_REGISTRY_URL}/sentry/latest?response=download&arch={v4_arch}&platform={v4_platform}&package=sentry"
+    if v4_platform == "darwin" and arch.lower() == "universal":
+        # v3 shipped one universal macOS binary; v4 has one per arch.
+        v4_arch: str | None = "arm64"
     else:
-        url = f"{RELEASE_REGISTRY_URL}/sentry-cli/{LEGACY_CLI_VERSION}?response=download&arch={quote_plus(arch)}&platform={quote_plus(platform)}&package=sentry-cli"
-    return HttpResponseRedirect(url)
+        v4_arch = V4_ARCHS.get(arch.lower())
+    if (v4_platform, v4_arch) not in V4_BUILDS:
+        # Such as 32-bit x86 and armv7, which v4 has no build for.
+        return HttpResponseNotFound(UNSUPPORTED_PLATFORM_MESSAGE, content_type="text/plain")
+    return HttpResponseRedirect(
+        f"{RELEASE_REGISTRY_URL}/sentry/latest?response=download&arch={v4_arch}&platform={v4_platform}&package=sentry"
+    )
