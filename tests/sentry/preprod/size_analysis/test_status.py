@@ -104,3 +104,42 @@ def test_size_approval_turns_action_required_into_success(default_project: Proje
     )
 
     assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+
+
+@django_db_all
+@pytest.mark.parametrize("measurement", ["absolute_diff", "relative_diff"])
+@pytest.mark.parametrize(
+    ("with_base", "expected"),
+    [
+        pytest.param(False, None, id="no_base"),
+        pytest.param(True, StatusCheckStatus.SUCCESS, id="completed_base"),
+    ],
+)
+def test_diff_rule_requires_completed_base(
+    default_project: Project,
+    measurement: str,
+    with_base: bool,
+    expected: StatusCheckStatus | None,
+) -> None:
+    default_project.update_option(
+        RULES_OPTION_KEY,
+        f'[{{"id": "r1", "metric": "install_size", "measurement": "{measurement}", "value": 100000000000}}]',
+    )
+    organization = default_project.organization
+    if with_base:
+        base = Factories.create_preprod_artifact(
+            project=default_project,
+            commit_comparison=Factories.create_commit_comparison(
+                organization=organization, head_sha="b" * 40
+            ),
+        )
+        Factories.create_preprod_artifact_size_metrics(base)
+    artifact = Factories.create_preprod_artifact(
+        project=default_project,
+        commit_comparison=Factories.create_commit_comparison(
+            organization=organization, base_sha="b" * 40
+        ),
+    )
+    Factories.create_preprod_artifact_size_metrics(artifact)
+
+    assert get_size_status(artifact) == expected
