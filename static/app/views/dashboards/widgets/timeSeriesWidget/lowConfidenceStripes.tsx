@@ -52,16 +52,22 @@ function stripesDecal(decalColor: string, dashArrayY: number[]) {
  * darkens the mark and keeps its hue
  */
 export function markStripeColor(markColor: string, background: string): string {
-  const mark = color(markColor).rgb().array();
-  const backdrop = color(background).rgb().array();
+  const [markRed = 0, markGreen = 0, markBlue = 0] = color(markColor).rgb().array();
+  const [backRed = 0, backGreen = 0, backBlue = 0] = color(background).rgb().array();
 
-  const channels = [0, 1, 2].map(index => {
-    const base = mark[index]! / 255;
-    const top = backdrop[index]! / 255;
-    const blended = top <= 0.5 ? 2 * base * top : 1 - 2 * (1 - base) * (1 - top);
+  return color
+    .rgb(
+      blendChannel(markRed, backRed),
+      blendChannel(markGreen, backGreen),
+      blendChannel(markBlue, backBlue)
+    )
+    .hex();
+}
 
-    return Math.round(255 * (base + (blended - base) * STRIPE_STRENGTH));
-  });
+function blendChannel(markChannel: number, backdropChannel: number): number {
+  const base = markChannel / 255;
+  const top = backdropChannel / 255;
+  const blended = top <= 0.5 ? 2 * base * top : 1 - 2 * (1 - base) * (1 - top);
 
-  return color.rgb(channels).hex();
+  return Math.round(255 * (base + (blended - base) * STRIPE_STRENGTH));
 }

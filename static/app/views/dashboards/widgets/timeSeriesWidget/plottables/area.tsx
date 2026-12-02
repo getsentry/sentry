@@ -141,8 +141,14 @@ export class Area extends ContinuousTimeSeries implements Plottable {
       item => item.value !== null
     );
     const timestamps = points.map(item => item.timestamp);
-    const bottoms = timestamps.map(timestamp => stackedOn.get(timestamp) ?? 0);
-    const tops = points.map((item, index) => bottoms[index]! + (item.value ?? 0));
+    const bottoms: Point[] = points.map(({timestamp}) => [
+      timestamp,
+      stackedOn.get(timestamp) ?? 0,
+    ]);
+    const tops: Point[] = points.map(({timestamp, value}) => [
+      timestamp,
+      (stackedOn.get(timestamp) ?? 0) + (value ?? 0),
+    ]);
 
     const first = timestamps.at(0);
     const last = timestamps.at(-1);
@@ -170,9 +176,9 @@ export class Area extends ContinuousTimeSeries implements Plottable {
         range.end,
       ];
 
-      const topEdge = edges.map(x => api.coord([x, interpolate(timestamps, tops, x)]));
+      const topEdge = edges.map(x => api.coord([x, interpolate(tops, x)]));
       const bottomEdge = edges
-        .map(x => api.coord([x, interpolate(timestamps, bottoms, x)]))
+        .map(x => api.coord([x, interpolate(bottoms, x)]))
         .reverse();
 
       return {
@@ -211,23 +217,29 @@ export class Area extends ContinuousTimeSeries implements Plottable {
   }
 }
 
+type Point = [x: number, y: number];
+
 /**
- * Linear interpolation of `ys` at `x`, clamped to the ends. `xs` must be sorted
+ * Linear interpolation of a line through `points` at `x`, clamped to its ends.
+ * `points` must be sorted by `x`
  */
-function interpolate(xs: number[], ys: number[], x: number): number {
-  const after = xs.findIndex(value => value >= x);
-  if (after === -1) {
-    return ys.at(-1) ?? 0;
+function interpolate(points: Point[], x: number): number {
+  const afterIndex = points.findIndex(([pointX]) => pointX >= x);
+  const after = points[afterIndex];
+  const before = points[afterIndex - 1];
+
+  if (!after) {
+    return points.at(-1)?.[1] ?? 0;
   }
 
-  if (after === 0 || xs[after] === x) {
-    return ys[after]!;
+  if (!before || after[0] === x) {
+    return after[1];
   }
 
-  const before = after - 1;
-  const fraction = (x - xs[before]!) / (xs[after]! - xs[before]!);
+  const [beforeX, beforeY] = before;
+  const [afterX, afterY] = after;
 
-  return ys[before]! + (ys[after]! - ys[before]!) * fraction;
+  return beforeY + ((afterY - beforeY) * (x - beforeX)) / (afterX - beforeX);
 }
 
 const LOW_CONFIDENCE_STRIPES_SUFFIX = '__low_confidence_stripes';
