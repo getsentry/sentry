@@ -1675,20 +1675,11 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
     def assert_user_editor(self, updated_by: dict[str, Any] | None, user: User) -> None:
         assert updated_by is not None
         # Only what shows the editor, not the account details of the users API.
-        assert updated_by.keys() == {
-            "type",
-            "id",
-            "name",
-            "username",
-            "email",
-            "avatarUrl",
-            "avatar",
-        }
+        assert updated_by.keys() == {"type", "id", "name", "email"}
         assert updated_by["type"] == "user"
         assert updated_by["id"] == str(user.id)
         assert updated_by["name"] == user.get_display_name()
         assert updated_by["email"] == user.email
-        assert updated_by["avatar"]["avatarType"] == "letter_avatar"
 
     def test_create_as_session_user_records_the_user(self) -> None:
         self.login_as(user=self.user)

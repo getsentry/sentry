@@ -53,7 +53,6 @@ from sentry.tasks.relay import schedule_invalidate_project_config
 from sentry.timeseries_annotations.producers.inbound_filter_change import (
     record_custom_filter_change_as_annotation,
 )
-from sentry.users.api.serializers.user import SerializedAvatarFields
 from sentry.users.services.user.service import user_service
 from sentry.viewer_context import ActorId, ActorType
 
@@ -99,10 +98,7 @@ class CustomInboundFilterUserEditor(TypedDict):
             "Display name: the user's name, or their email or username if no name is set"
         ),
     ]
-    username: Annotated[str, ApiDescription("The username of the user")]
     email: Annotated[str, ApiDescription("The primary email address of the user")]
-    avatarUrl: Annotated[str, ApiDescription("Gravatar URL for the primary email address")]
-    avatar: Annotated[SerializedAvatarFields, ApiDescription("The avatar of the user")]
 
 
 class CustomInboundFilterServiceAccountEditor(TypedDict):
@@ -544,10 +540,7 @@ def _editors_by_filter(
                 "type": "user",
                 "id": user["id"],
                 "name": user["name"],
-                "username": user["username"],
                 "email": user["email"],
-                "avatarUrl": user["avatarUrl"],
-                "avatar": user["avatar"],
             }
 
     service_accounts: dict[int, CustomInboundFilterServiceAccountEditor] = {}
