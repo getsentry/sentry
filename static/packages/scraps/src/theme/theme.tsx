@@ -19,6 +19,7 @@ import {lightTheme as baseLightTheme} from './light';
 import {midnightTheme as baseMidnightTheme} from './midnight';
 import {makeSwatch, type Swatch} from './swatch';
 import type {MotionDuration, MotionEasing} from './types';
+import {themeVariables} from './variables';
 
 type MotionDefinition = Record<MotionDuration, string>;
 
@@ -225,7 +226,8 @@ type ScrapsTheme = Omit<
       | (typeof baseLightTheme)[Key]
       | (typeof baseDarkTheme)[Key]
       | (typeof baseAshTheme)[Key]
-      | (typeof baseMidnightTheme)[Key];
+      | (typeof baseMidnightTheme)[Key]
+      | (Key extends keyof typeof themeVariables ? (typeof themeVariables)[Key] : never);
   },
   'font'
 >;
@@ -851,6 +853,31 @@ export const darkAshTheme = makeDarkVariantTheme('ash', baseAshTheme);
  * @deprecated use useTheme hook instead of directly importing the theme. If you require a theme for your tests, use ThemeFixture.
  */
 export const darkMidnightTheme = makeDarkVariantTheme('midnight', baseMidnightTheme);
+
+/**
+ * Returns `theme` with `tokens` and `shadow` as `var(--scraps-*)` references, so
+ * theme.css picks the colors for the active color scheme and theme variant.
+ *
+ * Only tokens and shadows become variables. Fields that JavaScript reads as
+ * values, such as `type`, chart palettes, `swatch`, `colors`, and `level`, stay
+ * literal for the theme's mode.
+ */
+function withThemeVariables(theme: SentryTheme): SentryTheme {
+  return {...theme, ...themeVariables, focusRing: makeFocusRing(themeVariables.tokens)};
+}
+
+/**
+ * `lightTheme` with tokens that read the theme.css variables. Use it only where
+ * theme.css has loaded, and resolve it with `resolveTheme` wherever a value
+ * leaves a stylesheet.
+ */
+export const lightVariableTheme = withThemeVariables(lightTheme);
+
+/**
+ * `darkTheme` with tokens that read the theme.css variables. See
+ * `lightVariableTheme`.
+ */
+export const darkVariableTheme = withThemeVariables(darkTheme);
 
 declare module '@emotion/react' {
   /**
