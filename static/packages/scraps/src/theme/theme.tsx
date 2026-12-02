@@ -13,8 +13,10 @@ import {spring, type Transition} from 'framer-motion';
 
 import {color, typography} from '@sentry/scraps/tokens';
 
+import {ashTheme as baseAshTheme} from './ash';
 import {darkTheme as baseDarkTheme} from './dark';
 import {lightTheme as baseLightTheme} from './light';
+import {midnightTheme as baseMidnightTheme} from './midnight';
 import {makeSwatch, type Swatch} from './swatch';
 import type {MotionDuration, MotionEasing} from './types';
 
@@ -221,7 +223,9 @@ type ScrapsTheme = Omit<
   {
     [Key in keyof typeof baseLightTheme]:
       | (typeof baseLightTheme)[Key]
-      | (typeof baseDarkTheme)[Key];
+      | (typeof baseDarkTheme)[Key]
+      | (typeof baseAshTheme)[Key]
+      | (typeof baseMidnightTheme)[Key];
   },
   'font'
 >;
@@ -230,6 +234,11 @@ export interface SentryTheme
   extends ScrapsTheme, Omit<typeof lightThemeDefinition, keyof ScrapsTheme | 'chart'> {
   chart: {getColorPalette: ReturnType<typeof makeChartColorPalette>};
   swatch: Swatch;
+  /**
+   * The `data-theme-dark` variant of a dark theme, so `resolveTheme` can return
+   * its literal colors. Undefined means the default dark theme.
+   */
+  themeDark?: 'ash' | 'midnight';
 }
 
 const ccl = color.categorical.light;
@@ -758,16 +767,23 @@ const darkColors: Colors = {
   },
 };
 
+function makeFocusRing(tokens: {
+  background: {primary: string};
+  focus: {default: string};
+}) {
+  return (baseShadow = `0 0 0 0 ${tokens.background.primary}`) => ({
+    outline: 'none',
+    boxShadow: `${baseShadow}, 0 0 0 2px ${tokens.focus.default}`,
+  });
+}
+
 const lightThemeDefinition = {
   type: 'light' as 'light' | 'dark',
   // @TODO: color theme contains some colors (like chart color palette, diff, tag and level)
   ...commonTheme,
   ...baseLightTheme,
   font,
-  focusRing: (baseShadow = `0 0 0 0 ${baseLightTheme.tokens.background.primary}`) => ({
-    outline: 'none',
-    boxShadow: `${baseShadow}, 0 0 0 2px ${baseLightTheme.tokens.focus.default}`,
-  }),
+  focusRing: makeFocusRing(baseLightTheme.tokens),
 
   ...generateThemeUtils(),
 
@@ -800,12 +816,7 @@ export const darkTheme: SentryTheme = {
   ...commonTheme,
   ...baseDarkTheme,
   font,
-  // This sems to be a bug in the rule. baseShadow is optional.
-  // eslint-disable-next-line @typescript-eslint/no-useless-default-assignment
-  focusRing: (baseShadow = `0 0 0 0 ${baseDarkTheme.tokens.background.primary}`) => ({
-    outline: 'none',
-    boxShadow: `${baseShadow}, 0 0 0 2px ${baseDarkTheme.tokens.focus.default}`,
-  }),
+  focusRing: makeFocusRing(baseDarkTheme.tokens),
 
   ...generateThemeUtils(),
 
@@ -823,6 +834,23 @@ export const darkTheme: SentryTheme = {
 
   colors: darkColors,
 };
+
+function makeDarkVariantTheme(
+  themeDark: NonNullable<SentryTheme['themeDark']>,
+  {tokens, shadow}: typeof baseAshTheme | typeof baseMidnightTheme
+): SentryTheme {
+  return {...darkTheme, themeDark, tokens, shadow, focusRing: makeFocusRing(tokens)};
+}
+
+/**
+ * @deprecated use useTheme hook instead of directly importing the theme. If you require a theme for your tests, use ThemeFixture.
+ */
+export const darkAshTheme = makeDarkVariantTheme('ash', baseAshTheme);
+
+/**
+ * @deprecated use useTheme hook instead of directly importing the theme. If you require a theme for your tests, use ThemeFixture.
+ */
+export const darkMidnightTheme = makeDarkVariantTheme('midnight', baseMidnightTheme);
 
 declare module '@emotion/react' {
   /**
