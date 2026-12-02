@@ -762,16 +762,24 @@ export const LogRowContent = memo(function LogRowContentImpl({
                   <CellAction
                     column={discoverColumn}
                     dataRow={dataRow}
-                    handleCellAction={(actions, cellValue) => {
+                    handleCellAction={actions => {
                       switch (actions) {
                         case Actions.ADD:
-                          filterOnCellValue.mutate({cellValue, field, negated: false});
+                          filterOnCellValue.mutate({
+                            cellValue: value,
+                            field,
+                            negated: false,
+                          });
                           break;
                         case Actions.EXCLUDE:
-                          filterOnCellValue.mutate({cellValue, field, negated: true});
+                          filterOnCellValue.mutate({
+                            cellValue: value,
+                            field,
+                            negated: true,
+                          });
                           break;
                         case Actions.COPY_TO_CLIPBOARD:
-                          copyCellValue.mutate({cellValue, field});
+                          copyCellValue.mutate({cellValue: value, field});
                           break;
                         case Actions.COPY_LINK: {
                           const logId = String(dataRow[OurLogKnownFieldKey.ID]);

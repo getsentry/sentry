@@ -59,10 +59,9 @@ export default Storybook.story('DataGrid', story => {
     rowIndex: number,
     columnIndex: number
   ) =>
-    column.key in dataRow
-      ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        dataRow[column.key]
-      : JSON.stringify({column, dataRow, rowIndex, columnIndex});
+    column.key === 'other'
+      ? JSON.stringify({column, dataRow, rowIndex, columnIndex})
+      : dataRow[column.key];
 
   story('Basic', () => {
     return (

@@ -8,12 +8,9 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.constants import ObjectStatus
 from sentry.integrations.jira.forge.client import ForgeUserClient
 from sentry.integrations.jira.forge.invocation_token import authenticate_forge_request
 from sentry.integrations.jira.views.sentry_installation import build_configure_link
-from sentry.integrations.services.integration import integration_service
-from sentry.integrations.types import IntegrationProviderSlug
 from sentry.shared_integrations.exceptions import ApiError
 
 from .base import JiraForgeWebhookBase
@@ -60,16 +57,7 @@ class JiraForgeConfigureLinkWebhook(JiraForgeWebhookBase):
         if not is_admin:
             return self.respond({"detail": "Only Jira admins can connect Sentry"}, status=403)
 
-        integration = integration_service.get_integration(
-            provider=IntegrationProviderSlug.JIRA.value,
-            external_id=cloud_id,
-            status=ObjectStatus.ACTIVE,
-        )
-        # The installation task may not have finished yet. The integration must also belong
-        # to the calling installation, so another trusted app on the same site can't mint
-        # links for it.
-        forge = (integration.metadata.get("forge") or {}) if integration else {}
-        if integration is None or forge.get("installation_id") != invocation.installation_id:
-            return self.respond({"detail": "Installation not found"}, status=404)
+        # The installation task may not have finished yet.
+        integration = self.get_forge_integration(invocation, cloud_id)
 
         return self.respond({"link": build_configure_link(integration.external_id)})
