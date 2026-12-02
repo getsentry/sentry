@@ -177,6 +177,7 @@ def inspect_cached_series(
     cached = default_cache.get(cache_key)
     if not cached:
         return SeriesCache(cache_key, None, None, None), None
+    record_cache_read_size(cached)
     cached_rows = cast(Sequence[Mapping[str, Any]], cached)
     cached_timestamps = sorted(int(row["time"]) for row in cached_rows)
     stored = [dict(row) for row in cached_rows]
@@ -292,6 +293,18 @@ def update_result_with_cache(
     result.data["is_cached"] = bool(loaded.cached) and loaded.merge_from is not None
 
 
+def record_cache_read_size(cached: Any) -> None:
+    """Record the JSON size of the series read from the cache."""
+    try:
+        sentry_sdk.metrics.distribution(
+            "events.timeseries.cache.read_bytes",
+            len(json.dumps(cached).encode()),
+            unit="byte",
+        )
+    except Exception:
+        logger.exception("events.timeseries.cache.read_bytes")
+
+
 def record_cache_write_size(cached: list[dict[str, Any]], merged: bool) -> None:
     """Record the JSON size of the series written to the cache."""
     try:
@@ -341,8 +354,8 @@ def read_timeseries_cache(
             comparison_delta,
             additional_queries,
         ):
-            sentry_sdk.set_tag("query.cache.invalid_reason", "non_candidate")
-            sentry_sdk.set_tag("query.cache.hit", "false")
+            sentry_sdk.set_attribute("query.cache.invalid_reason", "non_candidate")
+            sentry_sdk.set_attribute("query.cache.hit", "false")
             return loaded
 
         loaded.candidate = True
@@ -354,20 +367,20 @@ def read_timeseries_cache(
         loaded.cached_timestamps = state.cached_timestamps
         loaded.merge_from = state.merge_from if loaded.filter_start is not None else None
         if loaded.cached is None:
-            sentry_sdk.set_tag("query.cache.hit", "false")
+            sentry_sdk.set_attribute("query.cache.hit", "false")
         elif (
             loaded.cached_timestamps
             and loaded.cached_timestamps[0] > snuba_params.start_date.timestamp()
         ):
-            sentry_sdk.set_tag("query.cache.hit", "false")
-            sentry_sdk.set_tag("query.cache.invalid_reason", "missing_start")
-            sentry_sdk.set_tag("query.cache.truncated", "None")
+            sentry_sdk.set_attribute("query.cache.hit", "false")
+            sentry_sdk.set_attribute("query.cache.invalid_reason", "missing_start")
+            sentry_sdk.set_attribute("query.cache.truncated", "None")
         elif loaded.filter_start is not None:
             # Re-read the tail through a query filter. Leave the metadata
             # range alone so Snuba keeps the same storage tier.
-            sentry_sdk.set_tag("query.cache.hit", "true")
-            sentry_sdk.set_tag("query.cache.truncated", "by_cache")
+            sentry_sdk.set_attribute("query.cache.hit", "true")
+            sentry_sdk.set_attribute("query.cache.truncated", "by_cache")
         else:
-            sentry_sdk.set_tag("query.cache.hit", "false")
-            sentry_sdk.set_tag("query.cache.truncated", "None")
+            sentry_sdk.set_attribute("query.cache.hit", "false")
+            sentry_sdk.set_attribute("query.cache.truncated", "None")
     return loaded

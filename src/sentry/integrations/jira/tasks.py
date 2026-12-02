@@ -9,6 +9,7 @@ from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_control_tasks
+from sentry.utils import metrics
 from sentry.utils.security.encrypted_field_key_store import FernetKeyStore
 
 FORGE_INSTALLATION_PAYLOAD_TTL = 15 * 60
@@ -94,5 +95,23 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
         # A delayed retry can arrive after a newer token was stored.
         if existing.get("system_token_expires_at", 0) > forge["system_token_expires_at"]:
             return
+        # Time between this installation's token refreshes, from the expiry Forge's calls
+        # set, so task queue lag doesn't count. Hourly refreshes keep it near an hour. More
+        # means refreshes are late or missing, which otherwise only shows once a call finds
+        # no token. A reinstall or a repeated delivery isn't a refresh.
+        old_expires_at = existing.get("system_token_expires_at")
+        if (
+            old_expires_at is not None
+            and existing.get("installation_id") == forge["installation_id"]
+            and forge["system_token_expires_at"] > old_expires_at
+        ):
+            # "connect": the Forge app was installed over the site's Connect app, which
+            # left its Connect shared secret in place. "forge": installed from Forge only.
+            metrics.distribution(
+                "jira.forge.token_refresh_interval",
+                forge["system_token_expires_at"] - old_expires_at,
+                tags={"kind": "connect" if "shared_secret" in integration.metadata else "forge"},
+                unit="second",
+            )
         if existing != forge:
             integration.update(metadata={**integration.metadata, "forge": forge})

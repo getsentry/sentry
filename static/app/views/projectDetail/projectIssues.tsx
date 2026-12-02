@@ -142,8 +142,9 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
   function renderEmptyMessage() {
     const selectedTimePeriod = start
       ? null
-      : // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        DEFAULT_RELATIVE_PERIODS[statsPeriod || DEFAULT_STATS_PERIOD];
+      : DEFAULT_RELATIVE_PERIODS[
+          (statsPeriod || DEFAULT_STATS_PERIOD) as keyof typeof DEFAULT_RELATIVE_PERIODS
+        ];
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');
