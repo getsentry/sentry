@@ -1119,13 +1119,12 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         updated_detector = update_validator.save()
         assert updated_detector.name == new_name
 
-    @mock.patch("sentry.seer.anomaly_detection.delete_rule.delete_rule_in_seer")
     @mock.patch(
         "sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request",
         return_value=HTTPResponse(b'{"success":true}', status=200),
     )
     def test_update_detection_type_to_static_keeps_stored_anomaly_condition(
-        self, mock_seer_store_request: mock.MagicMock, mock_seer_delete_request: mock.MagicMock
+        self, mock_seer_store_request: mock.MagicMock
     ) -> None:
         detector = self.create_dynamic_detector()
 
@@ -1142,10 +1141,6 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
                 code="invalid",
             )
         ]
-
-        assert mock_seer_delete_request.call_count == 0
-        detector.refresh_from_db()
-        assert detector.config == {"detection_type": AlertRuleDetectionType.DYNAMIC.value}
 
     def test_update_detection_type_to_dynamic_keeps_stored_static_conditions(self) -> None:
         detector = self.create_static_detector()

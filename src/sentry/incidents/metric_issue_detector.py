@@ -315,8 +315,7 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         """
         Dynamic detectors evaluate an anomaly detection condition against a dict payload, and the
         other detection types evaluate comparison conditions against a number, so a mismatch
-        fails on every subscription update. A partial update can change `config` or
-        `condition_group` alone, so check the side it sends against the stored other side.
+        fails on every subscription update.
         """
         if "config" not in attrs and "condition_group" not in attrs:
             # Leave unrelated edits alone, so a detector that is already mismatched can still be
@@ -328,6 +327,9 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
         else:
             assert self.instance is not None, "creates always set `config`, which defaults to {}"
             detection_type = self.instance.config.get("detection_type")
+        if detection_type is None:
+            # The config schema requires `detection_type` and reports a clearer error.
+            return
 
         if "condition_group" in attrs:
             condition_types = {
