@@ -41,6 +41,7 @@ import {
   AGENTS_TABLE_TABS,
   AgentsTable,
   LLM_CALLS_DEFAULT_SEARCH,
+  useOtherProjectIdsWithAgentData,
   type AgentsTableTab,
 } from './components/agentsTable';
 import {ConversationMissingMessagesAlert} from './components/conversationMissingMessagesAlert';
@@ -171,6 +172,7 @@ function ConversationsOverviewPage() {
     onboardingEmptyState = 'no_conversations';
   }
 
+  const otherProjectsWithData = useOtherProjectIdsWithAgentData().length;
   useEffect(() => {
     if (isOnboardingLoading) {
       return;
@@ -179,11 +181,18 @@ function ConversationsOverviewPage() {
       trackAnalytics('conversations.onboarding.page-view', {
         organization,
         empty_state: onboardingEmptyState,
+        other_projects_with_data: otherProjectsWithData,
       });
     } else {
       trackAnalytics('conversations.table.page-view', {organization, tab: activeTab});
     }
-  }, [activeTab, onboardingEmptyState, isOnboardingLoading, organization]);
+  }, [
+    activeTab,
+    onboardingEmptyState,
+    isOnboardingLoading,
+    organization,
+    otherProjectsWithData,
+  ]);
 
   const initialQuery =
     searchQuery ?? (activeTab === 'spans' ? LLM_CALLS_DEFAULT_SEARCH : '');

@@ -7,6 +7,7 @@ import pytest
 from django.http import QueryDict
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.request import Request
+from rest_framework.test import force_authenticate
 
 from sentry.analytics.events.advanced_search_feature_gated import AdvancedSearchFeatureGateEvent
 from sentry.analytics.events.manual_issue_assignment import ManualIssueAssignment
@@ -1067,7 +1068,7 @@ class UpdateGroupsSnapshotTest(TestCase):
 
 class MergeGroupsTest(TestCase):
     @patch("sentry.api.helpers.group_index.update.handle_merge")
-    def test_simple(self, mock_handle_merge: MagicMock) -> None:
+    def test_merge_passes_request_creator(self, mock_handle_merge: MagicMock) -> None:
         group_ids = [self.create_group().id, self.create_group().id]
         project = self.project
 
@@ -1076,18 +1077,14 @@ class MergeGroupsTest(TestCase):
         qd.setlist("id", [str(i) for i in group_ids])
         qd.setlist("project", [str(project.id)])
         setattr(http_request, "GET", qd)
-        request = _wrap_request(http_request, data={"merge": 1})
-
         group_list = get_group_list(self.organization.id, [project], group_ids)
-        update_groups(request, group_list)
+        force_authenticate(http_request, user=self.user)
+        update_groups(Request(http_request), group_list, data={"merge": 1})
 
-        call_args = mock_handle_merge.call_args.args
-
-        assert len(call_args) == 3
-        # Have to convert to ids because first argument is a queryset
-        assert [group.id for group in call_args[0]] == group_ids
-        assert call_args[1] == {project.id: project}
-        assert call_args[2] == self.user
+        groups, project_lookup, creator = mock_handle_merge.call_args.args
+        assert [group.id for group in groups] == group_ids
+        assert project_lookup == {project.id: project}
+        assert creator["created_by_id"] == self.user.id
 
     @patch("sentry.api.helpers.group_index.update.handle_merge")
     def test_multiple_projects(self, mock_handle_merge: MagicMock) -> None:
@@ -1138,11 +1135,9 @@ class MergeGroupsTest(TestCase):
 
         call_args = mock_handle_merge.call_args.args
 
-        assert len(call_args) == 3
         # Have to convert to ids because first argument is a queryset
         assert sorted(group.id for group in call_args[0]) == sorted(group_ids)
         assert call_args[1] == {proj1.id: proj1}
-        assert call_args[2] == self.user
 
     @patch("sentry.api.helpers.group_index.update.handle_merge")
     def test_no_project_ids_passed(self, mock_handle_merge: MagicMock) -> None:
@@ -1162,11 +1157,9 @@ class MergeGroupsTest(TestCase):
 
         call_args = mock_handle_merge.call_args.args
 
-        assert len(call_args) == 3
         # Have to convert to ids because first argument is a queryset
         assert sorted(group.id for group in call_args[0]) == sorted(group_ids)
         assert call_args[1] == {project.id: project}
-        assert call_args[2] == self.user
 
     def test_metrics(self) -> None:
         for referer, expected_referer_tag in [

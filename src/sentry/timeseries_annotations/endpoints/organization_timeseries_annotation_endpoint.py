@@ -205,7 +205,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 description=data["description"],
                 start_timestamp=data["startTimestamp"],
                 end_timestamp=end,
-                interval_type=IntervalType.RANGE if end is not None else IntervalType.POINT,
+                interval_type=data["intervalType"],
                 scope=data["scope"],
                 severity=data["severity"],
                 pinned=data["pinned"],

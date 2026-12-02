@@ -7,15 +7,15 @@ from uuid import uuid4
 import rest_framework
 
 from sentry import eventstream
+from sentry.api.helpers.creator import CreatorReference
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.issues.grouptype import GroupCategory
+from sentry.issues.merge_tracking import operation_kwargs, record_merge_request
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
 from sentry.tasks.merge import start_merge_groups
 from sentry.types.activity import ActivityType
-from sentry.users.models.user import User
-from sentry.users.services.user import RpcUser
 
 
 class MergedGroup(TypedDict):
@@ -28,7 +28,7 @@ class MergedGroup(TypedDict):
 def handle_merge(
     group_list: Sequence[Group],
     project_lookup: Mapping[int, Project],
-    acting_user: RpcUser | User | None,
+    creator: CreatorReference,
 ) -> MergedGroup:
     """
     Merge a list of groups into a single group.
@@ -53,6 +53,9 @@ def handle_merge(
         primary_group.project_id, group_ids_to_merge, primary_group.id, primary_group.first_seen
     )
 
+    operation_id = record_merge_request(
+        project_lookup[primary_group.project_id], group_ids_to_merge, primary_group.id, creator
+    )
     Group.objects.filter(id__in=group_ids_to_merge).update(
         status=GroupStatus.PENDING_MERGE, substatus=None
     )
@@ -63,13 +66,14 @@ def handle_merge(
         to_object_id=primary_group.id,
         transaction_id=transaction_id,
         eventstream_state=eventstream_state,
+        **operation_kwargs(operation_id),
     )
 
     Activity.objects.create(
         project=project_lookup[primary_group.project_id],
         group=primary_group,
         type=ActivityType.MERGE.value,
-        user_id=acting_user.id if acting_user else None,
+        user_id=creator["created_by_id"],
         data={"issues": [{"id": c.id} for c in groups_to_merge]},
     )
 

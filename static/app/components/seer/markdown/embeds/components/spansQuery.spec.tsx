@@ -1,3 +1,6 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
+
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
@@ -21,6 +24,81 @@ function renderEmbed({
 }
 
 describe('spans query embed', () => {
+  it('uses events-timeseries for transformed spans instead of a raw chart', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [TimeSeriesFixture({yAxis: 'count(span.duration)'})]},
+    });
+    const stats = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {data: SERIES},
+    });
+    const data = {
+      mode: 'aggregate',
+      query: 'span.op:http.server',
+      transformations: [['fill(locf)', 'smooth(sma,3)']],
+      interval: '5m',
+      statsPeriod: '24h',
+    };
+
+    render(
+      <SeerMarkdown raw={`{% spansQuery %}${JSON.stringify(data)}{% /spansQuery %}`} />,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-interpolation-and-smoothing'],
+        }),
+      }
+    );
+
+    expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
+    expect(timeseries).toHaveBeenCalledWith(
+      '/organizations/org-slug/events-timeseries/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'spans',
+          yAxis: ['count(span.duration)'],
+          'transformations[0]': ['fill(locf)', 'smooth(sma,3)'],
+          interval: '5m',
+          query: 'span.op:http.server',
+        }),
+      })
+    );
+    expect(stats).not.toHaveBeenCalled();
+  });
+
+  it('warns without fetching a transformed or raw chart when transformations are unavailable', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+    });
+    const stats = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-stats/',
+      body: {data: SERIES},
+    });
+    const table = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{'span.op': 'http.server'}]},
+    });
+    const data = {
+      mode: 'aggregate',
+      groupBy: ['span.op'],
+      transformations: [['fill(zero)']],
+    };
+
+    render(
+      <SeerMarkdown raw={`{% spansQuery %}${JSON.stringify(data)}{% /spansQuery %}`} />,
+      {organization: OrganizationFixture({features: []})}
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Chart transformations are not available for this organization'
+    );
+    expect(await screen.findByText('http.server')).toBeInTheDocument();
+    expect(table).toHaveBeenCalled();
+    expect(timeseries).not.toHaveBeenCalled();
+    expect(stats).not.toHaveBeenCalled();
+  });
+
   it('previews five span samples under a count timeseries', async () => {
     const request = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',

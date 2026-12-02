@@ -12,12 +12,14 @@ import type {UseDroppedDataParams} from 'sentry/components/droppedData/useDroppe
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasetToUrlParam} from 'sentry/utils/discover/types';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
+import {ANNOTATION_FOCUS_PARSERS} from './annotationsChart';
 import {
   CHART_CONTEXT_TAB_PARSERS,
   ChartContextDrawer,
@@ -29,6 +31,7 @@ const CHART_CONTEXT_DRAWER_PARSERS = {
   droppedData: parseAsString,
   ...CHART_CONTEXT_TAB_PARSERS,
   ...ANNOTATION_LIST_PARSERS,
+  ...ANNOTATION_FOCUS_PARSERS,
 };
 
 const loadDroppedDataQuery = createLoader(CHART_CONTEXT_DRAWER_PARSERS);
@@ -124,6 +127,8 @@ export function useChartContextDrawer(
               contextTypes: null,
               contextSort: null,
               contextSortDir: null,
+              contextStart: null,
+              contextEnd: null,
             },
             {history: 'replace'}
           );
@@ -149,7 +154,7 @@ export function useChartContextDrawer(
   ]);
 
   return useCallback(
-    ({tab = 'dropped-data'}: ChartContextDrawerTarget = {}) => {
+    ({tab = 'dropped-data', focus}: ChartContextDrawerTarget = {}) => {
       if (tab === 'dropped-data') {
         trackAnalytics('explore.dropped_data.drawer_opened', {
           organization,
@@ -162,10 +167,17 @@ export function useChartContextDrawer(
           dataset,
           source,
           tab,
+          focused: defined(focus),
         });
       }
       void setDrawerQuery(
-        {droppedData: paramValue, contextTab: tab === 'dropped-data' ? null : tab},
+        {
+          droppedData: paramValue,
+          contextTab: tab === 'dropped-data' ? null : tab,
+          contextStart: focus?.start ?? null,
+          contextEnd: focus?.end ?? null,
+          contextPage: null,
+        },
         {history: 'push'}
       );
     },

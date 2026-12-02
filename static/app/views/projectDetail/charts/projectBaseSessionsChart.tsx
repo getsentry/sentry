@@ -1,11 +1,11 @@
 import {Component, Fragment} from 'react';
 import type {Theme} from '@emotion/react';
-import {useTheme} from '@emotion/react';
 import {IconWarning} from '@sentry/icons/warning';
 import type {LegendComponentOption, LineSeriesOption} from 'echarts';
 import isEqual from 'lodash/isEqual';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {Client} from 'sentry/api';
 import {BarChart} from 'sentry/components/charts/barChart';
@@ -59,7 +59,7 @@ export function ProjectBaseSessionsChart({
   disablePrevious,
   query,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {selection} = usePageFilters();
 
   const {projects, environments, datetime} = selection;

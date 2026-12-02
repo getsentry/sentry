@@ -32,7 +32,18 @@ import {getModuleView} from 'sentry/views/insights/pages/utils';
 import {INSIGHTS_BASE_URL} from 'sentry/views/insights/settings';
 import {ModuleName} from 'sentry/views/insights/types';
 import {GroupEventDetailsLoading} from 'sentry/views/issueDetails/groupEventDetails/groupEventDetailsLoading';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
+import {
+  LegacyActivityDrawerRedirect,
+  LegacyDistributionsDrawerRedirect,
+  LegacyMergedDrawerRedirect,
+  LegacySimilarIssuesDrawerRedirect,
+} from 'sentry/views/issueDetails/legacyIssueDrawerRedirect';
+import {
+  IssueDrawer,
+  LegacyIssueDrawerPaths,
+  Tab,
+  TabPaths,
+} from 'sentry/views/issueDetails/types';
 import {OverviewWrapper} from 'sentry/views/issueList/overviewWrapper';
 import {IssueTaxonomy} from 'sentry/views/issueList/taxonomies';
 import {OrganizationContainerRoute} from 'sentry/views/organizationContainer';
@@ -2850,13 +2861,6 @@ function buildRoutes(): RouteObject[] {
       component: make(() => import('sentry/views/issueDetails/groupReplays')),
     },
     {
-      path: TabPaths[Tab.ACTIVITY],
-      component: make(
-        () => import('sentry/views/issueDetails/groupEventDetails/groupEventDetails'),
-        <GroupEventDetailsLoading />
-      ),
-    },
-    {
       path: TabPaths[Tab.EVENTS],
       component: make(() => import('sentry/views/issueDetails/groupEvents')),
     },
@@ -2873,20 +2877,6 @@ function buildRoutes(): RouteObject[] {
       component: make(() => import('sentry/views/issueDetails/groupCheckIns')),
     },
     {
-      path: TabPaths[Tab.DISTRIBUTIONS],
-      component: make(
-        () => import('sentry/views/issueDetails/groupEventDetails/groupEventDetails'),
-        <GroupEventDetailsLoading />
-      ),
-    },
-    {
-      path: `${TabPaths[Tab.DISTRIBUTIONS]}:tagKey/`,
-      component: make(
-        () => import('sentry/views/issueDetails/groupEventDetails/groupEventDetails'),
-        <GroupEventDetailsLoading />
-      ),
-    },
-    {
       path: TabPaths[Tab.AUTOFIX],
       component: make(() => import('sentry/views/issueDetails/autofix')),
     },
@@ -2897,20 +2887,6 @@ function buildRoutes(): RouteObject[] {
     {
       path: TabPaths[Tab.ATTACHMENTS],
       component: make(() => import('sentry/views/issueDetails/groupEventAttachments')),
-    },
-    {
-      path: TabPaths[Tab.SIMILAR_ISSUES],
-      component: make(
-        () => import('sentry/views/issueDetails/groupEventDetails/groupEventDetails'),
-        <GroupEventDetailsLoading />
-      ),
-    },
-    {
-      path: TabPaths[Tab.MERGED],
-      component: make(
-        () => import('sentry/views/issueDetails/groupEventDetails/groupEventDetails'),
-        <GroupEventDetailsLoading />
-      ),
     },
   ];
 
@@ -2955,27 +2931,31 @@ function buildRoutes(): RouteObject[] {
     {path: 'autofix/overview/', redirectTo: '../autofix/'},
     {path: 'views/:viewId/', component: errorHandler(OverviewWrapper)},
     {path: 'searches/:searchId/', component: errorHandler(OverviewWrapper)},
-    // Redirects for legacy tags route.
-    {
-      path: ':groupId/tags/',
-      redirectTo: `/issues/:groupId/${TabPaths[Tab.DISTRIBUTIONS]}`,
-    },
-    {
-      path: ':groupId/tags/:tagKey/',
-      redirectTo: `/issues/:groupId/${TabPaths[Tab.DISTRIBUTIONS]}:tagKey/`,
-    },
-    {
-      path: `:groupId/${TabPaths[Tab.EVENTS]}:eventId/tags/`,
-      redirectTo: `/issues/:groupId/${TabPaths[Tab.EVENTS]}:eventId/${
-        TabPaths[Tab.DISTRIBUTIONS]
-      }`,
-    },
-    {
-      path: `:groupId/${TabPaths[Tab.EVENTS]}:eventId/tags/:tagKey/`,
-      redirectTo: `/issues/:groupId/${TabPaths[Tab.EVENTS]}:eventId/${
-        TabPaths[Tab.DISTRIBUTIONS]
-      }:tagKey/`,
-    },
+    // Drawers used to be routes, now they are opened with the `drawer` query param.
+    // `tags/` is the oldest name for the distributions drawer.
+    ...[':groupId/', `:groupId/${TabPaths[Tab.EVENTS]}:eventId/`].flatMap(
+      (prefix): SentryRouteObject[] => [
+        {
+          path: `${prefix}${LegacyIssueDrawerPaths[IssueDrawer.ACTIVITY]}`,
+          component: LegacyActivityDrawerRedirect,
+        },
+        {
+          path: `${prefix}${LegacyIssueDrawerPaths[IssueDrawer.MERGED]}`,
+          component: LegacyMergedDrawerRedirect,
+        },
+        {
+          path: `${prefix}${LegacyIssueDrawerPaths[IssueDrawer.SIMILAR_ISSUES]}`,
+          component: LegacySimilarIssuesDrawerRedirect,
+        },
+        ...[LegacyIssueDrawerPaths[IssueDrawer.DISTRIBUTIONS], 'tags/'].flatMap(path => [
+          {path: `${prefix}${path}`, component: LegacyDistributionsDrawerRedirect},
+          {
+            path: `${prefix}${path}:tagKey/`,
+            component: LegacyDistributionsDrawerRedirect,
+          },
+        ]),
+      ]
+    ),
     {
       path: ':groupId/',
       component: make(() => import('sentry/views/issueDetails/groupDetails')),

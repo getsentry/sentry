@@ -210,7 +210,7 @@ const swcReactLoaderConfig = (options: {reactCompiler: boolean}): SwcLoaderOptio
   env: {
     mode: 'usage',
     // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-    coreJs: '3.45.0',
+    coreJs: '3.51.0',
     targets: packageJson.browserslist.production,
     shippedProposals: true,
   },
@@ -353,10 +353,7 @@ const appConfig: Configuration = {
           {
             include: /node_modules/,
             // core-js: Avoids recompiling core-js based on usage imports
-            // react-select: Ships pre-compiled ESM with emotion's keyframes already
-            // compiled via swc. Re-processing with @swc/plugin-emotion causes
-            // "illegal escape sequence" warnings in dev mode.
-            exclude: /node_modules[\\/](core-js|react-select)/,
+            exclude: /node_modules[\\/]core-js/,
             loader: 'builtin:swc-loader',
             options: swcReactLoaderConfig({reactCompiler: false}),
           },
@@ -609,7 +606,7 @@ const workerConfig: Configuration = {
           env: {
             mode: 'usage',
             // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-            coreJs: '3.45.0',
+            coreJs: '3.51.0',
             targets: packageJson.browserslist.production,
             shippedProposals: true,
           },

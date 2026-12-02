@@ -17,6 +17,13 @@ import {FlagDetailsDrawerContent} from './flagDetailsDrawerContent';
 
 jest.mock('sentry/utils/analytics');
 
+const initialRouterConfig = {
+  location: {
+    pathname: '/organizations/org-slug/issues/1/',
+    query: {drawer: 'distributions', tagKey: 'test-flag-key', tab: 'featureFlags'},
+  },
+};
+
 const pageLinks =
   '<https://sentry.io/api/0/organizations/org-slug/flags/logs/?cursor=0:0:1>; rel="previous"; results="false"; cursor="0:0:1", ' +
   '<https://sentry.io/api/0/organizations/org-slug/flags/logs/?cursor=0:50:0>; rel="next"; results="true"; cursor="0:50:0"';
@@ -223,7 +230,8 @@ describe('FlagDetailsDrawerContent', () => {
     render(
       <GroupDataContextProvider group={group} project={group.project}>
         <FlagDetailsDrawerContent group={group} />
-      </GroupDataContextProvider>
+      </GroupDataContextProvider>,
+      {initialRouterConfig}
     );
 
     expect(
@@ -231,7 +239,7 @@ describe('FlagDetailsDrawerContent', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'See all flags'})).toHaveAttribute(
       'href',
-      '/organizations/org-slug/issues/1/distributions/?tab=featureFlags'
+      '/organizations/org-slug/issues/1/?drawer=distributions&tab=featureFlags'
     );
     expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
   });
@@ -263,7 +271,7 @@ describe('FlagDetailsDrawerContent', () => {
       <GroupDataContextProvider group={group} project={group.project}>
         <FlagDetailsDrawerContent group={group} />
       </GroupDataContextProvider>,
-      {additionalWrapper: ProductionNuqsAdapter}
+      {initialRouterConfig, additionalWrapper: ProductionNuqsAdapter}
     );
     const historyLength = window.history.length;
 
