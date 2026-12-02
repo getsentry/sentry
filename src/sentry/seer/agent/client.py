@@ -39,7 +39,6 @@ from sentry.seer.agent.client_utils import (
     collect_user_org_context,
     enqueue_seer_run,
     fetch_run_status,
-    get_proxy_headers,
     make_agent_chat_request,
     make_agent_repos_request,
     make_agent_update_request,
@@ -444,7 +443,6 @@ class SeerAgentClient:
             intelligence_level=self.intelligence_level,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
-            proxy_headers=get_proxy_headers() if self.enable_code_mode_tools != "off" else None,
         )
 
         if billing_feature is not None:
@@ -540,7 +538,6 @@ class SeerAgentClient:
         on_run_created: Callable[[SeerRun], None] | None = None,
         agent_run_options: AgentRunOptions | None = None,
         user_org_context: UserOrgContext | None = None,
-        proxy_headers: dict[str, str] | None = None,
         billing_feature: int | None = None,
     ) -> SeerRun:
         """Dispatch a run to a registered Seer feature by feature_id via the
@@ -590,8 +587,6 @@ class SeerAgentClient:
             body["billing_feature"] = billing_feature
         if user_org_context is not None:
             body["user_org_context"] = user_org_context
-        if proxy_headers is not None:
-            body["proxy_headers"] = proxy_headers
 
         return enqueue_seer_run(
             organization=self.organization,
@@ -611,7 +606,6 @@ class SeerAgentClient:
         referrer: str,
         user_org_context: UserOrgContext,
         agent_run_options: AgentRunOptions | None = None,
-        proxy_headers: dict[str, str] | None = None,
     ) -> SeerRun:
         resolved_agent_run_options = self._build_agent_run_options()
         if agent_run_options is not None:
@@ -626,7 +620,6 @@ class SeerAgentClient:
             referrer=referrer,
             agent_run_options=resolved_agent_run_options,
             user_org_context=user_org_context,
-            proxy_headers=proxy_headers,
             monitoring_providers=[
                 connection.dict()
                 for connection in get_monitoring_provider_connections(self.organization, None)
@@ -799,7 +792,6 @@ class SeerAgentClient:
             user_org_context=user_org_context,
             is_interactive=self.is_interactive,
             agent_run_options=agent_run_options,
-            proxy_headers=get_proxy_headers() if self.enable_code_mode_tools != "off" else None,
         )
 
         if retry_block_id is not None:

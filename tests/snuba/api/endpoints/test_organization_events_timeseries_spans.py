@@ -3431,10 +3431,13 @@ class OrganizationEventsStatsSpansMetricsEndpointTest(OrganizationEventsEndpoint
             complete_through=self.end,
             status=IngestionStatus.HEALTHY,
         )
-        with mock.patch(
-            "sentry.api.helpers.timeseries_cache.default_cache.set",
-            wraps=default_cache.set,
-        ) as cache_set:
+        with (
+            freeze_time(self.end + timedelta(days=1)),
+            mock.patch(
+                "sentry.api.helpers.timeseries_cache.default_cache.set",
+                wraps=default_cache.set,
+            ) as cache_set,
+        ):
             response = self._do_request(
                 data={
                     "statsPeriod": "24h",

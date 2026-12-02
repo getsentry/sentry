@@ -29,6 +29,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {AnnotationsPanel} from './annotationsPanel';
@@ -38,6 +39,7 @@ const CHART_CONTEXT_TABS = ['dropped-data', 'annotations'] as const;
 type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 
 export interface ChartContextDrawerTarget {
+  focus?: TimeRange;
   tab?: ChartContextTab;
 }
 
