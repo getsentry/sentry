@@ -410,14 +410,12 @@ function FilteredVolumeCells({
   );
 }
 
-// The editor shows at the size of an icon, so the bot of a service account and the
-// avatar of a user take the same room.
-const EDITOR_SIZE = 16;
+const CUSTOM_INBOUND_FILTER_EDITOR_SIZE = 16;
 
 // Who last saved a filter, shown before the time of that save.
 function EditorAvatar({editor}: {editor: CustomInboundFilterEditor | null}) {
   if (editor === null) {
-    return <Container width={`${EDITOR_SIZE}px`} flexShrink={0} />;
+    return <Container width={`${CUSTOM_INBOUND_FILTER_EDITOR_SIZE}px`} flexShrink={0} />;
   }
 
   if (editor.type === 'service_account') {
@@ -431,7 +429,7 @@ function EditorAvatar({editor}: {editor: CustomInboundFilterEditor | null}) {
     );
   }
 
-  return <UserAvatar user={editor} size={EDITOR_SIZE} hasTooltip />;
+  return <UserAvatar user={editor} size={CUSTOM_INBOUND_FILTER_EDITOR_SIZE} hasTooltip />;
 }
 
 function matchesQuery(filter: CustomInboundFilter, query: string) {
@@ -497,7 +495,9 @@ export function CustomFilters({project}: {project: Project}) {
   // so an organization that left the plan sees what comes back on upgrade.
   // Without either, a row opens read only, so its conditions can still be read.
   const hasPlanFeature = project.features.includes('custom-inbound-filters');
-  const hasUpdatedBy = organization.features.includes('inbound-filters-updated-by');
+  const hasUpdatedByColumns = organization.features.includes(
+    'inbound-filters-updated-by'
+  );
   const hasWriteAccess = hasEveryAccess(['project:write'], {organization, project});
   let addDisabledReason: string | undefined;
   let editDisabledReason: string | undefined;
@@ -612,7 +612,7 @@ export function CustomFilters({project}: {project: Project}) {
       ) : (
         <Container containerType="inline-size">
           <CustomFiltersTable
-            columns={hasUpdatedBy ? UPDATED_BY_COLUMNS : CUSTOM_FILTER_COLUMNS}
+            columns={hasUpdatedByColumns ? UPDATED_BY_COLUMNS : CUSTOM_FILTER_COLUMNS}
             customSections
             scrollable
           >
@@ -784,8 +784,6 @@ const CUSTOM_FILTER_COLUMNS: TableColumnConfig[] = [
   {key: 'action', width: '110px'},
 ];
 
-// With the editor in it, the edited column says who changed a filter, which is
-// worth as much room as the total, so it joins the table alongside it.
 const UPDATED_BY_COLUMNS: TableColumnConfig[] = CUSTOM_FILTER_COLUMNS.map(column =>
   column.key === 'edited' ? {...column, visible: {'2xl': true}, width: '110px'} : column
 );

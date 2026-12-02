@@ -95,8 +95,7 @@ export type CustomInboundFilterCondition = {
   operator?: ConditionOperator;
 };
 
-// Who last saved a filter. A service account stays after its deletion, marked
-// inactive.
+// Who last edited a custom inbound filter.
 export type CustomInboundFilterEditor =
   | (AvatarUser & {type: 'user'})
   | {id: string; isActive: boolean; name: string; type: 'service_account'};
