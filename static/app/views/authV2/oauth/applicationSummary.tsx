@@ -59,10 +59,7 @@ export function ApplicationSummary({
 }) {
   const {application, permissionGroups} = context;
   const sentryApplication = SENTRY_APPLICATIONS.get(application.clientId);
-  const homepageOrigin =
-    application.homepageUrl && URL.canParse(application.homepageUrl)
-      ? new URL(application.homepageUrl).origin
-      : null;
+  const homepageOrigin = getUrlOrigin(application.homepageUrl);
 
   return (
     <Stack borderColor="secondary" radius="md" overflow="hidden">
@@ -115,6 +112,18 @@ export function ApplicationSummary({
       <PermissionTable groups={permissionGroups} />
     </Stack>
   );
+}
+
+// Avoid URL.canParse, which is unavailable in older browsers (e.g. Chrome < 120).
+function getUrlOrigin(url: string | null | undefined): string | null {
+  if (!url) {
+    return null;
+  }
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
 }
 
 function DeviceCodeBadge({userCode}: {userCode: string}) {
