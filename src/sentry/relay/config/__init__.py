@@ -61,7 +61,6 @@ EXPOSABLE_FEATURES = [
     "organizations:tracemetrics-ingestion",
     "organizations:view-hierarchy-scrubbing",
     "organizations:performance-issues-spans",
-    "organizations:relay-heroku-log-drain-endpoint",
     "organizations:relay-otel-metrics-endpoint",
     "organizations:relay-playstation-ingestion",
     "organizations:gpu-crash-symbolication",
