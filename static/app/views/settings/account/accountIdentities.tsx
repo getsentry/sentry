@@ -26,7 +26,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
-const EMPTY_ARRAY: any = [];
+const EMPTY_ARRAY: UserIdentityConfig[] = [];
 const identitiesOptions = apiOptions.as<UserIdentityConfig[]>()(
   '/users/$userId/user-identities/',
   {path: {userId: 'me'}, staleTime: 0}
@@ -143,7 +143,6 @@ function AccountIdentities() {
   const appIdentities = useMemo(
     () =>
       identities
-        // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
         .filter(identity => identity.category !== UserIdentityCategory.ORG_IDENTITY)
         .sort(itemOrder),
     [identities]
@@ -152,7 +151,6 @@ function AccountIdentities() {
   const orgIdentities = useMemo(
     () =>
       identities
-        // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
         .filter(identity => identity.category === UserIdentityCategory.ORG_IDENTITY)
         .sort(itemOrder),
     [identities]
@@ -188,7 +186,6 @@ function AccountIdentities() {
         <PanelHeader>{t('Application Identities')}</PanelHeader>
         <PanelBody>
           {appIdentities.length ? (
-            // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
             appIdentities.map(identity => (
               <IdentityItem
                 key={identity.id}
@@ -210,7 +207,6 @@ function AccountIdentities() {
         <PanelHeader>{t('Organization Identities')}</PanelHeader>
         <PanelBody>
           {orgIdentities.length ? (
-            // @ts-expect-error TS(7006): Parameter 'identity' implicitly has an 'any' type.
             orgIdentities.map(identity => (
               <IdentityItem
                 key={identity.id}
