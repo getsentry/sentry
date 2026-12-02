@@ -1,7 +1,14 @@
 from __future__ import annotations
 
 import logging
+from typing import Literal, TypedDict
 
+from sentry.preprod.api.models.public.shared import (
+    AppInfoResponseDict,
+    GitInfoResponseDict,
+    create_app_info_dict,
+    create_git_info_dict,
+)
 from sentry.preprod.api.models.public.size_analysis import (
     SizeAnalysisSummaryBuildError,
     SizeAnalysisSummaryResponseDict,
@@ -12,6 +19,16 @@ from sentry.sentry_apps.tasks.sentry_apps import broadcast_webhooks_for_organiza
 from sentry.sentry_apps.utils.webhooks import PreprodArtifactActionType
 
 logger = logging.getLogger(__name__)
+
+
+class StatusChangedPayload(TypedDict):
+    buildId: str
+    featureType: Literal["size"]
+    organizationSlug: str
+    projectSlug: str
+    platform: str | None
+    appInfo: AppInfoResponseDict
+    gitInfo: GitInfoResponseDict | None
 
 
 def build_webhook_payload(
@@ -92,6 +109,34 @@ def send_size_analysis_webhook(
                 "preprod_artifact_id": artifact.id,
                 "organization_id": organization_id,
             },
+        )
+
+
+def build_status_changed_payload(artifact: PreprodArtifact) -> StatusChangedPayload:
+    platform = artifact.platform
+    return {
+        "buildId": str(artifact.id),
+        "featureType": "size",
+        "organizationSlug": artifact.project.organization.slug,
+        "projectSlug": artifact.project.slug,
+        "platform": platform.value.upper() if platform is not None else None,
+        "appInfo": create_app_info_dict(artifact),
+        "gitInfo": create_git_info_dict(artifact),
+    }
+
+
+def send_status_changed_webhook(artifact: PreprodArtifact) -> None:
+    try:
+        broadcast_webhooks_for_organization.delay(
+            resource_name="preprod_artifact",
+            event_name=PreprodArtifactActionType.STATUS_CHANGED.value,
+            organization_id=artifact.project.organization_id,
+            payload=dict(build_status_changed_payload(artifact)),
+        )
+    except Exception:
+        logger.exception(
+            "preprod.size_analysis.status_changed_webhook.failed",
+            extra={"preprod_artifact_id": artifact.id},
         )
 
 

@@ -58,15 +58,32 @@ The stylesheet uses relative URLs to separate WOFF2 files. For direct asset impo
 
 To self-host without a bundler, copy `fonts.css` and the `fonts/` directory from the installed package into the same public directory, then link to `fonts.css` in your page. Keep `fonts/OFL.txt` with the font files.
 
+## Theme CSS
+
+`@sentry/scraps/theme.css` is the one stylesheet a page needs: it loads
+`fonts.css`, the theme variables, and a small reset in `@layer scraps.reset`
+(`box-sizing`, body margin, and body font and colors from the variables).
+Unlayered styles override the reset. Layers that are declared after `scraps`
+also override it, so with Tailwind import `theme.css` before `tailwindcss`:
+
+```css
+@import '@sentry/scraps/theme.css';
+@import 'tailwindcss';
+```
+
+Each part also has its own export: `@sentry/scraps/fonts.css`,
+`@sentry/scraps/variables.css`, and `@sentry/scraps/reset.css`. The reset reads
+the variables, so load `variables.css` with it.
+
 ## Theme CSS variables
 
-`@sentry/scraps/theme.css` declares the theme's semantic tokens as `--scraps-*`
+`@sentry/scraps/variables.css` declares the theme's semantic tokens as `--scraps-*`
 custom properties in `@layer scraps.tokens`. It is generated from the
 [design tokens](https://github.com/getsentry/design-engineering/tree/main/packages/tokens);
 do not edit `src/theme/variables.css` or `src/theme/variables.tsx` by hand.
 
 ```css
-@import '@sentry/scraps/theme.css';
+@import '@sentry/scraps/variables.css';
 
 .panel {
   padding: var(--scraps-space-md);
@@ -84,6 +101,38 @@ theme. Scheme values live in `@layer colorScheme` and theme overrides in
 `tokens` and `shadow`, with `var(--scraps-*)` values. Components still read
 literal values from the Emotion theme, so loading this file does not change
 how they render yet.
+
+## shadcn/ui theme
+
+The repository root `registry.json` makes getsentry/sentry a shadcn GitHub
+registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css` into
+Tailwind's `base` layer so utilities still override it, and points the CSS variables that stock shadcn/ui components read at `--scraps-*`
+variables. It also adds `success`, `warning`, and `promotion` colors, Scraps
+radii, and the Rubik and Roboto Mono font stacks.
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps
+```
+
+Like Scraps components, shadcn components then follow `data-color-scheme` and
+`data-theme-dark` (see [Theme CSS variables](#theme-css-variables)), not the
+`.dark` class. Set the attributes on `<html>`. To make Tailwind's `dark:`
+variant match, replace the `@custom-variant dark` rule from `shadcn init`:
+
+```css
+@custom-variant dark (&:where([data-color-scheme='dark'], [data-color-scheme='dark'] *));
+```
+
+The item installs no components and no fonts; load `@sentry/scraps/fonts.css`
+or host the fonts yourself.
+
+[registry.json](./registry.json) is generated from `themeVariables`, and a test
+fails when it is stale or names a variable that theme.css doesn't declare.
+Regenerate it after token changes:
+
+```sh
+pnpm --dir static/packages/scraps build:registry
+```
 
 ## Date and duration formatting
 
