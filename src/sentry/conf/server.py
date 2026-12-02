@@ -1996,6 +1996,7 @@ SENTRY_SCOPES = {
     "service_account:write",
     "user_preference:read",
     "user_preference:write",
+    "bundle:read_only",
     # openid, profile, and email aren't prefixed to maintain compliance with the OIDC spec.
     # https://auth0.com/docs/get-started/apis/scopes/openid-connect-scopes.
     "openid",
@@ -2016,6 +2017,7 @@ SENTRY_READONLY_SCOPES = {
     "seer:read",
     "service_account:read",
     "user_preference:read",
+    "bundle:read_only",
 }
 
 SENTRY_SCOPE_HIERARCHY_MAPPING = {
@@ -2059,6 +2061,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "service_account:write": {"service_account:write"},
     "user_preference:read": {"user_preference:read"},
     "user_preference:write": {"user_preference:write"},
+    "bundle:read_only": {"bundle:read_only"},
     "openid": {"openid"},
     "profile": {"profile"},
     "email": {"email"},
@@ -2142,6 +2145,23 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
 DEPRECATED_SCOPES = frozenset(DEPRECATED_SCOPE_TRANSLATIONS)
+
+# Scopes Sentry manages as bundles of other scopes. A token holding a bundle gets every scope
+# in it at request time (see sentry.auth.scope_bundles), so a scope added here reaches tokens
+# that already hold the bundle. Stored token scopes are never rewritten.
+SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
+    # Only granular scopes whose endpoints don't write, so the bundle stays read-only as it
+    # grows. Many read scopes also allow writes: membership:read can remove a member. The
+    # exception is recording a visit to a dashboard or saved query, which only updates
+    # visit metadata.
+    "bundle:read_only": frozenset(
+        [
+            "dashboard:read",
+            "saved_query:read",
+            "user_preference:read",
+        ]
+    ),
+}
 
 SENTRY_SCOPE_SETS = (
     (
@@ -2231,6 +2251,13 @@ SENTRY_SCOPE_SETS = (
         (
             "user_preference:read",
             "Read access to your own stars, recent searches, and dismissed prompts.",
+        ),
+    ),
+    (
+        (
+            "bundle:read_only",
+            "Read access to dashboards, saved queries, and your own stars, recent searches, and "
+            "dismissed prompts. Sentry may add more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
