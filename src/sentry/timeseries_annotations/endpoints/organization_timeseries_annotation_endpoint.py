@@ -52,6 +52,7 @@ from sentry.timeseries_annotations.producers.sdk_config_change import (
 from sentry.timeseries_annotations.rarity import annotation_type_counts
 from sentry.timeseries_annotations.service import (
     TimeseriesAnnotationData,
+    bulk_close_region_outage_annotations,
     bulk_create_region_outage_annotations,
     create_timeseries_annotation,
     update_timeseries_annotation,
@@ -299,6 +300,28 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         )
         return Response({"created": created}, status=201)
 
+    def _close_region_outage(self, organization: Organization, data: dict[str, Any]) -> Response:
+        """Close every org's open outage row for one incident, selected by its tags."""
+        if not features.has(
+            "organizations:timeseries-annotations-usecase-outage", organization, actor=None
+        ):
+            raise ResourceDoesNotExist
+
+        incident_tags = data["filters"].get("tags")
+        end_timestamp = data.get("endTimestamp")
+        if not incident_tags or end_timestamp is None:
+            return Response(
+                {"detail": "closing an outage requires filters.tags and endTimestamp"},
+                status=400,
+            )
+
+        closed = bulk_close_region_outage_annotations(
+            incident_tags=incident_tags,
+            end_timestamp=end_timestamp,
+            updated_by_label=OUTAGE_PRODUCER_LABEL,
+        )
+        return Response({"closed": closed})
+
     def put(self, request: Request, organization: Organization) -> Response:
         """
         Update one range annotation selected by id and/or tags.
@@ -312,6 +335,9 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
         data = serializer.validated_data
+
+        if _is_firetower(request):
+            return self._close_region_outage(organization, data)
 
         queryset = self._accessible_ranges(request, organization)
         filters = data["filters"]
