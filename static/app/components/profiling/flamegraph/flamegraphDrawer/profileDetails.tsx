@@ -330,7 +330,6 @@ function ProfileEnvironmentDetails({profileGroup}: {profileGroup: ProfileGroup})
   return (
     <DetailsContainer>
       {Object.entries(ENVIRONMENT_DETAILS_KEY).map(([label, key]) => {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         const value = profileGroup.metadata[key];
         return (
           <DetailsRow key={key}>
@@ -482,7 +481,10 @@ const PROFILE_DETAILS_KEY: Record<string, string> = {
   [t('threads')]: 'threads',
 };
 
-const ENVIRONMENT_DETAILS_KEY: Record<string, string> = {
+const ENVIRONMENT_DETAILS_KEY: Record<
+  string,
+  Exclude<keyof Profiling.Schema['metadata'], 'release'>
+> = {
   [t('model')]: 'deviceModel',
   [t('manufacturer')]: 'deviceManufacturer',
   [t('classification')]: 'deviceClassification',

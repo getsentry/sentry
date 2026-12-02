@@ -558,10 +558,9 @@ const StyledLoadingIndicator = styled(LoadingIndicator)`
   }
 `;
 
-function makeProjectIdLookupTable(projects: Project[]): Record<number, Project> {
-  const table: Record<number, Project> = {};
+function makeProjectIdLookupTable(projects: Project[]): Record<string, Project> {
+  const table: Record<string, Project> = {};
   for (const project of projects) {
-    // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
     table[project.id] = project;
   }
   return table;

@@ -28,7 +28,11 @@ export interface FlamegraphEvents {
   ['zoom at span']: (frame: SpanChartNode, strategy: 'min' | 'exact') => void;
 }
 
-type EventStore = {[K in keyof FlamegraphEvents]: Set<FlamegraphEvents[K]>};
+type EventStore = {
+  [K in keyof FlamegraphEvents]: Set<
+    (...args: ArgumentTypes<FlamegraphEvents[K]>) => void
+  >;
+};
 
 export class CanvasScheduler {
   beforeFrameCallbacks = new Set<DrawFn>();
@@ -77,8 +81,8 @@ export class CanvasScheduler {
     event: K,
     ...args: ArgumentTypes<FlamegraphEvents[K]>
   ): void {
-    for (const handler of this.events[event]) {
-      // @ts-expect-error TS(2556): A spread argument must either have a tuple type or... Remove this comment to see the full error message
+    const handlers: EventStore[K] = this.events[event];
+    for (const handler of handlers) {
       handler(...args);
     }
   }
@@ -114,9 +118,8 @@ export class CanvasScheduler {
       this.onDisposeCallbacks.delete(cb);
       cb();
     }
-    for (const type in this.events) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      this.events[type].clear();
+    for (const handlers of Object.values(this.events)) {
+      handlers.clear();
     }
   }
 
