@@ -21,7 +21,7 @@ import {
   useQueryEmbedEventsTable,
 } from './queryEmbed/queryEmbedQueries';
 import {eventColumns, eventRowKey, QueryEmbedTable} from './queryEmbed/queryEmbedTable';
-import {toPageFilters} from './queryEmbedParams';
+import {hasQueryTransformations, toPageFilters} from './queryEmbedParams';
 import {getSpansQueryTitle} from './spansQueryLink';
 import {
   buildSpansChartQuery,
@@ -45,9 +45,7 @@ function SpansQueryChart({
   const unsupportedTransformations = useHasUnsupportedQueryTransformations(
     data.transformations
   );
-  const hasTransformations =
-    data.transformations?.some(axisTransformations => axisTransformations.length) ??
-    false;
+  const hasTransformations = hasQueryTransformations(data.transformations);
   const query = useQueryEmbedEventsStats(
     buildSpansChartQuery(eventView, data, yAxisFields),
     !hasTransformations

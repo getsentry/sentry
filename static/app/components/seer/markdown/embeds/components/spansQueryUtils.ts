@@ -7,7 +7,12 @@ import {getAggregateAlias} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 
-import {toAggregateFields, toMode, toPageFilters} from './queryEmbedParams';
+import {
+  hasQueryTransformations,
+  toAggregateFields,
+  toMode,
+  toPageFilters,
+} from './queryEmbedParams';
 
 export type SpansQueryData = EmbedOutput<'spansQuery'>;
 
@@ -112,9 +117,7 @@ export function getSpansQueryHref(
 ): string {
   const {query, mode, sort, fields, groupBy, yAxes, transformations, interval} = data;
   const aggregateYAxes =
-    !yAxes?.length &&
-    (mode === 'aggregate' ||
-      transformations?.some(axisTransformations => axisTransformations.length))
+    !yAxes?.length && (mode === 'aggregate' || hasQueryTransformations(transformations))
       ? [DEFAULT_AGGREGATE]
       : yAxes;
 

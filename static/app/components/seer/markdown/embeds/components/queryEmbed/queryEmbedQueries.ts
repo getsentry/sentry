@@ -1,6 +1,7 @@
 import {skipToken, useQuery} from '@tanstack/react-query';
 import type {Query} from 'history';
 
+import {hasQueryTransformations} from 'sentry/components/seer/markdown/embeds/components/queryEmbedParams';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {EventsStats, MultiSeriesEventsStats} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -18,7 +19,7 @@ export function useHasUnsupportedQueryTransformations(
 ) {
   const organization = useOrganization();
   return (
-    Boolean(transformations?.some(axisTransformations => axisTransformations.length)) &&
+    hasQueryTransformations(transformations) &&
     !organization.features.includes('explore-interpolation-and-smoothing')
   );
 }

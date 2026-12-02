@@ -39,6 +39,14 @@ export function toMode(mode: 'samples' | 'aggregate'): Mode {
   return mode === 'aggregate' ? Mode.AGGREGATE : Mode.SAMPLES;
 }
 
+export function hasQueryTransformations(
+  transformations?: ReadonlyArray<readonly string[]>
+): boolean {
+  return (
+    transformations?.some(axisTransformations => axisTransformations.length > 0) ?? false
+  );
+}
+
 /**
  * Explore flattens group-bys and chart aggregates into a single ordered
  * `aggregateField` list. The object literals structurally match the `GroupBy`
@@ -53,12 +61,10 @@ export function toAggregateFields({
   transformations?: ReadonlyArray<readonly string[]>;
   yAxes?: string[];
 }): Array<{groupBy: string} | BaseVisualize> | undefined {
-  const visualizes = transformations?.some(
-    axisTransformations => axisTransformations.length
-  )
+  const visualizes = hasQueryTransformations(transformations)
     ? (yAxes ?? []).map((yAxis, index) =>
         new VisualizeFunction(yAxis, {
-          transformations: transformations[index],
+          transformations: transformations?.[index],
         }).serialize()
       )
     : yAxes?.length
