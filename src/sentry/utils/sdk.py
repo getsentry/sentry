@@ -18,7 +18,13 @@ from rest_framework.request import Request
 
 # Reexport sentry_sdk just in case we ever have to write another shim like we
 # did for raven
-from sentry_sdk import Scope, capture_exception, capture_message, isolation_scope, traces
+from sentry_sdk import (
+    Scope,
+    capture_exception,
+    capture_message,
+    isolation_scope,
+    traces,
+)
 from sentry_sdk.client import get_options
 from sentry_sdk.integrations.django.transactions import LEGACY_RESOLVER
 from sentry_sdk.transport import make_transport
@@ -286,6 +292,7 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
+        metrics_target_per_second=True,
     )
 
     # Remove legacy keys to avoid cross-deploy problems.
@@ -564,7 +571,8 @@ _AMBIGUOUS_ORG_CUTOFF = 50
 
 
 def bind_ambiguous_org_context(
-    orgs: Sequence[Organization] | Sequence[RpcOrganization] | list[str], source: str | None = None
+    orgs: Sequence[Organization] | Sequence[RpcOrganization] | list[str],
+    source: str | None = None,
 ) -> None:
     """
     Add org context information to the scope in the case where the current org might be one of a

@@ -26,7 +26,7 @@ export function SetContractPackageAction({
     // Only register the callback once on mount. setConfirmCallback is recreated
     // on every parent render and updates parent state, so depending on it would
     // cause an infinite render loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   return (

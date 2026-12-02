@@ -21,6 +21,7 @@ import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/con
 import {
   extractTraceMetricFromColumn,
   getTraceMetricDisplayFields,
+  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import {
@@ -36,8 +37,8 @@ import {
 } from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {useTraceMetricItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
-import {useTraceMetricFilter} from 'sentry/views/explore/metrics/hooks/useTraceMetricFilter';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
+import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {combineBaseFieldsWithTags} from './utils/combineBaseFieldsWithEapTags';
@@ -213,9 +214,12 @@ function useTraceMetricsSearchScope() {
     widgetBuilderState.fields
   );
   const traceMetrics =
-    displayFields?.map(extractTraceMetricFromColumn).filter(defined) ?? [];
+    displayFields
+      ?.map(extractTraceMetricFromColumn)
+      .filter(defined)
+      .map(resolveStoredTraceMetric) ?? [];
   const hasMultipleMetrics = hasMultipleMetricsSelected(traceMetrics);
-  const traceMetricFilter = useTraceMetricFilter(traceMetrics[0]);
+  const traceMetricFilter = createTraceMetricFilter(traceMetrics[0]);
   const attributeQuery = hasMultipleMetrics ? undefined : traceMetricFilter;
 
   return {attributeQuery, hasMultipleMetrics, traceMetrics};

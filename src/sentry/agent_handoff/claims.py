@@ -10,6 +10,7 @@ from sentry.agent_handoff.codes import (
     HandoffExpired,
     consume_handoff,
     normalize_handoff_ip,
+    restore_handoff,
 )
 from sentry.agent_handoff.flows import get_flow
 from sentry.agent_handoff.flows.base import InvalidHandoffContext
@@ -91,6 +92,10 @@ def claim_handoff_context(code: str, *, ip_address: str | None) -> ClaimedHandof
         claim = _claim(handoff, same_ip=same_ip)
     except HandoffClaimFailed:
         _record_claim(ClaimOutcome.INVALID, handoff)
+        raise
+    except Exception:
+        # An unexpected error says nothing about the code, so the agent can retry it.
+        restore_handoff(code, handoff)
         raise
     _record_claim(ClaimOutcome.ACCEPTED if same_ip else ClaimOutcome.DEVICE_AUTH_REQUIRED, handoff)
     return claim

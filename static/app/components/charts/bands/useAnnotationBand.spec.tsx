@@ -18,7 +18,7 @@ const buckets = Array.from({length: 10}, (_, index) => ({
 }));
 
 function release(version: string, time: number): AnnotationItem {
-  return {id: version, kind: 'release', start: time, title: version};
+  return {id: version, kind: 'release', category: 'release', start: time, title: version};
 }
 
 function bar(minute: number) {
@@ -146,7 +146,7 @@ describe('useAnnotationBand', () => {
     expect(band.tooltipSection?.(bar(20))).toBeNull();
 
     const {unmount} = render(band.tooltipSection!(bar(5))!);
-    expect(screen.getByText('Releases')).toBeInTheDocument();
+    expect(screen.getByText('Release')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     unmount();
 
@@ -172,7 +172,7 @@ describe('useAnnotationBand', () => {
     expect(screen.getByText('1')).toBeInTheDocument();
   });
 
-  it('passes the annotations of a clicked bucket to onClick, even when it has none', () => {
+  it('passes the range and annotations of a clicked bucket to onClick, even when it has none', () => {
     const onClick = jest.fn();
     const items = [release('1.1.0', 5 * MINUTE), release('1.1.1', 5 * MINUTE)];
     const {result} = renderHookWithProviders(() =>
@@ -184,10 +184,10 @@ describe('useAnnotationBand', () => {
     );
 
     result.current!.onClick?.(5 * MINUTE);
-    expect(onClick).toHaveBeenCalledWith(items);
+    expect(onClick).toHaveBeenCalledWith({...bar(5), items});
 
     result.current!.onClick?.(3 * MINUTE);
-    expect(onClick).toHaveBeenLastCalledWith([]);
+    expect(onClick).toHaveBeenLastCalledWith({...bar(3), items: []});
   });
 
   it('counts ranges that started before the chart and are still running in the first bucket', () => {
@@ -195,6 +195,7 @@ describe('useAnnotationBand', () => {
     const ongoing: AnnotationItem = {
       id: 'ongoing',
       kind: 'timeseriesAnnotation',
+      category: 'sentry_outage',
       start: -5 * MINUTE,
       end: 'ongoing',
       title: 'Ingestion outage',
@@ -205,13 +206,14 @@ describe('useAnnotationBand', () => {
     );
 
     result.current!.onClick?.(0);
-    expect(onClick).toHaveBeenCalledWith([ongoing]);
+    expect(onClick).toHaveBeenCalledWith({...bar(0), items: [ongoing]});
   });
 
-  it('counts each kind in the band on its own tooltip row', () => {
+  it('counts each category in the band on its own tooltip row', () => {
     const flag: AnnotationItem = {
       id: 'flag-1',
       kind: 'flag',
+      category: 'feature_flag_change',
       start: 2 * MINUTE,
       title: 'my-flag',
     };
@@ -224,10 +226,10 @@ describe('useAnnotationBand', () => {
 
     render(result.current!.tooltipSection!(bar(5))!);
 
-    expect(screen.getByText('Releases')).toBeInTheDocument();
+    expect(screen.getByText('Release')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('Flags')).toBeInTheDocument();
+    expect(screen.getByText('Feature flags')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('Changes')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sentry outage')).not.toBeInTheDocument();
   });
 });

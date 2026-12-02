@@ -85,7 +85,7 @@ export function IssueExceptionStackTrace({
 
   if (view === 'raw') {
     return (
-      <Container border="primary" radius="md">
+      <Container borderColor="primary" radius="md">
         <RawStackTraceText>
           {formatExceptionsAsText({
             exceptions,
@@ -145,7 +145,7 @@ export function IssueExceptionStackTrace({
           exceptions.length
         )}
       </Text>
-      <Separator orientation="horizontal" border="primary" />
+      <Separator orientation="horizontal" borderColor="primary" />
       {exceptions.map((exception, index) => {
         if (
           exception.mechanism?.parent_id !== undefined &&

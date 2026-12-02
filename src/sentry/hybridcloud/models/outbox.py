@@ -235,7 +235,7 @@ class OutboxBase(Model):
             )
 
         tags = {"category": OutboxCategory(self.category).name, **self._silo_and_type_tags()}
-        metrics.incr("outbox.saved", 1, tags=tags)
+        metrics.incr("outbox.saved", 1, tags=tags, sample_rate=1.0)
         super().save(*args, **kwargs)
 
     def _drain_shard_with_metrics(self) -> None:
@@ -248,7 +248,7 @@ class OutboxBase(Model):
         except Exception:
             logger.exception("outbox.sync_drain_caller_tag.failed")
             tags["caller"] = "unknown"
-        with metrics.timer("outbox.sync_shard_drain.duration", tags=tags):
+        with metrics.timer("outbox.sync_shard_drain.duration", tags=tags, sample_rate=1.0):
             self.drain_shard()
 
     @contextlib.contextmanager
@@ -293,6 +293,7 @@ class OutboxBase(Model):
                 datetime.datetime.now(tz=datetime.UTC).timestamp()
                 - first_coalesced.date_added.timestamp(),
                 tags=tags,
+                sample_rate=1.0,
             )
 
         yield coalesced
@@ -334,18 +335,20 @@ class OutboxBase(Model):
                     coalesced_id=coalesced_id, coalesced_count=coalesced_older_count
                 )
 
-            metrics.incr("outbox.processed", deleted_count, tags=tags)
+            metrics.incr("outbox.processed", deleted_count, tags=tags, sample_rate=1.0)
             metrics.timing(
                 "outbox.processing_lag",
                 datetime.datetime.now(tz=datetime.UTC).timestamp()
                 - first_coalesced.scheduled_from.timestamp(),
                 tags=tags,
+                sample_rate=1.0,
             )
             metrics.timing(
                 "outbox.coalesced_net_processing_time",
                 datetime.datetime.now(tz=datetime.UTC).timestamp()
                 - first_coalesced.date_added.timestamp(),
                 tags=tags,
+                sample_rate=1.0,
             )
 
     def _maybe_log_unexpected_coalescing(self, coalesced_id: int, coalesced_count: int) -> None:
@@ -400,6 +403,7 @@ class OutboxBase(Model):
                             "synchronous": int(is_synchronous_flush),
                             **coalesced._silo_and_type_tags(),
                         },
+                        sample_rate=1.0,
                     ),
                     traces.start_span(
                         name="outbox.process", attributes={"sentry.op": "outbox.process"}
