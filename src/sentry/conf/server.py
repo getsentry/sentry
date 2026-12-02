@@ -603,6 +603,10 @@ COOP_ENABLED = False
 COOP_REPORT_ONLY = True
 COOP_REPORT_TO: str | None = None
 
+NEL_REPORT_TO: str | None = None
+NEL_SUCCESS_FRACTION = 0.0
+NEL_FAILURE_FRACTION = 1.0
+
 TRUSTED_TYPES_ENABLED = False
 TRUSTED_TYPES_POLICIES: list[str] = []
 TRUSTED_TYPES_REPORT_URI: str | None = None
@@ -3457,6 +3461,12 @@ SENTRY_PROJECT_COUNTER_STATEMENT_TIMEOUT = 1000
 SENTRY_EXTRA_WORKERS: MutableSequence[str] = []
 
 SAMPLED_DEFAULT_RATE = 0.00075
+
+# Sample rate for backend traces that continue a sampled trace from sentry-cli. The CLI
+# and the bundler plugins that drive it sample every trace, and one upload fans out into
+# many chunk-upload and assemble requests and tasks, so inheriting their decision uses
+# unnecessary span quota.
+SENTRY_CLI_APM_SAMPLING: float = 1 if DEBUG else SAMPLED_DEFAULT_RATE
 
 # A set of extra URLs to sample
 ADDITIONAL_SAMPLED_URLS: dict[str, float] = {}

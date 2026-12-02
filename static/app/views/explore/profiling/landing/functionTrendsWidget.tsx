@@ -1,7 +1,6 @@
 import type {ReactNode} from 'react';
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 import type {Theme} from '@emotion/react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
@@ -13,6 +12,7 @@ import {Stack, Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import type {CursorHandler} from '@sentry/scraps/pagination';
 import {Pagination} from '@sentry/scraps/pagination';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import ChartZoom from 'sentry/components/charts/chartZoom';
@@ -378,7 +378,7 @@ interface FunctionTrendsChartProps {
 
 function FunctionTrendsChart({func, trendFunction}: FunctionTrendsChartProps) {
   const {selection} = usePageFilters();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   const series: Series[] = useMemo(() => {
     const trendSeries = {

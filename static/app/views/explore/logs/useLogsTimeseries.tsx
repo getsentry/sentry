@@ -3,6 +3,7 @@ import {useCallback} from 'react';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {
   useProgressiveQuery,
@@ -82,8 +83,9 @@ function useLogsTimeseriesImpl({
 }: UseLogsTimeseriesImplOptions) {
   const request = useLogsTimeseriesRequest({enabled, queryExtras, timeseriesIngestDelay});
 
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.OURLOGS);
   const timeseriesResult = useSortedTimeSeries(
-    request,
+    {...request, skipCache},
     'api.explore.ourlogs-timeseries',
     DiscoverDatasets.OURLOGS
   );
