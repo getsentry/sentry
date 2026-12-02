@@ -1,4 +1,5 @@
 import type {ComponentProps} from 'react';
+import {Outlet} from 'react-router';
 import {ConfigFixture} from 'sentry-fixture/config';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
@@ -6,7 +7,9 @@ import {UserFixture} from 'sentry-fixture/user';
 import {fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {TimeRangeSelector} from 'sentry/components/timeRangeSelector';
+import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
+import * as analytics from 'sentry/utils/analytics';
 
 const organization = OrganizationFixture({features: ['open-membership']});
 
@@ -132,8 +135,26 @@ describe('TimeRangeSelector', () => {
     });
   });
 
-  it('keeps time inputs focused while interacting with them', async () => {
-    render(<ExampleTimeRangeSelector />);
+  it('keeps time inputs focused and tracks changes with the route pattern', async () => {
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+    render(<Outlet />, {
+      initialRouterConfig: {
+        location: {pathname: '/organizations/org-slug/issues/123/events/abc/'},
+        route: '/',
+        children: [
+          translateSentryRoute({
+            path: '/organizations/:orgId/issues/:groupId/',
+            children: [
+              {
+                children: [
+                  {path: 'events/:eventId/', component: ExampleTimeRangeSelector},
+                ],
+              },
+            ],
+          }),
+        ],
+      },
+    });
 
     await userEvent.click(screen.getByRole('button', {expanded: false}));
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
@@ -145,6 +166,16 @@ describe('TimeRangeSelector', () => {
     await userEvent.click(screen.getByTestId('endTime'));
     fireEvent.change(screen.getByTestId('endTime'), {target: {value: '05:00'}});
     expect(screen.getByTestId('endTime')).toHaveFocus();
+
+    for (const fieldChanged of ['start', 'end']) {
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'dateselector.time_changed',
+        expect.objectContaining({
+          field_changed: fieldChanged,
+          path: '/organizations/:orgId/issues/:groupId/events/:eventId/',
+        })
+      );
+    }
   });
 
   it('switches from relative to absolute and then toggling UTC (starting with UTC)', async () => {
