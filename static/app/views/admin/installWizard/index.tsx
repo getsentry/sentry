@@ -86,12 +86,14 @@ function getWizardSections(options: InstallWizardOptions): WizardSection[] {
           return [];
         }
         const {required, allowEmpty} = option.field;
+        const requireExplicitChoice =
+          definition.type === 'radio' && !!definition.requireExplicitChoice;
         return [
           {
             definition,
             name: toFieldName(definition.key),
             option,
-            required: required && !allowEmpty,
+            required: (required && !allowEmpty) || requireExplicitChoice,
           },
         ];
       }),

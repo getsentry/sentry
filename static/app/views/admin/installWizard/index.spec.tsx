@@ -136,6 +136,47 @@ describe('InstallWizard', () => {
     ).not.toBeChecked();
   });
 
+  it('does not save until a Usage Statistics option is chosen', async () => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      match: [MockApiClient.matchQuery({query: 'is:required'})],
+      body: InstallWizardFixture({
+        'beacon.anonymous': {
+          field: {required: true, disabled: false, allowEmpty: true, isSet: false},
+        },
+      }),
+    });
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      method: 'PUT',
+    });
+    const onConfigured = jest.fn();
+
+    render(<InstallWizard onConfigured={onConfigured} />);
+
+    expect((await screen.findByText('Usage Statistics')).parentElement).toHaveTextContent(
+      'Usage Statistics(required)'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(await screen.findByText('Field is required')).toBeInTheDocument();
+    expect(saveRequest).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      screen.getByRole('radio', {
+        name: 'Send my contact information along with usage statistics',
+      })
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    await waitFor(() => expect(onConfigured).toHaveBeenCalled());
+    expect(saveRequest).toHaveBeenCalledWith(
+      '/internal/options/',
+      expect.objectContaining({data: {'beacon.anonymous': 'false'}})
+    );
+  });
+
   it('saves only the missing options and calls onConfigured', async () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
