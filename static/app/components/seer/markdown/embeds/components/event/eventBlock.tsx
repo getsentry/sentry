@@ -20,7 +20,7 @@ import {groupEventApiOptions} from 'sentry/views/issueDetails/utils';
 import {EventTagView} from './eventViews/tag';
 import {EventTagsView} from './eventViews/tags';
 import {getEventLinkTitle} from './eventLink';
-import {makeEventPathname, makeIssueDistributionsPathname} from './eventPathnames';
+import {makeEventPathname, makeIssueDistributionsUrl} from './eventPathnames';
 
 type EventData = EmbedOutput<'event'>;
 
@@ -102,7 +102,7 @@ export default function SeerEventBlock({id, issueId, shortId, view, tagKeys}: Ev
     issueId,
     eventId: id,
   });
-  const distributionsHref = makeIssueDistributionsPathname({
+  const distributionsHref = makeIssueDistributionsUrl({
     organizationSlug: organization.slug,
     issueId,
   });

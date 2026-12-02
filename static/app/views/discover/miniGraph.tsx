@@ -1,9 +1,10 @@
 import {memo} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import type {Location} from 'history';
 import isEqual from 'lodash/isEqual';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -112,7 +113,7 @@ function getChartComponent(
 function MiniGraph(props: Props) {
   const {referrer} = props;
   const api = useApi();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {
     query,
     start,

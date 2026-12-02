@@ -1,9 +1,10 @@
 import {useMemo} from 'react';
-import {useTheme, type Theme} from '@emotion/react';
+import type {Theme} from '@emotion/react';
 import type {CustomSeriesRenderItem} from 'echarts';
 import sortedLastIndex from 'lodash/sortedLastIndex';
 
 import {Stack} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
   ANNOTATION_CATEGORIES,
@@ -117,7 +118,7 @@ interface UseAnnotationBandParams {
   buckets: BandBucket[];
   barsPerBucket?: number;
   items?: readonly AnnotationItem[];
-  onClick?: (items: AnnotationItem[]) => void;
+  onClick?: (bucket: AnnotationBucket) => void;
 }
 
 /**
@@ -131,7 +132,7 @@ export function useAnnotationBand({
   items,
   onClick,
 }: UseAnnotationBandParams): ChartBand | null {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(() => {
     const annotationBuckets = withEarlierRanges(
@@ -171,7 +172,7 @@ export function useAnnotationBand({
       onClick: start => {
         const bucket = bucketsByStart.get(start);
         if (bucket) {
-          onClick?.(bucket.items);
+          onClick?.(bucket);
         }
       },
       tooltipSection: hovered => {

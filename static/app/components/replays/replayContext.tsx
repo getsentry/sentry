@@ -7,11 +7,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {Replayer, ReplayerEvents} from '@sentry/rrweb';
 import type {Mirror} from '@sentry/rrweb-snapshot';
 import isEqual from 'lodash/isEqual';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
@@ -239,7 +240,7 @@ export function Provider({
   const [prefs] = useReplayPrefs();
   const initialPrefsRef = useRef(prefs); // don't re-mount the player when prefs change, instead there's a useEffect
 
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const oldEvents = usePrevious(events);
   // Note we have to check this outside of hooks, see `usePrevious` comments
   const hasNewEvents = !hasSameFrames(events, oldEvents);

@@ -277,22 +277,26 @@ export function SeerExplorerContent({
     sessionData.owner_user_id.toString() !== user.id;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
-  // React Compiler could not prove this memoization is preserved; it bails out on
-  // code this callback depends on. Revisit once those bailouts are fixed.
-  // oxlint-disable-next-line react/preserve-manual-memoization
+  const canRetry =
+    sessionData?.status === 'processing' || sessionData?.status === 'error';
+  const inputRevision = sessionData?.input_revision;
   const retryTarget = useMemo(() => {
-    for (let index = blocks.length - 1; index >= 0; index--) {
-      const block = blocks[index];
-      if (block?.message.role === 'user' && block.message.content?.trim()) {
-        return {
-          insertIndex: index,
-          query: block.message.content,
-          chatPrompt: getBlockChatPrompt(block),
-        };
-      }
+    if (!canRetry) {
+      return null;
     }
-    return null;
-  }, [blocks]);
+    const insertIndex = blocks.findLastIndex(block => block.message.role === 'user');
+    const block = blocks[insertIndex];
+    if (!block?.message.content?.trim()) {
+      return null;
+    }
+    return {
+      blockId: block.id,
+      inputRevision,
+      insertIndex,
+      query: block.message.content,
+      chatPrompt: getBlockChatPrompt(block),
+    };
+  }, [blocks, canRetry, inputRevision]);
   const isAwaitingUserInput = sessionData?.status === 'awaiting_user_input';
   const pendingInput = sessionData?.pending_user_input ?? null;
   const isAgentWriteApprovalPending =
@@ -480,10 +484,10 @@ export function SeerExplorerContent({
     if (showLoadError) {
       // The open run failed to load, so appending to it would post into a dead run.
       // A forwarded query still deserves an answer: start it in a fresh one.
-      sendMessage(query, 0, null);
+      sendMessage(query, undefined, null);
       return;
     }
-    sendMessage(query, blocks.length);
+    sendMessage(query);
   }, [
     initialQuery,
     appendInitialQuery,
@@ -493,7 +497,6 @@ export function SeerExplorerContent({
     showLoadError,
     sendMessage,
     setInputValue,
-    blocks.length,
   ]);
 
   // The panel is already open here, so append by default; a `null` run id is how
@@ -501,7 +504,7 @@ export function SeerExplorerContent({
   const postMessage = useCallback(
     (query: string, options?: SendMessageOptions) => {
       if (options?.newChat) {
-        sendMessage(query, 0, null);
+        sendMessage(query, undefined, null);
         return;
       }
       sendMessage(query);
@@ -670,7 +673,7 @@ export function SeerExplorerContent({
       }
       return;
     }
-    sendMessage(text, blocks.length);
+    sendMessage(text);
     clearInput();
     userScrolledUpRef.current = false;
   }, [
@@ -680,7 +683,6 @@ export function SeerExplorerContent({
     pendingRestart,
     startInvestigation,
     sendMessage,
-    blocks.length,
     clearInput,
   ]);
 
@@ -725,12 +727,8 @@ export function SeerExplorerContent({
       return;
     }
     // Seer rebuilds the retried message from this request, so resend the question it answered.
-    sendMessage(
-      retryTarget.query,
-      retryTarget.insertIndex,
-      undefined,
-      retryTarget.chatPrompt
-    );
+    const {query, chatPrompt: retryChatPrompt, ...retry} = retryTarget;
+    sendMessage(query, retry, undefined, retryChatPrompt);
     userScrolledUpRef.current = false;
   }, [readOnly, isSendBlocked, retryTarget, sendMessage]);
 

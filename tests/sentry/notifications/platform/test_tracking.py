@@ -223,6 +223,14 @@ class RecordEngagementTest(TestCase):
             NotificationLink.FEEDBACK,
         ),
         ("https://acme.sentry.io/feedback/?feedbackSlug=backend%3A1", NotificationLink.FEEDBACK),
+        (
+            "https://sentry.io/organizations/acme/issues/feedback/?feedbackSlug=backend%3A1&project=2",
+            NotificationLink.FEEDBACK,
+        ),
+        (
+            "https://acme.sentry.io/issues/feedback/?feedbackSlug=backend%3A1",
+            NotificationLink.FEEDBACK,
+        ),
         ("https://acme.sentry.io/monitors/alerts/3/", NotificationLink.ALERT),
         ("https://acme.sentry.io/monitors/3/", NotificationLink.ALERT),
         ("https://acme.sentry.io/alerts/rules/details/3/", NotificationLink.ALERT),

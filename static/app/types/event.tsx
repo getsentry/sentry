@@ -871,11 +871,6 @@ interface FrameVariableBase {
   name: string;
   /** Annotations for this value; len is the original string or collection length. */
   meta?: Partial<Meta>;
-  /**
-   * Addresses of the native pointers that were dereferenced to reach this value,
-   * outermost first.
-   */
-  pointerAddresses?: readonly string[];
   /** Native type label, when provided separately by Symbolicator. */
   type?: string;
 }
@@ -903,7 +898,7 @@ interface FrameVariableUnavailable extends FrameVariableBase {
  * Renderer model built from frame.vars. Here `kind` selects the display representation,
  * unlike NativeFrameVariable.kind, which describes local variables and parameters.
  * Legacy native strings are preserved verbatim; Symbolicator's native payloads supply
- * a separate type label, the pointer chain and an already-formatted value.
+ * a separate type label and an already-formatted value.
  */
 export type FrameVariable =
   | FrameVariableCollection

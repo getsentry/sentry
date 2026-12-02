@@ -1,8 +1,8 @@
+import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
 
 import {useTimezone} from '@sentry/scraps/dateTime';
-import {EmptyState} from '@sentry/scraps/emptyState';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
 import type {TableColumnConfig} from '@sentry/scraps/table';
@@ -19,6 +19,7 @@ import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Release} from 'sentry/types/release';
 
+import type {AnnotationCategoryColors} from './annotationCategoryColors';
 import {useReleaseDetails} from './useReleaseDetails';
 
 const COLUMNS: TableColumnConfig[] = [
@@ -29,49 +30,52 @@ const COLUMNS: TableColumnConfig[] = [
 ];
 
 interface AnnotationsListProps {
+  colors: AnnotationCategoryColors;
   onPageChange: (page: number) => void;
+  onRowHover: (item: AnnotationItem | null) => void;
   page: number;
   pageCount: number;
   rows: readonly AnnotationItem[];
-  isFiltered?: boolean;
+  isRowSelected?: (item: AnnotationItem) => boolean;
 }
 
 export function AnnotationsList({
   rows,
+  colors,
   page,
   pageCount,
-  isFiltered = false,
   onPageChange,
+  onRowHover,
+  isRowSelected,
 }: AnnotationsListProps) {
   const {selection} = usePageFilters();
   const userTimezone = useTimezone();
   const timezone = selection.datetime.utc ? 'UTC' : userTimezone;
   const releasesByVersion = useReleaseDetails(rows);
 
-  if (rows.length === 0) {
-    return (
-      <EmptyState
-        title={t('No annotations')}
-        description={
-          isFiltered
-            ? t('No annotations match the selected types.')
-            : t('There are no annotations in this time range.')
-        }
-      />
-    );
-  }
-
   return (
     <Stack>
       <SimpleTable aria-label={t('Annotations')} columns={COLUMNS}>
         {rows.map(item => {
           const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
-          const Row = item.pinned ? PinnedRow : SimpleTable.Row;
           return (
-            <Row key={item.id}>
+            <AnnotationRow
+              key={item.id}
+              pinned={item.pinned ?? false}
+              data-selected={isRowSelected?.(item) || undefined}
+              tabIndex={0}
+              onMouseEnter={() => onRowHover(item)}
+              onMouseLeave={() => onRowHover(null)}
+              onFocus={() => onRowHover(item)}
+              onBlur={() => onRowHover(null)}
+            >
               <SimpleTable.RowCell>
                 <Tooltip title={label} skipWrapper>
-                  <CategoryIcon size="xs" variant="muted" aria-label={label} />
+                  <CategoryIcon
+                    size="xs"
+                    aria-label={label}
+                    style={{color: colors[item.category]}}
+                  />
                 </Tooltip>
               </SimpleTable.RowCell>
               <SimpleTable.RowCell>
@@ -88,7 +92,7 @@ export function AnnotationsList({
                   <IconPin isSolid size="xs" variant="accent" aria-label={t('Pinned')} />
                 ) : null}
               </SimpleTable.RowCell>
-            </Row>
+            </AnnotationRow>
           );
         })}
       </SimpleTable>
@@ -125,7 +129,24 @@ function AnnotationDescription({
   }
 }
 
-// Placeholder treatment for pinned rows until the design settles.
-const PinnedRow = styled(SimpleTable.Row)`
-  background: ${p => p.theme.tokens.background.transparent.accent.muted};
+const AnnotationRow = styled(SimpleTable.Row, {
+  shouldForwardProp: prop => prop !== 'pinned',
+})<{pinned: boolean}>`
+  /* Placeholder treatment for pinned rows until the design settles */
+  ${p =>
+    p.pinned &&
+    css`
+      background: ${p.theme.tokens.background.transparent.accent.muted};
+    `}
+
+  /* Rows in the stretch of the clicked chip */
+  &[data-selected] {
+    background: ${p => p.theme.tokens.background.transparent.neutral.muted};
+    box-shadow: inset 2px 0 0 ${p => p.theme.tokens.graphics.accent.vibrant};
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
+  }
 `;
