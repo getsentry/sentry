@@ -52,7 +52,7 @@ export function SponsorshipAction({
   // Disable the confirm button on mount only
   useEffect(() => {
     disableConfirmButton(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleChange = (value: string | null) => {

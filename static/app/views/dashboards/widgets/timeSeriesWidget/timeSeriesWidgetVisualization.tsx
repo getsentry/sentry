@@ -19,6 +19,7 @@ import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {useBandTooltips} from 'sentry/components/charts/bands/bandTooltip';
+import type {AnnotationBucket} from 'sentry/components/charts/bands/bucketAnnotations';
 import {mergeChartBands} from 'sentry/components/charts/bands/mergeChartBands';
 import {useAnnotationBand} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
@@ -91,7 +92,7 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
 
   /**
    * Releases, flag changes, and other annotations, drawn as a band under the
-   * plot that marks each chart bucket with annotations. Buckets with a severe
+   * plot that marks each chart bucket with annotations. Buckets with a pinned
    * annotation also get a marker on the plot.
    */
   annotations?: AnnotationItem[];
@@ -137,9 +138,9 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   legendSelection?: LegendSelection;
 
   /**
-   * Called with the annotations of a bucket when it's clicked in the annotations band.
+   * Called with a bucket's range and annotations when it's clicked in the annotations band.
    */
-  onAnnotationClick?: (items: AnnotationItem[]) => void;
+  onAnnotationClick?: (bucket: AnnotationBucket) => void;
 
   /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
@@ -471,7 +472,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
                 align="center"
                 gap="sm"
                 background="secondary"
-                borderBottom="secondary"
+                borderBottomColor="secondary"
                 padding="md xl"
               >
                 <IconWarning size="xs" variant="muted" aria-hidden />

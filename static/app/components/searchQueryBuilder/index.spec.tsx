@@ -1605,6 +1605,53 @@ describe('SearchQueryBuilder', () => {
       expect(screen.queryByRole('row', {name: '('})).not.toBeInTheDocument();
     });
 
+    it.each([
+      ['browser.name:firefox (custom_tag_name:123)', 'browser.name:firefox'],
+      ['browser.name:firefox ( ( custom_tag_name:123 ) )', 'browser.name:firefox'],
+      ['(browser.name:firefox custom_tag_name:123)', '(browser.name:firefox )'],
+    ])(
+      'removes only parens left empty when removing a filter from %s',
+      async (initialQuery, expectedQuery) => {
+        const mockOnChange = jest.fn();
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            onChange={mockOnChange}
+            initialQuery={initialQuery}
+          />
+        );
+
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Remove filter: custom_tag_name'})
+        );
+
+        expect(mockOnChange).toHaveBeenCalledWith(expectedQuery, expect.anything());
+      }
+    );
+
+    it('focuses where the parens were when removing the only filter inside them', async () => {
+      const mockOnChange = jest.fn();
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          onChange={mockOnChange}
+          initialQuery="browser.name:firefox (custom_tag_name:123) browser.name:chrome"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Remove filter: custom_tag_name'})
+      );
+
+      expect(mockOnChange).toHaveBeenCalledWith(
+        'browser.name:firefox browser.name:chrome',
+        expect.anything()
+      );
+      expect(
+        screen.getAllByRole('combobox', {name: 'Add a search term'})[1]
+      ).toHaveFocus();
+    });
+
     describe('logic ops', () => {
       it('can remove logic selector by clicking the delete button', async () => {
         render(<SearchQueryBuilder {...defaultProps} initialQuery="OR" />);
@@ -2486,6 +2533,34 @@ describe('SearchQueryBuilder', () => {
       await userEvent.keyboard('{backspace}{backspace}');
 
       expect(screen.queryByRole('row', {name: '('})).not.toBeInTheDocument();
+    });
+
+    it('removes enclosing parens when the only selected filter inside them is deleted', async () => {
+      const mockOnChange = jest.fn();
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          onChange={mockOnChange}
+          initialQuery="browser.name:firefox (custom_tag_name:123)"
+        />
+      );
+
+      await userEvent.click(
+        screen.getAllByRole('combobox', {name: 'Add a search term'}).at(-2)!
+      );
+      await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+      await waitFor(() => {
+        expect(screen.getByRole('row', {name: 'custom_tag_name:123'})).toHaveAttribute(
+          'aria-selected',
+          'true'
+        );
+      });
+      await userEvent.keyboard('{backspace}');
+
+      expect(mockOnChange).toHaveBeenCalledWith(
+        'browser.name:firefox',
+        expect.anything()
+      );
     });
 
     it('can remove logic ops with the keyboard', async () => {
@@ -3576,7 +3651,6 @@ describe('SearchQueryBuilder', () => {
           <SearchQueryBuilder
             {...defaultProps}
             onChange={mockOnChange}
-            /* oxlint-disable-next-line react/jsx-curly-brace-presence -- Preserve the escaped string exactly. */
             initialQuery={'browser.name:[foo*,bar\\*,Chrome]'}
           />
         );
@@ -3596,11 +3670,7 @@ describe('SearchQueryBuilder', () => {
 
       it('renders an escaped asterisk with the escape visible in the filter chip', async () => {
         render(
-          <SearchQueryBuilder
-            {...defaultProps}
-            /* oxlint-disable-next-line react/jsx-curly-brace-presence -- Preserve the escaped string exactly. */
-            initialQuery={'browser.name:foo\\*'}
-          />
+          <SearchQueryBuilder {...defaultProps} initialQuery={'browser.name:foo\\*'} />
         );
 
         expect(
@@ -9290,8 +9360,8 @@ describe('SearchQueryBuilder', () => {
         .fn()
         .mockResolvedValue([
           {
-            key: 'app.vitals.start.warm.value',
-            name: 'app.vitals.start.warm.value',
+            key: 'some.attribute.value',
+            name: 'some.attribute.value',
             kind: FieldKind.MEASUREMENT,
           },
         ]);
@@ -9306,13 +9376,13 @@ describe('SearchQueryBuilder', () => {
       );
 
       await userEvent.click(getLastInput());
-      await userEvent.keyboard('app.vitals');
+      await userEvent.keyboard('some.attribute');
       await userEvent.click(
-        await screen.findByRole('option', {name: 'app.vitals.start.warm.value'})
+        await screen.findByRole('option', {name: 'some.attribute.value'})
       );
 
       expect(
-        await screen.findByRole('row', {name: 'app.vitals.start.warm.value:>100'})
+        await screen.findByRole('row', {name: 'some.attribute.value:>100'})
       ).toBeInTheDocument();
     });
 

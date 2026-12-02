@@ -13,6 +13,7 @@ import {defined} from 'sentry/utils/defined';
 import {DurationUnit} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useFetchSpanTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -151,8 +152,10 @@ export function SpansHeatMap({
     enabled: !isYBoundsPending,
   });
 
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.SPANS);
   const percentiles = useFetchSpanTimeSeries(
     {
+      skipCache,
       yAxis: PERCENTILES.map(aggregate => `${aggregate}(${yAxis})` as const),
       query,
       interval: bucketDimensions?.interval ?? undefined,

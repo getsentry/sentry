@@ -66,7 +66,7 @@ FULL_SUITE_TRIGGERS: list[str | re.Pattern[str]] = [
     re.compile(
         r"^\.github/workflows/scripts/([^/]*acceptance[^/]*|install-chrome-for-testing\.sh"
         r"|bootstrap-snuba\.py|kafka-topics-healthcheck\.sh|monitor-resources\.py"
-        r"|parse-pr-files\.py|count_test_items\.py|selected_tests_common\.py)$"
+        r"|list-pr-files\.py|count_test_items\.py|selected_tests_common\.py)$"
     ),
     "Makefile",
     "setup.cfg",

@@ -210,10 +210,4 @@ Add an integration under `src/sentry/integrations/{name}/`. Subclass `Integratio
 
 ## Python Typing
 
-Use abstract types for input parameters (e.g. `Sequence` over `list`) and specific return types (e.g. `list` over `Sequence`). Import from `collections.abc`, not `typing`, when available (`from collections.abc import Sequence`).
-
-```python
-# Good: Abstract input types, specific return types
-def process_items(items: Sequence[Item]) -> list[ProcessedItem]:
-    return [process(item) for item in items]
-```
+Follow the [Python typing guidelines](../docs/python-typing.md).

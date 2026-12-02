@@ -502,9 +502,8 @@ describe('Dashboards > Detail', () => {
 
     it('renames from the actions menu without touching widgets', async () => {
       MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/dashboards/',
+        url: '/organizations/org-slug/dashboards/starred/',
         body: [DashboardFixture([], {id: '1', title: 'Custom Errors'})],
-        match: [MockApiClient.matchQuery({filter: 'onlyFavorites'})],
       });
 
       render(
@@ -533,9 +532,8 @@ describe('Dashboards > Detail', () => {
         body: DashboardFixture(widgets, {id: '1', title: 'Renamed Dashboard'}),
       });
       MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/dashboards/',
+        url: '/organizations/org-slug/dashboards/starred/',
         body: [DashboardFixture([], {id: '1', title: 'Renamed Dashboard'})],
-        match: [MockApiClient.matchQuery({filter: 'onlyFavorites'})],
       });
 
       await userEvent.click(screen.getByRole('button', {name: 'Dashboard actions'}));
@@ -1221,8 +1219,8 @@ describe('Dashboards > Detail', () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/dashboards/',
         method: 'POST',
-        statusCode: 400,
-        body: {detail: 'Invalid dashboard'},
+        statusCode: 500,
+        body: {detail: 'Internal error'},
       });
       render(<CreateDashboard />, {
         ...makeDashboardRouterConfig({
@@ -1243,6 +1241,74 @@ describe('Dashboards > Detail', () => {
       });
       expect(setTagSpy).toHaveBeenCalledWith('seer.run_id', '123');
       setTagSpy.mockRestore();
+    });
+
+    it('logs instead of reporting an error when a generated dashboard save returns a 403', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 403,
+        body: {detail: 'You do not have permission'},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.logger.warn).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            seer_run_id: 123,
+            status: 403,
+            response: JSON.stringify({detail: 'You do not have permission'}),
+          }
+        );
+      });
+      expect(Sentry.captureMessage).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
+    });
+
+    it('reports an error with the response body when a generated dashboard save returns a 400', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/',
+        method: 'POST',
+        statusCode: 400,
+        body: {widgets: ['Invalid widget']},
+      });
+      render(<CreateDashboard />, {
+        ...makeDashboardRouterConfig({
+          pathname: '/organizations/org-slug/dashboards/new/',
+          route: DASHBOARD_NEW_ROUTE,
+          query: {seerRunId: '123'},
+        }),
+        organization: initialData.organization,
+      });
+
+      await userEvent.click(await screen.findByText('Save and Finish'));
+
+      await waitFor(() => {
+        expect(Sentry.captureMessage).toHaveBeenCalledWith(
+          'Generated dashboard failed to save',
+          {
+            extra: expect.objectContaining({
+              response: JSON.stringify({widgets: ['Invalid widget']}),
+            }),
+          }
+        );
+      });
+      expect(Sentry.logger.warn).not.toHaveBeenCalledWith(
+        'Generated dashboard failed to save',
+        expect.anything()
+      );
     });
 
     it('opens the widget viewer with saved dashboard filters', async () => {

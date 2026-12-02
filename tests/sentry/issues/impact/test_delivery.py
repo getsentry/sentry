@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from unittest.mock import MagicMock, patch
+
 from sentry.issues.action_log.types import ActionSource, ImpactAssessmentAction
 from sentry.issues.impact.delivery import deliver_impact_assessment
 from sentry.issues.impact.types import IMPACT_FEATURE_ID
@@ -46,6 +48,7 @@ class DeliverImpactAssessmentTest(TestCase):
                     ],
                 },
                 error=None,
+                prompt_version="3",
             )
 
         entry = GroupActionLogEntry.objects.get(
@@ -59,6 +62,49 @@ class DeliverImpactAssessmentTest(TestCase):
         assert action.citations[0].source == "event"
         assert action.citations[0].reference == f"entire-event:{'a' * 32}"
         assert action.citations[0].claim == "The request failed before order creation."
+        assert action.run_uuid == str(self.agent_run.run.uuid)
+        assert action.prompt_version == "3"
+
+    @patch("sentry.issues.impact.delivery.trigger_smart_assignment_for_impact")
+    def test_triggers_smart_assignment_with_score(self, mock_trigger: MagicMock) -> None:
+        with self.feature("projects:issue-action-log-write-to-db"), outbox_runner():
+            deliver_impact_assessment(
+                organization_id=self.organization.id,
+                run_uuid=self.agent_run.run.uuid,
+                status="completed",
+                result={
+                    "score": 85,
+                    "description": "Users cannot submit an order.",
+                    "citations": [
+                        {
+                            "source": "event",
+                            "reference": f"entire-event:{'a' * 32}",
+                            "claim": "The request failed before order creation.",
+                        }
+                    ],
+                },
+                error=None,
+            )
+
+        mock_trigger.assert_called_once()
+        assert mock_trigger.call_args.kwargs["group"] == self.group
+        action = mock_trigger.call_args.kwargs["action"]
+        assert isinstance(action, ImpactAssessmentAction)
+        assert action.score == 85
+
+    @patch("sentry.issues.impact.delivery.trigger_smart_assignment_for_impact")
+    def test_failed_delivery_does_not_trigger_smart_assignment(
+        self, mock_trigger: MagicMock
+    ) -> None:
+        deliver_impact_assessment(
+            organization_id=self.organization.id,
+            run_uuid=self.agent_run.run.uuid,
+            status="error",
+            result=None,
+            error="agent failed",
+        )
+
+        mock_trigger.assert_not_called()
 
     def test_completed_delivery_is_idempotent(self) -> None:
         for _ in range(2):

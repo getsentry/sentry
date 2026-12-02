@@ -5,7 +5,7 @@ import {Button} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {InfoText} from '@sentry/scraps/info';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -119,7 +119,7 @@ export function FrameVariablesTree({
       {variables.map((variable, index) => (
         <Container
           key={variable.name}
-          borderBottom={index < variables.length - 1 ? 'secondary' : undefined}
+          borderBottomColor={index < variables.length - 1 ? 'secondary' : undefined}
         >
           <Variable
             variable={variable}
@@ -221,26 +221,6 @@ function Variable({
       </Text>
     ));
 
-  const showsValue = !isCollection || !hasChildren || !expanded;
-  const pointerChain = variable.pointerAddresses?.join(' → ');
-  const value = isCollection ? (
-    showsValue &&
-    (hasChildren ? (
-      <SummaryButton
-        variant="transparent"
-        size="zero"
-        aria-label={t('Expand %s', name)}
-        onClick={() => setExpanded(true)}
-      >
-        {summary}
-      </SummaryButton>
-    ) : (
-      summary
-    ))
-  ) : (
-    <ScalarValue variable={variable} platform={platform} />
-  );
-
   const row = (
     <VariableRow
       columns="minmax(0, 192px) minmax(0, 1fr)"
@@ -273,23 +253,29 @@ function Variable({
         columns="minmax(0, 1fr) 20px"
         gap="xs"
         align="start"
-        borderLeft="secondary"
+        borderLeftColor="secondary"
         padding={depth > 0 ? 'sm md' : 'md'}
         minWidth="0"
       >
-        {pointerChain ? (
-          <Flex minWidth="0" align="baseline" wrap="wrap" gap="0 sm">
-            <Text monospace size="sm" variant="muted" density="comfortable">
-              {/* The members of an expanded structure are listed below the row. */}
-              {showsValue ? `${pointerChain} →` : pointerChain}
-            </Text>
-            {value}
-          </Flex>
-        ) : (
-          <Stack minWidth="0" align="start">
-            {value}
-          </Stack>
-        )}
+        <Stack minWidth="0" align="start">
+          {isCollection ? (
+            (!hasChildren || !expanded) &&
+            (hasChildren ? (
+              <SummaryButton
+                variant="transparent"
+                size="zero"
+                aria-label={t('Expand %s', name)}
+                onClick={() => setExpanded(true)}
+              >
+                {summary}
+              </SummaryButton>
+            ) : (
+              summary
+            ))
+          ) : (
+            <ScalarValue variable={variable} platform={platform} />
+          )}
+        </Stack>
         {copyText !== undefined && (
           <VariableCopyButton
             text={copyText}
@@ -325,7 +311,7 @@ function Variable({
             {truncatedCount > 0 && (
               <Grid columns="minmax(0, 192px) minmax(0, 1fr)" width="100%" role="note">
                 <Container />
-                <Container borderLeft="secondary" padding="xs md" minWidth="0">
+                <Container borderLeftColor="secondary" padding="xs md" minWidth="0">
                   <Text as="div" variant="muted" size="xs">
                     {`(${tn('%s item truncated', '%s items truncated', truncatedCount)})`}
                   </Text>

@@ -7,9 +7,8 @@ const productionEntryPoints = [
   'components/core/*/index.tsx',
   // very dynamically imported
   'gettingStartedDocs/**/*.{js,ts,tsx}',
-  // --- we should be able to get rid of those: ---
-  // todo find out how chartcuterie works
-  'chartcuterie/**/*.{js,ts,tsx}',
+  // entry point used from build-chartcuterie.ts
+  'chartcuterie/config.tsx',
 ];
 
 // Scoped configs reuse the test package's dependencies. Parse the shared config
@@ -117,7 +116,7 @@ const config: KnipConfig = {
       // Component docs are rendered by the app's story viewer, so their demos
       // can use app dependencies that the package does not ship with.
       entry: ['src/**/*.mdx'],
-      ignoreDependencies: ['nuqs'],
+      ignoreDependencies: ['nuqs', 'react-router'],
       project: [
         '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,mdx}!',
         // Test helpers and package verification scripts are not production code.

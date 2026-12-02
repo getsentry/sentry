@@ -4,6 +4,7 @@ import logging
 import random
 
 from sentry import features, options
+from sentry.issues.action_log.types import GroupAction, ImpactAssessmentAction
 from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.organization import Organization
@@ -26,10 +27,14 @@ from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
-FEATURE_FLAG = "organizations:seer-smart-assignment-run"
-
 # Rolling window (seconds) for the per-org and global dispatch caps below.
 _RATE_LIMIT_WINDOW = 86400
+
+
+def is_smart_assignment_enabled(organization: Organization) -> bool:
+    return features.has("organizations:seer-added", organization) or features.has(
+        "organizations:seat-based-seer-enabled", organization
+    )
 
 
 def trigger_smart_assignment(
@@ -39,8 +44,8 @@ def trigger_smart_assignment(
 ) -> None:
     """Trigger and/or score a Smart Assignment run for an issue.
 
-    If we haven't run Smart Assignment yet on this issue, and the org has the
-    flag on, and we haven't hit daily caps, _dispatch() smart assignment.
+    If we haven't run Smart Assignment yet on this issue, and the org is a Seer
+    customer, and we haven't hit daily caps, _dispatch() smart assignment.
 
     Always call record_ground_truth(), which will record details from this
     activity (the user manually assigned to the issue) if it indicates
@@ -57,13 +62,7 @@ def trigger_smart_assignment(
     """
     organization = group.organization
 
-    if not (
-        features.has(FEATURE_FLAG, organization)
-        and (
-            features.has("organizations:seer-added", organization)
-            or features.has("organizations:seat-based-seer-enabled", organization)
-        )
-    ):
+    if not is_smart_assignment_enabled(organization=organization):
         return
 
     if activity_type in RESOLUTION_ACTIVITIES and resolver_user_id(activity) is None:
@@ -93,9 +92,22 @@ def trigger_smart_assignment(
         and _should_sample_for_eval(activity_type)
         and not _dispatch_rate_limited(organization)
     ):
-        _dispatch(group, activity_type, activity)
+        _dispatch(group, activity)
 
     record_ground_truth(group, activity_type, activity)
+
+
+def trigger_smart_assignment_for_impact(group: Group, action: ImpactAssessmentAction) -> None:
+    """Dispatch a Smart Assignment run when an impact assessment scores high enough."""
+    if action.score is None or action.score < options.get("seer.smart_assignment.min_impact_score"):
+        return
+
+    organization = group.organization
+    if not is_smart_assignment_enabled(organization=organization):
+        return
+
+    if not _already_predicted(group) and not _dispatch_rate_limited(organization):
+        _dispatch(group=group, trigger=action)
 
 
 def _is_bulk_resolution(activity_type: ActivityType, activity: Activity) -> bool:
@@ -175,7 +187,7 @@ def _dispatch_rate_limited(organization: Organization) -> bool:
     return False
 
 
-def _dispatch(group: Group, activity_type: ActivityType, activity: Activity) -> None:
+def _dispatch(group: Group, trigger: Activity | GroupAction) -> None:
     """Dispatch a Seer smart-assignment run and stamp the triggering activity.
 
     The run's Sentry-side mirror (`SeerAgentRun`) is created inside `start_feature_run`
@@ -195,10 +207,13 @@ def _dispatch(group: Group, activity_type: ActivityType, activity: Activity) -> 
         )
         return
 
-    extras: dict[str, object] = {
-        "trigger": activity_type.name,
-        "triggering_activity_id": activity.id,
-    }
+    if isinstance(trigger, Activity):
+        activity_type = ActivityType(trigger.type)
+        trigger_name = activity_type.name
+        extras: dict[str, object] = {"trigger": trigger_name, "triggering_activity_id": trigger.id}
+    else:
+        trigger_name = trigger.get_type().name
+        extras = {"trigger": trigger_name}
 
     preferences = bulk_read_preferences_from_sentry_db(
         organization.id, [group.project_id], limit_repos=True
@@ -226,11 +241,12 @@ def _dispatch(group: Group, activity_type: ActivityType, activity: Activity) -> 
         logger.exception("smart_assignment.trigger.dispatch_failed", extra={"group_id": group.id})
         return
 
-    _stamp_activity(activity, run, activity_type)
+    if isinstance(trigger, Activity):
+        _stamp_activity(trigger, run, activity_type)
 
     metrics.incr(
         "smart_assignment.trigger.dispatched",
-        tags={"trigger": activity_type.name},
+        tags={"trigger": trigger_name},
         sample_rate=1.0,
     )
     logger.info(
@@ -238,7 +254,7 @@ def _dispatch(group: Group, activity_type: ActivityType, activity: Activity) -> 
         extra={
             "group_id": group.id,
             "organization_id": organization.id,
-            "trigger": activity_type.name,
+            "trigger": trigger_name,
         },
     )
 

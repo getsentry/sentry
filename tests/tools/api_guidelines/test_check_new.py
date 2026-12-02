@@ -11,13 +11,14 @@ import pytest
 from tools.api_guidelines.check_new import (
     FINDINGS_PATH,
     Finding,
+    Key,
+    added_lines,
     base_counts,
     changed_paths,
     find_new,
     main,
 )
 from tools.api_guidelines.rules import RULES, ApiRule
-from tools.api_guidelines.signature import BaselineSignature
 
 PATH = "src/sentry/api/endpoints/example.py"
 
@@ -53,7 +54,7 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _counts(tmp_path: Path, base_source: str) -> dict[BaselineSignature, int]:
+def _counts(tmp_path: Path, base_source: str) -> dict[Key, int]:
     """base_counts for PATH when its base version is `base_source`"""
     base = tmp_path / "base"
     (base / PATH).parent.mkdir(parents=True)
@@ -70,24 +71,103 @@ def _lines(new: list[Finding]) -> list[tuple[str, int]]:
 
 
 def test_every_finding_in_a_file_the_pr_added_is_new(repo: Path) -> None:
-    new, unparsed = find_new(repo, [PATH], {})
+    new, unparsed = find_new(repo, [PATH], {}, {})
 
     assert _lines(new) == [(PATH, 5), (PATH, 6)]
     assert unparsed == []
 
 
 def test_a_finding_already_at_the_merge_base_is_not_new(repo: Path, tmp_path: Path) -> None:
-    new, _ = find_new(repo, [PATH], _counts(tmp_path, EXAMPLE_ENDPOINT))
+    new, _ = find_new(repo, [PATH], _counts(tmp_path, EXAMPLE_ENDPOINT), {})
 
     assert new == []
 
 
-def test_a_count_above_the_merge_base_flags_every_line_with_that_signature(
-    repo: Path, tmp_path: Path
-) -> None:
-    new, _ = find_new(repo, [PATH], _counts(tmp_path, ONE_READ))
+def test_a_private_endpoint_made_public_has_only_new_findings(repo: Path, tmp_path: Path) -> None:
+    private = EXAMPLE_ENDPOINT.replace("ApiPublishStatus.PUBLIC", "ApiPublishStatus.PRIVATE")
+
+    new, _ = find_new(repo, [PATH], _counts(tmp_path, private), {})
 
     assert _lines(new) == [(PATH, 5), (PATH, 6)]
+
+
+def test_a_public_endpoint_made_private_has_no_new_findings(tmp_path: Path) -> None:
+    repo = tmp_path / "pr"
+    (repo / PATH).parent.mkdir(parents=True)
+    (repo / PATH).write_text(
+        EXAMPLE_ENDPOINT.replace("ApiPublishStatus.PUBLIC", "ApiPublishStatus.PRIVATE")
+    )
+
+    new, _ = find_new(repo, [PATH], _counts(tmp_path, EXAMPLE_ENDPOINT), {})
+
+    assert new == []
+
+
+def test_a_private_endpoint_made_public_experimental_has_only_new_findings(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "pr"
+    (repo / PATH).parent.mkdir(parents=True)
+    (repo / PATH).write_text(
+        EXAMPLE_ENDPOINT.replace("ApiPublishStatus.PUBLIC", "ApiPublishStatus.PUBLIC_EXPERIMENTAL")
+    )
+    private = EXAMPLE_ENDPOINT.replace("ApiPublishStatus.PUBLIC", "ApiPublishStatus.PRIVATE")
+
+    new, _ = find_new(repo, [PATH], _counts(tmp_path, private), {})
+
+    assert _lines(new) == [(PATH, 5), (PATH, 6)]
+
+
+def test_a_count_above_the_merge_base_flags_only_the_line_the_pr_added(
+    repo: Path, tmp_path: Path
+) -> None:
+    new, _ = find_new(repo, [PATH], _counts(tmp_path, ONE_READ), {PATH: {6}})
+
+    assert _lines(new) == [(PATH, 6)]
+
+
+def test_a_count_above_the_merge_base_flags_every_line_when_the_pr_added_none_of_them(
+    repo: Path, tmp_path: Path
+) -> None:
+    # the PR changed the class line, not either read
+    new, _ = find_new(repo, [PATH], _counts(tmp_path, ONE_READ), {PATH: {1}})
+
+    assert _lines(new) == [(PATH, 5), (PATH, 6)]
+
+
+def test_a_flip_toward_public_that_touched_one_read_flags_every_line(
+    repo: Path, tmp_path: Path
+) -> None:
+    private = EXAMPLE_ENDPOINT.replace("ApiPublishStatus.PUBLIC", "ApiPublishStatus.PRIVATE")
+
+    new, _ = find_new(repo, [PATH], _counts(tmp_path, private), {PATH: {5}})
+
+    assert _lines(new) == [(PATH, 5), (PATH, 6)]
+
+
+def test_added_lines_reads_each_files_hunks() -> None:
+    diff = """\
+diff --git a/src/a.py b/src/a.py
+index 1111111..2222222 100644
+--- a/src/a.py
++++ b/src/a.py
+@@ -4,0 +5,2 @@ def get(self, request):
++        b = request.GET.get("id")
++++ looks like a header
+@@ -9 +11 @@ def get(self, request):
+-        return Response(a)
++        return Response(b)
+@@ -20,3 +21,0 @@ def post(self, request):
+-        x = 1
+diff --git a/src/gone.py b/src/gone.py
+deleted file mode 100644
+--- a/src/gone.py
++++ /dev/null
+@@ -1,2 +0,0 @@
+-a = 1
+"""
+
+    assert added_lines(diff) == {"src/a.py": {5, 6, 11}}
 
 
 def test_only_python_files_under_src_are_checked() -> None:
@@ -100,7 +180,7 @@ def test_a_file_that_doesnt_parse_is_skipped_and_the_rest_are_checked(repo: Path
     broken = "src/sentry/api/endpoints/broken.py"
     (repo / broken).write_text("def get(:\n")
 
-    new, unparsed = find_new(repo, [broken, PATH], {})
+    new, unparsed = find_new(repo, [broken, PATH], {}, {})
 
     assert unparsed == [broken]
     assert _lines(new) == [(PATH, 5), (PATH, 6)]
@@ -198,9 +278,40 @@ def test_new_findings_are_written_for_the_pr_comment(pr: tuple[Path, str]) -> No
     rows = json.loads((root / FINDINGS_PATH).read_text())
     s026 = RULES[ApiRule.S026]
     assert rows == [
-        {"path": PATH, "line": 5, "rule": "S026", "title": s026.title, "fix": s026.fix},
-        {"path": PATH, "line": 6, "rule": "S026", "title": s026.title, "fix": s026.fix},
+        {
+            "path": PATH,
+            "line": 5,
+            "rule": "S026",
+            "title": s026.title,
+            "fix": s026.fix,
+            "docs_url": s026.docs_url,
+            "publish_status": "public",
+        },
+        {
+            "path": PATH,
+            "line": 6,
+            "rule": "S026",
+            "title": s026.title,
+            "fix": s026.fix,
+            "docs_url": s026.docs_url,
+            "publish_status": "public",
+        },
     ]
+
+
+def test_only_the_reads_the_pr_added_are_written(tmp_path: Path) -> None:
+    endpoint = tmp_path / PATH
+    endpoint.parent.mkdir(parents=True)
+    endpoint.write_text(ONE_READ)
+    merge_base = _commit_merge_base(tmp_path)
+    endpoint.write_text(EXAMPLE_ENDPOINT)
+
+    _run(tmp_path, json.dumps([PATH]), merge_base)
+
+    lines: list[object] = []
+    for row in json.loads((tmp_path / FINDINGS_PATH).read_text()):
+        lines.append(row["line"])
+    assert lines == [6]
 
 
 def test_a_file_that_doesnt_parse_gets_a_notice_on_it(
