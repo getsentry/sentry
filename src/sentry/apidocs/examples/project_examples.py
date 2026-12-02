@@ -382,14 +382,7 @@ ERROR_RELEASE_CUSTOM_INBOUND_FILTER = {
         "type": "user",
         "id": "1",
         "name": "Admin",
-        "username": "admin",
         "email": "admin@example.com",
-        "avatarUrl": "https://gravatar.com/avatar/example",
-        "avatar": {
-            "avatarType": "letter_avatar",
-            "avatarUuid": None,
-            "avatarUrl": None,
-        },
     },
 }
 
