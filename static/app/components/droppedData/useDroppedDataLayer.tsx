@@ -17,7 +17,7 @@ import {datasetNoun, droppedDataLabel} from './outcomes';
 import type {DroppedDataProps} from './types';
 import {useDroppedData, type UseDroppedDataParams} from './useDroppedData';
 
-export const DROPPED_DATA_LAYER = 'dropped-data';
+const DROPPED_DATA_LAYER = 'dropped-data';
 
 const SUPPORTED_DATASETS = new Set<DiscoverDatasets>([
   DiscoverDatasets.ERRORS,
