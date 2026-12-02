@@ -26,6 +26,7 @@ import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 
 import {stripNamePrefix} from './formulaBuilder/draft';
 import {buildTokenMap, FormulaToken, FormulaTokens} from './formulaTokens';
+import {FormulaUsages} from './formulaUsages';
 import {makeSavedFormulasPathname} from './pathnames';
 
 const DATASET_LABEL_MAP: Record<FormulaDataset, string> = {
@@ -123,7 +124,8 @@ function FormulaRow({formula, isFirst}: {formula: SavedFormula; isFirst: boolean
 
   function confirmDelete() {
     openConfirmModal({
-      message: t('Are you sure you want to delete the formula "%s"?', name),
+      header: t('Delete the formula "%s"?', name),
+      message: <FormulaUsages formula={formula} />,
       isDangerous: true,
       confirmText: t('Delete Formula'),
       priority: 'danger',

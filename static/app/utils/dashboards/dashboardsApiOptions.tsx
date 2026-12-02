@@ -22,6 +22,8 @@ export function dashboardsApiOptions(
     query?: {
       cursor?: QueryParamValue;
       filter?: string;
+      /** Only dashboards with a widget that uses this saved formula. */
+      formula?: string;
       per_page?: number;
       pin?: string;
       query?: QueryParamValue;
