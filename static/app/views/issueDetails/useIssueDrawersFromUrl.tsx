@@ -17,10 +17,6 @@ import {IssueDrawer} from './types';
 interface UseIssueDrawersFromUrlOptions {
   group: Group;
   project: Project;
-  /**
-   * Set to false while the page opens a drawer of its own from the URL, so
-   * the two don't race. Defaults to true.
-   */
   enabled?: boolean;
 }
 
