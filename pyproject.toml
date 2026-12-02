@@ -385,7 +385,10 @@ follow_imports = "skip"
 module = [
   "asyncpg.*",
   "boto3.*",
+  "botocore.auth.*",
+  "botocore.awsrequest.*",
   "botocore.client.*",
+  "botocore.credentials.*",
   "botocore.exceptions.*",
   "botocore.stub.*",
   "cssselect.*",

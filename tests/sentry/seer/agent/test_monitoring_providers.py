@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcException
-from sentry.integrations.aws.client import AwsRoleAccessError
+from sentry.integrations.aws.client import AwsMcpTokenAccessError, AwsRoleAccessError
 from sentry.integrations.aws.integration import AwsOrgMonitoringProvider
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
 from sentry.integrations.models.integration import Integration
@@ -21,8 +21,6 @@ from sentry.seer.agent.monitoring_providers import (
     refresh_monitoring_provider_integration_token,
 )
 from sentry.seer.sentry_data_models import (
-    AwsAssumeRoleConnectionData,
-    MonitoringProviderConnectionsResponse,
     RefreshMonitoringProviderTokenErrorResponse,
     RefreshMonitoringProviderTokenSuccessResponse,
 )
@@ -840,27 +838,29 @@ class TestAwsMonitoringProviderConnections(TestCase):
             oi_params={"config": self.config if config is None else config, "status": status},
         )
 
-    def test_org_connection_names_the_integration_without_credentials(self) -> None:
+    def test_org_connection_includes_the_encrypted_token_for_the_verified_role(self) -> None:
         integration = self._install()
-        with patch("sentry.integrations.aws.integration.issue_seer_session") as issue:
+        with patch(
+            "sentry.integrations.aws.integration.issue_seer_token",
+            return_value={"encrypted_authorization": "ciphertext", "expires": 1893456000},
+        ) as issue:
             result = get_monitoring_provider_connections(self.organization, None)
-        issue.assert_not_called()
+        issue.assert_called_once_with(
+            self.config["role_arn"], self.config["external_id"], self.config["region"]
+        )
 
         assert [connection.dict() for connection in result] == [
             {
-                "type": "aws_assume_role",
+                "type": "header_auth",
                 "provider_key": "aws",
                 "url": "https://aws-mcp.us-east-1.api.aws/mcp",
-                "region": self.config["region"],
+                "encrypted_auth_headers": {"Authorization": "ciphertext"},
+                "identity_id": None,
                 "integration_id": integration.id,
                 "auth_method": "aws_assume_role",
                 "refreshable": True,
             }
         ]
-        response = MonitoringProviderConnectionsResponse.parse_obj(
-            {"connections": [result[0].dict()]}
-        )
-        assert isinstance(response.connections[0], AwsAssumeRoleConnectionData)
 
     def _issue(
         self, integration: Integration, organization: Organization | None = None
@@ -871,11 +871,11 @@ class TestAwsMonitoringProviderConnections(TestCase):
             organization_id=(organization or self.organization).id, integration_id=integration.id
         )
 
-    def test_seer_is_issued_a_session_for_the_verified_role(self) -> None:
+    def test_seer_is_issued_a_token_for_the_verified_role(self) -> None:
         integration = self._install()
         with patch(
-            "sentry.integrations.aws.integration.issue_seer_session",
-            return_value={"encrypted_session": "ciphertext", "expires": 1893456000},
+            "sentry.integrations.aws.integration.issue_seer_token",
+            return_value={"encrypted_authorization": "ciphertext", "expires": 1893456000},
         ) as issue:
             result = self._issue(integration)
 
@@ -883,28 +883,32 @@ class TestAwsMonitoringProviderConnections(TestCase):
             self.config["role_arn"], self.config["external_id"], self.config["region"]
         )
         assert result.dict() == {
-            "encrypted_auth_headers": {},
+            "encrypted_auth_headers": {"Authorization": "ciphertext"},
             "expires": 1893456000,
-            "encrypted_aws_session": "ciphertext",
         }
 
-    def test_no_session_when_sentry_cannot_assume_the_role(self) -> None:
+    def test_no_token_when_aws_refuses_sentry(self) -> None:
         integration = self._install()
-        for error in [AwsRoleAccessError("denied"), IntegrationConfigurationError("unset")]:
+        for error in [
+            AwsRoleAccessError("denied"),
+            AwsMcpTokenAccessError("denied"),
+            IntegrationConfigurationError("unset"),
+        ]:
             with (
                 self.subTest(error=error),
-                patch("sentry.integrations.aws.integration.issue_seer_session", side_effect=error),
+                patch("sentry.integrations.aws.integration.issue_seer_token", side_effect=error),
             ):
+                assert get_monitoring_provider_connections(self.organization, None) == []
                 assert self._issue(integration).dict() == {"error": "refresh_failed"}
 
-    def test_no_session_for_a_role_seer_may_not_use(self) -> None:
+    def test_no_token_for_a_role_seer_may_not_use(self) -> None:
         integration = self._install()
         with assume_test_silo_mode(SiloMode.CONTROL):
             org_integration = OrganizationIntegration.objects.get(
                 integration_id=integration.id, organization_id=self.organization.id
             )
         other_organization = self.create_organization()
-        with patch("sentry.integrations.aws.integration.issue_seer_session") as issue:
+        with patch("sentry.integrations.aws.integration.issue_seer_token") as issue:
             assert self._issue(integration, other_organization).dict() == {
                 "error": "integration_not_found"
             }
@@ -995,9 +999,6 @@ class TestAwsMonitoringProviderConnections(TestCase):
                 with assume_test_silo_mode(SiloMode.CONTROL):
                     org_integration.update(config={**self.config, "connection_status": status})
                 assert provider.is_verified(self.organization) is verified
-                assert (
-                    bool(get_monitoring_provider_connections(self.organization, None)) is verified
-                )
 
 
 @override_settings(

@@ -102,15 +102,11 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
             "roleArn": _ROLE_ARN,
             "region": "us-east-1",
         }
-        self.verify.assert_called_once_with(
-            _ROLE_ARN, _EXTERNAL_ID, "us-east-1", organization_id=self.organization.id
-        )
+        self.verify.assert_called_once_with(_ROLE_ARN, _EXTERNAL_ID, "us-east-1")
 
     def test_ignores_external_id_from_request_body(self) -> None:
         self._verify_role(external_id="customer-controlled-value")
-        self.verify.assert_called_once_with(
-            _ROLE_ARN, _EXTERNAL_ID, "us-east-1", organization_id=self.organization.id
-        )
+        self.verify.assert_called_once_with(_ROLE_ARN, _EXTERNAL_ID, "us-east-1")
 
     def test_requires_server_generated_external_id(self) -> None:
         self.organization.delete_option("aws-seer.external-id")
@@ -129,7 +125,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
                 assert field in response.data
         self.verify.assert_not_called()
 
-    def test_unavailable_seer_returns_502(self) -> None:
+    def test_unavailable_aws_returns_502(self) -> None:
         self._install()
         self.verify.side_effect = IntegrationError("unavailable")
         assert "Could not verify" in self._verify_role(status_code=502)["detail"]

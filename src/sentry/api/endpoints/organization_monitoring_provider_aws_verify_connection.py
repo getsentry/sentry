@@ -66,12 +66,7 @@ def _record_verification_result(
 
 @cell_silo_endpoint
 class OrganizationMonitoringProviderAwsVerifyConnectionEndpoint(OrganizationEndpoint):
-    """Verify the customer role with this cell's AWS workload identity and Seer.
-
-    Both live in the organization's cell, which org-scoped URLs are routed to, so
-    verification must happen here -- never in the control silo, which hosts setup
-    and settings.
-    """
+    """Verify the customer role using the organization's cell-specific AWS workload identity."""
 
     owner = ApiOwner.CODING_WORKFLOWS
     publish_status = {"POST": ApiPublishStatus.PRIVATE}
@@ -98,9 +93,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionEndpoint(OrganizationEndp
             )
 
         try:
-            result = verify_aws_connection(
-                data["role_arn"], external_id, data["region"], organization_id=organization.id
-            )
+            result = verify_aws_connection(data["role_arn"], external_id, data["region"])
         except IntegrationConfigurationError:
             # This cell's AWS workload identity is not configured. Respond with a
             # fixed message so no exception text reaches the client.

@@ -55,7 +55,7 @@ proxy.route(
 )(proxy_cell_from_org)
 
 # NOTE: these are defined before `proxy_control_from_org` since verify-connection
-#       endpoints are cell endpoints (they call Seer) under the
+#       endpoints are cell endpoints under the
 #       monitoring-providers path, which is otherwise routed to control
 proxy.route(
     "/api/0/organizations/<str:org>/monitoring-providers/gcp/verify-connection",

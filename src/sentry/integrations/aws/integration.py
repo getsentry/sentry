@@ -20,7 +20,7 @@ from sentry.integrations.aws.client import (
     AwsVerifyConnectionResult,
     build_cloudformation_template,
     get_mcp_url,
-    issue_seer_session,
+    issue_seer_token,
     parse_role_arn,
 )
 from sentry.integrations.aws.serializers import (
@@ -59,7 +59,7 @@ from sentry.seer.agent.monitoring_providers import (
     org_monitoring_provider_registry,
 )
 from sentry.seer.sentry_data_models import (
-    AwsAssumeRoleConnectionData,
+    HeaderAuthConnectionData,
     RefreshMonitoringProviderTokenErrorResponse,
     RefreshMonitoringProviderTokenSuccessResponse,
 )
@@ -376,21 +376,23 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
             return None
         return integration, config
 
-    def build_connection(
-        self, organization: Organization
-    ) -> list[AwsAssumeRoleConnectionData] | None:
+    def build_connection(self, organization: Organization) -> list[HeaderAuthConnectionData] | None:
         verified = self._verified_role(organization)
         if verified is None:
             return None
         integration, config = verified
-        # No role is assumed here: most runs never query AWS. Seer asks for a
-        # session through `issue_credentials` when it does.
+        credentials = self._credentials_for_role(config, organization.id, integration.id)
+        if credentials is None:
+            return None
         return [
-            AwsAssumeRoleConnectionData(
+            HeaderAuthConnectionData(
                 provider_key=self.provider_key,
                 url=get_mcp_url(config["region"]),
-                region=config["region"],
+                encrypted_auth_headers=credentials.encrypted_auth_headers,
+                identity_id=None,
                 integration_id=integration.id,
+                auth_method="aws_assume_role",
+                refreshable=True,
             )
         ]
 
@@ -407,19 +409,24 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
         if verified is None or verified[0].id != integration_id:
             return RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
         _, config = verified
+        credentials = self._credentials_for_role(config, organization_id, integration_id)
+        if credentials is None:
+            return RefreshMonitoringProviderTokenErrorResponse(error="refresh_failed")
+        return credentials
+
+    def _credentials_for_role(
+        self, config: Mapping[str, Any], organization_id: int, integration_id: int
+    ) -> RefreshMonitoringProviderTokenSuccessResponse | None:
         try:
-            session = issue_seer_session(
-                config["role_arn"], config["external_id"], config["region"]
-            )
+            token = issue_seer_token(config["role_arn"], config["external_id"], config["region"])
         except IntegrationError:
             logger.warning(
-                "seer.monitoring_providers.aws_session_failed",
+                "seer.monitoring_providers.aws_token_failed",
                 extra={"organization_id": organization_id, "integration_id": integration_id},
                 exc_info=True,
             )
-            return RefreshMonitoringProviderTokenErrorResponse(error="refresh_failed")
+            return None
         return RefreshMonitoringProviderTokenSuccessResponse(
-            encrypted_auth_headers={},
-            expires=session["expires"],
-            encrypted_aws_session=session["encrypted_session"],
+            encrypted_auth_headers={"Authorization": token["encrypted_authorization"]},
+            expires=token["expires"],
         )

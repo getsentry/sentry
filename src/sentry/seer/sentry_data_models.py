@@ -877,28 +877,8 @@ class GcpSaImpersonationConnectionData(BaseModel):
         return self.dict()[key]
 
 
-class AwsAssumeRoleConnectionData(BaseModel):
-    """Seer signs AWS MCP requests with sessions Sentry issues for the customer's role.
-
-    Sentry assumes the role, so the connection carries no credentials and no trust
-    parameters. Seer obtains each short-lived session through the integration-token
-    refresh, identified by `integration_id`.
-    """
-
-    type: Literal["aws_assume_role"] = "aws_assume_role"
-    provider_key: str
-    url: str
-    region: str
-    integration_id: int
-    auth_method: Literal["aws_assume_role"] = "aws_assume_role"
-    refreshable: bool = True
-
-    def __getitem__(self, key: str) -> Any:
-        return self.dict()[key]
-
-
 MonitoringProviderConnectionData = Annotated[
-    Union[HeaderAuthConnectionData, GcpSaImpersonationConnectionData, AwsAssumeRoleConnectionData],
+    Union[HeaderAuthConnectionData, GcpSaImpersonationConnectionData],
     Field(discriminator="type"),
 ]
 
@@ -916,8 +896,6 @@ class MonitoringProviderConnectionsResponse(BaseModel):
 class RefreshMonitoringProviderTokenSuccessResponse(BaseModel):
     encrypted_auth_headers: dict[str, str]
     expires: int | None
-    # AWS requests are signed, not header-authenticated: an encrypted STS session.
-    encrypted_aws_session: str | None = None
 
     def __getitem__(self, key: str) -> Any:
         return self.dict()[key]

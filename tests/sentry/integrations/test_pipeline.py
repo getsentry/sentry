@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import responses
 from botocore.exceptions import ClientError
 from cryptography.fernet import Fernet
 from django.http.response import HttpResponse
@@ -852,7 +853,7 @@ class AwsApiPipelineTest(APITestCase):
         )
 
     def _verification_receipt(self, role_arn: str, *, assumable: bool = True) -> str:
-        """Verify through the cell endpoint, faking only AWS STS and Seer."""
+        """Verify through the cell endpoint, faking only AWS and Seer."""
         url = reverse(
             "sentry-api-0-organization-monitoring-provider-aws-verify-connection",
             args=[self.organization.slug],
@@ -876,11 +877,16 @@ class AwsApiPipelineTest(APITestCase):
             assume_test_silo_mode(SiloMode.CELL),
             override_settings(SEER_GHE_ENCRYPT_KEY=Fernet.generate_key().decode()),
             patch("sentry.integrations.aws.client.boto3.client", return_value=sts),
+            responses.RequestsMock(assert_all_requests_are_fired=False) as signin,
             patch(
                 "sentry.integrations.aws.client.make_signed_seer_api_request",
                 return_value=HTTPResponse(status=200, body=b'{"connection_status":"connected"}'),
             ),
         ):
+            signin.post(
+                "https://us-east-1.oauth.signin.aws/v1/token?x-amz-client-auth-method=iam",
+                json={"access_token": "mcp-token", "token_type": "Bearer", "expires_in": 880},
+            )
             response = self.client.post(
                 url, data={"roleArn": role_arn, "region": "us-east-1"}, format="json"
             )
