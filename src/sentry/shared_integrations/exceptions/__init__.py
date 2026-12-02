@@ -10,11 +10,7 @@ from requests import Response
 from requests.adapters import RetryError
 from requests.exceptions import RequestException
 
-from sentry.silo.util import (
-    PROXY_ERROR_HEADER,
-    PROXY_ERROR_HOST_TIMEOUT,
-    PROXY_ERROR_HOST_UNREACHABLE,
-)
+from sentry.silo.util import PROXY_ERROR_HEADER, ProxyErrorType
 from sentry.utils import json
 
 __all__ = (
@@ -91,11 +87,11 @@ class ApiError(Exception):
         # not the proxy, which is the host this response came from.
         proxy_error = response.headers.get(PROXY_ERROR_HEADER)
         host = urlparse(url or "").netloc
-        if proxy_error == PROXY_ERROR_HOST_UNREACHABLE:
+        if proxy_error == ProxyErrorType.HOST_UNREACHABLE:
             return ProxiedApiHostError(
                 f"Unable to reach host: {host} (via integration proxy)", url=url
             )
-        elif proxy_error == PROXY_ERROR_HOST_TIMEOUT:
+        elif proxy_error == ProxyErrorType.HOST_TIMEOUT:
             return ProxiedApiTimeoutError(
                 f"Timed out attempting to reach host: {host} (via integration proxy)", url=url
             )
