@@ -24,15 +24,10 @@ def verification_fields(result: AwsVerifyConnectionResult | None) -> dict[str, s
     }
 
 
-# Setup crosses silos via the browser. Scope the signature to this operation and
-# exact trust relationship; a receipt for different settings must not validate.
 def verification_signer(
     *, organization_id: int, role_arn: str, region: str, external_id: str
 ) -> TimestampSigner:
-    # ARNs, region names and Sentry-generated external IDs cannot contain '|'.
     salt = f"sentry.aws-seer.verification.v2|{organization_id}|{role_arn}|{region}|{external_id}"
-    # Use the inter-silo signing keys (including rotation). A standalone installation
-    # has no inter-silo key and both sides use its Django signing key instead.
     keys = settings.RPC_SHARED_SECRET
     if keys:
         fallback_keys: list[str | bytes] = list(keys[1:])
