@@ -140,6 +140,7 @@ class SizeInfoCompleted(BaseModel):
     download_size_bytes: int
     size_metrics: list[SizeInfoSizeMetric]
     base_size_metrics: list[SizeInfoSizeMetric]
+    approval_status: ApprovalStatusLiteral | None = None
 
 
 class SizeInfoFailed(BaseModel):
@@ -392,6 +393,19 @@ def transform_preprod_artifact_to_build_details(
         base_build_info = create_build_details_app_info(base_artifact)
 
     size_info = to_size_info(size_metrics_list, base_size_metrics_list)
+    size_approvals = [
+        a
+        for a in artifact.preprodcomparisonapproval_set.all()
+        if a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
+    ]
+    if isinstance(size_info, SizeInfoCompleted) and size_approvals:
+        latest_size_approval = max(size_approvals, key=lambda a: a.id)
+        size_info.approval_status = (
+            "approved"
+            if latest_size_approval.approval_status
+            == PreprodComparisonApproval.ApprovalStatus.APPROVED
+            else "requires_approval"
+        )
 
     app_info = create_build_details_app_info(artifact)
     is_installable = is_installable_artifact(artifact)
