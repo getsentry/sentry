@@ -1,4 +1,5 @@
 import {isValidElement} from 'react';
+import {Outlet} from 'react-router';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {DetailedProjectFixture} from 'sentry-fixture/project';
 
@@ -17,7 +18,9 @@ import {toast} from '@sentry/scraps/toast';
 import {removePageFiltersStorage} from 'sentry/components/pageFilters/persistence';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {ProjectRouteProvider} from 'sentry/views/projects/projectRouteContext';
-import {ProjectGeneralSettings} from 'sentry/views/settings/projectGeneralSettings';
+import ProjectGeneralSettingsContainer, {
+  ProjectGeneralSettings,
+} from 'sentry/views/settings/projectGeneralSettings';
 
 jest.mock('sentry/components/pageFilters/persistence');
 
@@ -386,7 +389,7 @@ describe('projectGeneralSettings', () => {
     expect(ProjectsStore.getById('2')!.platform).toBe('javascript');
   });
 
-  it('changing name updates ProjectsStore', async () => {
+  it('replaces the settings URL and updates ProjectsStore after a slug change', async () => {
     ProjectsStore.loadInitialData([project]);
     putMock = MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
@@ -394,28 +397,36 @@ describe('projectGeneralSettings', () => {
       body: {...project, slug: 'new-project'},
     });
 
-    render(
-      <ProjectRouteProvider projectSlug={project.slug}>
-        <ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />
-      </ProjectRouteProvider>,
-      {organization, initialRouterConfig}
-    );
+    const {router} = render(<Outlet context={{project}} />, {
+      organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {
+          pathname: `${initialRouterConfig.location.pathname}?q=${project.slug}#project-details`,
+        },
+        children: [{index: true, element: <ProjectGeneralSettingsContainer />}],
+      },
+    });
 
-    await userEvent.type(
-      await screen.findByRole('textbox', {name: 'Slug'}),
-      'New Project'
-    );
+    const slugInput = await screen.findByRole('textbox', {name: 'Slug'});
+    await userEvent.clear(slugInput);
+    await userEvent.type(slugInput, 'New Project');
 
-    // Slug does not save on blur
     expect(putMock).not.toHaveBeenCalled();
-
-    // Saves when clicking save
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
-    // Check the mock was called with the new slug
-    await waitFor(() => expect(mockOnChangeSlug).toHaveBeenCalledWith('new-project'));
-
-    // Verify store was updated
+    await waitFor(() =>
+      expect(router.location).toMatchObject({
+        pathname: `/settings/${organization.slug}/projects/new-project/`,
+        search: `?q=${project.slug}`,
+        hash: '#project-details',
+      })
+    );
+    expect(router.historyAction).toBe('REPLACE');
+    expect(putMock).toHaveBeenCalledWith(
+      `/projects/${organization.slug}/${project.slug}/`,
+      expect.objectContaining({method: 'PUT', data: {slug: 'new-project'}})
+    );
     expect(ProjectsStore.getById('2')!.slug).toBe('new-project');
   });
 
