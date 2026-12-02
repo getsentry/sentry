@@ -103,6 +103,7 @@ export function getSelectStyles(
       margin: 0,
       background: 'transparent',
       color,
+      caretColor: searchable ? undefined : 'transparent',
       font: 'inherit',
       outline: 'none',
       cursor: !disabled && searchable ? 'text' : 'inherit',
