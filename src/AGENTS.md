@@ -79,9 +79,7 @@ Use the actor type that matches who initiated the work.
 
 Use `get_acting_user_id(ctx)` when you need the user behind a `USER` or `AGENT` context. Organization and project IDs describe the context's scope.
 
-**Currently all system scoped work is never billed to a customer.** An organization or project on a system context provides scope and attribution; it does not make the work billable. The LLM proxy exempts verified system actors from customer billing checks, but still requires a valid signed ViewerContext and `X-Seer-Feature`.
-
-Preserve the originating `USER`, `AGENT`, `SERVICE_ACCOUNT`, or `INTEGRATION` actor across background tasks, retries, and service calls made on its behalf. Running asynchronously or on a schedule does not make work `SYSTEM`. These actors do not receive the system billing exemption. Missing identity must be resolved or rejected, never replaced with `SYSTEM` to bypass authentication or billing.
+Preserve the originating actor across background tasks, retries, and service calls. Running asynchronously or on a schedule does not make work `SYSTEM`.
 
 ### Request Principals
 
