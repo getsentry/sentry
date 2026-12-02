@@ -117,7 +117,7 @@ interface UseAnnotationBandParams {
   buckets: BandBucket[];
   barsPerBucket?: number;
   items?: readonly AnnotationItem[];
-  onClick?: (items: AnnotationItem[]) => void;
+  onClick?: (bucket: AnnotationBucket) => void;
 }
 
 /**
@@ -171,7 +171,7 @@ export function useAnnotationBand({
       onClick: start => {
         const bucket = bucketsByStart.get(start);
         if (bucket) {
-          onClick?.(bucket.items);
+          onClick?.(bucket);
         }
       },
       tooltipSection: hovered => {

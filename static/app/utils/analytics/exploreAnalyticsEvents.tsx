@@ -35,7 +35,10 @@ export type ExploreAnalyticsEventParameters = {
   'explore.chart_context.changes_layer_toggled': DroppedDataAnalyticsContext & {
     selected: boolean;
   };
-  'explore.chart_context.drawer_opened': DroppedDataAnalyticsContext & {tab: string};
+  'explore.chart_context.drawer_opened': DroppedDataAnalyticsContext & {
+    focused: boolean;
+    tab: string;
+  };
   'explore.chart_context.tab_selected': DroppedDataAnalyticsContext & {tab: string};
   'explore.confidence.layer_toggled': DroppedDataAnalyticsContext & {selected: boolean};
   'explore.dropped_data.ask_seer_clicked': DroppedDataAnalyticsContext & {

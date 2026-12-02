@@ -1,5 +1,8 @@
+import type {ReactElement} from 'react';
+
 import type {SelectValue} from '@sentry/scraps/select';
 
+import {RegionFlag} from 'sentry/icons/regionFlag';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
@@ -11,23 +14,21 @@ const LocalityDisplayName: Record<string, string> = {
   DE: t('European Union (EU)'),
 };
 
-const LocalityFlagIndicator: Record<string, string> = {US: '🇺🇸', US2: '🇺🇸', DE: '🇪🇺'};
+const LocalityFlags: Partial<Record<string, ReactElement>> = {
+  US: <RegionFlag region="us" />,
+  US2: <RegionFlag region="us" />,
+  DE: <RegionFlag region="eu" />,
+};
 
 interface LocalityData {
   displayName: string;
-  label: string;
   name: string;
   url: string;
-  flag?: string;
+  flag?: ReactElement;
 }
 
 function getLocalityDisplayName(locality: Locality): string {
   return LocalityDisplayName[locality.name.toUpperCase()] ?? locality.name;
-}
-
-function getLocalityFlagIndicator(locality: Locality): string {
-  const localityName = locality.name.toUpperCase();
-  return LocalityFlagIndicator[localityName] ?? '';
 }
 
 export function getLocalityDataFromOrganization(
@@ -43,13 +44,10 @@ export function getLocalityDataFromOrganization(
   if (!locality) {
     return undefined;
   }
-  const flag = getLocalityFlagIndicator(locality);
-  const displayName = getLocalityDisplayName(locality);
 
   return {
-    flag,
-    displayName,
-    label: `${flag} ${displayName}`,
+    displayName: getLocalityDisplayName(locality),
+    flag: LocalityFlags[locality.name.toUpperCase()],
     name: locality.name,
     url: locality.url,
   };
@@ -89,8 +87,8 @@ export function getLocalityUrlOptions(
       const {url} = locality;
       return {
         value: url,
-        label:
-          `${getLocalityFlagIndicator(locality)} ${getLocalityDisplayName(locality)}`.trim(),
+        label: getLocalityDisplayName(locality),
+        leadingItems: LocalityFlags[locality.name.toUpperCase()],
       };
     });
 }
@@ -113,8 +111,8 @@ export function getSignupLocalities(): LocalitySelectValue[] {
       return {
         value: locality.name,
         url: locality.url,
-        label:
-          `${getLocalityFlagIndicator(locality)} ${getLocalityDisplayName(locality)}`.trim(),
+        label: getLocalityDisplayName(locality),
+        leadingItems: LocalityFlags[locality.name.toUpperCase()],
       };
     });
 }

@@ -1,5 +1,6 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useEffectEvent, useState} from 'react';
 import {
+  queryOptions,
   useMutation,
   useMutationState,
   useQuery,
@@ -17,13 +18,10 @@ import {toast} from '@sentry/scraps/toast';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-import type {ApiQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useTimeout} from 'sentry/utils/useTimeout';
 import type {
   ConnectScmData,
   PendingUserInput,
@@ -31,12 +29,11 @@ import type {
 } from 'sentry/views/seerExplorer/types';
 
 import {openConnectScmModal} from './connectScmModal';
-
-// The fix usually lands a few seconds after the user makes it (a webhook, then a sync job), and
-// the slowest normal path (a sync retrying) takes about 6 minutes. After that it stops, and only
-// coming back to the tab or pressing Check again checks again.
-const POLL_INTERVAL_MS = 5_000;
-const POLL_FOR_MS = 10 * 60_000;
+import {
+  repoAccessInstallScope,
+  repoAccessQueryOptions,
+  type RepoAccess,
+} from './repoAccessQuery';
 
 // Source control's category in the integrations directory. A member's request sends the owners
 // there, and so does the popup when Seer couldn't open the repo for a reason it can't name.
@@ -51,32 +48,14 @@ function getRequestInstallKey(pauseId: string) {
   return ['seer-explorer-request-scm-install', {pauseId}] as const;
 }
 
-function getAutoResumeKey(pauseId: string) {
-  return ['seer-explorer-scm-auto-resume', {pauseId}] as const;
-}
-
-interface RepoAccess {
-  connectedAccounts: string[];
-  /**
-   * `found` when Seer can open the repo, `unknown` when Sentry can't say why it can't, or the
-   * reason it can't.
-   */
-  status: string;
-}
-
-/**
- * Whether Seer can open the repo now. Seer never pauses for a name that matches more than one
- * repo (it tells the agent instead), so the popup counts that as found.
- */
-// TODO(joey): Handle `repo_ambiguous` properly, e.g. by saying the name matches more than one
-// repo and asking the user which one, instead of counting it as found.
-function isFound(status: string) {
-  return status === 'found' || status === 'repo_ambiguous';
-}
-
-/** Whether checking again can't help: Seer can open the repo, or Sentry can't say why not. */
-function isSettled(status: string) {
-  return isFound(status) || status === 'unknown';
+function autoResumeOptions(orgSlug: string, pauseId: string) {
+  return queryOptions({
+    queryKey: ['seer-explorer-scm-auto-resume', orgSlug, pauseId],
+    queryFn: (): 'attempted' | 'failed' | null => null,
+    initialData: null,
+    enabled: false,
+    gcTime: Infinity,
+  });
 }
 
 type Problem = {body: string} & (
@@ -97,8 +76,12 @@ type Problem = {body: string} & (
 function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
   const integrationsPath = `/settings/${orgSlug}/integrations/?category=${encodeURIComponent(SCM_CATEGORY)}`;
 
-  if (isFound(access.status)) {
-    return null;
+  if (access.syncFailure) {
+    return {
+      body: t("Sentry couldn't finish importing repositories."),
+      fix: {label: t('Go to repositories'), to: `/settings/${orgSlug}/repos/`},
+      needsInstall: false,
+    };
   }
   switch (access.status) {
     case 'unknown':
@@ -243,18 +226,16 @@ type PromptAction =
 interface Prompt {
   /**
    * The buttons before Correct repo name and Continue without code. The first is the way
-   * forward: Check again when it couldn't check, where to fix the problem (or, for a member,
-   * asking the owners to), or Continue when Sentry can't say what's wrong. None once Seer can open
-   * the repo, since the run then resumes by itself, unless that already failed.
+   * forward: where to fix the problem (or, for a member, asking the owners to), or Continue when
+   * Sentry can't say what's wrong.
    */
   actions: PromptAction[];
   /** Null while it's checking, when placeholders stand in for the text and the buttons. */
   body: string | null;
   title: string;
-  variant: 'muted' | 'success' | 'warning';
+  variant: 'muted' | 'warning';
   /** Under the body: how a member gets the problem fixed. */
   hint?: string;
-  note?: string;
   /**
    * A member has asked the owners to connect this repo, so the popup stops offering to correct
    * its name.
@@ -262,25 +243,21 @@ interface Prompt {
   requested?: boolean;
 }
 
-/** What to say, given this pause's latest answer (if any) and whether it's still checking. */
+/** What to say, given this pause's latest answer (if any) and whether the check failed. */
 function getPrompt({
   access,
-  autoResumeFailed,
-  isWatching,
+  checkFailed,
   repoName,
   orgSlug,
   canInstall,
   requestedMessages,
-  onCheckAgain,
   onConnect,
   onContinue,
 }: {
   access: RepoAccess | undefined;
-  autoResumeFailed: boolean;
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
-  isWatching: boolean;
-  onCheckAgain: () => void;
+  checkFailed: boolean;
   onConnect: () => void;
   onContinue: () => void;
   orgSlug: string;
@@ -288,13 +265,11 @@ function getPrompt({
   /** The messages of the member's requests to the owners during this pause. */
   requestedMessages: string[];
 }): Prompt {
-  const checkAgain = {label: t('Check again'), onClick: onCheckAgain};
   const continueRun = {label: t('Continue'), onClick: onContinue};
 
   if (!access) {
-    // No answer for this pause yet, so whatever was wrong may already be fixed. That holds while
-    // checks fail too: a failure says nothing about the repo.
-    if (isWatching) {
+    // No answer for this pause yet, so whatever was wrong may already be fixed.
+    if (!checkFailed) {
       return {
         title: t('Checking whether Seer can access %s', repoName),
         variant: 'muted',
@@ -305,28 +280,19 @@ function getPrompt({
     return {
       title: t("Couldn't check whether Seer can access %s", repoName),
       variant: 'warning',
-      body: t('Check again, or continue and Seer will try again.'),
-      actions: [checkAgain, continueRun],
+      body: t('Continue and Seer will try again.'),
+      actions: [continueRun],
     };
   }
 
-  if (isFound(access.status)) {
-    if (autoResumeFailed) {
-      return {
-        title: t('Perfect, Seer can access %s', repoName),
-        variant: 'success',
-        body: t('Continue and Seer will try again.'),
-        actions: [continueRun],
-      };
-    }
+  if (access.status === 'repos_syncing') {
     return {
-      title: t('Perfect, Seer can access %s', repoName),
-      variant: 'success',
-      body: null,
+      title: t('Checking whether Seer can access %s', repoName),
+      variant: 'muted',
+      body: t('Sentry is importing repositories.'),
       actions: [],
     };
   }
-
   const problem = getProblem(access, orgSlug);
   if (!problem) {
     return {
@@ -356,18 +322,6 @@ function getPrompt({
       )
     : undefined;
 
-  // Checking again could still help, but the popup has stopped doing it every few seconds.
-  if (!isWatching && !isSettled(access.status)) {
-    return {
-      title: t("Seer can't access %s", repoName),
-      variant: 'warning',
-      body: problem.body,
-      hint,
-      note: t('Stopped checking every few seconds.'),
-      requested,
-      actions: [fix, checkAgain],
-    };
-  }
   return {
     title: t("Seer can't access %s", repoName),
     variant: 'warning',
@@ -388,12 +342,10 @@ interface ConnectScmBlockProps {
 }
 
 /**
- * The prompt above the composer while a run waits on a repo it couldn't open. What it shows
- * comes from Sentry's answer to "can Seer open this repo now?", which it checks until the answer
- * is yes. Until this pause's first answer it shows that it's checking, and a failed check keeps
- * whatever it showed last, since it can't say anything new. If it stops checking without an
- * answer, it says it couldn't check. The run resumes on one of its actions, on the user's next
- * message, or by itself once Seer can open the repo. It resumes by itself once per pause.
+ * The prompt above the composer while a run waits on a repo it couldn't open. It checks
+ * repo access while the tab is visible. Before the first answer it shows that it's checking
+ * or that it couldn't check; subsequent failures keep the last answer. Once Seer can open
+ * the repo, the run resumes by itself once per pause.
  */
 export function ConnectScmBlock({
   pendingInput,
@@ -409,73 +361,62 @@ export function ConnectScmBlock({
     filters: {mutationKey: getRequestInstallKey(pendingInput.id), status: 'success'},
     select: mutation => mutation.state.variables as string,
   });
-  // Whether to keep checking: for POLL_FOR_MS after the popup opens.
-  const [isWatching, setIsWatching] = useState(true);
-  const {start: startWatching} = useTimeout({
-    timeMs: POLL_FOR_MS,
-    onTimeout: () => setIsWatching(false),
-  });
-  const repoAccessOptions = apiOptions.as<RepoAccess>()(
-    '/organizations/$organizationIdOrSlug/seer/repo-access/',
-    {
-      path: {organizationIdOrSlug: organization.slug},
-      query: {repoName: data.repo_name},
-      staleTime: 0,
-    }
+  const {data: integrationId} = useQuery(
+    repoAccessInstallScope(organization.slug, pendingInput.id)
   );
-  const repoAccessKey: ApiQueryKey = repoAccessOptions.queryKey;
   // A failed check keeps the last answer, so this is this pause's latest answer.
-  const {data: access, refetch} = useQuery({
-    ...repoAccessOptions,
-    // Each pause gets its own answers. Seer just failed to open the repo, so an earlier pause's
-    // answer, or one from a check it started, says nothing about this one. Moving the chat in or
-    // out of its popped-out window remounts the popup but keeps this pause's answers.
-    queryKey: [...repoAccessKey, {pauseId: pendingInput.id}] as const,
-    // The fix happens in another tab, so coming back to this one is when to check again.
-    refetchOnWindowFocus: true,
-    // That other tab hides this one, and a popped-out chat stays on screen while it does, so keep
-    // checking while it's hidden.
-    refetchIntervalInBackground: true,
-    // The next poll checks again anyway.
-    retry: false,
-    refetchInterval: query => {
-      const status = query.state.data?.json.status;
-      if (!isWatching || (status && isSettled(status))) {
-        return false;
-      }
-      return POLL_INTERVAL_MS;
-    },
+  const {data: access, isError: checkFailed} = useQuery({
+    ...repoAccessQueryOptions({
+      orgSlug: organization.slug,
+      repoName: data.repo_name,
+      integrationId: integrationId ?? undefined,
+      checkId: pendingInput.id,
+    }),
+  });
+
+  const canAccess = access?.status === 'found';
+  const queryClient = useQueryClient();
+  const {data: resumeStatus} = useQuery(
+    autoResumeOptions(organization.slug, pendingInput.id)
+  );
+  const autoResume = useEffectEvent(() => {
+    const {queryKey} = autoResumeOptions(organization.slug, pendingInput.id);
+    if (!queryClient.getQueryData(queryKey)) {
+      queryClient.setQueryData(queryKey, 'attempted');
+      respondToUserInput(
+        pendingInput.id,
+        {decision: 'retry'},
+        {onError: () => queryClient.setQueryData(queryKey, 'failed')}
+      );
+    }
   });
 
   useEffect(() => {
-    startWatching();
-  }, [startWatching]);
-
-  const canAccess = !!access && isFound(access.status);
-  const queryClient = useQueryClient();
-  const [autoResumeFailed] = useState(
-    () => queryClient.getQueryData(getAutoResumeKey(pendingInput.id)) === true
-  );
-  useEffect(() => {
-    const autoResumeKey = getAutoResumeKey(pendingInput.id);
-    if (!canAccess || queryClient.getQueryData(autoResumeKey) === true) {
-      return;
+    if (canAccess) {
+      autoResume();
     }
-    queryClient.setQueryDefaults(autoResumeKey, {gcTime: Infinity});
-    queryClient.setQueryData(autoResumeKey, true);
-    respondToUserInput(pendingInput.id, {decision: 'retry'});
-  }, [canAccess, pendingInput.id, queryClient, respondToUserInput]);
-
-  function checkAgain() {
-    setIsWatching(true);
-    startWatching();
-    refetch();
-  }
+  }, [canAccess]);
 
   const {pipWindow, closePipWindow} = usePictureInPicture();
 
   function openConnectModal() {
-    openConnectScmModal({repoName: data.repo_name, onInstall: checkAgain});
+    openConnectScmModal({inputId: pendingInput.id, repoName: data.repo_name});
+  }
+
+  if (canAccess && resumeStatus !== 'failed') {
+    return null;
+  }
+
+  if (canAccess || access?.status === 'repo_ambiguous') {
+    return (
+      <Container padding="0 xl">
+        <Alert variant="danger">
+          {canAccess
+            ? t("Seer couldn't resume the chat.")
+            : t("Seer couldn't open this repository.")}
+        </Alert>
+      </Container>
+    );
   }
 
   const prompt: Prompt = pipWindow
@@ -487,13 +428,11 @@ export function ConnectScmBlock({
       }
     : getPrompt({
         access,
-        autoResumeFailed,
-        isWatching,
+        checkFailed,
         repoName: data.repo_name,
         orgSlug: organization.slug,
         canInstall: canManageIntegrations(organization),
         requestedMessages,
-        onCheckAgain: checkAgain,
         onConnect: openConnectModal,
         onContinue: () => respondToUserInput(pendingInput.id, {decision: 'retry'}),
       });
@@ -512,11 +451,6 @@ export function ConnectScmBlock({
                 <Text size="sm">{prompt.body}</Text>
               )}
               {prompt.hint && <Text size="sm">{prompt.hint}</Text>}
-              {prompt.note && (
-                <Text size="sm" variant="muted">
-                  {prompt.note}
-                </Text>
-              )}
             </Stack>
             {isChecking ? (
               <Placeholder height="28px" width="160px" />

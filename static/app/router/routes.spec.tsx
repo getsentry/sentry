@@ -1,4 +1,7 @@
-import {matchRoutes, type RouteObject} from 'react-router';
+import {matchRoutes, Outlet, type RouteObject} from 'react-router';
+import * as Sentry from '@sentry/react';
+
+import {render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import * as constants from 'sentry/constants';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
@@ -317,9 +320,40 @@ describe('buildRoutes()', () => {
     expect(components).not.toContain(AuthenticatedApiErrorHandler);
   });
 
-  it('redirects legacy project group urls to the organization issue details', () => {
-    expect(getRedirectTarget(buildRoutes(), '/test-org/test-project/group/123/')).toBe(
-      '/organizations/test-org/issues/123/'
+  it.each([
+    [
+      '/test-org/test-project/group/123/',
+      '/organizations/test-org/issues/123/',
+      '///:orgId/',
+    ],
+    [
+      '/organizations/test-org/seer/',
+      '/organizations/test-org/seer/automations/',
+      '///seer/',
+    ],
+    ['/share/group/abc/', '/share/issue/abc/', '/'],
+  ])('redirects %s to %s and records its route span', async (from, to, routePath) => {
+    const matches = matchRoutes(buildRoutes(), from)!;
+    const branch = matches.reduceRight<RouteObject[]>(
+      (children, {route}) =>
+        children.length
+          ? [{...route, index: false, element: undefined, children}]
+          : [{...route, children: undefined}],
+      []
+    );
+
+    const {router} = render(<Outlet />, {
+      initialRouterConfig: {
+        location: {pathname: from},
+        route: '/',
+        children: [...branch, {path: to, element: <div />}],
+      },
+    });
+
+    await waitFor(() => expect(router.location.pathname).toBe(to));
+    expect(Sentry.startSpan).toHaveBeenCalledWith(
+      {name: 'Redirect route used', op: 'navigation.redirect', attributes: {routePath}},
+      expect.any(Function)
     );
   });
 
