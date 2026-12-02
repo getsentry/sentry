@@ -5,7 +5,6 @@ from typing import Any
 from uuid import UUID
 
 from django.db.models import F
-from django.db.models.functions import Now
 
 from sentry import eventstream
 from sentry.issues.action_log import ActionSource, action_context_scope
@@ -133,7 +132,7 @@ def run_unmerge_operation(
             return
     if paused:
         # Keep the hashes locked and the cursor intact for the next worker.
-        release_unmerge_claim(operation, token, OperationStatus.QUEUED)
+        operation.release_claim(token, OperationStatus.QUEUED)
         return
     with action_context_scope(ActionSource.SYSTEM):
         try:
@@ -141,24 +140,10 @@ def run_unmerge_operation(
         except StaleOperationBatch:
             return
         except (Group.DoesNotExist, UnmergeHashesUnavailable):
-            release_unmerge_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            operation.release_claim(token, OperationStatus.NEEDS_ATTENTION)
             return
     if more:
         run_unmerge_operation.delay(project_id, operation_id, str(token))
-
-
-def release_unmerge_claim(
-    operation: IssueUnmergeOperation, token: UUID, status: OperationStatus
-) -> None:
-    IssueUnmergeOperation.objects.filter(
-        project_id=operation.project_id,
-        id=operation.id,
-        status=OperationStatus.RUNNING,
-        step=OperationStep.MOVE,
-        worker_token=token,
-        lease_expires_at__gt=Now(),
-        batch_cursor=operation.batch_cursor,
-    ).update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
 
 
 def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:

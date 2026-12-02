@@ -11,6 +11,7 @@ from sentry.issues.merge_completion import complete_if_events_moved
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
+    MergePhase,
     OperationStatus,
     OperationStep,
     UnmergePhase,
@@ -69,23 +70,26 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
     if batch_size <= 0:
         return
 
-    # A worker that dies during end_unmerge may already have sent the historical move.
-    # Preserve the saved command for investigation once its lease expires.
-    IssueUnmergeOperation.objects.filter(
-        is_resumable=True,
-        status=OperationStatus.RUNNING,
-        step=OperationStep.MOVE,
-        batch_cursor__phase=UnmergePhase.SENDING_END_UNMERGE,
-        lease_expires_at__lte=Now(),
-    ).update(
-        status=OperationStatus.NEEDS_ATTENTION,
-        worker_token=None,
-        lease_expires_at=None,
-        date_updated=Now(),
-    )
-
     cell = get_local_cell().name
     for kind, model in OPERATION_MODELS.items():
+        # A worker lost during the final send may already have published the historical move.
+        sending = (
+            MergePhase.SENDING_END_MERGE
+            if model is IssueMergeOperation
+            else UnmergePhase.SENDING_END_UNMERGE
+        )
+        model.objects.filter(
+            is_resumable=True,
+            status=OperationStatus.RUNNING,
+            step=OperationStep.MOVE,
+            batch_cursor__phase=sending,
+            lease_expires_at__lte=Now(),
+        ).update(
+            status=OperationStatus.NEEDS_ATTENTION,
+            worker_token=None,
+            lease_expires_at=None,
+            date_updated=Now(),
+        )
         record_operation_counts(model, kind, cell)
         # Start with the newest operations, then work back to older ones even as new ones arrive.
         key = f"issue-merge-poll:before-id:{kind}"

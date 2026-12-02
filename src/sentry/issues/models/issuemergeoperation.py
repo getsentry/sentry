@@ -30,6 +30,13 @@ class OperationStep(models.TextChoices):
     WAIT_FOR_SNUBA = "wait_for_snuba"
 
 
+class MergePhase(StrEnum):
+    SAMPLE_EVENTS = "sample_events"
+    MOVE_SOURCES = "move_sources"
+    SEND_END_MERGE = "send_end_merge"
+    SENDING_END_MERGE = "sending_end_merge"
+
+
 class UnmergePhase(StrEnum):
     """Saved in batch_cursor after the hashes have been locked."""
 
@@ -68,6 +75,8 @@ class BaseIssueOperation(DefaultFieldsModel):
     retries_without_progress = models.PositiveIntegerField(default=0)
     historical_cutoff = models.DateTimeField(null=True)
     batch_cursor = models.JSONField(default=dict)
+    # Chosen at admission. A tracking-only worker cannot safely replay a batch.
+    is_resumable = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         abstract = True
@@ -97,6 +106,18 @@ class BaseIssueOperation(DefaultFieldsModel):
             )
         )
         return token if claimed else None
+
+    def release_claim(self, token: UUID, status: OperationStatus) -> None:
+        """Release only the batch this worker read. A newer batch may own the same operation."""
+        type(self).objects.filter(
+            project_id=self.project_id,
+            id=self.id,
+            status=OperationStatus.RUNNING,
+            step=OperationStep.MOVE,
+            worker_token=token,
+            lease_expires_at__gt=Now(),
+            batch_cursor=self.batch_cursor,
+        ).update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
 
     @contextmanager
     def apply_batch(
@@ -147,8 +168,6 @@ class IssueMergeOperation(BaseIssueOperation):
 
 @cell_silo_model
 class IssueUnmergeOperation(BaseIssueOperation):
-    # Chosen at admission. A tracking-only worker cannot safely replay a batch.
-    is_resumable = models.BooleanField(default=False, db_default=False)
     source_group_id = BoundedBigIntegerField()
     # GroupHash.hash values selected in a single unmerge request.
     group_hashes = ArrayField(models.CharField(max_length=32))
