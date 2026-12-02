@@ -1835,7 +1835,7 @@ describe('logsTableRow', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('is disabled when the plan does not include custom inbound filters', async () => {
+    it('is hidden when the plan does not include custom inbound filters', async () => {
       ProjectsStore.loadInitialData([{...inboundFilterProject, features: []}]);
       render(
         <LogRowContent
@@ -1853,16 +1853,15 @@ describe('logsTableRow', () => {
 
       await openMessageCellMenu();
 
-      const menuItem = await screen.findByRole('menuitemradio', {
-        name: /Add Inbound Filter/,
-      });
-      expect(menuItem).toHaveAttribute('aria-disabled', 'true');
       expect(
-        within(menuItem).getByText('Your plan does not include custom inbound filters')
+        await screen.findByRole('menuitemradio', {name: 'Copy to clipboard'})
       ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Add Inbound Filter'})
+      ).not.toBeInTheDocument();
     });
 
-    it('is disabled without project write access', async () => {
+    it('is hidden without project write access', async () => {
       render(
         <LogRowContent
           dataRow={rowData}
@@ -1884,15 +1883,12 @@ describe('logsTableRow', () => {
 
       await openMessageCellMenu();
 
-      const menuItem = await screen.findByRole('menuitemradio', {
-        name: /Add Inbound Filter/,
-      });
-      expect(menuItem).toHaveAttribute('aria-disabled', 'true');
       expect(
-        within(menuItem).getByText(
-          'You need project write access to add custom inbound filters'
-        )
+        await screen.findByRole('menuitemradio', {name: 'Copy to clipboard'})
       ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Add Inbound Filter'})
+      ).not.toBeInTheDocument();
     });
   });
 });

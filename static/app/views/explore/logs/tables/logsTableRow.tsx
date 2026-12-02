@@ -463,11 +463,16 @@ export const LogRowContent = memo(function LogRowContentImpl({
   });
 
   // Filters on logs need logs ingestion as well as the shared inbound filter
-  // gating, otherwise the API rejects the `log` data type.
+  // gating, otherwise the API rejects the `log` data type. Unlike the issue and
+  // release menus, the logs table hides the action instead of disabling it when
+  // the plan or the user's access rules it out.
   const addInboundFilterAvailability =
     project && organization.features.includes('ourlogs-ingestion')
       ? getAddInboundFilterAvailability(organization, project)
       : undefined;
+  const canAddInboundFilter =
+    addInboundFilterAvailability?.isVisible === true &&
+    addInboundFilterAvailability.disabledReason === undefined;
 
   const addInboundFilter = useMutation({
     mutationFn: ({cellValue, field}: {cellValue: string | number; field: string}) =>
@@ -627,27 +632,24 @@ export const LogRowContent = memo(function LogRowContentImpl({
     showExploreConnectedSpansLink,
   });
 
-  const addInboundFilterMenuItems: MenuItemProps[] =
-    addInboundFilterAvailability?.isVisible
-      ? [
-          {
-            key: 'add-inbound-filter',
-            label: t('Add Inbound Filter'),
-            disabled: addInboundFilterAvailability.disabledReason !== undefined,
-            details: addInboundFilterAvailability.disabledReason,
-            onAction: () => {
-              trackAnalytics('logs.table.add_inbound_filter_clicked', {
-                log_id: rowId,
-                organization,
-              });
-              addInboundFilter.mutate({
-                cellValue: message ?? '',
-                field: OurLogKnownFieldKey.MESSAGE,
-              });
-            },
+  const addInboundFilterMenuItems: MenuItemProps[] = canAddInboundFilter
+    ? [
+        {
+          key: 'add-inbound-filter',
+          label: t('Add Inbound Filter'),
+          onAction: () => {
+            trackAnalytics('logs.table.add_inbound_filter_clicked', {
+              log_id: rowId,
+              organization,
+            });
+            addInboundFilter.mutate({
+              cellValue: message ?? '',
+              field: OurLogKnownFieldKey.MESSAGE,
+            });
           },
-        ]
-      : [];
+        },
+      ]
+    : [];
 
   const messageMenuItems = [
     ...exploreConnectedSpansMenuItems,
