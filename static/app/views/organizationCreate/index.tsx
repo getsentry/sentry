@@ -82,13 +82,15 @@ function OrganizationCreate() {
       }),
     onSuccess: createdOrg => {
       const hasCustomerDomain = features.has('system:multi-region');
-      let nextUrl = normalizeUrl(`/onboarding/${createdOrg.slug}/`, {
-        forceCustomerDomain: hasCustomerDomain,
-      });
+      // Onboarding assumes a SaaS org (trial, Seer, plan limits).
+      const nextPath = isSelfHosted
+        ? `/organizations/${createdOrg.slug}/projects/new/`
+        : `/onboarding/${createdOrg.slug}/`;
+      let nextUrl = normalizeUrl(nextPath, {forceCustomerDomain: hasCustomerDomain});
       if (hasCustomerDomain) {
         nextUrl = `${createdOrg.links.organizationUrl}${nextUrl}`;
       }
-      // redirect to onboarding *(BYPASS REACT ROUTER AND FORCE PAGE REFRESH TO GRAB CSRF TOKEN)*
+      // redirect *(BYPASS REACT ROUTER AND FORCE PAGE REFRESH TO GRAB CSRF TOKEN)*
       testableWindowLocation.assign(nextUrl);
     },
   });
