@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from sentry_sdk import Scope
 
 from sentry.api.base import Endpoint
+from sentry.integrations.jira.forge.invocation_token import ForgeRequestError
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.atlassian_connect import AtlassianConnectValidationError, get_token
 from sentry.shared_integrations.exceptions import ApiError
@@ -121,3 +122,21 @@ class JiraWebhookBase(Endpoint, abc.ABC):
             return get_token(request)
         except AtlassianConnectValidationError:
             raise JiraTokenError
+
+
+class JiraForgeWebhookBase(JiraWebhookBase):
+    """
+    Base class for endpoints that Forge Remote calls. Handlers authenticate with
+    `authenticate_forge_request`, whose failures become the matching error response here.
+    """
+
+    def handle_exception_with_details(
+        self,
+        request: Request,
+        exc: Exception,
+        handler_context: Mapping[str, Any] | None = None,
+        scope: Scope | None = None,
+    ) -> Response:
+        if isinstance(exc, ForgeRequestError):
+            return self.respond({"detail": exc.detail}, status=exc.status)
+        return super().handle_exception_with_details(request, exc, handler_context, scope)
