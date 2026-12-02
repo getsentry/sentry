@@ -14,7 +14,9 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -220,6 +222,22 @@ describe('AnnotationsPanel', () => {
     const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
     expect([series].flat().map(({id}: any) => id)).toContain('focus');
     expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
+  });
+
+  it('draws a marker for pinned annotations in the chart, without a band', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('outage', Date.now() - 60 * 60 * 1000, true), change('deploy')]}
+      />
+    );
+
+    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIds = [series].flat().map(({id}: any) => id);
+    expect(seriesIds).toContain(ANNOTATION_MARKERS_SERIES_ID);
+    expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
   });
 
   it('colors each type the same in the chart and the list', () => {

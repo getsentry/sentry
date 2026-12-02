@@ -189,6 +189,7 @@ export function AnnotationsChart({
     rangeStart,
     rangeEnd,
   ]);
+  const pinnedItems = useMemo(() => items.filter(item => item.pinned), [items]);
 
   return (
     <Stack gap="md">
@@ -204,6 +205,8 @@ export function AnnotationsChart({
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
+            annotations={pinnedItems}
+            showAnnotationBand={false}
             showLegend="never"
             disableZoom
           />
