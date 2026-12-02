@@ -605,7 +605,7 @@ class SeerAgentOperator[CachePayloadT]:
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
-                # Same gate as Ask Seer; Seer only exposes write_pull_request with coding and bash on.
+                # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
                     "organizations:ask-seer-create-pr", organization, actor=user
                 )
@@ -625,7 +625,6 @@ class SeerAgentOperator[CachePayloadT]:
                     hook_call_on_failure=True,
                     is_interactive=True,
                     enable_coding=enable_coding,
-                    enable_bash_mode=enable_coding,
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and

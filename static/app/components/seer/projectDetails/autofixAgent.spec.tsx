@@ -90,7 +90,7 @@ describe('AutofixAgent', () => {
 
     render(<AutofixAgent canWrite project={project} />, {organization});
 
-    const select = await screen.findByRole('textbox', {name: 'Handoff to Agent'});
+    const select = await screen.findByRole('combobox', {name: 'Handoff to Agent'});
     await waitFor(() => expect(select).toBeEnabled());
     expect(screen.queryByText(NON_GITHUB_HANDOFF_WARNING)).not.toBeInTheDocument();
   });
@@ -105,7 +105,7 @@ describe('AutofixAgent', () => {
 
     render(<AutofixAgent canWrite project={project} />, {organization});
 
-    const select = await screen.findByRole('textbox', {name: 'Handoff to Agent'});
+    const select = await screen.findByRole('combobox', {name: 'Handoff to Agent'});
     await waitFor(() => expect(select).toBeDisabled());
     expect(screen.getByText(NON_GITHUB_HANDOFF_WARNING)).toBeInTheDocument();
   });
@@ -115,7 +115,7 @@ describe('AutofixAgent', () => {
 
     render(<AutofixAgent canWrite project={project} />, {organization});
 
-    const select = await screen.findByRole('textbox', {name: 'Handoff to Agent'});
+    const select = await screen.findByRole('combobox', {name: 'Handoff to Agent'});
     await waitFor(() => expect(select).toBeDisabled());
     expect(screen.getByText(NON_GITHUB_HANDOFF_WARNING)).toBeInTheDocument();
   });
@@ -131,7 +131,7 @@ describe('AutofixAgent', () => {
 
     render(<AutofixAgent canWrite project={project} />, {organization});
 
-    const select = await screen.findByRole('textbox', {name: 'Handoff to Agent'});
+    const select = await screen.findByRole('combobox', {name: 'Handoff to Agent'});
     expect(select).toBeDisabled();
   });
 
@@ -169,7 +169,7 @@ describe('AutofixAgent', () => {
 
     render(<AutofixAgent canWrite project={project} />, {organization});
 
-    const select = await screen.findByRole('textbox', {name: 'Handoff to Agent'});
+    const select = await screen.findByRole('combobox', {name: 'Handoff to Agent'});
     await waitFor(() => expect(select).toBeEnabled());
     expect(putMock).not.toHaveBeenCalled();
   });
@@ -184,7 +184,7 @@ describe('AutofixAgent', () => {
 
     render(<AutofixAgent canWrite={false} project={project} />, {organization});
 
-    const select = await screen.findByRole('textbox', {name: 'Handoff to Agent'});
+    const select = await screen.findByRole('combobox', {name: 'Handoff to Agent'});
     await waitFor(() => expect(select).toBeDisabled());
     expect(putMock).not.toHaveBeenCalled();
   });
@@ -210,7 +210,7 @@ describe('AutofixAgent', () => {
     await waitFor(() => expect(failingPut).toHaveBeenCalledTimes(1));
     // Let the rollback + refetch settle; the effect must not re-fire.
     await waitFor(() =>
-      expect(screen.getByRole('textbox', {name: 'Handoff to Agent'})).toBeDisabled()
+      expect(screen.getByRole('combobox', {name: 'Handoff to Agent'})).toBeDisabled()
     );
     expect(failingPut).toHaveBeenCalledTimes(1);
   });
@@ -332,5 +332,34 @@ describe('AutofixAgent', () => {
       )
     );
     expect(screen.getByText('Automation Steps')).toBeInTheDocument();
+  });
+
+  it('hides Automation Steps from token-billed orgs without a cohort', async () => {
+    mockEndpoints({repos: [seerRepo({provider: 'github'})]});
+
+    render(<AutofixAgent canWrite project={project} />, {
+      organization: OrganizationFixture({
+        features: ['token-billed-seer-enabled'],
+        agenticTriageCohort: null,
+      }),
+    });
+
+    expect(
+      await screen.findByRole('checkbox', {name: 'Auto-Iterate on PRs'})
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Automation Steps')).not.toBeInTheDocument();
+  });
+
+  it('shows Automation Steps to token-billed orgs in an agentic triage cohort', async () => {
+    mockEndpoints({repos: [seerRepo({provider: 'github'})]});
+
+    render(<AutofixAgent canWrite project={project} />, {
+      organization: OrganizationFixture({
+        features: ['token-billed-seer-enabled'],
+        agenticTriageCohort: 'free',
+      }),
+    });
+
+    expect(await screen.findByText('Automation Steps')).toBeInTheDocument();
   });
 });

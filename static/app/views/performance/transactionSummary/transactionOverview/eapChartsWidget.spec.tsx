@@ -1,4 +1,10 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
+
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {webVitalP75Field} from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
 
 import {EAPChartsWidget, EAPWidgetType} from './eapChartsWidget';
 
@@ -63,5 +69,39 @@ describe('EAPChartsWidget', () => {
     act(() => router.navigate(-1));
 
     await waitFor(() => expect(router.location.query.chartDisplay).toBeUndefined());
+  });
+
+  it('queries trace metrics for web vitals when the flag is on', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    const timeSeriesMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+    });
+
+    render(<EAPChartsWidget transactionName={transactionName} query="" />, {
+      organization: OrganizationFixture({
+        features: ['dashboards-web-vitals-trace-metrics'],
+      }),
+      initialRouterConfig: {
+        route: '/organizations/:orgId/insights/summary/',
+        location: {
+          pathname: '/organizations/org-slug/insights/summary/',
+          query: {chartDisplay: EAPWidgetType.WEB_VITALS},
+        },
+      },
+    });
+
+    await waitFor(() => {
+      expect(timeSeriesMock).toHaveBeenCalledWith(
+        '/organizations/org-slug/events-timeseries/',
+        expect.objectContaining({
+          query: expect.objectContaining({
+            dataset: 'tracemetrics',
+            yAxis: expect.arrayContaining([webVitalP75Field('lcp')]),
+            query: 'transaction:test-transaction',
+          }),
+        })
+      );
+    });
   });
 });

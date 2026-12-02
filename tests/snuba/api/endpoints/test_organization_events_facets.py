@@ -46,6 +46,18 @@ class OrganizationEventsFacetsEndpointTest(SnubaTestCase, APITestCase):
 
         assert response.status_code == 200, response.content
 
+    def test_unsupported_dataset(self) -> None:
+        for dataset in ("spans", "issuePlatform"):
+            with self.feature(self.features):
+                response = self.client.get(
+                    self.url,
+                    data={"project": self.project.id, "dataset": dataset},
+                    format="json",
+                )
+
+            assert response.status_code == 400, response.content
+            assert response.data["detail"] == f"Facets are not supported for dataset {dataset}."
+
     def test_trace_timestamp_outside_retention(self) -> None:
         with (
             self.feature(self.features),

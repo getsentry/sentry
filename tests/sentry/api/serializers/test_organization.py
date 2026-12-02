@@ -81,7 +81,6 @@ non_default_owner_scopes = [
     "email",
     "profile",
     "project:distribution",
-    *granular_scopes,
     *ungranted_scopes,
 ]
 default_owner_scopes = frozenset(

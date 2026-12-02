@@ -11,6 +11,14 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 
 import type {InviteRow, InviteStatus, NormalizedInvite} from './types';
 
+interface InviteModalState {
+  complete: boolean;
+  error: string | undefined;
+  inviteStatus: InviteStatus;
+  pendingInvites: InviteRow[];
+  sendingInvites: boolean;
+}
+
 interface Props {
   organization: Organization;
   initialData?: Array<Partial<InviteRow>>;
@@ -64,7 +72,7 @@ export function useInviteModal({organization, initialData, source}: Props) {
     })
   );
 
-  const [state, setState] = useState(() => {
+  const [state, setState] = useState<InviteModalState>(() => {
     return {
       pendingInvites: initialData
         ? initialData.map(initial => ({...defaultInvite(), ...initial}))
@@ -165,7 +173,6 @@ export function useInviteModal({organization, initialData, source}: Props) {
     setState(prev => {
       const emails = prev.pendingInvites[0]!.emails;
       const filteredEmails = Array.from(emails).filter(
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         email => !prev.inviteStatus[email]?.sent
       );
       return {
@@ -176,7 +183,7 @@ export function useInviteModal({organization, initialData, source}: Props) {
   }, []);
 
   useEffect(() => {
-    const statuses = Object.values<InviteStatus>(state.inviteStatus);
+    const statuses = Object.values(state.inviteStatus);
     const sentCount = statuses.filter(i => i.sent).length;
     const errorCount = statuses.filter(i => i.error).length;
     // Don't track if no invites have been sent or invites are still sending

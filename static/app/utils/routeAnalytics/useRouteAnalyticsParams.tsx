@@ -10,6 +10,7 @@ export function useRouteAnalyticsParams(params: Record<string, any>) {
   const {setRouteAnalyticsParams, previousUrl} = useContext(RouteAnalyticsContext);
   const jsonParams = JSON.stringify(params);
   useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     setRouteAnalyticsParams(params);
     // use the object values and keys as dependencies to re-trigger rendering
     // if the underlying parameters change

@@ -16,6 +16,7 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import ChartZoom from 'sentry/components/charts/chartZoom';
@@ -466,7 +467,7 @@ function FunctionChart<F extends BreakdownFunction>({
   stats,
 }: FunctionChartProps<F>) {
   const {selection} = usePageFilters();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   const series: Series[] = useMemo(() => {
     const timestamps = stats?.data?.timestamps ?? [];
