@@ -32,6 +32,7 @@ jest.mock('sentry/utils/analytics');
 const REPO_ACCESS_URL = '/organizations/org-slug/seer/repo-access/';
 const REPOS_LINK = '/settings/org-slug/repos/';
 const INTEGRATION_REQUEST_URL = '/organizations/org-slug/integration-requests/';
+const INTEGRATIONS_URL = '/organizations/org-slug/integrations/';
 
 function expectPopupGone() {
   expect(screen.queryByText(/acme\/app/)).not.toBeInTheDocument();
@@ -43,6 +44,10 @@ describe('ConnectScmBlock', () => {
   const memberOrganization = OrganizationFixture({
     slug: 'org-slug',
     access: ['org:read', 'project:read', 'team:read'],
+  });
+
+  beforeEach(() => {
+    MockApiClient.addMockResponse({url: INTEGRATIONS_URL, body: []});
   });
 
   function mockRepoAccess(status: string, connectedAccounts: string[] = []) {
@@ -271,6 +276,37 @@ describe('ConnectScmBlock', () => {
     expect(screen.getByRole('button', {name: 'Go to repositories'})).toHaveAttribute(
       'href',
       REPOS_LINK
+    );
+  });
+
+  it("links to the GitHub app's repo access when the repo is not in Sentry", async () => {
+    mockRepoAccess('repo_not_in_sentry');
+    MockApiClient.addMockResponse({
+      url: INTEGRATIONS_URL,
+      body: [
+        GitHubIntegrationFixture({
+          id: '2',
+          domainName: 'github.com/other-org',
+          externalId: '999',
+          accountType: 'Organization',
+        }),
+        GitHubIntegrationFixture({
+          domainName: 'github.com/acme',
+          externalId: '123',
+          accountType: 'Organization',
+        }),
+      ],
+    });
+    renderBlock({failureReason: 'repo_not_in_sentry'});
+
+    expect(
+      await screen.findByText(
+        "This repo isn't in Sentry. Check its name. If it's right, give Sentry access to it with Manage repositories."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Manage repositories'})).toHaveAttribute(
+      'href',
+      'https://github.com/organizations/acme/settings/installations/123'
     );
   });
 
@@ -540,6 +576,7 @@ describe('ConnectScmBlock', () => {
 
       // The check works again.
       MockApiClient.clearMockResponses();
+      MockApiClient.addMockResponse({url: INTEGRATIONS_URL, body: []});
       mockRepoAccess('repo_not_in_sentry');
       await act(() => jest.advanceTimersByTimeAsync(5_000));
 

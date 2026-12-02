@@ -17,6 +17,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
+import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -27,6 +28,8 @@ import type {
   PendingUserInput,
   RespondToUserInputOptions,
 } from 'sentry/views/seerExplorer/types';
+import {getProviderConfigUrl} from 'sentry/views/settings/organizationRepositories/getProviderConfigUrl';
+import {organizationIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationIntegrationsQueryOptions';
 
 import {openConnectScmModal} from './connectScmModal';
 import {
@@ -66,14 +69,34 @@ type Problem = {body: string} & (
        */
       needsInstall: true;
     }
-  | {fix: {label: string; to: string}; needsInstall: false}
+  | {
+      fix: {label: string; to: string} | {href: string; label: string};
+      needsInstall: false;
+    }
 );
+
+function getManageReposUrl(
+  integrations: OrganizationIntegration[],
+  repoName: string
+): string | undefined {
+  const owner = repoName.split('/')[0]?.toLowerCase();
+  const integration = integrations.find(
+    i =>
+      i.status === 'active' &&
+      i.domainName?.split('/').slice(1).join('/').toLowerCase() === owner
+  );
+  return (integration && getProviderConfigUrl(integration)) ?? undefined;
+}
 
 /**
  * What's stopping Seer from opening the repo, and how to fix it. Null when nothing Sentry can
  * name is, so Continue is the way forward.
  */
-function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
+function getProblem(
+  access: RepoAccess,
+  orgSlug: string,
+  manageReposUrl: string | undefined
+): Problem | null {
   const integrationsPath = `/settings/${orgSlug}/integrations/?category=${encodeURIComponent(SCM_CATEGORY)}`;
 
   if (access.syncFailure) {
@@ -102,6 +125,15 @@ function getProblem(access: RepoAccess, orgSlug: string): Problem | null {
         needsInstall: true,
       };
     case 'repo_not_in_sentry':
+      if (manageReposUrl) {
+        return {
+          body: t(
+            "This repo isn't in Sentry. Check its name. If it's right, give Sentry access to it with Manage repositories."
+          ),
+          fix: {label: t('Manage repositories'), href: manageReposUrl},
+          needsInstall: false,
+        };
+      }
       return {
         body: t(
           "This repo isn't in Sentry. Check its name, and that Sentry has access to it."
@@ -182,6 +214,7 @@ function RequestInstallButton({
  */
 type PromptAction =
   | {label: string; to: string}
+  | {href: string; label: string}
   | {label: string; onClick: () => void}
   | {requestMessage: string; requested: boolean};
 
@@ -228,6 +261,7 @@ function getPrompt({
   checkFailed,
   repoName,
   orgSlug,
+  manageReposUrl,
   canInstall,
   requestedMessages,
   onConnect,
@@ -237,6 +271,7 @@ function getPrompt({
   /** Whether the user can install integrations, which members can't. */
   canInstall: boolean;
   checkFailed: boolean;
+  manageReposUrl: string | undefined;
   onConnect: () => void;
   onContinue: () => void;
   orgSlug: string;
@@ -277,7 +312,7 @@ function getPrompt({
       actions: [],
     };
   }
-  const problem = getProblem(access, orgSlug);
+  const problem = getProblem(access, orgSlug, manageReposUrl);
   if (!problem) {
     return {
       title: titles.cant,
@@ -356,6 +391,12 @@ export function ConnectScmBlock({
   });
 
   const canAccess = access?.status === 'found';
+  const {data: integrations} = useQuery({
+    ...organizationIntegrationsQueryOptions({organization}),
+    enabled: access?.status === 'repo_not_in_sentry' && repoName !== null,
+  });
+  const manageReposUrl =
+    integrations && repoName ? getManageReposUrl(integrations, repoName) : undefined;
   const queryClient = useQueryClient();
   const {data: resumeStatus} = useQuery(
     autoResumeOptions(organization.slug, pendingInput.id)
@@ -414,6 +455,7 @@ export function ConnectScmBlock({
         checkFailed,
         repoName,
         orgSlug: organization.slug,
+        manageReposUrl,
         canInstall: canManageIntegrations(organization),
         requestedMessages,
         onConnect: openConnectModal,
@@ -461,6 +503,19 @@ export function ConnectScmBlock({
                     );
                   }
                   const variant = index === 0 ? 'primary' : undefined;
+                  if ('href' in action) {
+                    return (
+                      <LinkButton
+                        key={action.label}
+                        href={action.href}
+                        external
+                        size="sm"
+                        variant={variant}
+                      >
+                        {action.label}
+                      </LinkButton>
+                    );
+                  }
                   return 'to' in action ? (
                     <LinkButton
                       key={action.label}
