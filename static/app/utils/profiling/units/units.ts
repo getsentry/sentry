@@ -45,8 +45,6 @@ const durationMappings: Record<ProfilingFormatterUnit, number> = {
   watts: 1,
 };
 
-const durationMappingsByName: Record<string, number> = durationMappings;
-
 export function assertValidProfilingUnit(
   unit: string
 ): asserts unit is ProfilingFormatterUnit {
@@ -65,10 +63,10 @@ export function makeFormatTo(
   from: ProfilingFormatterUnit | string,
   to: ProfilingFormatterUnit | string
 ) {
-  if (durationMappingsByName[from] === undefined) {
+  if (durationMappings[from as ProfilingFormatterUnit] === undefined) {
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
   }
-  if (durationMappingsByName[to] === undefined) {
+  if (durationMappings[to as ProfilingFormatterUnit] === undefined) {
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
   }
   if (from === to) {
@@ -85,8 +83,8 @@ export function formatTo(
   from: ProfilingFormatterUnit | string,
   to: ProfilingFormatterUnit | string
 ) {
-  const fromMultiplier = Math.log10(durationMappingsByName[from] ?? NaN);
-  const toMultiplier = Math.log10(durationMappingsByName[to] ?? NaN);
+  const fromMultiplier = Math.log10(durationMappings[from as ProfilingFormatterUnit]);
+  const toMultiplier = Math.log10(durationMappings[to as ProfilingFormatterUnit]);
   const value = v * Math.pow(10, fromMultiplier - toMultiplier);
   return value;
 }
@@ -102,7 +100,7 @@ export function makeFormatter(
   from: ProfilingFormatterUnit | string,
   precision = 2
 ): (value: number) => string {
-  const multiplier = durationMappingsByName[from];
+  const multiplier = durationMappings[from as ProfilingFormatterUnit];
 
   if (multiplier === undefined) {
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);
@@ -187,7 +185,7 @@ function pad(n: number, slots: number) {
 }
 
 export function makeTimelineFormatter(from: ProfilingFormatterUnit | string) {
-  const multiplier = durationMappingsByName[from];
+  const multiplier = durationMappings[from as ProfilingFormatterUnit];
 
   if (multiplier === undefined) {
     throw new Error(`Cannot format unit ${from}, duration mapping is not defined`);

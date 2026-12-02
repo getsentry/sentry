@@ -169,12 +169,7 @@ export function makeProjectionMatrix(width: number, height: number): mat3 {
 
 const canvasToDisplaySizeMap = new Map<HTMLCanvasElement, [number, number]>();
 
-type CompatibleResizeObserverEntry = Omit<ResizeObserverEntry, 'contentBoxSize'> & {
-  contentBoxSize: Readonly<Record<number, ResizeObserverSize>> &
-    Partial<ResizeObserverSize>;
-};
-
-function onResize(entries: CompatibleResizeObserverEntry[]) {
+function onResize(entries: ResizeObserverEntry[]) {
   for (const entry of entries) {
     let width: any;
     let height: any;
@@ -191,8 +186,8 @@ function onResize(entries: CompatibleResizeObserverEntry[]) {
         width = entry.contentBoxSize[0].inlineSize;
         height = entry.contentBoxSize[0].blockSize;
       } else {
-        width = entry.contentBoxSize.inlineSize;
-        height = entry.contentBoxSize.blockSize;
+        width = (entry.contentBoxSize as Partial<ResizeObserverSize>).inlineSize;
+        height = (entry.contentBoxSize as Partial<ResizeObserverSize>).blockSize;
       }
     } else {
       width = entry.contentRect.width;

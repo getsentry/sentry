@@ -81,8 +81,7 @@ export class CanvasScheduler {
     event: K,
     ...args: ArgumentTypes<FlamegraphEvents[K]>
   ): void {
-    const handlers: EventStore[K] = this.events[event];
-    for (const handler of handlers) {
+    for (const handler of this.events[event]) {
       handler(...args);
     }
   }
