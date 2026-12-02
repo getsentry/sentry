@@ -2,7 +2,7 @@ import {t} from 'sentry/locale';
 import {parseActorString} from 'sentry/utils/parseActorString';
 import {DetectorIssuePreview} from 'sentry/views/detectors/components/forms/common/detectorIssuePreview';
 import {IssuePreviewSection} from 'sentry/views/detectors/components/forms/common/issuePreviewSection';
-import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/common/useDetectorFormProject';
+import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/scraps/common/useDetectorFormProject';
 
 import {useCronDetectorFormField} from './fields';
 

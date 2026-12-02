@@ -13,7 +13,7 @@ import {getScheduleIntervals} from 'sentry/views/insights/crons/utils';
 
 import type {CronDetectorFormData} from './fields';
 
-const intervalUnits = new Set(getScheduleIntervals(1).map(({value}) => value));
+const intervalUnits = new Set<string>(getScheduleIntervals(1).map(({value}) => value));
 
 export const CRON_DETECTOR_DRAFT_SCHEMA: DetectorDraftSchema<CronDetectorFormData> =
   z.object({

@@ -5,7 +5,7 @@ import {t, tn} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 
-import {CheckInStatus, type Monitor} from './types';
+import {CheckInStatus, type Monitor, type MonitorIntervalUnit} from './types';
 
 export function monitorDetailsApiOptions(
   organization: Organization,
@@ -75,7 +75,9 @@ export const tickStyle: TickStyle<CheckInStatus> = theme => ({
   },
 });
 
-export const getScheduleIntervals = (n: number): Array<SelectValue<string>> => [
+export const getScheduleIntervals = (
+  n: number
+): Array<SelectValue<MonitorIntervalUnit>> => [
   {value: 'minute', label: tn('minute', 'minutes', n)},
   {value: 'hour', label: tn('hour', 'hours', n)},
   {value: 'day', label: tn('day', 'days', n)},

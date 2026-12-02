@@ -1385,12 +1385,6 @@
   "views/detectors/components/forms/common/schedulePreview.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/detectors/components/forms/cron/detect.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 3}
-  },
-  "views/detectors/components/forms/cron/resolve.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
   "views/detectors/components/forms/metric/metric.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 5}
   },
