@@ -15,6 +15,7 @@ from sentry.timeseries_annotations.models import (
 )
 from sentry.timeseries_annotations.service import (
     TimeseriesAnnotationData,
+    bulk_close_region_outage_annotations,
     bulk_create_region_outage_annotations,
     create_timeseries_annotation,
 )
@@ -131,3 +132,36 @@ class BulkCreateRegionOutageTest(TestCase):
         rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
         assert set(rows.values_list("organization_id", flat=True)) == active_ids
         assert all(r.created_by_label == "firetower" for r in rows)
+
+    def test_close_sets_end_on_every_matching_open_row(self) -> None:
+        self.create_organization()
+        active_ids = self._active_ids()
+        bulk_create_region_outage_annotations(self._outage(tags={"incident_id": "abc"}))
+        # A different incident's open row must be left alone.
+        bulk_create_region_outage_annotations(self._outage(tags={"incident_id": "other"}))
+
+        end = timezone.now()
+        closed = bulk_close_region_outage_annotations(
+            incident_tags={"incident_id": "abc"},
+            end_timestamp=end,
+            updated_by_label="firetower",
+        )
+        assert closed == len(active_ids)
+
+        abc_rows = TimeseriesAnnotation.objects.filter(tags__contains={"incident_id": "abc"})
+        assert all(r.end_timestamp == end for r in abc_rows)
+        assert all(r.updated_by_label == "firetower" for r in abc_rows)
+        other_rows = TimeseriesAnnotation.objects.filter(tags__contains={"incident_id": "other"})
+        assert all(r.end_timestamp is None for r in other_rows)
+
+    def test_close_is_idempotent(self) -> None:
+        bulk_create_region_outage_annotations(self._outage(tags={"incident_id": "abc"}))
+        kwargs = dict(
+            incident_tags={"incident_id": "abc"},
+            end_timestamp=timezone.now(),
+            updated_by_label="firetower",
+        )
+        first = bulk_close_region_outage_annotations(**kwargs)
+        assert first >= 1
+        # Rows are already closed, so a retried close matches nothing.
+        assert bulk_close_region_outage_annotations(**kwargs) == 0
