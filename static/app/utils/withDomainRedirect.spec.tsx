@@ -197,17 +197,23 @@ describe('withDomainRedirect', () => {
     ConfigStore.set('features', new Set(['system:multi-region']));
     const organization = OrganizationFixture({slug: 'albertos-apples'});
 
-    const WrappedComponent = withDomainRedirect(MyComponent);
-    const {router} = render(<WrappedComponent />, {
+    const pathname = '/settings/account/notifications/reports/';
+    const {router} = render(<Outlet />, {
       organization,
       initialRouterConfig: {
-        location: {pathname: '/settings/account/notifications/reports/'},
-        route: '/settings/account/notifications/reports/',
+        location: {pathname},
+        route: '/',
+        children: [
+          translateSentryRoute({
+            path: pathname,
+            component: withDomainRedirect(MyComponent),
+          }),
+        ],
       },
     });
-    const initialLocation = router.location.pathname;
 
     expect(screen.getByText('Org slug: no org slug')).toBeInTheDocument();
-    expect(initialLocation).toBe('/settings/account/notifications/reports/');
+    expect(router.location.pathname).toBe(pathname);
+    expect(router.historyAction).toBe('POP');
   });
 });
