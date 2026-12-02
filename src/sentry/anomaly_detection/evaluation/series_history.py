@@ -392,9 +392,10 @@ class SeriesHistory:
         missing_share_samples = is_sampled_share and not samples
         missing_drop_samples = not is_upward and sample_key in self.series and samples is None
         if actual is None or missing_rate_parts or missing_share_samples or missing_drop_samples:
-            # Explicit zero sample trials contribute nothing; unknown coverage invalidates the window.
+            # Explicit zero sample trials contribute nothing; unknown coverage invalidates the
+            # window. A minute without requests has none, even where its events are absent.
             has_zero_trials = (is_sampled_share and samples == 0) or (
-                key.signal == Signal.FAILED_RATE and denominator_samples == numerator_events == 0
+                parts is not None and denominator_count == 0
             )
             self._record_unavailable_minute(
                 state, prefix_sums, minute, is_slowdown, is_missing=not has_zero_trials

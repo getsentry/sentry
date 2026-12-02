@@ -1,6 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
-from sentry.anomaly_detection.contracts import EpisodeAction, Metric, SeriesKey, SeriesRow, Signal
+from sentry.anomaly_detection.contracts import (
+    EpisodeAction,
+    Metric,
+    SeriesKey,
+    SeriesRow,
+    SeriesSlice,
+    Signal,
+)
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.evaluation.series_history import SeriesHistory
@@ -31,27 +38,28 @@ def run_errors(values: dict[int, float], end: int) -> tuple[SeriesHistory, list[
 
 
 def run_failed_rate(
-    sampled_failures: dict[int, float], end: int
+    sampled_failures: dict[int, float], end: int, *, quiet_minutes: frozenset[int] = frozenset()
 ) -> tuple[SeriesHistory, list[EpisodeAction]]:
-    rows = [
-        row
-        for i, failures in sampled_failures.items()
-        for row in (
-            SeriesRow(
-                minute(i), SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT), REQUESTS_PER_MINUTE
-            ),
-            SeriesRow(
-                minute(i),
-                SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT_SAMPLE),
-                SAMPLED_PER_MINUTE,
-            ),
+    requests = SeriesSlice(1, "prod", Signal.REQUESTS)
+    rows: list[SeriesRow] = []
+    for i, failures in sampled_failures.items():
+        if i in quiet_minutes:
+            # As collected: a minute without requests counts zero requests, and its failed
+            # requests are absent rather than zero.
+            rows += [
+                SeriesRow(minute(i), requests.series(Metric.COUNT), 0.0),
+                SeriesRow(minute(i), requests.series(Metric.COUNT_SAMPLE), 0.0),
+            ]
+            continue
+        rows += [
+            SeriesRow(minute(i), requests.series(Metric.COUNT), REQUESTS_PER_MINUTE),
+            SeriesRow(minute(i), requests.series(Metric.COUNT_SAMPLE), SAMPLED_PER_MINUTE),
             SeriesRow(
                 minute(i),
                 SeriesKey(1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT),
                 failures * REQUESTS_PER_MINUTE / SAMPLED_PER_MINUTE,
             ),
-        )
-    ]
+        ]
     history = SeriesHistory(build(rows), Baseline({}))
     rule = history.state.watched_rules[FAILED_RATE]
     actions = [
@@ -128,3 +136,22 @@ def test_failed_rate_opens_when_sampled_failures_rise() -> None:
     [(action, episode)] = actions
     assert action == "open"
     assert episode.start >= minute(300)
+
+
+def test_failed_rate_opens_across_minutes_without_requests() -> None:
+    # Every third minute serves no requests, so every window spans one. Zero requests are
+    # zero trials, not unknown coverage, so the windows can still judge the rise.
+    values = repeat([0.0, 1.0, 0.0, 0.0, 0.0], -60, 600) | repeat([4.0], 300, 600)
+    quiet_minutes = frozenset(i for i in values if i % 3 == 0)
+    _, actions = run_failed_rate(values, 600, quiet_minutes=quiet_minutes)
+    [(action, episode)] = actions
+    assert action == "open"
+    assert episode.start >= minute(300)
+
+
+def test_steady_failed_rate_with_minutes_without_requests_stays_quiet() -> None:
+    noisy = [0.0, 1.0, 0.0, 0.0, 2.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    values = repeat(noisy, -60, 600)
+    quiet_minutes = frozenset(i for i in values if i % 3 == 0)
+    _, actions = run_failed_rate(values, 600, quiet_minutes=quiet_minutes)
+    assert actions == []

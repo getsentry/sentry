@@ -1,16 +1,231 @@
 from datetime import UTC, datetime, timedelta
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal
+import pytest
+
+from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Signal
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.series import Series, samples_key
 from sentry.anomaly_detection.evaluation.series_history import SeriesHistory
 
 START = datetime(2024, 1, 8, 12, tzinfo=UTC)
 ENDPOINT_P95 = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/checkout")
+USERS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER)
+ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
+REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 
 
 def minute(i: int) -> datetime:
     return START + timedelta(minutes=i)
+
+
+def steady(value: float, end: int, changes: dict[int, float] | None = None) -> Series:
+    """An hour of history at `value` through minute `end`, overridden by `changes`."""
+    return {minute(i): (changes or {}).get(i, value) for i in range(-60, end)}
+
+
+def run_actions(
+    history: SeriesHistory, key: SeriesKey, end: int, start: int = -60
+) -> list[tuple[int, str]]:
+    """Step the series through [start, end) and return each minute's action."""
+    rule = history.state.watched_rules[key]
+    return [
+        (i, action[0])
+        for i in range(start, end)
+        if (action := history.step_series(key, rule, minute(i)))
+    ]
+
+
+def p95_history(p95: Series, samples: float = 50.0) -> SeriesHistory:
+    return SeriesHistory(
+        {ENDPOINT_P95: p95, samples_key(ENDPOINT_P95): {t: samples for t in p95}}, Baseline({})
+    )
+
+
+@pytest.mark.parametrize(
+    ("spike_minutes", "expected_actions"),
+    [
+        ((0, 1), []),
+        ((0, 3, 5), []),
+        ((0, 2, 4), [(4, "open")]),
+    ],
+)
+def test_spike_opens_on_three_flagged_minutes_within_five(
+    spike_minutes: tuple[int, ...], expected_actions: list[tuple[int, str]]
+) -> None:
+    history = SeriesHistory(
+        {USERS: steady(100.0, 10, dict.fromkeys(spike_minutes, 300.0))}, Baseline({})
+    )
+    assert run_actions(history, USERS, 10) == expected_actions
+    if expected_actions:
+        episode = history.state.series_states[USERS].active_episode
+        assert episode is not None and episode.start == minute(spike_minutes[0])
+
+
+@pytest.mark.parametrize(
+    ("dropped_to", "drop_minutes", "expected_actions"),
+    [
+        (0.0, 7, []),
+        (0.0, 8, [(7, ChangeType.SILENCE)]),
+        (100.0, 8, [(7, ChangeType.DROP)]),
+    ],
+)
+def test_drop_opens_on_eight_flagged_minutes_and_is_silence_only_at_zero(
+    dropped_to: float, drop_minutes: int, expected_actions: list[tuple[int, ChangeType]]
+) -> None:
+    requests = steady(1000.0, 20, dict.fromkeys(range(drop_minutes), dropped_to))
+    history = SeriesHistory({REQUESTS: requests}, Baseline({}))
+    rule = history.state.watched_rules[REQUESTS]
+    opened = [
+        (i, action[1].change_type)
+        for i in range(-60, 20)
+        if (action := history.step_series(REQUESTS, rule, minute(i))) and action[0] == "open"
+    ]
+    assert opened == expected_actions
+
+
+def test_each_flagged_minute_extends_recovery() -> None:
+    # Opens at the third spiking minute with a ten-minute countdown; the two spiking minutes
+    # after it add one each, so twelve normal minutes close it.
+    history = SeriesHistory(
+        {USERS: steady(100.0, 40, dict.fromkeys(range(5), 300.0))}, Baseline({})
+    )
+    assert run_actions(history, USERS, 40) == [(2, "open"), (16, "close")]
+    assert history.open_keys() == set()
+
+
+def test_recovery_countdown_is_capped() -> None:
+    # A long spike can't bank more than the maximum recovery minutes.
+    history = SeriesHistory(
+        {USERS: steady(100.0, 120, dict.fromkeys(range(60), 300.0))}, Baseline({})
+    )
+    assert run_actions(history, USERS, 120) == [(2, "open"), (79, "close")]
+
+
+def test_escalates_after_three_consecutive_minutes_at_three_times_the_opening_ratio() -> None:
+    changes = dict.fromkeys(range(10), 200.0)
+    # Two minutes at the escalated level are interrupted, then three in a row escalate.
+    changes |= {10: 700.0, 11: 700.0, 12: 200.0, 13: 700.0, 14: 700.0, 15: 700.0, 16: 200.0}
+    history = SeriesHistory({USERS: steady(100.0, 17, changes)}, Baseline({}))
+    assert run_actions(history, USERS, 17) == [(2, "open"), (15, "escalate")]
+    episode = history.state.series_states[USERS].active_episode
+    assert episode is not None
+    [(escalated_at, escalated_ratio)] = episode.escalations
+    assert escalated_at == minute(13)
+    assert escalated_ratio == pytest.approx(701 / 101)
+    assert episode.peak_ratio == pytest.approx(701 / 101)
+
+
+def test_slowdown_is_sustained_after_thirty_minutes_at_three_times_its_baseline() -> None:
+    history = p95_history(steady(100.0, 40, dict.fromkeys(range(40), 400.0)))
+    assert run_actions(history, ENDPOINT_P95, 40) == [(2, "open")]
+    episode = history.state.series_states[ENDPOINT_P95].active_episode
+    assert episode is not None
+    assert episode.sustained_at == minute(30)
+    assert episode.recent_ratio == pytest.approx(4.0, rel=0.01)
+
+
+def test_moderate_slowdown_is_never_sustained() -> None:
+    history = p95_history(steady(100.0, 40, dict.fromkeys(range(40), 200.0)))
+    assert run_actions(history, ENDPOINT_P95, 40) == [(2, "open")]
+    episode = history.state.series_states[ENDPOINT_P95].active_episode
+    assert episode is not None and episode.sustained_at is None
+
+
+def test_quality_exclusion_stops_watching_a_broken_series_until_it_recovers() -> None:
+    p95: Series = {minute(i): 0.0 for i in range(-60, 0)}
+    history = p95_history(p95)
+    history.update_quality_exclusions(minute(-1), project_id=1)
+    assert ENDPOINT_P95 in history.state.excluded_series
+    assert ENDPOINT_P95 not in history.state.watched_rules
+
+    p95 |= {minute(i): 120.0 for i in range(0, 60)}
+    history.series[samples_key(ENDPOINT_P95)] |= {minute(i): 50.0 for i in range(0, 60)}
+    history.update_quality_exclusions(minute(59), project_id=1)
+    assert ENDPOINT_P95 not in history.state.excluded_series
+    assert ENDPOINT_P95 in history.state.watched_rules
+
+
+def test_excluded_series_finishes_its_open_episode_but_cannot_reopen() -> None:
+    # A p95 stuck at 0ms rises to 400ms and opens before the hourly quality check runs.
+    p95: Series = {minute(i): 0.0 for i in range(-60, 60)}
+    p95 |= {minute(i): 400.0 for i in [*range(0, 10), *range(60, 70)]}
+    history = p95_history(p95)
+
+    assert run_actions(history, ENDPOINT_P95, 3) == [(2, "open")]
+    history.update_quality_exclusions(minute(2), project_id=1)
+    assert ENDPOINT_P95 in history.state.excluded_series
+    assert history.open_keys() == {ENDPOINT_P95}
+
+    assert [action for _, action in run_actions(history, ENDPOINT_P95, 60, start=3)] == ["close"]
+    assert run_actions(history, ENDPOINT_P95, 70, start=60) == []
+    history.update_quality_exclusions(minute(69), project_id=1)
+    assert ENDPOINT_P95 not in history.state.watched_rules
+
+
+@pytest.mark.parametrize(
+    ("requests_arrive", "expected_actions"), [(False, [(2, "open")]), (True, [])]
+)
+def test_error_count_is_only_judged_without_requests(
+    requests_arrive: bool, expected_actions: list[tuple[int, str]]
+) -> None:
+    history = SeriesHistory(
+        {ERRORS: steady(10.0, 10, dict.fromkeys(range(10), 100.0))}, Baseline({})
+    )
+    if requests_arrive:
+        # Once the service reports requests, its error rate covers this instead.
+        history.series[REQUESTS] = steady(1000.0, 10)
+    assert run_actions(history, ERRORS, 10) == expected_actions
+
+
+def test_error_count_is_not_watched_for_a_service_with_requests() -> None:
+    history = SeriesHistory({ERRORS: steady(10.0, 10), REQUESTS: steady(1000.0, 10)}, Baseline({}))
+    assert ERRORS not in history.state.watched_rules
+    assert REQUESTS in history.state.watched_rules
+
+
+def test_refresh_watches_new_series_of_the_given_project_and_keeps_open_episodes() -> None:
+    history = SeriesHistory({USERS: steady(100.0, 5, dict.fromkeys(range(5), 300.0))}, Baseline({}))
+    run_actions(history, USERS, 5)
+    series_state = history.state.series_states[USERS]
+    assert series_state.active_episode is not None
+
+    other_project = USERS._replace(project_id=2)
+    other_env = USERS._replace(env="staging")
+    history.series |= {other_project: steady(1.0, 5), other_env: steady(1.0, 5)}
+
+    assert history.refresh(project_id=2) == 1
+    assert set(history.state.watched_rules) == {USERS, other_project}
+    assert history.refresh() == 1
+    assert other_env in history.state.watched_rules
+    assert history.state.series_states[USERS] is series_state
+
+
+def test_expire_ends_the_open_episode_and_resets_the_series() -> None:
+    history = SeriesHistory({USERS: steady(100.0, 5, dict.fromkeys(range(5), 300.0))}, Baseline({}))
+    run_actions(history, USERS, 5)
+    episode = history.state.series_states[USERS].active_episode
+
+    assert history.expire(USERS, minute(5)) is episode
+    assert episode is not None and episode.ended_at == minute(5)
+    assert history.open_keys() == set()
+    assert history.state.series_states[USERS].excluded_minutes == set()
+    assert history.expire(USERS, minute(6)) is None
+
+
+def test_forget_and_drop_projects_remove_all_state_for_their_series() -> None:
+    other_project = USERS._replace(project_id=2)
+    history = SeriesHistory(
+        {USERS: steady(100.0, 5), other_project: steady(100.0, 5)}, Baseline({})
+    )
+    history.state.excluded_series[other_project] = "broken"
+
+    history.drop_projects({1})
+    assert set(history.state.watched_rules) == set(history.state.series_states) == {USERS}
+    assert history.state.excluded_series == {}
+
+    history.forget([USERS])
+    assert history.state.watched_rules == {}
+    assert history.state.series_states == {}
 
 
 def test_episode_held_between_its_thresholds_expires_after_chronic_hours() -> None:
