@@ -102,4 +102,42 @@ describe('FormulaBuilderPage', () => {
       )
     );
   });
+
+  it('starts a new formula from an equation in the URL', async () => {
+    const saveRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/explore/formulas/`,
+      method: 'POST',
+      body: SavedFormulaFixture(),
+    });
+
+    render(<FormulaBuilderPage />, {
+      organization,
+      initialRouterConfig: {
+        route: '/organizations/:orgId/explore/saved-formulas/new/',
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/saved-formulas/new/`,
+          query: {dataset: 'logs', formula: 'count(message) * 2'},
+        },
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'Dataset'})).toHaveTextContent(
+      'Logs'
+    );
+    await userEvent.type(screen.getByRole('textbox', {name: 'Formula name'}), 'doubled');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(saveRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({
+            name: 'formula.doubled',
+            dataset: 'logs',
+            formula: 'count(message) * 2',
+          }),
+        })
+      )
+    );
+  });
 });

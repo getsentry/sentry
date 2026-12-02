@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
+import {parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -33,6 +34,7 @@ import {
   type SavedFormula,
 } from 'sentry/views/explore/hooks/useGetSavedFormulas';
 import {useSaveFormula} from 'sentry/views/explore/hooks/useSaveFormula';
+import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {FormulaExpressionInput} from 'sentry/views/explore/savedFormulas/formulaEquationInput';
 import {makeSavedFormulasPathname} from 'sentry/views/explore/savedFormulas/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
@@ -84,7 +86,7 @@ export default function FormulaBuilderPage() {
         renderDisabled={NoAccess}
       >
         <ErrorBoundary>
-          {formulaId ? <EditFormula formulaId={formulaId} /> : <FormulaBuilder />}
+          {formulaId ? <EditFormula formulaId={formulaId} /> : <NewFormula />}
         </ErrorBoundary>
       </Feature>
     </SentryDocumentTitle>
@@ -119,12 +121,39 @@ function EditFormula({formulaId}: {formulaId: string}) {
   return <FormulaBuilder formula={formula} />;
 }
 
-function FormulaBuilder({formula}: {formula?: SavedFormula}) {
+/** A new formula can start from an Explore equation, passed in the URL. */
+function NewFormula() {
+  const [{dataset, formula}] = useQueryStates({
+    dataset: parseAsStringLiteral(DATASET_OPTIONS.map(option => option.value)),
+    formula: parseAsScalar,
+  });
+  const draft = toDraft(undefined);
+
+  return (
+    <FormulaBuilder
+      initialDraft={{
+        ...draft,
+        dataset: dataset ?? draft.dataset,
+        formula: formula ?? draft.formula,
+      }}
+    />
+  );
+}
+
+function FormulaBuilder({
+  formula,
+  initialDraft,
+}: {
+  formula?: SavedFormula;
+  initialDraft?: FormulaDraft;
+}) {
   const organization = useOrganization();
   const navigate = useNavigate();
   const theme = useTheme();
   const maxWidth = theme.breakpoints.xl;
-  const [draft, setDraft] = useState<FormulaDraft>(() => toDraft(formula));
+  const [draft, setDraft] = useState<FormulaDraft>(
+    () => initialDraft ?? toDraft(formula)
+  );
   const {saveFormula, isSaving} = useSaveFormula();
 
   const listPathname = makeSavedFormulasPathname({organization, path: '/'});

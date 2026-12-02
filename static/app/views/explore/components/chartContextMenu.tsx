@@ -7,6 +7,7 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {stripEquationPrefix} from 'sentry/utils/discover/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {Dataset} from 'sentry/views/alerts/rules/metric/types';
@@ -21,6 +22,7 @@ import {
   isVisualizeEquation,
   type Visualize,
 } from 'sentry/views/explore/queryParams/visualize';
+import {makeNewFormulaFromEquationTarget} from 'sentry/views/explore/savedFormulas/pathnames';
 import {hasConditionalAggregateFilter} from 'sentry/views/explore/utils/conditionalAggregate';
 import {isHeatMapAggregate} from 'sentry/views/explore/utils/heatMapAggregate';
 import {
@@ -141,6 +143,23 @@ export function ChartContextMenu({
         return addToDashboard(visualizeIndex, {includeChartGroup: true});
       },
     });
+
+    if (
+      organization.features.includes('explore-saved-formulas') &&
+      visualizeYAxes.length === 1 &&
+      isVisualizeEquation(visualizeYAxes[0]!)
+    ) {
+      menuItems.push({
+        key: 'save-as-formula',
+        textValue: t('Save as Formula'),
+        label: t('Save as Formula'),
+        to: makeNewFormulaFromEquationTarget({
+          organization,
+          dataset: 'spans',
+          expression: stripEquationPrefix(visualizeYAxes[0]!.yAxis),
+        }),
+      });
+    }
 
     return menuItems;
   }, [
