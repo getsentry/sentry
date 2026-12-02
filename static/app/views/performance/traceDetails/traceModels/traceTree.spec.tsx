@@ -470,7 +470,8 @@ describe('TraceTree', () => {
           ...traceOptions,
           webVitalMetrics: [
             {
-              span_id: 'eap-span-1',
+              span_id: null,
+              'sentry.span_id': 'eap-span-1',
               'metric.name': 'browser.web_vital.lcp',
               value: 200,
               'tags[score.ratio.lcp,number]': 0.9,

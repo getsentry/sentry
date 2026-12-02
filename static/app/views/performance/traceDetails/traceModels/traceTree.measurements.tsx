@@ -197,7 +197,10 @@ export function collectWebVitalMetrics(
 
   const measurements = new Map<BaseNode, Record<string, Measurement>>();
   for (const row of rows) {
-    const node = nodes.get(row[TraceMetricKnownFieldKey.SPAN_ID]);
+    // Relay writes the span id to `sentry.span_id`; `span_id` is empty.
+    const spanId =
+      row[TraceMetricKnownFieldKey.OLD_SPAN_ID] ?? row[TraceMetricKnownFieldKey.SPAN_ID];
+    const node = spanId ? nodes.get(spanId) : undefined;
     const vital = ORDER.find(
       v => webVitalMetricName(v) === row[TraceMetricKnownFieldKey.METRIC_NAME]
     );

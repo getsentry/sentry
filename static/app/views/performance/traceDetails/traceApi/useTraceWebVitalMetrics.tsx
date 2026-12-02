@@ -14,7 +14,8 @@ import type {TraceViewQueryParams} from 'sentry/views/performance/traceDetails/u
 export type WebVitalMetricRow = Record<string, string | number | null> & {
   [TraceMetricKnownFieldKey.METRIC_NAME]: string;
   [TraceMetricKnownFieldKey.METRIC_VALUE]: number;
-  [TraceMetricKnownFieldKey.SPAN_ID]: string;
+  [TraceMetricKnownFieldKey.SPAN_ID]: string | null;
+  [TraceMetricKnownFieldKey.OLD_SPAN_ID]?: string | null;
 };
 
 /**
@@ -26,6 +27,7 @@ export function webVitalScoreRatioField(vital: WebVitals) {
 
 const FIELDS = [
   TraceMetricKnownFieldKey.SPAN_ID,
+  TraceMetricKnownFieldKey.OLD_SPAN_ID,
   TraceMetricKnownFieldKey.METRIC_NAME,
   TraceMetricKnownFieldKey.METRIC_VALUE,
   ...ORDER.map(webVitalScoreRatioField),
