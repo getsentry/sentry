@@ -97,6 +97,7 @@ GEO_FIELDS_BY_ATTRIBUTE_NAME = {
 SDK_FIELDS_BY_ATTRIBUTE_NAME = {
     ATTRIBUTE_NAMES.SENTRY_SDK_NAME: "name",
     ATTRIBUTE_NAMES.SENTRY_SDK_VERSION: "version",
+    ATTRIBUTE_NAMES.SENTRY_SDK_INTEGRATIONS: "integrations",
 }
 
 # As with the `contexts` map above, there are multiple entries per field/header here because SDKs
@@ -410,7 +411,9 @@ def _get_event_request(segment_span: CompatibleSpan) -> dict[str, Any]:
 
 def _get_event_sdk(segment_span: CompatibleSpan) -> dict[str, Any]:
     sdk_data = _extract_attribute_values(segment_span, SDK_FIELDS_BY_ATTRIBUTE_NAME)
-    return sdk_data if sdk_data.keys() == {"name", "version"} else {}
+    # Only use the SDK data if we have at least a name and version (otherwise any occurrences
+    # created by our detectors will fail event schema validation).
+    return sdk_data if sdk_data.keys() >= {"name", "version"} else {}
 
 
 def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[CompatibleSpan]:

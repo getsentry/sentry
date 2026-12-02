@@ -130,7 +130,8 @@ function RequestInstallButton({
 }: {
   message: string;
   pauseId: string;
-  repoName: string;
+  /** Null when there's no repo: a list of repos came back empty. */
+  repoName: string | null;
   requested: boolean;
 }) {
   const organization = useOrganization();
@@ -149,7 +150,7 @@ function RequestInstallButton({
           providerType: 'category',
           providerSlug: SCM_CATEGORY,
           message: requestMessage,
-          repoName,
+          repoName: repoName ?? undefined,
         },
       }),
     onSuccess: () => {
@@ -222,6 +223,28 @@ type PromptAction =
   | {label: string; onClick: () => void}
   | {requestMessage: string; requested: boolean};
 
+/**
+ * How the popup names what Seer couldn't reach: a repo, or, when a list of repos came back empty
+ * because no source control is connected, the organization's repos.
+ */
+function getTitles(repoName: string | null) {
+  if (!repoName) {
+    return {
+      checking: t('Checking whether source control is connected'),
+      couldntCheck: t("Couldn't check whether source control is connected"),
+      cant: t("Seer can't see this organization's repos"),
+      // How a member's request to the owners starts.
+      requestStart: t("Seer can't see this organization's repos."),
+    };
+  }
+  return {
+    checking: t('Checking whether Seer can access %s', repoName),
+    couldntCheck: t("Couldn't check whether Seer can access %s", repoName),
+    cant: t("Seer can't access %s", repoName),
+    requestStart: t("Seer can't access %s.", repoName),
+  };
+}
+
 /** What the popup says. Every version has the same layout. */
 interface Prompt {
   /**
@@ -261,24 +284,21 @@ function getPrompt({
   onConnect: () => void;
   onContinue: () => void;
   orgSlug: string;
-  repoName: string;
+  /** Null when there's no repo: a list of repos came back empty. */
+  repoName: string | null;
   /** The messages of the member's requests to the owners during this pause. */
   requestedMessages: string[];
 }): Prompt {
   const continueRun = {label: t('Continue'), onClick: onContinue};
+  const titles = getTitles(repoName);
 
   if (!access) {
     // No answer for this pause yet, so whatever was wrong may already be fixed.
     if (!checkFailed) {
-      return {
-        title: t('Checking whether Seer can access %s', repoName),
-        variant: 'muted',
-        body: null,
-        actions: [],
-      };
+      return {title: titles.checking, variant: 'muted', body: null, actions: []};
     }
     return {
-      title: t("Couldn't check whether Seer can access %s", repoName),
+      title: titles.couldntCheck,
       variant: 'warning',
       body: t('Continue and Seer will try again.'),
       actions: [continueRun],
@@ -286,8 +306,16 @@ function getPrompt({
   }
 
   if (access.status === 'repos_syncing') {
+    if (!repoName) {
+      return {
+        title: t("Source control is connected. Getting this organization's repos."),
+        variant: 'muted',
+        body: null,
+        actions: [],
+      };
+    }
     return {
-      title: t('Checking whether Seer can access %s', repoName),
+      title: titles.checking,
       variant: 'muted',
       body: t('Sentry is importing repositories.'),
       actions: [],
@@ -296,7 +324,7 @@ function getPrompt({
   const problem = getProblem(access, orgSlug);
   if (!problem) {
     return {
-      title: t("Seer can't access %s", repoName),
+      title: titles.cant,
       variant: 'warning',
       body: t(
         "Sentry can't tell what's wrong. Check the repo name, or continue and Seer will try again."
@@ -309,7 +337,7 @@ function getPrompt({
   // request it either way, and the message says which one it is. A new problem (say, the owners
   // connected a different account) needs a new request, so only a request for this one counts.
   const mustRequest = problem.needsInstall && !canInstall;
-  const requestMessage = `${t("Seer can't access %s.", repoName)} ${problem.body}`;
+  const requestMessage = `${titles.requestStart} ${problem.body}`;
   const requested = mustRequest && requestedMessages.includes(requestMessage);
   const fix: PromptAction = problem.needsInstall
     ? canInstall
@@ -323,7 +351,7 @@ function getPrompt({
     : undefined;
 
   return {
-    title: t("Seer can't access %s", repoName),
+    title: titles.cant,
     variant: 'warning',
     body: problem.body,
     hint,
@@ -342,16 +370,17 @@ interface ConnectScmBlockProps {
 }
 
 /**
- * The prompt above the composer while a run waits on a repo it couldn't open. It checks
- * repo access while the tab is visible. Before the first answer it shows that it's checking
- * or that it couldn't check; subsequent failures keep the last answer. Once Seer can open
- * the repo, the run resumes by itself once per pause.
+ * The prompt above the composer while a run waits on a repo it couldn't open, or on source
+ * control after a list of repos came back empty. It checks while the tab is visible.
+ * Before the first answer it shows that it's checking or that it couldn't check; subsequent
+ * failures keep the last answer. Once Seer has access, the run resumes by itself once per pause.
  */
 export function ConnectScmBlock({
   pendingInput,
   respondToUserInput,
 }: ConnectScmBlockProps) {
   const data = pendingInput.data as ConnectScmData;
+  const repoName = data.repo_name;
   const organization = useOrganization();
   // Whether the field to correct the repo name is open. A later request remounts the block, so
   // it starts closed.
@@ -368,7 +397,7 @@ export function ConnectScmBlock({
   const {data: access, isError: checkFailed} = useQuery({
     ...repoAccessQueryOptions({
       orgSlug: organization.slug,
-      repoName: data.repo_name,
+      repoName,
       integrationId: integrationId ?? undefined,
       checkId: pendingInput.id,
     }),
@@ -400,7 +429,7 @@ export function ConnectScmBlock({
   const {pipWindow, closePipWindow} = usePictureInPicture();
 
   function openConnectModal() {
-    openConnectScmModal({inputId: pendingInput.id, repoName: data.repo_name});
+    openConnectScmModal({inputId: pendingInput.id, repoName});
   }
 
   if (canAccess && resumeStatus !== 'failed') {
@@ -421,7 +450,7 @@ export function ConnectScmBlock({
 
   const prompt: Prompt = pipWindow
     ? {
-        title: t("Seer can't access %s", data.repo_name),
+        title: getTitles(repoName).cant,
         variant: 'warning',
         body: t('To fix this, move the chat back into the main window.'),
         actions: [{label: t('Move chat back'), onClick: closePipWindow}],
@@ -429,7 +458,7 @@ export function ConnectScmBlock({
     : getPrompt({
         access,
         checkFailed,
-        repoName: data.repo_name,
+        repoName,
         orgSlug: organization.slug,
         canInstall: canManageIntegrations(organization),
         requestedMessages,
@@ -454,15 +483,15 @@ export function ConnectScmBlock({
             </Stack>
             {isChecking ? (
               <Placeholder height="28px" width="160px" />
-            ) : isCorrecting ? (
+            ) : isCorrecting && repoName ? (
               <CorrectRepoForm
-                repoName={data.repo_name}
+                repoName={repoName}
                 onCancel={() => setIsCorrecting(false)}
-                onSubmit={repoName => {
+                onSubmit={correctedName => {
                   setIsCorrecting(false);
                   respondToUserInput(pendingInput.id, {
                     decision: 'correct_repo',
-                    repo_name: repoName,
+                    repo_name: correctedName,
                   });
                 }}
               />
@@ -475,7 +504,7 @@ export function ConnectScmBlock({
                         key="request-installation"
                         message={action.requestMessage}
                         pauseId={pendingInput.id}
-                        repoName={data.repo_name}
+                        repoName={repoName}
                         requested={action.requested}
                       />
                     );
@@ -502,7 +531,7 @@ export function ConnectScmBlock({
                     </Button>
                   );
                 })}
-                {!prompt.requested && (
+                {repoName && !prompt.requested && (
                   <Button size="sm" onClick={() => setIsCorrecting(true)}>
                     {t('Correct repo name')}
                   </Button>
