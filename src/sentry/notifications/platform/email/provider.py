@@ -42,12 +42,6 @@ DEFAULT_EMAIL_TEXT_PATH = "sentry/emails/platform/default.txt"
 _markdown_to_html = mistune.create_markdown(escape=True)
 
 
-def render_markdown_to_html(text: str) -> str:
-    html = _markdown_to_html(text)
-    assert isinstance(html, str)
-    return html
-
-
 type EmailRenderable = EmailMultiAlternatives
 
 
@@ -130,7 +124,9 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
                 body_blocks.append(f"<blockquote>{safe_content}</blockquote>")
             elif isinstance(block, MarkdownSection):
                 # Escapes raw HTML and drops unsafe link schemes, such as javascript:.
-                body_blocks.append(render_markdown_to_html(block.markdown))
+                html = _markdown_to_html(block.markdown)
+                assert isinstance(html, str)
+                body_blocks.append(html)
 
         return mark_safe("".join(body_blocks))
 
