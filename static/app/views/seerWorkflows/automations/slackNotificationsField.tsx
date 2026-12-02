@@ -3,6 +3,7 @@ import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {IconClose} from '@sentry/icons/close';
 import {skipToken, useInfiniteQuery, useQuery} from '@tanstack/react-query';
 
+import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {DisplayField, withFieldGroup} from '@sentry/scraps/form';
 import {Input, InputGroup} from '@sentry/scraps/input';
@@ -118,11 +119,9 @@ function SlackNotificationsControl({
   const savedName = showsSavedRecipient ? savedDestination?.channelName : undefined;
   const workspaceLabel = workspaces.length > 1 ? savedWorkspace?.name : undefined;
   const workspaceUnavailable = !savedWorkspace && workspacesLoaded;
-  const summaryDetail = savedName
-    ? workspaceUnavailable
-      ? t('Workspace unavailable')
-      : workspaceLabel
-    : t('Off');
+  const workspaceDetail = workspaceUnavailable
+    ? t('Workspace unavailable')
+    : workspaceLabel;
   const recipientDraft = draft?.integrationId === workspace?.id ? draft : null;
   const removeButton = !readOnly && draft && (
     <Button
@@ -142,12 +141,14 @@ function SlackNotificationsControl({
     <Stack gap="sm" width="100%" onBlur={onBlur} ref={ref} tabIndex={-1}>
       {(readOnly || (savedName && !savedWorkspace)) && (
         <Flex align="center" gap="sm" wrap="wrap">
-          {savedName && (
+          {savedName ? (
             <AlertTargetTag target={{type: ActionType.SLACK, label: savedName}} />
+          ) : (
+            <Tag variant="muted">{t('Off')}</Tag>
           )}
-          {summaryDetail && (
+          {savedName && workspaceDetail && (
             <Text size="sm" variant="muted">
-              {summaryDetail}
+              {workspaceDetail}
             </Text>
           )}
         </Flex>
