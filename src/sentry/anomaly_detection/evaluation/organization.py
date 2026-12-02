@@ -33,10 +33,10 @@ from sentry.anomaly_detection.correlation.correlator import (
 from sentry.anomaly_detection.correlation.footprint import service_of
 from sentry.anomaly_detection.correlation.shared_dependencies import SharedDeps
 from sentry.anomaly_detection.evaluation.baseline import Baseline
+from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, DeviationTrackerState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftState, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import Series, build
-from sentry.anomaly_detection.evaluation.series_history import SeriesHistory, SeriesHistoryState
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
 _MINUTE = timedelta(minutes=1)
@@ -98,7 +98,7 @@ class EvaluatorState:
     """Everything an organization evaluator carries between runs, besides measurements."""
 
     next_minute: datetime | None = None
-    series_history: SeriesHistoryState = field(default_factory=SeriesHistoryState)
+    deviations: DeviationTrackerState = field(default_factory=DeviationTrackerState)
     rate_shifts: dict[SeriesKey, RateShiftState] = field(default_factory=dict)
     novelty: NoveltyState = field(default_factory=NoveltyState)
     correlation: CorrelationState = field(default_factory=CorrelationState)
@@ -153,13 +153,13 @@ class Admission:
     def __init__(
         self,
         novelty: Novelty,
-        series_history: SeriesHistory,
+        deviations: DeviationTracker,
         state: AdmissionState,
         *,
         enabled: bool,
     ) -> None:
         self.novelty = novelty
-        self.series_history = series_history
+        self.deviations = deviations
         self.state = state
         self.enabled = enabled
 
@@ -268,7 +268,7 @@ class Admission:
         if (
             episode.change_type == ChangeType.CHANGE_POINT
             or minute - episode.start < next_duration_check * _MINUTE
-            or not self.series_history.has_anomalous_observation(episode, minute)
+            or not self.deviations.has_anomalous_observation(episode, minute)
         ):
             return False
         observed_minutes = self.novelty.observed_duration(episode, minute)
@@ -361,13 +361,13 @@ class OrgEvaluator:
         self.shapes = checkpoint.shapes
         self.state = state = checkpoint.state
         self.baseline = Baseline(self.shapes)
-        self.series_history = SeriesHistory(self.series, self.baseline, state=state.series_history)
+        self.deviations = DeviationTracker(self.series, self.baseline, state=state.deviations)
         self.rate_shifts = RateShiftTracker(self.series, self.baseline, state=state.rate_shifts)
         self.corr = Correlator(footprints, series=self.series, state=state.correlation)
         self.novelty = Novelty(state=state.novelty)
         self.admission = Admission(
             self.novelty,
-            self.series_history,
+            self.deviations,
             state.admission,
             enabled=self.config.novelty_admission,
         )
@@ -447,7 +447,7 @@ class OrgEvaluator:
         forgotten = set(keys)
         for key in forgotten:
             self.series.pop(key, None)
-        self.series_history.forget(forgotten)
+        self.deviations.forget(forgotten)
         self.rate_shifts.forget(forgotten)
 
     def drop_projects(self, keep: set[int], boundary: datetime) -> list[AnomalyDecision]:
@@ -455,7 +455,7 @@ class OrgEvaluator:
         for measurements in (self.series, self.shapes):
             for key in [key for key in measurements if key.project_id not in keep]:
                 del measurements[key]
-        self.series_history.drop_projects(keep)
+        self.deviations.drop_projects(keep)
         self.rate_shifts.drop_projects(keep)
         self.novelty.forget([key for key in self.novelty.keys() if key.project_id not in keep])
         self.admission.drop_projects(keep)
@@ -481,10 +481,10 @@ class OrgEvaluator:
         """
         return {
             key: shape
-            for key, state in self.series_history.state.series_states.items()
+            for key, state in self.deviations.state.series_states.items()
             if key.dim_value
-            and state.open
-            and state.anchor_level is not None
+            and state.active_episode is not None
+            and state.frozen_baseline is not None
             and (shape := self.shapes.get(key)) is not None
         }
 
@@ -567,34 +567,32 @@ class OrgEvaluator:
     ) -> list[EpisodeAction]:
         """Advance every detector by one minute: series changes first, then rate shifts,
         each in its watch order. Correlation can use this order to break ties."""
-        history, rate_shifts = self.series_history, self.rate_shifts
+        deviations, rate_shifts = self.deviations, self.rate_shifts
         measurements = build(rows)
         discovered = {key.project_id for key in measurements.keys() - self.series.keys()}
         for key, values in measurements.items():
             self.series.setdefault(key, {}).update(values)
         for project_id in self.projects:
             if project_id in discovered:
-                history.refresh(project_id=project_id)
+                deviations.refresh(project_id=project_id)
                 if self.config.rate_shifts:
                     rate_shifts.refresh(project_id=project_id)
             if minute.minute == 0:
-                history.check_quality(minute, project_id=project_id)
-                history.prune_pseudo(minute, project_id=project_id)
+                deviations.update_quality_exclusions(minute, project_id=project_id)
+                deviations.prune_ratio_priors(minute, project_id=project_id)
 
         for key in measurements:
-            if history.has_novelty_observation(key, minute):
+            if deviations.has_novelty_observation(key, minute):
                 self.novelty.observe(key, minute)
 
-        actions: list[EpisodeAction] = [
-            action
-            for key, rule in history.state.watched.items()
-            if (action := history.step_series(key, rule, minute))
-        ]
+        actions = deviations.step(minute)
         if not self.config.rate_shifts:
             return actions + self._disable_rate_shifts(minute)
         for key in rate_shifts.state:
-            if (series_state := history.state.series_states.get(key)) and series_state.open:
-                rate_shifts.note_spike(series_state.open, minute)
+            if (series_state := deviations.state.series_states.get(key)) and (
+                episode := series_state.active_episode
+            ):
+                rate_shifts.note_spike(episode, minute)
         actions.extend(rate_shifts.step(minute))
         return actions
 

@@ -11,14 +11,14 @@ from sentry.anomaly_detection.contracts import (
     Signal,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
+from sentry.anomaly_detection.evaluation.deviations import (
+    DeviationTracker,
+    DeviationTrackerConfig,
+    DeviationTrackerState,
+)
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import Series, samples_key
-from sentry.anomaly_detection.evaluation.series_history import (
-    DetectConfig,
-    SeriesHistory,
-    SeriesHistoryState,
-)
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
 START = datetime(2024, 1, 8, 12, tzinfo=UTC)
@@ -38,7 +38,10 @@ def points(start: int, end: int, value: float | None) -> Series:
 
 class MeasurementStream:
     def __init__(
-        self, series: dict[SeriesKey, Series], baseline: Baseline, cfg: DetectConfig | None = None
+        self,
+        series: dict[SeriesKey, Series],
+        baseline: Baseline,
+        config: DeviationTrackerConfig | None = None,
     ) -> None:
         self.series = series
         prior = {
@@ -48,9 +51,9 @@ class MeasurementStream:
         }
         self.evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
         self.evaluator.series.update(prior)
-        self.evaluator.series_history = SeriesHistory(self.evaluator.series, baseline, cfg)
+        self.evaluator.deviations = DeviationTracker(self.evaluator.series, baseline, config)
         self.evaluator.rate_shifts = RateShiftTracker(self.evaluator.series, baseline)
-        self.history = self.evaluator.series_history
+        self.deviations = self.evaluator.deviations
         self.change_points = self.evaluator.rate_shifts
 
     def step(self, ts: datetime) -> list[EpisodeAction]:
@@ -118,7 +121,7 @@ def test_frozen_baseline_survives_missing_support_and_closes_on_recovery_only() 
     assert (action, episode.change_type) == ("open", ChangeType.SLOWDOWN)
     assert (episode.start, episode.detected_at) == (minute(60), minute(62))
     for ts in points(0, 60, 20.0):
-        del det.history.series[LATENCY][ts]
+        del det.deviations.series[LATENCY][ts]
     assert step(det, 63, 125) == []
     series[LATENCY].update(points(125, 127, 20.0))
     series[samples_key(LATENCY)].update(points(125, 127, 100.0))
@@ -145,7 +148,7 @@ def test_excluded_latency_can_recover_but_cannot_reopen_between_quality_checks()
     # The hourly quality check sees mostly zeros but keeps the active episode.
     assert step(detector, 120, 130) == [("close", episode)]
     assert episode.ended_at == minute(129)
-    assert LATENCY in detector.history.state.exclude
+    assert LATENCY in detector.deviations.state.excluded_series
 
     assert step(detector, 130, 136) == []
 
@@ -194,7 +197,7 @@ def test_chronic_rollover_is_not_recovery() -> None:
         LATENCY: points(0, 60, 20.0) | points(60, 130, 300.0),
         samples_key(LATENCY): points(0, 130, 100.0),
     }
-    det = MeasurementStream(series, Baseline({}), DetectConfig(chronic_hours=1))
+    det = MeasurementStream(series, Baseline({}), DeviationTrackerConfig(chronic_expiry_hours=1))
     [(opened, episode), (expired, rollover)] = step(det, 0, 130)
     assert (opened, expired) == ("open", "expire")
     assert rollover is episode
@@ -211,7 +214,7 @@ def test_sparse_failures_accumulate_evidence_and_recover() -> None:
     assert action == "open"
     assert episode.start == minute(150)
     assert episode.detected_at is not None and episode.detected_at <= minute(170)
-    assert stream.history.state.series_states[FAILURES].window == 60
+    assert stream.deviations.state.series_states[FAILURES].active_window_minutes == 60
     assert step(stream, 190, 340) == [("close", episode)]
     assert episode.ended_at is not None and episode.ended_at >= minute(190)
 
@@ -226,7 +229,7 @@ def test_minute_opened_failure_spike_can_recover_on_pooled_samples() -> None:
     )
     [(opened, episode)] = step(detector, 0, 63)
     assert opened == "open"
-    assert detector.history.state.series_states[FAILURES].window == 0
+    assert detector.deviations.state.series_states[FAILURES].active_window_minutes is None
     assert step(detector, 63, 75) == []
     assert step(detector, 75, 180) == [("close", episode)]
 
@@ -247,7 +250,7 @@ def test_pooled_recovery_does_not_replace_peak_with_unsupported_minute() -> None
     # The trailing window has enough volume to hold the spike, but this minute
     # has only one trial and is not eligible to replace the peak measurement.
     assert step(detector, 63, 64) == []
-    assert detector.history.state.series_states[FAILURES].open is episode
+    assert detector.deviations.state.series_states[FAILURES].active_episode is episode
     assert (episode.actual, episode.expected, episode.peak_ratio, episode.confidence) == peak
 
 
@@ -262,7 +265,7 @@ def test_sparse_failure_spike_does_not_learn_degraded_rate_as_recovery() -> None
     actions = step(detector, 0, 400)
     assert actions[0][0] == "open"
     assert all(action != "close" for action, _ in actions)
-    assert detector.history.state.series_states[FAILURES].open is actions[0][1]
+    assert detector.deviations.state.series_states[FAILURES].active_episode is actions[0][1]
 
 
 def test_window_spike_reports_pooled_rate_on_a_healthy_minute() -> None:
@@ -272,7 +275,7 @@ def test_window_spike_reports_pooled_rate_on_a_healthy_minute() -> None:
             samples_key(FAILURES): points(0, 240, 1.0),
         },
         Baseline({}),
-        DetectConfig(windows=(60,), window_p=0.02),
+        DeviationTrackerConfig(count_window_minutes=(60,), window_open_max_p=0.02),
     )
     actions = step(detector, 0, 160)
     [(action, episode)] = actions
@@ -316,20 +319,20 @@ def test_sparse_error_count_window_opens_below_per_minute_excess() -> None:
     assert (action, episode.change_type) == ("open", ChangeType.SPIKE)
     assert episode.start == minute(300)
     assert episode.detected_at is not None and episode.detected_at < minute(330)
-    assert stream.history.state.series_states[ERRORS].window == 60
+    assert stream.deviations.state.series_states[ERRORS].active_window_minutes == 60
 
 
 def test_refresh_adds_new_series_without_resetting_existing_state() -> None:
     series = {ERRORS: points(0, 60, 5.0)}
-    det = SeriesHistory(
-        series, Baseline({}), state=SeriesHistoryState(exclude={LATENCY: "unsupported"})
+    det = DeviationTracker(
+        series, Baseline({}), state=DeviationTrackerState(excluded_series={LATENCY: "unsupported"})
     )
     error_state = det.state.series_states[ERRORS]
     series[LATENCY] = points(0, 60, 20.0)
     series[REQUESTS] = points(0, 60, 1000.0)
     assert det.refresh() == 1
     assert det.state.series_states[ERRORS] is error_state
-    assert set(det.state.watched) == {ERRORS, REQUESTS}
+    assert set(det.state.watched_rules) == {ERRORS, REQUESTS}
     assert det.refresh() == 0
 
     # A raw-errors series watched before traffic arrives must not open once requests exist.
@@ -338,8 +341,8 @@ def test_refresh_adds_new_series_without_resetting_existing_state() -> None:
     assert step(stream, 0, 60) == []
     series[REQUESTS] = points(60, 70, 1000.0)
     assert step(stream, 60, 70) == []
-    assert ERRORS in stream.history.state.watched
-    assert stream.history.state.series_states[ERRORS].open is None
+    assert ERRORS in stream.deviations.state.watched_rules
+    assert stream.deviations.state.series_states[ERRORS].active_episode is None
 
 
 def test_raw_error_episode_can_close_after_requests_arrive() -> None:

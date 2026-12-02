@@ -191,7 +191,7 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     peer_p95s = [450.0 if i in (536, 538, 540) else 30.0 for i in range(541)]
     rows = _routine_slowdown_rows(episode_minutes=3) + _key_latency_rows(peer_key, peer_p95s, 500.0)
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    evaluator.series_history.cfg.close_after = 1
+    evaluator.deviations.config = replace(evaluator.deviations.config, recovery_minutes_to_close=1)
     assert not evaluator.advance(rows=rows, shapes={}, start=start, end=duration_look)
     (routine,) = evaluator.state.admission.routine.values()
     # Only the peer's four backdated minutes qualify; the past episodes lasted three.
@@ -374,11 +374,11 @@ def test_healthy_measurements_restore_latency_detection() -> None:
     rows = _key_latency_rows(key, [0.0] * 70 + [100.0] * 110, 100.0)
     middle = T0 + 61 * MINUTE
     evaluator.advance(rows=rows, shapes={}, start=T0, end=middle)
-    assert key in evaluator.series_history.state.exclude
+    assert key in evaluator.deviations.state.excluded_series
 
     evaluator.advance(rows=rows, shapes={}, start=middle, end=T0 + 121 * MINUTE)
-    assert key not in evaluator.series_history.state.exclude
-    assert key in evaluator.series_history.state.watched
+    assert key not in evaluator.deviations.state.excluded_series
+    assert key in evaluator.deviations.state.watched_rules
 
 
 def _error_step_rows() -> list[SeriesRow]:
