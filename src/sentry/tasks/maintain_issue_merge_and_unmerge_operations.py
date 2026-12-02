@@ -3,7 +3,6 @@ from datetime import timedelta
 
 from django.core.cache import cache
 from django.db.models import Count, Q
-from django.db.models.functions import Now
 from django.utils import timezone
 
 from sentry import options
@@ -13,7 +12,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
     OperationStep,
-    UnmergePhase,
 )
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
@@ -69,21 +67,6 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
     if batch_size <= 0:
         return
 
-    # A worker that dies during end_unmerge may already have sent the historical move.
-    # Preserve the saved command for investigation once its lease expires.
-    IssueUnmergeOperation.objects.filter(
-        is_resumable=True,
-        status=OperationStatus.RUNNING,
-        step=OperationStep.MOVE,
-        batch_cursor__phase=UnmergePhase.SENDING_END_UNMERGE,
-        lease_expires_at__lte=Now(),
-    ).update(
-        status=OperationStatus.NEEDS_ATTENTION,
-        worker_token=None,
-        lease_expires_at=None,
-        date_updated=Now(),
-    )
-
     cell = get_local_cell().name
     for kind, model in OPERATION_MODELS.items():
         record_operation_counts(model, kind, cell)
@@ -127,5 +110,5 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             tags={"kind": kind},
             sample_rate=1.0,
         )
-        if isinstance(operation, IssueUnmergeOperation) and operation.is_resumable:
+        if isinstance(operation, IssueUnmergeOperation):
             refresh_unmerge_source.delay(project_id, operation.source_group_id)

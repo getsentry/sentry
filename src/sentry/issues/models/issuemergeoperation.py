@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
-from enum import StrEnum
 from typing import Any, NamedTuple, Self
 from uuid import UUID, uuid4
 
@@ -28,16 +27,6 @@ class OperationStatus(models.TextChoices):
 class OperationStep(models.TextChoices):
     MOVE = "move"
     WAIT_FOR_SNUBA = "wait_for_snuba"
-
-
-class UnmergePhase(StrEnum):
-    """Saved in batch_cursor after the hashes have been locked."""
-
-    CREATE_DESTINATION = "create_destination"
-    MOVE_HASHES = "move_hashes"
-    COPY_EVENTS = "copy_events"
-    # Committed before sending. A retry cannot tell whether Snuba received the command.
-    SENDING_END_UNMERGE = "sending_end_unmerge"
 
 
 UNFINISHED_STATUSES = (
@@ -104,10 +93,12 @@ class BaseIssueOperation(DefaultFieldsModel):
         *,
         worker_token: UUID,
         expected_cursor: dict[str, Any],
-        next_cursor: dict[str, Any],
+        next_cursor: dict[str, Any] | None = None,
         lease_duration: timedelta,
     ) -> Iterator[Self]:
-        """Commit the caller's local writes and the cursor in the same transaction."""
+        """Commit local writes and renew the claim together. Omit next_cursor when
+        another field, such as destination_group_id or step, records the progress.
+        """
         if expected_cursor == next_cursor:
             raise ValueError("A batch must advance the cursor")
         cls = type(self)
@@ -124,8 +115,8 @@ class BaseIssueOperation(DefaultFieldsModel):
                 raise StaleOperationBatch(self.id)
             yield operation
             cls.objects.filter(pk=operation.pk).update(
-                batch_cursor=next_cursor,
-                lease_expires_at=Now() + lease_duration,
+                batch_cursor=expected_cursor if next_cursor is None else next_cursor,
+                lease_expires_at=Now() + lease_duration if operation.worker_token else None,
                 retries_without_progress=0,
                 date_updated=Now(),
             )
@@ -147,8 +138,6 @@ class IssueMergeOperation(BaseIssueOperation):
 
 @cell_silo_model
 class IssueUnmergeOperation(BaseIssueOperation):
-    # Chosen at admission. A tracking-only worker cannot safely replay a batch.
-    is_resumable = models.BooleanField(default=False, db_default=False)
     source_group_id = BoundedBigIntegerField()
     # GroupHash.hash values selected in a single unmerge request.
     group_hashes = ArrayField(models.CharField(max_length=32))

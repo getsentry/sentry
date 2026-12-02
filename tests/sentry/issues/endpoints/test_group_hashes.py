@@ -22,9 +22,7 @@ from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer
 
 
 class GroupHashesTest(APITestCase, SnubaTestCase):
-    @with_feature(
-        ["organizations:issue-merge-operation-tracking", "organizations:resumable-issue-unmerge"]
-    )
+    @with_feature("organizations:resumable-issue-unmerge")
     def test_dispatches_resumable_unmerge(self) -> None:
         self.login_as(user=self.user)
         event = self.store_event(data={"message": "selected"}, project_id=self.project.id)
@@ -37,13 +35,11 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert response.status_code == 202
         operation = IssueUnmergeOperation.objects.get(project=group.project)
         assert operation.group_hashes == [group_hash.hash]
-        assert operation.is_resumable
         assert operation.batch_cursor == {}
         dispatch.assert_called_once_with(group.project_id, operation.id)
 
     @with_feature(
         [
-            "organizations:issue-merge-operation-tracking",
             "organizations:resumable-issue-unmerge",
             "projects:similarity-indexing",
         ]
@@ -61,15 +57,14 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
             patch.object(run_unmerge_operation, "delay") as resumable,
         ):
             assert self.client.put(url).status_code == 202
-            operation = IssueUnmergeOperation.objects.get(project=self.project)
-            assert not operation.is_resumable
+            assert not IssueUnmergeOperation.objects.filter(project=self.project).exists()
             legacy.assert_called_once()
-            assert legacy.call_args.kwargs["operation_id"] == operation.id
+            assert "operation_id" not in legacy.call_args.kwargs
             resumable.assert_not_called()
 
             self.project.update_option("sentry:similarity_backfill_completed", True)
             assert self.client.put(url).status_code == 202
-            operation = IssueUnmergeOperation.objects.get(project=self.project, is_resumable=True)
+            operation = IssueUnmergeOperation.objects.get(project=self.project)
             resumable.assert_called_once_with(self.project.id, operation.id)
             legacy.assert_called_once()
 
@@ -262,6 +257,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         # opting out of full removes the clamp
         assert endpoint.get_per_page(req("/?full=false&per_page=100")) == 100
 
+    @with_feature("organizations:issue-merge-operation-tracking")
     def test_unmerge(self) -> None:
         self.login_as(user=self.user)
 
@@ -282,10 +278,15 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
             ]
         )
 
-        with patch("sentry.issues.endpoints.group_hashes.metrics.incr") as mock_metrics_incr:
+        with (
+            patch("sentry.issues.endpoints.group_hashes.metrics.incr") as mock_metrics_incr,
+            patch.object(start_unmerge, "delay") as legacy,
+        ):
             response = self.client.put(url, format="json")
 
             assert response.status_code == 202, response.content
+            legacy.assert_called_once()
+            assert not IssueUnmergeOperation.objects.filter(project=group.project).exists()
             mock_metrics_incr.assert_any_call(
                 "grouping.unmerge_issues",
                 sample_rate=1.0,
@@ -324,7 +325,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
                 tags={"platform": "javascript", "sdk": "sentry.javascript.nextjs"},
             )
 
-    @with_feature("organizations:issue-merge-operation-tracking")
+    @with_feature("organizations:resumable-issue-unmerge")
     def test_tracks_unmerge_through_end_message(self) -> None:
         self.login_as(user=self.user)
         event = self.store_event(
@@ -334,16 +335,16 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert event.group_id is not None
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
         url = f"/api/0/organizations/{self.organization.slug}/issues/{event.group_id}/hashes/?id={group_hash.hash}"
-        with patch.object(start_unmerge, "delay") as dispatch:
+        with patch.object(run_unmerge_operation, "delay") as dispatch:
             response = self.client.put(url)
         assert response.status_code == 202
         operation = IssueUnmergeOperation.objects.get(project=self.project)
         assert operation.status == OperationStatus.QUEUED
         assert operation.destination_group_id is None
-        assert dispatch.call_args.kwargs["operation_id"] == operation.id
+        dispatch.assert_called_once_with(self.project.id, operation.id)
 
         with self.tasks():
-            start_unmerge(*dispatch.call_args.args, **dispatch.call_args.kwargs)
+            run_unmerge_operation(*dispatch.call_args.args)
         operation.refresh_from_db()
         group_hash.refresh_from_db()
         assert operation.actor_id == self.user.id
@@ -351,15 +352,13 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert operation.group_hashes == [group_hash.hash]
         assert operation.source_group_id == event.group_id
         assert operation.destination_group_id == group_hash.group_id != event.group_id
-        assert operation.batch_cursor["event_id"] == event.event_id
+        assert operation.batch_cursor["position"]["event_id"] == event.event_id
         assert operation.step == OperationStep.WAIT_FOR_SNUBA
         assert operation.status == OperationStatus.RUNNING
         assert operation.historical_cutoff is not None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(
-        ["organizations:service-accounts", "organizations:issue-merge-operation-tracking"]
-    )
+    @with_feature(["organizations:service-accounts", "organizations:resumable-issue-unmerge"])
     def test_unmerge_service_account(self) -> None:
         group = self.create_group(platform="javascript")
         GroupHash.objects.create(project=group.project, group=group, hash="a" * 32)
