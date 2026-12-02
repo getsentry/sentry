@@ -77,6 +77,7 @@ from sentry.workflow_engine.endpoints.validators.detector_workflow_mutation impo
 from sentry.workflow_engine.endpoints.validators.utils import (
     can_delete_detectors,
     can_edit_detectors,
+    enforce_user_created_detectors_scope,
     get_unknown_detector_type_error,
     should_include_all_projects_detector,
 )
@@ -490,6 +491,7 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
 
         # Check if the user has edit permissions for all detectors
         if not can_edit_detectors(queryset, request):
+            enforce_user_created_detectors_scope(queryset, request)
             raise PermissionDenied
 
         metric_detectors_to_change = [
@@ -638,6 +640,7 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
 
         # Check if the user has edit permissions for all detectors
         if not can_delete_detectors(queryset, request):
+            enforce_user_created_detectors_scope(queryset, request)
             raise PermissionDenied
 
         for detector in queryset:

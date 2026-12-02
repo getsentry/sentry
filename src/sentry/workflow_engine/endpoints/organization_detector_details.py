@@ -214,6 +214,8 @@ class OrganizationDetectorDetailsEndpoint(OrganizationEndpoint):
         # orgs should be able to delete detectors they can no longer use
         # (e.g. after a plan downgrade).
         if not can_delete_detector(detector, request):
+            if not is_system_created_detector(detector):
+                enforce_scope(request, "alerts:write")
             raise PermissionDenied
 
         validator = get_detector_validator(
