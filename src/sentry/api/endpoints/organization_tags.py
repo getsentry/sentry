@@ -143,8 +143,8 @@ class OrganizationTagsEndpoint(OrganizationEndpoint):
                     )
                 except QuerySizeExceeded:
                     # Orgs with thousands of projects produce a project_id filter larger
-                    # than Snuba accepts. Tag keys only feed suggestions, so return none
-                    # instead of failing every page that loads them.
+                    # than Snuba accepts. Retrying can't succeed, so fail with a 400 the
+                    # client won't retry instead of a 500.
                     logger.warning(
                         "organization_tags.query_too_long",
                         extra={
@@ -153,7 +153,9 @@ class OrganizationTagsEndpoint(OrganizationEndpoint):
                             "dataset": dataset.value,
                         },
                     )
-                    results = set()
+                    raise ParseError(
+                        detail="Too many projects selected to load tags. Select fewer projects and try again."
+                    )
 
                 # Filter out device.class from tags since it's already specified as a field in the frontend.
                 # This prevents the tag from being displayed twice.

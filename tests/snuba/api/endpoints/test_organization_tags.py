@@ -369,7 +369,7 @@ class OrganizationTagsTest(APITestCase, OccurrenceTestMixin, SnubaTestCase):
         assert response.data == []
 
     @mock.patch("sentry.utils.snuba.query", side_effect=QuerySizeExceeded("query is too long"))
-    def test_query_too_long_returns_empty(self, mock_snuba_query: mock.MagicMock) -> None:
+    def test_query_too_long_returns_400(self, mock_snuba_query: mock.MagicMock) -> None:
         user = self.create_user()
         org = self.create_organization()
         team = self.create_team(organization=org)
@@ -381,8 +381,8 @@ class OrganizationTagsTest(APITestCase, OccurrenceTestMixin, SnubaTestCase):
             "sentry-api-0-organization-tags", kwargs={"organization_id_or_slug": org.slug}
         )
         response = self.client.get(url, {"statsPeriod": "14d"}, format="json")
-        assert response.status_code == 200, response.content
-        assert response.data == []
+        assert response.status_code == 400, response.content
+        assert response.data["detail"].startswith("Too many projects selected")
 
     @mock.patch("sentry.utils.snuba.query", return_value={})
     def test_tag_caching(self, mock_snuba_query: mock.MagicMock) -> None:
