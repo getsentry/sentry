@@ -33,6 +33,7 @@ from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.slack.unfurl.handlers import link_handlers, match_link
 from sentry.integrations.slack.unfurl.types import LinkType, UnfurlableUrl
 from sentry.integrations.slack.views.link_identity import build_linking_url
+from sentry.integrations.slack.work_objects.entities import get_work_object_entities
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.entrypoints.slack.analytics import SlackSeerAgentConversation
@@ -363,30 +364,30 @@ class SlackEventEndpoint(SlackDMEndpoint):
         matches = self._get_unfurlable_links(
             request, slack_request, data, organization, logger_params
         )
-        if not matches:
-            return False
-
         # Unfurl each link type
         results = self._unfurl_links(slack_request, matches)
-        if not results:
+        entities = get_work_object_entities(integration=slack_request.integration, slack_data=data)
+        if not results and not entities:
             return False
 
         with MessagingInteractionEvent(
             interaction_type=MessagingInteractionType.UNFURL_LINK,
             spec=SlackMessagingSpec(),
         ).capture() as lifecycle:
-            payload = {"channel": data["channel"], "ts": data["message_ts"], "unfurls": results}
             client = SlackSdkClient(integration_id=slack_request.integration.id)
+            unfurls = results or None
+            metadata = {"entities": entities} if entities else None
             try:
                 client.chat_unfurl(
                     channel=data["channel"],
                     ts=data["message_ts"],
-                    unfurls=payload["unfurls"],
+                    unfurls=unfurls,
+                    metadata=metadata,
                 )
             except SlackApiError as e:
                 lifecycle.add_extras(logger_params)
                 if options.get("slack.log-unfurl-payload", False):
-                    lifecycle.add_extra("unfurls", payload["unfurls"])
+                    lifecycle.add_extras({"unfurls": unfurls, "entities": entities})
                 lifecycle.record_failure(e)
                 return False
 
