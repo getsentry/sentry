@@ -19,6 +19,7 @@ import type {Sort} from 'sentry/utils/discover/fields';
 import {ListItemSelectedState} from 'sentry/utils/list/listItemSelectedState';
 import {ListSelectAllCheckbox} from 'sentry/utils/list/listSelectAllCheckbox';
 import {useListItemCheckboxContext} from 'sentry/utils/list/useListItemCheckboxState';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {useShowOpenPrs} from 'sentry/utils/seer/openPrs';
 import {
   getSeerProjectSettingsMutationKey,
@@ -123,11 +124,16 @@ export function ProjectTableHeader({
   const organization = useOrganization();
   const canWrite = useCanWriteSettings();
   const showOpenPrs = useShowOpenPrs();
-  const columns = showOpenPrs
-    ? COLUMNS.flatMap(column =>
-        column.key === 'automation_steps' ? [column, OPEN_PRS_COLUMN] : [column]
-      )
-    : COLUMNS;
+  const showAutomationSteps = useShowAutomationSteps();
+  const columns = COLUMNS.flatMap(column => {
+    if (column.key !== 'automation_steps') {
+      return [column];
+    }
+    return [
+      ...(showAutomationSteps ? [column] : []),
+      ...(showOpenPrs ? [OPEN_PRS_COLUMN] : []),
+    ];
+  });
 
   const listItemCheckboxState = useListItemCheckboxContext();
   const {countSelected, selectAll, selectedIds} = listItemCheckboxState;
@@ -215,37 +221,39 @@ export function ProjectTableHeader({
                 );
               }}
             />
-            <StoppingPointDropdownMenu
-              isDisabled={isDisabled}
-              onChange={value => {
-                mutate(
-                  {
-                    query: mutableSearch.formatString(),
-                    selectedIds,
-                    stoppingPoint: value,
-                  },
-                  {
-                    onError: () =>
-                      toast.error(
-                        tn(
-                          'Failed to update stopping point for %s project',
-                          'Failed to update stopping point for %s projects',
-                          projectIds.length
-                        )
-                      ),
-                    onSuccess: () => {
-                      toast.success(
-                        tn(
-                          'Stopping point updated for %s project',
-                          'Stopping point updated for %s projects',
-                          projectIds.length
-                        )
-                      );
+            {showAutomationSteps && (
+              <StoppingPointDropdownMenu
+                isDisabled={isDisabled}
+                onChange={value => {
+                  mutate(
+                    {
+                      query: mutableSearch.formatString(),
+                      selectedIds,
+                      stoppingPoint: value,
                     },
-                  }
-                );
-              }}
-            />
+                    {
+                      onError: () =>
+                        toast.error(
+                          tn(
+                            'Failed to update stopping point for %s project',
+                            'Failed to update stopping point for %s projects',
+                            projectIds.length
+                          )
+                        ),
+                      onSuccess: () => {
+                        toast.success(
+                          tn(
+                            'Stopping point updated for %s project',
+                            'Stopping point updated for %s projects',
+                            projectIds.length
+                          )
+                        );
+                      },
+                    }
+                  );
+                }}
+              />
+            )}
             {showOpenPrs && (
               <OnOffDropdownMenu
                 triggerLabel={t('Open PRs')}

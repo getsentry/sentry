@@ -38,12 +38,15 @@ class NotificationLink(StrEnum):
     ISSUE_WITH_SEER = "issue_with_seer"
     """An issue opened with the Seer drawer."""
     ISSUE_LIST = "issue_list"
+    FEEDBACK = "feedback"
+    """A user feedback issue, which opens on the feedback page instead of issue details."""
     ALERT = "alert"
     RELEASE = "release"
     DATA_EXPORT = "data_export"
     SETTINGS = "settings"
     REPOSITORIES = "repositories"
     SEER_AGENT_RUN = "seer_agent_run"
+    SEER_AUTOMATION_RUNS = "seer_automation_runs"
     INVESTIGATION = "investigation"
     INBOX_ITEM = "inbox_item"
     OTHER = "other"
@@ -212,6 +215,8 @@ def classify_link(url: str) -> NotificationLink:
         )
     if path.startswith(("/monitors/", "/alerts/", "/issues/alerts/")):
         return NotificationLink.ALERT
+    if path.startswith(("/issues/feedback/", "/feedback/")):
+        return NotificationLink.FEEDBACK
     if path.startswith("/issues/"):
         return NotificationLink.ISSUE if "preview" in query else NotificationLink.ISSUE_LIST
     if path.startswith("/releases/"):
@@ -224,6 +229,8 @@ def classify_link(url: str) -> NotificationLink:
         return NotificationLink.REPOSITORIES
     if path.startswith("/explore/agents/conversations/"):
         return NotificationLink.SEER_AGENT_RUN
+    if re.fullmatch(r"/seer/automations/\d+/runs/?", path):
+        return NotificationLink.SEER_AUTOMATION_RUNS
     if path.startswith("/seer/investigations/"):
         return NotificationLink.INVESTIGATION
     if path.startswith("/inbox/"):

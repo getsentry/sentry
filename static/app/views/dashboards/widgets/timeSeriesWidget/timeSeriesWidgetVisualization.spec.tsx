@@ -47,6 +47,7 @@ const annotations: AnnotationItem[] = [
   {
     id: 'release:ui@0.1.2',
     kind: 'release',
+    category: 'release',
     start: sampleThroughputTimeSeries.values[2]!.timestamp,
     title: 'ui@0.1.2',
   },
@@ -150,7 +151,7 @@ describe('TimeSeriesWidgetVisualization', () => {
 
     expect(fromAnnotations).toBe(fromDroppedData);
     expect(fromAnnotations).toContain('Dropped Spans');
-    expect(fromAnnotations).toContain('Releases');
+    expect(fromAnnotations).toContain('Release');
   });
 
   describe('confidence', () => {
