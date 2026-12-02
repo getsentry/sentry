@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useResolvedPath} from 'react-router';
 import styled from '@emotion/styled';
 
 import {LinkTabs} from '@sentry/scraps/tabs';
@@ -18,6 +19,8 @@ export default function ProjectFilters() {
   const params = useParams<{filterType: string; projectId: string}>();
   const {projectId, filterType} = params;
   const {project} = useProjectSettingsOutlet();
+  const dataFiltersTo = useResolvedPath('data-filters/');
+  const discardedGroupsTo = useResolvedPath('discarded-groups/');
 
   if (!project) {
     return null;
@@ -53,10 +56,10 @@ export default function ProjectFilters() {
             <LinkTabs value={activeTab}>
               {({TabList}) => (
                 <TabList>
-                  <TabList.Item key="data-filters" to="data-filters/">
+                  <TabList.Item key="data-filters" to={dataFiltersTo}>
                     {t('Data Filters')}
                   </TabList.Item>
-                  <TabList.Item key="discarded-groups" to="discarded-groups/">
+                  <TabList.Item key="discarded-groups" to={discardedGroupsTo}>
                     {t('Discarded Issues')}
                   </TabList.Item>
                 </TabList>
