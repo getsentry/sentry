@@ -340,6 +340,7 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             self.organization.slug,
             **self._payload(
                 annotationType="sentry_outage",
+                intervalType="range",
                 scope="spans",
                 severity="high",
                 startTimestamp=start.isoformat(),
@@ -354,6 +355,59 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         assert annotation.scope == AnnotationScope.SPANS
         assert annotation.severity == Severity.HIGH
         assert annotation.tags == {"region": "us"}
+
+    def test_creates_open_range_annotation(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            **self._payload(
+                annotationType="sentry_outage",
+                intervalType="range",
+                startTimestamp=before_now(days=1).isoformat(),
+            ),
+            status_code=201,
+        )
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.interval_type == IntervalType.RANGE
+        assert annotation.end_timestamp is None
+
+    def test_point_with_end_timestamp_is_400(self) -> None:
+        self.get_error_response(
+            self.organization.slug,
+            **self._payload(
+                intervalType="point",
+                startTimestamp=before_now(days=2).isoformat(),
+                endTimestamp=before_now(days=1).isoformat(),
+            ),
+            status_code=400,
+        )
+        assert not TimeseriesAnnotation.objects.exists()
+
+    def test_equal_timestamps_without_range_become_a_point(self) -> None:
+        at = before_now(days=1)
+        response = self.get_success_response(
+            self.organization.slug,
+            **self._payload(
+                startTimestamp=at.isoformat(),
+                endTimestamp=at.isoformat(),
+            ),
+            status_code=201,
+        )
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.interval_type == IntervalType.POINT
+        assert annotation.end_timestamp is None
+
+    def test_range_with_equal_timestamps_is_400(self) -> None:
+        at = before_now(days=1)
+        self.get_error_response(
+            self.organization.slug,
+            **self._payload(
+                intervalType="range",
+                startTimestamp=at.isoformat(),
+                endTimestamp=at.isoformat(),
+            ),
+            status_code=400,
+        )
+        assert not TimeseriesAnnotation.objects.exists()
 
     def test_scopes_annotation_to_project(self) -> None:
         project = self.create_project(organization=self.organization)

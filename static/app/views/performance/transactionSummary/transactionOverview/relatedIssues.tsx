@@ -68,8 +68,9 @@ export function RelatedIssues({
     });
   };
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expression of type 'string | null | undefined' can't be used to index type
-  const selectedTimePeriod = statsPeriod && DEFAULT_RELATIVE_PERIODS[statsPeriod];
+  const selectedTimePeriod =
+    statsPeriod &&
+    DEFAULT_RELATIVE_PERIODS[statsPeriod as keyof typeof DEFAULT_RELATIVE_PERIODS];
   const displayedPeriod = selectedTimePeriod
     ? selectedTimePeriod.toLowerCase()
     : t('given timeframe');
