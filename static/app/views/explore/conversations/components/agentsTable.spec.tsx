@@ -92,6 +92,7 @@ describe('AgentsTable', () => {
       'aria-selected',
       'true'
     );
+    expect(screen.queryByRole('tab', {name: 'Prompt Cache'})).not.toBeInTheDocument();
     await waitFor(() =>
       expect(spansRequest).toHaveBeenCalledWith(
         `/organizations/${organization.slug}/events/`,
