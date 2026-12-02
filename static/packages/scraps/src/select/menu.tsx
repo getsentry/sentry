@@ -124,11 +124,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
     >
       <PanelProvider>
         <div ref={menuRef} css={[menuStyle, lockedMenuStyle]}>
-          <ul
-            {...listBoxProps}
-            ref={listRef}
-            css={applyStyleSlot(styles, 'menuList', menuListStyle, {})}
-          >
+          <ul {...listBoxProps} ref={listRef} css={menuListStyle}>
             <VirtualRows
               virtual={virtual}
               renderRow={row => (
@@ -147,15 +143,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
                 />
               )}
               renderSection={(section, children) => (
-                <SelectSection
-                  row={section}
-                  headingStyle={applyStyleSlot(
-                    styles,
-                    'groupHeading',
-                    selectStyles.heading,
-                    {}
-                  )}
-                >
+                <SelectSection row={section} headingStyle={selectStyles.heading}>
                   {children}
                 </SelectSection>
               )}

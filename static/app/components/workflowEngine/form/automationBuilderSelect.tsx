@@ -1,4 +1,3 @@
-import type {CSSObject} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {
@@ -19,7 +18,7 @@ export function AutomationBuilderSelect<
 export function AutomationBuilderSelect<TValue, TOption extends SelectValue<TValue>>(
   props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
 ) {
-  return <StyledSelect styles={selectControlStyles} {...props} />;
+  return <StyledSelect size="sm" {...props} />;
 }
 
 const StyledSelect = styled(Select)`
@@ -30,7 +29,3 @@ const StyledSelect = styled(Select)`
   }
   border: none;
 ` as typeof Select;
-
-export const selectControlStyles = {
-  control: (provided: CSSObject) => ({...provided, minHeight: '32px', padding: 0}),
-};
