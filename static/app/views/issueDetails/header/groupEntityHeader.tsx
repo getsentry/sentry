@@ -23,7 +23,7 @@ import {
 interface GroupEntityHeaderProps {
   group: Group;
   project: Project;
-  issueLocation?: Pick<Location, 'search' | 'query'>;
+  issueLocation?: Pick<Location, 'pathname' | 'query' | 'search'>;
   linkTitle?: boolean;
 }
 
@@ -67,7 +67,7 @@ export function GroupEntityHeader({
           baseUrl,
           eventAndUserCountsEnabled: issueTypeConfig.eventAndUserCounts.enabled,
           eventCount: group.count,
-          search: issueLocation?.search ?? '',
+          location: issueLocation ?? {pathname: baseUrl, query: {}, search: ''},
           userCount: group.userCount,
           userCountPeriod,
         }),

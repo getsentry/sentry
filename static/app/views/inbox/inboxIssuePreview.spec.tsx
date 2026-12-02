@@ -100,7 +100,7 @@ describe('InboxIssuePreview', () => {
     );
     expect(within(stats).getByRole('link', {name: 'Users (90d)'})).toHaveAttribute(
       'href',
-      `${issueUrl}distributions/user/`
+      `${issueUrl}?drawer=distributions&tagKey=user`
     );
     expect(screen.getByRole('list', {name: 'Issue properties'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Archive'})).toBeInTheDocument();

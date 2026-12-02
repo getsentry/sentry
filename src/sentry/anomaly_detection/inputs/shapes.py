@@ -90,14 +90,14 @@ class DailyShapes:
     users: dict[datetime, dict[Service, float]]
 
 
-class _Stored(msgspec.Struct, array_like=True, frozen=True):
+class Stored(msgspec.Struct, array_like=True, frozen=True):
     projects: list[int]
     series: list[tuple[SeriesKey, float, bytes]]
     # Each service's median users before the day before, then before the day.
     users: list[tuple[Service, float | None, float | None]]
 
 
-_decoder = msgspec.msgpack.Decoder(_Stored)
+_decoder = msgspec.msgpack.Decoder(Stored)
 
 
 def compute(
@@ -173,7 +173,7 @@ def store(organization_id: int, shapes: DailyShapes) -> None:
     before = shapes.users.get(shapes.day - DAY, {})
     current = shapes.users.get(shapes.day, {})
     payload = msgspec.msgpack.encode(
-        _Stored(
+        Stored(
             projects=sorted(shapes.projects),
             series=[(key, shape.scale, shape.factors) for key, shape in shapes.series.items()],
             users=[

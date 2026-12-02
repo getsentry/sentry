@@ -5,6 +5,7 @@ import {
   type Widget,
   type WidgetLayout,
 } from 'sentry/views/dashboards/types';
+import {WEB_VITALS_TRACE_METRICS_FEATURE} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import type {ModulesWithOnboarding} from 'sentry/views/insights/common/components/modulesOnboarding';
 
 import {AI_AGENTS_MODELS_PREBUILT_CONFIG} from './prebuiltConfigs/ai/aiAgentsModels';
@@ -176,11 +177,11 @@ export const PREBUILT_DASHBOARD_VARIANTS: Partial<
   Record<PrebuiltDashboardId, PrebuiltDashboardVariant>
 > = {
   [PrebuiltDashboardId.WEB_VITALS]: {
-    feature: 'dashboards-web-vitals-trace-metrics',
+    feature: WEB_VITALS_TRACE_METRICS_FEATURE,
     config: WEB_VITALS_TRACE_METRICS_PREBUILT_CONFIG,
   },
   [PrebuiltDashboardId.WEB_VITALS_SUMMARY]: {
-    feature: 'dashboards-web-vitals-trace-metrics',
+    feature: WEB_VITALS_TRACE_METRICS_FEATURE,
     config: WEB_VITALS_DETAILS_TRACE_METRICS_PREBUILT_CONFIG,
   },
 };

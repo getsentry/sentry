@@ -215,10 +215,10 @@ def classify_link(url: str) -> NotificationLink:
         )
     if path.startswith(("/monitors/", "/alerts/", "/issues/alerts/")):
         return NotificationLink.ALERT
+    if path.startswith(("/issues/feedback/", "/feedback/")):
+        return NotificationLink.FEEDBACK
     if path.startswith("/issues/"):
         return NotificationLink.ISSUE if "preview" in query else NotificationLink.ISSUE_LIST
-    if path.startswith("/feedback/"):
-        return NotificationLink.FEEDBACK
     if path.startswith("/releases/"):
         return NotificationLink.RELEASE
     if path.startswith("/data-export/"):
