@@ -119,12 +119,9 @@ class CustomInboundFilter(DefaultFieldsModel):
         choices=[(legacy_filter, legacy_filter) for legacy_filter in LegacyFilter],
         null=True,
     )
-    # Who last saved the filter: a user or a service account, never both. Null on rows
-    # not saved since these columns were added, and once the editor's user is deleted.
+    # The user who last saved the filter. Null on rows not saved since this column was
+    # added, and once the editor's user is deleted.
     updated_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
-    updated_by_service_account_id = HybridCloudForeignKey(
-        "service_accounts.ServiceAccount", null=True, on_delete="SET_NULL"
-    )
 
     class Meta:
         app_label = "sentry"
@@ -133,13 +130,6 @@ class CustomInboundFilter(DefaultFieldsModel):
             models.UniqueConstraint(
                 fields=["project", "legacy_filter"],
                 name="sentry_custominboundfilter_legacy_filter_per_project",
-            ),
-            models.CheckConstraint(
-                condition=(
-                    models.Q(updated_by_id__isnull=True)
-                    | models.Q(updated_by_service_account_id__isnull=True)
-                ),
-                name="sentry_custominboundfilter_at_most_one_updater",
             ),
         ]
 
