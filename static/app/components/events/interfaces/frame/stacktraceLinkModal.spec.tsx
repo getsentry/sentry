@@ -34,6 +34,7 @@ describe('StacktraceLinkModal', () => {
     sourceRoot: 'src/',
     integrationId: integration.id,
     repositoryId: repo.id,
+    provider: 'github',
     defaultBranch: 'master',
   };
   const onSubmit = jest.fn();
@@ -118,11 +119,32 @@ describe('StacktraceLinkModal', () => {
     );
   });
 
+  function renderModal() {
+    renderGlobalModal();
+    act(() =>
+      openModal(modalProps => (
+        <StacktraceLinkModal
+          {...modalProps}
+          filename={filename}
+          closeModal={closeModal}
+          integrations={[integration]}
+          organization={org}
+          project={project}
+          onSubmit={onSubmit}
+        />
+      ))
+    );
+  }
+
   it('closes modal after successful quick setup', async () => {
-    MockApiClient.addMockResponse({
+    const parsingRequest = MockApiClient.addMockResponse({
       url: `/projects/${org.slug}/${project.slug}/repo-path-parsing/`,
       method: 'POST',
       body: {...configData},
+    });
+    const codeMappingRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/code-mappings/`,
+      method: 'POST',
     });
 
     renderGlobalModal();
@@ -140,12 +162,85 @@ describe('StacktraceLinkModal', () => {
       ))
     );
 
-    await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), 'sourceUrl');
+    await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), sourceUrl);
     await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
     await waitFor(() => {
       expect(closeModal).toHaveBeenCalled();
     });
     expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(parsingRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({sourceUrl, stackPath: filename}),
+      })
+    );
+    expect(codeMappingRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({...configData, projectId: project.id}),
+      })
+    );
+    expect(analyticsSpy).toHaveBeenCalledWith(
+      'integrations.stacktrace_complete_setup',
+      expect.objectContaining({provider: 'github', is_suggestion: false})
+    );
+  });
+
+  it('asks for a valid URL before saving', async () => {
+    const parsingRequest = MockApiClient.addMockResponse({
+      url: `/projects/${org.slug}/${project.slug}/repo-path-parsing/`,
+      method: 'POST',
+      body: {...configData},
+    });
+
+    renderModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
+    expect(await screen.findByText('Enter a valid URL')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), 'not a url');
+    await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
+    expect(await screen.findByText('Enter a valid URL')).toBeInTheDocument();
+
+    expect(parsingRequest).not.toHaveBeenCalled();
+    expect(closeModal).not.toHaveBeenCalled();
+  });
+
+  it('shows URL errors from the server on the field', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${org.slug}/${project.slug}/repo-path-parsing/`,
+      method: 'POST',
+      body: {sourceUrl: ['Could not find integration']},
+      statusCode: 400,
+    });
+
+    renderModal();
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), sourceUrl);
+    await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
+
+    expect(await screen.findByText('Could not find integration')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(closeModal).not.toHaveBeenCalled();
+  });
+
+  it('shows request errors without a field in an alert', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${org.slug}/${project.slug}/repo-path-parsing/`,
+      method: 'POST',
+      body: {detail: 'Could not determine code mapping from provided paths'},
+      statusCode: 400,
+    });
+
+    renderModal();
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), sourceUrl);
+    await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
+
+    expect(
+      await screen.findByText('Could not determine code mapping from provided paths')
+    ).toBeInTheDocument();
+    expect(closeModal).not.toHaveBeenCalled();
   });
 
   it('keeps modal open on unsuccessful quick setup', async () => {
@@ -171,17 +266,12 @@ describe('StacktraceLinkModal', () => {
       ))
     );
 
-    await userEvent.type(
-      screen.getByRole('textbox', {name: 'File URL'}),
-      'sourceUrl{enter}'
-    );
+    await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), sourceUrl);
     await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
-    await waitFor(() => {
-      expect(closeModal).not.toHaveBeenCalled();
-    });
     expect(
-      screen.getByText('We can’t access this repository.', {exact: false})
+      await screen.findByText('We can’t access this repository.', {exact: false})
     ).toBeInTheDocument();
+    expect(closeModal).not.toHaveBeenCalled();
     expect(screen.getByRole('link', {name: 'Add it'})).toHaveAttribute(
       'href',
       '/settings/org-slug/repos/'

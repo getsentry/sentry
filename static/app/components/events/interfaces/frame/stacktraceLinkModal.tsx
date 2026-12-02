@@ -1,18 +1,18 @@
-import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
-import {useQuery} from '@tanstack/react-query';
+import {useMutation, useQuery} from '@tanstack/react-query';
+import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
+import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {TextField} from 'sentry/components/forms/fields/textField';
 import {List} from 'sentry/components/list';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
@@ -22,7 +22,10 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {uniq} from 'sentry/utils/array/uniq';
-import {useApi} from 'sentry/utils/useApi';
+import {fetchMutation} from 'sentry/utils/queryClient';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {RequestError} from 'sentry/utils/requestError/requestError';
+import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
 type DerivedCodeMapping = {
   filename: string;
@@ -31,6 +34,47 @@ type DerivedCodeMapping = {
   source_path: string;
   stacktrace_root: string;
 };
+
+type RepoPathParsingResponse = {
+  defaultBranch: string;
+  integrationId: number;
+  provider: string;
+  repositoryId: number;
+  sourceRoot: string;
+  stackRoot: string;
+};
+
+const REPO_NOT_FOUND_ERROR = 'Could not find repo';
+
+const schema = z.object({
+  sourceUrl: z.url({protocol: /^https?$/, error: t('Enter a valid URL')}),
+});
+
+function isRepoNotFoundError(error: Error) {
+  if (!(error instanceof RequestError)) {
+    return false;
+  }
+  const sourceUrlErrors = error.responseJSON?.sourceUrl;
+  return Array.isArray(sourceUrlErrors) && sourceUrlErrors[0] === REPO_NOT_FOUND_ERROR;
+}
+
+/**
+ * Message for errors that are not shown on the URL field itself.
+ */
+function getSubmitErrorMessage(error: Error): string | null {
+  if (!(error instanceof RequestError)) {
+    return t('Unable to save configuration');
+  }
+  const responseJSON = error.responseJSON;
+  if (responseJSON?.sourceUrl) {
+    return null;
+  }
+  const nonFieldErrors = responseJSON?.nonFieldErrors;
+  if (Array.isArray(nonFieldErrors) && typeof nonFieldErrors[0] === 'string') {
+    return nonFieldErrors[0];
+  }
+  return getRequestErrorUserMessage(error, t('Unable to save configuration'));
+}
 
 function WrappingFilePath({path}: {path: string}) {
   const separatorIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
@@ -78,10 +122,6 @@ export function StacktraceLinkModal({
   Body,
   Footer,
 }: StacktraceLinkModalProps) {
-  const api = useApi();
-  const [error, setError] = useState<null | string>(null);
-  const [sourceCodeInput, setSourceCodeInput] = useState('');
-
   const {data: suggestedCodeMappings} = useQuery({
     ...apiOptions.as<DerivedCodeMapping[] | null>()(
       '/organizations/$organizationIdOrSlug/derive-code-mappings/',
@@ -111,7 +151,7 @@ export function StacktraceLinkModal({
   const sourceCodeIntegration = hasOneSourceCodeIntegration
     ? sourceCodeProviders[0]
     : undefined;
-  const sourceUrl = hasOneSourceCodeIntegration
+  const providerUrl = hasOneSourceCodeIntegration
     ? `https://${sourceCodeIntegration!.domainName}`
     : undefined;
   const providerDisplayName = sourceCodeIntegration?.provider.name;
@@ -146,10 +186,6 @@ export function StacktraceLinkModal({
     return 'https://github.com/organization/repository/blob/main/path/to/file';
   };
 
-  const onHandleChange = (input: string) => {
-    setSourceCodeInput(input);
-  };
-
   const onManualSetup = () => {
     trackAnalytics('integrations.stacktrace_manual_option_clicked', {
       view: 'stacktrace_issue_details',
@@ -162,89 +198,90 @@ export function StacktraceLinkModal({
     });
   };
 
-  const handleSubmit = async () => {
-    trackAnalytics('integrations.stacktrace_submit_config', {
-      setup_type: 'automatic',
-      view: 'stacktrace_issue_details',
-      provider: sourceCodeProviders[0]?.provider.name ?? 'unknown',
-      organization,
-    });
-    const parsingEndpoint = getApiUrl(
-      '/projects/$organizationIdOrSlug/$projectIdOrSlug/repo-path-parsing/',
-      {path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug}}
-    );
-    try {
-      const configData = await api.requestPromise(parsingEndpoint, {
+  const mutation = useMutation({
+    mutationFn: async ({sourceUrl}: {sourceUrl: string}) => {
+      const configData = await fetchMutation<RepoPathParsingResponse>({
+        url: getApiUrl(
+          '/projects/$organizationIdOrSlug/$projectIdOrSlug/repo-path-parsing/',
+          {path: {organizationIdOrSlug: organization.slug, projectIdOrSlug: project.slug}}
+        ),
         method: 'POST',
-        data: {
-          sourceUrl: sourceCodeInput,
-          stackPath: filename,
-          module,
-          absPath,
-          platform,
-        },
+        data: {sourceUrl, stackPath: filename, module, absPath, platform},
       });
 
-      const configEndpoint = getApiUrl(
-        '/organizations/$organizationIdOrSlug/code-mappings/',
-        {path: {organizationIdOrSlug: organization.slug}}
-      );
-      await api.requestPromise(configEndpoint, {
+      await fetchMutation({
+        url: getApiUrl('/organizations/$organizationIdOrSlug/code-mappings/', {
+          path: {organizationIdOrSlug: organization.slug},
+        }),
         method: 'POST',
-        data: {
-          ...configData,
-          projectId: project.id,
-          integrationId: configData.integrationId,
-        },
+        data: {...configData, projectId: project.id},
       });
 
+      return configData;
+    },
+    onSuccess: (configData, {sourceUrl}) => {
       toast.success(t('Stack trace configuration saved.'));
       trackAnalytics('integrations.stacktrace_complete_setup', {
         setup_type: 'automatic',
-        provider: configData.config?.provider.key,
+        provider: configData.provider,
         view: 'stacktrace_issue_details',
         organization,
-        is_suggestion: suggestions.includes(sourceCodeInput),
+        is_suggestion: suggestions.includes(sourceUrl),
       });
       closeModal();
       onSubmit();
-    } catch (err: any) {
-      const errorJson = err?.responseJSON || {};
-      setError(
-        errorJson.sourceUrl?.[0] ??
-          errorJson.nonFieldErrors?.[0] ??
-          t('Unable to save configuration')
-      );
-    }
-  };
+    },
+    onError: error => {
+      // The repository error is shown in an alert with a link to add the repo.
+      if (error instanceof RequestError && !isRepoNotFoundError(error)) {
+        setFieldErrors(form, requestErrorToFieldErrors(error, form.state.values));
+      }
+    },
+  });
+
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues: {sourceUrl: ''},
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) => {
+      trackAnalytics('integrations.stacktrace_submit_config', {
+        setup_type: 'automatic',
+        view: 'stacktrace_issue_details',
+        provider: sourceCodeProviders[0]?.provider.name ?? 'unknown',
+        organization,
+      });
+      return mutation.mutateAsync(value).catch(() => {});
+    },
+  });
+
+  const submitError = mutation.error;
+  const submitErrorMessage = submitError ? getSubmitErrorMessage(submitError) : null;
 
   return (
-    <Fragment>
+    <form.AppForm form={form}>
       <Header closeButton>
-        <h4>{t('Set up Code Mapping')}</h4>
+        <Heading as="h4">{t('Set up Code Mapping')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
-          {error && (
+          {submitError && isRepoNotFoundError(submitError) ? (
             <Alert variant="danger">
-              {error === 'Could not find repo'
-                ? tct(
-                    'We can’t access this repository. [link:Add it] or use a URL from a connected repository.',
-                    {
-                      link: (
-                        <Link
-                          onClick={onManualSetup}
-                          to={`/settings/${organization.slug}/repos/`}
-                        />
-                      ),
-                    }
-                  )
-                : error.includes('blank')
-                  ? t('URL is required.')
-                  : error}
+              {tct(
+                'We can’t access this repository. [link:Add it] or use a URL from a connected repository.',
+                {
+                  link: (
+                    <Link
+                      onClick={onManualSetup}
+                      to={`/settings/${organization.slug}/repos/`}
+                    />
+                  ),
+                }
+              )}
             </Alert>
-          )}
-          <div>
+          ) : submitErrorMessage ? (
+            <Alert variant="danger">{submitErrorMessage}</Alert>
+          ) : null}
+          <Text>
             {hasOneSourceCodeIntegration
               ? tct(
                   'We couldn’t find the source file automatically. Paste its [provider] URL so we can link to the source and identify suspect commits.',
@@ -253,7 +290,7 @@ export function StacktraceLinkModal({
               : t(
                   'We couldn’t find the source file automatically. Paste its URL so we can link to the source and identify suspect commits.'
                 )}
-          </div>
+          </Text>
           <StyledList symbol="colored-numeric">
             <li>
               <Stack
@@ -263,9 +300,9 @@ export function StacktraceLinkModal({
                 gap="md"
                 maxWidth="calc(100% - 25px - 8px)"
               >
-                <div>
+                <Text>
                   {hasOneSourceCodeIntegration ? (
-                    <ExternalLink href={sourceUrl}>
+                    <ExternalLink href={providerUrl}>
                       <Flex as="span" align="center" gap="xs">
                         {t(
                           'Open %s on %s',
@@ -278,7 +315,7 @@ export function StacktraceLinkModal({
                   ) : (
                     t('Open your source code provider')
                   )}
-                </div>
+                </Text>
               </Stack>
             </li>
             <li>
@@ -289,7 +326,7 @@ export function StacktraceLinkModal({
                 gap="md"
                 maxWidth="calc(100% - 25px - 8px)"
               >
-                <div>{t('Find the repository containing this file')}</div>
+                <Text>{t('Find the repository containing this file')}</Text>
                 <Grid
                   columns="minmax(0, 1fr) auto"
                   align="start"
@@ -317,38 +354,38 @@ export function StacktraceLinkModal({
                 gap="md"
                 maxWidth="calc(100% - 25px - 8px)"
               >
-                <div>
+                <Text>
                   {suggestions.length
                     ? t('Copy a suggested URL or paste the file URL')
                     : t('Paste the file URL')}
-                </div>
+                </Text>
                 {suggestions.length ? (
                   <Suggestions>
-                    {suggestions.map((suggestion, i) => {
-                      return (
-                        <div key={i} style={{display: 'flex', alignItems: 'center'}}>
-                          <SuggestionOverflow>{suggestion}</SuggestionOverflow>
-                          <CopyToClipboardButton
-                            variant="transparent"
-                            text={suggestion}
-                            size="xs"
-                            aria-label={t('Copy suggestion to clipboard')}
-                          />
-                        </div>
-                      );
-                    })}
+                    {suggestions.map(suggestion => (
+                      <Flex key={suggestion} align="center">
+                        <SuggestionOverflow>{suggestion}</SuggestionOverflow>
+                        <CopyToClipboardButton
+                          variant="transparent"
+                          text={suggestion}
+                          size="xs"
+                          aria-label={t('Copy suggestion to clipboard')}
+                        />
+                      </Flex>
+                    ))}
                   </Suggestions>
                 ) : null}
 
-                <StyledTextField
-                  inline={false}
-                  aria-label={t('File URL')}
-                  hideLabel
-                  name="source-code-input"
-                  value={sourceCodeInput}
-                  onChange={onHandleChange}
-                  placeholder={getPlaceholderUrl()}
-                />
+                <form.AppField name="sourceUrl">
+                  {field => (
+                    <field.Input
+                      type="url"
+                      aria-label={t('File URL')}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      placeholder={getPlaceholderUrl()}
+                    />
+                  )}
+                </form.AppField>
               </Stack>
             </li>
           </StyledList>
@@ -357,12 +394,10 @@ export function StacktraceLinkModal({
       <Footer>
         <Grid flow="column" align="center" gap="md">
           <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button variant="primary" onClick={handleSubmit}>
-            {t('Save mapping')}
-          </Button>
+          <form.SubmitButton>{t('Save mapping')}</form.SubmitButton>
         </Grid>
       </Footer>
-    </Fragment>
+    </form.AppForm>
   );
 }
 
@@ -395,13 +430,4 @@ const SuggestionOverflow = styled('div')`
   overflow: hidden;
   text-overflow: ellipsis;
   direction: rtl;
-`;
-
-const StyledTextField = styled(TextField)`
-  padding: 0px;
-  flex-grow: 1;
-
-  div {
-    margin-left: 0px;
-  }
 `;
