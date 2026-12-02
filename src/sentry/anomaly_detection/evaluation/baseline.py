@@ -29,16 +29,41 @@ def weight_key(key: SeriesKey) -> SeriesKey | None:
 
 
 def offset_for(key: SeriesKey) -> float:
+    """Added to values and expectations before taking logs, so a zero minute stays finite.
+
+    Counts use 1, so an empty minute in a quiet series is a small deviation. Rates live in
+    [0, 1] and need a far smaller offset to tell 0.1% failing from 1% failing.
+    """
     return 1e-4 if is_rate(key) else 1.0
 
 
 @dataclass
 class BaselineConfig:
+    """Tuning for a minute's expected value and band.
+
+    The expected value is the hour's seasonal shape times the series' recent level: the
+    median of value / shape over the window before the minute. The band is
+    expected * e^(+-k * sigma) in log space, where sigma is the robust spread of the
+    window's log residuals around the level.
+    """
+
+    # Minutes before the evaluated minute that fit the level and sigma.
     window_min: int = 60
+    # Fewest usable minutes that produce an expected value. With fewer, expected() returns
+    # None, so a new or sparse series is not judged against a level fitted to a few points.
     min_points: int = 10
+    # Points at which the band stops widening for a short history. Below it, sigma is
+    # scaled by sqrt(full_points / points).
     full_points: int = 30
+    # Smallest sigma, in natural-log units: e^0.1 is about a 10% change. Keeps a very steady
+    # series from flagging routine jitter. Stored shapes step by 4.4%, inside this floor.
     sigma_floor: float = 0.1
+    # Band half-width in sigmas. A value on the band's edge has a z-score of +-k.
     k: float = 4.0
+    # How far before the window, in minutes, to look for minutes that replace excluded
+    # (flagged) ones, so an ongoing change does not pull the level toward itself.
+    # Replacements never precede the stored shapes' first hour. Once a change outlasts this
+    # reach, the window runs short of points and there is no expected value.
     reach_back_min: int = 25 * 60
 
 
