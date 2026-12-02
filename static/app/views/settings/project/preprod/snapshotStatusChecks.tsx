@@ -82,9 +82,9 @@ export function SnapshotStatusChecks() {
       >
         {field => (
           <field.Layout.Row
-            label={t('Enable Snapshot Status Checks')}
+            label={t('Require Snapshot Approval')}
             hintText={t(
-              'Sentry will post status checks based on snapshot changes in your builds.'
+              'Builds with the snapshot changes selected below fail until someone approves them. Applies to GitHub checks, the API and webhooks.'
             )}
           >
             <field.Switch checked={field.state.value} onChange={field.handleChange} />
@@ -116,7 +116,7 @@ export function SnapshotStatusChecks() {
       ) : (
         <Container padding="md">
           <Text align="center" variant="muted" italic>
-            {t('Enable status checks to configure failure conditions')}
+            {t('Turn on Require Snapshot Approval to configure failure conditions')}
           </Text>
         </Container>
       )}
