@@ -1,9 +1,7 @@
-from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.test import override_settings
 from django.urls import reverse
-from django.utils import timezone
 
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
 from sentry.preprod.models import (
@@ -12,7 +10,7 @@ from sentry.preprod.models import (
     PreprodComparisonApproval,
 )
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison
-from sentry.preprod.vcs.status_checks.size.rules import RULES_OPTION_KEY
+from sentry.preprod.vcs.status_checks.size.rules import ENABLED_OPTION_KEY, RULES_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import (
     assert_any_analytics_event,
@@ -293,13 +291,22 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         assert self._post(artifact, "size") == 400
         assert not PreprodComparisonApproval.objects.filter(preprod_artifact=artifact).exists()
 
-    @freeze_time()
-    def test_size_missing_base_allowed_after_grace_period(self) -> None:
+    def test_size_allows_missing_base_right_away(self) -> None:
         artifact = self._size_build(DIFF_RULES)
+        assert self._post(artifact, "size") == 201
+
+    def test_size_rejects_failed_analysis(self) -> None:
+        artifact = self._size_build(
+            LOW_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.UNKNOWN,
+        )
         assert self._post(artifact, "size") == 400
 
-        with freeze_time(timezone.now() + timedelta(minutes=11)):
-            assert self._post(artifact, "size") == 201
+    def test_size_rejects_when_status_checks_disabled(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        self.project_b.update_option(ENABLED_OPTION_KEY, False)
+        assert self._post(artifact, "size") == 400
 
     def test_size_allows_failed_rule(self) -> None:
         artifact = self._size_build(LOW_LIMIT_RULES)
@@ -310,6 +317,14 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
             LOW_LIMIT_RULES,
             state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
             error_code=PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA,
+        )
+        assert self._post(artifact, "size") == 201
+
+    def test_size_allows_skipped(self) -> None:
+        artifact = self._size_build(
+            HIGH_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.SKIPPED,
         )
         assert self._post(artifact, "size") == 201
 
