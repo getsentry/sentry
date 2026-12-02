@@ -123,6 +123,11 @@ class SlackEventEndpoint(SlackDMEndpoint):
         return self.respond({"challenge": data["challenge"]})
 
     def prompt_link(self, slack_request: SlackDMRequest) -> None:
+        # Composer previews have no message to attach an ephemeral to ("COMPOSER" channel).
+        # Slack sends a new link_shared event once the message is posted, and we prompt then.
+        if slack_request.dm_data.get("source") == "composer":
+            return
+
         associate_url = build_linking_url(
             integration=slack_request.integration,
             slack_id=slack_request.user_id,
@@ -211,6 +216,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
         matches: dict[LinkType, list[UnfurlableUrl]] = defaultdict(list)
         links_seen = set()
         link_types: set[str] = set()
+        prompted_link = False
 
         for item in data.get("links", []):
             with MessagingInteractionEvent(
@@ -245,21 +251,24 @@ class SlackEventEndpoint(SlackDMEndpoint):
                         )
                     )
                 ):
-                    try:
-                        analytics.record(
-                            SlackIntegrationChartUnfurl(
-                                organization_id=organization.id,
-                                unfurls_count=0,
+                    # Prompt once per event, but keep unfurling links that don't need an identity.
+                    if not prompted_link:
+                        try:
+                            analytics.record(
+                                SlackIntegrationChartUnfurl(
+                                    organization_id=organization.id,
+                                    unfurls_count=0,
+                                )
                             )
-                        )
-                    except Exception as e:
-                        sentry_sdk.capture_exception(e)
+                        except Exception as e:
+                            sentry_sdk.capture_exception(e)
 
-                    self.prompt_link(slack_request)
+                        self.prompt_link(slack_request)
+                        prompted_link = True
                     lifecycle.record_halt(
                         f"{link_type.value} link requires identity", extra={"url": url}
                     )
-                    return {}
+                    continue
 
                 # `list(args)` only captures keys, so links sharing the same
                 # arg shape (explore URLs, dashboard widgets on the same
