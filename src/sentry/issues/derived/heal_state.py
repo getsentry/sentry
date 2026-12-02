@@ -31,12 +31,20 @@ class HealSchedulerState(BaseModel):
 
 
 # The Django cache pickles its values, and a pickled pydantic model does not load across pydantic
-# major versions (INC-835). With the option on, store plain data and rebuild the model on read.
-_STORE_AS_DICT_OPTION = "issues.derived.heal-state.store-as-dict"
+# major versions (INC-835). The legacy entry stays as the pickled model while old workers still
+# read it. A second entry holds plain data under its own key, which any pydantic version can read.
+# Rollout: write-plain on, then read-plain on, then stop writing the legacy entry.
+_WRITE_PLAIN_OPTION = "issues.derived.heal-state.write-plain"
+_READ_PLAIN_OPTION = "issues.derived.heal-state.read-plain"
 
-_state_cache = CacheMapping[Literal["state"], HealSchedulerState | dict[str, Any]](
+_state_cache = CacheMapping[Literal["state"], HealSchedulerState](
     lambda key: key,
     namespace="issues-derived-heal",
+    ttl_seconds=_STATE_TTL_SECONDS,
+)
+_plain_state_cache = CacheMapping[Literal["state"], dict[str, Any]](
+    lambda key: key,
+    namespace="issues-derived-heal-plain",
     ttl_seconds=_STATE_TTL_SECONDS,
 )
 
@@ -51,31 +59,45 @@ def _to_plain(state: HealSchedulerState) -> dict[str, Any]:
     }
 
 
-def load_state() -> HealSchedulerState | None:
+def _load_plain() -> HealSchedulerState | None:
+    try:
+        value = _plain_state_cache.get("state")
+    except Exception:
+        logger.warning("heal_state.unreadable_cache_entry", extra={"entry": "plain"}, exc_info=True)
+        metrics.incr("issues.derived.heal_state.unreadable_cache_entry", tags={"entry": "plain"})
+        return None
+    if not isinstance(value, dict):
+        return None
+    try:
+        return HealSchedulerState(**value)
+    except (ValidationError, TypeError):
+        return None
+
+
+def _load_legacy() -> HealSchedulerState | None:
     try:
         value = _state_cache.get("state")
     except Exception:
         # An entry pickled by another pydantic version can fail to unpickle in arbitrary ways.
         # Treat it as a miss: discovery reruns and rewrites the state.
-        logger.warning("heal_state.unreadable_cache_entry", exc_info=True)
-        metrics.incr("issues.derived.heal_state.unreadable_cache_entry")
+        logger.warning(
+            "heal_state.unreadable_cache_entry", extra={"entry": "legacy"}, exc_info=True
+        )
+        metrics.incr("issues.derived.heal_state.unreadable_cache_entry", tags={"entry": "legacy"})
         return None
+    return value if isinstance(value, HealSchedulerState) else None
 
-    state: HealSchedulerState | None
-    if isinstance(value, dict):
-        try:
-            state = HealSchedulerState(**value)
-        except (ValidationError, TypeError):
-            return None
-    elif isinstance(value, HealSchedulerState):
-        state = value
-    else:
-        return None
-    return state if state.version == CURRENT_STATE_VERSION else None
+
+def load_state() -> HealSchedulerState | None:
+    state = None
+    if options.get(_READ_PLAIN_OPTION):
+        state = _load_plain()
+    if state is None:
+        state = _load_legacy()
+    return state if state is not None and state.version == CURRENT_STATE_VERSION else None
 
 
 def save_state(state: HealSchedulerState) -> None:
-    if options.get(_STORE_AS_DICT_OPTION):
-        _state_cache.set("state", _to_plain(state))
-    else:
-        _state_cache.set("state", state)
+    _state_cache.set("state", state)
+    if options.get(_WRITE_PLAIN_OPTION):
+        _plain_state_cache.set("state", _to_plain(state))

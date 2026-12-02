@@ -21,6 +21,7 @@ from sentry.digests.types import Notification, Record
 from sentry.issues.derived.heal_state import (
     CURRENT_STATE_VERSION,
     HealSchedulerState,
+    _plain_state_cache,
     _state_cache,
     load_state,
     save_state,
@@ -79,15 +80,23 @@ class DigestPickleTest(TestCase):
         CompressedPickleCodec().encode(record)
 
 
+WRITE = "issues.derived.heal-state.write-plain"
+READ = "issues.derived.heal-state.read-plain"
+
+
 class HealSchedulerStateStorageTest(TestCase):
     """Stored via CacheMapping, i.e. the Django cache, which pickles its values."""
 
     def setUp(self) -> None:
         super().setUp()
         cache.delete(_state_cache.key("state"))
+        cache.delete(_plain_state_cache.key("state"))
 
-    def _raw(self) -> Any:
+    def _legacy(self) -> Any:
         return cache.get(_state_cache.key("state"))
+
+    def _plain(self) -> Any:
+        return cache.get(_plain_state_cache.key("state"))
 
     def _state(self) -> HealSchedulerState:
         return HealSchedulerState(
@@ -96,31 +105,41 @@ class HealSchedulerStateStorageTest(TestCase):
             discovered_at=datetime(2026, 1, 1, tzinfo=UTC),
         )
 
-    def test_option_off_keeps_the_legacy_pydantic_value(self) -> None:
+    def test_options_off_only_writes_the_legacy_entry(self) -> None:
         save_state(self._state())
-        assert isinstance(self._raw(), HealSchedulerState)
+        assert isinstance(self._legacy(), HealSchedulerState)
+        assert self._plain() is None
         assert load_state() == self._state()
 
-    def test_option_on_stores_plain_data_without_pydantic(self) -> None:
-        with override_options({"issues.derived.heal-state.store-as-dict": True}):
+    def test_write_plain_dual_writes_a_pydantic_free_entry(self) -> None:
+        with override_options({WRITE: True}):
             save_state(self._state())
-        assert isinstance(self._raw(), dict)
-        assert_no_pydantic_in_pickle(self._raw())
-        assert load_state() == self._state()
+        assert isinstance(self._legacy(), HealSchedulerState)
+        assert isinstance(self._plain(), dict)
+        assert_no_pydantic_in_pickle(self._plain())
 
-    def test_load_reads_both_formats_regardless_of_option(self) -> None:
-        cache.set(_state_cache.key("state"), self._state(), 60)
-        with override_options({"issues.derived.heal-state.store-as-dict": True}):
+    def test_read_plain_rebuilds_the_model_from_plain_data(self) -> None:
+        with override_options({WRITE: True}):
+            save_state(self._state())
+        cache.delete(_state_cache.key("state"))
+        assert load_state() is None
+        with override_options({READ: True}):
             assert load_state() == self._state()
-        cache.set(_state_cache.key("state"), {"head_hash": "abc", "stale": {"h1": 5}}, 60)
-        assert load_state() == HealSchedulerState(head_hash="abc", stale={"h1": 5})
+
+    def test_read_plain_falls_back_to_the_legacy_entry(self) -> None:
+        save_state(self._state())
+        with override_options({READ: True}):
+            assert load_state() == self._state()
 
     def test_an_invalid_or_stale_entry_is_a_miss(self) -> None:
-        cache.set(_state_cache.key("state"), {"stale": "not-a-dict"}, 60)
-        assert load_state() is None
-        cache.set(_state_cache.key("state"), {"version": CURRENT_STATE_VERSION + 1}, 60)
-        assert load_state() is None
+        with override_options({READ: True}):
+            cache.set(_plain_state_cache.key("state"), {"stale": "not-a-dict"}, 60)
+            assert load_state() is None
+            cache.set(_plain_state_cache.key("state"), {"version": CURRENT_STATE_VERSION + 1}, 60)
+            assert load_state() is None
 
     def test_an_unreadable_cache_entry_is_a_miss(self) -> None:
         with patch.object(cache, "get", side_effect=pickle.UnpicklingError("boom")):
             assert load_state() is None
+            with override_options({READ: True}):
+                assert load_state() is None

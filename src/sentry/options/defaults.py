@@ -4854,10 +4854,17 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Store the heal scheduler state in the Django cache as a plain dict instead of a pickled pydantic
-# model, so the cached bytes survive a pydantic major-version change in either direction.
+# Heal scheduler state is pickled into the Django cache as a pydantic model, which does not load
+# across pydantic major versions. write-plain also stores it as plain data under a separate key;
+# read-plain makes load_state read that key first. Turn on write-plain, then read-plain.
 register(
-    "issues.derived.heal-state.store-as-dict",
+    "issues.derived.heal-state.write-plain",
+    default=False,
+    type=Bool,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "issues.derived.heal-state.read-plain",
     default=False,
     type=Bool,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
