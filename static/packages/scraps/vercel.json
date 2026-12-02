@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "",
-  "buildCommand": "npm run build:registry:hosted",
+  "buildCommand": "pnpm run build:registry:hosted",
   "outputDirectory": "public",
   "github": {"silent": true},
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- ../../../registry.json registry.json src/shadcn package.json vercel.json"

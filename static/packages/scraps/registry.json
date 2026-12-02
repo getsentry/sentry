@@ -146,7 +146,7 @@
       "name": "scraps/button",
       "type": "registry:ui",
       "title": "Scraps Button",
-      "description": "The Button from Sentry's Scraps design system. Render it inside Emotion's ThemeProvider with lightTheme or darkTheme from @sentry/scraps/theme.",
+      "description": "The Button from Sentry's Scraps design system. Render it inside ScrapsProvider from @sentry/scraps/provider.",
       "dependencies": ["@sentry/scraps@>=0.7.0", "@emotion/react@^11.14.0"],
       "files": [
         {
