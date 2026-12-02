@@ -360,6 +360,55 @@ def test_normalize_android_profile(
     assert android_profile["device_classification"] == "low"
 
 
+def test_android_chunk_symbolicates_native_frames_in_mixed_stacks() -> None:
+    image = {"type": "elf", "debug_id": "826cae05-e1ab-71dc-7a39-bd9582570933"}
+    mapping = {"type": "proguard", "uuid": PROGUARD_UUID}
+    java = {"platform": "java", "function": "obfuscatedMethod"}
+    control = {"platform": "native", "function": "mixNativeTiles", "instruction_addr": "0x200"}
+    profile: dict[str, Any] = {
+        "platform": "android",
+        "version": "2",
+        "debug_meta": {"images": [image, mapping]},
+        "profile": {
+            "frames": [java, {"platform": "native", "instruction_addr": "0x100"}, control],
+            "stacks": [[1, 0, 2], [0, 1]],
+        },
+    }
+
+    with patch("sentry.profiles.task.run_symbolicate") as symbolicate:
+        symbolicate.return_value = (
+            [image],
+            [
+                {
+                    "frames": [
+                        {"original_index": 0, "status": "symbolicated", "function": "inner"},
+                        {"original_index": 0, "status": "symbolicated", "function": "outer"},
+                        {"original_index": 1, "status": "missing"},
+                    ]
+                }
+            ],
+            True,
+        )
+        assert _symbolicate_profile(profile, mock.Mock(spec=Project))
+        symbolicate.assert_called_once()
+        sent = symbolicate.call_args.kwargs
+        assert sent["platform"] == "native"
+        assert sent["modules"] == [image]
+        assert [f["instruction_addr"] for f in sent["stacktraces"][0]["frames"]] == [
+            "0x100",
+            "0x200",
+        ]
+        assert all(f["adjust_instruction_addr"] is False for f in sent["stacktraces"][0]["frames"])
+
+    frames = profile["profile"]["frames"]
+    assert [[frames[i]["function"] for i in stack] for stack in profile["profile"]["stacks"]] == [
+        ["inner", "outer", "obfuscatedMethod", "mixNativeTiles"],
+        ["obfuscatedMethod", "inner", "outer"],
+    ]
+    assert java in frames
+    assert get_debug_file_id(profile) == UUID(PROGUARD_UUID).hex
+
+
 def test_process_symbolicator_results_for_sample() -> None:
     profile: dict[str, Any] = {
         "version": 1,
