@@ -24,7 +24,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1271_issue_merge_and_unmerge_operations"),
+        ("sentry", "1274_drop_group_inbox_table"),
     ]
 
     operations = [
