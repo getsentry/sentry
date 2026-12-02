@@ -142,7 +142,15 @@ class EventStream(Service):
         raise NotImplementedError
 
     def end_merge(self, state: Mapping[str, Any]) -> datetime | None:
-        """Return the cutoff used in the historical move command."""
+        """Ask Snuba to move historical events from the source issues to the destination.
+
+        Return the cutoff used in the command. The move covers events received at or
+        before that time. Ingestion uses the updated group hashes for new events.
+        Merge tracking saves this time when it starts waiting for the sampled events
+        to appear in the destination.
+
+        The base implementation does nothing and returns None.
+        """
         return None
 
     def start_unmerge(
@@ -151,7 +159,14 @@ class EventStream(Service):
         pass
 
     def end_unmerge(self, state: Mapping[str, Any]) -> datetime | None:
-        """Return the cutoff used in the historical move command."""
+        """Ask Snuba to move historical events with the selected hashes to the destination.
+
+        Return the cutoff used in the command. To check whether the move has finished,
+        look for matching events still on the source that were received at or before
+        that time.
+
+        The base implementation does nothing and returns None.
+        """
         return None
 
     def start_delete_tag(self, project_id: int, tag: str) -> Mapping[str, Any]:
