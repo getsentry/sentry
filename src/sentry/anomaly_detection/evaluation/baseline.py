@@ -87,7 +87,9 @@ class Baseline:
         series without stored shapes is flat.
         """
         stored = self.shapes.get(key)
-        shape = stored.carried(t) if stored is not None else None
+        if stored is None:
+            return 1.0
+        shape = stored.carried(t)
         return 1.0 if shape is None else shape
 
     def expected(
@@ -120,16 +122,18 @@ class Baseline:
             else:
                 add(minute, value)
         if skipped:
-            minute = t - self.cfg.window_min * MINUTE
-            earliest = minute - self.cfg.reach_back_min * MINUTE
+            window_start = t - self.cfg.window_min * MINUTE
+            earliest = window_start - self.cfg.reach_back_min * MINUTE
             if (stored := self.shapes.get(key)) is not None:
                 # Stored shapes start at first_hour; an earlier minute's shape would be a guess.
                 earliest = max(earliest, stored.first_hour)
-            while skipped and (minute := minute - MINUTE) >= earliest:
+            minute = window_start - MINUTE
+            while skipped and minute >= earliest:
                 value = series.get(minute)
                 if value is not None and minute not in excluded_minutes:
                     add(minute, value)
                     skipped -= 1
+                minute -= MINUTE
         if len(points) < self.cfg.min_points:
             return None
         ratios = [value / shape for _, shape, value in points]
