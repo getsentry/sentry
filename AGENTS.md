@@ -102,6 +102,7 @@ pnpm test-ci components/avatar.spec.tsx        # specific file(s)
 Use the right AGENTS.md for the area you're working in:
 
 - **Backend** (`src/**/*.py`) → `src/AGENTS.md` (backend patterns)
+- **Python typing** → [Python typing guidelines](docs/python-typing.md)
 - **Tests** (`tests/**/*.py`, `src/**/tests/**/*.py`) → `tests/AGENTS.md` (testing patterns)
 - **Frontend** (`static/**/*.{ts,tsx,js,jsx,css,scss}`) → `static/AGENTS.md` (frontend patterns)
 - **GitHub Actions** (`.github/workflows/**`) → `docs/github-actions.md` (where step logic goes, `actions/github-script`, tests, tokens)

@@ -34,7 +34,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: null,
-  overrideBashModeEnabled: false,
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -42,7 +41,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
 };
 
 // Non-zero size so the SplitPanel isn't gated out (jsdom reports 0×0). Wide
@@ -450,10 +448,7 @@ describe('SeerExplorerSidebarLayout', () => {
 
     expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
     await waitFor(() =>
-      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith(
-        'find the bug',
-        expect.any(Number)
-      )
+      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith('find the bug')
     );
   });
 

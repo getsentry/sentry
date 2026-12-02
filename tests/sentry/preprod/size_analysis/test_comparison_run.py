@@ -5,10 +5,12 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import responses
 from django.db import connection, router, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from sentry.models.commitcomparison import CommitComparison
 from sentry.models.files.file import File
 from sentry.preprod.models import (
     PreprodArtifact,
@@ -26,8 +28,11 @@ from sentry.preprod.size_analysis.tasks import (
     compare_preprod_artifact_size_analysis,
     manual_size_analysis_comparison,
 )
+from sentry.preprod.vcs.status_checks.size.rules import RULES_OPTION_KEY
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.fixtures import Fixtures
+from sentry.testutils.helpers.task_runner import BurstTaskRunner
+from sentry.utils import json
 
 
 class ProcessingDeadline(BaseException):
@@ -300,6 +305,158 @@ class ComparePreprodArtifactSizeAnalysisTest(_CompareTaskHelpers, TestCase):
 
         compare.assert_not_called()
         assert len(self._result_files()) == 2
+
+
+class BaseFinishedFollowUpsTest(_CompareTaskHelpers, TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.head, self.head_main, self.base, self.base_main = (
+            self.create_preprod_artifact_pair_for_comparison()
+        )
+        for metric in (self.head_main, self.base_main):
+            metric.update(analysis_file_id=self._create_analysis_file().id)
+
+    def _add_watch_metric(self, artifact: PreprodArtifact) -> None:
+        self.create_preprod_artifact_size_metrics(
+            artifact,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.WATCH_ARTIFACT,
+            identifier="watch",
+            analysis_file_id=self._create_analysis_file().id,
+        )
+
+    def _create_head(self, **overrides: Any) -> PreprodArtifact:
+        defaults = {"project": self.project, "commit_comparison": self.head.commit_comparison}
+        return self.create_preprod_artifact(**{**defaults, **overrides})
+
+    def _create_fork_commit(self) -> CommitComparison:
+        assert self.head.commit_comparison is not None
+        return self.create_commit_comparison(
+            organization=self.organization,
+            base_sha=self.head.commit_comparison.base_sha,
+            head_repo_name="fork/repo",
+            base_repo_name="owner/repo",
+        )
+
+    def _follow_ups_when_base_finishes(self) -> set[int]:
+        comparison_run = "sentry.preprod.size_analysis.comparison_run"
+        with (
+            patch(f"{comparison_run}.create_preprod_status_check_task.apply_async") as status_check,
+            patch(
+                f"{comparison_run}.create_preprod_size_pr_comment_task.apply_async"
+            ) as pr_comment,
+        ):
+            self._run_task(self.base)
+
+        assert status_check.call_args_list == pr_comment.call_args_list
+        queued = [call.kwargs["kwargs"]["preprod_artifact_id"] for call in status_check.mock_calls]
+        assert len(queued) == len(set(queued))
+        return set(queued)
+
+    def _head_conclusions_when_base_finishes_last(self) -> list[str]:
+        integration = self.create_integration(
+            organization=self.organization,
+            external_id="123",
+            provider="github",
+            metadata={"access_token": "test_token", "expires_at": "2099-01-01T00:00:00Z"},
+        )
+        self.create_repo(
+            self.project,
+            name="owner/repo",
+            provider="integrations:github",
+            integration_id=integration.id,
+        )
+        rule = {
+            "id": "growth",
+            "metric": "install_size",
+            "measurement": "absolute_diff",
+            "value": 1024 * 1024,
+        }
+        self.project.update_option(RULES_OPTION_KEY, json.dumps([rule]))
+        self.base_main.update(state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING)
+
+        with responses.RequestsMock() as github, BurstTaskRunner() as burst:
+            github.add(
+                responses.POST,
+                "https://api.github.com/repos/owner/repo/check-runs",
+                status=201,
+                json={"id": 1},
+            )
+            self._run_task(self.head)
+            burst()
+            self.base_main.update(state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED)
+            self._run_task(self.base)
+            burst()
+            posts = [json.loads(call.request.body) for call in github.calls]
+
+        assert self.head.commit_comparison is not None
+        head_sha = self.head.commit_comparison.head_sha
+        return [post["conclusion"] for post in posts if post["head_sha"] == head_sha]
+
+    def test_rechecks_head_when_base_has_extra_metric(self) -> None:
+        self._add_watch_metric(self.base)
+
+        conclusions = self._head_conclusions_when_base_finishes_last()
+
+        assert conclusions == ["success", "action_required"]
+        assert not PreprodArtifactSizeComparison.objects.exists()
+
+    def test_rechecks_head_when_head_has_extra_metric(self) -> None:
+        self._add_watch_metric(self.head)
+
+        conclusions = self._head_conclusions_when_base_finishes_last()
+
+        assert conclusions == ["success", "action_required"]
+        assert not PreprodArtifactSizeComparison.objects.exists()
+
+    def test_rechecks_head_once_when_metrics_match(self) -> None:
+        conclusions = self._head_conclusions_when_base_finishes_last()
+
+        assert conclusions == ["success", "action_required"]
+        comparison = PreprodArtifactSizeComparison.objects.get()
+        assert comparison.state == PreprodArtifactSizeComparison.State.SUCCESS
+
+    def test_follow_ups_skip_heads_that_cannot_use_the_base(self) -> None:
+        self._add_watch_metric(self.base)
+        head_overrides: list[dict[str, Any]] = [
+            {"project": self.create_project(organization=self.organization)},
+            {"app_id": "com.example.other"},
+            {"artifact_type": PreprodArtifact.ArtifactType.AAB},
+            {"build_configuration": self.create_preprod_build_configuration(self.project)},
+            {"commit_comparison": self._create_fork_commit()},
+        ]
+        for overrides in head_overrides:
+            other_head = self._create_head(**overrides)
+            self.create_preprod_artifact_size_metrics(other_head)
+
+        assert self._follow_ups_when_base_finishes() == {self.head.id, self.base.id}
+
+    def test_follow_ups_skip_heads_without_all_metrics_completed(self) -> None:
+        self._add_watch_metric(self.base)
+        self._create_head()
+        for state in (
+            PreprodArtifactSizeMetrics.SizeAnalysisState.PENDING,
+            PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED,
+            PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+        ):
+            other_upload = self._create_head()
+            self.create_preprod_artifact_size_metrics(other_upload)
+            self.create_preprod_artifact_size_metrics(
+                other_upload,
+                metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.WATCH_ARTIFACT,
+                identifier="watch",
+                state=state,
+            )
+
+        assert self._follow_ups_when_base_finishes() == {self.head.id, self.base.id}
+
+    def test_matching_head_in_another_repo_keeps_comparison_and_follow_ups(self) -> None:
+        self.head.update(commit_comparison=self._create_fork_commit())
+
+        assert self._follow_ups_when_base_finishes() == {self.head.id, self.base.id}
+        comparison = PreprodArtifactSizeComparison.objects.get()
+        assert comparison.head_size_analysis_id == self.head_main.id
+        assert comparison.state == PreprodArtifactSizeComparison.State.SUCCESS
 
 
 class ManualSizeAnalysisComparisonTest(_CompareTaskHelpers, TestCase):

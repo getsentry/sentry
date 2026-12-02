@@ -24,7 +24,7 @@ from sentry.models.activity import Activity
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.rule import Rule
-from sentry.notifications.platform.types import NotificationSource
+from sentry.notifications.platform.types import ALERT_ACTION_PROVIDERS
 from sentry.notifications.types import (
     TEST_NOTIFICATION_ID,
     NotificationActionContext,
@@ -343,12 +343,9 @@ class BaseIssueAlertHandler(ABC):
         2. activate_downstream_actions
         3. execute_futures (also in post_process process_rules)
         """
-        from sentry.notifications.notification_action.platform_dispatch import (
-            get_platform_provider,
-            send_issue_alert,
-        )
+        from sentry.notifications.notification_action.platform_dispatch import send_issue_alert
 
-        provider = get_platform_provider(invocation, NotificationSource.ISSUE)
+        provider = ALERT_ACTION_PROVIDERS.get(invocation.action.type)
         if provider is not None:
             send_issue_alert(invocation, provider)
             return
@@ -459,13 +456,10 @@ class BaseMetricAlertHandler(ABC):
 
     @classmethod
     def invoke_legacy_registry(cls, invocation: ActionInvocation) -> None:
-        from sentry.notifications.notification_action.platform_dispatch import (
-            get_platform_provider,
-            send_metric_alert,
-        )
+        from sentry.notifications.notification_action.platform_dispatch import send_metric_alert
 
         issue_notification_context = IssueNotificationContext(invocation)
-        provider = get_platform_provider(invocation, NotificationSource.METRIC_ALERT)
+        provider = ALERT_ACTION_PROVIDERS.get(invocation.action.type)
         if provider is not None:
             send_metric_alert(issue_notification_context, provider)
             return
