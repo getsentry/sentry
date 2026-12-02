@@ -34,10 +34,12 @@ def _record_replication(category: OutboxCategory, direction: str) -> Generator[M
     # metrics.timer yields a copy of the tags and sets result=success|failure on
     # exit; the counter reuses that dict so both carry the receiver's action.
     try:
-        with metrics.timer("hybridcloud.replication.handler.duration", tags=base_tags) as tags:
+        with metrics.timer(
+            "hybridcloud.replication.handler.duration", tags=base_tags, sample_rate=1.0
+        ) as tags:
             yield tags
     finally:
-        metrics.incr("hybridcloud.replication.processed", tags=tags)
+        metrics.incr("hybridcloud.replication.processed", tags=tags, sample_rate=1.0)
 
 
 class OutboxCategory(IntEnum):

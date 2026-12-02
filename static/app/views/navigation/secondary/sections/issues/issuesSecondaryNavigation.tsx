@@ -133,7 +133,7 @@ function IssuesSecondaryNavigationImpl() {
                   to={`${baseUrl}/feedback/`}
                   analyticsItemName="issues_feedback"
                 >
-                  {t('User Feedback')}
+                  {t('Feedback')}
                 </SecondaryNavigation.Link>
               </SecondaryNavigation.ListItem>
             </SecondaryNavigation.List>

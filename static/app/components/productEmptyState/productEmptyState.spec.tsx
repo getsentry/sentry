@@ -6,8 +6,13 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {Image} from '@sentry/scraps/image';
 
 import * as analytics from 'sentry/utils/analytics';
+import {OrganizationContext} from 'sentry/utils/organizationContext';
 
 import {ProductEmptyState} from './productEmptyState';
+
+function countTracked(trackAnalytics: jest.SpyInstance, eventKey: string) {
+  return trackAnalytics.mock.calls.filter(([key]) => key === eventKey).length;
+}
 
 describe('ProductEmptyState', () => {
   const organization = OrganizationFixture();
@@ -69,8 +74,31 @@ describe('ProductEmptyState', () => {
     );
   });
 
+  it('fires agent_setup_viewed once while the same project stays on screen', async () => {
+    const trackAnalytics = jest.spyOn(analytics, 'trackAnalytics');
+
+    const {rerender} = render(
+      <OrganizationContext value={organization}>
+        <ProductEmptyState {...baseProps} />
+      </OrganizationContext>
+    );
+
+    // A refreshed project or organization object and a mode switch are not new views.
+    rerender(
+      <OrganizationContext value={{...organization}}>
+        <ProductEmptyState {...baseProps} project={{...project}} />
+      </OrganizationContext>
+    );
+    await userEvent.click(screen.getByRole('radio', {name: 'Manually'}));
+    await userEvent.click(screen.getByRole('radio', {name: 'Using my coding agent'}));
+
+    expect(countTracked(trackAnalytics, 'product_empty_state.agent_setup_viewed')).toBe(
+      1
+    );
+  });
+
   it('fires agent_setup_command_copied with handoff_id after copying', async () => {
-    MockApiClient.addMockResponse({
+    const mintHandoff = MockApiClient.addMockResponse({
       url,
       method: 'POST',
       body: {code, handoffId, expiresAt: new Date(Date.now() + 300_000).toISOString()},
@@ -93,6 +121,20 @@ describe('ProductEmptyState', () => {
         }
       )
     );
+    expect(
+      countTracked(trackAnalytics, 'product_empty_state.agent_setup_command_copied')
+    ).toBe(1);
+
+    // A second copy is a second event, but it reuses the handoff, so funnels
+    // should count distinct handoff_id.
+    await userEvent.click(screen.getByRole('button', {name: 'Copy prompt'}));
+
+    await waitFor(() =>
+      expect(
+        countTracked(trackAnalytics, 'product_empty_state.agent_setup_command_copied')
+      ).toBe(2)
+    );
+    expect(mintHandoff).toHaveBeenCalledTimes(1);
   });
 
   it('fires agent_setup_mode_selected when switching to manual', async () => {
@@ -111,6 +153,13 @@ describe('ProductEmptyState', () => {
         project_id: 'proj-123',
       }
     );
+
+    // Clicking the mode that is already selected is not another switch.
+    await userEvent.click(screen.getByRole('radio', {name: 'Manually'}));
+
+    expect(
+      countTracked(trackAnalytics, 'product_empty_state.agent_setup_mode_selected')
+    ).toBe(1);
   });
 
   it('"Manually" shows the manual content', async () => {

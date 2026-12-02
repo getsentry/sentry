@@ -310,7 +310,7 @@ export const FORM_FIELD_REGISTRY: Record<string, FormFieldDefinition> = {
     formId: 'project-user-feedback',
     route: '/settings/:orgId/projects/:projectId/user-feedback/',
     label: t('Enable Spam Detection'),
-    hintText: t('Toggles whether or not to enable auto spam detection in User Feedback.'),
+    hintText: t('Toggles whether or not to enable auto spam detection in Feedback.'),
   },
   'project-toolbar.sentry:toolbar_allowed_origins': {
     name: 'sentry:toolbar_allowed_origins',

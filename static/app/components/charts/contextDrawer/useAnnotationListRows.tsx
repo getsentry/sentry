@@ -64,6 +64,7 @@ export function useAnnotationListRows(items: readonly AnnotationItem[]) {
     .slice(page * PER_PAGE, (page + 1) * PER_PAGE);
 
   return {
+    filteredItems: filtered,
     rows,
     page,
     pageCount,

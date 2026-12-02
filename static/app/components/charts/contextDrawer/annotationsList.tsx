@@ -2,7 +2,6 @@ import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
 
 import {useTimezone} from '@sentry/scraps/dateTime';
-import {EmptyState} from '@sentry/scraps/emptyState';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
 import type {TableColumnConfig} from '@sentry/scraps/table';
@@ -19,6 +18,7 @@ import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Release} from 'sentry/types/release';
 
+import type {AnnotationCategoryColors} from './annotationCategoryColors';
 import {useReleaseDetails} from './useReleaseDetails';
 
 const COLUMNS: TableColumnConfig[] = [
@@ -29,37 +29,24 @@ const COLUMNS: TableColumnConfig[] = [
 ];
 
 interface AnnotationsListProps {
+  colors: AnnotationCategoryColors;
   onPageChange: (page: number) => void;
   page: number;
   pageCount: number;
   rows: readonly AnnotationItem[];
-  isFiltered?: boolean;
 }
 
 export function AnnotationsList({
   rows,
+  colors,
   page,
   pageCount,
-  isFiltered = false,
   onPageChange,
 }: AnnotationsListProps) {
   const {selection} = usePageFilters();
   const userTimezone = useTimezone();
   const timezone = selection.datetime.utc ? 'UTC' : userTimezone;
   const releasesByVersion = useReleaseDetails(rows);
-
-  if (rows.length === 0) {
-    return (
-      <EmptyState
-        title={t('No annotations')}
-        description={
-          isFiltered
-            ? t('No annotations match the selected types.')
-            : t('There are no annotations in this time range.')
-        }
-      />
-    );
-  }
 
   return (
     <Stack>
@@ -71,7 +58,11 @@ export function AnnotationsList({
             <Row key={item.id}>
               <SimpleTable.RowCell>
                 <Tooltip title={label} skipWrapper>
-                  <CategoryIcon size="xs" variant="muted" aria-label={label} />
+                  <CategoryIcon
+                    size="xs"
+                    aria-label={label}
+                    style={{color: colors[item.category]}}
+                  />
                 </Tooltip>
               </SimpleTable.RowCell>
               <SimpleTable.RowCell>
