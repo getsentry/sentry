@@ -10,7 +10,7 @@ INBOX_EVENT = {
         "avatar": None,
     },
     "data": {"commentId": "456"},
-    "summary": "Mentioned you in a comment",
+    "summary": "Alex Example mentioned you",
     "isUnread": True,
     "dateAdded": "2024-01-15T12:00:00Z",
 }
@@ -21,7 +21,7 @@ INBOX_ITEM = {
     "subjectId": "789",
     "title": "TypeError: Cannot read properties of undefined",
     "url": "https://org-slug.sentry.io/inbox/issue/789/",
-    "subtitle": "Mentioned you in a comment",
+    "subtitle": INBOX_EVENT["summary"],
     "eventTypes": ["issue.user_mentioned"],
     "eventCount": 1,
     "unreadEventCount": 1,
