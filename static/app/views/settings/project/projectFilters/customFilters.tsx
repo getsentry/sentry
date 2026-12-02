@@ -706,7 +706,7 @@ export function CustomFilters({project}: {project: Project}) {
                     <TimeSince date={filter.dateCreated} unitStyle="short" />
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell whiteSpace="nowrap">
-                    {hasUpdatedBy ? (
+                    {hasUpdatedByColumns ? (
                       <Flex gap="sm" align="center">
                         <EditorAvatar editor={filter.updatedBy} />
                         <TimeSince date={filter.dateUpdated} unitStyle="short" />
