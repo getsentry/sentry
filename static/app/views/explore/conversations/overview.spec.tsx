@@ -536,6 +536,10 @@ describe('ConversationsOverviewPage', () => {
     expect(
       await screen.findByText('AI data was found in 1 other project.')
     ).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.objectContaining({other_projects_with_data: 1})
+    );
     await userEvent.click(screen.getByRole('button', {name: 'View AI data'}));
     expect(PageFiltersStore.getState().selection.projects).toEqual([2]);
   });

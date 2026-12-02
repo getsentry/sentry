@@ -102,18 +102,9 @@ export function AgentsTable({
  * projects that already send AI data.
  */
 function AgentDataInOtherProjectsAlert() {
-  const {projects} = useProjects();
-  const {selection} = usePageFilters();
   const location = useLocation();
   const navigate = useNavigate();
-  const projectIds = projects
-    .filter(
-      p =>
-        p.hasAccess &&
-        p.hasInsightsAgentMonitoring &&
-        !selection.projects.includes(Number(p.id))
-    )
-    .map(p => Number(p.id));
+  const projectIds = useOtherProjectIdsWithAgentData();
 
   if (projectIds.length === 0) {
     return null;
@@ -125,6 +116,9 @@ function AgentDataInOtherProjectsAlert() {
       trailingItems={
         <Button
           size="xs"
+          analyticsEventKey="conversations.onboarding.interaction"
+          analyticsEventName="Conversations: Onboarding Interaction"
+          analyticsParams={{action: 'view_other_projects'}}
           onClick={() =>
             updateProjects(projectIds, location, navigate, {environments: []})
           }
@@ -140,6 +134,19 @@ function AgentDataInOtherProjectsAlert() {
       )}
     </Alert>
   );
+}
+
+export function useOtherProjectIdsWithAgentData() {
+  const {projects} = useProjects();
+  const {selection} = usePageFilters();
+  return projects
+    .filter(
+      p =>
+        p.hasAccess &&
+        p.hasInsightsAgentMonitoring &&
+        !selection.projects.includes(Number(p.id))
+    )
+    .map(p => Number(p.id));
 }
 
 function AgentsSpansTable() {
