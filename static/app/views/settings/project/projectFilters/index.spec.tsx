@@ -16,6 +16,7 @@ import {
 
 import {GlobalModal} from '@sentry/scraps/modal';
 
+import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import ProjectFilters from 'sentry/views/settings/project/projectFilters';
 
@@ -50,7 +51,8 @@ describe('ProjectFilters', () => {
     location: {
       pathname: `/settings/${organization.slug}/projects/${project.slug}/filters/data-filters/`,
     },
-    route: '/settings/:orgId/projects/:projectId/filters/:filterType/',
+    route: '/settings/:orgId/projects/:projectId/filters/',
+    children: [{path: ':filterType/'}],
   };
 
   const CUSTOM_INBOUND_FILTERS_URL = `${PROJECT_URL}custom-inbound-filters/`;
@@ -163,6 +165,48 @@ describe('ProjectFilters', () => {
       body: TombstonesFixture(),
     });
   });
+
+  afterEach(() => {
+    ConfigStore.set('customerDomain', null);
+  });
+
+  it.each(['shared', 'organization'])(
+    'links to both filter tabs on the %s domain',
+    domain => {
+      const isOrgDomain = domain === 'organization';
+      if (isOrgDomain) {
+        ConfigStore.set('customerDomain', {
+          subdomain: organization.slug,
+          organizationUrl: `https://${organization.slug}.sentry.io`,
+          sentryUrl: 'https://sentry.io',
+        });
+      }
+      const basePath = `/settings/${isOrgDomain ? '' : `${organization.slug}/`}projects/${project.slug}/filters/`;
+
+      render(<ProjectFilters />, {
+        organization,
+        outletContext: {
+          project: ProjectFixture({...project, features: ['discard-groups']}),
+        },
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          route: isOrgDomain
+            ? '/settings/projects/:projectId/filters/'
+            : initialRouterConfig.route,
+          location: {pathname: `${basePath}discarded-groups/`},
+        },
+      });
+
+      expect(screen.getByRole('tab', {name: 'Data Filters'})).toHaveAttribute(
+        'href',
+        `${basePath}data-filters/`
+      );
+      expect(screen.getByRole('tab', {name: 'Discarded Issues'})).toHaveAttribute(
+        'href',
+        `${basePath}discarded-groups/`
+      );
+    }
+  );
 
   it('has browser extensions enabled initially', async () => {
     renderComponent();
@@ -508,10 +552,10 @@ describe('ProjectFilters', () => {
         project: ProjectFixture({...project, features: ['discard-groups']}),
       },
       initialRouterConfig: {
+        ...initialRouterConfig,
         location: {
           pathname: `/settings/${organization.slug}/projects/${project.slug}/filters/custom-filters/`,
         },
-        route: '/settings/:orgId/projects/:projectId/filters/:filterType/',
       },
     });
 
@@ -1970,10 +2014,10 @@ describe('ProjectFilters', () => {
       organization: discardOrg,
       outletContext: {project: discardProject},
       initialRouterConfig: {
+        ...initialRouterConfig,
         location: {
           pathname: `/settings/${discardOrg.slug}/projects/${discardProject.slug}/filters/discarded-groups/`,
         },
-        route: '/settings/:orgId/projects/:projectId/filters/:filterType/',
       },
     });
 
