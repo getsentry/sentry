@@ -1,4 +1,3 @@
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconMegaphone} from '@sentry/icons/megaphone';
@@ -10,6 +9,7 @@ import type {BarSeriesOption} from 'echarts';
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart, type TooltipOption} from 'sentry/components/charts/baseChart';
 import {SearchBar as BaseSearchBar} from 'sentry/components/searchBar';
@@ -243,7 +243,7 @@ function Chart({
   chartWidth,
   chartRef,
 }: ChartProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return (
     <BaseChart

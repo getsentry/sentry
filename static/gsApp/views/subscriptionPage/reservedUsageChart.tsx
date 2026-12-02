@@ -1,6 +1,7 @@
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import moment from 'moment-timezone';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {markLine} from 'sentry/components/charts/components/markLine';
 import {ChartTooltip} from 'sentry/components/charts/components/tooltip';
@@ -171,7 +172,7 @@ export function ProductUsageChart({
   useDisplayModeTitle: boolean;
   footer?: React.ReactNode;
 }) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const currentHistory = subscription.categories[category];
   const categoryStats = usageStats[category];
 
