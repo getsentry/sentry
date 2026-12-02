@@ -868,7 +868,7 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
         provider = data.get("provider")
         head_repo_name = data.get("head_repo_name")
         head_ref = data.get("head_ref")
-        base_repo_name = data.get("base_repo_name")
+        base_repo_name = data.get("base_repo_name") or head_repo_name
         base_ref = data.get("base_ref")
         pr_number = data.get("pr_number")
 
@@ -923,14 +923,14 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 "preprod.snapshot.transaction_duration",
                 sample_rate=1.0,
                 tags={
-                    "has_vcs": bool(head_sha and provider and head_repo_name and head_ref),
+                    "has_vcs": bool(head_sha and provider and head_repo_name),
                     "organization_id_value": project.organization_id,
                 },
             ),
             transaction.atomic(router.db_for_write(PreprodArtifact)),
         ):
             commit_comparison = None
-            if head_sha and provider and head_repo_name and head_ref:
+            if head_sha and provider and head_repo_name:
                 commit_comparison, _ = CommitComparison.objects.get_or_create(
                     organization_id=project.organization_id,
                     head_repo_name=head_repo_name,
