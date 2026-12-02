@@ -195,11 +195,14 @@ class Notebook(CreatorReferenceModel, DefaultFieldsModel):
             return None
         if self.workflow_evidence_scope == WorkflowEvidenceScope.ORGANIZATION:
             return []
-        projects: list[int] = []
-        for link in self.evidence_project_links.all():
-            if link.project_id is None:
+        ids: list[int | None] = list(
+            self.evidence_project_links.values_list("project_id", flat=True)
+        )
+        projects = []
+        for project_id in ids:
+            if project_id is None:
                 return []
-            projects.append(link.project_id)
+            projects.append(project_id)
         return projects
 
     def get_absolute_url(self) -> str:

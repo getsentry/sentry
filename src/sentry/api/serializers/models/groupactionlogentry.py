@@ -16,7 +16,7 @@ from sentry.api.serializers.models.activity import (
 )
 from sentry.api.serializers.models.commit import CommitWithReleaseSerializer
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.auth.access import Access, ServiceAccountAccess
+from sentry.auth.access import Access
 from sentry.auth.principal import RequestPrincipal
 from sentry.issues.action_log.read_metrics import (
     ActivityReadFallbackReason,
@@ -44,7 +44,7 @@ from sentry.models.activity import Activity
 from sentry.models.commit import Commit
 from sentry.models.project import Project
 from sentry.models.pullrequest import PullRequest
-from sentry.notebooks.access import can_view_issue_links, service_account_reaches_notebook
+from sentry.notebooks.access import can_view_issue_links
 from sentry.notebooks.models import Notebook, NotebookActionRequest, NotebookActionRequestState
 from sentry.sentry_apps.api.serializers.sentry_app_avatar import SentryAppAvatarSerializer
 from sentry.sentry_apps.services.app import app_service
@@ -143,30 +143,6 @@ def _serialized_comment_id(obj: GroupActionLogEntry) -> str | None:
     return None
 
 
-def _visible_activity_filter(
-    group: "Group", user: RequestPrincipal | None, access: Access | None
-) -> Q:
-    other_activity = ~Q(type__in=INVESTIGATION_ACTION_TYPES)
-    if access is None or not can_view_issue_links(group.project.organization, user, access):
-        return other_activity
-    if not isinstance(access, ServiceAccountAccess):
-        return Q()
-
-    # The action log and notebooks live on separate databases.
-    linked_ids = list(
-        GroupActionLogEntry.objects.filter(group_id=group.id, type__in=INVESTIGATION_ACTION_TYPES)
-        .values_list("data__notebook_id", flat=True)
-        .distinct()
-    )
-    notebooks = Notebook.objects.filter(
-        organization_id=group.project.organization_id, id__in=linked_ids
-    ).prefetch_related("project_links", "evidence_project_links")
-    visible_ids = [
-        notebook.id for notebook in notebooks if service_account_reaches_notebook(access, notebook)
-    ]
-    return other_activity | Q(data__notebook_id__in=visible_ids)
-
-
 def get_serialized_activity_items(
     group: "Group",
     user: RequestPrincipal | None,
@@ -193,13 +169,16 @@ def get_serialized_activity_items(
     if not should_serve_action_log_activity(group.project, user, endpoint=endpoint):
         return None
 
-    visible = _visible_activity_filter(group, user, access)
+    # Investigation entries are only shown to viewers who can open the investigation.
+    hidden_types: list[GroupActionType] = []
+    if access is None or not can_view_issue_links(group.project.organization, user, access):
+        hidden_types.extend(INVESTIGATION_ACTION_TYPES)
     oldest_entry = (
         GroupActionLogEntry.objects.filter(
             group_id=group.id,
             type__in=[*GroupAction.get_user_visible_types(), *COMMENT_ACTION_TYPES],
         )
-        .filter(visible)
+        .exclude(type__in=hidden_types)
         .order_by("date_added", "id")
         .first()
     )
@@ -215,10 +194,10 @@ def get_serialized_activity_items(
 
     entries = list(
         GroupActionLogEntry.objects.user_visible()
-        .filter(visible, group_id=group.id)
+        .filter(group_id=group.id)
         .filter(action_filter if action_filter is not None else Q())
         # Appended separately below, regardless of the limit.
-        .exclude(type=GroupActionType.FIRST_SEEN)
+        .exclude(type__in=[GroupActionType.FIRST_SEEN, *hidden_types])
         .order_by("-date_added", "-id")[:limit]
     )
     notes = list(
