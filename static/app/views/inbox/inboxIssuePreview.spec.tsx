@@ -25,6 +25,10 @@ describe('InboxIssuePreview', () => {
   beforeEach(() => {
     ProjectsStore.loadInitialData([project]);
     MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/replay-count/`,
+      body: {},
+    });
+    MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/`,
       body: group,
     });
@@ -39,6 +43,10 @@ describe('InboxIssuePreview', () => {
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/events/${event.id}/owners/`,
       body: {owners: [], rules: []},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/attachments/`,
+      body: [],
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/issues/${group.id}/first-last-release/`,
@@ -71,13 +79,30 @@ describe('InboxIssuePreview', () => {
   });
 
   it('shows the issue header and overview', async () => {
-    render(<InboxIssuePreview groupId={group.id} />, {organization});
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/inbox/issue/${group.id}/`,
+          query: {subjectType: 'issue'},
+        },
+      },
+    });
 
+    const issueUrl = `/organizations/${organization.slug}/issues/${group.id}/`;
     expect(
-      await screen.findByRole('heading', {name: 'RequestError'})
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('327,482 events')).toBeInTheDocument();
-    expect(screen.getByLabelText('35,097 affected users')).toBeInTheDocument();
+      await screen.findByRole('link', {name: 'Issue, RequestError'})
+    ).toHaveAttribute('href', issueUrl);
+    const stats = screen.getByRole('list', {name: 'Issue stats'});
+    expect(within(stats).getByRole('link', {name: 'Events (total)'})).toHaveAttribute(
+      'href',
+      `${issueUrl}events/`
+    );
+    expect(within(stats).getByRole('link', {name: 'Users (90d)'})).toHaveAttribute(
+      'href',
+      `${issueUrl}?drawer=distributions&tagKey=user`
+    );
+    expect(screen.getByRole('list', {name: 'Issue properties'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Archive'})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Overview'})).toHaveAttribute(
       'aria-selected',
