@@ -228,7 +228,7 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
     ) -> None:
         preprod_artifact = self._create_preprod_artifact()
 
-        create_preprod_status_check_task(preprod_artifact.id, caller="approval_endpoint")
+        create_preprod_status_check_task(preprod_artifact.id)
 
         mock_broadcast.delay.assert_called_once()
         call_kwargs = mock_broadcast.delay.call_args.kwargs
@@ -236,7 +236,6 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
         assert call_kwargs["event_name"] == "status_changed"
         assert call_kwargs["organization_id"] == self.organization.id
         assert call_kwargs["payload"]["buildId"] == str(preprod_artifact.id)
-        assert call_kwargs["payload"]["trigger"] == "approval_changed"
 
     @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
     def test_status_changed_webhook_not_sent_when_status_checks_disabled(

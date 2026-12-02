@@ -20,20 +20,10 @@ from sentry.sentry_apps.utils.webhooks import PreprodArtifactActionType
 
 logger = logging.getLogger(__name__)
 
-StatusChangedTrigger = Literal["approval_changed", "comparison_completed", "build_updated"]
-
-_CALLER_TO_TRIGGER: dict[str, StatusChangedTrigger] = {
-    "approval_endpoint": "approval_changed",
-    "github_approve_webhook": "approval_changed",
-    "compare_completion": "comparison_completed",
-    "compare_build_config_mismatch": "comparison_completed",
-}
-
 
 class StatusChangedPayload(TypedDict):
     buildId: str
     featureType: Literal["size"]
-    trigger: StatusChangedTrigger
     organizationSlug: str
     projectSlug: str
     platform: str | None
@@ -122,14 +112,11 @@ def send_size_analysis_webhook(
         )
 
 
-def build_status_changed_payload(
-    artifact: PreprodArtifact, trigger: StatusChangedTrigger
-) -> StatusChangedPayload:
+def build_status_changed_payload(artifact: PreprodArtifact) -> StatusChangedPayload:
     platform = artifact.platform
     return {
         "buildId": str(artifact.id),
         "featureType": "size",
-        "trigger": trigger,
         "organizationSlug": artifact.project.organization.slug,
         "projectSlug": artifact.project.slug,
         "platform": platform.value.upper() if platform is not None else None,
@@ -138,17 +125,13 @@ def build_status_changed_payload(
     }
 
 
-def send_status_changed_webhook(artifact: PreprodArtifact, caller: str | None) -> None:
+def send_status_changed_webhook(artifact: PreprodArtifact) -> None:
     try:
         broadcast_webhooks_for_organization.delay(
             resource_name="preprod_artifact",
             event_name=PreprodArtifactActionType.STATUS_CHANGED.value,
             organization_id=artifact.project.organization_id,
-            payload=dict(
-                build_status_changed_payload(
-                    artifact, _CALLER_TO_TRIGGER.get(caller or "", "build_updated")
-                )
-            ),
+            payload=dict(build_status_changed_payload(artifact)),
         )
     except Exception:
         logger.exception(

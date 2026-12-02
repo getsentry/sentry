@@ -743,12 +743,11 @@ class BuildStatusChangedPayloadTest(TestCase):
             build_number=42,
         )
 
-        payload = build_status_changed_payload(artifact, "comparison_completed")
+        payload = build_status_changed_payload(artifact)
 
         assert set(payload) == {
             "buildId",
             "featureType",
-            "trigger",
             "organizationSlug",
             "projectSlug",
             "platform",
@@ -757,7 +756,6 @@ class BuildStatusChangedPayloadTest(TestCase):
         }
         assert payload["buildId"] == str(artifact.id)
         assert payload["featureType"] == "size"
-        assert payload["trigger"] == "comparison_completed"
         assert payload["organizationSlug"] == self.organization.slug
         assert payload["projectSlug"] == self.project.slug
         assert payload["platform"] == "ANDROID"
