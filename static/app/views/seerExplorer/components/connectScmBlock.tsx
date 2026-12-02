@@ -431,7 +431,7 @@ export function ConnectScmBlock({
   const {pipWindow, closePipWindow} = usePictureInPicture();
 
   function openConnectModal() {
-    openConnectScmModal({inputId: pendingInput.id, repoName});
+    openConnectScmModal({organization, inputId: pendingInput.id, repoName});
   }
 
   if (canAccess && resumeStatus !== 'failed') {
