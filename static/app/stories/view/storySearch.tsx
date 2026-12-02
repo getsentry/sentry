@@ -281,7 +281,6 @@ export function StorySearch() {
         dropdownIndicator={null}
         leadingItems={<IconSearch size="sm" aria-hidden />}
         trailingItems={<Hotkey value="/" />}
-        virtualized
         maxMenuHeight={320}
         maxMenuWidth={320}
       />
