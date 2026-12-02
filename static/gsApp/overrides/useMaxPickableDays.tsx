@@ -38,9 +38,12 @@ export function useMaxPickableDays({
     if (!isLoading) {
       return;
     }
-    SubscriptionStore.loadData(organization.slug).catch(() =>
-      setFailedOrgSlug(organization.slug)
-    );
+    // loadData resolves even when the request fails, and records the error instead.
+    SubscriptionStore.loadData(organization.slug).then(() => {
+      if (SubscriptionStore.errors[organization.slug] !== undefined) {
+        setFailedOrgSlug(organization.slug);
+      }
+    });
   }, [isLoading, organization.slug]);
 
   return useMemo(() => {
