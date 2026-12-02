@@ -35,17 +35,23 @@ const TABS = [
 
 describe('Tabs', () => {
   it('requires an accessible name for the tab list', () => {
-    const element = (
+    const tabs = (
       // @ts-expect-error The tab list requires aria-label or aria-labelledby.
       <Tabs defaultValue="details">{() => null}</Tabs>
     );
-    expectTypeOf(element).not.toBeAny();
+    const linkTabs = (
+      // @ts-expect-error The tab list requires aria-label or aria-labelledby.
+      <LinkTabs value="details">{() => null}</LinkTabs>
+    );
+    expectTypeOf(tabs).not.toBeAny();
+    expectTypeOf(linkTabs).not.toBeAny();
   });
 
   it('requires destinations only for link tabs and infers their key union', () => {
     const value = 'details' as 'details' | 'activity';
     const linked = (
       <LinkTabs
+        aria-label="Issue details"
         value={value}
         onChange={key => {
           expectTypeOf(key).toEqualTypeOf<'details' | 'activity'>();
@@ -91,15 +97,16 @@ describe('Tabs', () => {
 
   it('requires an observed value and keeps link callback keys narrow', () => {
     // @ts-expect-error The URL controls selection; value is required.
-    const missingValue = <LinkTabs>{() => null}</LinkTabs>;
+    const missingValue = <LinkTabs aria-label="Issue details">{() => null}</LinkTabs>;
     const defaultValue = (
       // @ts-expect-error Link tabs cannot have independent default selection.
-      <LinkTabs value="details" defaultValue="activity">
+      <LinkTabs aria-label="Issue details" value="details" defaultValue="activity">
         {() => null}
       </LinkTabs>
     );
     const onChange = (
       <LinkTabs
+        aria-label="Issue details"
         value={'details' as 'details' | 'activity'}
         // @ts-expect-error The callback must accept the whole inferred key union.
         onChange={(_key: 'details') => {}}
@@ -109,13 +116,17 @@ describe('Tabs', () => {
     );
     const automatic = (
       // @ts-expect-error Keyboard focus cannot automatically select a URL-backed panel.
-      <LinkTabs value="details" keyboardActivation="automatic">
+      <LinkTabs aria-label="Issue details" value="details" keyboardActivation="automatic">
         {() => null}
       </LinkTabs>
     );
     const disabledKeys = (
-      // @ts-expect-error Disabled keys cannot widen the inferred union.
-      <LinkTabs value={'details' as 'details' | 'activity'} disabledKeys={['unknown']}>
+      <LinkTabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        // @ts-expect-error Disabled keys cannot widen the inferred union.
+        disabledKeys={['unknown']}
+      >
         {() => null}
       </LinkTabs>
     );
@@ -700,7 +711,10 @@ describe('Tabs', () => {
 
   it('renders tab links', async () => {
     render(
-      <LinkTabs value={'details' as (typeof TABS)[number]['key']}>
+      <LinkTabs
+        aria-label="Issue details"
+        value={'details' as (typeof TABS)[number]['key']}
+      >
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -754,7 +768,10 @@ describe('Tabs', () => {
 
   it('should not allow disabled tabs to be links', () => {
     render(
-      <LinkTabs value={'details' as (typeof TABS)[number]['key']}>
+      <LinkTabs
+        aria-label="Issue details"
+        value={'details' as (typeof TABS)[number]['key']}
+      >
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>

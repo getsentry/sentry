@@ -143,7 +143,12 @@ export function IssueDetailsEventNavigation({
           }}
         />
       </Navigation>
-      <LinkTabs value={currentEventKey} onChange={onTabChange} size="xs">
+      <LinkTabs
+        aria-label={t('Event selection')}
+        value={currentEventKey}
+        onChange={onTabChange}
+        size="xs"
+      >
         {({TabList}) => (
           <TabList variant="floating">
             {eventNavPresets.map(({key, label, tooltip}) => {

@@ -28,7 +28,7 @@ export function StatsHeader({organization, activeTab}: Props) {
       />
       {(showSeerTab || showTeamInsightsTabs) && (
         <Container borderBottomColor="primary" marginBottom="xl">
-          <LinkTabs value={activeTab}>
+          <LinkTabs aria-label={t('Organization statistics')} value={activeTab}>
             {({TabList}) => (
               <TabList>
                 <TabList.Item

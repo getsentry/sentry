@@ -53,7 +53,7 @@ export default function ProjectFilters() {
 
         {hasDiscardGroups && (
           <TabsContainer>
-            <LinkTabs value={activeTab}>
+            <LinkTabs aria-label={t('Project filters')} value={activeTab}>
               {({TabList}) => (
                 <TabList>
                   <TabList.Item

@@ -255,6 +255,7 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
         <Container maxWidth="100%">
           {props => (
             <LinkTabs
+              aria-label={t('Event details')}
               size="sm"
               value={selectedContentTab}
               onChange={trackContentSelected}

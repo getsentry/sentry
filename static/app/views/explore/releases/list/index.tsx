@@ -463,9 +463,13 @@ function ReleasesListInnerPage() {
                     </PageFilterBar>
                   )}
                 </Container>
-                <LinkTabs value={selectedTab} onChange={handleTabChange}>
+                <LinkTabs
+                  aria-label={t('Releases tab selector')}
+                  value={selectedTab}
+                  onChange={handleTabChange}
+                >
                   {({TabList}) => (
-                    <TabList aria-label={t('Releases tab selector')}>
+                    <TabList>
                       <TabList.Item
                         key="releases"
                         to={{

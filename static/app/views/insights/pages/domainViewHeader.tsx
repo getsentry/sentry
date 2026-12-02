@@ -157,7 +157,11 @@ export function DomainViewHeader<T extends string = string>({
                 {({TabList}) => tabs.renderTabList(TabList)}
               </Tabs>
             ) : (
-              <LinkTabs value={selectedModule ?? OVERVIEW_PAGE_TITLE} {...tabsRootProps}>
+              <LinkTabs
+                aria-label={domainTitle}
+                value={selectedModule ?? OVERVIEW_PAGE_TITLE}
+                {...tabsRootProps}
+              >
                 {({TabList}) =>
                   !hideDefaultTabs && (
                     <TabList>

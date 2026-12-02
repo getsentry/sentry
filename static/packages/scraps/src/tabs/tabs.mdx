@@ -456,10 +456,10 @@ export function LinkedTabsDemo() {
   const [value] = useQueryState('linkedTab', parser);
   const serialize = createSerializer({linkedTab: parser});
   return (
-    <LinkTabs value={value}>
+    <LinkTabs aria-label="Linked views" value={value}>
       {({TabList, TabPanels}) => (
         <Fragment>
-          <TabList aria-label="Linked tabs">
+          <TabList>
             {tabs.map(({key, label}) => (
               <TabList.Item
                 key={key}
@@ -507,10 +507,10 @@ function LinkedTabsDemo() {
   const [value] = useQueryState('linkedTab', parser);
   const serialize = createSerializer({linkedTab: parser});
   return (
-    <LinkTabs value={value}>
+    <LinkTabs aria-label="Linked views" value={value}>
       {({TabList, TabPanels}) => (
         <Fragment>
-          <TabList aria-label="Linked tabs">
+          <TabList>
             {tabs.map(({key, label}) => (
               <TabList.Item
                 key={key}
@@ -619,7 +619,7 @@ The component automatically includes:
 
 **Accessible Names**
 
-Give `Tabs` an accessible name with `aria-label`. If visible text names the tab list, reference its ID with `aria-labelledby`.
+Give `Tabs` and `LinkTabs` an accessible name with `aria-label`. If visible text names the tab list, reference its ID with `aria-labelledby`.
 
 **Meaningful Tab Labels**
 

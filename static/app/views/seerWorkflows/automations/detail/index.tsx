@@ -363,7 +363,12 @@ export default function AutomationDetail() {
               {headerCosts}
             </Stack>
           </Flex>
-          <LinkTabs value={activeTab} size="sm" onChange={scrollToTop}>
+          <LinkTabs
+            aria-label={t('Automation details')}
+            value={activeTab}
+            size="sm"
+            onChange={scrollToTop}
+          >
             {({TabList}) => (
               <TabList>
                 <TabList.Item
