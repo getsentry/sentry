@@ -3,6 +3,8 @@ import {ThemeProvider} from '@emotion/react';
 import {renderHook} from '@testing-library/react';
 
 import {
+  darkAshTheme,
+  darkMidnightTheme,
   darkTheme,
   lightTheme,
   resolveTheme,
@@ -27,6 +29,22 @@ describe('resolveTheme', () => {
     expect(resolved.tokens).toBe(theme.tokens);
     expect(resolved.shadow).toBe(theme.shadow);
     expect(resolved.focusRing()).toEqual(theme.focusRing());
+  });
+
+  it.each([darkAshTheme, darkMidnightTheme])(
+    'resolves var() tokens for the $themeDark theme',
+    theme => {
+      const resolved = resolveTheme(withVariables(theme));
+
+      expect(resolved.tokens).toBe(theme.tokens);
+      expect(resolved.focusRing()).toEqual(theme.focusRing());
+    }
+  );
+
+  it('ignores themeDark in light mode', () => {
+    const theme = {...withVariables(lightTheme), themeDark: 'midnight' as const};
+
+    expect(resolveTheme(theme).tokens).toBe(lightTheme.tokens);
   });
 
   it('keeps fields that are not tokens', () => {

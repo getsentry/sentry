@@ -1,16 +1,25 @@
 import {useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 
-import {darkTheme, lightTheme, type SentryTheme} from './theme';
+import {
+  darkAshTheme,
+  darkMidnightTheme,
+  darkTheme,
+  lightTheme,
+  type SentryTheme,
+} from './theme';
+
+const darkThemes = {default: darkTheme, ash: darkAshTheme, midnight: darkMidnightTheme};
 
 /**
- * Returns `theme` with literal color values for its `type`. Theme tokens can be
- * `var(--scraps-*)` strings, which only resolve inside CSS, so use this
- * wherever a theme value leaves a stylesheet: ECharts options, canvas drawing,
- * the `color` library, or numeric parsing.
+ * Returns `theme` with literal color values for its `type` and `themeDark`.
+ * Theme tokens can be `var(--scraps-*)` strings, which only resolve inside CSS,
+ * so use this wherever a theme value leaves a stylesheet: ECharts options,
+ * canvas drawing, the `color` library, or numeric parsing.
  */
 export function resolveTheme(theme: SentryTheme): SentryTheme {
-  const literalTheme = theme.type === 'dark' ? darkTheme : lightTheme;
+  const literalTheme =
+    theme.type === 'light' ? lightTheme : darkThemes[theme.themeDark ?? 'default'];
   if (theme.tokens === literalTheme.tokens) {
     return theme;
   }
