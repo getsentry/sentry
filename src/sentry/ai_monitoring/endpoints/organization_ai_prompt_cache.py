@@ -21,7 +21,6 @@ from sentry.ai_monitoring.prompt_cache import (
 )
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
-    get_conversation_url,
     get_time_range_error,
     has_time_range_params,
     timestamp_to_float,
@@ -81,8 +80,8 @@ class CallSite(TypedDict):
 
 class TopConversation(TypedDict):
     conversationId: str
+    projectId: int | None
     wastedUsd: float
-    url: str
 
 
 class PromptCacheRow(TypedDict):
@@ -189,7 +188,7 @@ class OrganizationAIPromptCacheEndpoint(OrganizationEventsEndpointBase):
             )
 
         analysis = analyze(calls, ai_model_metadata_config())
-        rows = self._build_rows(organization, snuba_params, analysis, group_inputs)
+        rows = self._build_rows(snuba_params, analysis, group_inputs)
         return Response(
             PromptCacheResponse(
                 data=rows,
@@ -299,7 +298,6 @@ class OrganizationAIPromptCacheEndpoint(OrganizationEventsEndpointBase):
 
     def _build_rows(
         self,
-        organization: Organization,
         snuba_params: SnubaParams,
         analysis: Analysis,
         group_inputs: Mapping[GroupKey, float],
@@ -349,8 +347,8 @@ class OrganizationAIPromptCacheEndpoint(OrganizationEventsEndpointBase):
                     "topConversations": [
                         {
                             "conversationId": conversation_id,
+                            "projectId": project_id,
                             "wastedUsd": wasted,
-                            "url": get_conversation_url(organization, conversation_id, project_id),
                         }
                         for (conversation_id, project_id), wasted in top[:MAX_TOP_CONVERSATIONS]
                     ],

@@ -92,9 +92,7 @@ class OrganizationAIPromptCacheEndpointTest(BaseSpansTestCase, SpanTestCase, API
         assert row["monthlyWastedUsd"] == pytest.approx(row["wastedUsd"] * 30, rel=1e-2)
         [conversation] = row["topConversations"]
         assert conversation["conversationId"] == "conv-a"
-        assert conversation["url"].endswith(
-            f"/explore/agents/conversations/conv-a/?project={self.project.id}"
-        )
+        assert conversation["projectId"] == self.project.id
 
     @with_feature(FEATURE)
     def test_query_filters_calls(self, _: object) -> None:
