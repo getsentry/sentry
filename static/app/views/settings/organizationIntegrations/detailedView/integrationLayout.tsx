@@ -104,7 +104,7 @@ function IntegrationTabs({
   }
 
   return (
-    <Tabs value={activeTab} onChange={onTabChange}>
+    <Tabs aria-label={t('Integration details')} value={activeTab} onChange={onTabChange}>
       {({TabList}) => (
         <TabList>
           {tabs.map(tab => (

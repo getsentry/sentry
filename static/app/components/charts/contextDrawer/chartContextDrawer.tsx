@@ -150,6 +150,7 @@ export function ChartContextDrawer({
     <Stack minHeight="100%">
       {showAnnotationTabs ? (
         <Tabs
+          aria-label={t('Chart context')}
           value={tab}
           onChange={nextTab => {
             void setTabQuery(
@@ -168,7 +169,7 @@ export function ChartContextDrawer({
           {({TabList}) => (
             <ChartContextDrawerLayout
               title={
-                <TabList aria-label={t('Chart context')} variant="floating">
+                <TabList variant="floating">
                   {tabs.map(({key, label, badge}) => (
                     <TabList.Item key={key} textValue={label}>
                       <Flex align="center" gap="xs">

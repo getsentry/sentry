@@ -618,7 +618,7 @@ function ConfigureIntegration() {
       />
       {allTabs.length > 1 && (
         <TabsContainer>
-          <Tabs value={tab} onChange={onTabChange}>
+          <Tabs aria-label={t('Integration settings')} value={tab} onChange={onTabChange}>
             {({TabList}) => (
               <TabList>
                 {allTabs.map(tabTuple => (

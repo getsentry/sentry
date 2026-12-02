@@ -518,7 +518,12 @@ function LogsTabContentInner({datePageFilterProps}: LogsTabProps) {
               />
             </LogsGraphContainer>
             <LogsTableActionsContainer>
-              <Tabs value={tableTab} onChange={setTableTab} size="sm">
+              <Tabs
+                aria-label={t('Log data')}
+                value={tableTab}
+                onChange={setTableTab}
+                size="sm"
+              >
                 {({TabList}) => (
                   <TabList variant="floating">
                     <TabList.Item key="logs">{t('Logs')}</TabList.Item>

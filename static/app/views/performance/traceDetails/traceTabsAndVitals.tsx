@@ -2,6 +2,7 @@ import {Flex, type FlexProps} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {Placeholder} from 'sentry/components/placeholder';
+import {t} from 'sentry/locale';
 
 import type {TraceRootEventQueryResults} from './traceApi/useTraceRootEvent';
 import type {TraceTree} from './traceModels/traceTree';
@@ -59,7 +60,7 @@ export function TraceTabsAndVitals({
 
   return (
     <ToolbarLayout>
-      <Tabs value={currentTab} onChange={onTabChange}>
+      <Tabs aria-label={t('Trace views')} value={currentTab} onChange={onTabChange}>
         {({TabList}) => (
           <TabList variant="floating">
             {tabOptions.map(tab => (

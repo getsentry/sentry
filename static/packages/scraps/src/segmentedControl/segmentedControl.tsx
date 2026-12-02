@@ -16,6 +16,8 @@ import type {FormSize, Theme} from '@sentry/scraps/theme';
 import type {TooltipProps} from '@sentry/scraps/tooltip';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import type {AccessibleName} from '../accessibleName';
+
 type Priority = 'default' | 'primary' | 'secondary';
 
 const getChildTransforms = (count: number) => {
@@ -78,13 +80,13 @@ interface SegmentedControlItemProps<Value extends string> {
   tooltipOptions?: Omit<TooltipProps, 'children' | 'title' | 'className'>;
 }
 
-interface SegmentedControlProps<Value extends string> {
+type SegmentedControlProps<Value extends string> = AccessibleName & {
   children: CollectionChildren<Value>;
   onChange: (value: Value) => void;
   value: Value;
   priority?: Priority;
   size?: FormSize;
-}
+};
 
 const collectionFactory = <T,>(nodes: Iterable<Node<T>>) => new ListCollection(nodes);
 

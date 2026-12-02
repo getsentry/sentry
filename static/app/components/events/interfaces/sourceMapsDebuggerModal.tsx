@@ -644,7 +644,11 @@ export function SourceMapsDebuggerModal({
               )}
             </p>
           )}
-          <Tabs value={activeTab} onChange={setActiveTab}>
+          <Tabs
+            aria-label={t('Source map debug details')}
+            value={activeTab}
+            onChange={setActiveTab}
+          >
             {({TabList, TabPanels}) => (
               <Fragment>
                 <TabList>

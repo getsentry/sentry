@@ -148,7 +148,12 @@ export function DomainViewHeader<T extends string = string>({
         <Container column="1 / -1">
           {tabsRootProps =>
             hideDefaultTabs && tabs ? (
-              <Tabs value={tabs.value} onChange={tabs.onTabChange} {...tabsRootProps}>
+              <Tabs
+                aria-label={domainTitle}
+                value={tabs.value}
+                onChange={tabs.onTabChange}
+                {...tabsRootProps}
+              >
                 {({TabList}) => tabs.renderTabList(TabList)}
               </Tabs>
             ) : (

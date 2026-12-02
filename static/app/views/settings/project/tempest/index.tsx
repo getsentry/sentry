@@ -104,7 +104,7 @@ export default function TempestSettings() {
       )}
 
       <Flex align="center" justify="between" style={{marginBottom: '1rem'}}>
-        <Tabs value={tab} onChange={handleTabChange}>
+        <Tabs aria-label={t('Tempest settings')} value={tab} onChange={handleTabChange}>
           {({TabList}) => (
             <TabList>
               {TABS.map(key => (

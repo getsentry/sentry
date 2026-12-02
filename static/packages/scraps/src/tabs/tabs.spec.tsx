@@ -34,6 +34,14 @@ const TABS = [
 ] as const;
 
 describe('Tabs', () => {
+  it('requires an accessible name for the tab list', () => {
+    const element = (
+      // @ts-expect-error The tab list requires aria-label or aria-labelledby.
+      <Tabs defaultValue="details">{() => null}</Tabs>
+    );
+    expectTypeOf(element).not.toBeAny();
+  });
+
   it('requires destinations only for link tabs and infers their key union', () => {
     const value = 'details' as 'details' | 'activity';
     const linked = (
@@ -66,7 +74,7 @@ describe('Tabs', () => {
       </LinkTabs>
     );
     const selection = (
-      <Tabs defaultValue="details">
+      <Tabs aria-label="Issue details" defaultValue="details">
         {({TabList}) => (
           <TabList>
             {/* @ts-expect-error State tabs cannot navigate. */}
@@ -122,6 +130,7 @@ describe('Tabs', () => {
     const onChange = jest.fn();
     render(
       <Tabs
+        aria-label="Issue details"
         value={'details' as 'details' | 'activity'}
         onChange={key => {
           expectTypeOf(key).toEqualTypeOf<'details' | 'activity'>();
@@ -159,6 +168,7 @@ describe('Tabs', () => {
   it('checks keys without widening from a broad selection callback', () => {
     const element = (
       <Tabs
+        aria-label="Issue details"
         value={'details' as 'details' | 'activity'}
         onChange={(_key: string | number) => {}}
         // @ts-expect-error Disabled keys must belong to the selected key type.
@@ -182,6 +192,7 @@ describe('Tabs', () => {
 
     const narrowCallback = (
       <Tabs
+        aria-label="Issue details"
         value={'details' as 'details' | 'activity'}
         // @ts-expect-error The callback must accept the whole selected key union.
         onChange={(_key: 'details') => {}}
@@ -196,6 +207,7 @@ describe('Tabs', () => {
     const onChange = jest.fn();
     render(
       <Tabs
+        aria-label="Issue details"
         defaultValue="activity"
         onChange={key => {
           expectTypeOf(key).toEqualTypeOf<string>();
@@ -240,7 +252,11 @@ describe('Tabs', () => {
 
   it('rejects numeric selection values and item keys', () => {
     const element = (
-      <Tabs value={'details' as 'details' | 'activity'} onChange={() => {}}>
+      <Tabs
+        aria-label="Issue details"
+        value={'details' as 'details' | 'activity'}
+        onChange={() => {}}
+      >
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -259,7 +275,7 @@ describe('Tabs', () => {
 
     const controlled = (
       // @ts-expect-error Selected values must be strings.
-      <Tabs value={1} onChange={() => {}}>
+      <Tabs aria-label="Issue details" value={1} onChange={() => {}}>
         {() => null}
       </Tabs>
     );
@@ -267,13 +283,17 @@ describe('Tabs', () => {
 
     const uncontrolled = (
       // @ts-expect-error Default values must be strings.
-      <Tabs defaultValue={1}>{() => null}</Tabs>
+      <Tabs aria-label="Issue details" defaultValue={1}>
+        {() => null}
+      </Tabs>
     );
     expectTypeOf(uncontrolled).not.toBeAny();
 
     const numericType = (
       // @ts-expect-error The key type must extend string.
-      <Tabs<0 | 1> defaultValue="details">{() => null}</Tabs>
+      <Tabs<0 | 1> aria-label="Issue details" defaultValue="details">
+        {() => null}
+      </Tabs>
     );
     expectTypeOf(numericType).not.toBeAny();
   });
@@ -281,21 +301,28 @@ describe('Tabs', () => {
   it('requires exactly one selection mode and a controlled change handler', () => {
     const missingSelection = (
       // @ts-expect-error A selected value or default value is required.
-      <Tabs>{() => null}</Tabs>
+      <Tabs aria-label="Issue details">{() => null}</Tabs>
     );
     const mixedSelection = (
-      // @ts-expect-error Controlled tabs cannot also provide a default value.
-      <Tabs value="details" defaultValue="activity" onChange={() => {}}>
+      <Tabs
+        aria-label="Issue details"
+        value="details"
+        // @ts-expect-error Controlled tabs cannot also provide a default value.
+        defaultValue="activity"
+        onChange={() => {}}
+      >
         {() => null}
       </Tabs>
     );
     const missingControlledHandler = (
       // @ts-expect-error Controlled tabs require a change handler.
-      <Tabs value="details">{() => null}</Tabs>
+      <Tabs aria-label="Issue details" value="details">
+        {() => null}
+      </Tabs>
     );
     const undefinedSelection = (
       // @ts-expect-error An undefined value does not supply a selection mode.
-      <Tabs value={undefined} onChange={() => {}}>
+      <Tabs aria-label="Issue details" value={undefined} onChange={() => {}}>
         {() => null}
       </Tabs>
     );
@@ -307,7 +334,7 @@ describe('Tabs', () => {
 
   it('does not infer a literal key type from an uncontrolled default', () => {
     const element = (
-      <Tabs defaultValue="foo">
+      <Tabs aria-label="Issue details" defaultValue="foo">
         {({TabList, TabPanels}) => {
           expectTypeOf<
             Parameters<typeof TabList.Item>[0]['key']
@@ -333,7 +360,11 @@ describe('Tabs', () => {
 
   it('infers uncontrolled item keys from a typed callback', () => {
     const element = (
-      <Tabs defaultValue="foo" onChange={(_key: 'foo' | 'bar') => {}}>
+      <Tabs
+        aria-label="Issue details"
+        defaultValue="foo"
+        onChange={(_key: 'foo' | 'bar') => {}}
+      >
         {({TabList, TabPanels}) => {
           expectTypeOf<Parameters<typeof TabList.Item>[0]['key']>().toEqualTypeOf<
             'foo' | 'bar'
@@ -359,8 +390,12 @@ describe('Tabs', () => {
 
   it('checks uncontrolled defaults and items against callback keys without widening', () => {
     const element = (
-      // @ts-expect-error The default must belong to the callback key union.
-      <Tabs defaultValue="unknown" onChange={(_key: 'foo' | 'bar') => {}}>
+      <Tabs
+        aria-label="Issue details"
+        // @ts-expect-error The default must belong to the callback key union.
+        defaultValue="unknown"
+        onChange={(_key: 'foo' | 'bar') => {}}
+      >
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -378,6 +413,7 @@ describe('Tabs', () => {
     expectTypeOf(element).not.toBeAny();
     const invalidDisabledKey = (
       <Tabs
+        aria-label="Issue details"
         defaultValue="foo"
         onChange={(_key: 'foo' | 'bar') => {}}
         // @ts-expect-error Disabled keys must belong to the callback key union.
@@ -391,7 +427,11 @@ describe('Tabs', () => {
 
   it('does not restrict uncontrolled items to the default or disabled keys', () => {
     const element = (
-      <Tabs defaultValue="activity" disabledKeys={['disabled']}>
+      <Tabs
+        aria-label="Issue details"
+        defaultValue="activity"
+        disabledKeys={['disabled']}
+      >
         {({TabList, TabPanels}) => {
           expectTypeOf<
             Parameters<typeof TabList.Item>[0]['key']
@@ -417,7 +457,7 @@ describe('Tabs', () => {
 
   it('renders tabs list', () => {
     render(
-      <Tabs defaultValue="details">
+      <Tabs aria-label="Issue details" defaultValue="details">
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -437,7 +477,10 @@ describe('Tabs', () => {
     );
 
     // The full tabs list is rendered
-    expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation', 'horizontal');
+    expect(screen.getByRole('tablist', {name: 'Issue details'})).toHaveAttribute(
+      'aria-orientation',
+      'horizontal'
+    );
     expect(screen.getAllByRole('tab')).toHaveLength(TABS.length);
     TABS.forEach(tab => {
       expect(screen.getByRole('tab', {name: tab.label})).toBeInTheDocument();
@@ -453,7 +496,7 @@ describe('Tabs', () => {
 
   it('renders tabs list when disabled', () => {
     render(
-      <Tabs defaultValue="details" disabled>
+      <Tabs aria-label="Issue details" defaultValue="details" disabled>
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -490,7 +533,7 @@ describe('Tabs', () => {
 
   it('changes tabs on click', async () => {
     render(
-      <Tabs defaultValue="details">
+      <Tabs aria-label="Issue details" defaultValue="details">
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -550,7 +593,11 @@ describe('Tabs', () => {
     'changes tabs using $activation keyboard activation',
     async ({activation, keys}) => {
       render(
-        <Tabs defaultValue="details" keyboardActivation={activation}>
+        <Tabs
+          aria-label="Issue details"
+          defaultValue="details"
+          keyboardActivation={activation}
+        >
           {({TabList, TabPanels}) => (
             <Fragment>
               <TabList>
@@ -586,7 +633,7 @@ describe('Tabs', () => {
 
   it('changes tabs on key press in vertical orientation', async () => {
     render(
-      <Tabs defaultValue="details" orientation="vertical">
+      <Tabs aria-label="Issue details" defaultValue="details" orientation="vertical">
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -622,7 +669,7 @@ describe('Tabs', () => {
 
   it('renders disabled tabs', () => {
     render(
-      <Tabs defaultValue="details">
+      <Tabs aria-label="Issue details" defaultValue="details">
         {({TabList, TabPanels}) => (
           <Fragment>
             <TabList>
@@ -937,7 +984,7 @@ describe('Tabs overflow', () => {
       items: ReadonlyArray<{key: string; label: string}>;
     }) {
       return (
-        <Tabs defaultValue="details">
+        <Tabs aria-label="Issue details" defaultValue="details">
           {({TabList}) => (
             <TabList>
               {items.map(tab => (
@@ -985,7 +1032,7 @@ function ThemeWrapper({children}: {children: ReactNode}) {
 
 function OverflowTabs({orientation}: {orientation?: 'horizontal' | 'vertical'}) {
   return (
-    <Tabs defaultValue="details" orientation={orientation}>
+    <Tabs aria-label="Issue details" defaultValue="details" orientation={orientation}>
       {({TabList, TabPanels}) => (
         <Fragment>
           <TabList>
@@ -1012,7 +1059,7 @@ function ControlledTabs({
   value: 'details' | 'activity';
 }) {
   return (
-    <Tabs value={value} onChange={onChange}>
+    <Tabs aria-label="Issue details" value={value} onChange={onChange}>
       {({TabList}) => (
         <TabList>
           <TabList.Item key="details">Details</TabList.Item>

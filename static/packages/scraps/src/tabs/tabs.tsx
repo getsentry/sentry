@@ -5,6 +5,8 @@ import type {TabListState, TabListStateOptions} from '@react-stately/tabs';
 
 import {Flex} from '@sentry/scraps/layout';
 
+import type {AccessibleName} from '../accessibleName';
+
 import {TabsContext} from './context';
 import type {LinkTabListItemProps, TabListItemProps, TabPanelItemProps} from './item';
 import type {TabProps} from './tab';
@@ -53,6 +55,7 @@ type SelectionProps<T extends TabKey> =
   | {defaultValue: NoInfer<T>; onChange?: (key: T) => void; value?: never};
 
 export type TabsProps<T extends TabKey = TabKey> = BaseTabsProps &
+  AccessibleName &
   SelectionProps<T> & {
     children: (components: TabsComponents<NoInfer<T>>) => ReactNode;
     disabledKeys?: Iterable<NoInfer<T>>;
@@ -70,9 +73,12 @@ export type LinkTabsProps<T extends TabKey = TabKey> = Omit<
   onChange?: (key: NoInfer<T>) => void;
 };
 
-export type InternalTabsProps = Omit<TabsProps, 'children'> & {
+export type InternalTabsProps = BaseTabsProps & {
   children: ReactNode;
+  defaultValue?: TabKey;
+  onChange?: (key: TabKey) => void;
   onSelectionChange?: (key: TabKey) => void;
+  value?: TabKey;
 };
 
 function TabStateProvider({

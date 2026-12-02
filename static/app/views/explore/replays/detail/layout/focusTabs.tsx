@@ -100,6 +100,7 @@ export function FocusTabs({isVideoReplay}: Props) {
   return (
     <Stack wrap="nowrap" minWidth="0">
       <Tabs
+        aria-label={t('Replay details')}
         size="xs"
         value={activeTab}
         onChange={tab => {

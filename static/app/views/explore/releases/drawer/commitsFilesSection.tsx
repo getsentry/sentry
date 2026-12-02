@@ -53,7 +53,7 @@ export function CommitsFilesSection({
   const noRepositoryOrgRelatedFound = !repositories?.length;
 
   return (
-    <Tabs defaultValue="commits" disabled={isError}>
+    <Tabs aria-label={t('Release changes')} defaultValue="commits" disabled={isError}>
       {({TabList, TabPanels}) => (
         <Fragment>
           <Container marginBottom="md">

@@ -11,7 +11,12 @@ interface Props {
 
 export function TagFlagPicker({setTab, tab}: Props) {
   return (
-    <SegmentedControl size="sm" value={tab} onChange={setTab}>
+    <SegmentedControl
+      aria-label={t('Event metadata')}
+      size="sm"
+      value={tab}
+      onChange={setTab}
+    >
       <SegmentedControl.Item key={DrawerTab.TAGS}>{t('All Tags')}</SegmentedControl.Item>
       <SegmentedControl.Item key={DrawerTab.FEATURE_FLAGS}>
         {t('All Feature Flags')}

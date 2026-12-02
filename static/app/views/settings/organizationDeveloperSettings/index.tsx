@@ -154,7 +154,7 @@ function OrganizationDeveloperSettings() {
       />
       <TabsContainer>
         <Flex align="center" justify="between" gap="md">
-          <Tabs value={tab} onChange={setTab}>
+          <Tabs aria-label={t('Integration types')} value={tab} onChange={setTab}>
             {({TabList}) => (
               <TabList>
                 {TABS.map(key => (

@@ -157,7 +157,11 @@ function ConversationDetailPage() {
           {isDefaultTabPending ? (
             <Placeholder width="180px" height="32px" />
           ) : (
-            <Tabs value={activeTab} onChange={handleTabChange}>
+            <Tabs
+              aria-label={t('Conversation details')}
+              value={activeTab}
+              onChange={handleTabChange}
+            >
               {({TabList}) => (
                 <TabList variant="floating">
                   <TabList.Item key="transcript">{t('Transcript')}</TabList.Item>
