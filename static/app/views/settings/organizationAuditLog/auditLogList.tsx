@@ -112,6 +112,7 @@ function AuditNote({
 }) {
   const {projects} = useProjects();
   const project = projects.find(p => p.id === String(entry.data.id));
+  const biasLabels: Partial<Record<string, string>> = retentionPrioritiesLabels;
 
   if (entry.event.startsWith('rule.')) {
     return <Note>{entry.note.replace('rule', 'issue alert rule')}</Note>;
@@ -196,8 +197,7 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel: biasLabels[entry.data.name],
           }
         )}
       </Note>
@@ -215,8 +215,7 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel: biasLabels[entry.data.name],
           }
         )}
       </Note>

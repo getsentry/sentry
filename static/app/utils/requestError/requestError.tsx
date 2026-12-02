@@ -19,6 +19,8 @@ export const ERROR_MAP = {
   504: 'GatewayTimeoutError',
 };
 
+const errorNames: Record<number, string> = ERROR_MAP;
+
 // Technically, this should include the fact that `responseJSON` can be an
 // array, but since we never actually use its array-ness, it makes the typing
 // significantly simpler if we just rely on the "arrays are objects and we
@@ -88,8 +90,7 @@ export class RequestError extends Error {
   }
 
   setNameFromStatus(status: number) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const errorName = ERROR_MAP[status];
+    const errorName = errorNames[status];
 
     if (errorName) {
       this.name = errorName;

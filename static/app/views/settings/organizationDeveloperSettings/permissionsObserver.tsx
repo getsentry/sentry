@@ -15,7 +15,11 @@ import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {Scope} from 'sentry/types/core';
-import type {PermissionResource, Permissions} from 'sentry/types/integrations';
+import type {
+  PermissionResource,
+  Permissions,
+  PermissionValue,
+} from 'sentry/types/integrations';
 import {
   comparePermissionLevels,
   toResourcePermissions,
@@ -72,18 +76,12 @@ export function PermissionsObserver({
     setHasContinuousIntegration(newHasContinuousIntegration);
     onScopesChange?.(permissionStateToList(newPermissions, newHasContinuousIntegration));
 
-    const originalPermissions = toResourcePermissions(scopes);
+    const originalPermissions: Partial<Record<string, PermissionValue>> =
+      toResourcePermissions(scopes);
 
     let isElevating = false;
-    Object.keys(newPermissions).some((resource_name: string) => {
-      if (
-        comparePermissionLevels(
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          newPermissions[resource_name],
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          originalPermissions[resource_name]
-        ) > 0
-      ) {
+    Object.entries(newPermissions).some(([resource_name, permission]) => {
+      if (comparePermissionLevels(permission, originalPermissions[resource_name]) > 0) {
         isElevating = true;
         return true;
       }

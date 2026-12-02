@@ -34,8 +34,8 @@ describe('useAutoScroll', () => {
   });
 
   afterEach(() => {
-    // @ts-expect-error removing the jsdom stub added above
-    delete Element.prototype.scrollTo;
+    const prototype: Partial<Pick<Element, 'scrollTo'>> = Element.prototype;
+    delete prototype.scrollTo;
   });
 
   it('scrolls to the bottom when the key changes', async () => {
