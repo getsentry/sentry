@@ -1,11 +1,15 @@
-"""Judge whether an episode is unusual for its series by size or duration.
+"""Judge whether an episode is unusual for its series, by size or by duration.
 
-The rate of comparable episodes has a Gamma posterior: its shape is the
-series' count plus a pooled prior weighted by prior days, and its rate parameter
-is the series' exposure in days plus prior days. An episode is judged routine
-only when the posterior confidently puts the rate above the normal recurrence
-threshold. Recording routine episodes as well as unusual ones lets the model
-learn, and retaining the live episode lets it learn the final size and duration.
+An episode is routine when similar episodes happen often on its series, and unusual otherwise.
+How often they happen is estimated from the series' own recent history together with its peers
+(see NoveltyKind and NoveltyConfig). Routine episodes are recorded as well as unusual ones so the
+estimate keeps learning, and the live episode is kept so its final size and duration are learned
+too.
+
+For the statistically inclined: the episode rate has a Gamma posterior whose shape is the
+series' similar count plus pooled_rate times peer_weight_days, and whose rate parameter is the
+series' observed days plus peer_weight_days. An episode is routine when the posterior probability
+that the rate is at least 1 / max_days_between_similar reaches routine_confidence.
 """
 
 from __future__ import annotations
@@ -28,7 +32,12 @@ HourlyCoverage = dict[datetime, int]
 
 
 class NoveltyKind(NamedTuple):
-    """Series whose episodes pool into one another's prior."""
+    """A series' peers: every other tracked series with the same signal and metric.
+
+    For example, the p95 duration of the /checkout endpoint has the p95 duration of every other
+    tracked endpoint as its peers. A series with little history of its own starts from how often
+    its peers have similar episodes (Verdict.pooled_rate).
+    """
 
     signal: Signal
     metric: Metric
@@ -39,87 +48,103 @@ class NoveltyKind(NamedTuple):
 
 @dataclass(frozen=True)
 class NoveltyConfig:
-    """Tuning for how often comparable episodes must recur before a new one is routine.
+    """Settings for deciding whether an episode is routine or unusual for its series.
 
-    A series' rate of comparable episodes (per day) has a Gamma posterior with
-    shape = similar + prior_weight_days * pooled_rate and rate = history_days + prior_weight_days,
-    where similar and history_days are the series' own counts within the horizon and pooled_rate
-    is the prior from peer series of the same kind. An episode is routine only when the posterior
-    probability that comparable episodes recur at least once every min_return_days days reaches
-    routine_confidence; otherwise it is unusual.
+    An episode is routine when similar episodes happen often on its series: at least once every
+    max_days_between_similar days, with at least routine_confidence certainty. Otherwise it is
+    unusual. Similar means at least as big (or as long) as the episode divided by comparable.
+
+    How often similar episodes happen is estimated from two sources:
+    - The series' own history: its similar episodes in the last lookback_days, divided by the
+      days it was actually observed.
+    - Its peers (see NoveltyKind): how often they had similar episodes, pooled into one rate.
+      This gives a new series a sensible starting point, and counts as much as peer_weight_days
+      of the series' own data.
+
+    A series with little history leans on its peers, and its own history takes over as it
+    builds up. Little history also means less certainty, so a new series needs more evidence
+    before its episodes count as routine.
     """
 
-    # Days of history the model keeps and counts. Older episodes and observed minutes are
-    # pruned, and both a series' episode count and its exposure only look this far back.
-    horizon_days: float = 14.0
-    # How many days of a series' own observation the pooled prior is worth. A new series is
-    # judged almost entirely by its peers; after this many observed days its own history
-    # weighs as much as the prior.
-    prior_weight_days: float = 2.0
-    # The recurrence that counts as normal: an episode is routine only if comparable ones
-    # confidently happen at least once every this many days.
-    min_return_days: float = 3.0
-    # Posterior probability (Verdict.p_normal) that comparable episodes recur within
-    # min_return_days, needed to call an episode routine. Higher means more episodes are unusual.
+    # How far back, in days, episodes and observations are kept and counted. Older ones are
+    # dropped.
+    lookback_days: float = 14.0
+    # How much the peers' pooled rate counts, as days of the series' own observation. At 2, a
+    # series observed for 2 days weighs its own history and its peers equally; after 10 days,
+    # its own history counts five times as much.
+    peer_weight_days: float = 2.0
+    # How far apart similar episodes can be and still be routine. At 3, an endpoint that slows
+    # down 2x every day is routine, and one that does so once a week is unusual.
+    max_days_between_similar: float = 3.0
+    # How sure, from 0 to 1, the model must be that similar episodes are no more than
+    # max_days_between_similar apart before it calls an episode routine. Higher means fewer
+    # episodes are called routine.
     routine_confidence: float = 0.8
-    # Which past episodes count as comparable: those at least 1 / comparable of the judged
-    # episode's size (or duration, for judge_duration). Larger ones count too. At 1.5, a 3x
-    # episode is compared with past episodes of 2x and up.
+    # Which past episodes count as similar: those at least this episode's size (or duration)
+    # divided by this ratio. Bigger ones count too. At 1.5, past episodes of 2x and up count as
+    # similar to a 3x episode.
     comparable: float = 1.5
-    # Cold-start rate, in comparable episodes per day, assumed before any peer has data. It
-    # counts as one series-day in the pooled prior, so peers' observed rates soon dominate it.
-    # It shrinks in proportion for larger episodes, since big ones are presumed rarer; see
-    # base_size and base_minutes.
-    base_rate: float = 0.25
-    # Most comparable episodes a peer series may add to the pooled prior per observed day, so
-    # one flapping series cannot make every episode of its kind look routine.
-    pool_cap_per_day: float = 2.0
-    # Size verdicts get the full base_rate while the comparable floor (size / comparable) is at
-    # most this ratio, and base_size / floor of it beyond: a 3x episode (floor 2x) gets 0.75.
+    # Assumed similar episodes per day before any peer has data. It counts as one extra day of
+    # peer data in the pooled rate, so it fades as peers are observed. Big or long episodes are
+    # assumed to be rarer and get proportionally less; see base_size and base_minutes.
+    default_episodes_per_day: float = 0.25
+    # The most similar episodes per observed day that any one peer can add to the pooled rate,
+    # so a single flapping series cannot make every episode of its kind look routine.
+    peer_cap_per_day: float = 2.0
+    # Episodes whose similarity cutoff (size / comparable) is at most this size get the full
+    # default_episodes_per_day. Bigger ones get proportionally less: a 3x episode has a cutoff
+    # of 2x, so it gets 1.5 / 2 = 0.75 of the default.
     base_size: float = 1.5
-    # Duration verdicts get the full base_rate while the comparable floor
-    # (minutes / comparable) is at most this many minutes, and base_minutes / floor of it beyond.
+    # The same as base_size, for duration: episodes whose similarity cutoff
+    # (minutes / comparable) is at most this many minutes get the full default, and longer ones
+    # proportionally less.
     base_minutes: float = 30.0
 
 
 @dataclass(frozen=True)
 class Verdict:
-    """Whether an episode is unusual for its series, with the evidence behind the call."""
+    """Whether an episode is unusual for its series, and the numbers behind the call."""
 
-    # True when p_normal is below NoveltyConfig.routine_confidence: the model is not confident
-    # that comparable episodes recur at least once every min_return_days.
+    # True when routine_probability is below NoveltyConfig.routine_confidence: the model is not
+    # sure enough that similar episodes are no more than max_days_between_similar apart.
     unusual: bool
-    # The episode's size as a ratio in either direction (see size_of): 3 for 3x up or 3x down.
+    # How big the episode is, as a multiple of normal in either direction: 3 for 3x above or
+    # 3x below (see size_of).
     size: float
-    # Expected days between comparable episodes on this series (1 / the posterior mean rate);
+    # The model's best estimate of how many days pass between similar episodes on this series;
     # inf when there is no evidence of any.
-    return_days: float
-    # Comparable episodes recorded on this series within the horizon, excluding this one.
+    days_between_similar: float
+    # Similar episodes this series had in the lookback window, not counting this one.
     similar: int
-    # The series' exposure: observed minutes within the horizon, in days. Gaps in
-    # observation do not count, so this can be less than the series' age.
-    history_days: float
-    # Prior rate of comparable episodes per day, from peer series of the same kind blended
-    # with NoveltyConfig.base_rate.
+    # How much of the lookback window this series was actually observed, in days. Minutes
+    # without data are left out, so this can be less than the series' age.
+    observed_days: float
+    # How often the series' peers (see NoveltyKind) had similar episodes, in episodes per day,
+    # blended with NoveltyConfig.default_episodes_per_day. It is the starting point for a series
+    # with little history of its own, and matters less as the series builds up history.
     pooled_rate: float
-    # The series kind whose peers formed the pooled prior.
+    # The series' peer group.
     kind: NoveltyKind
-    # Posterior probability that comparable episodes recur at least once every
-    # min_return_days. 0 when there is no evidence of any.
-    p_normal: float = 0.0
-    # Minutes the episode had lasted when judged by duration (Novelty.judge_duration); None
-    # when judged by size.
-    lasting_min: float | None = None
+    # How likely, from 0 to 1, it is that similar episodes on this series are no more than
+    # max_days_between_similar apart; 0 when there is no evidence of any.
+    routine_probability: float = 0.0
+    # How long the episode had lasted, for verdicts on duration (Novelty.judge_duration); None
+    # for verdicts on size.
+    lasting_minutes: float | None = None
 
     def text(self) -> str:
         basis = (
-            f"{self.similar} similar in {self.history_days:.1f} days of this series' history"
-            if self.history_days >= 0.5
+            f"{self.similar} similar in {self.observed_days:.1f} days of this series' history"
+            if self.observed_days >= 0.5
             else "mostly similar series, little history of its own yet"
         )
-        what = "this big" if self.lasting_min is None else f"lasting {_minutes(self.lasting_min)}+"
+        what = (
+            "this big"
+            if self.lasting_minutes is None
+            else f"lasting {_minutes(self.lasting_minutes)}+"
+        )
         label = "unusual" if self.unusual else "normal"
-        every = _days(self.return_days)
+        every = _days(self.days_between_similar)
         return f"{label} here: episodes {what} happen about once every {every} ({basis})"
 
 
@@ -150,24 +175,28 @@ class Novelty:
 
     def judge(self, episode: Episode, size: float, t: datetime) -> Verdict:
         cfg = self.cfg
-        floor = size / cfg.comparable
-        base = cfg.base_rate * min(1.0, cfg.base_size / floor) if floor > 0 else cfg.base_rate
+        cutoff = size / cfg.comparable
+        default_rate = cfg.default_episodes_per_day
+        if cutoff > 0:
+            default_rate *= min(1.0, cfg.base_size / cutoff)
         return self._judge(
-            episode, t, lambda record: size_of(record.peak_ratio) >= floor, base, size
+            episode, t, lambda record: size_of(record.peak_ratio) >= cutoff, default_rate, size
         )
 
     def judge_duration(self, episode: Episode, minutes: float, t: datetime) -> Verdict:
         """Rejudge an episode that may be routine in size but has lasted unusually long."""
         cfg = self.cfg
-        floor = minutes / cfg.comparable
-        base = cfg.base_rate * min(1.0, cfg.base_minutes / floor) if floor > 0 else cfg.base_rate
+        cutoff = minutes / cfg.comparable
+        default_rate = cfg.default_episodes_per_day
+        if cutoff > 0:
+            default_rate *= min(1.0, cfg.base_minutes / cutoff)
         return self._judge(
             episode,
             t,
-            lambda record: self.observed_duration(record, t) >= floor,
-            base,
+            lambda record: self.observed_duration(record, t) >= cutoff,
+            default_rate,
             size_of(episode.peak_ratio),
-            lasting_min=minutes,
+            lasting_minutes=minutes,
         )
 
     def record(self, episode: Episode) -> None:
@@ -176,7 +205,7 @@ class Novelty:
     def prune(self, t: datetime) -> None:
         """Drop episodes and observations outside the rolling history horizon."""
         state = self.state
-        horizon = t - timedelta(days=self.cfg.horizon_days)
+        horizon = t - timedelta(days=self.cfg.lookback_days)
         for key in list(state.history):
             within_horizon = [record for record in state.history[key] if record.start >= horizon]
             if within_horizon:
@@ -227,38 +256,43 @@ class Novelty:
         episode: Episode,
         t: datetime,
         similar: Callable[[Episode], bool],
-        base: float,
+        default_rate: float,
         size: float,
-        lasting_min: float | None = None,
+        lasting_minutes: float | None = None,
     ) -> Verdict:
         cfg, key = self.cfg, episode.key
         kind = kind_of(key)
-        horizon = t - timedelta(days=cfg.horizon_days)
-        count = sum(
+        horizon = t - timedelta(days=cfg.lookback_days)
+        similar_count = sum(
             1
             for record in self.state.history.get(key, [])
             if record is not episode and record.start >= horizon and similar(record)
         )
-        exposure = self._exposure(key, t)
-        pooled = self._pooled(kind, similar, base, t, horizon, exclude=key)
-        shape = count + cfg.prior_weight_days * pooled
-        rate_param = exposure + cfg.prior_weight_days
+        observed_days = self._observed_days(key, t)
+        pooled_rate = self._pooled_rate(kind, similar, default_rate, t, horizon, exclude=key)
+        # Blend the series' own count with its peers' pooled rate, the peers counting as
+        # peer_weight_days of observation. shape and rate_param describe how likely each possible
+        # episode rate is (a Gamma distribution): more observed days make it more certain.
+        shape = similar_count + cfg.peer_weight_days * pooled_rate
+        rate_param = observed_days + cfg.peer_weight_days
         mean_rate = shape / rate_param
-        p_normal = gamma_sf(shape, rate_param / cfg.min_return_days) if shape > 0 else 0.0
+        routine_probability = (
+            gamma_sf(shape, rate_param / cfg.max_days_between_similar) if shape > 0 else 0.0
+        )
         return Verdict(
-            unusual=p_normal < cfg.routine_confidence,
+            unusual=routine_probability < cfg.routine_confidence,
             size=size,
-            return_days=1 / mean_rate if mean_rate > 0 else float("inf"),
-            similar=count,
-            history_days=exposure,
-            pooled_rate=pooled,
+            days_between_similar=1 / mean_rate if mean_rate > 0 else float("inf"),
+            similar=similar_count,
+            observed_days=observed_days,
+            pooled_rate=pooled_rate,
             kind=kind,
-            p_normal=p_normal,
-            lasting_min=lasting_min,
+            routine_probability=routine_probability,
+            lasting_minutes=lasting_minutes,
         )
 
-    def _exposure(self, key: SeriesKey, now: datetime) -> float:
-        start = now - timedelta(days=self.cfg.horizon_days)
+    def _observed_days(self, key: SeriesKey, now: datetime) -> float:
+        start = now - timedelta(days=self.cfg.lookback_days)
         return self._covered_minutes(key, start, now) / (DAY / 60)
 
     def _covered_minutes(self, key: SeriesKey, start: datetime, end: datetime) -> int:
@@ -267,11 +301,11 @@ class Novelty:
             for _, mask in coverage_between(self.state.coverage.get(key, {}), start, end)
         )
 
-    def _pooled(
+    def _pooled_rate(
         self,
         kind: NoveltyKind,
         similar: Callable[[Episode], bool],
-        base: float,
+        default_rate: float,
         t: datetime,
         horizon: datetime,
         exclude: SeriesKey,
@@ -280,18 +314,18 @@ class Novelty:
         for key in sorted(self.state.coverage):
             if key == exclude or kind_of(key) != kind:
                 continue
-            exposure = self._exposure(key, t)
-            if exposure <= 0:
+            observed_days = self._observed_days(key, t)
+            if observed_days <= 0:
                 continue
             hits = sum(
                 1
                 for record in self.state.history.get(key, [])
                 if record.start >= horizon and similar(record)
             )
-            count += min(hits, self.cfg.pool_cap_per_day * exposure)
-            days += exposure
-        # The cold-start rate counts as one series-day, and each peer's influence is capped.
-        return (count + base) / (days + 1.0)
+            count += min(hits, self.cfg.peer_cap_per_day * observed_days)
+            days += observed_days
+        # The default rate counts as one extra day of peer data, and each peer's share is capped.
+        return (count + default_rate) / (days + 1.0)
 
 
 _POD = re.compile(r"-[0-9a-f]{8,10}-[0-9a-z]{5}$")

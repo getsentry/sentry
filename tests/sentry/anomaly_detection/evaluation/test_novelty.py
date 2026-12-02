@@ -41,10 +41,10 @@ def test_quiet_series_stays_sensitive_after_days_of_history() -> None:
 
     assert verdict.unusual
     assert verdict.similar == 0
-    assert verdict.history_days == 4.0
-    assert verdict.return_days == pytest.approx(12.0)
-    # With a 0.25/day base rate and two prior days, the posterior shape is 1/2.
-    assert verdict.p_normal == pytest.approx(math.erfc(math.sqrt(6 / 3)))
+    assert verdict.observed_days == 4.0
+    assert verdict.days_between_similar == pytest.approx(12.0)
+    # 0.25 default episodes per day, weighted as 2 days of data, gives a Gamma shape of 1/2.
+    assert verdict.routine_probability == pytest.approx(math.erfc(math.sqrt(6 / 3)))
 
 
 def test_limited_history_does_not_judge_an_episode_routine_on_the_mean_alone() -> None:
@@ -57,8 +57,8 @@ def test_limited_history_does_not_judge_an_episode_routine_on_the_mean_alone() -
     verdict = novelty.judge(episode, 14.5, t)
 
     assert verdict.similar == 1
-    assert verdict.return_days < 3.0
-    assert verdict.p_normal < 0.8
+    assert verdict.days_between_similar < 3.0
+    assert verdict.routine_probability < 0.8
     assert verdict.unusual
 
 
@@ -92,7 +92,7 @@ def test_repeated_episodes_become_routine_but_a_larger_one_is_rare() -> None:
     assert novelty.judge(next_episode, 60.0, next_episode.start).similar == 1
 
 
-def test_peers_contribute_to_the_prior_but_flapping_peers_are_capped() -> None:
+def test_peers_contribute_to_the_pooled_rate_but_flapping_peers_are_capped() -> None:
     novelty = Novelty()
     observe_window(novelty, FLAPPY, T0, T0 + timedelta(days=3))
     observe_window(novelty, QUIET, T0, T0 + timedelta(days=3))
@@ -107,9 +107,9 @@ def test_peers_contribute_to_the_prior_but_flapping_peers_are_capped() -> None:
     pooled = novelty.judge(episode, 9.0, t)
     cold = Novelty().judge(episode, 9.0, t)
 
-    assert pooled.history_days == cold.history_days == 0.0
+    assert pooled.observed_days == cold.observed_days == 0.0
     assert pooled.pooled_rate == pytest.approx((6 + cold.pooled_rate) / 4)
-    assert pooled.return_days < cold.return_days
+    assert pooled.days_between_similar < cold.days_between_similar
 
 
 def test_routine_size_can_become_unusual_by_duration() -> None:
@@ -133,11 +133,11 @@ def test_routine_size_can_become_unusual_by_duration() -> None:
     long = novelty.judge_duration(latest, 60, t + 60 * MINUTE)
     assert long.unusual
     assert long.similar == 0
-    assert long.lasting_min == 60
+    assert long.lasting_minutes == 60
     assert "lasting 60m+" in long.text()
 
 
-def test_prune_preserves_horizon_boundary_and_exposure() -> None:
+def test_prune_preserves_lookback_boundary_and_observed_days() -> None:
     novelty = Novelty()
     boundary = T0 + timedelta(days=1)
     end = boundary + timedelta(days=14)
@@ -151,7 +151,7 @@ def test_prune_preserves_horizon_boundary_and_exposure() -> None:
     episode = _episode(FLAPPY, t, 9.0)
     before = novelty.judge(episode, 9.0, t)
     assert before.similar == 1
-    assert before.history_days == 14.0
+    assert before.observed_days == 14.0
 
     novelty.prune(t)
 
@@ -159,7 +159,7 @@ def test_prune_preserves_horizon_boundary_and_exposure() -> None:
     assert novelty.state.history[FLAPPY] == [retained]
     assert novelty.judge(episode, 9.0, t) == before
     quiet = _episode(QUIET, t, 9.0)
-    assert novelty.judge(quiet, 9.0, t).history_days == 14.0
+    assert novelty.judge(quiet, 9.0, t).observed_days == 14.0
 
 
 @pytest.mark.parametrize(
@@ -186,5 +186,5 @@ def test_gaps_do_not_count_as_quiet_history_or_episode_duration() -> None:
 
     verdict = novelty.judge_duration(episode, 60, later)
 
-    assert verdict.history_days == pytest.approx(5 / 1440)
+    assert verdict.observed_days == pytest.approx(5 / 1440)
     assert verdict.similar == 0
