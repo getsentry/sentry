@@ -10,7 +10,7 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 
 import {GroupList} from 'sentry/components/issues/groupList';
 import {QueryCount} from 'sentry/components/queryCount';
-import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
+import {RELATIVE_PERIOD_LABELS} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import {escapeDoubleQuotes} from 'sentry/utils';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -244,8 +244,7 @@ export function ReleaseIssues({
 
     const {statsPeriod} = getReleaseParams({location, releaseBounds});
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const selectedTimePeriod = statsPeriod ? DEFAULT_RELATIVE_PERIODS[statsPeriod] : null;
+    const selectedTimePeriod = statsPeriod ? RELATIVE_PERIOD_LABELS[statsPeriod] : null;
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');

@@ -3,7 +3,7 @@ import moment from 'moment-timezone';
 
 import {DateTime, useTimezone} from '@sentry/scraps/dateTime';
 
-import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
+import {RELATIVE_PERIOD_LABELS} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
 
@@ -120,9 +120,7 @@ export function parseStatsPeriod(
  */
 export function getRelativeSummary(relative: string): string {
   try {
-    const defaultRelativePeriodString =
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      DEFAULT_RELATIVE_PERIODS[relative];
+    const defaultRelativePeriodString = RELATIVE_PERIOD_LABELS[relative];
 
     if (defaultRelativePeriodString) {
       return defaultRelativePeriodString;

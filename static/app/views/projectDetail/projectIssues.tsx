@@ -17,7 +17,7 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {QueryCount} from 'sentry/components/queryCount';
-import {DEFAULT_RELATIVE_PERIODS, DEFAULT_STATS_PERIOD} from 'sentry/constants';
+import {DEFAULT_STATS_PERIOD, RELATIVE_PERIOD_LABELS} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -142,8 +142,7 @@ export function ProjectIssues({organization, location, projectId, query = ''}: P
   function renderEmptyMessage() {
     const selectedTimePeriod = start
       ? null
-      : // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        DEFAULT_RELATIVE_PERIODS[statsPeriod || DEFAULT_STATS_PERIOD];
+      : RELATIVE_PERIOD_LABELS[statsPeriod || DEFAULT_STATS_PERIOD];
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');

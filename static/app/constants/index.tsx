@@ -480,6 +480,8 @@ export const DEFAULT_RELATIVE_PERIODS = {
   '90d': t('Last 90 days'),
 };
 
+export const RELATIVE_PERIOD_LABELS: Record<string, string> = DEFAULT_RELATIVE_PERIODS;
+
 const DEFAULT_STATS_INFO = {
   showExternalStats: false,
   showInternalStats: true,
