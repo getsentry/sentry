@@ -2150,14 +2150,18 @@ DEPRECATED_SCOPES = frozenset(DEPRECATED_SCOPE_TRANSLATIONS)
 # in it at request time (see sentry.auth.scope_bundles), so a scope added here reaches tokens
 # that already hold the bundle. Stored token scopes are never rewritten.
 SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
-    # Only granular scopes whose endpoints don't write, so the bundle stays read-only as it
-    # grows. Many read scopes also allow writes: membership:read can remove a member. The
-    # exception is recording a visit to a dashboard or saved query, which only updates
-    # visit metadata.
+    # Add a scope here only if it reliably means read-only: every endpoint method that accepts
+    # it reads and changes nothing. A `:read` name alone isn't enough, since many read scopes
+    # also allow writes (membership:read can remove a member). The only exceptions are the
+    # /visit/ endpoints, which record a visit in visit metadata, and dashboard generation, a
+    # POST that saves nothing. tests/sentry/auth/test_scope_bundles.py checks every endpoint.
     "bundle:read_only": frozenset(
         [
+            "alerts:read",
             "dashboard:read",
             "saved_query:read",
+            "seer:read",
+            "team:read",
             "user_preference:read",
         ]
     ),
@@ -2256,8 +2260,9 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to dashboards, saved queries, and your own stars, recent searches, and "
-            "dismissed prompts. Sentry may add more read-only access to this bundle.",
+            "Read access to alerts, dashboards, saved queries, Seer automations, teams, and your "
+            "own stars, recent searches, and dismissed prompts. Sentry may add more read-only "
+            "access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),

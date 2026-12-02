@@ -33,7 +33,14 @@ READ_ONLY_BUNDLE_WRITE_EXCEPTIONS = {
 
 
 def test_read_only_bundle_scopes() -> None:
-    assert READ_ONLY_BUNDLE == {"dashboard:read", "saved_query:read", "user_preference:read"}
+    assert READ_ONLY_BUNDLE == {
+        "alerts:read",
+        "dashboard:read",
+        "saved_query:read",
+        "seer:read",
+        "team:read",
+        "user_preference:read",
+    }
 
 
 def test_expand_adds_bundle_scopes() -> None:
