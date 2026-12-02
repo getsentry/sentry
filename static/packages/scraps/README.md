@@ -145,6 +145,9 @@ which [vercel.json](./vercel.json) builds from master with
 Then `pnpm dlx shadcn@latest add @sentry/scraps @sentry/scraps/button` installs
 the theme and a Scraps `Button` at `components/ui/scraps/button.tsx`.
 
+Scraps components read their theme from [`ScrapsProvider`](#scrapsprovider),
+so wrap the app in it before rendering them.
+
 ## Date and duration formatting
 
 Components and plain formatters share the same presentation options:
