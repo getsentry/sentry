@@ -4,7 +4,8 @@ on:
     paths:
       - '.pre-commit-config.yaml'
       - 'Makefile'
-      - '.github/workflows/development-environment.yml'
+      - '.github/actions/**'
+      - '.github/workflows/*.yml'
       - '.github/workflows/scripts/**'
       - 'requirements-*.txt'
       - 'pyproject.toml'

@@ -1,0 +1,54 @@
+name: arm64 venv caches
+# Pull request jobs run on Arm runners and master jobs run on x64, so a pull
+# request can't restore a venv that master saved and saves its own copy. Saving
+# the Arm venvs from master lets every pull request restore them instead.
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'uv.lock'
+      - '.python-version'
+      - '.github/workflows/arm64-venv-caches.yml'
+  schedule:
+    # The cache evicts the least recently used entries first, so a quiet stretch
+    # can drop these. This saves them again.
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  venv:
+    name: venv (${{ matrix.install-cmd }})
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # The cache key includes install-cmd, so this lists each one that
+        # pull request jobs use. arm64-venv-caches.test.ts checks it.
+        install-cmd:
+          - cd . && uv sync --frozen --active
+          - uv sync --frozen --active
+          - uv sync --only-dev --frozen --active
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+        with:
+          version: '0.13.7'
+          # we just cache the venv-dir directly in action-setup-venv
+          enable-cache: false
+
+      - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
+        with:
+          cache-dependency-path: uv.lock
+          install-cmd: ${{ matrix.install-cmd }}
