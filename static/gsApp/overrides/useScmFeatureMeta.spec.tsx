@@ -1,16 +1,19 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
+import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
-import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 
 import {useScmFeatureMeta} from 'getsentry/overrides/useScmFeatureMeta';
+import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
 describe('useScmFeatureMeta', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    SubscriptionStore.init();
   });
 
   it('returns dynamic volumes from billing-config response', async () => {
@@ -61,5 +64,32 @@ describe('useScmFeatureMeta', () => {
     expect(result.current.meta[ProductSolution.PERFORMANCE_MONITORING].volume).toBe(
       '5M spans / mo'
     );
+  });
+
+  it('reports a trial only for an org whose subscription is on one', async () => {
+    const organization = OrganizationFixture();
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-config/`,
+      query: {tier: 'default'},
+      body: BillingConfigFixture(PlanTier.AM3),
+    });
+    SubscriptionStore.set(
+      organization.slug,
+      SubscriptionFixture({organization, plan: 'am3_f'})
+    );
+
+    const {result} = renderHookWithProviders(useScmFeatureMeta, {organization});
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.hasActiveTrial).toBe(false);
+
+    act(() =>
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({organization, plan: 'am3_t'})
+      )
+    );
+
+    expect(result.current.hasActiveTrial).toBe(true);
   });
 });

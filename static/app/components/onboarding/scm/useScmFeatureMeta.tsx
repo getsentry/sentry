@@ -21,6 +21,7 @@ export type FeatureMeta = {
 };
 
 export type UseScmFeatureMetaResult = {
+  hasActiveTrial: boolean;
   isLoading: boolean;
   meta: Record<ProductSolution, FeatureMeta>;
 };
@@ -88,16 +89,17 @@ export const FALLBACK_FEATURE_META: Record<ProductSolution, FeatureMeta> = {
 };
 
 function useFallbackScmFeatureMeta(): UseScmFeatureMetaResult {
-  return {meta: FALLBACK_FEATURE_META, isLoading: false};
+  return {meta: FALLBACK_FEATURE_META, isLoading: false, hasActiveTrial: false};
 }
 
 /**
- * Returns the per-product metadata used to render SCM onboarding feature cards.
+ * Returns the per-product metadata used to render SCM onboarding feature cards,
+ * and whether the org is on a trial.
  *
  * The implementation lives in gsApp; it reads the active org's billing-config
  * to keep the volume strings aligned with the actual free-plan limits. On
  * self-hosted, where gsApp isn't bundled, the static FALLBACK_FEATURE_META is
- * returned with isLoading=false.
+ * returned with isLoading=false and no trial.
  */
 export function useScmFeatureMeta(): UseScmFeatureMetaResult {
   const hook =

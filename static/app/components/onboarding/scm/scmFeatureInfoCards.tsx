@@ -17,6 +17,10 @@ interface ScmFeatureInfoCardsProps {
   disabledProducts: DisabledProducts;
   featureMeta: Record<ProductSolution, FeatureMeta>;
   isOnboarding: boolean;
+  /**
+   * Shown beside each card's volume, saying when or on which plan it applies.
+   */
+  volumeLabel: string;
   isVolumeLoading?: boolean;
 }
 
@@ -30,6 +34,7 @@ export function ScmFeatureInfoCards({
   disabledProducts,
   featureMeta,
   isOnboarding,
+  volumeLabel,
   isVolumeLoading,
 }: ScmFeatureInfoCardsProps) {
   return (
@@ -79,7 +84,7 @@ export function ScmFeatureInfoCards({
                   <Separator orientation="horizontal" borderColor="primary" />
                   <Flex align="center" justify="between" gap="md">
                     <Text variant="muted" size="sm">
-                      {t('After 14 days')}
+                      {volumeLabel}
                     </Text>
                     {isVolumeLoading ? (
                       <Placeholder height="18px" width="88px" />
