@@ -136,6 +136,21 @@ export type CheckoutAddOns = Partial<Record<AddOnCategory, Pick<AddOn, 'enabled'
 
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
+/**
+ * A package line item with no data category, such as Seer credits. Plan
+ * categories can't name these, so admin provisioning reads them from here.
+ */
+export type PlanLineItem = {
+  /**
+   * Reserved amount the package includes, in the line item's display units
+   */
+  defaultReserved: number;
+  name: string;
+  plural: string;
+  uid: string;
+  unit: string;
+};
+
 export type Plan = {
   addOnCategories: Partial<Record<AddOnCategory, AddOnCategoryInfo>>;
   allowOnDemand: boolean;
@@ -173,6 +188,10 @@ export type Plan = {
       {plural: string; singular: string; unitType?: 'microCents'}
     >
   >;
+  /**
+   * Only billing platform plans have these
+   */
+  lineItems?: PlanLineItem[];
 };
 
 type PendingChanges = {

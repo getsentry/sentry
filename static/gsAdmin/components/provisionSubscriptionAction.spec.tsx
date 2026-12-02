@@ -581,6 +581,83 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.getByDisplayValue('0.84')).toBeInTheDocument();
   });
 
+  it('provisions line items without a data category', async () => {
+    const seerCreditsUid = '00000000-0000-4000-8000-000000000002';
+    const planId = '00000000-0000-4000-8000-000000000003-1';
+    const legacyPlan = mockBillingConfig.planList.find(
+      plan => plan.id === 'am3_business_ent'
+    )!;
+    const platformBillingConfig = BillingConfigFixture(PlanTier.AM3);
+    platformBillingConfig.planList = [
+      {
+        ...legacyPlan,
+        id: planId,
+        name: 'Enterprise (Business), Seer Credits',
+        lineItems: [
+          {
+            uid: seerCreditsUid,
+            name: 'Seer Credit',
+            plural: 'Seer Credits',
+            unit: 'credits',
+            defaultReserved: 500,
+          },
+        ],
+      },
+    ];
+    const am3Sub = SubscriptionFixture({organization: mockOrg, plan: 'am3_f'});
+    triggerProvisionSubscription({
+      subscription: am3Sub,
+      orgId: am3Sub.slug,
+      onSuccess,
+      billingConfig: platformBillingConfig,
+    });
+
+    await loadModal();
+
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Plan'}),
+      `Enterprise (Business), Seer Credits (${planId})`
+    );
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Billing Interval'}),
+      'Annual'
+    );
+    await selectEvent.select(
+      await screen.findByRole('combobox', {name: 'Billing Type'}),
+      'Invoiced'
+    );
+    await clickCheckbox('Apply Changes To Current Subscription');
+
+    expect(getSpinbutton('Reserved Seer Credits')).toHaveValue(500);
+
+    typeNumForField('Reserved Seer Credits', '20000');
+    typeNumForMatchingFields('Price for', '0', false);
+    typeNumForField('Price for Seer Credits', '3000');
+    typeNumForField('Annual Contract Value', '3000');
+
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/customers/${mockOrg.slug}/provision-subscription/`,
+      method: 'POST',
+      body: {},
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Submit'}));
+
+    await waitFor(() => {
+      expect(updateMock).toHaveBeenCalledWith(
+        `/customers/${mockOrg.slug}/provision-subscription/`,
+        expect.objectContaining({
+          method: 'POST',
+          data: expect.objectContaining({
+            plan: planId,
+            customPrice: 300000,
+            lineItems: [{uid: seerCreditsUid, reserved: 20000, customPrice: 300000}],
+          }),
+        })
+      );
+    });
+  }, 15_000);
+
   it('select am enterprise enables custom prices', async () => {
     triggerProvisionSubscription({
       subscription: mockSub,
