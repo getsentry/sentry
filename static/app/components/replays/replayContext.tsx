@@ -243,7 +243,7 @@ export function Provider({
   const oldEvents = usePrevious(events);
   // Note we have to check this outside of hooks, see `usePrevious` comments
   const hasNewEvents = !hasSameFrames(events, oldEvents);
-  const replayerRef = useRef<Replayer | null>(null);
+  const replayerRef = useRef<Replayer | VideoReplayerWithInteractions | null>(null);
   const [dimensions, setDimensions] = useState({height: 0, width: 0});
   const [isPlaying, setIsPlaying] = useState(false);
   const [finishedAtMS, setFinishedAtMS] = useState(-1);
@@ -391,7 +391,10 @@ export function Provider({
           return;
         }
 
-        if (replayerRef.current.iframe.contentDocument?.body?.childElementCount === 0) {
+        if (
+          'iframe' in replayerRef.current &&
+          replayerRef.current.iframe.contentDocument?.body?.childElementCount === 0
+        ) {
           // If this is true, then no need to clear old iframe as nothing was rendered
           return;
         }
@@ -490,10 +493,6 @@ export function Provider({
         // common to both
         root,
       });
-      // `.current` is marked as readonly, but it's safe to set the value from
-      // inside a `useEffect` hook.
-      // See: https://reactjs.org/docs/hooks-faq.html#is-there-something-like-instance-variables
-      // @ts-expect-error TS(2540): Cannot assign to 'current' because it is a read-on... Remove this comment to see the full error message
       replayerRef.current = inst;
       applyInitialOffset();
       return inst;
@@ -560,7 +559,7 @@ export function Provider({
 
       if (play) {
         replayer.play(getCurrentPlayerTime());
-      } else if (seek) {
+      } else if (seek || !('wrapper' in replayer)) {
         replayer.pause(getCurrentPlayerTime());
       } else {
         replayer.pause();
@@ -620,7 +619,7 @@ export function Provider({
   // For non-video (e.g. rrweb) replays, initialize the player
   useEffect(() => {
     if (!isVideoReplay && events) {
-      if (replayerRef.current) {
+      if (replayerRef.current && 'wrapper' in replayerRef.current) {
         // If it's already been initialized, we still call initRoot, which
         // should clear out existing dom element
         initRoot(replayerRef.current.wrapper.parentElement as RootElem);
@@ -702,7 +701,10 @@ export function Provider({
           restart,
           setCurrentTime,
           togglePlayPause,
-          getMirror: () => replayerRef.current?.getMirror() ?? null,
+          getMirror: () => {
+            const replayer = replayerRef.current;
+            return replayer && 'getMirror' in replayer ? replayer.getMirror() : null;
+          },
         }}
       >
         {children}

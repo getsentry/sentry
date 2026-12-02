@@ -38,7 +38,7 @@ export interface VideoReplayerConfig {
   /**
    * Not supported, only here to maintain compat w/ rrweb player
    */
-  skipInactive: false;
+  skipInactive: boolean;
   /**
    * Video playback speed
    */

@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {Replayer, ReplayerEvents} from '@sentry/rrweb';
 import {RawReplayErrorFixture} from 'sentry-fixture/replay/error';
 import {
@@ -34,7 +35,7 @@ jest.mock('@sentry/rrweb', () => {
           config: {skipInactive: false, speed: 1},
           destroy: jest.fn(),
           getCurrentTime: mockGetCurrentTime,
-          getMirror: () => null,
+          getMirror: () => ({getId: () => -1, getNode: () => null}),
           iframe: document.createElement('iframe'),
           on: jest.fn((event: string, handler: (arg: any) => void) => {
             mockReplayerHandlers.set(event, handler);
@@ -70,12 +71,32 @@ jest.mock('sentry/components/replays/videoReplayerWithInteractions', () => ({
 const startedAt = new Date('2023-12-25T00:00:00');
 
 function TestPlayer() {
-  const {currentTime, fastForwardSpeed, setRoot, togglePlayPause} = useReplayContext();
+  const {
+    addHighlight,
+    currentTime,
+    fastForwardSpeed,
+    getMirror,
+    setRoot,
+    togglePlayPause,
+  } = useReplayContext();
+  const [result, setResult] = useState('');
 
   return (
     <div ref={setRoot}>
       <button onClick={() => togglePlayPause(true)}>Play</button>
       <button onClick={() => togglePlayPause(false)}>Pause</button>
+      <button
+        onClick={() => {
+          addHighlight({nodeIds: [1]});
+          setResult('highlighted');
+        }}
+      >
+        Highlight
+      </button>
+      <button onClick={() => setResult(getMirror() ? 'mirror' : 'no mirror')}>
+        Get mirror
+      </button>
+      <span>Result: {result}</span>
       <span>Fast forward: {fastForwardSpeed}</span>
       <span>Current time: {currentTime}</span>
     </div>
@@ -392,6 +413,45 @@ describe('replayContext', () => {
     );
 
     expect(Replayer).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips the highlight when the replay is a video', async () => {
+    renderPlayer({video: true});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Highlight'}));
+
+    expect(screen.getByText('Result: highlighted')).toBeInTheDocument();
+  });
+
+  it('returns the mirror when the replay is not a video', async () => {
+    renderPlayer();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Get mirror'}));
+
+    expect(screen.getByText('Result: mirror')).toBeInTheDocument();
+  });
+
+  it('returns no mirror when the replay is a video', async () => {
+    renderPlayer({video: true});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Get mirror'}));
+
+    expect(screen.getByText('Result: no mirror')).toBeInTheDocument();
+  });
+
+  it('renders the player when a video replay starts with a highlight', () => {
+    render(
+      <ReplayContextProvider
+        analyticsContext=""
+        isFetching={false}
+        replay={makeReader({attachments: [VideoFrameEventFixture()]})}
+        initialTimeOffsetMs={{offsetMs: 1_000, highlight: {nodeIds: [1]}}}
+      >
+        <TestPlayer />
+      </ReplayContextProvider>
+    );
+
+    expect(screen.getByRole('button', {name: 'Highlight'})).toBeInTheDocument();
   });
 
   it('keeps the fast forward speed when the tab stays visible while skipping', async () => {

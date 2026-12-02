@@ -8,8 +8,10 @@ import {
   removeHighlightedNode,
 } from 'sentry/utils/replays/highlightNode';
 
+import type {VideoReplayerWithInteractions} from './videoReplayerWithInteractions';
+
 interface Props {
-  replayerRef: RefObject<Replayer | null>;
+  replayerRef: RefObject<Replayer | VideoReplayerWithInteractions | null>;
 }
 
 type HighlightParams = Parameters<typeof highlightNode>[1];
@@ -19,7 +21,7 @@ export function useReplayHighlighting({replayerRef}: Props) {
   const highlightCallback = useCallback(
     (params: HighlightParams) => {
       const replayer = replayerRef.current;
-      if (!replayer) {
+      if (!replayer || !('getMirror' in replayer)) {
         return;
       }
 
@@ -30,7 +32,7 @@ export function useReplayHighlighting({replayerRef}: Props) {
 
   const clearAllHighlightsCallback = useCallback(() => {
     const replayer = replayerRef.current;
-    if (!replayer) {
+    if (!replayer || !('getMirror' in replayer)) {
       return;
     }
 
@@ -40,7 +42,7 @@ export function useReplayHighlighting({replayerRef}: Props) {
   const removeHighlightCallback = useCallback(
     (params: RemoveParams) => {
       const replayer = replayerRef.current;
-      if (!replayer) {
+      if (!replayer || !('getMirror' in replayer)) {
         return;
       }
 
