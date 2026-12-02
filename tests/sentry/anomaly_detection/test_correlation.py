@@ -19,11 +19,11 @@ from sentry.anomaly_detection.correlation.correlator import AnomalyAction, Corre
 from sentry.anomaly_detection.correlation.footprint import (
     FOOTPRINT_DEFERRED,
     CallEdge,
-    Footprint,
     FootprintResult,
     SliceStats,
+    TraceFootprint,
     service_of,
-    slice_of,
+    service_slice_of,
 )
 from sentry.anomaly_detection.correlation.shared_dependencies import (
     SharedDependencyConfig,
@@ -72,9 +72,9 @@ class _Traces:
         return self.footprints.get(episode.key)
 
 
-def _checkout_footprint(target: SeriesKey = ORDERS, share: float = 0.8) -> Footprint:
-    return Footprint(
-        slices={slice_of(target): SliceStats(share, 100)},
+def _checkout_footprint(target: SeriesKey = ORDERS, share: float = 0.8) -> TraceFootprint:
+    return TraceFootprint(
+        slices={service_slice_of(target): SliceStats(share, 100)},
         edges=Counter(
             {CallEdge(service_of(CHECKOUT), "orders.example.com", service_of(target)): 2}
         ),
@@ -271,8 +271,8 @@ def test_routine_escalation_sets_urgency_when_opening_without_an_anomaly() -> No
 def test_common_cause_merges_anomalies_and_remaps_members() -> None:
     cart = SeriesKey(3, "production", Signal.ENDPOINTS, LATENCY, "/cart")
     checkout, cart_event, orders = _episode(CHECKOUT), _episode(cart), _episode(ORDERS)
-    cart_footprint = Footprint(
-        slices={slice_of(ORDERS): SliceStats(1, 100)},
+    cart_footprint = TraceFootprint(
+        slices={service_slice_of(ORDERS): SliceStats(1, 100)},
         edges=Counter({CallEdge(service_of(cart), "orders.example.com", service_of(ORDERS)): 1}),
     )
     correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint(), cart: cart_footprint}))

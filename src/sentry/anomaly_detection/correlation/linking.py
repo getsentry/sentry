@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 from sentry.anomaly_detection.contracts import Episode, Metric, SeriesKey, Signal
 from sentry.anomaly_detection.correlation import call_graph
-from sentry.anomaly_detection.correlation.footprint import Footprint, service_of, slice_of
+from sentry.anomaly_detection.correlation.call_graph import CallDirection
+from sentry.anomaly_detection.correlation.footprint import (
+    TraceFootprint,
+    is_service_wide,
+    service_of,
+    service_slice_of,
+)
 from sentry.anomaly_detection.correlation.shared_dependencies import PairStats, SharedDeps
 
 if TYPE_CHECKING:
@@ -43,15 +49,15 @@ class _Evidence(Protocol):
 
     def footprint(
         self, member: MemberState, observation_minute: datetime, /
-    ) -> Footprint | None: ...
+    ) -> TraceFootprint | None: ...
 
-    def order(
+    def direction(
         self,
-        reference_key: SeriesKey,
-        compared_key: SeriesKey,
-        footprints: Sequence[Footprint | None] = (),
+        from_key: SeriesKey,
+        to_key: SeriesKey,
+        footprints: Sequence[TraceFootprint | None] = (),
         /,
-    ) -> int | None: ...
+    ) -> CallDirection | None: ...
 
 
 @dataclass(frozen=True)
@@ -98,8 +104,8 @@ def link(
     existing_family = _family(existing_key, error_signals)
     same_family = incoming_family == existing_family
     failure_pair = incoming_family == existing_family == "failure"
-    incoming_total = call_graph.is_project_level(incoming_key)
-    existing_total = call_graph.is_project_level(existing_key)
+    incoming_total = is_service_wide(incoming_key)
+    existing_total = is_service_wide(existing_key)
     failure_totals = failure_pair and incoming_total and existing_total
     if incoming_key == existing_key:
         if incoming.change_type != existing.change_type and overlap(incoming, existing, tolerance):
@@ -108,7 +114,7 @@ def link(
             return Link(existing_member, "alias", 1.0, "same series restarted")
     if (
         not incoming_total
-        and slice_of(incoming_key) == slice_of(existing_key)
+        and service_slice_of(incoming_key) == service_slice_of(existing_key)
         and onset_gap <= tolerance
         and overlap(incoming, existing, tolerance)
     ):
@@ -158,10 +164,10 @@ def link(
     )
     # A trace tie rejected on timing must not fall through to weaker evidence.
     if trace_share is not None:
-        direction = evidence.order(
+        direction = evidence.direction(
             incoming_key, existing_key, (incoming_member.footprint, existing_member.footprint)
         )
-        if direction == call_graph.DOWNSTREAM:
+        if direction == CallDirection.DOWNSTREAM:
             # The incoming change is the existing member's effect.
             if existing_onset > incoming_onset + tolerance or (
                 incoming.start < existing_onset - tolerance and onset_gap > tolerance
@@ -183,7 +189,7 @@ def link(
                 True,
             )
 
-        if direction == call_graph.UPSTREAM:
+        if direction == CallDirection.UPSTREAM:
             # The incoming change must explain the existing member.
             existing_worsened = any(
                 worse_near(existing, when, tolerance, observation_minute)
@@ -236,11 +242,11 @@ def link(
         if onset_gap <= (tolerance if same_family else cfg.co_onset):
             return Link(existing_member, "sibling", 1.0, "same service, nearby onset")
     elif onset_gap <= cfg.co_onset and failure_totals:
-        direction = evidence.order(incoming_key, existing_key)
+        direction = evidence.direction(incoming_key, existing_key)
         if direction is not None:
             return Link(
                 existing_member,
-                "effect" if direction == call_graph.DOWNSTREAM else "cause",
+                "effect" if direction == CallDirection.DOWNSTREAM else "cause",
                 0.5,
                 "errors along a known call path",
             )
@@ -260,7 +266,7 @@ def _trace_share(
         footprint = evidence.footprint(source, observation_minute)
         if footprint is None:
             continue
-        if call_graph.is_project_level(target.episode.key) and not (
+        if is_service_wide(target.episode.key) and not (
             failure_pair and _error_path(source.episode.key, target.episode.key, footprint)
         ):
             continue
@@ -295,11 +301,14 @@ def is_downstream_support(
 ) -> bool:
     episode = source.episode
     tolerance = evidence.cfg.tolerance
-    if abs(routine.start - onset(episode)) > tolerance or call_graph.is_project_level(routine.key):
+    if abs(routine.start - onset(episode)) > tolerance or is_service_wide(routine.key):
         return False
     footprint = evidence.footprint(source, t)
     stats = footprint.touches(routine.key, evidence.cfg.min_share) if footprint else None
-    if not stats or evidence.order(episode.key, routine.key, (footprint,)) != call_graph.DOWNSTREAM:
+    if (
+        not stats
+        or evidence.direction(episode.key, routine.key, (footprint,)) != CallDirection.DOWNSTREAM
+    ):
         return False
     if routine.key.metric == Metric.P95_DURATION and (
         stats.p95_ms is None
@@ -355,9 +364,11 @@ def _comovement(
         return None
 
 
-def _error_path(source: SeriesKey, target: SeriesKey, footprint: Footprint) -> bool:
+def _error_path(source: SeriesKey, target: SeriesKey, footprint: TraceFootprint) -> bool:
     caller, callee = service_of(source), service_of(target)
-    return caller != callee and callee in call_graph.CallGraph(footprint.edges).reachable(caller)
+    if caller == callee:
+        return False
+    return callee in call_graph.CallGraph(footprint.edges).services_called_by(caller)
 
 
 def onset(episode: Episode) -> datetime:

@@ -22,14 +22,16 @@ from sentry.anomaly_detection.contracts import (
     Urgency,
 )
 from sentry.anomaly_detection.correlation import call_graph, linking
+from sentry.anomaly_detection.correlation.call_graph import CallDirection
 from sentry.anomaly_detection.correlation.footprint import (
     DEPENDENCY_SIGNALS,
     FOOTPRINT_DEFERRED,
     CallEdge,
-    Footprint,
     FootprintResult,
+    TraceFootprint,
+    is_service_wide,
     service_of,
-    slice_of,
+    service_slice_of,
 )
 from sentry.anomaly_detection.correlation.shared_dependencies import SharedDeps
 from sentry.anomaly_detection.evaluation.novelty import mask_dim, size_of
@@ -66,7 +68,7 @@ class MemberState:
     ratio: float
     escalated: bool = False
     closed_at: datetime | None = None
-    footprint: Footprint | None = None
+    footprint: TraceFootprint | None = None
     footprint_loaded: bool = False
     representative: EpisodeKey | None = None
     routine: bool = False
@@ -213,7 +215,7 @@ class Correlator:
         # Place causes observed in the same minute before their effects.
         opened.sort(
             key=lambda m: (
-                -self._call_graph.position(m.episode.key),
+                -self._call_graph.call_path_sort_key(m.episode.key),
                 m.episode.start,
                 episode_key(m.episode),
             )
@@ -655,8 +657,8 @@ class Correlator:
                 # Ordering may build a call graph, so only order related pairs.
                 if (
                     related
-                    and self.order(key, other_key, (footprint, other.footprint))
-                    == call_graph.DOWNSTREAM
+                    and self.direction(key, other_key, (footprint, other.footprint))
+                    == CallDirection.DOWNSTREAM
                 ):
                     return True
             return False
@@ -678,8 +680,8 @@ class Correlator:
             (m for m in candidates if m.episode.start <= earliest + self.cfg.tolerance),
             key=lambda m: (
                 size_of(m.ratio),
-                self._call_graph.position(m.episode.key),
-                not call_graph.is_project_level(m.episode.key),
+                self._call_graph.call_path_sort_key(m.episode.key),
+                not is_service_wide(m.episode.key),
             ),
         )
         key = best.episode.key
@@ -726,7 +728,7 @@ class Correlator:
                 return True
         return False
 
-    def footprint(self, member: MemberState, observation_minute: datetime) -> Footprint | None:
+    def footprint(self, member: MemberState, observation_minute: datetime) -> TraceFootprint | None:
         """The member's trace footprint, loaded once; also learns the call map from it."""
         if self.footprints is not None and not member.footprint_loaded:
             footprint = self.footprints.footprint(
@@ -752,20 +754,20 @@ class Correlator:
     @property
     def _call_graph(self) -> call_graph.CallGraph:
         if self._graph is None:
-            self._graph = call_graph.CallGraph(self.state.edges, majority=True)
+            self._graph = call_graph.CallGraph(self.state.edges, majority_direction_only=True)
         return self._graph
 
-    def order(
+    def direction(
         self,
-        reference_key: SeriesKey,
-        compared_key: SeriesKey,
-        footprints: Sequence[Footprint | None] = (),
-    ) -> int | None:
+        from_key: SeriesKey,
+        to_key: SeriesKey,
+        footprints: Sequence[TraceFootprint | None] = (),
+    ) -> CallDirection | None:
         # Prefer direction observed in the affected traces to the historical call map.
-        direction = call_graph.observed_order(reference_key, compared_key, footprints)
+        direction = call_graph.observed_direction(from_key, to_key, footprints)
         if direction is not None:
             return direction
-        return self._call_graph.order(reference_key, compared_key)
+        return self._call_graph.direction(from_key, to_key)
 
 
 class _Emit(Protocol):
@@ -833,14 +835,14 @@ _TOTAL_NOUNS = {
 
 
 def _localize(key: SeriesKey) -> str:
-    if not call_graph.is_project_level(key):
+    if not is_service_wide(key):
         return f"{service_of(key)} {_SLICE_NOUNS[key.signal]} {mask_dim(key.dim_value)}"
     if key.signal == Signal.NEW_ISSUE:
         return f"{service_of(key)} new issue {key.dim_value}"
     return f"{service_of(key)} {_TOTAL_NOUNS.get(key.signal, key.signal)} (service-wide)"
 
 
-def _scope_footprint(footprint: Footprint, keep: set[int]) -> None:
+def _scope_footprint(footprint: TraceFootprint, keep: set[int]) -> None:
     """Forget trace evidence about services of projects outside `keep`."""
     for part in [part for part in footprint.slices if part.service.project_id not in keep]:
         del footprint.slices[part]
@@ -849,10 +851,10 @@ def _scope_footprint(footprint: Footprint, keep: set[int]) -> None:
             del footprint.edges[edge]
 
 
-def _waiting_on(key: SeriesKey, footprint: Footprint | None) -> str | None:
+def _waiting_on(key: SeriesKey, footprint: TraceFootprint | None) -> str | None:
     if key.signal != Signal.ENDPOINTS or footprint is None:
         return None
-    own = footprint.slices.get(slice_of(key))
+    own = footprint.slices.get(service_slice_of(key))
     if own is None or not own.p95_ms:
         return None
     waits = [
