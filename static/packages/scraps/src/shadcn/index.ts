@@ -110,5 +110,8 @@ export function generateShadcnRegistry() {
     ],
   };
 
-  return {$schema: 'https://ui.shadcn.com/schema/registry.json', items: [item, button]};
+  return {
+    $schema: 'https://ui.shadcn.com/schema/registry.json',
+    items: [item, button] as const,
+  };
 }

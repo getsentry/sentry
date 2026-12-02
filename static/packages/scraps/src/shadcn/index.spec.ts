@@ -19,8 +19,8 @@ describe('generateShadcnRegistry', () => {
   it('only references variables that theme.css declares', () => {
     const css = readFileSync(path.join(__dirname, '../theme/variables.css'), 'utf8');
     const values = [
-      ...Object.values(item!.cssVars.theme),
-      ...Object.values(item!.cssVars.light),
+      ...Object.values(item.cssVars.theme),
+      ...Object.values(item.cssVars.light),
     ];
 
     for (const value of values) {
@@ -32,10 +32,10 @@ describe('generateShadcnRegistry', () => {
   });
 
   it('points Tailwind colors at the same variables as the shadcn aliases', () => {
-    const {radius: _radius, ...colors} = item!.cssVars.light;
+    const {radius: _radius, ...colors} = item.cssVars.light;
 
     for (const [name, value] of Object.entries(colors)) {
-      expect(item!.cssVars.theme).toHaveProperty(`color-${name}`, value);
+      expect(item.cssVars.theme).toHaveProperty(`color-${name}`, value);
     }
   });
 });
