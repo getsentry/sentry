@@ -20,9 +20,10 @@ describe('SimilarIssuesDrawer', () => {
   const group = GroupFixture();
   const initialRouterConfig: RouterConfig = {
     location: {
-      pathname: `/organizations/${organization.slug}/issues/${group.id}/similar/`,
+      pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
+      query: {drawer: 'similar'},
     },
-    route: '/organizations/:orgId/issues/:groupId/similar/',
+    route: '/organizations/:orgId/issues/:groupId/',
   };
   let mockSimilarIssues: jest.Mock;
 

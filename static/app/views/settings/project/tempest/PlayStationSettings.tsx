@@ -105,7 +105,7 @@ export function PlayStationSettings({organization, project}: Props) {
         error_count: credentialErrors.length,
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [credentialErrors]);
 
   const isSetupInstructionsOpen = setupInstructions ?? false;

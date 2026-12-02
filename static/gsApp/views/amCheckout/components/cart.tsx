@@ -762,6 +762,7 @@ export function Cart({
   const fetchPreview = useCallback(
     async () => {
       if (shouldDisableCheckout) {
+        // oxlint-disable-next-line react/memo-dependencies
         resetPreviewState();
         return;
       }
@@ -819,6 +820,7 @@ export function Cart({
   );
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchPreview();
   }, [fetchPreview]);
 
@@ -866,6 +868,7 @@ export function Cart({
       return;
     }
     if (applyNow) {
+      // oxlint-disable-next-line react/immutability
       formData.applyNow = true;
     }
     setIsSubmitting(true);

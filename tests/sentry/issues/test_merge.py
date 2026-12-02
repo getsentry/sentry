@@ -18,7 +18,6 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
-from sentry.models.groupinbox import GroupInboxReason, add_group_to_inbox
 from sentry.testutils.cases import TestCase
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
@@ -35,7 +34,6 @@ class HandleIssueMergeTest(TestCase):
             group = self.create_group(
                 status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.ONGOING
             )
-            add_group_to_inbox(group, GroupInboxReason.NEW)
             self.groups.append(group)
 
     @patch("sentry.tasks.merge.start_merge_groups.delay")
@@ -64,7 +62,6 @@ class HandleIssueMergeTest(TestCase):
         group = Group.objects.create(
             project=self.project, type=PerformanceNPlusOneGroupType.type_id
         )
-        add_group_to_inbox(group, GroupInboxReason.NEW)
         self.groups.append(group)
 
         with pytest.raises(rest_framework.exceptions.ValidationError) as e:

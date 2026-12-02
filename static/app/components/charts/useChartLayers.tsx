@@ -15,6 +15,7 @@ import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/
 
 import type {AnnotationItem, AnnotationKind} from './annotations/types';
 import {useAnnotationItems} from './annotations/useAnnotationItems';
+import type {AnnotationBucket} from './bands/bucketAnnotations';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
 const RELEASES_LAYER = 'releases';
@@ -205,7 +206,8 @@ export function useChartLayers({
 
   const {openContextDrawer} = droppedData;
   const onAnnotationClick = useCallback(
-    () => openContextDrawer({tab: 'annotations', section: 'activity'}),
+    ({start, end}: AnnotationBucket) =>
+      openContextDrawer({tab: 'annotations', focus: {start, end}}),
     [openContextDrawer]
   );
 
