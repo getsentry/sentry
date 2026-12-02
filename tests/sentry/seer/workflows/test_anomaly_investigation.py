@@ -7,7 +7,9 @@ from uuid import uuid4
 import pytest
 from rest_framework.response import Response
 
+from sentry.anomaly_detection.detector import MinuteDecisions
 from sentry.constants import ObjectStatus
+from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.workflow_runtime import create_run
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -26,9 +28,14 @@ from sentry.seer.workflows.anomaly_investigation import (
 )
 from sentry.seer.workflows.base import SelectedProjects
 from sentry.seer.workflows.workflow import SeerWorkflow
+from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import ActorType, get_viewer_context
+from sentry.workflow_engine.models import DataPacket
+from sentry.workflow_engine.processors.detector import process_detectors
+from sentry.workflow_engine.types import DetectorType
+from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
 
 DETECTED_AT = datetime(2024, 3, 1, 3, 10, tzinfo=UTC)
 EVIDENCE = {
@@ -75,6 +82,7 @@ class StartAnomalyInvestigationTest(TestCase):
 
     def seer(self, status: int = 201, *, save_run: bool = True) -> AbstractContextManager[object]:
         def respond(method: str, path: str, *, operation: str, data: Any) -> Response:
+            assert (method, path) == ("POST", "/runs")
             viewer = get_viewer_context()
             assert viewer is not None
             self.requests.append({"data": data, "viewer": viewer})
@@ -86,20 +94,24 @@ class StartAnomalyInvestigationTest(TestCase):
                         "id": str(uuid4()),
                         "request_id": data["requestId"],
                         "workflow_id": str(uuid4()),
-                        "input": {},
+                        "input": data["input"],
                         "organization_id": self.organization.id,
-                        # create_run doesn't take service account owners yet.
                         "execution_identity": {
-                            "actor_type": "user",
-                            "actor_id": self.user.id,
+                            "actor_type": viewer.actor.type,
+                            "actor_id": viewer.actor.actor_id,
                             "organization_id": self.organization.id,
                         },
                         "max_attempts": 1,
-                        "status": "running",
+                        "status": "succeeded",
                     },
-                    {"name": "Example", "nodes": {"scan": {}}, "output": "$scan"},
+                    {
+                        "name": data["workflow"],
+                        "nodes": {"scan": {}},
+                        "output": "$scan",
+                        "notebook": True,
+                    },
                     [],
-                    {"projectIds": []},
+                    {"projectIds": data["input"]["projectIds"]},
                 )
             return Response({"id": "run"}, status=status)
 
@@ -145,6 +157,37 @@ class StartAnomalyInvestigationTest(TestCase):
         ids = [request["data"]["requestId"] for request in self.requests]
         assert len(ids) == 2
         assert ids[0] != ids[1]
+
+    def test_detector_open_reaches_the_named_workflow(self) -> None:
+        detector = self.create_detector(
+            project=self.project, type=DetectorType.ANOMALY_DETECTION.value, config={}
+        )
+        decision = anomaly_decision(self.project.id, DETECTED_AT)
+        packet = DataPacket(
+            source_id=str(detector.id),
+            packet=MinuteDecisions(minute=DETECTED_AT, decisions={decision.group_key: decision}),
+        )
+        with self.seer(), self.tasks(), outbox_runner():
+            process_detectors(packet, [detector])
+            process_detectors(packet, [detector])
+
+        (request,) = self.requests
+        body = request["data"]
+        assert body["workflow"] == "adv2_fast_then_full"
+        assert body["input"]["projectIds"] == [self.project.id]
+        assert body["input"]["detectorId"] == detector.id
+        assert body["input"]["seed"]["groupKey"] == decision.group_key
+        assert body["input"]["seed"]["evidence"] == decision.evidence
+        assert request["viewer"].actor.type == ActorType.SERVICE_ACCOUNT
+        config = self.automation()
+        run = WorkflowRun.objects.get(organization=self.organization, request_id=body["requestId"])
+        assert (
+            run.service_account_id == config.service_account_id == request["viewer"].actor.actor_id
+        )
+        link = SeerWorkflowOutputLink.objects.get(execution__run__workflow_config=config)
+        assert link.notebook_id == run.checkpoint["notebook_id"]
+        assert link.notebook is not None
+        assert link.notebook.created_by_service_account_id == config.service_account_id
 
     def test_respects_a_disabled_automation(self) -> None:
         with self.seer():

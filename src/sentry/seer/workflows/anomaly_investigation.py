@@ -148,6 +148,7 @@ def build_workflow_input(
     evidence_lines: Sequence[str],
     detected_at: datetime,
     environment: str | None,
+    group_key: str | None = None,
 ) -> dict[str, Any]:
     """The anomaly as a breached-metric source, which Seer's workflow input accepts.
 
@@ -191,6 +192,7 @@ def build_workflow_input(
         "baselinePeriod": {"start": baseline_start.isoformat(), "end": started.isoformat()},
         "seed": {
             "anomalyDetectionV2": True,
+            **({"groupKey": group_key} if group_key is not None else {}),
             "summary": "\n".join(line for line in (title, subtitle, *evidence_lines) if line),
             "evidence": dict(evidence),
             "detectedAt": detected.isoformat(),
@@ -314,6 +316,7 @@ def start_anomaly_investigation(
     evidence_lines: list[str],
     detected_at: str,
     environment: str | None = None,
+    group_key: str | None = None,
 ) -> None:
     """Start the fast-step workflow for one anomaly, through the org's anomaly automation.
 
@@ -407,6 +410,7 @@ def start_anomaly_investigation(
         evidence_lines=evidence_lines,
         detected_at=detected,
         environment=environment,
+        group_key=group_key,
     )
     _send(viewer, run, execution_id, workflow_input, detector.id, occurrence_id, config.id)
 

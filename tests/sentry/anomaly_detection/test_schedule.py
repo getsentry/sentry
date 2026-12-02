@@ -16,6 +16,7 @@ from sentry.anomaly_detection.contracts import (
     Signal,
     Urgency,
 )
+from sentry.anomaly_detection.detector import AnomalyDetectionDetectorHandler
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,
@@ -38,7 +39,6 @@ from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.locking.lock import Lock
-from sentry.workflow_engine.handlers.detector_outcome import SeerInvestigationOutcomeHandler
 from sentry.workflow_engine.models import Detector, DetectorState
 from sentry.workflow_engine.processors import DetectorEvaluation
 from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriorityLevel, DetectorType
@@ -53,8 +53,8 @@ BLOB = codec.encode(CHECKPOINT)
 
 
 def outcome() -> AbstractContextManager[MagicMock]:
-    """Capture what the detectors hand to the investigation outcome."""
-    return patch.object(SeerInvestigationOutcomeHandler, "handle")
+    """Capture the decisions the scheduler delivers to the anomaly workflow callback."""
+    return patch.object(AnomalyDetectionDetectorHandler, "on_complete")
 
 
 def evaluations(handle: MagicMock) -> list[DetectorEvaluation]:

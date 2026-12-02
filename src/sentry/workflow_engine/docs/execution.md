@@ -174,8 +174,11 @@ result instead of creating an issue, and ignores other results. Each result is o
 Detectors that use it return the investigation from `evaluate` with `with_result`, so they need
 no `GroupType`, and set `id` with `get_occurrence_id`, the same id the platform gives an
 occurrence. The detector's config names the service account that creates it
-(`service_account_id`). Pair it with a detector that only returns an investigation when a group
-triggers; the anomaly detector does this.
+(`service_account_id`).
+
+The anomaly detector uses its own `on_complete` callback. Each open or reopen enqueues
+`start_anomaly_investigation`, which starts the `adv2_fast_then_full` workflow under the
+organization's anomaly automation service account. The occurrence ID deduplicates retries.
 
 Issue Platform ingestion creates or updates a group. The detector ID in occurrence
 evidence allows ingestion to create a

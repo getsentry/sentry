@@ -9,6 +9,7 @@ from typing import override
 
 from sentry.anomaly_detection.contracts import AnomalyKey
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
+from sentry.seer.workflows.anomaly_investigation import start_anomaly_investigation
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers.detector.base import (
     BaseDetectorHandler,
@@ -18,7 +19,6 @@ from sentry.workflow_engine.handlers.detector.base import (
     EventData,
 )
 from sentry.workflow_engine.handlers.detector.stateful import DetectorStateManager
-from sentry.workflow_engine.handlers.detector_outcome import DetectorOutcome
 from sentry.workflow_engine.handlers.detector_outcome.seer_investigation import (
     SERVICE_ACCOUNT_CONFIG_KEY,
 )
@@ -60,11 +60,25 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
     the evaluator's decision is the priority. `DetectorState` is the authority on which
     groups are open: this handler turns decisions into transitions against it, per-group
     dedupe skips replayed minutes, and the evaluator's open set only ever closes groups.
-    Each open, reopens included, starts its own Seer investigation, created by the service
-    account in the detector's config.
+    Each open, reopens included, starts a workflow through the organization's anomaly automation.
     """
 
-    on_complete = DetectorOutcome.SEER_INVESTIGATION.dispatch
+    @staticmethod
+    def on_complete(detector: Detector, evaluation: DetectorEvaluation) -> None:
+        investigation = evaluation.result
+        if not isinstance(investigation, DetectorInvestigation):
+            return
+        start_anomaly_investigation.delay(
+            detector_id=detector.id,
+            occurrence_id=investigation.id,
+            group_key=evaluation.data["group_key"],
+            title=investigation.title,
+            subtitle=investigation.subtitle,
+            evidence=dict(investigation.evidence_data),
+            evidence_lines=[f"{name}: {value}" for name, value in investigation.evidence_display],
+            detected_at=investigation.detection_time.isoformat(),
+            environment=investigation.environment,
+        )
 
     def __init__(self, detector: Detector):
         super().__init__(detector)
@@ -171,6 +185,7 @@ def _investigation(decision: AnomalyDecision, investigation_id: str) -> Detector
 class AnomalyDetectionDetectorSettings(DetectorSettings):
     handler = AnomalyDetectionDetectorHandler
     api_availability = NO_API_OPERATIONS_AVAILABLE
+    # Existing detectors can carry this key. The automation owns the account used for new runs.
     config_schema = {
         "type": "object",
         "properties": {SERVICE_ACCOUNT_CONFIG_KEY: {"type": "integer", "minimum": 1}},
