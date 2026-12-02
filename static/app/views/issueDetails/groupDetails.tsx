@@ -23,7 +23,6 @@ import {MissingProjectMembership} from 'sentry/components/projects/missingProjec
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TourContextProvider} from 'sentry/components/tours/components';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
-import {featureFlagDrawerPlatforms} from 'sentry/data/platformCategories';
 import {t} from 'sentry/locale';
 import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import {GroupStore} from 'sentry/stores/groupStore';
@@ -63,12 +62,8 @@ import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLM
 
 import {hasAutofixPage, makeSeerLocation} from './autofix/utils';
 import {useDistributionsDrawerTagKey} from './groupDistributions/distributionsDrawerQuery';
-import {useGroupDistributionsDrawer} from './groupDistributions/useGroupDistributionsDrawer';
 import GroupEventDetails from './groupEventDetails/groupEventDetails';
 import {useAiConfig} from './hooks/useAiConfig';
-import {useIssueActivityDrawer} from './hooks/useIssueActivityDrawer';
-import {useMergedIssuesDrawer} from './hooks/useMergedIssuesDrawer';
-import {useSimilarIssuesDrawer} from './hooks/useSimilarIssuesDrawer';
 import {useOpenSeerDrawer} from './sidebar/seerDrawer';
 import {ERROR_TYPES} from './constants';
 import {GroupDataContextProvider} from './groupDataContext';
@@ -81,12 +76,13 @@ import {
   ORDERED_ISSUE_DETAILS_TOUR,
   type IssueDetailsTour,
 } from './issueDetailsTour';
-import {issueDrawerQueryParsers, makeIssueDrawerLocation} from './issueDrawer';
+import {makeIssueDrawerLocation} from './issueDrawer';
 import {IssueDrawer, Tab} from './types';
 import {useEngagedViewTracking} from './useEngagedViewTracking';
 import {groupApiOptions, shouldExpandDerivedData, useGroup} from './useGroup';
 import {useGroupDetailsRoute} from './useGroupDetailsRoute';
 import {RESERVED_EVENT_IDS, useGroupEvent} from './useGroupEvent';
+import {useIssueDrawersFromUrl} from './useIssueDrawersFromUrl';
 import {
   getGroupReprocessingStatus,
   markEventSeen,
@@ -634,26 +630,22 @@ function GroupDetailsContentInner({
   isContextLoading,
 }: GroupDetailsContentProps) {
   const organization = useOrganization();
-  const includeFlagDistributions = featureFlagDrawerPlatforms.includes(
-    project.platform ?? 'other'
-  );
   const {currentTab} = useGroupDetailsRoute();
   const location = useLocation();
-  const {openDistributionsDrawer} = useGroupDistributionsDrawer({
-    group,
-    includeFeatureFlagsTab: includeFlagDistributions,
-  });
-  const {openSimilarIssuesDrawer} = useSimilarIssuesDrawer({group, project});
-  const {openMergedIssuesDrawer} = useMergedIssuesDrawer({group, project});
-  const {openIssueActivityDrawer} = useIssueActivityDrawer({group});
   const {openSeerDrawer} = useOpenSeerDrawer({group, project});
-  const {isAnyDrawerOpen, closeDrawer} = useDrawer();
+  const {isAnyDrawerOpen} = useDrawer();
 
   const autofixPage = hasAutofixPage(organization);
-  // nuqs flips these as soon as the drawer closes, before the URL catches up, so
+  // nuqs flips this as soon as the drawer closes, before the URL catches up, so
   // closing the drawer doesn't reopen it.
   const [seerDrawer] = useQueryState('seerDrawer', parseAsBoolean.withDefault(false));
-  const [drawer] = useQueryState('drawer', issueDrawerQueryParsers.drawer);
+  // The legacy Seer drawer takes priority over the drawer named in `drawer`.
+  const openSeerDrawerFromUrl = seerDrawer && !autofixPage;
+  const {drawer} = useIssueDrawersFromUrl({
+    group,
+    project,
+    enabled: !openSeerDrawerFromUrl,
+  });
   const tagKey = useDistributionsDrawerTagKey();
   // Autofix has its own tab behind the flag, so legacy `?seerDrawer=true` links
   // are redirected there instead of opening the drawer. This reads the router
@@ -666,42 +658,11 @@ function GroupDetailsContentInner({
 
   const {hasAutofixQuota} = useAiConfig(group, project);
 
-  // Drawers render the issue they were opened with. This component is keyed on
-  // the issue, so moving to another issue, such as after merging similar
-  // issues, closes them here and the effect below reopens them for the new one.
-  useEffect(() => closeDrawer, [closeDrawer]);
-
   useEffect(() => {
-    if (isAnyDrawerOpen) {
-      return;
-    }
-
-    if (seerDrawer && !autofixPage) {
+    if (!isAnyDrawerOpen && openSeerDrawerFromUrl) {
       openSeerDrawer();
-      return;
     }
-
-    if (drawer === IssueDrawer.DISTRIBUTIONS) {
-      // Tag and feature flag distributions.
-      openDistributionsDrawer();
-    } else if (drawer === IssueDrawer.SIMILAR_ISSUES) {
-      openSimilarIssuesDrawer();
-    } else if (drawer === IssueDrawer.MERGED) {
-      openMergedIssuesDrawer();
-    } else if (drawer === IssueDrawer.ACTIVITY) {
-      openIssueActivityDrawer();
-    }
-  }, [
-    drawer,
-    isAnyDrawerOpen,
-    autofixPage,
-    seerDrawer,
-    openDistributionsDrawer,
-    openSimilarIssuesDrawer,
-    openMergedIssuesDrawer,
-    openIssueActivityDrawer,
-    openSeerDrawer,
-  ]);
+  }, [isAnyDrawerOpen, openSeerDrawerFromUrl, openSeerDrawer]);
 
   useTrackView({
     group,

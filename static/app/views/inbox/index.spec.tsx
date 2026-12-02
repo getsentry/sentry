@@ -13,6 +13,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {Container} from '@sentry/scraps/layout';
@@ -578,6 +579,42 @@ describe('Inbox', () => {
         screen.queryByText('First comment')?.closest(currentActivity)
       ).not.toBeInTheDocument()
     );
+  });
+
+  it('reopens the issue drawer for the next previewed issue', async () => {
+    const otherIssueId = '7656018582';
+    mockIssuePreviewRequests(issueItem.subject.id, [
+      ActivityFeedFixture({id: '123', data: {text: 'First issue comment'}}),
+    ]);
+    mockIssuePreviewRequests(otherIssueId, [
+      ActivityFeedFixture({id: '456', data: {text: 'Next issue comment'}}),
+    ]);
+    const {router} = render(<Inbox />, {
+      organization,
+      initialRouterConfig: {
+        ...INBOX_ROUTER_CONFIG,
+        location: {
+          pathname: `/organizations/org-slug/inbox/issue/${issueItem.subject.id}/`,
+          query: {drawer: 'activity'},
+        },
+      },
+    });
+
+    const drawer = await screen.findByRole('complementary', {name: 'Issue Activity'});
+    expect(await within(drawer).findByText('First issue comment')).toBeInTheDocument();
+
+    act(() =>
+      router.navigate(
+        `/organizations/org-slug/inbox/issue/${otherIssueId}/?drawer=activity`
+      )
+    );
+
+    // The first issue's drawer closes, and one opens for the next issue.
+    await waitFor(() => {
+      const nextDrawer = screen.getByRole('complementary', {name: 'Issue Activity'});
+      expect(within(nextDrawer).getByText('Next issue comment')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('First issue comment')).not.toBeInTheDocument();
   });
 
   it('reveals the linked activity inside a collapsed status rollup', async () => {
