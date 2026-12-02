@@ -24,7 +24,7 @@ def get_snapshot_status(artifact: PreprodArtifact) -> StatusCheckStatus | None:
     ):
         return None
 
-    is_timeout_check = artifact.date_added <= timezone.now() - timedelta(
+    is_timeout_check = artifact.date_added < timezone.now() - timedelta(
         seconds=MISSING_BASE_GRACE_PERIOD_SECONDS
     )
     evaluation = evaluate_snapshot_status(
