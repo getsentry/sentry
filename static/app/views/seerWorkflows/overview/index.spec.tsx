@@ -2376,9 +2376,7 @@ describe('AutofixOverview', () => {
     });
 
     render(<AutofixOverview />, {
-      organization: OrganizationFixture({
-        features: ['seer-user-billing-launch'],
-      }),
+      organization: OrganizationFixture({features: ['seer-user-billing-launch']}),
       initialRouterConfig: {location: {pathname: basePath}},
     });
 
@@ -2393,9 +2391,7 @@ describe('AutofixOverview', () => {
     mockOverview({base: {autofix_root_cause: [rootCauseRun]}});
 
     render(<AutofixOverview />, {
-      organization: OrganizationFixture({
-        features: ['seat-based-seer-enabled'],
-      }),
+      organization: OrganizationFixture({features: ['seat-based-seer-enabled']}),
       initialRouterConfig: {location: {pathname: basePath}},
     });
 
