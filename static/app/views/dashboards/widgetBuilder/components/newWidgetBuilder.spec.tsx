@@ -137,8 +137,8 @@ describe('NewWidgetBuilder', () => {
     expect(screen.getByText('High to low')).toBeInTheDocument();
     expect(screen.getByText('Select a column\u{2026}')).toBeInTheDocument();
 
-    expect(await screen.findByPlaceholderText('Name')).toBeInTheDocument();
-    expect(await screen.findByTestId('add-description')).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', {name: 'Name'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Add Description'})).toBeInTheDocument();
 
     expect(screen.getByLabelText('Widget panel')).toBeInTheDocument();
 

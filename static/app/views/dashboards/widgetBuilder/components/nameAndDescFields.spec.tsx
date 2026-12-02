@@ -15,7 +15,7 @@ describe('WidgetBuilder', () => {
       </WidgetBuilderProvider>
     );
 
-    await userEvent.type(await screen.findByPlaceholderText('Name'), 'some name');
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'some name');
 
     // trigger blur
     await userEvent.tab();
@@ -23,7 +23,7 @@ describe('WidgetBuilder', () => {
       expect.objectContaining({query: expect.objectContaining({title: 'some name'})})
     );
 
-    await userEvent.click(await screen.findByTestId('add-description'));
+    await userEvent.click(screen.getByRole('button', {name: 'Add Description'}));
 
     await userEvent.type(
       await screen.findByPlaceholderText('Description'),
@@ -51,6 +51,7 @@ describe('WidgetBuilder', () => {
     expect(
       await screen.findByText('Title is required during creation.')
     ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'Name'})).toBeInvalid();
   });
 
   it('does not show the add description button for text widgets', async () => {
@@ -68,7 +69,9 @@ describe('WidgetBuilder', () => {
       }
     );
 
-    expect(await screen.findByPlaceholderText('Name')).toBeInTheDocument();
-    expect(screen.queryByTestId('add-description')).not.toBeInTheDocument();
+    expect(await screen.findByRole('textbox', {name: 'Name'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Add Description'})
+    ).not.toBeInTheDocument();
   });
 });
