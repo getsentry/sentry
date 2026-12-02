@@ -111,7 +111,9 @@ export function ProjectAttributeMetadataForm({
         });
         return {};
       }
-      const {contexts} = await fetchMutation<{contexts: SavedAttributeContext[]}>({
+      const {contexts} = await fetchMutation<{
+        contexts: [SavedAttributeContext, ...SavedAttributeContext[]];
+      }>({
         url,
         method: 'PUT',
         options: {query: {project: project.id}},
@@ -121,7 +123,7 @@ export function ProjectAttributeMetadataForm({
           ...payload,
         },
       });
-      return toAttributeContext(contexts[0]!);
+      return toAttributeContext(contexts[0]);
     },
     onSuccess: savedContext => {
       trackAnalytics('settings.attribute_metadata.changed', {
