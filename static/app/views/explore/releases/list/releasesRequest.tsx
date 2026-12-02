@@ -103,6 +103,14 @@ function makeHealthData(
     )?.totals[field];
   };
 
+  const getSessionCount = (version: string, project: number) =>
+    statusCountByReleaseInPeriod?.groups
+      .filter(({by}) => by.release === version && by.project === project)
+      ?.reduce(
+        (acc, group) => acc + group.totals[SessionFieldWithOperation.SESSIONS]!,
+        0
+      );
+
   const getCrashFreeRate = (
     version: string,
     project: number,
@@ -268,6 +276,7 @@ function makeHealthData(
 
   return {
     getCrashCount,
+    getSessionCount,
     getCrashFreeRate,
     get24hCountByRelease,
     get24hCountByProject,
