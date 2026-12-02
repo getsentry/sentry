@@ -38,9 +38,7 @@ function chartTooltip(category: DataCategory) {
     trigger: 'axis',
     // Custom tooltip implementation as we show a breakdown for dropped results.
     formatter(series) {
-      const params = Array.isArray(series) ? series : [series];
-      // @ts-expect-error ECharts can't infer the data that mapStatsToChart creates
-      const seriesList: TooltipSeries[] = params;
+      const seriesList = (Array.isArray(series) ? series : [series]) as TooltipSeries[];
       const time = seriesList[0]?.value?.[0];
       return [
         '<div class="tooltip-series">',
