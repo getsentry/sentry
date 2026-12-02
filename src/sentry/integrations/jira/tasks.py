@@ -1,6 +1,5 @@
 import logging
 import time
-from collections import Counter
 
 import orjson
 from django.db import router, transaction
@@ -24,6 +23,7 @@ FORGE_INSTALLATION_PAYLOAD_TTL = 15 * 60
 # Hourly refreshes keep a token valid, so one this far past expiry means the site stopped
 # calling us, most likely because the app was uninstalled.
 FORGE_STALE_TOKEN_AGE = 24 * 60 * 60
+FORGE_STALE_TOKEN_LOG_LIMIT = 100
 
 
 @instrumented_task(
@@ -124,7 +124,8 @@ def find_stale_forge_tokens() -> None:
     trigger, so an outage on our side looks the same. This only reports them for now.
     """
     stale_before = time.time() - FORGE_STALE_TOKEN_AGE
-    stale = Counter({"connect": 0, "forge": 0})
+    stale: dict[str, list[int]] = {"connect": [], "forge": []}
+    # Metadata is encrypted, so it can't be filtered in the query.
     for integration in RangeQuerySetWrapper(
         Integration.objects.filter(provider="jira", status=ObjectStatus.ACTIVE)
     ):
@@ -132,11 +133,21 @@ def find_stale_forge_tokens() -> None:
         if not forge or forge.get("system_token_expires_at", 0) > stale_before:
             continue
         kind = "connect" if "shared_secret" in integration.metadata else "forge"
-        stale[kind] += 1
-        logger.info(
+        stale[kind].append(integration.id)
+    for kind, integration_ids in stale.items():
+        # One datapoint per kind per day, so it can't be sampled.
+        metrics.incr(
             "jira.forge.stale_token",
-            extra={"integration_id": integration.id, "kind": kind},
+            amount=len(integration_ids),
+            sample_rate=1.0,
+            tags={"kind": kind},
         )
-    # One datapoint per kind per day, so it can't be sampled.
-    for kind, count in stale.items():
-        metrics.incr("jira.forge.stale_token", amount=count, sample_rate=1.0, tags={"kind": kind})
+        if integration_ids:
+            logger.info(
+                "jira.forge.stale_token",
+                extra={
+                    "kind": kind,
+                    "count": len(integration_ids),
+                    "integration_ids": integration_ids[:FORGE_STALE_TOKEN_LOG_LIMIT],
+                },
+            )
