@@ -26,7 +26,7 @@ import {WidgetType} from 'sentry/views/dashboards/types';
 import {getLinkedDashboardUrl} from 'sentry/views/dashboards/utils/getLinkedDashboardUrl';
 import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {useGetPrebuiltDashboard} from 'sentry/views/dashboards/utils/usePopulateLinkedDashboards';
-import {useProjectRawWebVitalsQuery} from 'sentry/views/insights/browser/webVitals/queries/rawWebVitalsQueries/useProjectRawWebVitalsQuery';
+import {useProjectRawWebVitalsByDeviceType} from 'sentry/views/insights/browser/webVitals/queries/rawWebVitalsQueries/useProjectRawWebVitalsQuery';
 import {getWebVitalScoresFromTableDataRow} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/getWebVitalScoresFromTableDataRow';
 import {useProjectWebVitalsScoresQuery} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/useProjectWebVitalsScoresQuery';
 import {useTransactionWebVitalsScoresQuery} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/useTransactionWebVitalsScoresQuery';
@@ -36,6 +36,7 @@ import type {
   RowWithScoreAndOpportunity,
   WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
+import type {DeviceType} from 'sentry/views/insights/browser/webVitals/utils/deviceType';
 import {getBrowserTypesFromDashboardFilters} from 'sentry/views/insights/browser/webVitals/utils/getBrowserTypesFromDashboardFilters';
 import {decode as decodeBrowserTypes} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
 import {
@@ -46,7 +47,11 @@ import {useModuleURL} from 'sentry/views/insights/common/utils/useModuleURL';
 import {ModuleName, SpanFields, type SubregionCode} from 'sentry/views/insights/types';
 
 import {WebVitalStatusLineChart} from './charts/webVitalStatusLineChart';
-import {DeviceTypeDrawerHeader, useDeviceType} from './deviceTypeSelector';
+import {
+  DeviceTypeDrawerHeader,
+  formatWebVitalValue,
+  useDeviceType,
+} from './deviceTypeSelector';
 import {PerformanceBadge} from './performanceBadge';
 import {WebVitalDescription} from './webVitalDescription';
 
@@ -95,7 +100,8 @@ export function WebVitalsDetailPanel({
     dashboardFilters === undefined ? undefined : PrebuiltDashboardId.WEB_VITALS_SUMMARY
   );
 
-  const {data: projectData} = useProjectRawWebVitalsQuery({
+  const projectDataByDeviceType = useProjectRawWebVitalsByDeviceType({
+    canSelectDeviceType,
     browserTypes,
     deviceType,
     subregions,
@@ -282,7 +288,13 @@ export function WebVitalsDetailPanel({
 
   // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const webVitalScore = projectScore[`${webVital}Score`];
-  const webVitalValue = projectData?.[0]?.[mapWebVitalToColumn(webVital)];
+  const formatValue = (device: DeviceType) =>
+    webVital
+      ? formatWebVitalValue(
+          webVital,
+          projectDataByDeviceType[device]?.[0]?.[mapWebVitalToColumn(webVital)]
+        )
+      : undefined;
 
   return (
     <PageAlertProvider>
@@ -291,18 +303,13 @@ export function WebVitalsDetailPanel({
           value={deviceType}
           onChange={setDeviceType}
           canSelectDeviceType={canSelectDeviceType}
+          values={{desktop: formatValue('desktop'), mobile: formatValue('mobile')}}
         />
 
         <SampleDrawerBody>
           {webVital && (
             <WebVitalDescription
-              value={
-                webVitalValue === undefined
-                  ? undefined
-                  : webVital === 'cls'
-                    ? webVitalValue?.toFixed(2)
-                    : getDuration(webVitalValue / 1000, {precision: 2, style: 'short'})
-              }
+              value={formatValue(deviceType)}
               webVital={webVital}
               score={webVitalScore}
             />

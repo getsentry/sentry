@@ -1,9 +1,14 @@
 import {useState} from 'react';
 
+import {Badge} from '@sentry/scraps/badge';
 import {DrawerHeader} from '@sentry/scraps/drawer';
+import {getDuration} from '@sentry/scraps/duration';
+import {Flex} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {t} from 'sentry/locale';
+import {defined} from 'sentry/utils/defined';
+import type {WebVitals} from 'sentry/views/insights/browser/webVitals/types';
 import {
   getSharedDeviceType,
   type DeviceType,
@@ -25,6 +30,15 @@ export function useDeviceType(browserTypes: BrowserType[]) {
   };
 }
 
+export function formatWebVitalValue(webVital: WebVitals, value: number | undefined) {
+  if (value === undefined) {
+    return;
+  }
+  return webVital === 'cls'
+    ? value.toFixed(2)
+    : getDuration(value / 1000, {precision: 2, style: 'short'});
+}
+
 /**
  * The drawer header, with the device types as tabs when there's a choice. The
  * tabs sit in the header, as in the chart context drawer, so it's clear they
@@ -34,10 +48,13 @@ export function DeviceTypeDrawerHeader({
   value,
   onChange,
   canSelectDeviceType,
+  values,
 }: {
   canSelectDeviceType: boolean;
   onChange: (value: DeviceType) => void;
   value: DeviceType;
+  /** The vital's value for each device type, shown in its tab. */
+  values: Record<DeviceType, string | undefined>;
 }) {
   if (!canSelectDeviceType) {
     return <DrawerHeader />;
@@ -48,11 +65,24 @@ export function DeviceTypeDrawerHeader({
       <Tabs<DeviceType> value={value} onChange={onChange} size="sm">
         {({TabList}) => (
           <TabList aria-label={t('Device type')} variant="floating">
-            <TabList.Item key="desktop">{t('Desktop Web')}</TabList.Item>
-            <TabList.Item key="mobile">{t('Mobile Web')}</TabList.Item>
+            <TabList.Item key="desktop" textValue={t('Desktop Web')}>
+              <DeviceTypeTabLabel label={t('Desktop Web')} value={values.desktop} />
+            </TabList.Item>
+            <TabList.Item key="mobile" textValue={t('Mobile Web')}>
+              <DeviceTypeTabLabel label={t('Mobile Web')} value={values.mobile} />
+            </TabList.Item>
           </TabList>
         )}
       </Tabs>
     </DrawerHeader>
+  );
+}
+
+function DeviceTypeTabLabel({label, value}: {label: string; value: string | undefined}) {
+  return (
+    <Flex align="center" gap="xs">
+      {label}
+      {defined(value) && <Badge variant="muted">{value}</Badge>}
+    </Flex>
   );
 }
