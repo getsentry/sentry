@@ -141,6 +141,10 @@ def register_permanent_features(manager: FeatureManager) -> None:
         # backend, so emission has nowhere to land and the pipeline stays excluded
         # there indefinitely. Default off keeps self-hosted on today's behavior.
         "organizations:pr-metrics": FlagpoleFeature(default=False),
+        # Use the large or xlarge limit for projects per organization, see
+        # sentry.projects.limits.
+        "organizations:projects-limit-large": FlagpoleFeature(default=False),
+        "organizations:projects-limit-xlarge": FlagpoleFeature(default=False),
     }
 
     # Permanent project features that are controlled via flagpole. These are
