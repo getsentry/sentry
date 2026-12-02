@@ -6,7 +6,7 @@ import sentryPattern from 'sentry-images/pattern/sentry-pattern.png';
 
 import {Alert} from '@sentry/scraps/alert';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Flex, Grid, Stack, Surface} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack, Surface} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -43,30 +43,6 @@ type WizardField = {
 };
 
 type WizardSection = {fields: WizardField[]; key: string; heading?: string};
-
-function WizardFieldLayout({
-  label,
-  hintText,
-  children,
-}: {
-  children: React.ReactNode;
-  label: React.ReactNode;
-  hintText?: React.ReactNode;
-}) {
-  return (
-    <Grid
-      columns={{zero: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))'}}
-      gap="xl"
-      align="center"
-    >
-      <Stack gap="xs" minWidth="0">
-        {label}
-        {hintText}
-      </Stack>
-      <Container minWidth="0">{children}</Container>
-    </Grid>
-  );
-}
 
 function getWizardSections(options: InstallWizardOptions): WizardSection[] {
   const optionKeys = Object.keys(options);
@@ -141,12 +117,17 @@ function InstallWizardForm({
         options: {query: {query: 'is:required'}},
       }),
     onSuccess: onConfigured,
+    onError: error => {
+      toast.error(
+        getRequestErrorUserMessage(error, t('Unable to save the configuration.'))
+      );
+    },
   });
 
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues,
-    onSubmit: async ({value}) => {
+    onSubmit: ({value}) => {
       const data: Record<string, OptionValue> = {};
       for (const {definition, name} of fields) {
         const optionValue = value[name];
@@ -155,19 +136,13 @@ function InstallWizardForm({
         }
       }
 
-      try {
-        await mutation.mutateAsync(data);
-      } catch (error) {
-        toast.error(
-          getRequestErrorUserMessage(error, t('Unable to save the configuration.'))
-        );
-      }
+      return mutation.mutateAsync(data).catch(() => {});
     },
   });
 
   return (
     <form.AppForm form={form}>
-      <Stack gap="xl" containerType="inline-size">
+      <Stack gap="xl">
         <Text as="p">
           {t('Complete setup by filling out the required configuration.')}
         </Text>
@@ -231,21 +206,18 @@ function InstallWizardForm({
                         break;
                     }
 
+                    // Radio options have long labels, so they stack below the
+                    // label instead of sharing a row with it.
+                    const FieldLayout =
+                      definition.type === 'radio' ? field.Layout.Stack : field.Layout.Row;
                     return (
-                      <WizardFieldLayout
-                        label={
-                          <field.Meta.Label required={required}>
-                            {definition.label}
-                          </field.Meta.Label>
-                        }
-                        hintText={
-                          definition.help ? (
-                            <field.Meta.HintText>{definition.help}</field.Meta.HintText>
-                          ) : undefined
-                        }
+                      <FieldLayout
+                        label={definition.label}
+                        hintText={definition.help}
+                        required={required}
                       >
                         {control}
-                      </WizardFieldLayout>
+                      </FieldLayout>
                     );
                   }}
                 </form.AppField>
@@ -301,6 +273,7 @@ export default function InstallWizard({onConfigured}: InstallWizardProps) {
           width="100%"
           maxWidth="1000px"
           padding="3xl 3xl xl"
+          containerType="inline-size"
         >
           <Grid
             flow="column"

@@ -162,14 +162,18 @@ function AdminOptionField({name, option}: AdminOptionFieldProps) {
             break;
         }
 
+        // Radio options have long labels, so they stack below the label
+        // instead of sharing a row with it.
+        const FieldLayout =
+          definition.type === 'radio' ? field.Layout.Stack : field.Layout.Row;
         return (
-          <field.Layout.Row
+          <FieldLayout
             label={definition.label}
             hintText={definition.help}
             required={required}
           >
             {control}
-          </field.Layout.Row>
+          </FieldLayout>
         );
       }}
     </AutoSaveForm>

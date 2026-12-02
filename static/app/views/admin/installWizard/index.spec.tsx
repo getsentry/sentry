@@ -2,6 +2,8 @@ import {InstallWizardFixture} from 'sentry-fixture/installWizard';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {toast} from '@sentry/scraps/toast';
+
 import {ConfigStore} from 'sentry/stores/configStore';
 import InstallWizard from 'sentry/views/admin/installWizard';
 
@@ -268,6 +270,24 @@ describe('InstallWizard', () => {
       );
     }
   );
+
+  it('shows an error and stays open when saving fails', async () => {
+    jest.spyOn(toast, 'error');
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      method: 'PUT',
+      statusCode: 500,
+      body: {},
+    });
+    const onConfigured = jest.fn();
+
+    render(<InstallWizard onConfigured={onConfigured} />);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Continue'}));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(onConfigured).not.toHaveBeenCalled();
+  });
 
   it('does not save while a required option is empty', async () => {
     MockApiClient.addMockResponse({
