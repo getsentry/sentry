@@ -37,28 +37,78 @@ class NoveltyKind(NamedTuple):
         return f"{self.signal}|{self.metric}"
 
 
-@dataclass
+@dataclass(frozen=True)
 class NoveltyConfig:
+    """Tuning for how often comparable episodes must recur before a new one is routine.
+
+    A series' rate of comparable episodes (per day) has a Gamma posterior with
+    shape = similar + prior_weight_days * pooled_rate and rate = history_days + prior_weight_days,
+    where similar and history_days are the series' own counts within the horizon and pooled_rate
+    is the prior from peer series of the same kind. An episode is routine only when the posterior
+    probability that comparable episodes recur at least once every min_return_days days reaches
+    routine_confidence; otherwise it is unusual.
+    """
+
+    # Days of history the model keeps and counts. Older episodes and observed minutes are
+    # pruned, and both a series' episode count and its exposure only look this far back.
     horizon_days: float = 14.0
+    # How many days of a series' own observation the pooled prior is worth. A new series is
+    # judged almost entirely by its peers; after this many observed days its own history
+    # weighs as much as the prior.
     prior_weight_days: float = 2.0
+    # The recurrence that counts as normal: an episode is routine only if comparable ones
+    # confidently happen at least once every this many days.
     min_return_days: float = 3.0
+    # Posterior probability (Verdict.p_normal) that comparable episodes recur within
+    # min_return_days, needed to call an episode routine. Higher means more episodes are unusual.
     routine_confidence: float = 0.8
-    comparable: float = 1.5  # Compare episodes at least this close in size or duration.
+    # Which past episodes count as comparable: those at least 1 / comparable of the judged
+    # episode's size (or duration, for judge_duration). Larger ones count too. At 1.5, a 3x
+    # episode is compared with past episodes of 2x and up.
+    comparable: float = 1.5
+    # Cold-start rate, in comparable episodes per day, assumed before any peer has data. It
+    # counts as one series-day in the pooled prior, so peers' observed rates soon dominate it.
+    # It shrinks in proportion for larger episodes, since big ones are presumed rarer; see
+    # base_size and base_minutes.
     base_rate: float = 0.25
+    # Most comparable episodes a peer series may add to the pooled prior per observed day, so
+    # one flapping series cannot make every episode of its kind look routine.
     pool_cap_per_day: float = 2.0
+    # Size verdicts get the full base_rate while the comparable floor (size / comparable) is at
+    # most this ratio, and base_size / floor of it beyond: a 3x episode (floor 2x) gets 0.75.
+    base_size: float = 1.5
+    # Duration verdicts get the full base_rate while the comparable floor
+    # (minutes / comparable) is at most this many minutes, and base_minutes / floor of it beyond.
     base_minutes: float = 30.0
 
 
-@dataclass
+@dataclass(frozen=True)
 class Verdict:
+    """Whether an episode is unusual for its series, with the evidence behind the call."""
+
+    # True when p_normal is below NoveltyConfig.routine_confidence: the model is not confident
+    # that comparable episodes recur at least once every min_return_days.
     unusual: bool
+    # The episode's size as a ratio in either direction (see size_of): 3 for 3x up or 3x down.
     size: float
+    # Expected days between comparable episodes on this series (1 / the posterior mean rate);
+    # inf when there is no evidence of any.
     return_days: float
+    # Comparable episodes recorded on this series within the horizon, excluding this one.
     similar: int
+    # The series' exposure: observed minutes within the horizon, in days. Gaps in
+    # observation do not count, so this can be less than the series' age.
     history_days: float
+    # Prior rate of comparable episodes per day, from peer series of the same kind blended
+    # with NoveltyConfig.base_rate.
     pooled_rate: float
+    # The series kind whose peers formed the pooled prior.
     kind: NoveltyKind
+    # Posterior probability that comparable episodes recur at least once every
+    # min_return_days. 0 when there is no evidence of any.
     p_normal: float = 0.0
+    # Minutes the episode had lasted when judged by duration (Novelty.judge_duration); None
+    # when judged by size.
     lasting_min: float | None = None
 
     def text(self) -> str:
@@ -99,8 +149,9 @@ class Novelty:
         return self._covered_minutes(episode.key, episode.start, end)
 
     def judge(self, episode: Episode, size: float, t: datetime) -> Verdict:
-        floor = size / self.cfg.comparable
-        base = self.cfg.base_rate * min(1.0, 1.5 / floor) if floor > 0 else self.cfg.base_rate
+        cfg = self.cfg
+        floor = size / cfg.comparable
+        base = cfg.base_rate * min(1.0, cfg.base_size / floor) if floor > 0 else cfg.base_rate
         return self._judge(
             episode, t, lambda record: size_of(record.peak_ratio) >= floor, base, size
         )
@@ -110,15 +161,14 @@ class Novelty:
         cfg = self.cfg
         floor = minutes / cfg.comparable
         base = cfg.base_rate * min(1.0, cfg.base_minutes / floor) if floor > 0 else cfg.base_rate
-        verdict = self._judge(
+        return self._judge(
             episode,
             t,
             lambda record: self.observed_duration(record, t) >= floor,
             base,
             size_of(episode.peak_ratio),
+            lasting_min=minutes,
         )
-        verdict.lasting_min = minutes
-        return verdict
 
     def record(self, episode: Episode) -> None:
         self.state.history.setdefault(episode.key, []).append(episode)
@@ -179,6 +229,7 @@ class Novelty:
         similar: Callable[[Episode], bool],
         base: float,
         size: float,
+        lasting_min: float | None = None,
     ) -> Verdict:
         cfg, key = self.cfg, episode.key
         kind = kind_of(key)
@@ -203,6 +254,7 @@ class Novelty:
             pooled_rate=pooled,
             kind=kind,
             p_normal=p_normal,
+            lasting_min=lasting_min,
         )
 
     def _exposure(self, key: SeriesKey, now: datetime) -> float:
