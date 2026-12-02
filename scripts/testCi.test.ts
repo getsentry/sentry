@@ -535,23 +535,15 @@ for (const {name, command, signal, signalRunner} of [
       env,
     });
     env.PATH = `${path.dirname(pnpmPath)}:${env.PATH}`;
-    // Deleting the fixture stops any scripts left by a failed test.
-    write(
-      'run.cjs',
-      `const {appendFileSync, existsSync} = require('node:fs');
-const log = ${JSON.stringify(log)};
-process.on('SIGTERM', () => {});
-appendFileSync(log, process.pid + ' ' + process.env.SENTRY_TEST_CI_PID + '\\n');
-setInterval(() => existsSync(log) || process.exit(), 100);
-setTimeout(() => process.exit(), 20000);`
-    );
+    // Ignoring SIGTERM means only a SIGKILL from the runner stops the script.
+    const script = `process.on('SIGTERM', () => {}); require('node:fs').appendFileSync('../../pids', process.pid + ' ' + process.env.SENTRY_TEST_CI_PID + '\\n'); setTimeout(() => {}, 20000);`;
     for (const workspace of ['first', 'second']) {
       write(
         `packages/${workspace}/package.json`,
         JSON.stringify({
           name: workspace,
           private: true,
-          scripts: {test: 'node ../../run.cjs'},
+          scripts: {test: `node -e "${script}" --`},
         })
       );
     }
