@@ -41,6 +41,38 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert operation.batch_cursor == {}
         dispatch.assert_called_once_with(group.project_id, operation.id)
 
+    @with_feature(
+        [
+            "organizations:issue-merge-operation-tracking",
+            "organizations:resumable-issue-unmerge",
+            "projects:similarity-indexing",
+        ]
+    )
+    def test_only_legacy_similarity_needs_the_full_source_scan(self) -> None:
+        self.login_as(user=self.user)
+        event = self.store_event(data={"message": "selected"}, project_id=self.project.id)
+        group = event.group
+        assert group is not None
+        group_hash = GroupHash.objects.get(project=self.project, group_id=group.id)
+        url = f"/api/0/organizations/{self.organization.slug}/issues/{group.id}/hashes/?id={group_hash.hash}"
+        with (
+            self.options({"similarity.seer_grouping.all_projects": False}),
+            patch.object(start_unmerge, "delay") as legacy,
+            patch.object(run_unmerge_operation, "delay") as resumable,
+        ):
+            assert self.client.put(url).status_code == 202
+            operation = IssueUnmergeOperation.objects.get(project=self.project)
+            assert not operation.is_resumable
+            legacy.assert_called_once()
+            assert legacy.call_args.kwargs["operation_id"] == operation.id
+            resumable.assert_not_called()
+
+            self.project.update_option("sentry:similarity_backfill_completed", True)
+            assert self.client.put(url).status_code == 202
+            operation = IssueUnmergeOperation.objects.get(project=self.project, is_resumable=True)
+            resumable.assert_called_once_with(self.project.id, operation.id)
+            legacy.assert_called_once()
+
     def test_only_return_latest_event(self) -> None:
         self.login_as(user=self.user)
 

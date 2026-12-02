@@ -376,7 +376,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             times_seen=100,
             message="moved event",
             culprit="moved culprit",
-            data={"title": "moved title", "metadata": {}},
+            data=None,
             level=logging.ERROR,
         )
         refresh_unmerge_source(self.project.id, source.id)

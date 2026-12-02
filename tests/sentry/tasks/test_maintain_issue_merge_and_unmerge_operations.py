@@ -1,4 +1,6 @@
+from datetime import timedelta
 from unittest.mock import call, patch
+from uuid import uuid4
 
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
@@ -78,6 +80,30 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
                 call("merge", newest.id, newest.project_id),
                 call("unmerge", unmerge.id, unmerge.project_id),
             ]
+
+    def test_interrupted_end_send_needs_attention_only_after_lease_expiry(self) -> None:
+        cursor = {"phase": "end", "eventstream_state": {"destination": 2}}
+        operation = self.create_issue_unmerge_operation(
+            1,
+            ["a" * 32],
+            is_resumable=True,
+            status=OperationStatus.RUNNING,
+            batch_cursor=cursor,
+            lease_expires_at=before_now() + timedelta(minutes=10),
+            worker_token=uuid4(),
+        )
+        with self.options({"issues.merge-completion.poll-batch-size": 1}):
+            maintain_issue_merge_and_unmerge_operations()
+            operation.refresh_from_db()
+            assert operation.status == OperationStatus.RUNNING
+
+            operation.update(lease_expires_at=before_now(minutes=1))
+            maintain_issue_merge_and_unmerge_operations()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
+        assert operation.batch_cursor == cursor
 
     def test_reports_all_operations_even_when_the_poll_batch_is_full(self) -> None:
         self.create_merge_at_poll_step()

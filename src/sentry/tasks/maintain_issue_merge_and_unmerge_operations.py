@@ -5,6 +5,7 @@ from functools import partial
 from django.core.cache import cache
 from django.db import router, transaction
 from django.db.models import Count, Q
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from sentry import options
@@ -68,6 +69,21 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
     batch_size = options.get("issues.merge-completion.poll-batch-size")
     if batch_size <= 0:
         return
+
+    # A worker that dies during end_unmerge may already have sent the historical move.
+    # Preserve the saved command for investigation once its lease expires.
+    IssueUnmergeOperation.objects.filter(
+        is_resumable=True,
+        status=OperationStatus.RUNNING,
+        step=OperationStep.MOVE,
+        batch_cursor__phase="end",
+        lease_expires_at__lte=Now(),
+    ).update(
+        status=OperationStatus.NEEDS_ATTENTION,
+        worker_token=None,
+        lease_expires_at=None,
+        date_updated=Now(),
+    )
 
     cell = get_local_cell().name
     for kind, model in OPERATION_MODELS.items():

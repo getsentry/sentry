@@ -6,7 +6,7 @@ from uuid import UUID
 from django.db.models import F
 from django.db.models.functions import Now
 
-from sentry import eventstream, similarity
+from sentry import eventstream
 from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.merge_tracking import record_end_send
 from sentry.issues.models.issuemergeoperation import (
@@ -17,7 +17,6 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
-from sentry.seer.similarity.utils import project_uses_seer_similarity
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
@@ -72,7 +71,7 @@ def read_batch(
     events: list[GroupEvent] = []
     for ref in refs:
         # Backfill uses indexed tags and timestamps. Only creating the destination
-        # or indexing similarity needs to load a full crash payload from nodestore.
+        # needs to load a full crash payload from nodestore.
         data = Event(project_id=operation.project_id, event_id=ref["event_id"]).data
         events.append(
             GroupEvent(
@@ -216,11 +215,6 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             destination.update(**fields)
             repair_group_environment_data(caches, project, events)
             repair_group_release_data(caches, project, events)
-        if not project_uses_seer_similarity(project):
-            # Similarity may load the full event body. Release each event before loading another.
-            events.reverse()
-            while events:
-                similarity.record(project, [events.pop()])
         return True
 
     state = cursor.get("eventstream_state")

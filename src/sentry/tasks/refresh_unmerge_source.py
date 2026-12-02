@@ -71,7 +71,7 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
     fields = {}
     if latest is not None and latest.data:
         fields = get_group_event_fields(latest)
-        fields["data"] = {**source.data, **fields["data"], "title": latest.title}
+        fields["data"] = {**(source.data or {}), **fields["data"], "title": latest.title}
     with transaction.atomic(using=router.db_for_write(Group)):
         seen_environments: set[int] = set()
         seen_releases: list[int] = []

@@ -17,6 +17,7 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.models.group import Group, bulk_get_latest_event_samples
 from sentry.models.grouphash import GroupHash
 from sentry.models.project import Project
+from sentry.seer.similarity.utils import project_uses_seer_similarity
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,10 @@ def record_unmerge_request(
         return None
 
     resumable = features.has("organizations:resumable-issue-unmerge", source.project.organization)
+    # MinHash can only delete a whole issue's index. The legacy worker rebuilds it
+    # from the remaining events, which the resumable worker doesn't scan.
+    if resumable and features.has("projects:similarity-indexing", source.project):
+        resumable = project_uses_seer_similarity(source.project)
     return IssueUnmergeOperation.objects.create(
         project_id=source.project_id,
         source_group_id=source.id,
