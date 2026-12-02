@@ -260,6 +260,32 @@ const api = {
         },
       ],
     },
+    usesDeprecatedScope: {
+      threshold: 0.8,
+      prompt:
+        'Does the code accept a deprecated scope without the granular scope that replaces it? It counts when: a method in a scope_map lists a member scope (member:read, member:write, member:invite, member:admin) without its membership scope (membership:read, membership:write, membership:invite, membership:admin); a method in the scope_map of a dashboard or saved query permission lists org:read without dashboard:read or dashboard:write, or saved_query:read or saved_query:write; or the code checks a member scope with access.has_scope("member:...") instead of has_member_scope(access, "member:..."), which also accepts the membership scope. MemberPermission\'s "GET": ["member:read", "member:write", "member:admin", "membership:read"] is correct. org:read on endpoints that are not about dashboards or saved queries, project:read, and every other scope do not count, since they have no granular replacement yet. ' +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            'An added line makes a scope_map method accept a deprecated scope without its granular replacement, or adds an access.has_scope check on a member scope. When diff says No diff available., this is the answer for any such problem.',
+          severity: 'warn',
+          report:
+            "New code should accept the granular scope too: add membership:* next to member:*, and dashboard:* or saved_query:* next to org:read on dashboards and saved queries. Check member scopes in code with has_member_scope. Keep the deprecated scope, since roles don't grant the granular ones yet.",
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            'The scope_map method or has_scope check already accepted only the deprecated scope before this change: the line is not added in diff, or appears as both removed and added lines. Never the answer when diff says No diff available.',
+        },
+        {
+          value: 'NONE',
+          description:
+            'Every deprecated scope is listed with its granular replacement, member scopes are checked with has_member_scope, or the code uses no deprecated scope that has a replacement.',
+        },
+      ],
+    },
     makesExistingInputStricter: {
       threshold: 0.8,
       prompt:
