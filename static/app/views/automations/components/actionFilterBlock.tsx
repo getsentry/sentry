@@ -7,7 +7,6 @@ import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {SelectValue} from '@sentry/scraps/select';
 
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {ConditionBadge} from 'sentry/components/workflowEngine/ui/conditionBadge';
 import {t, tct} from 'sentry/locale';
 import type {Action, ActionHandler} from 'sentry/types/workflowEngine/actions';
@@ -26,6 +25,7 @@ import {ActionNodeList} from './actionNodeList';
 import {useAutomationBuilderContext} from './automationBuilderContext';
 import {useAutomationBuilderErrorContext} from './automationBuilderErrorContext';
 import {stripActionFields, validateActions} from './automationFormData';
+import {useAutomationFormProjectIds} from './automationFormValuesContext';
 import {DataConditionNodeList} from './dataConditionNodeList';
 import {EmbeddedSelectField, Step, StepLead} from './stepComponents';
 
@@ -33,7 +33,7 @@ import {EmbeddedSelectField, Step, StepLead} from './stepComponents';
 // so this selects the first project that is connected, and that the user has access to.
 // If no project meets these criteria, we send nothing and the endpoint will default to a random project.
 function useTestNotificationProjectSlug(): string | undefined {
-  const formProjectIds = useFormField<string[]>('projectIds');
+  const formProjectIds = useAutomationFormProjectIds();
   const {connectedDetectors} = useConnectedDetectors();
   const {projects} = useProjects();
 

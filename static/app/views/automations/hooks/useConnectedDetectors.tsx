@@ -1,11 +1,11 @@
 import {useQuery} from '@tanstack/react-query';
 
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useAutomationFormDetectorIds} from 'sentry/views/automations/components/automationFormValuesContext';
 import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
 
 export function useConnectedDetectors(detectorIdsOverride?: string[]) {
-  const formDetectorIds = useFormField<string[]>('detectorIds') ?? [];
+  const formDetectorIds = useAutomationFormDetectorIds() ?? [];
   const detectorIds = detectorIdsOverride ?? formDetectorIds;
   const organization = useOrganization();
 
