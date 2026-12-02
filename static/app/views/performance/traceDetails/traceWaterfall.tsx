@@ -48,6 +48,7 @@ import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import {
   searchInTraceTreeText,
   searchInTraceTreeTokens,
+  type TraceSearchResults,
 } from './traceSearch/traceSearchEvaluator';
 import {TraceSearchInput} from './traceSearch/traceSearchInput';
 import {parseTraceSearch} from './traceSearch/traceTokenConverter';
@@ -232,9 +233,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         searchingRaf.current = null;
       }
 
-      function done([matches, lookup, activeNodeSearchResult]: Parameters<
-        Parameters<typeof searchInTraceTreeTokens>[3]
-      >[0]) {
+      function done([matches, lookup, activeNodeSearchResult]: TraceSearchResults) {
         // If the previous node is still in the results set, we want to keep it
         if (activeNodeSearchResult) {
           traceDispatch({

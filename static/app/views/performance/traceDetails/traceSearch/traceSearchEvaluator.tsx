@@ -16,6 +16,12 @@ import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/t
 
 export type TraceSearchResult = {index: number; value: BaseNode};
 
+export type TraceSearchResults = [
+  readonly TraceSearchResult[],
+  Map<BaseNode, number>,
+  {resultIndex: number | undefined; resultIteratorIndex: number | undefined} | null,
+];
+
 const {info, fmt} = Sentry.logger;
 
 /**
@@ -32,13 +38,7 @@ export function searchInTraceTreeTokens(
   tree: TraceTree,
   tokens: Array<TokenResult<Token>>,
   previousNode: BaseNode | null,
-  cb: (
-    results: [
-      readonly TraceSearchResult[],
-      Map<BaseNode, number>,
-      {resultIndex: number | undefined; resultIteratorIndex: number | undefined} | null,
-    ]
-  ) => void
+  cb: (results: TraceSearchResults) => void
 ): {id: number | null} {
   let previousNodeSearchResult: {
     resultIndex: number | undefined;
@@ -253,13 +253,7 @@ export function searchInTraceTreeText(
   tree: TraceTree,
   query: string,
   previousNode: BaseNode | null,
-  cb: (
-    results: [
-      readonly TraceSearchResult[],
-      Map<BaseNode, number>,
-      {resultIndex: number | undefined; resultIteratorIndex: number | undefined} | null,
-    ]
-  ) => void
+  cb: (results: TraceSearchResults) => void
 ): {id: number | null} {
   const handle: {id: number | null} = {id: 0};
   let previousNodeSearchResult: {
@@ -438,7 +432,6 @@ function evaluateValueNumber<T extends Token.VALUE_DURATION | Token.VALUE_NUMBER
   }
 }
 
-// Unlike the shared isRecord(), this must accept arrays: an EAPTrace value is an array.
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }

@@ -361,8 +361,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     // and can be optimized later.
     const [maybeEntity, ...rest] = key.split('.');
     if (maybeEntity === 'span') {
-      const value: Record<string, unknown> = this.value;
-      return value[rest.join('.')];
+      return this.value[rest.join('.') as keyof TraceTree.EAPSpan];
     }
 
     return null;
