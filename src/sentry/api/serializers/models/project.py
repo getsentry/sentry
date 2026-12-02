@@ -524,7 +524,9 @@ class ProjectSerializer(Serializer):
             platforms_by_project[project_id].append(platform)
 
         with measure_span("access"):
-            result = get_access_by_project(item_list, user, self.access)
+            serialize_access = kwargs.get("access")
+            access = serialize_access if isinstance(serialize_access, Access) else self.access
+            result = get_access_by_project(item_list, user, access)
 
         with measure_span("features"):
             features_by_project = get_features_for_projects(
@@ -777,7 +779,7 @@ class ProjectWithOrganizationSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         orgs = {d["id"]: d for d in serialize(list({i.organization for i in item_list}), user)}
         for item in item_list:
@@ -816,7 +818,7 @@ class ProjectWithTeamSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         project_teams = list(
             ProjectTeam.objects.filter(project__in=item_list).select_related("team")
@@ -946,7 +948,7 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         projects_with_user_reports = set(
             UserReport.objects.filter(project_id__in=[item.id for item in item_list]).values_list(
@@ -1349,7 +1351,7 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         queryset = ProjectOption.objects.filter(project__in=item_list, key__in=OPTION_KEYS)
         options_by_project: dict[int, dict[str, object]] = defaultdict(dict)
