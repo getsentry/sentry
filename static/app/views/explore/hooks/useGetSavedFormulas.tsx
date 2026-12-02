@@ -57,9 +57,14 @@ function savedFormulasApiOptions(
 
 export function useGetSavedFormulas({
   cursor,
+  name,
+  prebuilt,
   sortBy,
 }: {
   cursor?: string;
+  /** Matches names that contain this, ignoring case and the `formula.` prefix. */
+  name?: string;
+  prebuilt?: boolean;
   sortBy?: string;
 }) {
   const organization = useOrganization();
@@ -67,6 +72,8 @@ export function useGetSavedFormulas({
   const {data, isPending, isError, refetch} = useQuery({
     ...savedFormulasApiOptions(organization, {
       cursor,
+      name: name || undefined,
+      prebuilt,
       sortBy,
       per_page: FORMULAS_PER_PAGE,
     }),
