@@ -478,9 +478,11 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   );
 
   const focusedKey = selectionManager.focusedKey;
-  const selectedOptionKey = selectedKeys.find(
-    key => state.collection.getItem(key) && !selectionManager.isDisabled(key)
-  );
+  const selectedOptionKey = multiple
+    ? undefined
+    : selectedKeys.find(
+        key => state.collection.getItem(key) && !selectionManager.isDisabled(key)
+      );
   useEffect(() => {
     if (!isOpen) {
       if (focusedKey != null) {

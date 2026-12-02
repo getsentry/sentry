@@ -42,6 +42,42 @@ it.each([
   expect(useFloating).toHaveBeenLastCalledWith(expect.objectContaining({placement}));
 });
 
+it.each([
+  {
+    mode: 'multi-select',
+    selection: {multiple: true as const, value: ['cherry']},
+    scrollTop: 0,
+  },
+  {
+    mode: 'single-select',
+    selection: {multiple: false as const, value: 'cherry'},
+    scrollTop: 30,
+  },
+])('sets the initial scroll position for $mode', async ({selection, scrollTop}) => {
+  render(
+    <Select
+      {...selection}
+      isOpen
+      aria-label="Fruit"
+      options={options}
+      onChange={jest.fn()}
+      styles={{menu: base => ({...base, position: 'initial'})}}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const listbox = screen.getByRole('listbox');
+  jest
+    .spyOn(listbox, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, 0, 120, 30));
+  jest
+    .spyOn(screen.getByRole('option', {name: 'Cherry'}), 'getBoundingClientRect')
+    .mockImplementation(() => new DOMRect(0, 30 - listbox.scrollTop, 120, 30));
+
+  await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  expect(listbox.scrollTop).toBe(scrollTop);
+});
+
 it('omits the empty message when noOptionsMessage returns null', async () => {
   render(
     <Select

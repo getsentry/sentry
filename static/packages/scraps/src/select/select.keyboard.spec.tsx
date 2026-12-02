@@ -112,6 +112,35 @@ it('opens on the selected option when pressing Down from a closed select', async
   expect(onChange).toHaveBeenCalledWith({value: '1h', label: 'in one hour'});
 });
 
+it.each([
+  ['{ArrowDown}', 'Apple'],
+  ['{ArrowUp}', 'Elderberry'],
+])('starts at the list edge when opening a multi-select with %s', async (key, label) => {
+  render(
+    <Select
+      aria-label="Fruit"
+      multiple
+      options={[
+        {value: 'apple', label: 'Apple'},
+        {value: 'banana', label: 'Banana'},
+        {value: 'cherry', label: 'Cherry'},
+        {value: 'elderberry', label: 'Elderberry'},
+      ]}
+      value={['cherry', 'banana']}
+      onChange={jest.fn()}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.tab();
+  await userEvent.keyboard(key);
+
+  expect(screen.getByRole('combobox', {name: 'Fruit'})).toHaveAttribute(
+    'aria-activedescendant',
+    screen.getByRole('option', {name: label}).id
+  );
+});
+
 it('selects the first search match when the selected option still matches', async () => {
   const onChange = jest.fn();
   render(
