@@ -107,9 +107,7 @@ describe('MetricKitHangFlamegraphBanner', () => {
 
     render(<MetricKitHangFlamegraphBanner projectId="123" />);
 
-    expect(
-      await screen.findByText('Send MetricKit Hangs as Flame Graphs')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Try Improved App Hang Reports')).toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('icon-close'));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Dismiss'}));
@@ -123,8 +121,6 @@ describe('MetricKitHangFlamegraphBanner', () => {
         }),
       })
     );
-    expect(
-      screen.queryByText('Send MetricKit Hangs as Flame Graphs')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Try Improved App Hang Reports')).not.toBeInTheDocument();
   });
 });

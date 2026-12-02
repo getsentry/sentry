@@ -83,10 +83,10 @@ export function MetricKitHangFlamegraphBanner({projectId}: {projectId: string}) 
   return (
     <BannerWrapper>
       <Stack gap="md">
-        <Heading as="h4">{t('Send MetricKit Hangs as Flame Graphs')}</Heading>
+        <Heading as="h4">{t('Try Improved App Hang Reports')}</Heading>
         <Text as="p" style={{maxWidth: 460}}>
           {t(
-            'This hang was sent as a flattened call tree. Send MetricKit hangs as flame graph attachments instead to get a representative stack trace for grouping and a flame graph of every sampled call tree. Attachments count toward your attachment quota.'
+            'A new reporting mode for MetricKit app hangs gives you a representative stack trace for grouping and a symbolicated flame graph of every sampled call tree. Turn it on in your SDK options. Flame graphs are sent as attachments and count toward your attachment quota.'
           )}
         </Text>
         <CodeBlock
