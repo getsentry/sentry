@@ -327,6 +327,10 @@ describe('useChartLayers', () => {
         timeseriesAnnotations: [flagChange],
       });
       await waitFor(() => expect(result.current.annotations).toHaveLength(2));
+      // Left on another page by an earlier visit to the drawer
+      act(() => {
+        router.navigate(`${router.location.pathname}?contextPage=2`);
+      });
 
       act(() => result.current.onAnnotationClick({start: 1000, end: 2000, items: []}));
 
@@ -334,6 +338,7 @@ describe('useChartLayers', () => {
       expect(router.location.query.droppedData).toBe('spans');
       expect(router.location.query.contextStart).toBe('1000');
       expect(router.location.query.contextEnd).toBe('2000');
+      expect(router.location.query.contextPage).toBeUndefined();
       expect(trackAnalytics).toHaveBeenCalledWith('explore.chart_context.drawer_opened', {
         organization: annotationsOrganization,
         dataset: DiscoverDatasets.SPANS,
