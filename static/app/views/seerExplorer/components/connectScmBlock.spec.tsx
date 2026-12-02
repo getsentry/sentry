@@ -132,8 +132,7 @@ describe('ConnectScmBlock', () => {
 
   describe('while the chat is popped out', () => {
     afterEach(() => {
-      const pipWindow: {documentPictureInPicture?: unknown} = window;
-      delete pipWindow.documentPictureInPicture;
+      delete (window as {documentPictureInPicture?: unknown}).documentPictureInPicture;
     });
 
     it('asks to move the chat back to the main window', async () => {

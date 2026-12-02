@@ -2,7 +2,7 @@ import {getContextKeys} from 'sentry/components/events/contexts/dataUtils';
 import {t} from 'sentry/locale';
 import type {Event, EventTransaction, ProfileContext} from 'sentry/types/event';
 import {EventOrGroupType, ProfileContextKey} from 'sentry/types/event';
-import type {KeyValueListData, KeyValueListDataItem} from 'sentry/types/group';
+import type {KeyValueListData} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {getDateFromTimestamp} from 'sentry/utils/dates';
@@ -25,8 +25,6 @@ export function getProfileContextData({
   meta?: Record<string, Record<string, unknown> | undefined>;
   project?: Project;
 }): KeyValueListData {
-  const values: Record<string, KeyValueListDataItem['value']> = {...data};
-
   return getContextKeys({data})
     .map(ctxKey => {
       switch (ctxKey) {
@@ -38,7 +36,7 @@ export function getProfileContextData({
           return {
             key: ctxKey,
             subject: ctxKey,
-            value: values[ctxKey],
+            value: data[ctxKey as keyof typeof data],
             meta: meta?.[ctxKey]?.[''],
           };
       }

@@ -6,7 +6,7 @@ import {
 import {FileSize} from 'sentry/components/fileSize';
 import {t} from 'sentry/locale';
 import {DeviceContextKey, type DeviceContext, type Event} from 'sentry/types/event';
-import type {KeyValueListData, KeyValueListDataItem} from 'sentry/types/group';
+import type {KeyValueListData} from 'sentry/types/group';
 import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
 import {defined} from 'sentry/utils/defined';
 
@@ -135,8 +135,6 @@ export function getDeviceContextData({
   event?: Event;
   meta?: Record<string, Record<string, unknown> | undefined>;
 }): KeyValueListData {
-  const values: Record<string, KeyValueListDataItem['value']> = {...data};
-
   return getContextKeys({data: getInferredData(data)}).map(ctxKey => {
     switch (ctxKey) {
       case DeviceContextKey.NAME:
@@ -367,7 +365,7 @@ export function getDeviceContextData({
         return {
           key: ctxKey,
           subject: ctxKey,
-          value: values[ctxKey],
+          value: data[ctxKey as keyof typeof data],
           meta: meta?.[ctxKey]?.[''],
         };
     }

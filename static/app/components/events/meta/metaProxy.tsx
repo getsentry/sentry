@@ -89,7 +89,7 @@ export function getMeta<T extends Record<string, unknown>>(
   obj: T | undefined,
   prop: Extract<keyof T, string>
 ): Meta | undefined {
-  const maybeProxy: MaybeMetaProxy | undefined = obj;
+  const maybeProxy = obj as MaybeMetaProxy | undefined;
   if (!maybeProxy || typeof maybeProxy[GET_META] !== 'function') {
     return undefined;
   }

@@ -345,7 +345,7 @@ export function NotificationActionItem({
     toast.loading(t('Saving changes...'));
     // TODO(enterprise): use "requires" to get data to send
     // This is currently optimized for spike protection
-    const data: Record<string, unknown> = {...editedAction};
+    const data = {...editedAction} as Record<string, unknown>;
 
     // Remove keys from the data if they are falsy
     Object.keys(data).forEach(key => {

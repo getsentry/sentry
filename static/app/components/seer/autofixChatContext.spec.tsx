@@ -201,8 +201,7 @@ describe('AutofixChatProvider', () => {
     });
 
     afterEach(() => {
-      const pipWindow: {documentPictureInPicture?: unknown} = window;
-      delete pipWindow.documentPictureInPicture;
+      delete (window as {documentPictureInPicture?: unknown}).documentPictureInPicture;
     });
 
     it('disables entry points rather than dropping their message', async () => {

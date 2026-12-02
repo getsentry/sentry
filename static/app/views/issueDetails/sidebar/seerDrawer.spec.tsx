@@ -332,8 +332,7 @@ describe('SeerDrawer', () => {
     });
 
     afterEach(() => {
-      const prototype: Partial<Pick<Element, 'scrollTo'>> = Element.prototype;
-      delete prototype.scrollTo;
+      delete (Element.prototype as Partial<Element>).scrollTo;
     });
 
     it('scrolls the drawer body to the bottom on open for a completed run', async () => {

@@ -110,7 +110,7 @@ const normalizeResult = (tokens: Array<TokenResult<Token>>) =>
       // XXX: This attempts to keep the test data simple, only including keys
       // that are really needed to validate functionality.
 
-      const normalized: Record<string, unknown> = {...token};
+      const normalized = {...token} as Record<string, unknown>;
 
       delete normalized.location;
       delete normalized.text;

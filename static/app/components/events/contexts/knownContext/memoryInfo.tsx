@@ -1,7 +1,7 @@
 import {getContextKeys} from 'sentry/components/events/contexts/dataUtils';
 import {t} from 'sentry/locale';
 import {MemoryInfoContextKey, type MemoryInfoContext} from 'sentry/types/event';
-import type {KeyValueListData, KeyValueListDataItem} from 'sentry/types/group';
+import type {KeyValueListData} from 'sentry/types/group';
 import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
 
 function formatMemory(memoryInBytes: number) {
@@ -18,8 +18,6 @@ export function getMemoryInfoContext({
   data: MemoryInfoContext;
   meta?: Record<string, Record<string, unknown> | undefined>;
 }): KeyValueListData {
-  const values: Record<string, KeyValueListDataItem['value']> = {...data};
-
   return getContextKeys({data}).map(ctxKey => {
     switch (ctxKey) {
       case MemoryInfoContextKey.ALLOCATED_BYTES:
@@ -116,7 +114,7 @@ export function getMemoryInfoContext({
         return {
           key: ctxKey,
           subject: ctxKey,
-          value: values[ctxKey],
+          value: data[ctxKey as keyof typeof data],
           meta: meta?.[ctxKey]?.[''],
         };
     }
