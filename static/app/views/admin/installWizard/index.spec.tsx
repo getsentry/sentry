@@ -308,4 +308,24 @@ describe('InstallWizard', () => {
     expect(await screen.findByText('Field is required')).toBeInTheDocument();
     expect(saveRequest).not.toHaveBeenCalled();
   });
+
+  it('does not save while a required option is only whitespace', async () => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      match: [MockApiClient.matchQuery({query: 'is:required'})],
+      body: InstallWizardFixture({'mail.host': {field: requiredField, value: ''}}),
+    });
+    const saveRequest = MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      method: 'PUT',
+    });
+
+    render(<InstallWizard onConfigured={jest.fn()} />);
+
+    await userEvent.type(await screen.findByRole('textbox', {name: 'SMTP Host'}), '   ');
+    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(await screen.findByText('Field is required')).toBeInTheDocument();
+    expect(saveRequest).not.toHaveBeenCalled();
+  });
 });

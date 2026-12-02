@@ -279,5 +279,5 @@ export function getOptionSchema(
     return format.or(z.literal('')).optional();
   }
   const requiredMessage = t('Field is required');
-  return z.string({error: requiredMessage}).min(1, requiredMessage).pipe(format);
+  return z.string({error: requiredMessage}).trim().min(1, requiredMessage).pipe(format);
 }
