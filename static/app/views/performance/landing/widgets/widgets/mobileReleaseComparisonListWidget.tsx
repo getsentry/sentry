@@ -19,6 +19,7 @@ import type {Series} from 'sentry/types/echarts';
 import {defined} from 'sentry/utils/defined';
 import {tooltipFormatterUsingAggregateOutputType} from 'sentry/utils/discover/charts';
 import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
+import type {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
 import {useMEPSettingContext} from 'sentry/utils/performance/contexts/useMEPSettingContext';
@@ -101,6 +102,11 @@ function transformEventsChartRequest<T extends WidgetDataConstraint>(
   return childData;
 }
 
+function applySpanSegmentConditions(eventView: EventView) {
+  eventView.additionalConditions.removeFilter('event.type');
+  eventView.additionalConditions.setFilterValues('is_transaction', ['true']);
+}
+
 export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps) {
   const api = useApi();
   const theme = useTheme();
@@ -144,6 +150,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
         extraQueryParams = {...extraQueryParams, ...queryParams};
 
         // Update query
+        applySpanSegmentConditions(eventView);
         const mutableSearch = new MutableSearch(eventView.query);
         mutableSearch.addFilterValue(segmentOp, 'ui.load');
         eventView.query = appendReleaseFilters(mutableSearch, primaryRelease);
@@ -201,6 +208,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
           extraQueryParams = {...extraQueryParams, ...queryParams};
 
           eventView.fields = [{field}, {field: 'release'}];
+          applySpanSegmentConditions(eventView);
           const mutableSearch = new MutableSearch(eventView.query);
           mutableSearch.addFilterValue(segmentOp, 'ui.load');
           eventView.query = appendReleaseFilters(mutableSearch, primaryRelease);
