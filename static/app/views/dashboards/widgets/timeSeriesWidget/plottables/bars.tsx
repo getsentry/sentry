@@ -4,6 +4,10 @@ import type {BarSeriesOption, LineSeriesOption} from 'echarts';
 
 import {createBarSeries} from 'sentry/components/charts/series/barSeries';
 import {
+  markStripeColor,
+  markStripesDecal,
+} from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
+import {
   INCOMPLETE_BAR_OPACITY,
   LOW_CONFIDENCE_OPACITY,
 } from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
@@ -11,6 +15,7 @@ import {
 import {
   ContinuousTimeSeries,
   DEFAULT_SEGMENT_BY,
+  isMarkedLowConfidence,
   type ContinuousTimeSeriesConfig,
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
@@ -33,6 +38,12 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
     const colorValue = plottingOptions.color ?? config.color ?? undefined;
     const colorObject = color(colorValue);
     const scaledTimeSeries = this.scaleToUnit(plottingOptions.unit);
+
+    const {lowConfidenceStripes} = plottingOptions;
+    const stripesDecal =
+      lowConfidenceStripes && colorValue
+        ? markStripesDecal(markStripeColor(colorValue, lowConfidenceStripes.background))
+        : null;
 
     return [
       createBarSeries({
@@ -65,7 +76,13 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
           },
           opacity: 1,
         },
-        data: scaledTimeSeries.values.map(datum => this.toDataPoint(datum, segmentBy)),
+        data: scaledTimeSeries.values.map(datum => {
+          const dataPoint = this.toDataPoint(datum, segmentBy);
+
+          return stripesDecal && isMarkedLowConfidence(datum)
+            ? {...dataPoint, itemStyle: {decal: stripesDecal}}
+            : dataPoint;
+        }),
       }),
     ];
   }

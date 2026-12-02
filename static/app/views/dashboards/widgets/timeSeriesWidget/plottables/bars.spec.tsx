@@ -32,4 +32,18 @@ describe('Bars', () => {
       timeSeries.values.map((_, dataIndex) => color(getColor({dataIndex})).alpha())
     ).toEqual(opacities);
   });
+
+  it('stripes low confidence bars, but not incomplete ones', () => {
+    const [series] = new Bars(timeSeries).toSeries({
+      ...plottingOptions,
+      lowConfidenceStripes: {background: '#ffffff'},
+    });
+    const data = series!.data as Array<{itemStyle?: {decal?: unknown}}>;
+
+    expect(data.map(datum => datum.itemStyle?.decal)).toEqual([
+      undefined,
+      expect.objectContaining({color: '#B7A6FF', dashArrayY: [5, 1]}),
+      undefined,
+    ]);
+  });
 });
