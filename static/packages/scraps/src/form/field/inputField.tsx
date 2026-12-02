@@ -15,6 +15,7 @@ interface SharedInputFieldProps
   value: string;
   disabled?: boolean | string;
   leadingItems?: React.ReactNode;
+  statusInTrailingItems?: boolean;
   trailingItems?: React.ReactNode;
   type?:
     | 'button'
@@ -51,13 +52,14 @@ export function InputField({
   onChange,
   disabled,
   leadingItems,
+  statusInTrailingItems,
   trailingItems,
   ref,
   ...props
 }: InputFieldProps) {
   return (
-    <BaseField disabled={disabled} ref={ref}>
-      {(fieldProps, {indicator}) => (
+    <BaseField disabled={disabled} ref={ref} statusInChildren={statusInTrailingItems}>
+      {(fieldProps, {indicator, status}) => (
         <InputGroup style={{flex: 1}}>
           {leadingItems && (
             <InputGroup.LeadingItems>{leadingItems}</InputGroup.LeadingItems>
@@ -69,6 +71,7 @@ export function InputField({
           />
           <InputGroup.TrailingItems>
             {trailingItems}
+            {status}
             {indicator}
           </InputGroup.TrailingItems>
         </InputGroup>

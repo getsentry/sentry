@@ -5,13 +5,12 @@ import type {RequestError} from './requestError';
 /** Maps a Sentry API error to the error contract used by Scraps forms. */
 export function requestErrorToFieldErrors<TFormValues>(
   error: RequestError,
-  formValues: TFormValues,
-  responseJSON = error.responseJSON
+  formValues: TFormValues
 ): FieldErrors<TFormValues> {
   const fieldErrors: Record<string, {message: string}> = {};
 
   if (typeof formValues === 'object' && formValues !== null) {
-    for (const [key, value] of Object.entries(responseJSON ?? {})) {
+    for (const [key, value] of Object.entries(error.responseJSON ?? {})) {
       if (!(key in formValues)) {
         continue;
       }

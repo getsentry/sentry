@@ -1,7 +1,7 @@
 import {useMemo} from 'react';
 
 import {withFieldGroup} from '@sentry/scraps/form';
-import {Stack} from '@sentry/scraps/layout';
+import {Container as ControlContainer, Stack} from '@sentry/scraps/layout';
 import {Select} from '@sentry/scraps/select';
 
 import {MarkdownTextArea} from 'sentry/components/markdownTextArea';
@@ -73,11 +73,13 @@ export const IssueOwnershipSection = withFieldGroup({
               >
                 <field.Base<HTMLInputElement>>
                   {props => (
-                    <OwnerSelect
-                      {...props}
-                      owner={field.state.value}
-                      onChange={field.handleChange}
-                    />
+                    <ControlContainer flex={1} minWidth={0}>
+                      <OwnerSelect
+                        {...props}
+                        owner={field.state.value}
+                        onChange={field.handleChange}
+                      />
+                    </ControlContainer>
                   )}
                 </field.Base>
               </field.Layout.Row>
@@ -93,15 +95,17 @@ export const IssueOwnershipSection = withFieldGroup({
               >
                 <field.Base<HTMLTextAreaElement>>
                   {props => (
-                    <MarkdownTextArea
-                      {...props}
-                      aria-label={t('description')}
-                      value={field.state.value ?? ''}
-                      onChange={event => field.handleChange(event.target.value)}
-                      placeholder={t(
-                        'Example monitor description\n\nTo debug follow these steps:\n1. \u2026\n2. \u2026\n3. \u2026'
-                      )}
-                    />
+                    <ControlContainer flex={1} minWidth={0}>
+                      <MarkdownTextArea
+                        {...props}
+                        aria-label={t('description')}
+                        value={field.state.value ?? ''}
+                        onChange={event => field.handleChange(event.target.value)}
+                        placeholder={t(
+                          'Example monitor description\n\nTo debug follow these steps:\n1. \u2026\n2. \u2026\n3. \u2026'
+                        )}
+                      />
+                    </ControlContainer>
                   )}
                 </field.Base>
               </field.Layout.Stack>
