@@ -105,6 +105,8 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
             and existing.get("installation_id") == forge["installation_id"]
             and forge["system_token_expires_at"] > old_expires_at
         ):
+            # "connect": the Forge app was installed over the site's Connect app, which
+            # left its Connect shared secret in place. "forge": installed from Forge only.
             metrics.distribution(
                 "jira.forge.token_refresh_interval",
                 forge["system_token_expires_at"] - old_expires_at,
