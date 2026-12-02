@@ -489,7 +489,7 @@ test('local runs override the heap limit in NODE_OPTIONS', () => {
 
 const runnerScript = path.join(root, 'scripts/testCi.js');
 
-for (const {name, command, signal, signalRunner} of [
+for (const {name, command, signal, signalRunner, exitsWithRunner} of [
   {
     name: 'the runner',
     command: ['node', runnerScript],
@@ -513,6 +513,8 @@ for (const {name, command, signal, signalRunner} of [
     command: ['pnpm', 'run', 'test-ci'],
     signal: 'SIGTERM',
     signalRunner: false,
+    // pnpm stops tracking a script once its shell exits, so only test.mjs's own check catches it.
+    exitsWithRunner: true,
   },
 ]) {
   test(`stopping ${name} leaves no workspace scripts running`, async t => {
@@ -536,7 +538,7 @@ for (const {name, command, signal, signalRunner} of [
     });
     env.PATH = `${path.dirname(pnpmPath)}:${env.PATH}`;
     // Ignoring SIGTERM means only a SIGKILL from the runner stops the script.
-    const script = `process.on('SIGTERM', () => {}); require('node:fs').appendFileSync('../../pids', process.pid + ' ' + process.env.SENTRY_TEST_CI_PID + '\\n'); setTimeout(() => {}, 20000);`;
+    const script = `process.on('SIGTERM', () => {}); require('node:fs').appendFileSync('../../pids', process.pid + ' ' + process.env.SENTRY_TEST_CI_PID + '\\n');${exitsWithRunner ? ' setInterval(() => { try { process.kill(Number(process.env.SENTRY_TEST_CI_PID), 0); } catch { process.exit(); } }, 100);' : ''} setTimeout(() => {}, 20000);`;
     for (const workspace of ['first', 'second']) {
       write(
         `packages/${workspace}/package.json`,
