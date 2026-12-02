@@ -19,8 +19,6 @@ export const ERROR_MAP = {
   504: 'GatewayTimeoutError',
 };
 
-const errorNames: Record<number, string> = ERROR_MAP;
-
 // Technically, this should include the fact that `responseJSON` can be an
 // array, but since we never actually use its array-ness, it makes the typing
 // significantly simpler if we just rely on the "arrays are objects and we
@@ -90,7 +88,7 @@ export class RequestError extends Error {
   }
 
   setNameFromStatus(status: number) {
-    const errorName = errorNames[status];
+    const errorName = ERROR_MAP[status as keyof typeof ERROR_MAP];
 
     if (errorName) {
       this.name = errorName;

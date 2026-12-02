@@ -112,7 +112,6 @@ function AuditNote({
 }) {
   const {projects} = useProjects();
   const project = projects.find(p => p.id === String(entry.data.id));
-  const biasLabels: Partial<Record<string, string>> = retentionPrioritiesLabels;
 
   if (entry.event.startsWith('rule.')) {
     return <Note>{entry.note.replace('rule', 'issue alert rule')}</Note>;
@@ -197,7 +196,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            biasLabel: biasLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -215,7 +217,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            biasLabel: biasLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>

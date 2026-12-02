@@ -9,8 +9,10 @@ export const setBodyUserSelect = (nextValues: UserSelectValues): UserSelectValue
   // NOTE: Vendor prefixes other than `ms` should begin with a capital letter.
   // ref: https://reactjs.org/docs/dom-elements.html#style
 
-  const style: CSSStyleDeclaration & {MozUserSelect?: string; msUserSelect?: string} =
-    document.body.style;
+  const style = document.body.style as CSSStyleDeclaration & {
+    MozUserSelect?: string;
+    msUserSelect?: string;
+  };
 
   const previousValues = {
     userSelect: style.userSelect,

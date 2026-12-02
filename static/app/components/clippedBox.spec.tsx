@@ -57,16 +57,15 @@ function clearMockGetBoundingClientRect() {
 }
 
 describe('clipped box', () => {
-  const testWindow: {ResizeObserver?: typeof ResizeObserver | null} = window;
-
   describe.each([[true], [false]])('with resize observer = %s', enableResizeObserver => {
     beforeEach(() => {
       MockResizeObserver.disconnect.mockClear();
-      testWindow.ResizeObserver = enableResizeObserver ? MockResizeObserver : undefined;
+      (window as {ResizeObserver?: typeof ResizeObserver | null}).ResizeObserver =
+        enableResizeObserver ? MockResizeObserver : undefined;
     });
 
     afterEach(() => {
-      testWindow.ResizeObserver = null;
+      (window as {ResizeObserver?: typeof ResizeObserver | null}).ResizeObserver = null;
       clearMockGetBoundingClientRect();
     });
 

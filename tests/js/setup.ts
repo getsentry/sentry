@@ -34,9 +34,7 @@ enableFetchMocks();
 // XXX(epurkhiser): Gross hack to fix a bug in jsdom which makes testing of
 // framer-motion SVG components fail
 // See https://github.com/jsdom/jsdom/issues/1330
-const svgElementPrototype: SVGElement &
-  Partial<Pick<SVGGeometryElement, 'getTotalLength'>> = SVGElement.prototype;
-svgElementPrototype.getTotalLength ??= () => 1;
+(SVGElement.prototype as Partial<SVGGeometryElement>).getTotalLength ??= () => 1;
 
 /**
  * Skip all framer-motion animations in tests so components render immediately

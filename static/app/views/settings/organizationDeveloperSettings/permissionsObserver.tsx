@@ -15,11 +15,7 @@ import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {Scope} from 'sentry/types/core';
-import type {
-  PermissionResource,
-  Permissions,
-  PermissionValue,
-} from 'sentry/types/integrations';
+import type {PermissionResource, Permissions} from 'sentry/types/integrations';
 import {
   comparePermissionLevels,
   toResourcePermissions,
@@ -76,12 +72,16 @@ export function PermissionsObserver({
     setHasContinuousIntegration(newHasContinuousIntegration);
     onScopesChange?.(permissionStateToList(newPermissions, newHasContinuousIntegration));
 
-    const originalPermissions: Partial<Record<string, PermissionValue>> =
-      toResourcePermissions(scopes);
+    const originalPermissions = toResourcePermissions(scopes);
 
     let isElevating = false;
     Object.entries(newPermissions).some(([resource_name, permission]) => {
-      if (comparePermissionLevels(permission, originalPermissions[resource_name]) > 0) {
+      if (
+        comparePermissionLevels(
+          permission,
+          originalPermissions[resource_name as PermissionResource]
+        ) > 0
+      ) {
         isElevating = true;
         return true;
       }
