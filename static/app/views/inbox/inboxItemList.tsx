@@ -65,7 +65,7 @@ export function InboxItemList({
             align="center"
             gap="sm xl"
             padding="xl"
-            borderBottom="primary"
+            borderBottomColor="primary"
           >
             <Placeholder width="16px" height="16px" />
             <Placeholder width="75%" height="16px" />
@@ -164,7 +164,7 @@ function InboxItemRow({
   });
 
   return (
-    <Container position="relative" padding="xl" borderBottom="primary">
+    <Container position="relative" padding="xl" borderBottomColor="primary">
       {props => (
         <ItemRow {...props} data-inbox-item data-selected={isSelected}>
           <InteractionStateLayer />

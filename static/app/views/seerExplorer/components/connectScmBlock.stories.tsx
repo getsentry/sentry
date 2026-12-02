@@ -108,7 +108,7 @@ function Example({
         <PictureInPictureProvider>
           <Container
             width="420px"
-            border="primary"
+            borderColor="primary"
             radius="md"
             padding="lg 0"
             onClickCapture={event => {
