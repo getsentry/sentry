@@ -1,11 +1,11 @@
-"""Start Seer's fast-step investigation workflow for an anomaly detection (ADv2) anomaly.
+"""Start Seer's anomaly verification workflow for an anomaly detection (ADv2) anomaly.
 
 ADv2's detector calls `start_anomaly_investigation` for each anomaly it opens, in place of
 `create_detector_investigation`. The anomaly runs through the org's anomaly investigation
 automation, which is created the first time one is needed: the automation records the run,
 scopes it and owns the service account it runs as. The run hands the anomaly to Seer's
-`adv2_fast_then_full` workflow, which decides quickly whether it is real, alerts, and then
-runs the full investigation.
+`anomaly_verification_then_full` workflow, which decides quickly whether it is real, alerts,
+and then runs the full investigation.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ from sentry.workflow_engine.models import Detector
 logger = logging.getLogger(__name__)
 
 FEATURE = "organizations:seer-anomaly-fast-step"
-WORKFLOW_NAME = "adv2_fast_then_full"
+WORKFLOW_NAME = "anomaly_verification_then_full"
 AUTOMATION_NAME = "Anomaly investigations"
 # What the automation's investigations can read, as the automations UI grants by default.
 AUTOMATION_SCOPES = ("event:read", "member:read", "org:read", "project:read", "team:read")
@@ -324,7 +324,7 @@ def start_anomaly_investigation(
     detected_at: str,
     environment: str | None = None,
 ) -> None:
-    """Start the fast-step workflow for one anomaly, through the org's anomaly automation.
+    """Start the anomaly verification workflow for one anomaly, through the org's anomaly automation.
 
     The run is recorded on the automation and runs as its service account. The automation must
     be enabled and cover the anomaly's project and environment, and its account must still
