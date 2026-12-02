@@ -7,12 +7,12 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal
+from sentry.anomaly_detection.evaluation.deviations import WATCH_RULES
 from sentry.anomaly_detection.evaluation.organization import (
     CONTEXT_HORIZON,
     AnomalyDecision,
     OrgEvaluator,
 )
-from sentry.anomaly_detection.evaluation.series_history import RULES
 from sentry.anomaly_detection.inputs.measurements import MAX_ENVIRONMENTS, MAX_SLICES
 from sentry.utils import metrics
 
@@ -33,9 +33,9 @@ def history_floor(evaluator: OrgEvaluator, cursor: datetime) -> datetime:
     """The first minute of measurements a resumed evaluator needs."""
     baseline_cfg = evaluator.baseline.cfg
     # Include the 60m baseline plus its reach-back for excluded minutes. A new
-    # episode refits at its first persistence hit, up to one rule window earlier.
+    # episode refits at its first flagged minute, up to one open-quorum window earlier.
     # Already-open episodes carry their frozen reference level and sigma.
-    anchor_lookback = max(rule.persist[1] for rule in RULES) - 1
+    anchor_lookback = max(rule.open_quorum.window_minutes for rule in WATCH_RULES) - 1
     return cursor - timedelta(
         minutes=baseline_cfg.window_min + baseline_cfg.reach_back_min + anchor_lookback
     )
@@ -52,7 +52,7 @@ def bound_context(evaluator: OrgEvaluator, cursor: datetime) -> None:
     for key in novelty.keys():
         cohort = key.project_id, key.signal, key.metric, bool(key.dim_value)
         cohorts[cohort].append((novelty.last_seen(key), key))
-    retained = evaluator.series_history.state.watched.keys() | evaluator.rate_shifts.state.keys()
+    retained = evaluator.deviations.state.watched_rules.keys() | evaluator.rate_shifts.state.keys()
     for (_, _, _, sliced), candidates in cohorts.items():
         per_environment = MAX_SLICES if sliced else _ENVIRONMENT_SOURCES
         limit = _NOVELTY_COHORTS * MAX_ENVIRONMENTS * per_environment
@@ -67,8 +67,8 @@ def evict_stale_series(
     """Forget slices and environments beyond the retained cohorts and expire episodes on
     series that are no longer collected."""
     floor = history_floor(evaluator, cursor)
-    history, rate_shifts = evaluator.series_history, evaluator.rate_shifts
-    opened = history.open_keys() | rate_shifts.open_keys()
+    deviations, rate_shifts = evaluator.deviations, evaluator.rate_shifts
+    opened = deviations.open_keys() | rate_shifts.open_keys()
     live: dict[SeriesKey, datetime] = {}
     for key in opened:
         points = evaluator.series.get(key, {})
@@ -120,7 +120,7 @@ def evict_stale_series(
     over_cap = 0
     expirations = []
     for key in sorted(evicted | expired):
-        for tracker in (history, rate_shifts):
+        for tracker in (deviations, rate_shifts):
             if (episode := tracker.expire(key, at)) is not None:
                 expirations.append(episode)
                 over_cap += key not in expired

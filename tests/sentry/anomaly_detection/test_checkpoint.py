@@ -25,7 +25,12 @@ from sentry.anomaly_detection.contracts import (
 from sentry.anomaly_detection.correlation.correlator import MemberState, episode_key
 from sentry.anomaly_detection.correlation.footprint import CallEdge, Footprint, Slice, SliceStats
 from sentry.anomaly_detection.correlation.shared_dependencies import DependencySlice, PairStats
-from sentry.anomaly_detection.evaluation.count_windows import DISPERSION_MIN, CountTotals
+from sentry.anomaly_detection.evaluation.count_windows import (
+    LOOKBACK_MINUTES,
+    TrialReference,
+    WindowPrefixSum,
+)
+from sentry.anomaly_detection.evaluation.deviations import FrozenBaseline
 from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     Checkpoint,
@@ -138,7 +143,7 @@ def test_shared_episode_identity_survives_round_trip() -> None:
     )
     restored = _round_trip(checkpoint)
 
-    episode = restored.state.series_history.series_states[LATENCY].open
+    episode = restored.state.deviations.series_states[LATENCY].active_episode
     assert episode is not None
     (anomaly,) = restored.state.correlation.open_anomalies.values()
     assert anomaly.root is episode
@@ -362,18 +367,18 @@ def test_series_and_count_windows_round_trip_at_full_history_depth() -> None:
             for metric in signal.metrics:
                 key = SeriesKey(PROJECT, ENV, signal.name, metric, f"slice-{dim}")
                 series[key] = {minute: rng.random() for minute in minutes}
-    evaluator.series_history.refresh()
-    rolling_length = max(evaluator.series_history.cfg.windows) + DISPERSION_MIN + 1
+    evaluator.deviations.refresh()
+    rolling_length = max(evaluator.deviations.config.count_window_minutes) + LOOKBACK_MINUTES + 1
     failure_keys = [
-        key for key in evaluator.series_history.state.watched if key.metric == Metric.FAILURE_RATE
+        key for key in evaluator.deviations.state.watched_rules if key.metric == Metric.FAILURE_RATE
     ]
     assert failure_keys
     for key in failure_keys:
-        state = evaluator.series_history.state.series_states[key]
-        state.failure_reference = (2.0, 400.0)
-        state.counts = deque(
+        state = evaluator.deviations.state.series_states[key]
+        state.frozen_trial_reference = TrialReference(2.0, 400.0)
+        state.count_prefix_sums = deque(
             (
-                CountTotals(minute, i, i / 2, 20 * i, 0, i, 24 * i, 0.05)
+                WindowPrefixSum(minute, i, i / 2, 20 * i, 0, i, 24 * i, 0.05)
                 for i, minute in enumerate(minutes[-rolling_length:])
             ),
             maxlen=rolling_length,
@@ -381,8 +386,8 @@ def test_series_and_count_windows_round_trip_at_full_history_depth() -> None:
 
     restored = _round_trip(snapshot(evaluator, cursor))
     assert restored.series == series
-    assert restored.state.series_history == evaluator.series_history.state
-    restored_counts = restored.state.series_history.series_states[failure_keys[0]].counts
+    assert restored.state.deviations == evaluator.deviations.state
+    restored_counts = restored.state.deviations.series_states[failure_keys[0]].count_prefix_sums
     assert restored_counts is not None and restored_counts.maxlen == rolling_length
 
 
@@ -423,12 +428,12 @@ def test_rotating_full_slice_cohorts_bound_checkpoint_state() -> None:
         }
 
     expected_keys = failure_keys((3, 4))
-    history = checkpoint.state.series_history
-    assert history.watched.keys() == history.series_states.keys() == expected_keys
+    deviations = checkpoint.state.deviations
+    assert deviations.watched_rules.keys() == deviations.series_states.keys() == expected_keys
     assert checkpoint.series.keys() == expected_keys | {
         key._replace(metric=Metric.COUNT_SAMPLE) for key in expected_keys
     }
-    assert all(state.counts for state in history.series_states.values())
+    assert all(state.count_prefix_sums for state in deviations.series_states.values())
     assert checkpoint.state.novelty.coverage.keys() == failure_keys((1, 2, 3, 4))
 
 
@@ -465,9 +470,11 @@ def test_live_slice_and_samples_survive_two_full_rotations() -> None:
         assert not decisions
 
     checkpoint = _round_trip(checkpoint)
-    state = checkpoint.state.series_history.series_states[LATENCY]
-    assert state.open is checkpoint.state.correlation.open_anomalies[opened.group_key].root
-    assert state.open is not None and state.open.ended_at is None
+    state = checkpoint.state.deviations.series_states[LATENCY]
+    assert (
+        state.active_episode is checkpoint.state.correlation.open_anomalies[opened.group_key].root
+    )
+    assert state.active_episode is not None and state.active_episode.ended_at is None
     assert checkpoint.series[samples_key(LATENCY)][_at(154)] == 100.0
     assert len(checkpoint.series) == 2 * (2 * MAX_ENVIRONMENTS * MAX_SLICES)
 
@@ -493,12 +500,14 @@ def test_over_capacity_active_slices_expire_deterministically() -> None:
         evaluator.series[samples_key(key)] = {START: 100.0}
     evaluator.series[keys[0]] = {_at(1): 400.0}
     evaluator.series[samples_key(keys[0])] = {_at(1): 100.0}
-    evaluator.series_history.refresh()
-    series_states = evaluator.series_history.state.series_states
+    evaluator.deviations.refresh()
+    series_states = evaluator.deviations.state.series_states
     for key in keys:
-        series_states[key].open = Episode(key, ChangeType.SLOWDOWN, START, 400.0, 100.0, 0.9)
+        series_states[key].active_episode = Episode(
+            key, ChangeType.SLOWDOWN, START, 400.0, 100.0, 0.9
+        )
     dropped = keys[1]
-    episode = series_states[dropped].open
+    episode = series_states[dropped].active_episode
     with patch("sentry.anomaly_detection.checkpoint.retention.metrics.incr") as incr:
         assert not evict_stale_series(evaluator, _at(2), _at(1))
     incr.assert_called_once_with("anomaly_detection.active_episode_evicted", amount=1)
@@ -532,8 +541,8 @@ def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:
         projects=(PROJECT,),
     )
     checkpoint = _round_trip(checkpoint)
-    assert checkpoint.state.series_history.series_states[stale].counts
-    checkpoint.state.series_history.exclude[stale] = "unreliable metrics"
+    assert checkpoint.state.deviations.series_states[stale].count_prefix_sums
+    checkpoint.state.deviations.excluded_series[stale] = "unreliable metrics"
     _, checkpoint = advance_org(
         rows=[
             SeriesRow(
@@ -551,9 +560,9 @@ def test_stale_slice_evicts_watch_state_but_keeps_aggregate_presence() -> None:
     )
     restored = _round_trip(checkpoint)
     assert restored.series == {total: {}, current: {_at(1569): None}}
-    history = restored.state.series_history
-    assert history.watched.keys() == history.series_states.keys() == {total, current}
-    assert stale not in history.exclude
+    deviations = restored.state.deviations
+    assert deviations.watched_rules.keys() == deviations.series_states.keys() == {total, current}
+    assert stale not in deviations.excluded_series
     # Retiring minute data does not lose recent novelty exposure.
     assert restored.state.novelty.coverage[stale][START] == 1
 
@@ -565,8 +574,8 @@ def _unobserved_open_slice() -> tuple[AnomalyDecision, Checkpoint]:
     )
     evaluator = OrgEvaluator(Footprints(), projects=(PROJECT,))
     evaluator.series[LATENCY] = {START: episode.actual}
-    evaluator.series_history.refresh()
-    evaluator.series_history.state.series_states[LATENCY].open = episode
+    evaluator.deviations.refresh()
+    evaluator.deviations.state.series_states[LATENCY].active_episode = episode
     evaluator.decision_log.record(evaluator.corr.step(START, [("open", episode)]))
     (opened,) = evaluator.decision_log.record(evaluator.corr.step(_at(30), []))
     evaluator.state.next_minute = _at(31)
@@ -581,7 +590,7 @@ def _unobserved_open_slice() -> tuple[AnomalyDecision, Checkpoint]:
         checkpoint=_round_trip(snapshot(evaluator, _at(31))),
     )
     assert not decisions
-    assert LATENCY in checkpoint.state.series_history.series_states
+    assert LATENCY in checkpoint.state.deviations.series_states
     return opened, _round_trip(checkpoint)
 
 
@@ -615,7 +624,7 @@ def test_uncollected_open_slice_expires_without_claiming_recovery() -> None:
     )
     assert not decisions  # The correlator still observes its normal quiet window.
     checkpoint = _round_trip(checkpoint)
-    assert LATENCY not in checkpoint.state.series_history.series_states
+    assert LATENCY not in checkpoint.state.deviations.series_states
     _assert_expires_then_closes_quietly(opened, checkpoint)
 
 
@@ -637,7 +646,7 @@ def test_unmeasured_open_slice_expires_without_claiming_recovery() -> None:
     )
     assert not decisions  # The correlator still observes its normal quiet window.
     checkpoint = _round_trip(checkpoint)
-    assert checkpoint.state.series_history.series_states[LATENCY].open is None
+    assert checkpoint.state.deviations.series_states[LATENCY].active_episode is None
     _assert_expires_then_closes_quietly(opened, checkpoint)
 
 
@@ -728,9 +737,9 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
         evaluator.series[episode.key] = {episode.start: episode.actual}
         evaluator.novelty.observe(episode.key, episode.start)
         evaluator.novelty.record(episode)
-    evaluator.series_history.refresh()
+    evaluator.deviations.refresh()
     for episode in (retained, removed):
-        evaluator.series_history.state.series_states[episode.key].open = episode
+        evaluator.deviations.state.series_states[episode.key].active_episode = episode
 
     record = evaluator.decision_log.record
     record(evaluator.corr.step(START, [("open", retained)]))
@@ -782,7 +791,7 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     restored = _round_trip(checkpoint).state
     assert not restored.published
     assert set(checkpoint.series) == {retained_key}
-    assert set(restored.series_history.series_states) == {retained_key}
+    assert set(restored.deviations.series_states) == {retained_key}
     assert set(restored.novelty.coverage) == set(restored.novelty.history) == {retained_key}
     assert not restored.rate_shifts
     assert not restored.pending_issues
@@ -793,13 +802,13 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     assert not restored.correlation.edge_seen_at
     assert not restored.correlation.shared.pairs
     routine = restored.correlation.routine[episode_key(retained)]
-    assert routine is restored.series_history.series_states[retained_key].open
+    assert routine is restored.deviations.series_states[retained_key].active_episode
 
 
 def _checkpoint_with_pending_issue(actual: float = 10.0, expected: float = 10.0) -> Checkpoint:
     evaluator = OrgEvaluator(Footprints(), projects=(PROJECT,))
     evaluator.series[LATENCY] = {_at(-1): 100.0}
-    evaluator.series_history.refresh()
+    evaluator.deviations.refresh()
     evaluator.state.pending_issues.append(
         Episode(
             SeriesKey(PROJECT, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
@@ -839,11 +848,11 @@ def test_empty_advance_with_narrower_scope_keeps_other_projects_shape_support() 
     for key in keys:
         evaluator.series[key] = {_at(-1): 400.0}
         evaluator.shapes[key] = shape
-    evaluator.series_history.refresh()
+    evaluator.deviations.refresh()
     for key in keys:
-        state = evaluator.series_history.state.series_states[key]
-        state.open = Episode(key, ChangeType.SLOWDOWN, _at(-1), 400.0, 100.0, 0.9)
-        state.anchor_level = 100.0
+        state = evaluator.deviations.state.series_states[key]
+        state.active_episode = Episode(key, ChangeType.SLOWDOWN, _at(-1), 400.0, 100.0, 0.9)
+        state.frozen_baseline = FrozenBaseline(level=100.0, sigma=0.1, point_count=60)
     evaluator.state.next_minute = START
 
     # An empty range snapshots without reconciling scope; it must not silently
@@ -859,5 +868,5 @@ def test_empty_advance_with_narrower_scope_keeps_other_projects_shape_support() 
     )
     assert not decisions
     restored = _round_trip(checkpoint)
-    assert set(restored.state.series_history.series_states) == set(keys)
+    assert set(restored.state.deviations.series_states) == set(keys)
     assert restored.shapes == dict.fromkeys(keys, shape)
