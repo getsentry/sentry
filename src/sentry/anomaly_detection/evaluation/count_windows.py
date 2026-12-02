@@ -21,8 +21,8 @@ from sentry.anomaly_detection.evaluation.series import (
 )
 
 if TYPE_CHECKING:
-    from sentry.anomaly_detection.evaluation.series_history import (
-        SeriesHistoryConfig,
+    from sentry.anomaly_detection.evaluation.deviations import (
+        DeviationTrackerConfig,
         SeriesState,
     )
 
@@ -100,7 +100,7 @@ def record_observation(
     expectation: ExpectedValue,
     observation: MinuteObservation,
     *,
-    config: SeriesHistoryConfig,
+    config: DeviationTrackerConfig,
     shape: float,
     episode_open: bool,
     last_closed_at: datetime | None,
@@ -161,7 +161,7 @@ def _can_measure_window(
 def evaluate_pooled_recovery(
     state: SeriesState,
     expectation: ExpectedValue,
-    config: SeriesHistoryConfig,
+    config: DeviationTrackerConfig,
     baseline: Baseline,
 ) -> PooledRecoveryCheck:
     """Return whether a window is measurable and whether it still shows an excess."""
@@ -198,7 +198,7 @@ def evaluate_pooled_recovery(
 def detect_window_excess(
     state: SeriesState,
     expectation: ExpectedValue,
-    config: SeriesHistoryConfig,
+    config: DeviationTrackerConfig,
     baseline: Baseline,
     max_p_value: float,
     *,
@@ -230,7 +230,7 @@ def detect_window_excess(
 
 
 def _test_event_count_window(
-    config: SeriesHistoryConfig,
+    config: DeviationTrackerConfig,
     baseline: Baseline,
     state: SeriesState,
     expectation: ExpectedValue,
@@ -313,7 +313,7 @@ def _test_event_count_window(
 
 
 def _select_candidate_windows(
-    config: SeriesHistoryConfig, prefix_sums: deque[WindowPrefixSum]
+    config: DeviationTrackerConfig, prefix_sums: deque[WindowPrefixSum]
 ) -> tuple[int, ...]:
     """Try windows only when a minute lacks the volume to judge on its own."""
     lookback_minutes = min(LOOKBACK_MINUTES, len(prefix_sums) - 1)
@@ -353,7 +353,7 @@ def trial_reference_from_series(
 
 
 def _trial_reference_from_prefix_sums(
-    config: SeriesHistoryConfig,
+    config: DeviationTrackerConfig,
     prefix_sums: deque[WindowPrefixSum],
     last_closed_at: datetime | None,
     end_index: int,
@@ -371,7 +371,7 @@ def _trial_reference_from_prefix_sums(
 
 
 def _test_trial_share_window(
-    config: SeriesHistoryConfig,
+    config: DeviationTrackerConfig,
     state: SeriesState,
     window_minutes: int,
     min_excess_events: float,

@@ -84,7 +84,7 @@ class SustainedSlowdownConfig(NamedTuple):
 
 
 @dataclass(frozen=True)
-class SeriesHistoryConfig:
+class DeviationTrackerConfig:
     min_change_ratio: float = 1.5
     min_samples_per_minute: float = 20.0
     min_excess_events: float = 5.0
@@ -148,7 +148,7 @@ class SeriesState:
 
 
 @dataclass
-class SeriesHistoryState:
+class DeviationTrackerState:
     """Watched series, their rolling detection state, and exclusions; everything a restart needs."""
 
     watched_rules: dict[SeriesKey, WatchRule] = field(default_factory=dict)
@@ -159,20 +159,20 @@ class SeriesHistoryState:
     hourly_ratio_priors: dict[tuple[SeriesKey, datetime], float] = field(default_factory=dict)
 
 
-class SeriesHistory:
+class DeviationTracker:
     """Evaluate watched series minute by minute and track their change episodes."""
 
     def __init__(
         self,
         series: dict[SeriesKey, Series],
         baseline: Baseline,
-        config: SeriesHistoryConfig | None = None,
-        state: SeriesHistoryState | None = None,
+        config: DeviationTrackerConfig | None = None,
+        state: DeviationTrackerState | None = None,
     ):
         self.series = series
         self.baseline = baseline
-        self.config = config or SeriesHistoryConfig()
-        self.state = state or SeriesHistoryState()
+        self.config = config or DeviationTrackerConfig()
+        self.state = state or DeviationTrackerState()
         self.refresh()
 
     def refresh(self, *, project_id: int | None = None) -> int:

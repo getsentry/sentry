@@ -9,8 +9,8 @@ from sentry.anomaly_detection.contracts import (
     Signal,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
+from sentry.anomaly_detection.evaluation.deviations import DeviationTracker
 from sentry.anomaly_detection.evaluation.series import build
-from sentry.anomaly_detection.evaluation.series_history import SeriesHistory
 
 START = datetime(2024, 1, 8, 12, tzinfo=UTC)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
@@ -28,18 +28,18 @@ def repeat(pattern: list[float], start: int, end: int) -> dict[int, float]:
     return {i: pattern[i % len(pattern)] for i in range(start, end)}
 
 
-def run_errors(values: dict[int, float], end: int) -> tuple[SeriesHistory, list[EpisodeAction]]:
-    history = SeriesHistory({ERRORS: {minute(i): v for i, v in values.items()}}, Baseline({}))
-    rule = history.state.watched_rules[ERRORS]
+def run_errors(values: dict[int, float], end: int) -> tuple[DeviationTracker, list[EpisodeAction]]:
+    tracker = DeviationTracker({ERRORS: {minute(i): v for i, v in values.items()}}, Baseline({}))
+    rule = tracker.state.watched_rules[ERRORS]
     actions = [
-        action for i in range(end) if (action := history.step_series(ERRORS, rule, minute(i)))
+        action for i in range(end) if (action := tracker.step_series(ERRORS, rule, minute(i)))
     ]
-    return history, actions
+    return tracker, actions
 
 
 def run_failed_rate(
     sampled_failures: dict[int, float], end: int, *, quiet_minutes: frozenset[int] = frozenset()
-) -> tuple[SeriesHistory, list[EpisodeAction]]:
+) -> tuple[DeviationTracker, list[EpisodeAction]]:
     requests = SeriesSlice(1, "prod", Signal.REQUESTS)
     rows: list[SeriesRow] = []
     for i, failures in sampled_failures.items():
@@ -60,12 +60,12 @@ def run_failed_rate(
                 failures * REQUESTS_PER_MINUTE / SAMPLED_PER_MINUTE,
             ),
         ]
-    history = SeriesHistory(build(rows), Baseline({}))
-    rule = history.state.watched_rules[FAILED_RATE]
+    tracker = DeviationTracker(build(rows), Baseline({}))
+    rule = tracker.state.watched_rules[FAILED_RATE]
     actions = [
-        action for i in range(end) if (action := history.step_series(FAILED_RATE, rule, minute(i)))
+        action for i in range(end) if (action := tracker.step_series(FAILED_RATE, rule, minute(i)))
     ]
-    return history, actions
+    return tracker, actions
 
 
 # Three events every ten minutes: a steady 0.3 per minute whose per-minute median is zero.
@@ -81,10 +81,10 @@ def test_burst_over_steady_sparse_errors_opens_from_short_count_windows() -> Non
     # Three per minute never clears the five-event minute gate; only the counts can open it.
     # The mean volume, not the zero median, decides that a short window can judge it.
     values = repeat(SPARSE, -60, 1000) | repeat([3.0], 500, 560)
-    history, actions = run_errors(values, 560)
+    tracker, actions = run_errors(values, 560)
     [(action, episode)] = actions
     assert action == "open"
-    assert history.state.series_states[ERRORS].active_window_minutes == 15
+    assert tracker.state.series_states[ERRORS].active_window_minutes == 15
     assert episode.start == minute(500)
     assert episode.detected_at is not None and episode.detected_at < minute(520)
 
@@ -102,10 +102,10 @@ def test_sustained_sparse_rise_stays_open_against_the_level_its_window_opened_ag
     # By the time a window opens on one per minute, the hour before its anchor already holds
     # the rise; judged against a baseline fitted there, the episode would close while elevated.
     values = repeat(SPARSE, -60, 1000) | repeat([1.0], 500, 1000)
-    history, actions = run_errors(values, 1000)
+    tracker, actions = run_errors(values, 1000)
     [(action, episode)] = actions
     assert action == "open"
-    assert history.state.series_states[ERRORS].active_episode is episode
+    assert tracker.state.series_states[ERRORS].active_episode is episode
 
 
 def test_open_count_episode_is_held_without_dispersion_from_its_own_excess() -> None:
@@ -113,11 +113,11 @@ def test_open_count_episode_is_held_without_dispersion_from_its_own_excess() -> 
     # and sometimes look normal on their own, so only the pooled window can hold the episode.
     noisy_four = [5.0, 5.0, 1.0, 5.0, 5.0, 1.0, 5.0, 5.0, 5.0, 3.0]
     values = repeat([1.0], -60, 60) | repeat(noisy_four, 60, 400)
-    history, actions = run_errors(values, 400)
+    tracker, actions = run_errors(values, 400)
     [(action, episode)] = actions
     assert action == "open"
     assert episode.start <= minute(70)
-    series_state = history.state.series_states[ERRORS]
+    series_state = tracker.state.series_states[ERRORS]
     assert series_state.active_window_minutes is not None and series_state.active_window_minutes > 0
     assert series_state.active_episode is episode
 
