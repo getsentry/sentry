@@ -3,7 +3,7 @@ import moment from 'moment-timezone';
 
 import {DateTime, useTimezone} from '@sentry/scraps/dateTime';
 
-import {RELATIVE_PERIOD_LABELS} from 'sentry/constants';
+import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
 
@@ -120,7 +120,8 @@ export function parseStatsPeriod(
  */
 export function getRelativeSummary(relative: string): string {
   try {
-    const defaultRelativePeriodString = RELATIVE_PERIOD_LABELS[relative];
+    const defaultRelativePeriodString =
+      DEFAULT_RELATIVE_PERIODS[relative as keyof typeof DEFAULT_RELATIVE_PERIODS];
 
     if (defaultRelativePeriodString) {
       return defaultRelativePeriodString;
