@@ -20,15 +20,7 @@ interface UseIssueDrawersFromUrlOptions {
   enabled?: boolean;
 }
 
-/**
- * Opens the issue drawer named in the `drawer` query param on top of the
- * current page, for any page that shows a single issue. Each drawer removes
- * its params when it closes, and closes itself when the URL stops naming it.
- *
- * Drawers render the issue they were opened with, so they close when the
- * caller unmounts. Key the caller on the issue so that moving to another issue
- * closes them, and they reopen for the new issue if the URL still names one.
- */
+/** Key the calling component by issue ID so switching issues closes the previous drawer. */
 export function useIssueDrawersFromUrl({
   group,
   project,
