@@ -335,6 +335,37 @@ class ProjectUpdateTestTokenAuthenticated(APITestCase):
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_to_linked_project(self) -> None:
+        self.project.organization.flags.allow_joinleave = False
+        self.project.organization.save()
+        service_account = self.create_service_account(
+            organization=self.project.organization,
+            scope_list=["project:write"],
+            project_ids=[self.project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.project.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        get_response = self.client.get(self.url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        put_response = self.client.put(
+            self.url,
+            format="json",
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+            data={"platform": "rust"},
+        )
+
+        assert get_response.status_code == 200, get_response.content
+        assert get_response.data["hasAccess"] is True
+        assert put_response.status_code == 200, put_response.content
+        assert put_response.data["hasAccess"] is True
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
     def test_service_account_update_skips_bookmark(self) -> None:
         service_account = self.create_service_account(
             organization=self.project.organization,
@@ -1220,6 +1251,88 @@ class ProjectUpdateTest(APITestCase):
             highlightContext={"bird-words": ["invalid", 123, "integer"]},
         )
         assert "must be a list of strings" in resp.data["highlightContext"][0]
+
+    @with_feature("organizations:seer-impact-assessment")
+    def test_impact_assessment_project_context(self) -> None:
+        context = "Customers use this project to complete purchases."
+        project_edit = audit_log.get_event_id("PROJECT_EDIT")
+
+        with outbox_runner():
+            response = self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext=context,
+            )
+
+        assert response.data["impactAssessmentProjectContext"] == context
+        assert self.project.get_option("sentry:impact_assessment_project_context") == context
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.get(
+                organization_id=self.organization.id, event=project_edit
+            )
+            assert audit_entry.data["old_impact_assessment_project_context"] is None
+            assert audit_entry.data["new_impact_assessment_project_context"] == context
+
+        with outbox_runner():
+            response = self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext="",
+            )
+
+        assert response.data["impactAssessmentProjectContext"] is None
+        assert self.project.get_option("sentry:impact_assessment_project_context") is None
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.filter(
+                organization_id=self.organization.id, event=project_edit
+            ).latest("datetime")
+            assert audit_entry.data["old_impact_assessment_project_context"] == context
+            assert audit_entry.data["new_impact_assessment_project_context"] is None
+
+    @with_feature("organizations:seer-impact-assessment")
+    def test_impact_assessment_project_context_empty_when_unset_is_not_a_change(self) -> None:
+        with outbox_runner():
+            self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                impactAssessmentProjectContext="",
+            )
+
+        assert self.project.get_option("sentry:impact_assessment_project_context") is None
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            audit_entry = AuditLogEntry.objects.get(
+                organization_id=self.organization.id,
+                event=audit_log.get_event_id("PROJECT_EDIT"),
+            )
+            assert "old_impact_assessment_project_context" not in audit_entry.data
+            assert "new_impact_assessment_project_context" not in audit_entry.data
+
+    @with_feature("organizations:seer-impact-assessment")
+    def test_impact_assessment_project_context_max_length(self) -> None:
+        response = self.get_error_response(
+            self.org_slug,
+            self.proj_slug,
+            impactAssessmentProjectContext="a" * 4_001,
+        )
+
+        assert (
+            "Ensure this field has no more than 4000 characters"
+            in response.data["impactAssessmentProjectContext"][0]
+        )
+
+    def test_impact_assessment_project_context_requires_feature(self) -> None:
+        response = self.get_error_response(
+            self.org_slug,
+            self.proj_slug,
+            impactAssessmentProjectContext="Customers use this project to complete purchases.",
+            status_code=400,
+        )
+
+        assert (
+            "Organization does not have the impact assessment feature enabled."
+            in response.data["impactAssessmentProjectContext"][0]
+        )
+        assert self.project.get_option("sentry:impact_assessment_project_context") is None
 
     def test_store_crash_reports(self) -> None:
         resp = self.get_success_response(self.org_slug, self.proj_slug, storeCrashReports=10)

@@ -26,6 +26,7 @@ class TimeseriesAnnotationData:
     annotation_type: AnnotationType
     description: str
     start_timestamp: datetime
+    title: str = ""
 
     project_id: int | None = None
     environment_id: int | None = None
@@ -33,6 +34,7 @@ class TimeseriesAnnotationData:
     interval_type: IntervalType = IntervalType.POINT
     scope: AnnotationScope = AnnotationScope.GLOBAL
     severity: Severity = Severity.LOW
+    pinned: bool = False
     tags: Mapping[str, Any] | None = None
 
     created_by: ActorId | None = None
@@ -50,12 +52,14 @@ class TimeseriesAnnotationData:
             project_id=annotation.project_id,
             environment_id=annotation.environment_id,
             annotation_type=AnnotationType(annotation.annotation_type),
+            title=annotation.title,
             description=annotation.description,
             start_timestamp=annotation.start_timestamp,
             end_timestamp=annotation.end_timestamp,
             interval_type=IntervalType(annotation.interval_type),
             scope=AnnotationScope(annotation.scope),
             severity=Severity(annotation.severity),
+            pinned=annotation.pinned,
             tags=annotation.tags,
             created_by=_actor_from_model(annotation),
             created_by_label=annotation.created_by_label,
@@ -97,6 +101,8 @@ def create_timeseries_annotation(data: TimeseriesAnnotationData) -> TimeseriesAn
         annotation_type=data.annotation_type,
         scope=data.scope,
         severity=data.severity,
+        pinned=data.pinned,
+        title=data.title,
         description=data.description,
         tags=dict(data.tags) if data.tags is not None else None,
         created_by_id=created_by_id,
@@ -121,6 +127,7 @@ def update_timeseries_annotation(
     annotation: TimeseriesAnnotation,
     *,
     updated_by: ActorId | None,
+    title: str | None = None,
     description: str | None = None,
     severity: Severity | None = None,
     end_timestamp: datetime | None = None,
@@ -134,6 +141,8 @@ def update_timeseries_annotation(
     ):
         raise ValueError("endTimestamp must be at or after startTimestamp")
 
+    if title is not None:
+        annotation.title = title
     if description is not None:
         annotation.description = description
     if severity is not None:
@@ -148,6 +157,7 @@ def update_timeseries_annotation(
     annotation.updated_by_label = None
     annotation.save(
         update_fields=[
+            "title",
             "description",
             "severity",
             "end_timestamp",

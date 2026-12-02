@@ -16,7 +16,7 @@ import {
 /**
  * An individual row in a DiscoverQuery result
  */
-export type TableDataRow = {[key: string]: string | number; id: string};
+export type TableDataRow = {[key: string]: string | number | string[] | null; id: string};
 
 /**
  * A DiscoverQuery result including rows and metadata.

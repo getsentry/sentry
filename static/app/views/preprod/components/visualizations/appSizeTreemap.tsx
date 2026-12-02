@@ -17,6 +17,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Separator} from '@sentry/scraps/separator';
 import {Heading, Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {openInsightChartModal} from 'sentry/actionCreators/modal';
 import {BaseChart, type TooltipOption} from 'sentry/components/charts/baseChart';
@@ -173,7 +174,7 @@ function InsightsSection({insights}: {insights: Array<string | FlaggedInsight>})
 }
 
 export function AppSizeTreemap(props: AppSizeTreemapProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {
     root,
     searchQuery,

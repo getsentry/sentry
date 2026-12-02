@@ -1,14 +1,17 @@
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import StrEnum, unique
 
 
+# a duplicate code would otherwise become a silent alias of the first rule
+@unique
 class ApiRule(StrEnum):
     """
-    Rule codes tracked by the API guidelines tooling
+    Rule codes tracked by the API guidelines tooling, from every source in RuleSource
 
-    Each rule is defined, with its message, in tools/flake8_plugin.py. S021-S023
+    The flake rules are defined, with their messages, in tools/flake8_plugin.py. S021-S023
     and S034 are listed for reference: they're always enforced and have no baseline. Only
-    S025-S028 are baselined. Later stages add their codes here
+    S025-S028 are baselined. S036-S037 come from the OpenAPI response check, whose findings
+    live in tests/apidocs/openapi-response-baseline.json. Later stages add their codes here
     """
 
     S021 = "S021"
@@ -19,36 +22,99 @@ class ApiRule(StrEnum):
     S027 = "S027"
     S028 = "S028"
     S034 = "S034"
+    S036 = "S036"
+    S037 = "S037"
+
+
+class RuleSource(StrEnum):
+    """Where a rule's findings come from"""
+
+    # tools/flake8_plugin.py
+    FLAKE8 = "flake8"
+    # the test responses src/sentry/testutils/pytest/openapi_responses.py checks against the schema
+    OPENAPI_RESPONSE = "openapi_response"
 
 
 @dataclass(frozen=True)
 class RuleConfig:
     """
     `summary` one line shared by the report card legend, the Slack post and PR warnings so they say
-    the same thing. The full messages are in tools/flake8_plugin.py
+    the same thing. The full messages are in the rule's source
+    `source` where the rule's findings come from
     `baselined` whether existing findings are kept in exceptions.json as legacy debt. Rules that are
     always enforced (S021-S023, S034) have no baseline
+    `title` a plain-words heading for the PR comment, which only lists baselined rules
+    `fix` one line on how to fix it, shown under `title`
+    `docs_url` a link to the docs on how to fix it, shown after `fix`
     """
 
     summary: str
+    source: RuleSource
     baselined: bool = False
+    title: str = ""
+    fix: str = ""
+    docs_url: str = ""
 
+
+# how to declare inputs in @extend_schema, which is the fix for every input rule
+METHOD_DECORATOR_DOCS = "https://develop.sentry.dev/backend/api/public/#5-method-decorator"
 
 RULES: dict[ApiRule, RuleConfig] = {
     ApiRule.S021: RuleConfig(
-        "a response type in @extend_schema is missing from the Response[T] annotation"
+        "a response type in @extend_schema is missing from the Response[T] annotation",
+        source=RuleSource.FLAKE8,
     ),
-    ApiRule.S022: RuleConfig("a published method's response type is missing or a bare Response"),
-    ApiRule.S023: RuleConfig("a field left out of the public schema has no reason"),
-    ApiRule.S025: RuleConfig("validated input isn't declared in @extend_schema", baselined=True),
+    ApiRule.S022: RuleConfig(
+        "a published method's response type is missing or a bare Response",
+        source=RuleSource.FLAKE8,
+    ),
+    ApiRule.S023: RuleConfig(
+        "a field left out of the public schema has no reason", source=RuleSource.FLAKE8
+    ),
+    ApiRule.S025: RuleConfig(
+        "validated input isn't declared in @extend_schema",
+        source=RuleSource.FLAKE8,
+        baselined=True,
+        title="Validated input that isn't in the schema",
+        fix="Add the serializer to `@extend_schema(parameters=...)` or `request=`.",
+        docs_url=METHOD_DECORATOR_DOCS,
+    ),
     ApiRule.S026: RuleConfig(
-        "query or body param read without a declared serializer", baselined=True
+        "query or body param read without a declared serializer",
+        source=RuleSource.FLAKE8,
+        baselined=True,
+        title="Params read straight off the request",
+        fix="Read them through a serializer declared in `@extend_schema` (`parameters=` for query params, `request=` for the body). An `OpenApiParameter` only documents a param but doesn't validate it.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
-    ApiRule.S027: RuleConfig("query or body param read with a computed key", baselined=True),
+    ApiRule.S027: RuleConfig(
+        "query or body param read with a computed key",
+        source=RuleSource.FLAKE8,
+        baselined=True,
+        title="Params read with a computed key",
+        fix="Read them through a serializer declared in `@extend_schema`, since no schema can document a computed key.",
+        docs_url=METHOD_DECORATOR_DOCS,
+    ),
     ApiRule.S028: RuleConfig(
-        "the whole query string or body is handed to a helper", baselined=True
+        "the whole query string or body is passed into a call",
+        source=RuleSource.FLAKE8,
+        baselined=True,
+        title="The whole query string or body passed into a call",
+        fix="Validate it with a serializer declared in `@extend_schema` before passing it on.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
-    ApiRule.S034: RuleConfig("a returned status code isn't declared in @extend_schema responses"),
+    ApiRule.S034: RuleConfig(
+        "a returned status code isn't declared in @extend_schema responses",
+        source=RuleSource.FLAKE8,
+    ),
+    ApiRule.S036: RuleConfig(
+        "a test got a status code the schema's responses don't document",
+        source=RuleSource.OPENAPI_RESPONSE,
+    ),
+    ApiRule.S037: RuleConfig(
+        "a test got a response body that doesn't match the schema",
+        source=RuleSource.OPENAPI_RESPONSE,
+    ),
 }
 
 BASELINED_RULES = frozenset(rule for rule, config in RULES.items() if config.baselined)

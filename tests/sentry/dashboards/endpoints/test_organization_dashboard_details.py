@@ -10,7 +10,6 @@ import pytest
 from django.db.models import QuerySet
 from django.test import override_settings
 from django.urls import reverse
-from rest_framework.response import Response
 
 from sentry import audit_log
 from sentry.dashboards.endpoints.organization_dashboards import PrebuiltDashboardId
@@ -204,6 +203,18 @@ class OrganizationDashboardDetailsGetTest(OrganizationDashboardDetailsTestCase):
         assert response.data["environment"] == filters["environment"]
         assert response.data["filters"] == {}
         assert "period" not in response.data
+
+    def test_null_environment_filter_is_returned_as_empty_list(self) -> None:
+        dashboard = Dashboard.objects.create(
+            title="Dashboard With Null Environment",
+            created_by_id=self.user.id,
+            organization=self.organization,
+            filters={"environment": None},
+        )
+
+        response = self.do_request("get", self.url(dashboard.id))
+        assert response.status_code == 200, response.content
+        assert response.data["environment"] == []
 
     def test_dashboard_filters_are_returned_in_response(self) -> None:
         filters = {"environment": ["alpha"], "period": "24hr", "release": ["test-release"]}
@@ -5004,11 +5015,16 @@ class OrganizationDashboardVisitTest(OrganizationDashboardDetailsTestCase):
         assert dashboard.visits == 2
         assert dashboard.last_visited is not None
         assert dashboard.last_visited > last_visited
+        assert DashboardLastVisited.objects.filter(
+            dashboard=self.dashboard, user_id=self.user.id
+        ).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:service-accounts", "organizations:dashboards-user-last-visited"])
+    @with_feature("organizations:service-accounts")
     def test_visit_dashboard_as_service_account(self) -> None:
-        service_account = self.create_service_account(organization=self.organization)
+        service_account = self.create_service_account(
+            organization=self.organization, scope_list=["dashboard:read"]
+        )
         viewer_context = encode_viewer_context(
             ViewerContext(
                 actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
@@ -5077,8 +5093,14 @@ class OrganizationDashboardFavoriteTest(OrganizationDashboardDetailsTestCase):
         self.create_member(user=self.user_1, organization=self.organization)
         self.create_member(user=self.user_2, organization=self.organization)
 
-        # Both users have favorited the dashboard
-        self.dashboard.favorited_by = [self.user_1.id, self.user_2.id]
+        # Both users have favorited the dashboard. The deprecated `favorited_by` setter
+        # leaves `position` null, which the unfavorite path cannot decrement from.
+        for user in (self.user_1, self.user_2):
+            DashboardFavoriteUser.objects.insert_favorite_dashboard(
+                organization=self.organization,
+                user_id=user.id,
+                dashboard=self.dashboard,
+            )
 
     def url(self, dashboard_id: int | str) -> str:
         return reverse(
@@ -5134,15 +5156,9 @@ class OrganizationDashboardFavoriteTest(OrganizationDashboardDetailsTestCase):
 class OrganizationDashboardFavoriteReorderingTest(OrganizationDashboardDetailsTestCase):
     """
     These tests are intended to cover and eventually replace the existing
-    OrganizationDashboardFavoriteTest cases. These test the feature flagged
-    PUT logic for inserting and removing a dashboard from the favorite list.
+    OrganizationDashboardFavoriteTest cases. They test the PUT logic for
+    inserting and removing a dashboard from the favorite list.
     """
-
-    features = ["organizations:dashboards-starred"]
-
-    def do_request(self, method: str, url: str, data: dict[str, Any] | None = None) -> Response:
-        with self.feature(self.features):
-            return super().do_request(method, url, data)
 
     def setUp(self) -> None:
         super().setUp()

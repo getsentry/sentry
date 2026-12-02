@@ -2,7 +2,7 @@
  * Remove slugs from the path - we do not want them displayed in the Issues Stream (having them in issue details is ok)
  */
 
-const TYPE_TO_PLACEHOLDER = {
+const TYPE_TO_PLACEHOLDER: Record<string, string> = {
   'alert-rules': '{ruleId}',
   customers: '{orgSlug}',
   environments: '{environmentId}',
@@ -29,8 +29,7 @@ function getSlugPlaceholder(rawSlugType: string, slugValue: string): string {
   // Pull off the trailing slash, if there is one
   const slugType = rawSlugType.replace(/\/$/, '');
   return slugType in TYPE_TO_PLACEHOLDER
-    ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      TYPE_TO_PLACEHOLDER[slugType] + '/'
+    ? TYPE_TO_PLACEHOLDER[slugType] + '/'
     : slugValue;
 }
 
