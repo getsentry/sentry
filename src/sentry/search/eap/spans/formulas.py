@@ -645,7 +645,7 @@ def gen_ai_cache_hit_rate(_: ResolvedArguments, settings: ResolverSettings) -> C
             aggregation=AttributeAggregation(
                 aggregate=Function.FUNCTION_SUM,
                 key=AttributeKey(
-                    name="gen_ai.usage.cache_read.input_tokens", type=AttributeKey.TYPE_DOUBLE
+                    name="gen_ai.usage.cache_read.input_tokens", type=AttributeKey.TYPE_INT
                 ),
                 extrapolation_mode=extrapolation_mode,
             )
@@ -654,7 +654,7 @@ def gen_ai_cache_hit_rate(_: ResolvedArguments, settings: ResolverSettings) -> C
         right=Column(
             aggregation=AttributeAggregation(
                 aggregate=Function.FUNCTION_SUM,
-                key=AttributeKey(name="gen_ai.usage.input_tokens", type=AttributeKey.TYPE_DOUBLE),
+                key=AttributeKey(name="gen_ai.usage.input_tokens", type=AttributeKey.TYPE_INT),
                 extrapolation_mode=extrapolation_mode,
             )
         ),
