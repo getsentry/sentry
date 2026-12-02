@@ -8,7 +8,11 @@ import {useDebouncedValue} from '@tanstack/react-pacer';
 import cloneDeep from 'lodash/cloneDeep';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import type {SelectKey, SelectOption} from '@sentry/scraps/compactSelect';
+import type {
+  SelectKey,
+  SelectOption,
+  SelectOptionOrSection,
+} from '@sentry/scraps/compactSelect';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -33,6 +37,7 @@ import {
 } from 'sentry/utils/fields';
 import {ConditionalAggregateFilterBar} from 'sentry/views/explore/components/conditionalAggregateFilterBar';
 import {ExploreEquationArithmeticBuilder} from 'sentry/views/explore/components/exploreEquationArithmeticBuilder';
+import {FormulaNumberInput} from 'sentry/views/explore/components/toolbar/toolbarVisualize';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
 import {DragNDropContext} from 'sentry/views/explore/contexts/dragNDropContext';
 import type {GroupBy} from 'sentry/views/explore/contexts/pageParamsContext/aggregateFields';
@@ -42,9 +47,11 @@ import {
 } from 'sentry/views/explore/contexts/pageParamsContext/aggregateFields';
 import {
   DEFAULT_VISUALIZATION,
+  DEFAULT_VISUALIZATION_FIELD,
   updateVisualizeAggregate,
 } from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import type {Column} from 'sentry/views/explore/hooks/useDragNDropColumns';
+import {useDatasetFormulas} from 'sentry/views/explore/hooks/useGetSavedFormulas';
 import {useGroupByFields} from 'sentry/views/explore/hooks/useGroupByFields';
 import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {useVisualizeFields} from 'sentry/views/explore/hooks/useVisualizeFields';
@@ -60,12 +67,19 @@ import {
   VisualizeEquation,
   VisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
+import {stripNamePrefix} from 'sentry/views/explore/savedFormulas/formulaBuilder/draft';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {
   applyConditionalFilter,
   buildConditionalAggregate,
   supportsConditionalAggregateFilter,
 } from 'sentry/views/explore/utils/conditionalAggregate';
+import {
+  buildFormulaYAxis,
+  findFormula,
+  getFormulaArgumentParams,
+  getFormulaColumnFunction,
+} from 'sentry/views/explore/utils/formulaAggregate';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 import {sortSearchedAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
 
@@ -408,25 +422,54 @@ function AggregateSelector({
   // filter argument stripped off.
   const parsedFunction = useMemo(() => parseConditionalAggregate(yAxis), [yAxis]);
   const aggregateFunc = parsedFunction?.name;
-  const aggregateDefinition = aggregateFunc
-    ? getFieldDefinition(aggregateFunc, 'span')
-    : undefined;
+  const formulas = useDatasetFormulas('spans');
+  const formula = findFormula(formulas, aggregateFunc);
+  const aggregateDefinition =
+    aggregateFunc && !formula ? getFieldDefinition(aggregateFunc, 'span') : undefined;
 
   const filter = parsedFunction?.filter ?? '';
 
-  const aggregateOptions: Array<SelectOption<string>> = useMemo(() => {
-    return ALLOWED_EXPLORE_VISUALIZE_AGGREGATES.map(aggregate => {
+  const aggregateOptions: Array<SelectOptionOrSection<string>> = useMemo(() => {
+    const functionOptions = ALLOWED_EXPLORE_VISUALIZE_AGGREGATES.map(aggregate => {
       return {label: aggregate, value: aggregate, textValue: aggregate};
     });
-  }, []);
+    if (!formulas.length) {
+      return functionOptions;
+    }
+    return [
+      {key: 'functions', label: t('Functions'), options: functionOptions},
+      {
+        key: 'formulas',
+        label: t('Formulas'),
+        options: formulas.map(savedFormula => ({
+          label: stripNamePrefix(savedFormula.name),
+          value: savedFormula.name,
+          textValue: savedFormula.name,
+          disabled: buildFormulaYAxis(savedFormula, DEFAULT_VISUALIZATION_FIELD) === null,
+        })),
+      },
+    ];
+  }, [formulas]);
 
   const handleFunctionChange = useCallback(
     (option: SelectOption<SelectKey>) => {
       const newAggregate = option.value as string;
+      const newFormula = findFormula(formulas, newAggregate);
+      if (newFormula) {
+        const formulaYAxis = buildFormulaYAxis(newFormula, DEFAULT_VISUALIZATION_FIELD);
+        if (formulaYAxis) {
+          onChange(visualize.replace({yAxis: formulaYAxis, chartGroup: null}));
+        }
+        return;
+      }
+      // Formula arguments don't map onto built in aggregates, so switch as if from the default.
+      const previous = formula
+        ? parseConditionalAggregate(DEFAULT_VISUALIZATION)
+        : parsedFunction;
       const newYAxis = updateVisualizeAggregate({
         newAggregate,
-        oldAggregate: parsedFunction?.name,
-        oldArguments: parsedFunction?.arguments,
+        oldAggregate: previous?.name,
+        oldArguments: previous?.arguments,
       });
       onChange(
         visualize.replace({
@@ -439,28 +482,32 @@ function AggregateSelector({
         })
       );
     },
-    [filter, parsedFunction, onChange, visualize]
+    [filter, formula, formulas, parsedFunction, onChange, visualize]
   );
 
   const handleArgumentChange = (index: number, option: SelectOption<SelectKey>) => {
     if (typeof option.value === 'string') {
-      let args = cloneDeep(parsedFunction?.arguments);
-      if (args) {
-        args[index] = option.value;
-      } else {
-        args = [option.value];
-      }
-      onChange(
-        visualize.replace({
-          yAxis: buildConditionalAggregate({
-            name: parsedFunction?.name ?? '',
-            arguments: args,
-            filter,
-          }),
-          chartGroup: null,
-        })
-      );
+      handleArgumentValueChange(index, option.value);
     }
+  };
+
+  const handleArgumentValueChange = (index: number, value: string) => {
+    let args = cloneDeep(parsedFunction?.arguments);
+    if (args) {
+      args[index] = value;
+    } else {
+      args = [value];
+    }
+    onChange(
+      visualize.replace({
+        yAxis: buildConditionalAggregate({
+          name: parsedFunction?.name ?? '',
+          arguments: args,
+          filter,
+        }),
+        chartGroup: null,
+      })
+    );
   };
 
   const handleFilterSearch = useCallback(
@@ -526,6 +573,29 @@ function AggregateSelector({
           />
         )}
       </Flex>
+      {formula && parsedFunction
+        ? getFormulaArgumentParams(formula).map((param, index) =>
+            param.type === 'number' ? (
+              <FormulaNumberInput
+                key={param.name}
+                name={param.name}
+                value={parsedFunction.arguments[index] ?? ''}
+                onChange={value => handleArgumentValueChange(index, value)}
+              />
+            ) : (
+              <AttributeArgumentSelect
+                key={param.name}
+                numberTags={numberTags}
+                stringTags={stringTags}
+                booleanTags={booleanTags}
+                parsedFunction={getFormulaColumnFunction(formula, parsedFunction)}
+                value={parsedFunction.arguments[index] ?? ''}
+                onChange={option => handleArgumentChange(index, option)}
+                prefix={param.name}
+              />
+            )
+          )
+        : null}
       {showFilterSearchBar && (
         <ConditionalAggregateFilterBar
           data-test-id="editor-visualize-filter"
@@ -546,6 +616,7 @@ interface AttributeArgumentSelectProps {
   stringTags: TagCollection;
   value: string;
   forceDisabled?: boolean;
+  prefix?: string;
 }
 
 function AttributeArgumentSelect({
@@ -556,6 +627,7 @@ function AttributeArgumentSelect({
   value,
   onChange,
   forceDisabled,
+  prefix,
 }: AttributeArgumentSelectProps) {
   const [search, setSearch] = useState('');
   const [debouncedSearch] = useDebouncedValue(search, {wait: 250});
@@ -665,7 +737,12 @@ function AttributeArgumentSelect({
         forceDisabled || (supportedKinds.length === 0 && baseOptions.length === 1)
       }
       trigger={triggerProps => (
-        <OverlayTrigger.Button {...triggerProps} style={{width: '100%'}}>
+        <OverlayTrigger.Button
+          {...triggerProps}
+          prefix={prefix}
+          aria-label={prefix}
+          style={{width: '100%'}}
+        >
           {label}
         </OverlayTrigger.Button>
       )}

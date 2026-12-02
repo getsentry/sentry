@@ -1,3 +1,5 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
   act,
@@ -552,6 +554,74 @@ describe('AggregateColumnEditorModal', () => {
 
       expect(await screen.findByRole('option', {name: 'sum_if'})).toBeInTheDocument();
     });
+  });
+  it('allows picking a saved formula', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/explore/formulas/',
+      body: [
+        {
+          id: '1',
+          name: 'formula.apdex',
+          dataset: 'spans',
+          description: null,
+          formula: '{count_satisfied} / count()',
+          prebuilt: true,
+          type: 'number',
+          unit: null,
+          references: [],
+          createdBy: null,
+          updatedBy: null,
+          params: [
+            {name: 'duration', type: 'column', order: 0, value: ''},
+            {name: 'threshold', type: 'number', order: 1, value: '300'},
+            {name: 'frustrated', type: 'calculation', order: 2, value: '{threshold} * 4'},
+          ],
+        },
+      ],
+    });
+    const onColumnsChange = jest.fn();
+
+    renderGlobalModal({
+      organization: OrganizationFixture({features: ['explore-saved-formulas']}),
+    });
+
+    act(() => {
+      openModal(
+        modalProps => (
+          <AggregateColumnEditorModal
+            {...modalProps}
+            columns={[
+              {groupBy: 'geo.country'},
+              new VisualizeFunction(DEFAULT_VISUALIZATION),
+            ]}
+            onColumnsChange={onColumnsChange}
+            stringTags={stringTags}
+            numberTags={numberTags}
+            booleanTags={booleanTags}
+          />
+        ),
+        {onClose: jest.fn()}
+      );
+    });
+
+    const row = (await screen.findAllByTestId('editor-row'))[1]!;
+    await userEvent.click(within(row).getByRole('button', {name: 'Function count'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'apdex'}));
+
+    const threshold = await screen.findByRole('textbox', {name: 'threshold'});
+    expect(threshold).toHaveValue('300');
+    expect(screen.getByRole('button', {name: 'duration'})).toHaveTextContent(
+      'span.duration'
+    );
+
+    await userEvent.clear(threshold);
+    await userEvent.type(threshold, '500{Enter}');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+    expect(onColumnsChange).toHaveBeenCalledWith([
+      {groupBy: 'geo.country'},
+      {yAxes: ['formula.apdex(span.duration,500)']},
+    ]);
   });
 });
 

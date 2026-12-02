@@ -321,7 +321,7 @@ export function ToolbarVisualizeAddEquation({add, disabled}: ToolbarVisualizeAdd
   );
 }
 
-function FormulaNumberInput({
+export function FormulaNumberInput({
   name,
   value,
   onChange,
