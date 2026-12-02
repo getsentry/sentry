@@ -23,7 +23,12 @@ from sentry.anomaly_detection.contracts import (
     Urgency,
 )
 from sentry.anomaly_detection.correlation.correlator import MemberState, episode_key
-from sentry.anomaly_detection.correlation.footprint import CallEdge, Footprint, Slice, SliceStats
+from sentry.anomaly_detection.correlation.footprint import (
+    CallEdge,
+    ServiceSlice,
+    SliceStats,
+    TraceFootprint,
+)
 from sentry.anomaly_detection.correlation.shared_dependencies import DependencySlice, PairStats
 from sentry.anomaly_detection.evaluation.count_windows import (
     LOOKBACK_MINUTES,
@@ -48,10 +53,12 @@ LATENCY = SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, Metric.P95_DURATION, ENDPOIN
 
 
 class Footprints:
-    def footprint(self, episode: Episode, observation_end: datetime, /) -> Footprint:
-        return Footprint(
+    def footprint(self, episode: Episode, observation_end: datetime, /) -> TraceFootprint:
+        return TraceFootprint(
             slices={
-                Slice(Service(PROJECT, ENV), Signal.ENDPOINTS, ENDPOINT): SliceStats(0.5, 400.0)
+                ServiceSlice(Service(PROJECT, ENV), Signal.ENDPOINTS, ENDPOINT): SliceStats(
+                    0.5, 400.0
+                )
             },
             edges=Counter({CallEdge(Service(PROJECT, ENV), "example.com", Service(43, ENV)): 1}),
         )
