@@ -17,6 +17,22 @@ function lineSeries(
     .filter((series): series is LineSeriesOption => series.type === 'line');
 }
 
+function overlaySeries(
+  area: Area,
+  plottingOptions: Parameters<Area['toSeries']>[0]
+): CustomSeriesOption {
+  return area
+    .toSeries(plottingOptions)
+    .find((series): series is CustomSeriesOption => series.type === 'custom')!;
+}
+
+function renderOverlayItem(overlay: CustomSeriesOption, dataIndex: number) {
+  return overlay.renderItem!(
+    {dataIndex} as unknown as CustomSeriesRenderItemParams,
+    {coord: (point: number[]) => point} as unknown as CustomSeriesRenderItemAPI
+  );
+}
+
 describe('Area', () => {
   const timeSeries = TimeSeriesFixture({
     values: [
@@ -26,7 +42,7 @@ describe('Area', () => {
   });
 
   it.each(['left', 'right'] as const)(
-    'stacks matching segments on the %s axis while keeping complete and incomplete data separate',
+    'stacks every area on the %s axis in one series each, whatever their display styles',
     yAxisPosition => {
       const plottingOptions = {
         color: '#7553FF',
@@ -39,73 +55,163 @@ describe('Area', () => {
         plottingOptions
       );
 
-      expect(first).toHaveLength(2);
-      expect(second).toHaveLength(2);
+      expect(first).toHaveLength(1);
+      expect(second).toHaveLength(1);
       expect(first[0]!.stack).toBeTruthy();
-      expect(first[1]!.stack).toBeTruthy();
       expect(first[0]!.stack).toBe(second[0]!.stack);
-      expect(first[1]!.stack).toBe(second[1]!.stack);
-      expect(first[0]!.stack).not.toBe(first[1]!.stack);
     }
   );
 
-  it('does not stack complete or incomplete data across Y axes', () => {
+  it('does not stack across Y axes', () => {
     const area = new Area(timeSeries);
     const plottingOptions = {color: '#7553FF', unit: timeSeries.meta.valueUnit};
-    const left = lineSeries(area, {...plottingOptions, yAxisPosition: 'left'});
-    const right = lineSeries(area, {...plottingOptions, yAxisPosition: 'right'});
+    const [left] = lineSeries(area, {...plottingOptions, yAxisPosition: 'left'});
+    const [right] = lineSeries(area, {...plottingOptions, yAxisPosition: 'right'});
 
-    expect(left).toHaveLength(2);
-    expect(right).toHaveLength(2);
-    expect(left.map(series => series.yAxisIndex)).toEqual([0, 0]);
-    expect(right.map(series => series.yAxisIndex)).toEqual([1, 1]);
-    expect(left[0]!.stack).not.toBe(right[0]!.stack);
-    expect(left[1]!.stack).not.toBe(right[1]!.stack);
+    expect(left!.yAxisIndex).toBe(0);
+    expect(right!.yAxisIndex).toBe(1);
+    expect(left!.stack).not.toBe(right!.stack);
+  });
+
+  it("plots a gap at the stack's timestamps the area has no value for", () => {
+    const [series] = lineSeries(new Area(timeSeries), {
+      color: '#7553FF',
+      unit: timeSeries.meta.valueUnit,
+      yAxisPosition: 'left',
+      stackTimestamps: [1729794600000, 1729796400000, 1729798200000],
+    });
+
+    expect(
+      (series!.data as Array<{value: [number, number | string]}>).map(
+        point => point.value
+      )
+    ).toEqual([
+      [1729794600000, '-'],
+      [1729796400000, 10],
+      [1729798200000, 20],
+    ]);
+  });
+
+  it('leaves drawing to the overlay', () => {
+    const [series] = lineSeries(new Area(timeSeries), {
+      color: '#7553FF',
+      unit: timeSeries.meta.valueUnit,
+      yAxisPosition: 'left',
+    });
+
+    expect(series!.lineStyle?.width).toBe(0);
+    expect(series!.areaStyle).toBeUndefined();
   });
 
   it.each([
-    {segmentBy: [], lineStyles: [[undefined, undefined]]},
+    {segmentBy: [], styles: [[1, 1, undefined]]},
     {
       segmentBy: ['completeness'],
-      lineStyles: [
-        [undefined, undefined],
-        ['dotted', undefined],
+      styles: [
+        [1, 1, undefined],
+        [0.8, 1, 'dotted'],
       ],
     },
     {
       segmentBy: ['confidence'],
-      lineStyles: [
-        [undefined, undefined],
-        [undefined, 0.3],
-        [undefined, undefined],
+      styles: [
+        [1, 1, undefined],
+        [0.3, 0.3, undefined],
+        [1, 1, undefined],
       ],
     },
     {
       segmentBy: ['completeness', 'confidence'],
-      lineStyles: [
-        [undefined, undefined],
-        [undefined, 0.3],
-        ['dotted', undefined],
+      styles: [
+        [1, 1, undefined],
+        [0.3, 0.3, undefined],
+        [1, 1, undefined],
+        [0.8, 1, 'dotted'],
       ],
     },
-  ] as const)('segments by $segmentBy', ({segmentBy, lineStyles}) => {
+  ] as const)('draws stretches segmented by $segmentBy', ({segmentBy, styles}) => {
     const segmentedTimeSeries = TimeSeriesFixture({
       values: [
-        {timestamp: 1729796400000, value: 10},
-        {timestamp: 1729798200000, value: 20, confidence: 'low'},
-        {timestamp: 1729800000000, value: 30, incomplete: true},
+        {timestamp: 0, value: 10},
+        {timestamp: 100, value: 20},
+        {timestamp: 200, value: 30, confidence: 'low'},
+        {timestamp: 300, value: 40},
+        {timestamp: 400, value: 50},
+        {timestamp: 500, value: 60, incomplete: true},
       ],
     });
-    const series = lineSeries(new Area(segmentedTimeSeries), {
+    const overlay = overlaySeries(new Area(segmentedTimeSeries), {
       segmentBy,
       color: '#7553FF',
       unit: segmentedTimeSeries.meta.valueUnit,
       yAxisPosition: 'left',
     });
 
-    expect(series.map(s => [s.lineStyle?.type, s.lineStyle?.opacity])).toEqual(
-      lineStyles
-    );
+    const drawnStyles = (overlay.data as unknown[]).map((_, index) => {
+      const [fill, line] = (renderOverlayItem(overlay, index) as any).children;
+      return [fill.style.opacity, line.style.opacity, line.style.lineDash];
+    });
+
+    expect(drawnStyles).toEqual(styles);
+  });
+
+  it("draws the area's band of the stack, broken where values are missing", () => {
+    const gappyTimeSeries = TimeSeriesFixture({
+      values: [
+        {timestamp: 0, value: 10},
+        {timestamp: 100, value: 20},
+        {timestamp: 200, value: null},
+        {timestamp: 300, value: 30},
+        {timestamp: 400, value: 40},
+      ],
+    });
+    const overlay = overlaySeries(new Area(gappyTimeSeries), {
+      color: '#7553FF',
+      unit: gappyTimeSeries.meta.valueUnit,
+      yAxisPosition: 'left',
+      stackedOn: new Map([
+        [0, 5],
+        [100, 5],
+        [300, 5],
+      ]),
+    });
+
+    const {children} = renderOverlayItem(overlay, 0) as any;
+
+    expect(children.map((child: any) => [child.type, child.shape.points])).toEqual([
+      [
+        'polygon',
+        [
+          [0, 15],
+          [100, 25],
+          [100, 5],
+          [0, 5],
+        ],
+      ],
+      [
+        'polyline',
+        [
+          [0, 15],
+          [100, 25],
+        ],
+      ],
+      [
+        'polygon',
+        [
+          [300, 35],
+          [400, 40],
+          [400, 0],
+          [300, 5],
+        ],
+      ],
+      [
+        'polyline',
+        [
+          [300, 35],
+          [400, 40],
+        ],
+      ],
+    ]);
   });
 
   describe('low confidence stripes', () => {
@@ -147,24 +253,24 @@ describe('Area', () => {
           [200, 5],
         ]),
       });
-      const stripes = series.at(-1) as CustomSeriesOption;
+      const overlay = series.at(-1) as CustomSeriesOption;
 
-      expect(stripes).toEqual(
+      expect(overlay).toEqual(
         expect.objectContaining({
           type: 'custom',
           name: lowTimeSeries.yAxis,
           yAxisIndex: 1,
-          data: [[50, 150]],
+          data: [
+            [0, 200],
+            [50, 150],
+          ],
           silent: true,
           tooltip: {show: false},
         })
       );
-      expect(stripes.id).not.toBe(lowTimeSeries.yAxis);
+      expect(overlay.id).not.toBe(lowTimeSeries.yAxis);
 
-      const item = stripes.renderItem!(
-        {dataIndex: 0} as unknown as CustomSeriesRenderItemParams,
-        {coord: (point: number[]) => point} as unknown as CustomSeriesRenderItemAPI
-      );
+      const item = renderOverlayItem(overlay, 1);
 
       expect(item).toEqual(
         expect.objectContaining({
@@ -187,26 +293,14 @@ describe('Area', () => {
       );
     });
 
-    it('disables hover emphasis, which would lift the fill over the stripes', () => {
-      const series = lineSeries(new Area(lowTimeSeries), {
-        color: '#7553ff',
-        unit: lowTimeSeries.meta.valueUnit,
-        yAxisPosition: 'left',
-        lowConfidenceStripes: true,
-      });
-
-      expect(series.length).toBeGreaterThan(0);
-      expect(series.every(s => s.emphasis?.disabled)).toBe(true);
-    });
-
     it('draws no stripes without the option', () => {
-      const series = new Area(lowTimeSeries).toSeries({
+      const overlay = overlaySeries(new Area(lowTimeSeries), {
         color: '#7553ff',
         unit: lowTimeSeries.meta.valueUnit,
         yAxisPosition: 'left',
       });
 
-      expect(series.every(s => s.type === 'line')).toBe(true);
+      expect(overlay.data).toEqual([[0, 200]]);
     });
   });
 });

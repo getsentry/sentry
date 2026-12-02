@@ -2,9 +2,13 @@ import type {CustomSeriesOption, CustomSeriesRenderItem, LineSeriesOption} from 
 
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {defined} from 'sentry/utils/defined';
-import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
-import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
+import {
+  segmentTimeSeriesByDisplayStyle,
+  type TimeSeriesDisplayStyle,
+  type TimeSeriesSegmentField,
+} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
+import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 import {
   hatchLinesDecal,
   markLineColor,
@@ -25,17 +29,44 @@ export type AreaStack = ReadonlyMap<number, number>;
 
 type AreaPlottingOptions = ContinuousTimeSeriesPlottingOptions & {
   /**
+   * Every timestamp of the areas stacked on the same Y axis. ECharts stacks
+   * series by data index, so each area plots a value or a gap at every one of
+   * them, which puts the same timestamp at the same index across the stack
+   */
+  stackTimestamps?: readonly number[];
+  /**
    * The top of the areas stacked under this one on the same Y axis, from
-   * `stackOn`. Low confidence stripes need it to find the area's bottom edge,
-   * because they're drawn by a custom series that ECharts doesn't stack
+   * `stackOn`. ECharts doesn't stack custom series, so the overlay that draws
+   * the area needs it to find the area's bottom edge
    */
   stackedOn?: AreaStack;
 };
 
+/**
+ * How the overlay draws each display style. Lines are 2px, like ECharts' line
+ * series
+ */
+const STRETCH_STYLES: Record<
+  TimeSeriesDisplayStyle,
+  {fillOpacity: number; lineOpacity: number; lineDash?: 'dotted'}
+> = {
+  normal: {fillOpacity: 1, lineOpacity: 1},
+  lowConfidence: {
+    fillOpacity: LOW_CONFIDENCE_OPACITY,
+    lineOpacity: LOW_CONFIDENCE_OPACITY,
+  },
+  incomplete: {fillOpacity: 0.8, lineOpacity: 1, lineDash: 'dotted'},
+};
+
+type OverlayPiece =
+  | {end: number; kind: 'stretch'; start: number; style: TimeSeriesDisplayStyle}
+  | {end: number; kind: 'stripes'; start: number};
+
 export class Area extends ContinuousTimeSeries implements Plottable {
   /**
-   * The top of the stack once this area is stacked on `stackedOn`, as ECharts
-   * stacks it: by timestamp, with missing values as zero
+   * The top of the stack once this area is stacked on `stackedOn`, by
+   * timestamp, with missing values as zero. That matches ECharts' stacking by
+   * data index, because every area in a stack plots the same `stackTimestamps`
    */
   stackOn(
     stackedOn: AreaStack,
@@ -50,163 +81,188 @@ export class Area extends ContinuousTimeSeries implements Plottable {
     return stack;
   }
 
+  /**
+   * One line series per area, in one stack per Y axis, so the stack lines up
+   * whatever the area's display styles are. Splitting an area into a series
+   * per style would split it across stacks, and ECharts would draw some
+   * stretches from zero. The line series draws nothing itself, and keeps the
+   * stacking, the tooltip, the hover dots, and the Y axis range. A custom
+   * series draws the area over it, styled stretch by stretch
+   */
   toSeries(
     plottingOptions: AreaPlottingOptions
   ): Array<LineSeriesOption | CustomSeriesOption> {
     const {config = {}} = this;
     const segmentBy = plottingOptions.segmentBy ?? DEFAULT_SEGMENT_BY;
+    const color = plottingOptions.color ?? config.color;
+    const yAxisIndex = plottingOptions.yAxisPosition === 'left' ? 0 : 1;
 
-    const color = plottingOptions.color ?? config.color ?? undefined;
+    const items = scaleTimeSeriesData(this.timeSeries, plottingOptions.unit).values;
+    const itemsByTimestamp = new Map(items.map(item => [item.timestamp, item]));
+    const timestamps =
+      plottingOptions.stackTimestamps ?? items.map(item => item.timestamp);
 
-    const plottableSeries: Array<LineSeriesOption | CustomSeriesOption> = [];
-
-    const commonOptions = {
-      name: this.name,
-      color,
-      animation: false,
-      yAxisIndex: plottingOptions.yAxisPosition === 'left' ? 0 : 1,
-      // Emphasis looks the same as normal, but it lifts the area's fill over the
-      // low confidence stripes, which then disappear on hover
-      emphasis: {disabled: true},
-    };
-
-    // ECharts groups stacks by name, even when series use different Y axes.
-    const stackPrefix = plottingOptions.yAxisPosition;
-
-    const segments = segmentTimeSeriesByDisplayStyle(this.timeSeries, {segmentBy});
-
-    segments.forEach(([timeSeries, style], index) => {
-      const data = scaleTimeSeriesData(timeSeries, plottingOptions.unit).values.map(
-        item => this.toDataPoint(item, segmentBy)
-      );
-
-      if (style === 'incomplete') {
-        plottableSeries.push(
-          createLineSeries({
-            ...commonOptions,
-            stack: `incomplete-${stackPrefix}-${index}`,
-            data,
-            lineStyle: {type: 'dotted'},
-            areaStyle: {color, opacity: 0.8},
-            silent: true,
-          })
-        );
-      }
-
-      if (style === 'lowConfidence') {
-        plottableSeries.push(
-          createLineSeries({
-            ...commonOptions,
-            stack: `lowConfidence-${stackPrefix}-${index}`,
-            data,
-            lineStyle: {opacity: LOW_CONFIDENCE_OPACITY},
-            areaStyle: {color, opacity: LOW_CONFIDENCE_OPACITY},
-          })
-        );
-      }
-
-      if (style === 'normal') {
-        plottableSeries.push(
-          createLineSeries({
-            ...commonOptions,
-            stack: `complete-${stackPrefix}-${index}`,
-            areaStyle: {color, opacity: 1},
-            data,
-          })
-        );
-      }
-    });
-
-    const {lowConfidenceStripes} = plottingOptions;
-    if (lowConfidenceStripes && color) {
-      plottableSeries.push(
-        this.lowConfidenceStripesSeries(plottingOptions, markLineColor(color))
-      );
-    }
-
-    return plottableSeries;
+    return [
+      createLineSeries({
+        name: this.name,
+        color,
+        animation: false,
+        yAxisIndex,
+        // ECharts groups stacks by name, even when series use different Y axes
+        stack: `area-${plottingOptions.yAxisPosition}`,
+        data: timestamps.map(timestamp =>
+          this.toDataPoint(
+            itemsByTimestamp.get(timestamp) ?? {timestamp, value: null},
+            segmentBy
+          )
+        ),
+        lineStyle: {width: 0},
+        // The series draws nothing, so there is nothing to emphasize
+        emphasis: {disabled: true},
+      }),
+      this.overlaySeries({...plottingOptions, segmentBy}, color),
+    ];
   }
 
   /**
-   * Stripes over the area's low confidence stretches, cut to the area's own
-   * band of the stack, so the series stays one series rather than being split
-   * into segments. The stretches' edges can fall between data points, so the
-   * band's edges are interpolated there
+   * Draws the area in its own band of the stack: the fill and line of each
+   * display style stretch, and stripes over low confidence stretches. Fills and
+   * lines follow the data points, and break where values are missing, like a
+   * line series. Low confidence stretches' edges can fall between data points,
+   * so the stripes' edges are interpolated there
    */
-  private lowConfidenceStripesSeries(
-    {unit, yAxisPosition, stackedOn = new Map()}: AreaPlottingOptions,
-    stripeColor: string
+  private overlaySeries(
+    {
+      unit,
+      yAxisPosition,
+      segmentBy,
+      lowConfidenceStripes,
+      stackedOn = new Map(),
+    }: AreaPlottingOptions & {segmentBy: readonly TimeSeriesSegmentField[]},
+    color: string
   ): CustomSeriesOption {
-    const points = scaleTimeSeriesData(this.timeSeries, unit).values.filter(
-      item => item.value !== null
-    );
+    const items = scaleTimeSeriesData(this.timeSeries, unit).values;
+    const bottom = (timestamp: number) => stackedOn.get(timestamp) ?? 0;
+    const top = ({timestamp, value}: TimeSeriesItem) => bottom(timestamp) + (value ?? 0);
+
+    const points = items.filter(item => item.value !== null);
     const timestamps = points.map(item => item.timestamp);
-    const bottoms: Point[] = points.map(({timestamp}) => [
-      timestamp,
-      stackedOn.get(timestamp) ?? 0,
-    ]);
-    const tops: Point[] = points.map(({timestamp, value}) => [
-      timestamp,
-      (stackedOn.get(timestamp) ?? 0) + (value ?? 0),
-    ]);
+    const bottoms: Point[] = timestamps.map(timestamp => [timestamp, bottom(timestamp)]);
+    const tops: Point[] = points.map(item => [item.timestamp, top(item)]);
+
+    const stretches: OverlayPiece[] = segmentTimeSeriesByDisplayStyle(
+      {...this.timeSeries, values: items},
+      {segmentBy}
+    ).flatMap(([{values}, style]) => {
+      const start = values.at(0)?.timestamp;
+      const end = values.at(-1)?.timestamp;
+      return defined(start) && defined(end)
+        ? [{kind: 'stretch' as const, style, start, end}]
+        : [];
+    });
 
     const first = timestamps.at(0);
     const last = timestamps.at(-1);
-    const ranges: TimeRange[] =
-      defined(first) && defined(last)
+    const stripes: OverlayPiece[] =
+      lowConfidenceStripes && defined(first) && defined(last)
         ? this.lowConfidenceRanges
             .map(({start, end}) => ({
+              kind: 'stripes' as const,
               start: Math.max(start, first),
               end: Math.min(end, last),
             }))
             .filter(({start, end}) => start < end)
         : [];
 
+    const pieces = [...stretches, ...stripes];
+    const stripeColor = markLineColor(color);
+
     const renderItem: CustomSeriesRenderItem = (params, api) => {
-      const range = ranges[params.dataIndex];
-      if (!range) {
+      const piece = pieces[params.dataIndex];
+      if (!piece) {
         return null;
       }
 
-      const edges = [
-        range.start,
-        ...timestamps.filter(
-          timestamp => timestamp > range.start && timestamp < range.end
-        ),
-        range.end,
-      ];
+      if (piece.kind === 'stripes') {
+        const edges = [
+          piece.start,
+          ...timestamps.filter(
+            timestamp => timestamp > piece.start && timestamp < piece.end
+          ),
+          piece.end,
+        ];
 
-      const topEdge = edges.map(x => api.coord([x, interpolate(tops, x)]));
-      const bottomEdge = edges
-        .map(x => api.coord([x, interpolate(bottoms, x)]))
-        .reverse();
+        return {
+          type: 'polygon',
+          silent: true,
+          // Over the areas' fills (0), under their lines (10)
+          z2: 5,
+          shape: {
+            points: [
+              ...edges.map(x => api.coord([x, interpolate(tops, x)])),
+              ...edges.map(x => api.coord([x, interpolate(bottoms, x)])).reverse(),
+            ],
+          },
+          style: {
+            // A decal only draws over a fill
+            fill: 'transparent',
+            decal: hatchLinesDecal(stripeColor),
+          },
+        };
+      }
+
+      const {fillOpacity, lineOpacity, lineDash} = STRETCH_STYLES[piece.style];
+      const runs = splitAtGaps(
+        items.filter(item => item.timestamp >= piece.start && item.timestamp <= piece.end)
+      ).filter(run => run.length > 1);
 
       return {
-        type: 'polygon',
-        silent: true,
-        // Over the area's fill (0), under its line (10)
-        z2: 5,
-        shape: {points: [...topEdge, ...bottomEdge]},
-        style: {
-          // A decal only draws over a fill
-          fill: 'transparent',
-          decal: hatchLinesDecal(stripeColor),
-        },
+        type: 'group',
+        children: runs.flatMap(run => {
+          const topEdge = run.map(item => api.coord([item.timestamp, top(item)]));
+          const bottomEdge = run
+            .map(item => api.coord([item.timestamp, bottom(item.timestamp)]))
+            .reverse();
+
+          return [
+            {
+              type: 'polygon' as const,
+              silent: true,
+              z2: 0,
+              shape: {points: [...topEdge, ...bottomEdge]},
+              style: {fill: color, opacity: fillOpacity},
+            },
+            {
+              type: 'polyline' as const,
+              silent: true,
+              z2: 10,
+              shape: {points: topEdge},
+              style: {
+                fill: 'none',
+                stroke: color,
+                lineWidth: 2,
+                lineJoin: 'bevel' as const,
+                lineDash,
+                opacity: lineOpacity,
+              },
+            },
+          ];
+        }),
       };
     };
 
     return {
-      id: `${this.name}${LOW_CONFIDENCE_STRIPES_SUFFIX}`,
-      // The area's own name, so hiding the area from the legend hides its stripes
+      id: `${this.name}${OVERLAY_SUFFIX}`,
+      // The area's own name, so hiding the area from the legend hides its overlay
       name: this.name,
       type: 'custom',
       yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: ranges.map(({start, end}) => [start, end]),
+      data: pieces.map(({start, end}) => [start, end]),
       // Mapping only `x` keeps the timestamps out of the Y axis extent
       encode: {x: [0, 1]},
       renderItem,
-      // The same `z` as line series, so `z2` places the stripes between an
-      // area's fill and its line
+      // The same `z` as line series, so `z2` orders every area's fills, stripes,
+      // and lines
       z: 3,
       clip: true,
       silent: true,
@@ -215,6 +271,26 @@ export class Area extends ContinuousTimeSeries implements Plottable {
       tooltip: {show: false},
     };
   }
+}
+
+/**
+ * Splits items into runs of present values, like a line series breaks at
+ * missing values
+ */
+function splitAtGaps(items: readonly TimeSeriesItem[]): TimeSeriesItem[][] {
+  const runs: TimeSeriesItem[][] = [];
+  let run: TimeSeriesItem[] = [];
+
+  for (const item of items) {
+    if (item.value === null) {
+      runs.push(run);
+      run = [];
+    } else {
+      run.push(item);
+    }
+  }
+
+  return [...runs, run];
 }
 
 type Point = [x: number, y: number];
@@ -242,4 +318,4 @@ function interpolate(points: Point[], x: number): number {
   return beforeY + ((afterY - beforeY) * (x - beforeX)) / (afterX - beforeX);
 }
 
-const LOW_CONFIDENCE_STRIPES_SUFFIX = '__low_confidence_stripes';
+const OVERLAY_SUFFIX = '__overlay';
