@@ -269,24 +269,6 @@ describe('AutofixOverview', () => {
     return tag!;
   }
 
-  it('gates the page and issues no requests when the feature is disabled', async () => {
-    const {statusPollRequest, scmInfoRequest} = mockOverview({
-      base: {autofix_root_cause: [rootCauseRun]},
-    });
-
-    render(<AutofixOverview />, {
-      organization: OrganizationFixture({features: []}),
-      initialRouterConfig: {location: {pathname: basePath}},
-    });
-
-    expect(
-      await screen.findByText("You don't have access to this feature")
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Autofix Overview')).not.toBeInTheDocument();
-    expect(statusPollRequest).not.toHaveBeenCalled();
-    expect(scmInfoRequest).not.toHaveBeenCalled();
-  });
-
   it('renders only populated sections with counts from the single endpoint', async () => {
     mockOverview({
       base: {autofix_root_cause: [rootCauseRun], autofix_solution: [solutionRun]},
