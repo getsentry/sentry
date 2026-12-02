@@ -1,7 +1,9 @@
 import logging
 import time
+from typing import Any
 
 import orjson
+from django.core.cache import cache
 from django.db import router, transaction
 from taskbroker_client.retry import Retry
 
@@ -24,6 +26,29 @@ FORGE_INSTALLATION_PAYLOAD_TTL = 15 * 60
 # calling us, most likely because the app was uninstalled.
 FORGE_STALE_TOKEN_AGE = 24 * 60 * 60
 FORGE_STALE_TOKEN_LOG_LIMIT = 100
+# Atlassian guarantees a system token is valid for at least this long, so a token's
+# expiry is set this far past the moment Sentry received it.
+FORGE_SYSTEM_TOKEN_MIN_TTL = 2 * 60 * 60
+# When Forge's preUninstall call disabled the integration. A sync whose token arrived
+# later is a real install and turns it back on; one whose token arrived earlier was
+# already queued, and is ignored. Atlassian gives a reinstall a new installation ID,
+# but this is compared by time so it doesn't depend on that.
+FORGE_UNINSTALLED_AT_KEY = "forge_uninstalled_at"
+# A sync that was already queued or retrying when preUninstall arrived must not put the
+# token back, even when there's no integration to mark. The uninstall time is kept here
+# for longer than any sync can wait.
+FORGE_UNINSTALLED_CACHE_SECONDS = 60 * 60
+
+
+def _uninstalled_cache_key(installation_id: str) -> str:
+    return f"jira.forge.uninstalled:{installation_id}"
+
+
+def _received_before_uninstall(system_token_expires_at: int, uninstalled_at: int | None) -> bool:
+    return (
+        uninstalled_at is not None
+        and system_token_expires_at - FORGE_SYSTEM_TOKEN_MIN_TTL <= uninstalled_at
+    )
 
 
 @instrumented_task(
@@ -63,6 +88,11 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
         )
     )
     cloud_id = payload["cloud_id"]
+    if _received_before_uninstall(
+        payload["system_token_expires_at"],
+        cache.get(_uninstalled_cache_key(payload["installation_id"])),
+    ):
+        return
     api_base_url = payload["api_base_url"]
     system_token = payload["system_token"]
     client = ForgeInstallationClient(api_base_url, system_token)
@@ -100,6 +130,16 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
     }
     with transaction.atomic(using=router.db_for_write(Integration)):
         integration = Integration.objects.select_for_update().get(id=integration.id)
+        # Checked again under the lock: preUninstall can arrive while this sync waits on Jira.
+        if _received_before_uninstall(
+            forge["system_token_expires_at"],
+            cache.get(_uninstalled_cache_key(forge["installation_id"])),
+        ):
+            return
+        uninstalled_at = integration.metadata.get(FORGE_UNINSTALLED_AT_KEY)
+        if _received_before_uninstall(forge["system_token_expires_at"], uninstalled_at):
+            return
+        uninstalled = uninstalled_at is not None
         existing = integration.metadata.get("forge") or {}
         if existing.get("cloud_id", cloud_id) != cloud_id:
             raise ValueError("Forge cloud ID does not match the existing integration")
@@ -124,8 +164,54 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
                 tags={"kind": "connect" if "shared_secret" in integration.metadata else "forge"},
                 unit="second",
             )
-        if existing != forge:
-            integration.update(metadata={**integration.metadata, "forge": forge})
+        updates: dict[str, Any] = {}
+        if existing != forge or uninstalled:
+            metadata = {
+                k: v for k, v in integration.metadata.items() if k != FORGE_UNINSTALLED_AT_KEY
+            }
+            updates["metadata"] = {**metadata, "forge": forge}
+        # A Forge uninstall disabled it, or a Connect uninstall did and this is a new
+        # installation, so turn it back on. A sync for the installation it already had after a
+        # Connect uninstall doesn't: that one may be from before the uninstall.
+        if integration.status == ObjectStatus.DISABLED and (
+            uninstalled or existing.get("installation_id") != forge["installation_id"]
+        ):
+            updates["status"] = ObjectStatus.ACTIVE
+        if updates:
+            integration.update(**updates)
+
+
+def record_forge_uninstall(*, cloud_id: str, installation_id: str) -> None:
+    """
+    Handles Forge's preUninstall call: drops the site's Forge token and disables its
+    integration, the way the Connect `uninstalled` webhook does.
+
+    Forge calls this once and doesn't promise it for every uninstall. A site it misses
+    stops getting hourly tokens, so its stored token expires within hours anyway.
+
+    Only integrations keyed by cloud ID are found here. Sites that moved from Connect stay
+    keyed by clientKey until they're rekeyed; until then the Connect `uninstalled` webhook,
+    which they still get, disables them.
+    """
+    uninstalled_at = int(time.time())
+    cache.set(
+        _uninstalled_cache_key(installation_id), uninstalled_at, FORGE_UNINSTALLED_CACHE_SECONDS
+    )
+    with transaction.atomic(using=router.db_for_write(Integration)):
+        try:
+            integration = Integration.objects.select_for_update().get(
+                provider="jira", external_id=cloud_id
+            )
+        except Integration.DoesNotExist:
+            return
+        # Another app on the site, or an installation that was already replaced.
+        if (integration.metadata.get("forge") or {}).get("installation_id") != installation_id:
+            return
+        metadata = {k: v for k, v in integration.metadata.items() if k != "forge"}
+        integration.update(
+            metadata={**metadata, FORGE_UNINSTALLED_AT_KEY: uninstalled_at},
+            status=ObjectStatus.DISABLED,
+        )
 
 
 @instrumented_task(
