@@ -8,6 +8,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 import {useGetSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
 
@@ -39,7 +40,9 @@ export default function SavedQueryBlock({data}: {data: SavedQueryData}) {
   const query = savedQuery.query[0];
   const yAxes = query.visualize.flatMap(visualize =>
     visualize.yAxes.map(yAxis =>
-      [yAxis, ...(visualize.transformations ?? [])].join(' · ')
+      [yAxis, formatTimeSeriesTransformations(visualize.transformations)]
+        .filter(Boolean)
+        .join(' · ')
     )
   );
 

@@ -15,6 +15,7 @@ import {
 import {transformEventsStatsToSeries} from 'sentry/views/dashboards/utils/transformEventsStatsToSeries';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
+import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 
 /**
  * Matches the height `ChartContent` renders into, so the chart's loading state
@@ -92,10 +93,13 @@ export function seriesFromTimeSeries(
     .map((series, index) => ({
       label: [
         formatTimeSeriesName({...series, requestedTransformations: undefined}),
-        ...(transformations?.[index % (yAxes?.length || 1)] ??
-          series.requestedTransformations ??
-          []),
-      ].join(' · '),
+        formatTimeSeriesTransformations(
+          transformations?.[index % (yAxes?.length || 1)] ??
+            series.requestedTransformations
+        ),
+      ]
+        .filter(Boolean)
+        .join(' · '),
       data: series.values
         .filter(item => item.value !== null)
         .map(item => ({
