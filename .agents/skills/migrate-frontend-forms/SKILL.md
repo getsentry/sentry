@@ -738,6 +738,86 @@ const schema = z.object({
 
 For a nullable number field, use `z.number().nullable()` in the form schema and a field validator such as `z.number().positive('Amount must be greater than zero').nullable().refine(value => value !== null, 'Amount is required')`. The field validator rejects the `null` emitted when the visible input is empty.
 
+## Lessons From Past Migrations
+
+### Write every field out
+
+Write each field as its own `AppField` or `AutoSaveForm`, with its label, hint, schema, and default value inline. Do not port a legacy config array into a definitions map with a generic renderer, and do not hand-type a field API to share rendering between `useScrapsForm` and `AutoSaveForm`. When two screens show the same option, repeating its label and hint is better than a shared abstraction.
+
+### Validation messages say what to enter
+
+- A required URL or email field that is empty shows the format message ("Enter a valid email address"), not a generic "Field is required". Required plain text uses `z.string().trim().min(1, t('Enter a value'))`.
+- For an optional format field, use `z.email({error}).or(z.literal(''))`. Do not use `z.union([...], {error})`: zod reports the failing branch's own issue, so the custom message never shows.
+- When the backend fixes whether a field may be empty (for example, option flags in `src/sentry/options/defaults.py`), hard-code `required` on the layout and in the schema. Do not derive it from response metadata at render time.
+
+### Field names with dots
+
+TanStack treats dots in a field name as nested paths.
+
+- In `useScrapsForm`, nest `defaultValues` by the key's prefix so the field name can equal the key: `{system: {'url-prefix': ...}}` with `name="system.url-prefix"`. Flatten the values back to the keys in `onSubmit`.
+- `AutoSaveForm` names must be top-level schema keys. Replace the dots (`system.url-prefix` becomes `system_url-prefix`) and map back to the key in `mutationFn`.
+
+### AutoSaveForm resets to `initialValue`
+
+After a successful save, `AutoSaveForm` calls `formApi.reset()`, which goes back to `initialValue`. If `initialValue` comes from a query, update that query's cache in `onSuccess`, or the field reverts to the old value. The mutation receives the schema's parsed output, so transforms such as `.trim()` apply to the saved value.
+
+When several fields share a mutation, write a `mutationOptions` factory in a module next to the query options it updates, and pass `queryClient` in: `updateOptionMutationOptions(queryClient, key)`. Do not write a hook that returns a function.
+
+### Radio groups
+
+`RadioGroup` passes `Item` and `Card` to its children callback and lays items out in a row. For long labels, wrap the items in `<Stack gap="sm">` and use `field.Layout.Stack` so the options sit below the label.
+
+## Leave Touched Files Better
+
+A migration already puts the form's files in review, so clean up those same files in the same PR. Limit the cleanup to files the migration changes, or their colocated specs. Do not open unrelated files to clean them.
+
+### Move components to Scraps primitives
+
+In touched files, replace hand-rolled layout and typography with Scraps primitives. Use the **`design-system`** skill for the prop and token reference.
+
+- Styled `div`s that only set `display: flex/grid`, `gap`, or padding become `Flex`, `Grid`, `Stack`, or `Container`.
+- Raw `<p>`, `<span>`, and `<h1>`–`<h6>`, and styled text components, become `Text` or `Heading`.
+- Legacy components with a Scraps equivalent (`Button`, `Alert`, `Tooltip`, `Link`, and others) become the `@sentry/scraps/*` import.
+- Delete styled components that the replacement leaves unused.
+
+Keep the rendered result the same: spacing, colors, and responsive behavior. When a primitive can't express a style without a visual change, keep the styled component and move on. If the cleanup grows larger than the migration itself, put it in its own commit so reviewers can read the two separately.
+
+### Replace `data-test-id` with RTL queries
+
+In touched components, remove `data-test-id` attributes, and change the specs that used them (`getByTestId`, `queryByTestId`, `findByTestId`) to the queries users rely on. Use the **`react-testing`** skill for query priority:
+
+1. `getByRole` with a `name`, for example `screen.getByRole('button', {name: 'Save'})`
+2. `getByLabelText` for form fields
+3. `getByText` for non-interactive content
+
+```tsx
+// ❌ Before
+<div data-test-id="slug-warning">
+  {t('Changing the slug can break your build scripts!')}
+</div>;
+expect(screen.getByTestId('slug-warning')).toBeInTheDocument();
+
+// ✅ After
+<Alert variant="warning">{t('Changing the slug can break your build scripts!')}</Alert>;
+expect(
+  screen.getByText('Changing the slug can break your build scripts!')
+).toBeInTheDocument();
+```
+
+Before removing an id, confirm the touched specs are its only users:
+
+```bash
+rg -n "slug-warning" static/ tests/
+```
+
+Keep the id if anything else depends on it:
+
+- **Python acceptance tests** (`tests/acceptance/`) select elements with `[data-test-id="..."]`.
+- **getsentry** is a separate repo and can't be searched from here. Keep ids on shared or exported components, which getsentry may query.
+- **Styles or analytics** sometimes select `[data-test-id=...]`.
+
+When no accessible query can find an element (for example, a purely decorative container), keep the id and its `getByTestId` query. That is the documented last resort, not a failure.
+
 ## Intentionally Not Migrated
 
 | Feature     | Usage   | Reason                                                                                |
@@ -769,3 +849,5 @@ For a nullable number field, use `z.number().nullable()` in the form schema and 
 - [ ] Verify `onSuccess` cache updates merge with existing data (use updater function) — some API endpoints may return partial objects
 - [ ] Wrap the migrated form with `<FormSearch route="...">` if the old form was searchable in SettingsSearch
 - [ ] Run `pnpm run extract-form-fields` and commit the updated `fieldRegistry.generated.ts`
+- [ ] In touched files, replace hand-rolled layout, typography, and legacy components with Scraps primitives, keeping the rendered result the same
+- [ ] In touched components, remove `data-test-id` and change specs to role, label, or text queries, unless acceptance tests, getsentry, styles, or analytics still use the id
