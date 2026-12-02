@@ -6,7 +6,7 @@ import sentryPattern from 'sentry-images/pattern/sentry-pattern.png';
 
 import {Alert} from '@sentry/scraps/alert';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack, Surface} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -25,6 +25,7 @@ import type {
 } from 'sentry/views/admin/options';
 import {
   getOptionSchema,
+  isOptionRequired,
   optionsForSection,
   sections,
   toFieldName,
@@ -85,15 +86,12 @@ function getWizardSections(options: InstallWizardOptions): WizardSection[] {
         if (!option || !shownKeys.has(definition.key) || option.field.disabled) {
           return [];
         }
-        const {required, allowEmpty} = option.field;
-        const requireExplicitChoice =
-          definition.type === 'radio' && !!definition.requireExplicitChoice;
         return [
           {
             definition,
             name: toFieldName(definition.key),
             option,
-            required: (required && !allowEmpty) || requireExplicitChoice,
+            required: isOptionRequired(definition, option.field),
           },
         ];
       }),
@@ -105,11 +103,7 @@ function getInitialValue(
   definition: OptionDefinition,
   option: OptionResponse
 ): OptionValue | undefined {
-  const storedValue =
-    definition.type === 'radio' && definition.requireExplicitChoice
-      ? undefined
-      : option.value;
-  const value = storedValue ?? definition.defaultValue?.();
+  const value = option.value ?? definition.defaultValue?.();
 
   if (definition.type === 'boolean') {
     return Boolean(value);
@@ -301,15 +295,12 @@ export default function InstallWizard({onConfigured}: InstallWizardProps) {
     <SentryDocumentTitle noSuffix title={t('Setup Sentry')}>
       <Flex justify="center" padding="2xl">
         <Pattern />
-        <Container
-          background="primary"
-          radius="md"
+        <Surface
+          variant="overlay"
+          elevation="high"
+          width="100%"
           maxWidth="1000px"
-          css={theme => css`
-            box-shadow: ${theme.shadow.high};
-            padding: 40px 40px 20px;
-            z-index: ${theme.zIndex.initial};
-          `}
+          padding="3xl 3xl xl"
         >
           <Grid
             flow="column"
@@ -324,7 +315,7 @@ export default function InstallWizard({onConfigured}: InstallWizardProps) {
             </Text>
           </Grid>
           <InstallWizardForm options={options} onConfigured={onConfigured} />
-        </Container>
+        </Surface>
       </Flex>
     </SentryDocumentTitle>
   );

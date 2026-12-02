@@ -31,6 +31,10 @@ type BaseOptionDefinition = {
   label: React.ReactNode;
   help?: React.ReactNode;
   placeholder?: string;
+  /**
+   * Marks the option as required even when the backend allows an empty value.
+   */
+  required?: boolean;
 };
 
 type BooleanOptionDefinition = BaseOptionDefinition & {
@@ -44,11 +48,6 @@ type StringOptionDefinition =
       choices: Array<[value: string, label: string]>;
       type: 'radio';
       defaultValue?: () => string;
-      /**
-       * The install wizard never preselects this option, so the admin has to
-       * choose a value explicitly.
-       */
-      requireExplicitChoice?: boolean;
     });
 
 export type OptionDefinition = BooleanOptionDefinition | StringOptionDefinition;
@@ -133,7 +132,8 @@ const definitions: OptionDefinition[] = [
     key: 'beacon.anonymous',
     label: 'Usage Statistics',
     type: 'radio',
-    requireExplicitChoice: true,
+    required: true,
+    defaultValue: () => 'false',
     // yes and no are inverted here due to the nature of this configuration
     choices: [
       ['false', t('Send my contact information along with usage statistics')],
@@ -148,6 +148,7 @@ const definitions: OptionDefinition[] = [
     key: 'beacon.record_cpu_ram_usage',
     label: 'RAM/CPU usage',
     type: 'radio',
+    required: true,
     defaultValue: () => 'true',
     choices: [
       [
@@ -218,6 +219,10 @@ export function getOption(option: string): OptionDefinition {
 
 export function optionsForSection(section: Section) {
   return definitions.filter(option => option.key.split('.')[0] === section.key);
+}
+
+export function isOptionRequired(definition: OptionDefinition, field: OptionFieldMeta) {
+  return Boolean(definition.required || (field.required && !field.allowEmpty));
 }
 
 /**

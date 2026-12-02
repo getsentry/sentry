@@ -33,30 +33,21 @@ describe('InstallWizard', () => {
     expect(screen.queryByRole('textbox', {name: 'Root URL'})).not.toBeInTheDocument();
   });
 
-  it('has no option selected when beacon.anonymous is unset', async () => {
-    MockApiClient.addMockResponse({
-      url: '/internal/options/',
-      match: [MockApiClient.matchQuery({query: 'is:required'})],
-      body: InstallWizardFixture({
-        'beacon.anonymous': {
-          field: {required: true, disabled: false, allowEmpty: true, isSet: false},
-          value: false,
-        },
-      }),
-    });
+  it('selects sending contact information by default', async () => {
     render(<InstallWizard onConfigured={jest.fn()} />);
+
     expect(
       await screen.findByRole('radio', {
-        name: 'Please keep my usage information anonymous',
-      })
-    ).not.toBeChecked();
-    expect(
-      screen.getByRole('radio', {
         name: 'Send my contact information along with usage statistics',
       })
+    ).toBeChecked();
+    expect(
+      screen.getByRole('radio', {name: 'Please keep my usage information anonymous'})
     ).not.toBeChecked();
+    expect(screen.getByText('Usage Statistics').parentElement).toHaveTextContent(
+      'Usage Statistics(required)'
+    );
   });
-
   it('preserves stored settings when all options are set', async () => {
     const options = InstallWizardFixture();
     const storedValues = {
@@ -112,14 +103,14 @@ describe('InstallWizard', () => {
     );
   });
 
-  it('has no option selected even when beacon.anonymous is set', async () => {
+  it('shows the stored Usage Statistics choice', async () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
       match: [MockApiClient.matchQuery({query: 'is:required'})],
       body: InstallWizardFixture({
         'beacon.anonymous': {
           field: {required: true, disabled: false, allowEmpty: true, isSet: true},
-          value: false,
+          value: true,
         },
       }),
     });
@@ -128,20 +119,17 @@ describe('InstallWizard', () => {
       await screen.findByRole('radio', {
         name: 'Please keep my usage information anonymous',
       })
-    ).not.toBeChecked();
-    expect(
-      screen.getByRole('radio', {
-        name: 'Send my contact information along with usage statistics',
-      })
-    ).not.toBeChecked();
+    ).toBeChecked();
   });
-
-  it('does not save until a Usage Statistics option is chosen', async () => {
+  it('saves the default Usage Statistics and RAM/CPU choices', async () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
       match: [MockApiClient.matchQuery({query: 'is:required'})],
       body: InstallWizardFixture({
         'beacon.anonymous': {
+          field: {required: true, disabled: false, allowEmpty: true, isSet: false},
+        },
+        'beacon.record_cpu_ram_usage': {
           field: {required: true, disabled: false, allowEmpty: true, isSet: false},
         },
       }),
@@ -154,29 +142,19 @@ describe('InstallWizard', () => {
 
     render(<InstallWizard onConfigured={onConfigured} />);
 
-    expect((await screen.findByText('Usage Statistics')).parentElement).toHaveTextContent(
-      'Usage Statistics(required)'
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
-
-    expect(await screen.findByText('Field is required')).toBeInTheDocument();
-    expect(saveRequest).not.toHaveBeenCalled();
-
-    await userEvent.click(
-      screen.getByRole('radio', {
-        name: 'Send my contact information along with usage statistics',
-      })
+    expect((await screen.findByText('RAM/CPU usage')).parentElement).toHaveTextContent(
+      'RAM/CPU usage(required)'
     );
     await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
     await waitFor(() => expect(onConfigured).toHaveBeenCalled());
     expect(saveRequest).toHaveBeenCalledWith(
       '/internal/options/',
-      expect.objectContaining({data: {'beacon.anonymous': 'false'}})
+      expect.objectContaining({
+        data: {'beacon.anonymous': 'false', 'beacon.record_cpu_ram_usage': 'true'},
+      })
     );
   });
-
   it('saves only the missing options and calls onConfigured', async () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',

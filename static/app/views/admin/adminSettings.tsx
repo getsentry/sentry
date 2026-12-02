@@ -15,7 +15,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
 import type {OptionDefinition, OptionResponse} from './options';
-import {getOption, getOptionSchema, toFieldName} from './options';
+import {getOption, getOptionSchema, isOptionRequired, toFieldName} from './options';
 
 const optionsQueryOptions = apiOptions.as<Record<string, OptionResponse>>()(
   '/internal/options/',
@@ -64,7 +64,9 @@ function useAdminOption(
   const disabled = meta?.disabled
     ? (disabledReasons[meta.disabledReason ?? ''] ?? true)
     : false;
-  const required = Boolean(meta?.required && !meta.allowEmpty);
+  const required = meta
+    ? isOptionRequired(definition, meta)
+    : Boolean(definition.required);
 
   return {
     fieldName,
@@ -105,90 +107,73 @@ function AdminOptionField({name, option}: AdminOptionFieldProps) {
   const {fieldName, initialValue, disabled, required, adminMutationOptions} =
     useAdminOption(name, definition, option);
 
-  switch (definition.type) {
-    case 'boolean':
-      return (
-        <AutoSaveForm
-          name={fieldName}
-          schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
-          initialValue={Boolean(initialValue)}
-          mutationOptions={adminMutationOptions}
-        >
-          {field => (
-            <field.Layout.Row
-              label={definition.label}
-              hintText={definition.help}
-              required={required}
-            >
+  return (
+    <AutoSaveForm
+      name={fieldName}
+      schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
+      initialValue={
+        definition.type === 'boolean' ? Boolean(initialValue) : String(initialValue)
+      }
+      mutationOptions={adminMutationOptions}
+    >
+      {field => {
+        const value = field.state.value;
+        let control: React.ReactNode;
+        switch (definition.type) {
+          case 'boolean':
+            control = (
               <field.Switch
-                checked={field.state.value}
+                checked={value === true}
                 onChange={field.handleChange}
                 disabled={disabled}
               />
-            </field.Layout.Row>
-          )}
-        </AutoSaveForm>
-      );
-    case 'radio':
-      return (
-        <AutoSaveForm
-          name={fieldName}
-          schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
-          initialValue={String(initialValue)}
-          mutationOptions={adminMutationOptions}
-        >
-          {field => (
-            <field.Layout.Row
-              label={definition.label}
-              hintText={definition.help}
-              required={required}
-            >
+            );
+            break;
+          case 'radio':
+            control = (
               <field.RadioGroup
-                value={field.state.value ?? ''}
+                value={typeof value === 'string' ? value : ''}
                 onChange={field.handleChange}
                 disabled={disabled}
               >
                 {({Item}) => (
                   <Stack gap="sm">
-                    {definition.choices.map(([value, label]) => (
-                      <Item key={value} value={value}>
+                    {definition.choices.map(([choice, label]) => (
+                      <Item key={choice} value={choice}>
                         {label}
                       </Item>
                     ))}
                   </Stack>
                 )}
               </field.RadioGroup>
-            </field.Layout.Row>
-          )}
-        </AutoSaveForm>
-      );
-    case 'text':
-    case 'email':
-    case 'url':
-      return (
-        <AutoSaveForm
-          name={fieldName}
-          schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
-          initialValue={String(initialValue)}
-          mutationOptions={adminMutationOptions}
-        >
-          {field => (
-            <field.Layout.Row
-              label={definition.label}
-              hintText={definition.help}
-              required={required}
-            >
+            );
+            break;
+          case 'text':
+          case 'email':
+          case 'url':
+            control = (
               <field.Input
-                value={field.state.value ?? ''}
+                value={typeof value === 'string' ? value : ''}
                 onChange={field.handleChange}
                 disabled={disabled}
                 placeholder={definition.placeholder}
               />
-            </field.Layout.Row>
-          )}
-        </AutoSaveForm>
-      );
-  }
+            );
+            break;
+        }
+
+        return (
+          <field.Layout.Row
+            label={definition.label}
+            hintText={definition.help}
+            required={required}
+          >
+            {control}
+          </field.Layout.Row>
+        );
+      }}
+    </AutoSaveForm>
+  );
 }
 
 export default function AdminSettings() {
