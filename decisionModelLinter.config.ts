@@ -260,10 +260,11 @@ const api = {
         },
       ],
     },
+    // mirrors DEPRECATED_SCOPE_TRANSLATIONS in src/sentry/conf/server.py, update both together
     usesDeprecatedScope: {
       threshold: 0.8,
       prompt:
-        'Does the code accept a deprecated scope without the granular scope that replaces it? It counts when: a method in a scope_map lists a member scope (member:read, member:write, member:invite, member:admin) without its membership scope (membership:read, membership:write, membership:invite, membership:admin); a method in the scope_map of a dashboard or saved query permission lists org:read without dashboard:read or dashboard:write, or saved_query:read or saved_query:write; or the code checks a member scope with access.has_scope("member:...") instead of has_member_scope(access, "member:..."), which also accepts the membership scope. MemberPermission\'s "GET": ["member:read", "member:write", "member:admin", "membership:read"] is correct. org:read on endpoints that are not about dashboards or saved queries, project:read, and every other scope do not count, since they have no granular replacement yet. ' +
+        'Does the code accept a deprecated scope without the granular scope that replaces it? It counts when: a method in a scope_map lists member scopes (member:read, member:write, member:invite, member:admin) but no membership scope (membership:read, membership:write, membership:invite, membership:admin); a dashboard permission\'s scope_map lists org:read without dashboard:read or dashboard:write, or a saved query permission\'s lists it without saved_query:read or saved_query:write; or the code checks a member scope with access.has_scope("member:...") instead of has_member_scope(access, "member:..."), which also accepts the membership scope. MemberPermission\'s "GET": ["member:read", "member:write", "member:admin", "membership:read"] is correct. org:read on endpoints that are not about dashboards or saved queries, project:read, and every other scope do not count, since they have no granular replacement yet. ' +
         CAUSED_BY_THIS_CHANGE,
       values: [
         {
@@ -272,7 +273,7 @@ const api = {
             'An added line makes a scope_map method accept a deprecated scope without its granular replacement, or adds an access.has_scope check on a member scope. When diff says No diff available., this is the answer for any such problem.',
           severity: 'warn',
           report:
-            "New code should accept the granular scope too: add membership:* next to member:*, and dashboard:* or saved_query:* next to org:read on dashboards and saved queries. Check member scopes in code with has_member_scope. Keep the deprecated scope, since roles don't grant the granular ones yet.",
+            'New code should accept the granular scope too: add membership:* next to member:*, and dashboard:* or saved_query:* next to org:read on dashboards and saved queries. Check member scopes in code with has_member_scope. Keep the deprecated scope too, since tokens created before granular scopes only hold it.',
         },
         {
           value: 'PREEXISTING',
