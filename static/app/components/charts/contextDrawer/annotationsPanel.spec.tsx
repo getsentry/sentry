@@ -410,6 +410,43 @@ describe('AnnotationsPanel', () => {
     );
   });
 
+  it('focuses the bucket of a clicked bar', () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {
+          start: '2026-01-01T00:00:00Z',
+          end: '2026-01-01T06:00:00Z',
+          period: null,
+          utc: true,
+        },
+      })
+    );
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('inside', Date.parse('2026-01-01T02:30:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />
+    );
+
+    const {series, onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIndex = [series].flat().findIndex(({name}: any) => name === 'Custom');
+    act(() => onClick?.({seriesIndex, dataIndex: 2} as any, {} as any));
+
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('row', {name: /inside/})).toHaveAttribute(
+      'data-selected'
+    );
+    expect(within(table).getByRole('row', {name: /outside/})).not.toHaveAttribute(
+      'data-selected'
+    );
+  });
+
   it('says when there are no annotations', () => {
     render(
       <AnnotationsPanel
