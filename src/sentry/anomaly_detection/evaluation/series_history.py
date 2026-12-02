@@ -83,7 +83,7 @@ class SustainedSlowdownConfig(NamedTuple):
     min_duration_minutes: float
 
 
-@dataclass
+@dataclass(frozen=True)
 class SeriesHistoryConfig:
     min_change_ratio: float = 1.5
     min_samples_per_minute: float = 20.0
@@ -154,8 +154,8 @@ class SeriesHistoryState:
     watched_rules: dict[SeriesKey, WatchRule] = field(default_factory=dict)
     series_states: dict[SeriesKey, SeriesState] = field(default_factory=dict)
     excluded_series: dict[SeriesKey, str] = field(default_factory=dict)
-    # Ratio priors are computed on the first observation in an hour, not at the hour
-    # boundary; recomputing a prior mid-hour after a restart would change sizing.
+    # Ratio priors are computed on the first observation in an hour with usual volume, not at
+    # the hour boundary; recomputing a prior mid-hour after a restart would change sizing.
     hourly_ratio_priors: dict[tuple[SeriesKey, datetime], float] = field(default_factory=dict)
 
 
@@ -266,6 +266,14 @@ class SeriesHistory:
             if state.active_episode is not None
         }
 
+    def step(self, minute: datetime) -> list[EpisodeAction]:
+        """Evaluate every watched series at `minute` and return the episode actions taken."""
+        return [
+            action
+            for key, rule in self.state.watched_rules.items()
+            if (action := self.step_series(key, rule, minute))
+        ]
+
     def expire(self, key: SeriesKey, at: datetime) -> Episode | None:
         """End the series' open episode without observing recovery, and reset its state."""
         state = self.state.series_states.get(key)
@@ -322,11 +330,11 @@ class SeriesHistory:
         priors = self.state.hourly_ratio_priors
         if cache_key not in priors:
             typical_volume = self._trailing_hour_median(denominator_key, minute)
-            priors[cache_key] = (
-                min(1.0, self.config.ratio_prior_events / typical_volume)
-                if typical_volume > 0
-                else 1.0
-            )
+            if typical_volume <= 0:
+                # No usual volume to size against yet. Don't hold the widest prior all hour
+                # once traffic resumes; it would hide rate changes until the next hour.
+                return 1.0
+            priors[cache_key] = min(1.0, self.config.ratio_prior_events / typical_volume)
         return priors[cache_key]
 
     def _baseline_expectation(

@@ -353,9 +353,12 @@ def trial_reference_from_series(
 
 
 def _trial_reference_from_prefix_sums(
-    config: SeriesHistoryConfig, prefix_sums: deque[WindowPrefixSum], end_index: int
+    config: SeriesHistoryConfig,
+    prefix_sums: deque[WindowPrefixSum],
+    last_closed_at: datetime | None,
+    end_index: int,
 ) -> TrialReference | None:
-    start_index = max(0, end_index - LOOKBACK_MINUTES)
+    start_index = _history_start(prefix_sums, last_closed_at, end_index)
     before_history, history_end = prefix_sums[start_index], prefix_sums[end_index]
     if _measured_minutes(prefix_sums, start_index, end_index) < MIN_HISTORY_MINUTES:
         return None
@@ -381,7 +384,9 @@ def _test_trial_share_window(
     reference = (
         state.frozen_trial_reference
         if state.active_episode is not None
-        else _trial_reference_from_prefix_sums(config, prefix_sums, before_window_index)
+        else _trial_reference_from_prefix_sums(
+            config, prefix_sums, state.last_closed_at, before_window_index
+        )
     )
     if reference is None:
         return None
@@ -470,13 +475,15 @@ def _dispersion(
     """Poisson inside an open episode, whose own traffic may be anomalous; else Pearson."""
     if state.active_episode is not None:
         return 1.0
-    return _pearson_dispersion(prefix_sums, window_minutes)
+    return _pearson_dispersion(prefix_sums, state.last_closed_at, window_minutes)
 
 
-def _pearson_dispersion(prefix_sums: deque[WindowPrefixSum], window_minutes: int) -> float:
-    """Pearson dispersion in the minutes before the candidate window, floored at Poisson."""
+def _pearson_dispersion(
+    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, window_minutes: int
+) -> float:
+    """Pearson dispersion in the post-close minutes before the candidate window, floored at Poisson."""
     history_end = len(prefix_sums) - 1 - window_minutes
-    history_start = max(0, history_end - LOOKBACK_MINUTES)
+    history_start = _history_start(prefix_sums, last_closed_at, history_end)
     if history_end - history_start < MIN_HISTORY_MINUTES:
         return 1.0
     squared_residuals = total_expected_events = 0.0
@@ -491,17 +498,25 @@ def _pearson_dispersion(prefix_sums: deque[WindowPrefixSum], window_minutes: int
     return max(1.0, squared_residuals / total_expected_events) if total_expected_events > 0 else 1.0
 
 
-def _trailing_mean_baseline_level(
-    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, window_minutes: int
-) -> float | None:
-    """Mean events per seasonal denominator in the minutes after `last_closed_at` before the window."""
-    history_end = len(prefix_sums) - 1 - window_minutes
+def _history_start(
+    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, history_end: int
+) -> int:
+    """Start of the lookback before `history_end`, excluding minutes before `last_closed_at`."""
     history_start = max(0, history_end - LOOKBACK_MINUTES)
     while last_closed_at is not None and history_start < history_end:
         start_minute = prefix_sums[history_start].minute
         if start_minute is not None and start_minute >= last_closed_at:
             break
         history_start += 1
+    return history_start
+
+
+def _trailing_mean_baseline_level(
+    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, window_minutes: int
+) -> float | None:
+    """Mean events per seasonal denominator in the minutes after `last_closed_at` before the window."""
+    history_end = len(prefix_sums) - 1 - window_minutes
+    history_start = _history_start(prefix_sums, last_closed_at, history_end)
     if _measured_minutes(prefix_sums, history_start, history_end) < MIN_HISTORY_MINUTES:
         return None
     before_history, history_last = prefix_sums[history_start], prefix_sums[history_end]

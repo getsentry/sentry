@@ -2,9 +2,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Signal
+from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, SeriesRow, Signal
 from sentry.anomaly_detection.evaluation.baseline import Baseline
-from sentry.anomaly_detection.evaluation.series import Series, samples_key
+from sentry.anomaly_detection.evaluation.series import Series, build, samples_key
 from sentry.anomaly_detection.evaluation.series_history import SeriesHistory
 
 START = datetime(2024, 1, 8, 12, tzinfo=UTC)
@@ -12,6 +12,7 @@ ENDPOINT_P95 = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/che
 USERS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT_UNIQUE_USER)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
+ERROR_RATE = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
 
 
 def minute(i: int) -> datetime:
@@ -248,3 +249,19 @@ def test_episode_held_between_its_thresholds_expires_after_chronic_hours() -> No
     assert (opened, expired) == ("open", "expire")
     assert expired_episode is episode
     assert episode.ended_at == episode.start + timedelta(hours=24)
+
+
+def test_error_rate_rise_is_flagged_in_the_hour_traffic_resumes() -> None:
+    # No requests in the hour before 12:00. Sized against that hour's zero volume, the rate
+    # prior would swamp a rise from 1% to 10% of requests until the next hour.
+    rows = [
+        SeriesRow(minute(i), key, value)
+        for i in range(-60, 50)
+        for key, value in (
+            (REQUESTS, 0.0 if i < 0 else 1000.0),
+            (samples_key(REQUESTS), 0.0 if i < 0 else 1000.0),
+            (ERRORS, 0.0 if i < 0 else 100.0 if i >= 40 else 10.0),
+        )
+    ]
+    history = SeriesHistory(build(rows), Baseline({}))
+    assert run_actions(history, ERROR_RATE, 50) == [(42, "open")]

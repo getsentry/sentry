@@ -138,6 +138,21 @@ def test_failed_rate_opens_when_sampled_failures_rise() -> None:
     assert episode.start >= minute(300)
 
 
+def test_failed_rate_rise_after_a_close_is_judged_against_the_minutes_since() -> None:
+    # The first episode's failures precede its close. Counted into the next rise's reference
+    # and dispersion, they would hide that rise until it became the reference itself.
+    values = (
+        repeat([0.0, 1.0, 0.0, 0.0, 0.0], -60, 700)
+        | repeat([4.0], 300, 340)
+        | repeat([2.0], 380, 700)
+    )
+    _, actions = run_failed_rate(values, 700)
+    [(opened, first), (closed, closed_episode), (reopened, second)] = actions
+    assert (opened, closed, reopened) == ("open", "close", "open")
+    assert closed_episode is first
+    assert second.start >= minute(380)
+
+
 def test_failed_rate_opens_across_minutes_without_requests() -> None:
     # Every third minute serves no requests, so every window spans one. Zero requests are
     # zero trials, not unknown coverage, so the windows can still judge the rise.

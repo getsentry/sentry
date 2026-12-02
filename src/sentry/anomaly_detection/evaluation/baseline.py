@@ -37,7 +37,7 @@ def offset_for(key: SeriesKey) -> float:
     return 1e-4 if is_rate(key) else 1.0
 
 
-@dataclass
+@dataclass(frozen=True)
 class BaselineConfig:
     """Tuning for a minute's expected value and the band of values treated as normal.
 
