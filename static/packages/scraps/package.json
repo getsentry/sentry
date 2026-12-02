@@ -360,6 +360,7 @@
   "scripts": {
     "build": "rslib build",
     "build:registry": "rslib build && node scripts/buildRegistry.mjs",
+    "build:registry:hosted": "npx --yes shadcn@4.23.1 build --cwd ../../.. registry.json --output static/packages/scraps/public/r",
     "test": "NODE_ENV=test jest --config jest.config.mjs",
     "typecheck": "tsrs --build tsconfig.test.json",
     "prepack": "pnpm run build",

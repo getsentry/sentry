@@ -134,9 +134,9 @@ Regenerate it after token changes:
 pnpm --dir static/packages/scraps build:registry
 ```
 
-getsentry/scraps builds the same registry from master and serves it at
-`https://scraps.sentry.dev/r/{name}.json`. Map the `@sentry` namespace to it in
-`components.json`:
+The same registry is also hosted at `https://scraps.sentry.dev/r/{name}.json`,
+which [vercel.json](./vercel.json) builds from master with
+`build:registry:hosted`. Map the `@sentry` namespace to it in `components.json`:
 
 ```json
 {"registries": {"@sentry": "https://scraps.sentry.dev/r/{name}.json"}}
