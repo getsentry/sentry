@@ -70,7 +70,8 @@ export function generateShadcnRegistry() {
     title: 'Scraps',
     description:
       "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
-    dependencies: ['@sentry/scraps'],
+    // 0.7.0 is the first release that exports `./theme.css`.
+    dependencies: ['@sentry/scraps@>=0.7.0'],
     css: {'@import "@sentry/scraps/theme.css"': {}},
     cssVars: {
       theme: {
