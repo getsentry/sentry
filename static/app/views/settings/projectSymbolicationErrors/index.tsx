@@ -12,6 +12,7 @@ import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {Feature} from 'sentry/components/acl/feature';
 import {markLine as createMarkLine} from 'sentry/components/charts/components/markLine';
@@ -524,7 +525,7 @@ function FailuresTable({
 function SymbolicationErrors() {
   const {project} = useProjectSettingsOutlet();
   const organization = useOrganization();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const [cursor] = useQueryState('cursor', parseAsString);
   const timeseries = useQuery(causeTimeseriesOptions({organization, project}));
   const causeColors = useCauseColors(timeseries.data);
