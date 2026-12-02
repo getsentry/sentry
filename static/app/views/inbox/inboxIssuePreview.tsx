@@ -1,18 +1,24 @@
 import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {useParams} from 'react-router';
-import styled from '@emotion/styled';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
 
+import {FeatureBadge} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Tabs} from '@sentry/scraps/tabs';
 import {Heading, Text} from '@sentry/scraps/text';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {AnsiText} from 'sentry/components/ansiText';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {EventMessage} from 'sentry/components/events/eventMessage';
+import {AssessImpactButton} from 'sentry/components/issues/impact/assessImpact';
+import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
+import {
+  useAssessedImpact,
+  useHasImpactAssessment,
+} from 'sentry/components/issues/impact/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -22,6 +28,7 @@ import type {Event} from 'sentry/types/event';
 import type {Group, TeamParticipant, UserParticipant} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
 import {getMessage, getTitle} from 'sentry/utils/events';
+import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -34,9 +41,12 @@ import {EventDetailsHeader} from 'sentry/views/issueDetails/eventDetailsHeader';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
 import GroupEventDetails from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
 import {GroupPriority} from 'sentry/views/issueDetails/groupPriority';
-import {relatedIssuesApiOptions} from 'sentry/views/issueDetails/groupRelatedIssues/relatedIssuesApiOptions';
+import {
+  relatedIssuesApiOptions,
+  type RelatedIssue,
+} from 'sentry/views/issueDetails/groupRelatedIssues/relatedIssuesApiOptions';
 import {GroupHeaderAssigneeSelector} from 'sentry/views/issueDetails/header/assigneeSelector';
-import {EventUserCounts} from 'sentry/views/issueDetails/header/eventUserCounts';
+import {GroupEntityHeader} from 'sentry/views/issueDetails/header/groupEntityHeader';
 import {issueFirstLastReleaseQueryOptions} from 'sentry/views/issueDetails/issueFirstLastReleaseQueryOptions';
 import {
   ExternalIssueListContent,
@@ -97,7 +107,7 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
         <Tabs value={tab} onChange={setTab}>
           {({TabList, TabPanels}) => (
             <Fragment>
-              <Container padding="0 2xl" borderBottom="primary">
+              <Container borderBottomColor="primary">
                 <TabList>
                   <TabList.Item key="overview">{t('Overview')}</TabList.Item>
                   <TabList.Item key="telemetry">{t('Telemetry')}</TabList.Item>
@@ -143,8 +153,7 @@ interface InboxIssueSectionProps {
 }
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
-  const organization = useOrganization();
-  const {title = ''} = getTitle(group);
+  const impact = useAssessedImpact(group);
   const {userParticipants, teamParticipants} = useMemo(
     () => ({
       userParticipants: group.participants.filter(
@@ -159,35 +168,22 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
   const hasParticipants = userParticipants.length > 0 || teamParticipants.length > 0;
 
   return (
-    <Stack gap="lg" padding="lg 2xl">
-      <Grid columns="minmax(0, 1fr) auto" gap="xs xl" align="start">
-        <Stack gap="xs" minWidth={0}>
-          <Heading as="h2" size="xl">
-            <IssueTitleLink
-              to={normalizeUrl(`/organizations/${organization.slug}/issues/${group.id}/`)}
-            >
-              <AnsiText>{title}</AnsiText>
-            </IssueTitleLink>
-          </Heading>
-          <EventMessage
-            level={group.level}
-            message={getMessage(group)}
-            type={group.type}
-          />
-        </Stack>
-        <EventUserCounts group={group} project={project} />
-      </Grid>
-      <Flex justify="between" align="center" gap="md" wrap="wrap">
+    <Fragment>
+      <GroupEntityHeader group={group} project={project} linkTitle />
+      <Flex justify="between" align="center" gap="md" wrap="wrap" padding="lg xl md">
         <GroupActions group={group} project={project} event={event ?? null} />
-        {hasParticipants && (
-          <ParticipantList
-            users={userParticipants}
-            teams={teamParticipants}
-            hideTimestamp
-          />
-        )}
+        <Flex align="center" gap="md">
+          {impact && <ImpactBadge impact={impact} group={group} hovercard />}
+          {hasParticipants && (
+            <ParticipantList
+              users={userParticipants}
+              teams={teamParticipants}
+              hideTimestamp
+            />
+          )}
+        </Flex>
       </Flex>
-    </Stack>
+    </Fragment>
   );
 }
 
@@ -198,7 +194,7 @@ function InboxIssueOverview({group, project, event}: InboxIssueSectionProps) {
   return (
     <IssueDetailsContextProvider scrollContext="pane">
       <Grid flex={1} columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}>
-        <Stack gap="lg" padding="xl 2xl" minWidth={0}>
+        <Stack gap="lg" padding="lg xl" minWidth={0}>
           <Heading as="h3" size="md">
             {t('Issue timeline')}
           </Heading>
@@ -213,9 +209,9 @@ function InboxIssueOverview({group, project, event}: InboxIssueSectionProps) {
         <Container
           as="aside"
           aria-label={t('Issue overview')}
-          padding="xl 2xl"
-          borderLeft={{zero: 'none', xl: 'primary'}}
-          borderTop={{zero: 'primary', xl: 'none'}}
+          padding="lg xl"
+          borderLeftColor={{zero: 'none', xl: 'primary'}}
+          borderTopColor={{zero: 'primary', xl: 'none'}}
           minWidth={0}
         >
           <InboxIssueSidebar group={group} project={project} event={event} />
@@ -237,6 +233,9 @@ function InboxIssueSidebar({group, project, event}: InboxIssueSectionProps) {
           />
         </Flex>
       </SidebarField>
+      <ErrorBoundary mini>
+        <InboxImpactField group={group} />
+      </ErrorBoundary>
       <SidebarField label={t('Priority')}>
         <GroupPriority group={group} />
       </SidebarField>
@@ -252,6 +251,27 @@ function InboxIssueSidebar({group, project, event}: InboxIssueSectionProps) {
         <InboxIssueExternalLinks group={group} event={event} />
       </ErrorBoundary>
     </Stack>
+  );
+}
+
+function InboxImpactField({group}: {group: Group}) {
+  const impact = useAssessedImpact(group);
+  const canAssessImpact = useHasImpactAssessment();
+
+  if (!impact && !canAssessImpact) {
+    return null;
+  }
+
+  return (
+    <SidebarField label={t('Impact')} leadingItems={<FeatureBadge type="alpha" />}>
+      {impact ? (
+        <Flex>
+          <ImpactBadge impact={impact} group={group} hovercard />
+        </Flex>
+      ) : (
+        <AssessImpactButton group={group} />
+      )}
+    </SidebarField>
   );
 }
 
@@ -304,23 +324,27 @@ function InboxIssueRelated({group}: Pick<InboxIssueSectionProps, 'group'>) {
 
   // Investigations come before issues
   const rows = [
-    ...data.investigations.map(({investigation}) => (
+    ...data.investigations.map(({investigation, reason, hypothesisStatement}) => (
       <InboxIssueRelatedRow
         key={`investigation-${investigation.id}`}
         icon={<IconSeer size="sm" />}
         to={getInvestigationPath(organization.slug, investigation.id)}
-      >
-        {investigation.title}
-      </InboxIssueRelatedRow>
+        label={investigation.title}
+        title={investigation.title}
+        reason={reason ?? t('Hypothesis: %s', hypothesisStatement)}
+      />
     )),
-    ...data.data.map(({issue}) => (
+    ...data.data.map(({issue, relations}) => (
       <InboxIssueRelatedRow
         key={`issue-${issue.id}`}
         icon={<IconIssues size="sm" />}
         to={normalizeUrl(`/organizations/${organization.slug}/issues/${issue.id}/`)}
-      >
-        {issue.shortId} – {issue.title}
-      </InboxIssueRelatedRow>
+        label={`${issue.shortId} – ${issue.title}`}
+        // Matches how the issue stream shows an issue: its type, then its message
+        title={getTitle(issue).title ?? issue.title}
+        message={getMessage(issue)}
+        reason={relations.map(getRelationLabel).join(' · ')}
+      />
     )),
   ].slice(0, RELATED_SHOWN);
 
@@ -344,22 +368,68 @@ function InboxIssueRelated({group}: Pick<InboxIssueSectionProps, 'group'>) {
   return <Stack gap="md">{rows}</Stack>;
 }
 
+/**
+ * Why the endpoint matched a related issue, for its tooltip.
+ */
+function getRelationLabel(relation: RelatedIssue['relations'][number]) {
+  switch (relation.type) {
+    case 'similar_stacktrace':
+      return t('Similar stack trace (%s)', formatPercentage(relation.score, 0));
+    case 'same_trace':
+      return t('Same trace');
+    case 'same_title':
+      return t('Same title');
+    case 'same_supergroup':
+      return t('Same supergroup');
+    case 'contributing':
+      return t('Contributed to this alert');
+  }
+}
+
+/**
+ * A related issue or investigation. The row cuts off a long label, so its tooltip shows the
+ * title, the message when there is one, and why it's related.
+ */
 function InboxIssueRelatedRow({
   icon,
   to,
-  children,
+  label,
+  title,
+  reason,
+  message,
 }: {
-  children: ReactNode;
   icon: ReactNode;
+  label: string;
+  reason: string;
+  title: string;
   to: string;
+  message?: string;
 }) {
   return (
-    <Flex gap="sm" align="center" minWidth={0}>
+    <Flex gap="sm" align="center" alignSelf="start" minWidth={0} maxWidth="100%">
       {linkProps => (
-        <IssueTitleLink {...linkProps} to={to}>
-          {icon}
-          <Text ellipsis>{children}</Text>
-        </IssueTitleLink>
+        <Tooltip
+          skipWrapper
+          maxWidth={350}
+          title={
+            <Stack gap="xs">
+              <Text bold>
+                <AnsiText>{title}</AnsiText>
+              </Text>
+              {message ? (
+                <Text>
+                  <AnsiText>{message}</AnsiText>
+                </Text>
+              ) : null}
+              <Text variant="muted">{reason}</Text>
+            </Stack>
+          }
+        >
+          <Link {...linkProps} to={to}>
+            {icon}
+            <Text ellipsis>{label}</Text>
+          </Link>
+        </Tooltip>
       )}
     </Flex>
   );
@@ -385,15 +455,19 @@ interface SidebarFieldProps {
   children: React.ReactNode;
   label: string;
   actions?: React.ReactNode;
+  leadingItems?: React.ReactNode;
 }
 
-function SidebarField({label, actions, children}: SidebarFieldProps) {
+function SidebarField({label, actions, leadingItems, children}: SidebarFieldProps) {
   return (
     <Stack gap="md">
       <Flex justify="between" align="center" gap="md">
-        <Heading as="h3" size="md">
-          {label}
-        </Heading>
+        <Flex align="center" gap="md">
+          {leadingItems}
+          <Heading as="h3" size="md">
+            {label}
+          </Heading>
+        </Flex>
         {actions}
       </Flex>
       <Container>{children}</Container>
@@ -404,31 +478,21 @@ function SidebarField({label, actions, children}: SidebarFieldProps) {
 function InboxIssueTelemetry({group, project, event}: InboxIssueSectionProps) {
   return (
     <IssueDetailsContextProvider scrollContext="pane">
-      <Stack flex={1} background="secondary">
+      <Stack
+        flex={1}
+        background="secondary"
+        css={theme => ({'--issue-details-inset': theme.space.xl})}
+      >
         <EventDetailsHeader
           group={group}
           event={event}
           project={project}
           showSidebarToggle={false}
         />
-        <Container padding="lg 2xl 2xl">
+        <Container padding="lg xl">
           <GroupEventDetails />
         </Container>
       </Stack>
     </IssueDetailsContextProvider>
   );
 }
-
-const IssueTitleLink = styled(Link)`
-  color: inherit;
-  text-decoration: none;
-
-  &:hover,
-  &:focus-visible {
-    color: inherit;
-  }
-
-  &:hover {
-    text-decoration: underline;
-  }
-`;

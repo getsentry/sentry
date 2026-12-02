@@ -69,6 +69,7 @@ class SeerActionType(SentryAppActionType):
 
 class PreprodArtifactActionType(SentryAppActionType):
     SIZE_ANALYSIS_COMPLETED = "size_analysis_completed"
+    STATUS_CHANGED = "status_changed"
     BUILD_DISTRIBUTION_COMPLETED = "build_distribution_completed"
 
 
@@ -119,6 +120,7 @@ EVENT_EXPANSION: Final[dict[SentryAppResourceType, list[SentryAppEventType]]] = 
     ],
     SentryAppResourceType.PREPROD_ARTIFACT: [
         SentryAppEventType.PREPROD_ARTIFACT_SIZE_ANALYSIS_COMPLETED,
+        SentryAppEventType.PREPROD_ARTIFACT_STATUS_CHANGED,
         SentryAppEventType.PREPROD_ARTIFACT_BUILD_DISTRIBUTION_COMPLETED,
     ],
 }

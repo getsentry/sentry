@@ -3,7 +3,12 @@ from typing import Any, TypedDict
 from django.conf import settings
 from django.db import router, transaction
 from django.db.models import Exists, F, OuterRef, Q
-from drf_spectacular.utils import extend_schema, extend_schema_field, extend_schema_serializer
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    extend_schema,
+    extend_schema_field,
+    extend_schema_serializer,
+)
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -101,11 +106,7 @@ class TeamAssignmentsField(
         ]
 
 
-@extend_schema_serializer(deprecate_fields=["role", "teams"])
-class OrganizationMemberRequestSerializer(serializers.Serializer[dict[str, Any]]):
-    email = AllowedEmailField(
-        max_length=75, required=True, help_text="The email address to send the invitation to."
-    )
+class OrganizationMemberRoleInputSerializer(serializers.Serializer[dict[str, Any]]):
     role = serializers.ChoiceField(
         choices=roles.get_choices(),
         default=organization_roles.get_default().id,
@@ -117,7 +118,15 @@ class OrganizationMemberRequestSerializer(serializers.Serializer[dict[str, Any]]
         required=False,
         help_text="The organization-level role of the new member. Roles include:",  # choices will follow in the docs
     )
+
+
+@extend_schema_serializer(deprecate_fields=["role", "teams"])
+class OrganizationMemberRequestSerializer(OrganizationMemberRoleInputSerializer):
+    email = AllowedEmailField(
+        max_length=75, required=True, help_text="The email address to send the invitation to."
+    )
     teams = serializers.ListField(
+        child=serializers.CharField(trim_whitespace=False),
         required=False,
         allow_null=False,
         default=list,
@@ -135,6 +144,14 @@ class OrganizationMemberRequestSerializer(serializers.Serializer[dict[str, Any]]
         default=True,
         write_only=True,
         help_text="Whether or not to send an invite notification through email. Defaults to True.",
+    )
+    referrer = serializers.CharField(
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        trim_whitespace=False,
+        write_only=True,
+        help_text="Where the invitation was initiated.",
     )
     reinvite = serializers.BooleanField(
         required=False,
@@ -212,6 +229,7 @@ class OrganizationMemberIndexEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
 
     rate_limits = RateLimitConfig(
@@ -366,6 +384,11 @@ class OrganizationMemberIndexEndpoint(OrganizationEndpoint):
         summary="Add a Member to an Organization",
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
+            OpenApiParameter(
+                name="referrer",
+                type=str,
+                description="Source identifier included in the invitation link.",
+            ),
         ],
         request=OrganizationMemberRequestSerializer,
         responses={
@@ -391,12 +414,16 @@ class OrganizationMemberIndexEndpoint(OrganizationEndpoint):
         Add or invite a member to an organization.
         """
         inviter = require_user(request)
-        assigned_org_role = (
-            request.data.get("orgRole")
-            or request.data.get("role")
+        # Skip defaults so an omitted orgRole cannot override a supplied legacy role.
+        role_input = OrganizationMemberRoleInputSerializer(data=request.data, partial=True)
+        role_input.is_valid(raise_exception=True)
+        parsed_roles = role_input.validated_data
+        requested_org_role = (
+            parsed_roles.get("orgRole")
+            or parsed_roles.get("role")
             or organization_roles.get_default().id
         )
-        billing_bypass = assigned_org_role == "billing" and features.has(
+        billing_bypass = requested_org_role == "billing" and features.has(
             "organizations:invite-billing", organization
         )
         if not billing_bypass and not features.has(
@@ -411,7 +438,7 @@ class OrganizationMemberIndexEndpoint(OrganizationEndpoint):
         # We allow requests from integration tokens to invite new members as the member role only
         if not allowed_roles and request.access.is_integration_token:
             # Error if the assigned role is not a member
-            if assigned_org_role != "member":
+            if requested_org_role != "member":
                 raise serializers.ValidationError(
                     "Integration tokens are restricted to inviting new members with the member role only."
                 )
@@ -431,6 +458,7 @@ class OrganizationMemberIndexEndpoint(OrganizationEndpoint):
             return Response(as_validation_errors(serializer), status=400)
 
         result = serializer.validated_data
+        assigned_org_role = result["orgRole"] if "orgRole" in parsed_roles else result["role"]
         team_assignments: tuple[TeamAssignment, ...] | None = result.get("teamRoles")
 
         if ratelimits.for_organization_member_invite(
@@ -516,7 +544,7 @@ class OrganizationMemberIndexEndpoint(OrganizationEndpoint):
             referrer = request.query_params.get("referrer")
             om.send_invite_email(referrer)
             member_invited.send_robust(
-                member=om, user=inviter, sender=self, referrer=request.data.get("referrer")
+                member=om, user=inviter, sender=self, referrer=result.get("referrer")
             )
 
         self.create_audit_entry(

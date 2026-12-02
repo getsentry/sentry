@@ -1,6 +1,6 @@
 import {useTheme} from '@emotion/react';
 
-import {Container, Flex, Grid, type FlexProps} from '@sentry/scraps/layout';
+import {Container, Grid} from '@sentry/scraps/layout';
 
 export function Card({
   children,
@@ -9,7 +9,7 @@ export function Card({
   const theme = useTheme();
   return (
     <Container
-      border="primary"
+      borderColor="primary"
       radius="md"
       background="primary"
       style={{boxShadow: theme.shadow.medium}}
@@ -36,23 +36,4 @@ export function HalvedGrid({
       {children}
     </Grid>
   );
-}
-
-export function HalvedWithDivider({
-  children,
-  ...gridProps
-}: {children: React.ReactNode} & React.ComponentProps<typeof Grid>) {
-  return (
-    <Grid columns="2fr 1fr 2fr" margin="md 0" align="center" {...gridProps}>
-      {children}
-    </Grid>
-  );
-}
-
-export function Divider() {
-  return <Container borderRight="primary" margin="0 md" height="20px" />;
-}
-
-export function Centered(props: FlexProps) {
-  return <Flex justify="center" align="center" {...props} />;
 }

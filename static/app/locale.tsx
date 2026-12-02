@@ -1,7 +1,5 @@
 import {cloneElement, Fragment, isValidElement} from 'react';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'jed'... Remove this comment to see the full error message
 import Jed from 'jed';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'spri... Remove this comment to see the full error message
 import {sprintf} from 'sprintf-js';
 
 import type {Translation} from '@sentry/scraps/translation';
@@ -333,7 +331,7 @@ function format(formatString: string, args: FormatArg[]): React.ReactNode {
     return formatForReact(formatString, args);
   }
 
-  return sprintf(formatString, ...args) as string;
+  return sprintf(formatString, ...args);
 }
 
 /**

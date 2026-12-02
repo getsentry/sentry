@@ -74,6 +74,7 @@ export function ListBoxOption({
   // that capture the current selection state and must stay up-to-date.
 
   const labelPropsMemo = useMemo(
+    // oxlint-disable-next-line react/memo-dependencies
     () => ({...labelProps, as: typeof label === 'string' ? 'p' : 'div'}) as const,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [labelProps.id, label]

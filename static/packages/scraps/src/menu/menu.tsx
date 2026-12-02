@@ -23,6 +23,8 @@ import type {TooltipProps} from '@sentry/scraps/tooltip';
 import {Tooltip} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 /** Caps a requested menu height by the space available to its overlay. */
 export function calculateMenuMinHeight(
   first: string | number | undefined,
@@ -41,7 +43,7 @@ export function calculateMenuMinHeight(
 
 /** Container for a menu header, with a divider below it. */
 export function MenuHeaderLayout(props: FlexProps) {
-  return <Stack borderBottom="secondary" gap="0" {...props} />;
+  return <Stack borderBottomColor="secondary" gap="0" {...props} />;
 }
 
 /** Text style for the menu's main heading. */
@@ -93,7 +95,7 @@ export function MenuSectionHeader({
       justify="between"
       align="center"
       minHeight="1.5em"
-      padding="2xs lg"
+      padding="md lg"
       {...props}
     >
       {children}
@@ -104,7 +106,7 @@ export function MenuSectionHeader({
 
 /** Divider between menu sections. */
 export function MenuSectionSeparator() {
-  return <Separator orientation="horizontal" border="secondary" />;
+  return <Separator orientation="horizontal" borderColor="secondary" />;
 }
 
 /** List item wrapper for a menu section. */
@@ -119,7 +121,7 @@ export function MenuSectionList(props: FlexProps<'ul'>) {
 
 /** Container for menu footer actions, with a divider above it. */
 export function MenuFooterLayout(props: FlexProps) {
-  return <Flex borderTop="secondary" align="center" padding="md lg" {...props} />;
+  return <Flex borderTopColor="secondary" align="center" padding="md lg" {...props} />;
 }
 
 type SearchInputProps = React.ComponentPropsWithRef<typeof InputGroup.Input> & {
@@ -749,38 +751,40 @@ function DetailsOverlay({
   }
 
   return createPortal(
-    <StyledPositionWrapper
-      data-reference-hidden={middlewareData.hide?.referenceHidden}
-      ref={setFloating}
-      zIndex={theme.zIndex.tooltip}
-      style={floatingStyles}
-    >
-      <FocusScope>
-        <StyledOverlay
-          id={id}
-          ref={mergeRefs<HTMLDivElement>(ref, onContentElement)}
-          role={isInteractive ? 'dialog' : 'tooltip'}
-          aria-labelledby={
-            isInteractive
-              ? (itemElement.getAttribute('aria-labelledby') ?? labelId)
-              : undefined
-          }
-          placement="right-start"
-          size={size}
-          data-menu-item-details
-          onKeyDown={onKeyDown}
-          onPointerEnter={onPointerEnter}
-          onPointerLeave={onPointerLeave}
-        >
-          {children}
-          {isInteractive && !hasFocusWithin ? (
-            <VisuallyHidden>
-              {t('Press Right Arrow to interact with details.')}
-            </VisuallyHidden>
-          ) : null}
-        </StyledOverlay>
-      </FocusScope>
-    </StyledPositionWrapper>,
+    <ThemeScopePortalContents>
+      <StyledPositionWrapper
+        data-reference-hidden={middlewareData.hide?.referenceHidden}
+        ref={setFloating}
+        zIndex={theme.zIndex.tooltip}
+        style={floatingStyles}
+      >
+        <FocusScope>
+          <StyledOverlay
+            id={id}
+            ref={mergeRefs<HTMLDivElement>(ref, onContentElement)}
+            role={isInteractive ? 'dialog' : 'tooltip'}
+            aria-labelledby={
+              isInteractive
+                ? (itemElement.getAttribute('aria-labelledby') ?? labelId)
+                : undefined
+            }
+            placement="right-start"
+            size={size}
+            data-menu-item-details
+            onKeyDown={onKeyDown}
+            onPointerEnter={onPointerEnter}
+            onPointerLeave={onPointerLeave}
+          >
+            {children}
+            {isInteractive && !hasFocusWithin ? (
+              <VisuallyHidden>
+                {t('Press Right Arrow to interact with details.')}
+              </VisuallyHidden>
+            ) : null}
+          </StyledOverlay>
+        </FocusScope>
+      </StyledPositionWrapper>
+    </ThemeScopePortalContents>,
     // Not inside the scrolling menu: https://bugs.webkit.org/show_bug.cgi?id=160953
     itemElement.closest('[data-overlay-root]') ?? document.body
   );

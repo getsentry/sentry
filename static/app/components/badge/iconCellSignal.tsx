@@ -1,11 +1,12 @@
-import {useTheme} from '@emotion/react';
 import {SvgIcon, type SVGIconProps} from '@sentry/icons/svgIcon';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 interface Props extends SVGIconProps {
   bars?: 0 | 1 | 2 | 3;
 }
 function IconCellSignal({ref, bars = 3, ...props}: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const firstBarColor = bars > 0 ? theme.tokens.content.secondary : theme.colors.gray200;
   const secondBarColor = bars > 1 ? theme.tokens.content.secondary : theme.colors.gray200;
   const thirdBarColor = bars > 2 ? theme.tokens.content.secondary : theme.colors.gray200;

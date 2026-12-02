@@ -1,5 +1,4 @@
 import {useMemo, useRef, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import {IconContract} from '@sentry/icons/contract';
 import type {ECharts, TreemapSeriesOption} from 'echarts';
 
@@ -7,6 +6,7 @@ import {Tag} from '@sentry/scraps/badge';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart, type TooltipOption} from 'sentry/components/charts/baseChart';
 import {t} from 'sentry/locale';
@@ -21,7 +21,7 @@ interface TreemapDiffSectionProps {
 }
 
 export function TreemapDiffSection({diffItems}: TreemapDiffSectionProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const [isZoomed, setIsZoomed] = useState(false);
   const chartRef = useRef<ECharts | null>(null);
   const renderToString = useRenderToString();

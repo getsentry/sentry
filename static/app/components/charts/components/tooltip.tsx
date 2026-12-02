@@ -6,6 +6,7 @@ import type {TooltipComponentFormatterCallback} from 'echarts';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 import type {BaseChart, BaseChartProps} from 'sentry/components/charts/baseChart';
 import {
@@ -150,6 +151,11 @@ export type FormatterOptions = Pick<
      */
     limit?: number;
     /**
+     * HTML rendered above the series block, e.g. a banner that describes the
+     * data at this point. Receives the series shown in the tooltip.
+     */
+    renderHeader?: (seriesParams: CallbackDataParams[]) => string;
+    /**
      * Extra HTML appended to the series block, e.g. a legend for abbreviated series
      * names. Receives the names of the series in the tooltip. Called on each tooltip
      * render, so it can render a React tree to a string.
@@ -179,6 +185,7 @@ export function getFormatter({
   subLabels = [],
   addSecondsToTimeFormat = false,
   limit,
+  renderHeader,
   renderSeriesDetails,
   skipZeroValuedSubLabels,
 }: FormatterOptions): TooltipComponentFormatterCallback<any> {
@@ -344,8 +351,11 @@ export function getFormatter({
         timestamp
       ) ?? '';
 
+    const header = renderHeader?.(visibleSeriesParams) ?? '';
+
     if (subLabels.length > 0) {
       return [
+        header,
         `<div class="tooltip-series">${series.join('')}${seriesDetails}</div>`,
         '<div class="tooltip-footer">',
         `<div><strong>${t('Date')}:</strong> ${date}</div>`,
@@ -356,6 +366,7 @@ export function getFormatter({
     }
 
     return [
+      header,
       `<div class="tooltip-series">${series.join('')}${seriesDetails}</div>`,
       '<div class="tooltip-footer tooltip-footer-centered">',
       date,
@@ -431,6 +442,7 @@ export function computeChartTooltip(
   }: Props,
   theme: Theme
 ): BaseChartProps['tooltip'] {
+  const resolvedTheme = resolveTheme(theme);
   formatter =
     formatter ||
     getFormatter({
@@ -453,9 +465,9 @@ export function computeChartTooltip(
   return {
     show: true,
     trigger: 'item',
-    backgroundColor: theme.tokens.background.primary,
+    backgroundColor: resolvedTheme.tokens.background.primary,
     borderWidth: 0,
-    extraCssText: `box-shadow: 0 0 0 1px ${theme.tokens.border.transparent.neutral.muted}, ${theme.shadow.high}; z-index: ${theme.zIndex.tooltip} !important;`,
+    extraCssText: `box-shadow: 0 0 0 1px ${resolvedTheme.tokens.border.transparent.neutral.muted}, ${resolvedTheme.shadow.high}; z-index: ${resolvedTheme.zIndex.tooltip} !important;`,
     transitionDuration: 0,
     padding: 0,
     className: 'tooltip-container',

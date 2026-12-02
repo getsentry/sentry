@@ -25,7 +25,7 @@ from sentry.api.serializers.models.group import GroupSerializer
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
 from sentry.api.utils import MAX_STATS_PERIOD, default_start_end_dates, get_date_range_from_params
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ObjectStatus
-from sentry.integrations.services.integration import RpcIntegration, integration_service
+from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.formatting.formatter import Format
@@ -86,6 +86,7 @@ from sentry.seer.public_caller import (
     restrict_projects,
     scope_projects,
 )
+from sentry.seer.scm_connect import NO_SCM_INTEGRATION, get_seer_scm_integrations
 from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.seer.sentry_data_models import (
     BaselineTagDistributionEntry,
@@ -981,6 +982,18 @@ def _may_be_under_account(repo_full_name: str, integration: RpcIntegration) -> b
     return False
 
 
+def get_repo_account_integration_ids(
+    organization_id: int, repo_name: str, providers: list[str]
+) -> list[int]:
+    """Active integrations that could import this repo, even if its name needs correction."""
+    return [
+        integration.id
+        for integration in get_seer_scm_integrations(organization_id, providers)
+        if _is_under_account(repo_name, integration)
+        or _may_be_under_account(repo_name, integration)
+    ]
+
+
 def _unique(matches: list[Repository]) -> tuple[Repository | None, RepoResolution]:
     """The one repository in ``matches``, or why there isn't one. Two or more is ambiguous: picking
     one could point Seer at the wrong repository. Same rule as
@@ -1059,18 +1072,14 @@ def _repository_lookup_failure(
     organization_id: int, repo_full_name: str, supported_providers: list[str]
 ) -> RepositoryDefinitionFailure | None:
     """Why a lookup found nothing, when it's known."""
-    integrations = integration_service.get_integrations(
-        organization_id=organization_id,
-        providers=supported_providers,
-        status=ObjectStatus.ACTIVE,
-        org_integration_status=ObjectStatus.ACTIVE,
-    )
-    if not integrations:
-        return RepositoryDefinitionFailure(failure_reason="no_scm_integration")
-
-    # A name with no owner can't be under any account, so there's nothing to say about it.
+    # A name with no owner can't name a repository, so there's nothing to fix: the caller has to
+    # say whose it is.
     if len(_loose_segments(repo_full_name)) < 2:
         return None
+    integrations = get_seer_scm_integrations(organization_id, supported_providers)
+    if not integrations:
+        return RepositoryDefinitionFailure(failure_reason=NO_SCM_INTEGRATION)
+
     under_connected_account = any(
         _is_under_account(repo_full_name, integration) for integration in integrations
     )
