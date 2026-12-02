@@ -123,17 +123,21 @@ describe('InstallWizard', () => {
       })
     ).toBeChecked();
   });
-  it('saves the default Usage Statistics and RAM/CPU choices', async () => {
+  it('saves wizard defaults for unset options', async () => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
       match: [MockApiClient.matchQuery({query: 'is:required'})],
       body: InstallWizardFixture({
+        // Unset options report their type's empty default.
         'beacon.anonymous': {
           field: {required: true, disabled: false, allowEmpty: true, isSet: false},
+          value: false,
         },
         'beacon.record_cpu_ram_usage': {
           field: {required: true, disabled: false, allowEmpty: true, isSet: false},
+          value: false,
         },
+        'system.admin-email': {field: requiredField, value: ''},
       }),
     });
     const saveRequest = MockApiClient.addMockResponse({
@@ -153,7 +157,11 @@ describe('InstallWizard', () => {
     expect(saveRequest).toHaveBeenCalledWith(
       '/internal/options/',
       expect.objectContaining({
-        data: {'beacon.anonymous': 'false', 'beacon.record_cpu_ram_usage': 'true'},
+        data: {
+          'beacon.anonymous': 'false',
+          'beacon.record_cpu_ram_usage': 'true',
+          'system.admin-email': ConfigStore.get('user').email,
+        },
       })
     );
   });
@@ -322,7 +330,9 @@ describe('InstallWizard', () => {
 
     render(<InstallWizard onConfigured={jest.fn()} />);
 
-    await userEvent.type(await screen.findByRole('textbox', {name: 'SMTP Host'}), '   ');
+    const host = await screen.findByRole('textbox', {name: 'SMTP Host'});
+    await userEvent.clear(host);
+    await userEvent.type(host, '   ');
     await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
     expect(await screen.findByText('Enter a value')).toBeInTheDocument();

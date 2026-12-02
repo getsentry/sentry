@@ -38,6 +38,18 @@ function getShownKeys(options: InstallWizardOptions) {
   );
 }
 
+/**
+ * The stored value once the admin has set the option. Unset options report
+ * the server default, which is empty for options without one (`false` for
+ * booleans, `''` for strings), so fall back to the wizard's suggestion then.
+ */
+function getInitialValue(option: OptionResponse | undefined, fallback: string) {
+  const value = option?.field.isSet
+    ? (option.value ?? fallback)
+    : option?.value || fallback;
+  return String(value);
+}
+
 function InstallWizardForm({
   options,
   onConfigured,
@@ -69,30 +81,33 @@ function InstallWizardForm({
     // option key and the field name.
     defaultValues: {
       system: {
-        'url-prefix': String(
-          options['system.url-prefix']?.value ??
-            `${document.location.protocol}//${document.location.host}`
+        'url-prefix': getInitialValue(
+          options['system.url-prefix'],
+          `${document.location.protocol}//${document.location.host}`
         ),
-        'admin-email': String(
-          options['system.admin-email']?.value ?? ConfigStore.get('user').email
+        'admin-email': getInitialValue(
+          options['system.admin-email'],
+          ConfigStore.get('user').email
         ),
       },
       mail: {
-        from: String(
-          options['mail.from']?.value ?? `sentry@${document.location.hostname}`
+        from: getInitialValue(
+          options['mail.from'],
+          `sentry@${document.location.hostname}`
         ),
-        host: String(options['mail.host']?.value ?? 'localhost'),
-        port: String(options['mail.port']?.value ?? '25'),
-        username: String(options['mail.username']?.value ?? ''),
-        password: String(options['mail.password']?.value ?? ''),
+        host: getInitialValue(options['mail.host'], 'localhost'),
+        port: getInitialValue(options['mail.port'], '25'),
+        username: getInitialValue(options['mail.username'], ''),
+        password: getInitialValue(options['mail.password'], ''),
         'use-tls': Boolean(options['mail.use-tls']?.value),
         'use-ssl': Boolean(options['mail.use-ssl']?.value),
       },
       auth: {'allow-registration': Boolean(options['auth.allow-registration']?.value)},
       beacon: {
-        anonymous: String(options['beacon.anonymous']?.value ?? 'false'),
-        record_cpu_ram_usage: String(
-          options['beacon.record_cpu_ram_usage']?.value ?? 'true'
+        anonymous: getInitialValue(options['beacon.anonymous'], 'false'),
+        record_cpu_ram_usage: getInitialValue(
+          options['beacon.record_cpu_ram_usage'],
+          'true'
         ),
       },
     },
