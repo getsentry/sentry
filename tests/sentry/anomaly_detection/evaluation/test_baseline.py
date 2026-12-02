@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal
-from sentry.anomaly_detection.evaluation.baseline import Baseline, BaselineConfig, zscore
+from sentry.anomaly_detection.evaluation.baseline import Baseline, BaselineConfig
 from sentry.anomaly_detection.evaluation.series import Series
 from sentry.anomaly_detection.inputs.shapes import DAY, HOUR, compute, day_of
 
@@ -110,9 +110,9 @@ def test_band_edges_are_k_sigmas_from_expected() -> None:
     ev = Baseline({}).expected(REQUESTS, points(-60, 0, 10.0), START, set())
     assert ev is not None
     k = BaselineConfig().k
-    assert zscore(ev, ev.expected) == 0.0
-    assert zscore(ev, ev.upper) == pytest.approx(k)
-    assert zscore(ev, ev.lower) == pytest.approx(-k)
+    assert ev.zscore(ev.expected) == 0.0
+    assert ev.zscore(ev.upper) == pytest.approx(k)
+    assert ev.zscore(ev.lower) == pytest.approx(-k)
 
 
 def test_warmup_requires_observations_and_widens_band() -> None:

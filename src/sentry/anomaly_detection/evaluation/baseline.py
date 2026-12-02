@@ -152,6 +152,7 @@ class Baseline:
             expected,
             len(points),
             *_estimate_band(self.cfg, band_points, level, expected, offset, pooled),
+            offset=offset,
         )
 
     def anchored(
@@ -159,12 +160,14 @@ class Baseline:
     ) -> ExpectedValue:
         """Project a frozen episode level, in the series' units, through t's seasonal shape."""
         expected = self.shape(key, t) * level
+        offset = offset_for(key)
         return ExpectedValue(
             key,
             t,
             expected,
             point_count,
-            *_band(expected, offset_for(key), sigma, self.cfg.k),
+            *_band(expected, offset, sigma, self.cfg.k),
+            offset=offset,
         )
 
 
@@ -208,8 +211,3 @@ def _band(expected: float, offset: float, sigma: float, k: float) -> tuple[float
         max(0.0, (expected + offset) / factor - offset),
         (expected + offset) * factor - offset,
     )
-
-
-def zscore(ev: ExpectedValue, actual: float) -> float:
-    offset = offset_for(ev.key)
-    return math.log((actual + offset) / (ev.expected + offset)) / ev.sigma
