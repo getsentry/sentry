@@ -146,8 +146,9 @@ export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
-// Offered on personal tokens and service accounts, not on integrations: the
-// backend doesn't let integrations request `saved_query` yet. The backend
+// Offered on personal tokens only for now. The backend doesn't let
+// integrations request `saved_query` yet, and service accounts wait until the
+// rest of the granular scopes land. The backend
 // doesn't make `saved_query:write` imply read, so Read & Write requests both.
 export const SAVED_QUERY_SENTRY_APP_PERMISSION: PermissionObj = {
   resource: 'SavedQuery',

@@ -16,8 +16,6 @@ describe('NewServiceAccount', () => {
       ...access,
       'event:read',
       'member:read',
-      'saved_query:read',
-      'saved_query:write',
       'service_account:read',
       'service_account:write',
     ],
@@ -63,38 +61,6 @@ describe('NewServiceAccount', () => {
     );
     expect(router.location.pathname).toBe(
       `/settings/${organization.slug}/service-accounts/10/`
-    );
-  });
-
-  it('grants saved query permissions', async () => {
-    const request = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/service-accounts/`,
-      method: 'POST',
-      body: {id: '10'},
-    });
-
-    renderNew();
-
-    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'deploy');
-    await userEvent.click(screen.getByRole('button', {name: 'Saved Queries permission'}));
-    await userEvent.click(screen.getByRole('option', {name: 'Read & Write'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Create Service Account'}));
-
-    expect(request).toHaveBeenCalledWith(
-      `/organizations/${organization.slug}/service-accounts/`,
-      expect.objectContaining({
-        data: expect.objectContaining({
-          scopes: [
-            'event:read',
-            'member:read',
-            'org:read',
-            'project:read',
-            'saved_query:read',
-            'saved_query:write',
-            'team:read',
-          ],
-        }),
-      })
     );
   });
 

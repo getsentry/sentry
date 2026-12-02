@@ -15,10 +15,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
-import {
-  SAVED_QUERY_SENTRY_APP_PERMISSION,
-  SENTRY_APP_PERMISSIONS,
-} from 'sentry/constants';
+import {SENTRY_APP_PERMISSIONS} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -100,16 +97,12 @@ const RESOURCE_ORDER = [
   'Project',
   'Release',
   'Organization',
-  'SavedQuery',
   'Team',
   'Member',
   'Distribution',
 ];
 
-export const PERMISSIONS = [
-  ...SENTRY_APP_PERMISSIONS,
-  SAVED_QUERY_SENTRY_APP_PERMISSION,
-].toSorted(
+export const PERMISSIONS = SENTRY_APP_PERMISSIONS.toSorted(
   (a, b) => RESOURCE_ORDER.indexOf(a.resource) - RESOURCE_ORDER.indexOf(b.resource)
 );
 
