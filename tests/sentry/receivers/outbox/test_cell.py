@@ -228,17 +228,15 @@ class HandleSeerRunCreateTest(TestCase):
                 )
                 payload = self._make_payload()
                 payload["viewer_context"]["user_id"] = self.user.id
+                payload["starting_viewer_context"] = ViewerContext(
+                    actor=actor, organization_id=self.organization.id
+                ).serialize()
 
-                with (
-                    self.feature(
-                        [
-                            "organizations:seer-infra-telemetry",
-                            "organizations:seer-infra-telemetry-user-level-auth",
-                        ]
-                    ),
-                    viewer_context_scope(
-                        ViewerContext(actor=actor, organization_id=self.organization.id)
-                    ),
+                with self.feature(
+                    [
+                        "organizations:seer-infra-telemetry",
+                        "organizations:seer-infra-telemetry-user-level-auth",
+                    ]
                 ):
                     handle_seer_run_create(
                         object_identifier=run.id, payload=payload, shard_identifier=run.id
@@ -644,7 +642,7 @@ class SeerRunCreateActorTest(TestCase):
 
         handle_seer_run_create(
             object_identifier=run.id,
-            payload={"body": {}, "ambient_viewer_context": {}},
+            payload={"body": {}, "starting_viewer_context": {}},
             shard_identifier=run.id,
         )
 
@@ -665,7 +663,7 @@ class SeerRunCreateActorTest(TestCase):
 
         handle_seer_run_create(
             object_identifier=run.id,
-            payload={"body": {}, "ambient_viewer_context": saved.serialize()},
+            payload={"body": {}, "starting_viewer_context": saved.serialize()},
             shard_identifier=run.id,
         )
 

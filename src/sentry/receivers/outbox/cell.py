@@ -68,7 +68,6 @@ from sentry.viewer_context import (
     Actor,
     ActorType,
     ViewerContext,
-    get_viewer_context,
     viewer_context_scope,
 )
 from sentry.workflow_engine.models import Action
@@ -310,10 +309,8 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
             raise TypeError("payload['body'] is not a dict")
         body = {**raw_body, "external_idempotency_key": str(run.uuid)}
         viewer_context = payload.get("viewer_context")
-        saved_viewer = payload.get("ambient_viewer_context")
-        if saved_viewer is None:
-            viewer = None if "ambient_viewer_context" in payload else get_viewer_context()
-        else:
+        viewer = None
+        if (saved_viewer := payload.get("starting_viewer_context")) is not None:
             viewer = ViewerContext.deserialize(saved_viewer)
             superuser = viewer.actor.superuser
             if superuser is not None and superuser.expires_at <= time.time():
