@@ -24,8 +24,8 @@ from sentry.anomaly_detection.contracts import (
 from sentry.anomaly_detection.correlation.footprint import (
     FOOTPRINT_DEFERRED,
     CallEdge,
-    Footprint,
-    Slice,
+    ServiceSlice,
+    TraceFootprint,
 )
 from sentry.anomaly_detection.inputs import measurements, new_failures, trace_lookup
 from sentry.anomaly_detection.inputs.measurements import (
@@ -530,7 +530,7 @@ class TestCollection(TestCase):
         ]
 
 
-class TestEnrichment(TestCase):
+class TestTraceLookup(TestCase):
     def test_trace_footprint_joins_parent_only_in_same_trace(self) -> None:
         project = self.project.id
         key = SeriesKey(project, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "GET /x")
@@ -546,7 +546,7 @@ class TestEnrichment(TestCase):
                 _bulk(
                     {"sample": [{"trace": trace1}, {"trace": trace2}]},
                     {
-                        "slice-0": [
+                        "slice-requests": [
                             {
                                 **scope,
                                 "count_unique(trace)": 1,
@@ -572,7 +572,7 @@ class TestEnrichment(TestCase):
         ):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project])
             footprint = lookup.footprint(episode, observation_end)
-            assert isinstance(footprint, Footprint)
+            assert isinstance(footprint, TraceFootprint)
             assert lookup.footprint(episode, observation_end) is footprint
         (sample,), footprint_queries = (call.args[0] for call in bulk.call_args_list)
         queries = [sample, *footprint_queries]
@@ -582,7 +582,7 @@ class TestEnrichment(TestCase):
             for query in queries
         )
         service = Service(project, "prod")
-        assert footprint.slices[Slice(service, None, "")].trace_share == 0.5
+        assert footprint.slices[ServiceSlice(service, None, "")].trace_share == 0.5
         assert footprint.edges == {CallEdge(service, "backend", service): 1}
         # One sample, then the slices and both sides of the call join in one batch.
         assert len(footprint_queries) == 6
@@ -665,7 +665,7 @@ class TestEnrichment(TestCase):
         with (
             mock.patch.object(Spans, "filter_project", return_value=True),
             mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
-            mock.patch.object(trace_lookup, "_MAX_FOOTPRINTS", 1),
+            mock.patch.object(trace_lookup, "_MAX_LOOKUPS", 1),
         ):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project])
             assert lookup.footprint(episode, START + MINUTE) is None

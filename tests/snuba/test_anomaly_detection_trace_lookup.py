@@ -11,7 +11,7 @@ from sentry.anomaly_detection.contracts import (
     Service,
     Signal,
 )
-from sentry.anomaly_detection.correlation.footprint import CallEdge, Footprint, Slice
+from sentry.anomaly_detection.correlation.footprint import CallEdge, ServiceSlice, TraceFootprint
 from sentry.anomaly_detection.inputs import trace_lookup
 from sentry.models.project import Project
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
@@ -103,19 +103,19 @@ class TestAnomalyDetectionTraceLookup(TestCase, SnubaTestCase, SpanTestCase):
             0.9,
         )
         observation_end = onset + timedelta(minutes=4)
-        with mock.patch.object(trace_lookup, "_TRACE_SAMPLE", 1):
+        with mock.patch.object(trace_lookup, "_TRACE_SAMPLE_SIZE", 1):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project, backend])
             footprint = lookup.footprint(episode, observation_end)
 
-        assert isinstance(footprint, Footprint)
+        assert isinstance(footprint, TraceFootprint)
         frontend = Service(self.project.id, "production")
         callee = Service(backend.id, "production")
         # Only the traced error's trace is expanded: one sampled trace touches every slice.
         assert {item: stats.trace_share for item, stats in footprint.slices.items()} == {
-            Slice(frontend, None, ""): 1.0,
-            Slice(callee, None, ""): 1.0,
-            Slice(frontend, Signal.ENDPOINTS, "GET /checkout"): 1.0,
-            Slice(callee, Signal.ENDPOINTS, "GET /api"): 1.0,
-            Slice(frontend, Signal.OUTBOUND_HTTP, "backend"): 1.0,
+            ServiceSlice(frontend, None, ""): 1.0,
+            ServiceSlice(callee, None, ""): 1.0,
+            ServiceSlice(frontend, Signal.ENDPOINTS, "GET /checkout"): 1.0,
+            ServiceSlice(callee, Signal.ENDPOINTS, "GET /api"): 1.0,
+            ServiceSlice(frontend, Signal.OUTBOUND_HTTP, "backend"): 1.0,
         }
         assert footprint.edges == Counter({CallEdge(frontend, "backend", callee): 1})
