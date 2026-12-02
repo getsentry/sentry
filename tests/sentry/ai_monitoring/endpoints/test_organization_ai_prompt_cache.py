@@ -95,6 +95,31 @@ class OrganizationAIPromptCacheEndpointTest(BaseSpansTestCase, SpanTestCase, API
         assert conversation["projectId"] == str(self.project.id)
 
     @with_feature(FEATURE)
+    def test_call_site_falls_back_to_code_function(self, _: object) -> None:
+        start = before_now(hours=3)
+        legacy = {"code.file.path": "agents/support.py", "code.function": "reply"}
+        current = {"code.file.path": "agents/support.py", "code.function.name": "reply"}
+        self.store_spans(
+            [
+                self.store_call("conv-a", start, write=100_000, code=legacy),
+                self.store_call(
+                    "conv-a", start + timedelta(minutes=10), write=100_000, code=legacy
+                ),
+                self.store_call("conv-b", start, write=100_000, code=current),
+                self.store_call(
+                    "conv-b", start + timedelta(minutes=10), write=100_000, code=current
+                ),
+            ]
+        )
+
+        response = self.client.get(self.url, {"statsPeriod": "1d", "project": self.project.id})
+
+        assert response.status_code == 200, response.data
+        [row] = response.data["data"]
+        assert row["callSite"] == {"filePath": "agents/support.py", "function": "reply"}
+        assert row["expiredRewrites"] == 2
+
+    @with_feature(FEATURE)
     def test_query_filters_calls(self, _: object) -> None:
         start = before_now(hours=3)
         self.store_spans(

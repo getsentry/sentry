@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import TypedDict
@@ -54,12 +54,15 @@ MODEL = "gen_ai.request.model"
 AGENT = "gen_ai.agent.name"
 CODE_FILE_PATH = "code.file.path"
 CODE_FUNCTION = "code.function.name"
+# sentry-conventions keeps `code.function` as a live alias of `code.function.name`, and SDKs such
+# as sentry-python still send it. It isn't deprecated, so ingestion doesn't backfill the new name.
+LEGACY_CODE_FUNCTION = "code.function"
 CONVERSATION_ID = "gen_ai.conversation.id"
 INPUT_TOKENS = "gen_ai.usage.input_tokens"
 CACHE_READ_TOKENS = "gen_ai.usage.cache_read.input_tokens"
 CACHE_WRITE_TOKENS = "gen_ai.usage.cache_creation.input_tokens"
 SUM_INPUT_TOKENS = f"sum({INPUT_TOKENS})"
-GROUP_COLUMNS = [PROVIDER, MODEL, AGENT, CODE_FILE_PATH, CODE_FUNCTION]
+GROUP_COLUMNS = [PROVIDER, MODEL, AGENT, CODE_FILE_PATH, CODE_FUNCTION, LEGACY_CODE_FUNCTION]
 
 # Bounds on how much one request reads: the groups that carry the most input tokens, and the
 # calls of the conversations that do. Waste found in those conversations is scaled up to each
@@ -130,7 +133,7 @@ def _group_key(row: Row) -> GroupKey:
         model=_optional(row.get(MODEL)) or "",
         agent=_optional(row.get(AGENT)),
         code_file_path=_optional(row.get(CODE_FILE_PATH)),
-        code_function=_optional(row.get(CODE_FUNCTION)),
+        code_function=_optional(row.get(CODE_FUNCTION)) or _optional(row.get(LEGACY_CODE_FUNCTION)),
     )
 
 
@@ -242,7 +245,10 @@ class OrganizationAIPromptCacheEndpoint(OrganizationEventsEndpointBase):
             MAX_GROUPS,
             Referrer.API_AI_PROMPT_CACHE_GROUPS,
         )
-        return {_group_key(row): _tokens(row, SUM_INPUT_TOKENS) for row in rows}
+        inputs: dict[GroupKey, float] = defaultdict(float)
+        for row in rows:
+            inputs[_group_key(row)] += _tokens(row, SUM_INPUT_TOKENS)
+        return dict(inputs)
 
     @traces.trace
     def _fetch_conversation_ids(self, snuba_params: SnubaParams, base_filter: str) -> list[str]:
