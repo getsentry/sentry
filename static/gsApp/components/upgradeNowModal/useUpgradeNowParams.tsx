@@ -1,17 +1,12 @@
 import {useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
+import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 
 import {BillingConfigTier} from 'getsentry/constants';
-import type {
-  BillingConfig,
-  BillingMetricHistory,
-  EventBucket,
-  Plan,
-  Subscription,
-} from 'getsentry/types';
+import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
 import {hasPerformance} from 'getsentry/utils/billing';
 import {getBucket} from 'getsentry/views/amCheckout/utils';
 
@@ -65,22 +60,18 @@ export function useUpgradeNowParams({organization, subscription, enabled = true}
     const initialPlan = subscription.planDetails;
     const canCompare = canComparePrices(subscription, initialPlan);
 
-    const histories: Partial<Record<string, BillingMetricHistory>> =
-      subscription.categories;
-    const am2Buckets: Partial<Record<string, EventBucket[]>> = am2Plan.planCategories;
-
     const reserved = Object.fromEntries(
       Object.entries(subscription.planDetails.planCategories)
-        .filter(([category]) => histories[category])
+        .filter(([category]) => subscription.categories[category as DataCategory])
         .map(([category, eventBuckets]) => {
-          const currentHistory = histories[category];
+          const currentHistory = subscription.categories[category as DataCategory];
           let events = currentHistory?.reserved ?? 0;
 
           if (canCompare) {
             const price = getBucket({events, buckets: eventBuckets}).price;
             const eventsByPrice = getBucket({
               price,
-              buckets: am2Buckets[category],
+              buckets: am2Plan.planCategories[category as DataCategory],
             }).events;
             events = Math.max(events, eventsByPrice);
           }

@@ -110,7 +110,6 @@ export function getPendoAccountFields(
     isTrial: isTrial(subscription),
     ...pick(organization, ['isEarlyAdopter']),
   };
-  const subscriptionFields: Partial<Record<BucketField, number | null>> = subscription;
   const bucketedFields: Partial<Record<BucketField, Size>> = {};
   // for fields with bucketing, we need to encode the value so
   // we can obfuscate this information
@@ -118,7 +117,7 @@ export function getPendoAccountFields(
     const buckets = BUCKET_MAP[field];
     let value: number | null | undefined;
     if (field in subscription) {
-      value = subscriptionFields[field];
+      value = (subscription as Partial<Record<BucketField, number | null>>)[field];
     } else if (field !== 'totalMembers') {
       value = CUSTOM_BUCKET_FIELDS[field](subscription);
     }
