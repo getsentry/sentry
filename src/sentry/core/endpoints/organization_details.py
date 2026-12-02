@@ -396,7 +396,7 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         child=serializers.IntegerField(),
         required=False,
         allow_null=True,
-        help_text="List of team IDs whose members have access to replay data. Only modifiable by owners and managers.",
+        help_text="List of IdP-provisioned team IDs whose members have access to replay data. Only modifiable by owners and managers.",
     )
 
     def _has_sso_enabled(self) -> bool:
@@ -755,14 +755,17 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             if teams_to_add:
                 valid_team_ids = set(
                     Team.objects.filter(
-                        organization=org, id__in=teams_to_add, status=TeamStatus.ACTIVE
+                        organization=org,
+                        id__in=teams_to_add,
+                        status=TeamStatus.ACTIVE,
+                        idp_provisioned=True,
                     ).values_list("id", flat=True)
                 )
                 invalid_team_ids = teams_to_add - valid_team_ids
                 if invalid_team_ids:
                     raise serializers.ValidationError(
                         {
-                            "replayAccessTeams": f"Invalid team IDs (not teams of this organization): {sorted(invalid_team_ids)}"
+                            "replayAccessTeams": f"Invalid team IDs (not teams of this organization provisioned by your identity provider): {sorted(invalid_team_ids)}"
                         }
                     )
 
@@ -1004,7 +1007,7 @@ class OrganizationDetailsPutSerializer(serializers.Serializer):
     )
     replayAccessTeams = serializers.ListField(
         child=serializers.IntegerField(),
-        help_text="A list of team IDs whose members have permission to access replay data. Membership is evaluated on each request, so access follows team membership, including membership provisioned through SCIM. Requires the hasGranularReplayPermissions flag to be true to be enforced.",
+        help_text="A list of team IDs whose members have permission to access replay data. Only teams provisioned by the organization's identity provider through SCIM are accepted, because members can't join them through open membership or team access requests. Membership is evaluated on each request. Requires the hasGranularReplayPermissions flag to be true to be enforced.",
         required=False,
         allow_null=True,
     )

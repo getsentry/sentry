@@ -110,10 +110,11 @@ class OrganizationMemberReplayAccess(DefaultFieldsModel):
 @cell_silo_model
 class TeamReplayAccess(DefaultFieldsModel):
     """
-    Grants replay access to every active member of a team.
+    Grants replay access to every active member of an IdP-provisioned team.
 
-    Membership is checked at request time so that access follows team membership,
-    including membership synced from an identity provider via SCIM.
+    Membership is checked at request time so that access follows the membership
+    that the identity provider syncs through SCIM. Rows are deleted when the
+    organization's IdP flags are reset, such as when SCIM is turned off.
     """
 
     __relocation_scope__ = RelocationScope.Organization

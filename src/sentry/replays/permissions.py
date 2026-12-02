@@ -30,7 +30,8 @@ def has_replay_permission(request: HttpRequest, organization: Organization) -> b
     - SentryApp proxy users with event:read scope have access (replays are event data).
     - If the 'sentry:granular-replay-permissions' org option is not set or falsy, all org members have access.
     - Otherwise, only members on the OrganizationMemberReplayAccess allowlist, or active members
-      of a team in TeamReplayAccess, have access. If neither has records, no one has access.
+      of an IdP-provisioned team in TeamReplayAccess, have access. If neither has records, no one
+      has access.
     - Returns True if allowed, False otherwise.
     """
     if superuser_has_permission(request):
@@ -55,9 +56,12 @@ def has_replay_permission(request: HttpRequest, organization: Organization) -> b
     if OrganizationMemberReplayAccess.objects.filter(organizationmember=member).exists():
         return True
 
+    # Only IdP-provisioned teams count: their membership can't be changed through open
+    # membership or team access requests, so the IdP stays the source of truth.
     return TeamReplayAccess.objects.filter(
         team__organization_id=organization.id,
         team__status=TeamStatus.ACTIVE,
+        team__idp_provisioned=True,
         team__organizationmemberteam__organizationmember=member,
         team__organizationmemberteam__is_active=True,
     ).exists()
