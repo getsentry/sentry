@@ -5,7 +5,13 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 
 import {BillingConfigTier} from 'getsentry/constants';
-import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
+import type {
+  BillingConfig,
+  BillingMetricHistory,
+  EventBucket,
+  Plan,
+  Subscription,
+} from 'getsentry/types';
 import {hasPerformance} from 'getsentry/utils/billing';
 import {getBucket} from 'getsentry/views/amCheckout/utils';
 
@@ -59,21 +65,22 @@ export function useUpgradeNowParams({organization, subscription, enabled = true}
     const initialPlan = subscription.planDetails;
     const canCompare = canComparePrices(subscription, initialPlan);
 
+    const histories: Partial<Record<string, BillingMetricHistory>> =
+      subscription.categories;
+    const am2Buckets: Partial<Record<string, EventBucket[]>> = am2Plan.planCategories;
+
     const reserved = Object.fromEntries(
       Object.entries(subscription.planDetails.planCategories)
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        .filter(([category]) => subscription.categories[category])
+        .filter(([category]) => histories[category])
         .map(([category, eventBuckets]) => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          const currentHistory = subscription.categories[category];
+          const currentHistory = histories[category];
           let events = currentHistory?.reserved ?? 0;
 
           if (canCompare) {
             const price = getBucket({events, buckets: eventBuckets}).price;
             const eventsByPrice = getBucket({
               price,
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              buckets: am2Plan.planCategories[category],
+              buckets: am2Buckets[category],
             }).events;
             events = Math.max(events, eventsByPrice);
           }

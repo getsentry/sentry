@@ -65,7 +65,7 @@ const DS_RULE_COLUMNS: TableColumnConfig[] = [
 ];
 
 const getRuleType = ({id}: RuleV2): RuleType | undefined => {
-  const RESERVED_IDS = {
+  const RESERVED_IDS: Record<number, RuleType> = {
     1000: RuleType.BOOST_LOW_VOLUME_PROJECTS,
     1001: RuleType.BOOST_ENVIRONMENTS,
     1002: RuleType.IGNORE_HEALTH_CHECKS,
@@ -76,7 +76,6 @@ const getRuleType = ({id}: RuleV2): RuleType | undefined => {
   };
 
   if (id in RESERVED_IDS) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return RESERVED_IDS[id];
   }
   if (id >= 1400 && id < 1500) {

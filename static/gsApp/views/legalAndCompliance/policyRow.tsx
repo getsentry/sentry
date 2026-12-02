@@ -92,8 +92,7 @@ export function PolicyRow({
           `scrollbars=yes, width=${width}, height=${height}, top=${top}, left=${left}`
         )
       : null;
-    // @ts-expect-error TS(2774): This condition will always return true since this ... Remove this comment to see the full error message
-    if (window.focus) {
+    if (typeof window.focus === 'function') {
       dialog?.focus();
     }
   };

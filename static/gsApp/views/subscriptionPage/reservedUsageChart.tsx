@@ -1,5 +1,6 @@
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import moment from 'moment-timezone';
 
 import {markLine} from 'sentry/components/charts/components/markLine';
@@ -23,6 +24,11 @@ import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 
 type DroppedBreakdown = {other: number; overQuota: number; spikeProtection: number};
 
+interface TooltipSeries extends Pick<CallbackDataParams, 'marker' | 'seriesName'> {
+  data: {dropped?: DroppedBreakdown};
+  value?: [date: string, quantity: number];
+}
+
 function chartTooltip(category: DataCategory) {
   const tooltipValueFormatter = getTooltipFormatter(category);
 
@@ -32,19 +38,18 @@ function chartTooltip(category: DataCategory) {
     trigger: 'axis',
     // Custom tooltip implementation as we show a breakdown for dropped results.
     formatter(series) {
-      const seriesList = Array.isArray(series) ? series : [series];
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+      const params = Array.isArray(series) ? series : [series];
+      // @ts-expect-error ECharts can't infer the data that mapStatsToChart creates
+      const seriesList: TooltipSeries[] = params;
       const time = seriesList[0]?.value?.[0];
       return [
         '<div class="tooltip-series">',
         seriesList
           .map(s => {
             const label = s.seriesName ?? '';
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
             const value = tooltipValueFormatter(s.value?.[1]);
 
-            // @ts-expect-error TS(2339): Property 'dropped' does not exist on type 'OptionD... Remove this comment to see the full error message
-            const dropped = s.data.dropped as DroppedBreakdown | undefined;
+            const dropped = s.data.dropped;
             if (dropped === undefined || value === '0') {
               return `<div><span class="tooltip-label">${s.marker as string} <strong>${label}</strong></span> ${value}</div>`;
             }
