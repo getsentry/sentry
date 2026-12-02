@@ -124,7 +124,7 @@
     "sirv": "^3.0.2",
     "stylelint": "16.26.1",
     "stylelint-config-recommended": "^14.0.1",
-    "terser": "5.51.2",
+    "terser": "5.51.3",
     "tinyglobby": "0.2.16",
     "tsrs": "7.1.0-beta.tsrs2",
     "typescript": "npm:@typescript/typescript6@6.0.2"
