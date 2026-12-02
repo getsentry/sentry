@@ -1,5 +1,4 @@
 import LazyLoad from 'react-lazyload';
-import {useTheme} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconFire} from '@sentry/icons/fire';
 import {IconWarning} from '@sentry/icons/warning';
@@ -10,6 +9,7 @@ import {LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {GuideAnchor} from 'sentry/components/assistant/guideAnchor';
@@ -79,7 +79,7 @@ export function ReleaseCardProjectRow({
   showPlaceholders,
   showReleaseAdoptionStages,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {id, newGroups} = project;
 
   const crashCount = getHealthData.getCrashCount(

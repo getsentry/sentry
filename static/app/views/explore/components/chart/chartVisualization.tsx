@@ -1,10 +1,10 @@
 import type {Ref} from 'react';
 import {useMemo} from 'react';
 import type {Theme} from '@emotion/react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Container} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
@@ -82,7 +82,7 @@ function createChartInfoPlottables(
 }
 
 export function useChartVisualizationPlottables(chartInfo: ChartInfo) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(
     () => createChartInfoPlottables(chartInfo, theme, {combined: false}),
@@ -94,7 +94,7 @@ export function useChartVisualizationPlottables(chartInfo: ChartInfo) {
  * Builds the plottables for one or more aggregates rendered on a single chart.
  */
 export function useChartInfosPlottables(chartInfos: ChartInfo[]) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(() => {
     const combined = chartInfos.length > 1;

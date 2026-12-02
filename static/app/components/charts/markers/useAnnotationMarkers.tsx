@@ -1,10 +1,11 @@
 import {useMemo} from 'react';
-import {useTheme, type Theme} from '@emotion/react';
+import type {Theme} from '@emotion/react';
 import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
 import sortedLastIndex from 'lodash/sortedLastIndex';
 
 import {useTimezone} from '@sentry/scraps/dateTime';
 import {useRenderToString} from '@sentry/scraps/renderToString';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {
@@ -188,7 +189,7 @@ export function useAnnotationMarkers({
   items,
   utc,
 }: UseAnnotationMarkersParams): CustomSeriesOption | null {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const userTimezone = useTimezone();
   const timezone = utc ? 'UTC' : userTimezone;
