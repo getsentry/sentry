@@ -22,7 +22,6 @@ from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
     AgentRunOptions,
     collect_user_org_context,
-    get_proxy_headers,
 )
 from sentry.seer.agent.on_completion_hook import extract_hook_definition
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
@@ -352,7 +351,6 @@ def _continue_single_run(
             group.organization,
             priority_project_repo_ids=get_event_matched_project_repo_ids(group),
         ),
-        proxy_headers=get_proxy_headers(),
         agent_run_options=agent_run_options,
     )
 
@@ -521,7 +519,6 @@ def trigger_autofix_feature(
             payload=payload.dict(),
             referrer=args.referrer.value,
             user_org_context=user_org_context,
-            proxy_headers=get_proxy_headers(),
             agent_run_options=agent_run_options,
             title=f"Autofix — {short_id}" if single_run else f"Autofix RCA — {short_id}",
             flush=args.flush,
@@ -533,7 +530,6 @@ def trigger_autofix_feature(
             payload=payload.dict(),
             referrer=args.referrer.value,
             user_org_context=user_org_context,
-            proxy_headers=get_proxy_headers(),
             agent_run_options=agent_run_options,
         )
     else:

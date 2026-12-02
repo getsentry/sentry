@@ -16,6 +16,7 @@ import {setWindowLocation} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DocumentTitleManager} from 'sentry/components/sentryDocumentTitle/documentTitleManager';
+import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {GroupStore} from 'sentry/stores/groupStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -203,6 +204,20 @@ describe('groupDetails', () => {
     MockApiClient.clearMockResponses();
     jest.clearAllMocks();
     jest.restoreAllMocks();
+  });
+
+  it('renders the active Events tab from the matched route pattern', async () => {
+    setWindowLocation(`http://localhost/?project=${group.project.id}`);
+    render(<GroupDetails />, {
+      organization: defaultInit.organization,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {pathname: `${initialRouterConfig.location.pathname}events/`},
+        children: [translateSentryRoute({path: 'events/', component: MockComponent})],
+      },
+    });
+
+    expect(await screen.findByText('Group Details Mock')).toBeInTheDocument();
   });
 
   it.each(['button', 'Escape'])(
