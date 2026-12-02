@@ -18,7 +18,7 @@ from sentry.anomaly_detection.contracts import (
     Signal,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
-from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key, zscore
+from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
 from sentry.anomaly_detection.evaluation.count_windows import (
     Deviation,
     MinuteObservation,
@@ -423,7 +423,7 @@ class DeviationTracker:
         clears_min_ratio = (
             ratio >= config.min_change_ratio if is_upward else ratio <= 1 / config.min_change_ratio
         )
-        z_score = zscore(expectation, actual) if clears_min_ratio else 0.0
+        z_score = expectation.zscore(actual) if clears_min_ratio else 0.0
         z_threshold = self.baseline.cfg.k
         outside_baseline_band = z_score > z_threshold if is_upward else z_score < -z_threshold
         if is_upward:
