@@ -456,7 +456,6 @@ describe('TraceTree', () => {
 
       it('collapses every node down to the trace roots', () => {
         const tree = makeNestedTrace();
-        TraceTree.ExpandAll(tree);
 
         TraceTree.CollapseAll(tree);
 

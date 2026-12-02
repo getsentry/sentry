@@ -1079,6 +1079,11 @@ export class TraceTree extends TraceTreeEventDispatcher {
    * their state because grouping is controlled by its own preference.
    */
   static CollapseAll(tree: TraceTree): void {
+    // Hidden nodes are not in the list, so they cannot be collapsed in place and
+    // would keep their expanded state, revealing several levels when an ancestor
+    // is expanded again. Expanding first makes every node visible.
+    TraceTree.ExpandAll(tree);
+
     const nodes: BaseNode[] = [];
     tree.root.forEachChild(node => {
       nodes.push(node);
