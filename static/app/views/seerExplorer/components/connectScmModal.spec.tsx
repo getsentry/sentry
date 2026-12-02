@@ -31,30 +31,34 @@ function mockRepoAccess(status: string, repoName = 'acme/app') {
   });
 }
 
+function mockInstallPipeline() {
+  jest
+    .spyOn(pipelineModal, 'PipelineModal')
+    .mockImplementation(({onComplete, closeModal}) => (
+      <Button
+        onClick={() => {
+          onComplete?.(GitHubIntegrationFixture() as never);
+          closeModal();
+        }}
+      >
+        Finish install
+      </Button>
+    ));
+}
+
+async function finishInstall() {
+  await userEvent.click(await screen.findByRole('button', {name: 'Add GitHub'}));
+  await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
+}
+
 describe('ConnectScmModal after the install', () => {
   beforeEach(() => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/config/integrations/`,
       body: {providers: [GitHubIntegrationProviderFixture()]},
     });
-    jest
-      .spyOn(pipelineModal, 'PipelineModal')
-      .mockImplementation(({onComplete, closeModal}) => (
-        <Button
-          onClick={() => {
-            onComplete?.(GitHubIntegrationFixture() as never);
-            closeModal();
-          }}
-        >
-          Finish install
-        </Button>
-      ));
+    mockInstallPipeline();
   });
-
-  async function finishInstall() {
-    await userEvent.click(await screen.findByRole('button', {name: 'Add GitHub'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
-  }
 
   describe('while the repos sync', () => {
     afterEach(() => {
@@ -225,6 +229,20 @@ describe('useConnectScmModalFromUrl', () => {
       )
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says once Seer can access the repo after the install', async () => {
+    const success = jest.spyOn(toast, 'success');
+    mockInstallPipeline();
+    mockRepoAccess('scm_account_not_connected', 'acme-labs/app');
+    renderFromUrl({connectScmRepo: 'acme-labs/app'});
+
+    expect(await screen.findByRole('button', {name: 'Add GitHub'})).toBeInTheDocument();
+    mockRepoAccess('found', 'acme-labs/app');
+    await finishInstall();
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(success).toHaveBeenCalledWith('Seer can access acme-labs/app now.');
   });
 
   it("opens anyway when it can't check", async () => {
