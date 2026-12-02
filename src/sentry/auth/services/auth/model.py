@@ -131,7 +131,9 @@ class AuthenticatedToken(RpcModel):
     def get_scopes(self) -> list[str]:
         """The scopes the token grants, with deprecated scopes translated to granular ones
         and scope bundles expanded."""
-        return sorted(expand_scope_bundles(translate_deprecated_scopes(self.scopes)))
+        scopes = translate_deprecated_scopes(self.scopes)
+        scopes = expand_scope_bundles(scopes)
+        return sorted(scopes)
 
     def get_stored_scopes(self) -> list[str]:
         """The scopes stored on the token, without deprecated scope translation or bundle
