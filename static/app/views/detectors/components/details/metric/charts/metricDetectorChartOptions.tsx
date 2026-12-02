@@ -428,6 +428,7 @@ export function transformSessionResponseToSeries(
   detector: MetricDetector
 ): MetricDetectorChartData['timeseriesData'] {
   const {aggregate} = detector.dataSources[0].queryObj.snubaQuery;
+  const field = SESSION_AGGREGATE_TO_FIELD[aggregate];
 
   return [
     {
@@ -435,12 +436,9 @@ export function transformSessionResponseToSeries(
         AlertWizardAlertNames[
           getAlertTypeFromAggregateDataset({aggregate, dataset: Dataset.SESSIONS})
         ],
-      data: getCrashFreeRateSeries(
-        response?.groups,
-        response?.intervals,
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        SESSION_AGGREGATE_TO_FIELD[aggregate]
-      ),
+      data: field
+        ? getCrashFreeRateSeries(response?.groups, response?.intervals, field)
+        : [],
     },
   ];
 }
