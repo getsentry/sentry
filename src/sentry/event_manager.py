@@ -35,7 +35,6 @@ from sentry import (
     quotas,
     reprocessing2,
 )
-from sentry.ai_monitoring.project_flags import record_ai_project_flags
 from sentry.analytics.events.event_processing_error_recorded import EventProcessingErrorRecorded
 from sentry.attachments import CachedAttachment, MissingAttachmentChunks
 from sentry.constants import (
@@ -2822,14 +2821,6 @@ def _record_transaction_info(
                     first_insight_span_received,
                     module=module,
                 )
-            trace_context = (job["data"].get("contexts") or {}).get("trace") or {}
-            record_ai_project_flags(
-                project,
-                [
-                    trace_context.get("data") or {},
-                    *(span.get("data") or {} for span in job["data"]["spans"]),
-                ],
-            )
 
             if job["release"]:
                 environment = job["data"].get("environment") or None  # coorce "" to None

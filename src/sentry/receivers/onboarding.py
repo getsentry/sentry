@@ -9,8 +9,6 @@ from django.db.models import F
 
 from sentry import analytics
 from sentry.analytics.events.cron_monitor_created import CronMonitorCreated, FirstCronMonitorCreated
-from sentry.analytics.events.first_ai_agent_span_sent import FirstAiAgentSpanSentEvent
-from sentry.analytics.events.first_ai_conversation_sent import FirstAiConversationSentEvent
 from sentry.analytics.events.first_cron_checkin_sent import FirstCronCheckinSent
 from sentry.analytics.events.first_event_sent import (
     FirstEventSentEvent,
@@ -51,8 +49,6 @@ from sentry.signals import (
     alert_rule_created,
     cron_monitor_created,
     event_processed,
-    first_ai_agent_span_received,
-    first_ai_conversation_received,
     first_cron_checkin_received,
     first_cron_monitor_created,
     first_event_received,
@@ -384,34 +380,6 @@ def record_first_log(project: Project, **kwargs: object) -> None:
 def record_first_trace_metric(project: Project, **kwargs: object) -> None:
     analytics.record(
         FirstTraceMetricSentEvent(
-            user_id=get_owner_id(project),
-            organization_id=project.organization_id,
-            project_id=project.id,
-            platform=project.platform,
-        )
-    )
-
-
-@first_ai_agent_span_received.connect(
-    weak=False, dispatch_uid="onboarding.record_first_ai_agent_span"
-)
-def record_first_ai_agent_span(project: Project, **kwargs: object) -> None:
-    analytics.record(
-        FirstAiAgentSpanSentEvent(
-            user_id=get_owner_id(project),
-            organization_id=project.organization_id,
-            project_id=project.id,
-            platform=project.platform,
-        )
-    )
-
-
-@first_ai_conversation_received.connect(
-    weak=False, dispatch_uid="onboarding.record_first_ai_conversation"
-)
-def record_first_ai_conversation(project: Project, **kwargs: object) -> None:
-    analytics.record(
-        FirstAiConversationSentEvent(
             user_id=get_owner_id(project),
             organization_id=project.organization_id,
             project_id=project.id,

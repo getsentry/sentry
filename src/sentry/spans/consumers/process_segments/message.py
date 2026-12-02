@@ -11,7 +11,6 @@ from sentry_conventions.attributes import ATTRIBUTE_NAMES
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry import features, options
-from sentry.ai_monitoring.project_flags import record_ai_project_flags
 from sentry.ai_monitoring.tasks import spawn_conversation_title_generation
 from sentry.constants import MAX_TAG_VALUE_LENGTH, DataCategory
 from sentry.dynamic_sampling.rules.helpers.latest_releases import record_latest_release
@@ -47,7 +46,12 @@ from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.receivers.features import record_generic_event_processed
 from sentry.receivers.onboarding import record_release_received
 from sentry.releases.auto_creation import should_auto_create_releases
-from sentry.signals import first_insight_span_received, first_transaction_received
+from sentry.signals import (
+    first_ai_agent_span_received,
+    first_ai_conversation_received,
+    first_insight_span_received,
+    first_transaction_received,
+)
 from sentry.spans.consumers.process_segments.enrichment import TreeEnricher, compute_breakdowns
 from sentry.spans.consumers.process_segments.shim import build_shim_event_data, make_compatible
 from sentry.spans.consumers.process_segments.types import CompatibleSpan, attribute_value
@@ -753,7 +757,13 @@ def _record_signals(
             first_insight_span_received,
             module=module,
         )
-    record_ai_project_flags(project, (span.get("attributes") or {} for span in spans))
+    for span in spans:
+        if attribute_value(span, ATTRIBUTE_NAMES.GEN_AI_OPERATION_TYPE) == "agent":
+            set_project_flag_and_signal(project, "has_ai_agent_spans", first_ai_agent_span_received)
+        if attribute_value(span, ATTRIBUTE_NAMES.GEN_AI_CONVERSATION_ID):
+            set_project_flag_and_signal(
+                project, "has_ai_conversations", first_ai_conversation_received
+            )
 
 
 @metrics.wraps("spans.consumers.process_segments.record_outcomes")

@@ -2320,44 +2320,6 @@ class EventManagerTest(TestCase, SnubaTestCase, EventManagerTestMixin, Performan
         self.project.refresh_from_db()
         assert self.project.flags.has_insights_db
 
-    def test_first_ai_spans_set_ai_project_flags(self) -> None:
-        event_data = make_event(
-            transaction="agent_run",
-            contexts={
-                "trace": {
-                    "op": "gen_ai.invoke_agent",
-                    "trace_id": "a0fa8803753e40fd8124b21eeb2986b5",
-                    "span_id": "bf5be759039ede9a",
-                    "data": {"gen_ai.operation.type": "agent"},
-                }
-            },
-            spans=[
-                {
-                    "trace_id": "a0fa8803753e40fd8124b21eeb2986b5",
-                    "parent_span_id": "bf5be759039ede9a",
-                    "span_id": "a" * 16,
-                    "start_timestamp": 0,
-                    "timestamp": 1,
-                    "op": "gen_ai.chat",
-                    "data": {
-                        "gen_ai.operation.type": "ai_client",
-                        "gen_ai.conversation.id": "conv-1",
-                    },
-                }
-            ],
-            timestamp="2019-06-14T14:01:40Z",
-            start_timestamp="2019-06-14T14:01:40Z",
-            type="transaction",
-        )
-
-        manager = EventManager(event_data)
-        manager.normalize()
-        manager.save(self.project.id)
-
-        self.project.refresh_from_db()
-        assert self.project.flags.has_ai_agent_spans
-        assert self.project.flags.has_ai_conversations
-
     def test_sdk(self) -> None:
         manager = EventManager(make_event(**{"sdk": {"name": "sentry-unity", "version": "1.0"}}))
         manager.normalize()

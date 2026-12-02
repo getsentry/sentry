@@ -61,9 +61,8 @@ class RpcProjectFlags(RpcModel):
     has_insights_mcp: bool
     has_logs: bool
     has_trace_metrics: bool
-    # Defaults keep payloads from cells that predate these flags valid.
-    has_ai_agent_spans: bool = False
-    has_ai_conversations: bool = False
+    has_ai_agent_spans: bool
+    has_ai_conversations: bool
 
 
 class RpcProject(RpcModel):
