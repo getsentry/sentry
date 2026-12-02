@@ -405,6 +405,40 @@ describe('ReleasesRequest', () => {
     expect(requestForAutoHealthStatsPeriodSessionHistogram).toHaveBeenCalledTimes(0);
   });
 
+  it('does not count unhandled sessions twice in the session count', async () => {
+    const release = '7a82c130be9143361f20bc77252df783cf91e4fc';
+    const group = (status: string, count: number) => ({
+      by: {project: projectId, release, 'session.status': status},
+      totals: {'sum(session)': count},
+      series: {'sum(session)': [count]},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: {
+        ...SessionStatusCountByReleaseInPeriodFixture(),
+        groups: [group('healthy', 10), group('errored', 3), group('unhandled', 3)],
+      },
+    });
+    let healthData!: ReleasesRequestRenderProps['getHealthData'];
+
+    render(
+      <ReleasesRequest
+        releases={[release]}
+        organization={organization}
+        display={[ReleasesDisplayOption.SESSIONS]}
+        selection={selection}
+      >
+        {({getHealthData}) => {
+          healthData = getHealthData;
+          return null;
+        }}
+      </ReleasesRequest>,
+      {initialRouterConfig}
+    );
+
+    await waitFor(() => expect(healthData.getSessionCount(release, projectId)).toBe(13));
+  });
+
   it('calculates correct user health data', async () => {
     let healthData!: ReleasesRequestRenderProps['getHealthData'];
 

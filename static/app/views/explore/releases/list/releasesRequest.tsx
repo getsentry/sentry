@@ -18,7 +18,7 @@ import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
-import {SessionFieldWithOperation} from 'sentry/types/organization';
+import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
 import {HealthStatsPeriodOption} from 'sentry/types/release';
 import {percent} from 'sentry/utils';
 import {defined} from 'sentry/utils/defined';
@@ -339,8 +339,14 @@ class ReleasesRequestBase extends Component<Props, State> {
   getSessionCount = (version: string, project: number) => {
     const {statusCountByReleaseInPeriod} = this.state;
 
+    // Unhandled sessions are also counted in the errored group
     return statusCountByReleaseInPeriod?.groups
-      .filter(({by}) => by.release === version && by.project === project)
+      .filter(
+        ({by}) =>
+          by.release === version &&
+          by.project === project &&
+          by['session.status'] !== SessionStatus.UNHANDLED
+      )
       ?.reduce(
         (acc, group) => acc + group.totals[SessionFieldWithOperation.SESSIONS]!,
         0

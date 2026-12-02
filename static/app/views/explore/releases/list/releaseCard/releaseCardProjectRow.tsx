@@ -189,7 +189,7 @@ export function ReleaseCardProjectRow({
               '%2$s of %s session crashed in this date range. Opens unhandled issues.',
               '%2$s of %s sessions crashed in this date range. Opens unhandled issues.',
               sessionCount ?? 0,
-              crashCount
+              crashCount.toLocaleString()
             )}
           >
             <Link
