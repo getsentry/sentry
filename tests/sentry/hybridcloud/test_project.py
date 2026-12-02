@@ -3,9 +3,9 @@ from datetime import datetime, timezone
 import pytest
 
 from sentry.constants import PROJECT_SLUG_MAX_LENGTH
+from sentry.hybridcloud.rpc.service import RpcValidationException
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
-from sentry.projects.limits import ProjectLimitExceeded
 from sentry.projects.services.project.service import project_service
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.options import override_options
@@ -49,13 +49,15 @@ def test_create_project_respects_project_limit() -> None:
     user = Factories.create_user(email="test@sentry.io")
     Factories.create_project(organization=org)
 
-    with pytest.raises(ProjectLimitExceeded):
+    with pytest.raises(RpcValidationException) as excinfo:
         project_service.create_project_for_organization(
             organization_id=org.id,
             project_name="test-project",
             platform="java",
             user_id=user.id,
         )
+    assert excinfo.value.code == "project_limit_exceeded"
+    assert excinfo.value.detail == "You may not exceed 1 projects per organization."
     assert not Project.objects.filter(name="test-project").exists()
 
 

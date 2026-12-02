@@ -36,7 +36,7 @@ from sentry.models.organization import Organization
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.team import Team
-from sentry.projects.limits import get_project_limit_error
+from sentry.projects.limits import check_project_limit_error
 from sentry.roles import team_roles
 from sentry.seer.similarity.utils import (
     set_default_project_autofix_automation_tuning,
@@ -303,7 +303,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
         ):
             return Response({"detail": DISABLED_FEATURE_ERROR_STRING}, status=403)
 
-        project_limit_error = get_project_limit_error(team.organization)
+        project_limit_error = check_project_limit_error(team.organization)
         if project_limit_error:
             return Response({"detail": project_limit_error}, status=403)
 

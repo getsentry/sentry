@@ -24,7 +24,7 @@ from sentry.core.endpoints.project_transfer import SALT
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.projects.limits import get_project_limit_error
+from sentry.projects.limits import check_project_limit_error
 from sentry.signals import project_transferred
 from sentry.users.models.user import User
 from sentry.utils import metrics
@@ -144,7 +144,7 @@ class AcceptProjectTransferEndpoint(Endpoint):
         if not is_org_owner:
             return Response({"detail": "Invalid organization"}, status=400)
 
-        project_limit_error = get_project_limit_error(organization)
+        project_limit_error = check_project_limit_error(organization)
         if project_limit_error:
             return Response({"detail": project_limit_error}, status=403)
 

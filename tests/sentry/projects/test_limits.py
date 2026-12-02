@@ -1,5 +1,5 @@
 from sentry.constants import ObjectStatus
-from sentry.projects.limits import get_max_projects, get_project_limit_error
+from sentry.projects.limits import check_project_limit_error, get_max_projects
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
@@ -27,22 +27,22 @@ class GetMaxProjectsTest(TestCase):
         assert get_max_projects(self.organization) == 3
 
 
-class GetProjectLimitErrorTest(TestCase):
+class CheckProjectLimitErrorTest(TestCase):
     def test_no_limit_by_default(self) -> None:
         self.create_project(organization=self.organization)
-        assert get_project_limit_error(self.organization) is None
+        assert check_project_limit_error(self.organization) is None
 
     @override_options({"projects.max_per_org.default": 2})
     def test_under_limit(self) -> None:
         self.create_project(organization=self.organization)
-        assert get_project_limit_error(self.organization) is None
+        assert check_project_limit_error(self.organization) is None
 
     @override_options({"projects.max_per_org.default": 2})
     def test_at_limit(self) -> None:
         self.create_project(organization=self.organization)
         self.create_project(organization=self.organization)
         assert (
-            get_project_limit_error(self.organization)
+            check_project_limit_error(self.organization)
             == "You may not exceed 2 projects per organization."
         )
 
@@ -50,4 +50,4 @@ class GetProjectLimitErrorTest(TestCase):
     def test_ignores_inactive_projects(self) -> None:
         self.create_project(organization=self.organization)
         self.create_project(organization=self.organization, status=ObjectStatus.PENDING_DELETION)
-        assert get_project_limit_error(self.organization) is None
+        assert check_project_limit_error(self.organization) is None
