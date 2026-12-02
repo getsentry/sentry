@@ -820,13 +820,14 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
             viewManager={viewManager}
             organization={props.organization}
           />
-          {props.source === 'performance' && (
-            <TraceExpandCollapseAllButtons
-              disabled={props.tree.type !== 'trace' || onLoadScrollStatus === 'pending'}
-              onExpandAll={onExpandAll}
-              onCollapseAll={onCollapseAll}
-            />
-          )}
+          {props.source === 'performance' &&
+            props.tree.type === 'trace' &&
+            onLoadScrollStatus !== 'pending' && (
+              <TraceExpandCollapseAllButtons
+                onExpandAll={onExpandAll}
+                onCollapseAll={onCollapseAll}
+              />
+            )}
           <TracePreferencesDropdown
             fallbackPlacements={
               props.source === 'seer_embed' ? SEER_EMBED_MENU_FALLBACKS : undefined

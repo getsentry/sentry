@@ -943,6 +943,7 @@ describe('trace view', () => {
 
     render(<TraceView />, {initialRouterConfig});
     expect(await screen.findByText(/assembling the trace/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Expand All'})).not.toBeInTheDocument();
   });
 
   it('renders error state if trace fails to load', async () => {
