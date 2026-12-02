@@ -143,3 +143,21 @@ def test_diff_rule_requires_completed_base(
     Factories.create_preprod_artifact_size_metrics(artifact)
 
     assert get_size_status(artifact) == expected
+
+
+@django_db_all
+def test_missing_diff_base_keeps_action_required(default_project: Project) -> None:
+    default_project.update_option(
+        RULES_OPTION_KEY,
+        '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 1},'
+        ' {"id": "r2", "metric": "install_size", "measurement": "absolute_diff", "value": 1}]',
+    )
+    artifact = Factories.create_preprod_artifact(
+        project=default_project,
+        commit_comparison=Factories.create_commit_comparison(
+            organization=default_project.organization
+        ),
+    )
+    Factories.create_preprod_artifact_size_metrics(artifact)
+
+    assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED

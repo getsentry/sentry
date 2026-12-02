@@ -16,6 +16,6 @@ def get_size_status(artifact: PreprodArtifact) -> StatusCheckStatus | None:
     evaluation = evaluate_size_and_format_messages(
         artifact.project, [artifact], get_status_check_rules(artifact.project)
     )
-    if evaluation.missing_base:
+    if evaluation.missing_base and evaluation.rule_status == StatusCheckStatus.SUCCESS:
         return None
     return evaluation.rule_status
