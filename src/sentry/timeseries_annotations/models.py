@@ -130,7 +130,9 @@ class TimeseriesAnnotation(DefaultFieldsModel):
     severity = BoundedPositiveIntegerField(
         default=Severity.LOW, db_default=Severity.LOW, choices=Severity.as_choices()
     )
+    pinned = models.BooleanField(default=False, db_default=False)
 
+    title = models.CharField(max_length=200, default="", db_default="")
     description = models.TextField()
     tags = models.JSONField(null=True)
 

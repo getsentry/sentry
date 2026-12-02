@@ -605,7 +605,7 @@ class SeerAgentOperator[CachePayloadT]:
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
-                # Same gate as Ask Seer; Seer only exposes write_pull_request with coding and bash on.
+                # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
                     "organizations:ask-seer-create-pr", organization, actor=user
                 )
@@ -625,7 +625,6 @@ class SeerAgentOperator[CachePayloadT]:
                     hook_call_on_failure=True,
                     is_interactive=True,
                     enable_coding=enable_coding,
-                    enable_bash_mode=enable_coding,
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
@@ -731,14 +730,17 @@ class SeerInvestigationOperator[CachePayloadT]:
                 {"organization_id": organization.id, "project_id": resolved_source.project_id}
             )
             try:
-                investigation, created = create_agentic_breached_metric_investigation(
-                    organization=organization,
-                    creator=ActorId(ActorType.USER, user_id),
-                    title=None,
-                    resolved_source=resolved_source,
-                    project_ids=[resolved_source.project_id],
-                    filters={},
-                )
+                with action_context_scope(
+                    self.entrypoint.action_source, GroupActionActor.user(user_id)
+                ):
+                    investigation, created = create_agentic_breached_metric_investigation(
+                        organization=organization,
+                        creator=ActorId(ActorType.USER, user_id),
+                        title=None,
+                        resolved_source=resolved_source,
+                        project_ids=[resolved_source.project_id],
+                        filters={},
+                    )
             except Exception as e:
                 with SeerOperatorEventLifecycleMetric(
                     interaction_type=SeerOperatorInteractionType.ENTRYPOINT_ON_TRIGGER_INVESTIGATION,
@@ -834,7 +836,7 @@ def _create_seer_activity(
     elif event_type == SentryAppEventType.SEER_STOPPED:
         activity_data.update(event_payload.get("stop") or {})
 
-    Activity.objects.create_group_activity(
+    activity = Activity.objects.create_group_activity(
         group,
         activity_type,
         user_id=actor_user_id,
@@ -851,21 +853,62 @@ def _create_seer_activity(
             owner_user_ids, owner_team_ids = IssueOwnersActivityAlertStrategy(
                 group=group
             ).get_issue_owner_ids()
-            for pr_url in pr_urls:
-                safe_execute(
-                    create_inbox_items,
-                    event_type=ISSUE_PR_READY_FOR_REVIEW,
-                    subject=group,
-                    data=IssuePRReadyForReviewData(
-                        pr_url=pr_url,
-                        seer_run_id=event_payload["run_id"],
-                    ),
-                    user_ids=owner_user_ids,
-                    team_ids=owner_team_ids,
-                    actor=InboxActor.user(actor_user_id)
-                    if actor_user_id is not None
-                    else INBOX_SYSTEM_ACTOR,
-                )
+            safe_execute(
+                create_inbox_items,
+                event_type=ISSUE_PR_READY_FOR_REVIEW,
+                subject=group,
+                data=IssuePRReadyForReviewData(
+                    activity_id=activity.id,
+                    pr_urls=pr_urls,
+                    seer_run_id=event_payload["run_id"],
+                ),
+                user_ids=owner_user_ids,
+                team_ids=owner_team_ids,
+                actor=InboxActor.user(actor_user_id)
+                if actor_user_id is not None
+                else INBOX_SYSTEM_ACTOR,
+            )
+
+
+def _get_pr_url(pull_request: Any) -> str | None:
+    return get_path(pull_request, "pull_request", "pr_url")
+
+
+def _get_announced_pr_urls(group: Group, run_id: object) -> set[str]:
+    return {
+        pr_url
+        for data in Activity.objects.filter(
+            group=group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+        ).values_list("data", flat=True)
+        if data and data.get("run_id") == run_id
+        for pr in data.get("pull_requests") or []
+        if (pr_url := _get_pr_url(pr))
+    }
+
+
+def _create_pr_ready_activity(
+    group: Group,
+    event_payload: dict[str, Any],
+    activity_attribution: SeerActivityAttribution | None,
+) -> None:
+    """Records the reported pull requests that no earlier PR-ready activity for the run includes,
+    and nothing if every reported pull request was already recorded."""
+    run_id = event_payload.get("run_id")
+    lock = locks.get(
+        f"seer:pr_ready_activity:{group.id}:{run_id}", duration=30, name="seer_pr_ready_activity"
+    )
+    with lock.blocking_acquire(initial_delay=0.1, timeout=10):
+        pull_requests = event_payload.get("pull_requests") or []
+        announced = _get_announced_pr_urls(group, run_id)
+        unannounced = [pr for pr in pull_requests if _get_pr_url(pr) not in announced]
+        if pull_requests and not unannounced:
+            return
+        _create_seer_activity(
+            group,
+            SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+            {**event_payload, "pull_requests": unannounced},
+            activity_attribution,
+        )
 
 
 def record_seer_activity(
@@ -899,7 +942,10 @@ def record_seer_activity(
 
     try:
         with action_context_scope(action_source, action_actor):
-            _create_seer_activity(group, event_type, event_payload, normalized_attribution)
+            if event_type == SentryAppEventType.SEER_PR_READY_FOR_REVIEW:
+                _create_pr_ready_activity(group, event_payload, normalized_attribution)
+            else:
+                _create_seer_activity(group, event_type, event_payload, normalized_attribution)
     except Exception:
         logger.exception(
             "seer.activity_creation_failed",

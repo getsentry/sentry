@@ -1,5 +1,6 @@
 import os
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -27,8 +28,10 @@ from sentry.preprod.snapshots.manifest import (
 )
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison, PreprodSnapshotMetrics
 from sentry.preprod.snapshots.precompute import build_head_images_payload
+from sentry.preprod.vcs.status_checks.snapshots.config import ENABLED_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.utils.outcomes import Outcome
 
@@ -303,6 +306,33 @@ class ProjectPreprodSnapshotTest(APITestCase):
         assert commit_comparison.provider == "github"
         assert commit_comparison.head_repo_name == "owner/repo"
         assert commit_comparison.pr_number == 123
+
+    @freeze_time("2026-01-01T00:00:00Z")
+    def test_snapshot_upload_stamps_snapshot_expiry(self) -> None:
+        retention = {DataCategory.SIZE_ANALYSIS: 30, DataCategory.INSTALLABLE_BUILD: 396}
+        data = {
+            "app_id": "com.example.app",
+            "images": {
+                "hash1": {
+                    "content_hash": "hash1",
+                    "display_name": "Screen 1",
+                    "image_file_name": "screen1.png",
+                    "width": 100,
+                    "height": 200,
+                },
+            },
+        }
+
+        with patch(
+            "sentry.quotas.backend.get_event_retention",
+            side_effect=lambda organization, category: retention[category],
+        ):
+            response = self.client.post(self._get_create_url(), data, format="json")
+
+        assert response.status_code == 200
+        artifact = PreprodArtifact.objects.get(id=response.data["artifactId"])
+        assert artifact.date_expires == artifact.date_added + timedelta(days=30)
+        assert artifact.date_size_analysis_expires is None
 
     def test_snapshot_upload_stores_manifest_key(self) -> None:
         url = self._get_create_url()
@@ -1333,6 +1363,63 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
         assert response.status_code == 200
         assert response.data["comparison_state"] == "waiting_for_base"
         assert response.data["comparison_type"] == "waiting_for_base"
+
+    def _fetch_status_with_base(self, images_changed: int) -> str | None:
+        head_comparison = CommitComparison.objects.create(
+            organization_id=self.org.id,
+            head_sha="a" * 40,
+            base_sha="b" * 40,
+            provider="github",
+            head_repo_name="org/repo",
+            head_ref="feature",
+        )
+        base_comparison = CommitComparison.objects.create(
+            organization_id=self.org.id,
+            head_sha="b" * 40,
+            provider="github",
+            head_repo_name="org/repo",
+            head_ref="main",
+        )
+        artifact, snapshot_metrics, _, manifest_json, _ = self._create_artifact_with_manifest(
+            commit_comparison=head_comparison,
+        )
+        base_artifact = PreprodArtifact.objects.create(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.UPLOADED,
+            app_id="com.example.app",
+            commit_comparison=base_comparison,
+        )
+        base_metrics = PreprodSnapshotMetrics.objects.create(
+            preprod_artifact=base_artifact,
+            image_count=2,
+            extras={"manifest_key": "base-key"},
+        )
+        self.create_preprod_snapshot_comparison(
+            head_snapshot_metrics=snapshot_metrics,
+            base_snapshot_metrics=base_metrics,
+            images_changed=images_changed,
+            images_unchanged=2 - images_changed,
+        )
+
+        with patch(
+            "sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage"
+        ) as mock_get_session:
+            mock_get_session.return_value = self._create_mock_session(manifest_json)
+            response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        return response.data["status"]
+
+    def test_get_snapshot_status_null_when_status_checks_off(self) -> None:
+        self.project.update_option(ENABLED_OPTION_KEY, False)
+
+        assert self._fetch_status_with_base(images_changed=1) is None
+
+    def test_get_snapshot_status_action_required_with_unapproved_changes(self) -> None:
+        assert self._fetch_status_with_base(images_changed=1) == "action_required"
+
+    def test_get_snapshot_status_success_with_no_changes(self) -> None:
+        assert self._fetch_status_with_base(images_changed=0) == "success"
 
 
 class OrganizationPreprodLatestBaseSnapshotTest(APITestCase):

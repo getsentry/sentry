@@ -239,6 +239,11 @@ class PreprodArtifact(DefaultFieldsModel):
         choices=InstallableAppErrorCode.as_choices(), null=True
     )
     installable_app_error_message = models.TextField(null=True)
+    # Null only on artifacts created before the column existed that are not backfilled yet.
+    date_expires = models.DateTimeField(null=True)
+    # Always null on snapshot artifacts, which have no size analysis, and null on builds
+    # created before the column existed that are not backfilled yet.
+    date_size_analysis_expires = models.DateTimeField(null=True)
 
     def get_mobile_app_info(self) -> PreprodArtifactMobileAppInfo | None:
         """Safely access the related mobile_app_info without raising RelatedObjectDoesNotExist."""
@@ -506,6 +511,7 @@ class PreprodArtifact(DefaultFieldsModel):
         db_table = "sentry_preprodartifact"
         indexes = [
             models.Index(fields=["project", "date_added"]),
+            models.Index(fields=["date_expires"]),
         ]
 
 

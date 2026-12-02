@@ -104,6 +104,7 @@ Configures the team role of the member. The two roles are:
             "The deprecated slug-only form of `teamRoles`, still read when `teamRoles` is absent."
         ),
         "sendInvite": "Read only when adding a member; an update ignores it.",
+        "referrer": "Only used to attribute new invitations; updates ignore it.",
         "reinvite": (
             "Resends a pending invitation for Sentry's members page, and cannot be combined "
             "with a role change."
@@ -114,6 +115,7 @@ Configures the team role of the member. The two roles are:
     }
 )
 class UpdateOrgMemberRolesSerializer(OrganizationMemberRequestSerializer):
+    referrer = serializers.CharField(read_only=True)
     # Redeclared for the update's own wording, and without the invite's default role: a partial
     # update applies no defaults.
     orgRole = serializers.ChoiceField(
@@ -139,6 +141,7 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "PUT": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     owner = ApiOwner.FOUNDATIONS
     permission_classes = (RelaxedMemberPermission,)
@@ -460,6 +463,7 @@ class OrganizationMemberDetailsEndpoint(OrganizationMemberEndpoint):
                 organizationmember=member, role__in=lesser_team_roles
             ):
                 omt.role = None
+                omts.append(omt)
             OrganizationMemberTeam.objects.bulk_update(omts, fields=["role"])
             omt_update_count = len(omts)
             # Control reads the owner role, so changes to or from owner replicate right away.

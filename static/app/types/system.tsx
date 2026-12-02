@@ -33,6 +33,9 @@ declare global {
      */
     __sentryGlobalStaticPrefix: string;
 
+    /** Query parameters supplied by the demo sandbox. */
+    SandboxData?: {extraQueryString?: string};
+
     /**
      * Is the UI running as dev-ui proxy.
      * Used by webpack-devserver + html-webpack
@@ -172,6 +175,11 @@ export interface Config {
   userIdentity: {email: string; id: string; ip_address: string; isStaff: boolean};
   validateSUForm: boolean;
   version: {build: string; current: string; latest: string; upgradeAvailable: boolean};
+  /**
+   * The `data-color-scheme` value for <html>, or null for organizations without theme
+   * variants. Missing from backends that predate it.
+   */
+  colorScheme?: User['options']['theme'] | null;
   intercomAppId?: string;
   partnershipAgreementPrompt?: {
     agreements: ParntershipAgreementType[];
@@ -179,6 +187,11 @@ export interface Config {
   } | null;
   shouldShowBeaconConsentPrompt?: boolean;
   statuspage?: {api_host: string; id: string};
+  /**
+   * The `data-theme-dark` value for <html>, or null for the default dark theme.
+   * Missing from backends that predate it.
+   */
+  themeDark?: Exclude<NonNullable<User['options']['themeVariantDark']>, 'default'> | null;
 }
 
 export interface Broadcast {

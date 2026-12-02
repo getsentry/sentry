@@ -1,3 +1,4 @@
+import {hasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
@@ -89,12 +90,14 @@ export function getNavigationConfiguration({
           id: 'project_seer',
           path: `${pathPrefix}/seer/`,
           title: t('Seer'),
+          badge: () =>
+            organization && hasImpactAssessment(organization) ? 'alpha' : null,
           show: () => !isSelfHosted,
         },
         {
           id: 'project_user_feedback',
           path: `${pathPrefix}/user-feedback/`,
-          title: t('User Feedback'),
+          title: t('Feedback'),
           show: () => !isSelfHostedErrorsOnly,
         },
         {

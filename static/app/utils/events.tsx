@@ -246,13 +246,8 @@ function getExceptionEntries(event: Event) {
 function getAllFrames(event: Event, inAppOnly: boolean): Frame[] {
   const exceptions = getEntriesWithFrames(event);
   const frames = exceptions
-    // @ts-expect-error TS(2322): Type 'Thread[] | ExceptionValue[]' is not assignab... Remove this comment to see the full error message
-    .flatMap(withStacktrace => withStacktrace.data.values ?? [])
-    .flatMap(
-      // @ts-expect-error TS(2345): Argument of type '(withStacktrace: ExceptionValue ... Remove this comment to see the full error message
-      (withStacktrace: ExceptionValue | Thread) =>
-        withStacktrace?.stacktrace?.frames ?? []
-    );
+    .flatMap<ExceptionValue | Thread>(withStacktrace => withStacktrace.data.values ?? [])
+    .flatMap(withStacktrace => withStacktrace?.stacktrace?.frames ?? []);
   return inAppOnly ? frames.filter(frame => frame.inApp) : frames;
 }
 
@@ -262,7 +257,7 @@ function getAllFrames(event: Event, inAppOnly: boolean): Frame[] {
 function getEntriesWithFrames(event: Event) {
   return (event.entries?.filter(
     entry => entry.type === EntryType.EXCEPTION || entry.type === EntryType.THREADS
-  ) || []) as EntryException[] | EntryThreads[];
+  ) || []) as Array<EntryException | EntryThreads>;
 }
 
 function getNumberOfStackFrames(event: Event) {

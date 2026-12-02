@@ -1,5 +1,14 @@
-export {lightTheme, darkTheme} from './theme';
+export {
+  lightTheme,
+  darkTheme,
+  darkAshTheme,
+  darkMidnightTheme,
+  lightVariableTheme,
+  darkVariableTheme,
+} from './theme';
 export type {SentryTheme as Theme, StrictCSSObject} from './theme';
 export {baseTheme} from './base';
+export {themeVariables} from './variables';
 export type * from './types';
 export {useInvertedTheme} from './useInvertedTheme';
+export {resolveTheme, useResolvedTheme} from './useResolvedTheme';
