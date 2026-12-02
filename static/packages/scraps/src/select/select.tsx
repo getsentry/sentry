@@ -30,7 +30,11 @@ import {Spinner} from '@sentry/scraps/spinner';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
-import {useVirtualCollection, VirtualRows} from '@sentry/scraps/useVirtualCollection';
+import {
+  DEFAULT_VIRTUALIZE_THRESHOLD,
+  useVirtualCollection,
+  VirtualRows,
+} from '@sentry/scraps/useVirtualCollection';
 
 import {createFilter} from './filter';
 import {SelectOption, SelectSection} from './option';
@@ -161,7 +165,7 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
     searchable = true,
     styles,
     size = 'md',
-    virtualizeThreshold = 150,
+    virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD,
     components,
     blurInputOnSelect = !multiple,
     inputValue,

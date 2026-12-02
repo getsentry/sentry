@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/react';
 import type {DistributedOmit} from 'type-fest';
 
 import {useTranslation} from '@sentry/scraps/translation';
+import {DEFAULT_VIRTUALIZE_THRESHOLD} from '@sentry/scraps/useVirtualCollection';
 
 import {Control, type ControlProps} from './control';
 import type {MultipleListProps, SingleListProps} from './list';
@@ -241,7 +242,7 @@ export function CompactSelect<Value extends SelectKey>({
 
 function shouldVirtualize<Value extends SelectKey>(
   items: Array<SelectOptionOrSection<Value>>,
-  virtualizeThreshold = 150
+  virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD
 ) {
   const hasSections = items.some(item => 'options' in item);
   if (hasSections) {
