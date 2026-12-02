@@ -14,6 +14,7 @@ from sentry.integrations.source_code_management.status_check import (
 from sentry.models.commitcomparison import CommitComparison
 from sentry.models.project import Project
 from sentry.preprod.analytics import PreprodStatusCheckTriggeredRulePostedEvent
+from sentry.preprod.approvals import approval_matches, size_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeMetrics,
@@ -137,7 +138,7 @@ def evaluate_size_and_format_messages(
     concerns (target_url, completed_at, posting) are intentionally excluded.
     """
     size_metrics_map: dict[int, list[PreprodArtifactSizeMetrics]] = {}
-    approvals_map: dict[int, PreprodComparisonApproval] = {}
+    approvals: list[PreprodComparisonApproval] = []
     if all_artifacts:
         artifact_ids = [artifact.id for artifact in all_artifacts]
         size_metrics_qs = PreprodArtifactSizeMetrics.objects.filter(
@@ -149,13 +150,13 @@ def evaluate_size_and_format_messages(
                 size_metrics_map[metrics.preprod_artifact_id] = []
             size_metrics_map[metrics.preprod_artifact_id].append(metrics)
 
-        approval_qs = PreprodComparisonApproval.objects.filter(
-            preprod_artifact_id__in=artifact_ids,
-            preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
-            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+        approvals = list(
+            PreprodComparisonApproval.objects.filter(
+                preprod_artifact_id__in=artifact_ids,
+                preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+                approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            )
         )
-        for approval in approval_qs:
-            approvals_map[approval.preprod_artifact_id] = approval
 
     # Filter out artifacts not in the size analysis pipeline (e.g., snapshot-only artifacts).
     # Symmetric with snapshots/tasks.py which filters to snapshot-only artifacts.
@@ -193,6 +194,16 @@ def evaluate_size_and_format_messages(
         )
 
     base_artifact_map, base_size_metrics_map = _fetch_base_size_metrics(evaluated_artifacts)
+
+    approvals_map: dict[int, PreprodComparisonApproval] = {}
+    for approval in approvals:
+        base_artifact = base_artifact_map.get(approval.preprod_artifact_id)
+        result = size_approval_result(
+            size_metrics_map.get(approval.preprod_artifact_id, []),
+            base_size_metrics_map.get(base_artifact.id, []) if base_artifact else None,
+        )
+        if approval_matches(approval, result):
+            approvals_map[approval.preprod_artifact_id] = approval
 
     status, triggered_rules, missing_base = _compute_overall_status(
         evaluated_artifacts,
