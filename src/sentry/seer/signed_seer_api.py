@@ -1,7 +1,9 @@
 import hashlib
 import hmac
 import logging
-from collections.abc import Mapping, Sequence
+import traceback
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote, urlencode, urlparse
@@ -155,7 +157,24 @@ def _resolve_viewer_context(
     return replace(vc, organization_id=org_id, actor=actor)
 
 
+@contextmanager
+def _clear_locals_on_error() -> Generator[None]:
+    try:
+        yield
+    except BaseException as error:
+        seen: set[int] = set()
+        pending: list[BaseException | None] = [error]
+        while pending:
+            exc = pending.pop()
+            if exc is not None and id(exc) not in seen:
+                seen.add(id(exc))
+                traceback.clear_frames(exc.__traceback__)
+                pending += [exc.__cause__, exc.__context__]
+        raise
+
+
 @traces.trace
+@_clear_locals_on_error()
 def make_signed_seer_api_request(
     connection_pool: HTTPConnectionPool,
     path: str,

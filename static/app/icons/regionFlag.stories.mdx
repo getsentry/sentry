@@ -1,0 +1,22 @@
+---
+title: Region Flag
+description: Decorative flags for data storage region labels.
+category: components
+source: sentry/icons/regionFlag
+---
+
+import {Flex} from '@sentry/scraps/layout';
+
+import {RegionFlag} from 'sentry/icons/regionFlag';
+import * as Storybook from 'sentry/stories';
+
+<Storybook.Demo>
+  <Flex align="center" gap="xs">
+    <RegionFlag region="us" />
+    United States
+  </Flex>
+  <Flex align="center" gap="xs">
+    <RegionFlag region="eu" />
+    European Union
+  </Flex>
+</Storybook.Demo>
