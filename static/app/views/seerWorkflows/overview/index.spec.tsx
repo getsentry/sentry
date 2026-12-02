@@ -41,7 +41,7 @@ import {SCM_WINDOW_SIZE} from './types';
 import {useOverviewSeerDrawer} from './useOverviewSeerDrawer';
 
 describe('AutofixOverview', () => {
-  const organization = OrganizationFixture({features: ['seer-night-shift-ui']});
+  const organization = OrganizationFixture();
   const basePath = `/organizations/${organization.slug}/issues/autofix/`;
 
   const emptyMilestones = {
@@ -437,7 +437,7 @@ describe('AutofixOverview', () => {
       mockDrawerFor('2');
 
       const {router} = render(<AutofixOverview />, {
-        organization: OrganizationFixture({features: ['seer-night-shift-ui']}),
+        organization: OrganizationFixture(),
         initialRouterConfig: {location: {pathname: basePath, query: {seerDrawer: '2'}}},
       });
 
@@ -2377,7 +2377,7 @@ describe('AutofixOverview', () => {
 
     render(<AutofixOverview />, {
       organization: OrganizationFixture({
-        features: ['seer-night-shift-ui', 'seer-user-billing-launch'],
+        features: ['seer-user-billing-launch'],
       }),
       initialRouterConfig: {location: {pathname: basePath}},
     });
@@ -2394,7 +2394,7 @@ describe('AutofixOverview', () => {
 
     render(<AutofixOverview />, {
       organization: OrganizationFixture({
-        features: ['seer-night-shift-ui', 'seat-based-seer-enabled'],
+        features: ['seat-based-seer-enabled'],
       }),
       initialRouterConfig: {location: {pathname: basePath}},
     });

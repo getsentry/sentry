@@ -83,10 +83,10 @@ describe('IssuesSecondaryNavigation', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('renders the Autofix Overview link when the org has seer-night-shift-ui', async () => {
+  it('renders the Autofix Overview link', async () => {
     mockInboxCount({});
     const organizationWithOverview = OrganizationFixture({
-      features: ['issue-inbox', 'seat-based-seer-enabled', 'seer-night-shift-ui'],
+      features: ['issue-inbox', 'seat-based-seer-enabled'],
     });
 
     renderNavigation(organizationWithOverview);
@@ -96,15 +96,6 @@ describe('IssuesSecondaryNavigation', () => {
       'href',
       '/organizations/org-slug/issues/autofix/'
     );
-  });
-
-  it('does not render the Autofix Overview link without seer-night-shift-ui', async () => {
-    mockInboxCount({});
-
-    renderNavigation();
-
-    expect(await screen.findByRole('link', {name: 'Feed'})).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: /Overview/})).not.toBeInTheDocument();
   });
 
   describe('LLM context', () => {
