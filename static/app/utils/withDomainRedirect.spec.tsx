@@ -1,34 +1,26 @@
+import {Outlet, useParams} from 'react-router';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {setWindowLocation} from 'sentry-test/utils';
 
+import {translateSentryRoute} from 'sentry/router/translateSentryRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Config} from 'sentry/types/system';
 
 import {testableWindowLocation} from './testableWindowLocation';
-import {useParams} from './useParams';
-import {useRoutes} from './useRoutes';
 import {withDomainRedirect} from './withDomainRedirect';
-
-jest.unmock('sentry/utils/recreateRoute');
-jest.mock('sentry/utils/useRoutes');
-
-// /settings/:orgId/:projectId/(searches/:searchId/)alerts/
-const projectRoutes = [
-  {path: '/', childRoutes: []},
-  {childRoutes: []},
-  {path: '/settings/', name: 'Settings', indexRoute: {}, childRoutes: []},
-  {name: 'Organizations', path: ':orgId/', childRoutes: []},
-  {name: 'Projects', path: ':projectId/', childRoutes: []},
-  {name: 'Alerts', path: 'alerts/'},
-];
 
 describe('withDomainRedirect', () => {
   function MyComponent() {
     const params = useParams();
     return <div>Org slug: {params.orgId ?? 'no org slug'}</div>;
   }
+
+  function ProjectOutlet() {
+    return <Outlet />;
+  }
+
   let configState: Config;
 
   beforeEach(() => {
@@ -79,7 +71,8 @@ describe('withDomainRedirect', () => {
     expect(screen.getByText('Org slug: albertos-apples')).toBeInTheDocument();
   });
 
-  it('redirects to sentryUrl on org slug mistmatch', () => {
+  it('reloads at sentryUrl on an organization slug mismatch', () => {
+    ConfigStore.set('features', new Set(['system:multi-region']));
     const organization = OrganizationFixture({slug: 'bobs-bagels'});
     const WrappedComponent = withDomainRedirect(MyComponent);
     const {container} = render(<WrappedComponent />, {
@@ -116,35 +109,62 @@ describe('withDomainRedirect', () => {
     );
   });
 
-  it('redirect when :orgId is present in the routes', async () => {
-    ConfigStore.set('features', new Set(['system:multi-region']));
-    const organization = OrganizationFixture({slug: 'albertos-apples'});
-    jest.mocked(useRoutes).mockReturnValue(projectRoutes);
-
-    const WrappedComponent = withDomainRedirect(MyComponent);
-    const {router} = render(<WrappedComponent />, {
-      organization,
-      initialRouterConfig: {
-        location: {
-          pathname: '/settings/albertos-apples/react/alerts/',
-          query: {q: '123'},
+  it.each([
+    {
+      parentPattern: '/projects/',
+      withOrgPath: true,
+      pathname: '/organizations/albertos-apples/projects/a%2Fb/attributes/c%3Fd/',
+      destination: '/projects/a%2Fb/attributes/c%3Fd/',
+      subdomain: 'albertos-apples',
+    },
+    {
+      parentPattern: '/settings/:orgId/projects/',
+      pathname: '/settings/albertos-apples/projects/a%2Fb/attributes/c%3Fd/',
+      destination: '/settings/projects/a%2Fb/attributes/c%3Fd/',
+      subdomain: '',
+    },
+  ])(
+    'replaces $parentPattern on the same domain and keeps encoded leaf params',
+    async ({parentPattern, pathname, destination, subdomain, withOrgPath}) => {
+      ConfigStore.set('features', new Set(subdomain ? ['system:multi-region'] : []));
+      ConfigStore.set('customerDomain', {
+        organizationUrl: 'https://sentry.io',
+        sentryUrl: 'https://sentry.io',
+        subdomain,
+      });
+      const organization = OrganizationFixture({slug: 'albertos-apples'});
+      const {router} = render(<Outlet />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `${pathname}?q=:projectId#attributes`},
+          route: '/',
+          children: [
+            translateSentryRoute({
+              path: parentPattern,
+              withOrgPath,
+              component: withOrgPath ? ProjectOutlet : withDomainRedirect(ProjectOutlet),
+              children: [{path: ':projectId/attributes/:attributeId/'}],
+            }),
+            {path: '*', element: <MyComponent />},
+          ],
         },
-        route: '/settings/:orgId/:projectId/alerts/',
-      },
-    });
+      });
 
-    await waitFor(() => {
-      expect(router.location.pathname).toBe('/settings/react/alerts/');
-    });
-    expect(router.location.search).toBe('?q=123');
-    expect(router.location.hash).toBe('#hash');
-  });
+      await waitFor(() =>
+        expect(router.location).toMatchObject({
+          pathname: destination,
+          search: '?q=:projectId',
+          hash: '#attributes',
+        })
+      );
+      expect(router.historyAction).toBe('REPLACE');
+      expect(testableWindowLocation.replace).not.toHaveBeenCalled();
+    }
+  );
 
   it('does not redirect when :orgId is not present in the routes', () => {
     ConfigStore.set('features', new Set(['system:multi-region']));
     const organization = OrganizationFixture({slug: 'albertos-apples'});
-
-    jest.mocked(useRoutes).mockReturnValue([]);
 
     const WrappedComponent = withDomainRedirect(MyComponent);
     const {router} = render(<WrappedComponent />, {
@@ -158,33 +178,5 @@ describe('withDomainRedirect', () => {
 
     expect(screen.getByText('Org slug: no org slug')).toBeInTheDocument();
     expect(initialLocation).toBe('/settings/account/notifications/reports/');
-  });
-
-  it('updates path when :orgId is present in the routes and there is no subdomain', async () => {
-    const organization = OrganizationFixture({slug: 'albertos-apples'});
-    ConfigStore.set('customerDomain', {
-      organizationUrl: 'https://sentry.io',
-      sentryUrl: 'https://sentry.io',
-      subdomain: '',
-    });
-    jest.mocked(useRoutes).mockReturnValue(projectRoutes);
-
-    const WrappedComponent = withDomainRedirect(MyComponent);
-    const {router} = render(<WrappedComponent />, {
-      organization,
-      initialRouterConfig: {
-        location: {
-          pathname: '/settings/albertos-apples/react/alerts/',
-          query: {q: '123'},
-        },
-        route: '/settings/:orgId/:projectId/alerts/',
-      },
-    });
-
-    await waitFor(() => {
-      expect(router.location.pathname).toBe('/settings/react/alerts/');
-    });
-    expect(router.location.search).toBe('?q=123');
-    expect(router.location.hash).toBe('#hash');
   });
 });
