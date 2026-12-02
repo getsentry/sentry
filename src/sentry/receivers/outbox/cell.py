@@ -57,6 +57,7 @@ from sentry.service_accounts.outbox import (
     ServiceAccountCreatePayload,
     ServiceAccountGrantUpdatePayload,
     ServiceAccountOwner,
+    ServiceAccountTokenUsedPayload,
     create_owned_service_account,
     update_service_account_grant,
 )
@@ -287,6 +288,20 @@ def handle_service_account_grant_update(
     **kwds: Any,
 ) -> None:
     update_service_account_grant(shard_identifier, object_identifier, payload)
+
+
+@receiver(process_cell_outbox, sender=OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED)
+def handle_service_account_token_used(
+    shard_identifier: int,
+    object_identifier: int,
+    payload: ServiceAccountTokenUsedPayload,
+    **kwds: Any,
+) -> None:
+    service_account_service.record_token_used(
+        organization_id=shard_identifier,
+        token_id=object_identifier,
+        date_last_used=datetime.fromisoformat(payload["date_last_used"]),
+    )
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.SEER_RUN_CREATE)
