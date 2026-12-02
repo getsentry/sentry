@@ -29,12 +29,16 @@ from sentry.notifications.platform.templates.activity.status_change.base import 
     get_status_change_subject,
 )
 from sentry.notifications.platform.types import (
+    BlockQuoteSection,
     BoldTextBlock,
+    CodeSection,
+    CodeTextBlock,
+    ItalicTextBlock,
     LinkTextBlock,
     NotificationProviderKey,
+    NotificationSection,
     NotificationSource,
     NotificationTargetResourceType,
-    NotificationTextBlock,
     NotificationTextBlockType,
     PlainTextBlock,
 )
@@ -402,48 +406,71 @@ class ActivityAssignedAlertBaseTest(TestCase):
 
 
 class NoteActivityTemplateTest(TestCase):
-    def _render_comment(self, text: str) -> list[NotificationTextBlock]:
+    def _render_comment(self, text: str) -> list[NotificationSection]:
         data = create_activity_notification_example(ActivityType.NOTE, activity_data={"text": text})
-        sections = get_note_body(data)
-        assert len(sections) == 1
-        return sections[0].blocks
+        return get_note_body(data)
 
     def test_mentions_render_as_bold(self) -> None:
-        blocks = self._render_comment("Hi **@Jane Doe** and **#example-team** take a look")
+        [section] = self._render_comment("Hi **@Jane Doe** and **#example-team** take a look")
 
-        assert blocks == [
-            PlainTextBlock(text="Hi"),
-            BoldTextBlock(text="@Jane Doe"),
-            PlainTextBlock(text="and"),
-            BoldTextBlock(text="#example-team"),
-            PlainTextBlock(text="take a look"),
-        ]
-        assert EmailRenderer.render_text_blocks_to_html_string(blocks) == (
+        assert section == BlockQuoteSection(
+            blocks=[
+                PlainTextBlock(text="Hi"),
+                BoldTextBlock(text="@Jane Doe"),
+                PlainTextBlock(text="and"),
+                BoldTextBlock(text="#example-team"),
+                PlainTextBlock(text="take a look"),
+            ]
+        )
+        assert EmailRenderer.render_text_blocks_to_html_string(section.blocks) == (
             "Hi <strong>@Jane Doe</strong> and <strong>#example-team</strong> take a look"
         )
-        assert SlackRenderer._render_text_blocks(blocks) == (
+        assert SlackRenderer._render_text_blocks(section.blocks) == (
             "Hi *@Jane Doe* and *#example-team* take a look"
         )
 
-    def test_adjacent_mentions(self) -> None:
-        assert self._render_comment("**@Jane Doe** **@John Doe**") == [
-            BoldTextBlock(text="@Jane Doe"),
-            BoldTextBlock(text="@John Doe"),
-        ]
-
-    def test_mention_on_its_own_line_keeps_line_breaks(self) -> None:
-        blocks = self._render_comment("First paragraph\n\n**@Jane Doe**\n\nSecond paragraph")
-
-        assert blocks == [
-            PlainTextBlock(text="First paragraph\n\n"),
-            BoldTextBlock(text="@Jane Doe"),
-            PlainTextBlock(text="\n\nSecond paragraph"),
-        ]
-        assert EmailRenderer.render_text_blocks_to_txt_string(blocks) == (
-            "First paragraph\n\n **@Jane Doe** \n\nSecond paragraph"
+    def test_inline_markdown(self) -> None:
+        [section] = self._render_comment(
+            "See `**not bold**`, _this_ and [the docs](https://docs.sentry.io)"
         )
 
-    def test_text_without_bold_is_unchanged(self) -> None:
+        assert section.blocks == [
+            PlainTextBlock(text="See"),
+            CodeTextBlock(text="**not bold**"),
+            PlainTextBlock(text=","),
+            ItalicTextBlock(text="this"),
+            PlainTextBlock(text="and"),
+            LinkTextBlock(text="the docs", url="https://docs.sentry.io"),
+        ]
+
+    def test_unsafe_link_renders_as_text(self) -> None:
+        [section] = self._render_comment("[click](javascript:alert(1))")
+
+        assert section.blocks == [PlainTextBlock(text="click")]
+
+    def test_paragraphs_lists_and_code_blocks(self) -> None:
+        sections = self._render_comment(
+            "First paragraph\n\n**@Jane Doe**\n\n- one\n- two\n\n```\nprint(1)\n```"
+        )
+
+        assert sections == [
+            BlockQuoteSection(blocks=[PlainTextBlock(text="First paragraph")]),
+            BlockQuoteSection(blocks=[BoldTextBlock(text="@Jane Doe")]),
+            BlockQuoteSection(blocks=[PlainTextBlock(text="•"), PlainTextBlock(text="one")]),
+            BlockQuoteSection(blocks=[PlainTextBlock(text="•"), PlainTextBlock(text="two")]),
+            CodeSection(blocks=[PlainTextBlock(text="print(1)")]),
+        ]
+
+    def test_line_breaks_within_a_paragraph(self) -> None:
+        [section] = self._render_comment("line one\nline two")
+
+        assert section.blocks == [
+            PlainTextBlock(text="line one"),
+            PlainTextBlock(text="\n"),
+            PlainTextBlock(text="line two"),
+        ]
+
+    def test_text_without_markdown_is_unchanged(self) -> None:
         assert self._render_comment("No mentions, 2 * 3 = 6") == [
-            PlainTextBlock(text="No mentions, 2 * 3 = 6")
+            BlockQuoteSection(blocks=[PlainTextBlock(text="No mentions, 2 * 3 = 6")])
         ]
