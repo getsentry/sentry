@@ -57,8 +57,8 @@ describe('useIsInView', () => {
   });
 
   it('renders immediately when IntersectionObserver is unavailable', () => {
-    // @ts-expect-error deleting the global to exercise the fallback path
-    delete window.IntersectionObserver;
+    const testWindow: {IntersectionObserver?: typeof IntersectionObserver} = window;
+    delete testWindow.IntersectionObserver;
 
     render(<Harness />);
 

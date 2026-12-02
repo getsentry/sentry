@@ -63,9 +63,9 @@ type Props = {
   monitor?: Monitor;
 };
 
-interface TransformedData extends Partial<Omit<Monitor, 'config'>> {
+type TransformedData = Partial<Omit<Monitor, 'config'>> & {
   config?: Partial<Monitor['config']>;
-}
+};
 
 /**
  * Transform sub-fields for what the API expects
@@ -103,13 +103,13 @@ function transformMonitorFormData(_data: Record<string, any>, model: FormModel) 
     }
 
     if (k.startsWith('config.')) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      data.config[k.substring(7)] = v;
+      const config: Record<string, unknown> = data.config;
+      config[k.substring(7)] = v;
       return data;
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    data[k] = v;
+    const fields: Record<string, unknown> = data;
+    fields[k] = v;
     return data;
   }, {});
 

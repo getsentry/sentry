@@ -83,7 +83,9 @@ export const desktopTermDescriptions = {
   [SessionTerm.UNHANDLED]: t('The application crashed with a hard crash'),
 };
 
-function getTermDescriptions(platform: PlatformKey | null) {
+function getTermDescriptions(
+  platform: PlatformKey | null
+): Partial<Record<SessionTerm, string>> {
   const technology =
     platform === 'react-native' ||
     platform === 'java-spring' ||
@@ -181,8 +183,5 @@ export function getSessionTermDescription(
   term: SessionTerm,
   platform: PlatformKey | null
 ) {
-  return (
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    getTermDescriptions(platform)[term] ?? getTermDescriptions(null)[term]
-  );
+  return getTermDescriptions(platform)[term] ?? getTermDescriptions(null)[term];
 }

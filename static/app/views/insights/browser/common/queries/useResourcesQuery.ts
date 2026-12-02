@@ -22,7 +22,7 @@ const DEFAULT_RESOURCE_FILTERS = [
 
 export const getResourcesEventViewQuery = (
   resourceFilters: Partial<ModuleFilters>,
-  defaultResourceTypes: string[] | undefined
+  defaultResourceTypes: ResourceSpanOps[] | undefined
 ): string[] => {
   return [
     ...DEFAULT_RESOURCE_FILTERS,
@@ -65,17 +65,15 @@ const SPAN_OP_FILTER = {
 };
 
 const getResourceTypeFilter = (
-  selectedSpanOp: string | undefined,
-  defaultResourceTypes: string[] | undefined
+  selectedSpanOp: ResourceSpanOps | undefined,
+  defaultResourceTypes: ResourceSpanOps[] | undefined
 ) => {
   let resourceFilter: string[] = [`${SPAN_OP}:resource.*`];
 
   if (selectedSpanOp) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     resourceFilter = [SPAN_OP_FILTER[selectedSpanOp].join(' OR ')];
   } else if (defaultResourceTypes) {
     resourceFilter = [
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       defaultResourceTypes.map(type => SPAN_OP_FILTER[type].join(' OR ')).join(' OR '),
     ];
   }
