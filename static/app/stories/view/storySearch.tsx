@@ -8,6 +8,7 @@ import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
+import {isComponentCategory} from 'sentry/stories/componentCategories';
 import {storyFrontmatterIndex, storyHeadingIndex} from 'sentry/stories/storyManifest';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -34,10 +35,10 @@ interface SearchItem {
   keywords?: string[];
   match?: {rank: number; score: number};
   parents?: string[];
+  subcategory?: string;
 }
 
 interface SearchSection {
-  key: string;
   label: string;
   options: SearchItem[];
 }
@@ -48,17 +49,27 @@ function matchScore(item: SearchItem, term: string) {
   );
 }
 
-function getStoryItems(nodes: StoryTreeNode[], orgSlug: string): SearchItem[] {
+function getStoryItems(
+  nodes: StoryTreeNode[],
+  orgSlug: string,
+  section: keyof typeof SECTION_CONFIG
+): SearchItem[] {
   return nodes.flatMap(node => {
     const pathname = normalizeUrl(
       `/organizations/${orgSlug}/scraps/${node.category}/${node.slug}/`
     );
+    const {category, keywords} = storyFrontmatterIndex[node.filesystemPath] ?? {};
+    const subcategory =
+      section === 'core' && isComponentCategory(category)
+        ? COMPONENT_SUBCATEGORY_CONFIG[category].label
+        : undefined;
     const page: SearchItem = {
       key: pathname,
       label: node.label,
       title: node.label,
       node,
-      keywords: storyFrontmatterIndex[node.filesystemPath]?.keywords,
+      keywords,
+      subcategory,
     };
     return [
       page,
@@ -71,6 +82,7 @@ function getStoryItems(nodes: StoryTreeNode[], orgSlug: string): SearchItem[] {
           node,
           hash,
           parents: heading.parents,
+          subcategory,
         };
       }),
     ];
@@ -190,9 +202,8 @@ export function StorySearch() {
       const nodes = data.stories.flatMap(node => node.flat());
 
       result.push({
-        key: section,
         label: SECTION_CONFIG[section].label,
-        options: getStoryItems(nodes, orgSlug),
+        options: getStoryItems(nodes, orgSlug, section),
       });
     }
     return result;
@@ -224,27 +235,16 @@ export function StorySearch() {
         {section.label}
       </Text>
     ),
-    options: collapseBreadcrumbs(section.options).map(item => {
-      const category =
-        section.key === 'core'
-          ? storyFrontmatterIndex[item.node.filesystemPath]?.category
-          : undefined;
-      const subcategory = category
-        ? (COMPONENT_SUBCATEGORY_CONFIG as Record<string, {label: string} | undefined>)[
-            category
-          ]?.label
-        : undefined;
-      return {
-        value: item.key,
-        label: <SearchResultLabel item={item} query={inputValue} />,
-        textValue: item.label,
-        trailingItems: subcategory ? (
-          <Text size="xs" variant="muted" ellipsis>
-            {subcategory}
-          </Text>
-        ) : undefined,
-      };
-    }),
+    options: collapseBreadcrumbs(section.options).map(item => ({
+      value: item.key,
+      label: <SearchResultLabel item={item} query={inputValue} />,
+      textValue: item.label,
+      trailingItems: item.subcategory ? (
+        <Text size="xs" variant="muted" ellipsis>
+          {item.subcategory}
+        </Text>
+      ) : undefined,
+    })),
   }));
 
   // Select needs the current option for its label even when it is outside the results.
