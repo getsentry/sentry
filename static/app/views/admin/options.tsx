@@ -264,8 +264,9 @@ function getStringFormatSchema(type: 'text' | 'email' | 'url' | 'radio') {
         error: t('Enter a valid email address'),
       });
     case 'text':
+      return z.string().min(1, t('Enter a value'));
     case 'radio':
-      return z.string();
+      return z.string().min(1, t('Select an option'));
   }
 }
 
@@ -280,8 +281,13 @@ export function getOptionSchema(
   if (!required) {
     return format.or(z.literal('')).optional();
   }
-  const requiredMessage = t('Field is required');
-  return z.string({error: requiredMessage}).trim().min(1, requiredMessage).pipe(format);
+  // An empty required value fails the format check, so it shows the format's
+  // message instead of a generic one.
+  return z
+    .string()
+    .optional()
+    .transform(value => value?.trim() ?? '')
+    .pipe(format);
 }
 
 type LayoutProps = {

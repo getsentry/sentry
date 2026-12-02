@@ -305,7 +305,7 @@ describe('InstallWizard', () => {
     await userEvent.clear(await screen.findByRole('textbox', {name: 'SMTP Host'}));
     await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
-    expect(await screen.findByText('Field is required')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a value')).toBeInTheDocument();
     expect(saveRequest).not.toHaveBeenCalled();
   });
 
@@ -325,7 +325,7 @@ describe('InstallWizard', () => {
     await userEvent.type(await screen.findByRole('textbox', {name: 'SMTP Host'}), '   ');
     await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
-    expect(await screen.findByText('Field is required')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a value')).toBeInTheDocument();
     expect(saveRequest).not.toHaveBeenCalled();
   });
 });

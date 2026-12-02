@@ -77,7 +77,7 @@ describe('AdminSettings', () => {
   it.each([
     ['system.url-prefix', 'Root URL', 'not-a-url', 'Enter a valid HTTP or HTTPS URL'],
     // URL and email inputs strip surrounding whitespace, so blank values are empty.
-    ['system.url-prefix', 'Root URL', '   ', 'Field is required'],
+    ['system.url-prefix', 'Root URL', '   ', 'Enter a valid HTTP or HTTPS URL'],
     [
       'system.url-prefix',
       'Root URL',
@@ -90,7 +90,7 @@ describe('AdminSettings', () => {
       'not-an-email',
       'Enter a valid email address',
     ],
-    ['system.admin-email', 'Admin Email', '     ', 'Field is required'],
+    ['system.admin-email', 'Admin Email', '     ', 'Enter a valid email address'],
   ])('does not save %s (%s) with %j', async (name, label, value, message) => {
     MockApiClient.addMockResponse({
       url: '/internal/options/',
