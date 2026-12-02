@@ -479,6 +479,40 @@ class ProcessUpdateComparisonAlertTest(ProcessUpdateBaseClass):
         assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
 
 
+class ProcessUpdateEmptyWindowTest(ProcessUpdateBaseClass):
+    def below_detector(self, aggregate: str) -> Detector:
+        detector = self.metric_detector
+        self.get_snuba_query(detector).update(
+            type=SnubaQuery.Type.PERFORMANCE.value,
+            dataset=Dataset.EventsAnalyticsPlatform.value,
+            aggregate=aggregate,
+        )
+        DataCondition.objects.filter(condition_group=detector.workflow_condition_group).delete()
+        self.set_up_data_conditions(detector, Condition.LESS, 50)
+        return detector
+
+    @patch("sentry.incidents.subscription_processor.metrics")
+    def test_ratio_skips_empty_window(self, mock_metrics: MagicMock) -> None:
+        detector = self.below_detector(
+            "equation|sum(gen_ai.usage.cache_read.input_tokens) / sum(gen_ai.usage.input_tokens)"
+        )
+
+        assert self.send_update(None) is False
+        assert self.get_detector_state(detector) == DetectorPriorityLevel.OK
+        mock_metrics.incr.assert_any_call(
+            "incidents.alert_rules.skipping_update_invalid_aggregation_value"
+        )
+
+        self.send_update(10, timedelta(minutes=1))
+        assert self.get_detector_state(detector) == DetectorPriorityLevel.HIGH
+
+    def test_count_treats_empty_window_as_zero(self) -> None:
+        detector = self.below_detector("count()")
+
+        self.send_update(None)
+        assert self.get_detector_state(detector) == DetectorPriorityLevel.HIGH
+
+
 class ProcessUpdateUpsampledCountTest(ProcessUpdateBaseClass):
     """Test that upsampled_count() aggregate works correctly with sample weight data"""
 

@@ -74,6 +74,8 @@ class GetAggregationValueTest(TestCase):
 
 
 class GetAggregationValueHelperTest(TestCase):
+    count_query = SnubaQuery(dataset=Dataset.Events.value, aggregate="count()")
+
     def _update(self, value: object) -> QuerySubscriptionUpdate:
         from sentry.incidents.utils.types import QuerySubscriptionUpdate
 
@@ -88,32 +90,56 @@ class GetAggregationValueHelperTest(TestCase):
     def test_none_defaults_to_zero(self) -> None:
         from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
 
-        assert get_aggregation_value_helper(self._update(None)) == 0.0
+        assert get_aggregation_value_helper(self._update(None), self.count_query) == 0.0
 
     def test_numeric_values(self) -> None:
         from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
 
-        assert get_aggregation_value_helper(self._update(12.5)) == 12.5
-        assert get_aggregation_value_helper(self._update(3)) == 3.0
+        assert get_aggregation_value_helper(self._update(12.5), self.count_query) == 12.5
+        assert get_aggregation_value_helper(self._update(3), self.count_query) == 3.0
 
     def test_empty_string_returns_none(self) -> None:
         from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
 
-        assert get_aggregation_value_helper(self._update("")) is None
-        assert get_aggregation_value_helper(self._update("   ")) is None
+        assert get_aggregation_value_helper(self._update(""), self.count_query) is None
+        assert get_aggregation_value_helper(self._update("   "), self.count_query) is None
 
     def test_numeric_string(self) -> None:
         from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
 
-        assert get_aggregation_value_helper(self._update("42.5")) == 42.5
+        assert get_aggregation_value_helper(self._update("42.5"), self.count_query) == 42.5
 
     def test_non_numeric_string_returns_none(self) -> None:
         from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
 
-        assert get_aggregation_value_helper(self._update("not-a-number")) is None
+        assert get_aggregation_value_helper(self._update("not-a-number"), self.count_query) is None
 
     def test_bool_values(self) -> None:
         from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
 
-        assert get_aggregation_value_helper(self._update(True)) == 1.0
-        assert get_aggregation_value_helper(self._update(False)) == 0.0
+        assert get_aggregation_value_helper(self._update(True), self.count_query) == 1.0
+        assert get_aggregation_value_helper(self._update(False), self.count_query) == 0.0
+
+    def test_none_skips_ratio_aggregates(self) -> None:
+        from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
+
+        for aggregate in [
+            "equation|sum(gen_ai.usage.cache_read.input_tokens) / sum(gen_ai.usage.input_tokens)",
+            "failure_rate()",
+        ]:
+            with self.subTest(aggregate=aggregate):
+                snuba_query = SnubaQuery(
+                    dataset=Dataset.EventsAnalyticsPlatform.value, aggregate=aggregate
+                )
+                assert get_aggregation_value_helper(self._update(None), snuba_query) is None
+                assert get_aggregation_value_helper(self._update(0.25), snuba_query) == 0.25
+
+    def test_none_defaults_to_zero_for_eap_counts(self) -> None:
+        from sentry.incidents.utils.process_update_helpers import get_aggregation_value_helper
+
+        for aggregate in ["count()", "sum(span.duration)", "epm()"]:
+            with self.subTest(aggregate=aggregate):
+                snuba_query = SnubaQuery(
+                    dataset=Dataset.EventsAnalyticsPlatform.value, aggregate=aggregate
+                )
+                assert get_aggregation_value_helper(self._update(None), snuba_query) == 0.0
