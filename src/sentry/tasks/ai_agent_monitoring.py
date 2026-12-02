@@ -1,4 +1,5 @@
 import logging
+import re
 from typing import Any
 
 from django.conf import settings
@@ -27,6 +28,18 @@ OPENROUTER_MODELS_API_URL = "https://openrouter.ai/api/v1/models"
 MODELS_DEV_API_URL = "https://models.dev/api.json?type=all"
 # Specialized models.dev types priced per token. Models without a type are general models.
 MODELS_DEV_TOKEN_PRICED_TYPES = frozenset({"decision"})
+# A single-digit version such as the 5.5 in claude-opus-5.5. Dates and longer numbers don't match.
+_VERSION_DOT_RE = re.compile(r"(?<!\d)(\d)\.(\d)(?!\d)")
+_VERSION_DASH_RE = re.compile(r"(?<!\d)(\d)-(\d)(?!\d)")
+
+
+def _version_separator_alias(model_id: ModelId) -> ModelId:
+    """
+    Swap the separator of single-digit versions: claude-opus-5.5 <-> claude-opus-5-5.
+    """
+    if _VERSION_DOT_RE.search(model_id):
+        return _VERSION_DOT_RE.sub(r"\1-\2", model_id)
+    return _VERSION_DASH_RE.sub(r"\1.\2", model_id)
 
 
 def _add_glob_model_names(models_dict: dict[ModelId, AIModelMetadata]) -> None:
@@ -34,9 +47,7 @@ def _add_glob_model_names(models_dict: dict[ModelId, AIModelMetadata]) -> None:
     Add glob versions of model names to the models dictionary.
 
     For each model, it creates a normalized model name, and a prefix glob version of
-    the model name.
-
-
+    the model name. Every name then also gets its dashed or dotted version spelling.
 
     Args:
         models_dict: The dictionary of models to add glob versions to
@@ -53,6 +64,11 @@ def _add_glob_model_names(models_dict: dict[ModelId, AIModelMetadata]) -> None:
         prefix_glob_name = prefix_glob_model_name(normalized_model_id)
         if prefix_glob_name not in models_dict:
             models_dict[prefix_glob_name] = models_dict[normalized_model_id]
+
+    # Providers and SDKs spell the same version as claude-opus-5.5 or claude-opus-5-5, so
+    # each name also gets the other spelling. Names that already exist keep their own price.
+    for model_id in list(models_dict.keys()):
+        models_dict.setdefault(_version_separator_alias(model_id), models_dict[model_id])
 
 
 @instrumented_task(

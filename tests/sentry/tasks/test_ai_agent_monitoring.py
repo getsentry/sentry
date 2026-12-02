@@ -656,6 +656,59 @@ class FetchAIModelMetadataTest(TestCase):
             == gpt4o_mini_prefix_glob["costs"]["outputPerToken"]
         )
 
+    @responses.activate
+    def test_fetch_ai_model_metadata_adds_dashed_and_dotted_version_names(self) -> None:
+        self._mock_openrouter_api_response(
+            {
+                "data": [
+                    {
+                        "id": "anthropic/claude-opus-5.5",
+                        "pricing": {
+                            "prompt": "0.000004",
+                            "completion": "0.00002",
+                            "input_cache_read": "0.0000002",
+                        },
+                    },
+                    {"id": "z-ai/glm-5.4", "pricing": {"prompt": "0.000001", "completion": "0"}},
+                ]
+            }
+        )
+        self._mock_models_dev_api_response(
+            {
+                "anthropic": {
+                    "models": {
+                        "claude-sonnet-5-5": {
+                            "cost": {"input": 2, "output": 10, "cache_read": 0.1}
+                        },
+                        "o3-pro-2025-06-10": {"cost": {"input": 20, "output": 80}},
+                    }
+                },
+                "zhipuai": {"models": {"glm-5-4": {"cost": {"input": 2, "output": 0}}}},
+            }
+        )
+
+        fetch_ai_model_metadata()
+
+        cached_data = _get_metadata_from_cache()
+        assert cached_data is not None
+        models = cached_data["models"]
+
+        opus = models["claude-opus-5.5"]
+        assert models["claude-opus-5-5"] == opus
+        assert models["*claude-opus-5-5"] == opus
+        assert opus["costs"]["inputCachedPerToken"] == pytest.approx(0.0000002)
+
+        sonnet = models["claude-sonnet-5-5"]
+        assert models["claude-sonnet-5.5"] == sonnet
+        assert models["*claude-sonnet-5.5"] == sonnet
+        assert sonnet["costs"]["inputCachedPerToken"] == pytest.approx(0.0000001)
+
+        # Both spellings are listed with their own prices, so neither is replaced.
+        assert models["glm-5.4"]["costs"]["inputPerToken"] == pytest.approx(0.000001)
+        assert models["glm-5-4"]["costs"]["inputPerToken"] == pytest.approx(0.000002)
+
+        assert "o3-pro-2025.06.10" not in models
+
     def test_normalize_model_id(self) -> None:
         """Test model ID normalization with various date and version formats"""
         from sentry.ai_monitoring.utils import normalize_model_id
