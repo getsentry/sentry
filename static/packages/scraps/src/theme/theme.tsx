@@ -237,8 +237,9 @@ export interface SentryTheme
   chart: {getColorPalette: ReturnType<typeof makeChartColorPalette>};
   swatch: Swatch;
   /**
-   * The `data-theme-dark` variant of a dark theme, so `resolveTheme` can return
-   * its literal colors. Undefined means the default dark theme.
+   * The user's `data-theme-dark` variant, so `resolveTheme` and `useInvertedTheme`
+   * can return its literal dark colors. Light themes carry it for inverted dark
+   * sections. Undefined means the default dark theme.
    */
   themeDark?: 'ash' | 'midnight';
 }
@@ -853,6 +854,12 @@ export const darkAshTheme = makeDarkVariantTheme('ash', baseAshTheme);
  * @deprecated use useTheme hook instead of directly importing the theme. If you require a theme for your tests, use ThemeFixture.
  */
 export const darkMidnightTheme = makeDarkVariantTheme('midnight', baseMidnightTheme);
+
+export const darkThemes = {
+  default: darkTheme,
+  ash: darkAshTheme,
+  midnight: darkMidnightTheme,
+} as const;
 
 /**
  * Returns `theme` with `tokens` and `shadow` as `var(--scraps-*)` references, so

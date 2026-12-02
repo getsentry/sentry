@@ -1,15 +1,7 @@
 import {useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 
-import {
-  darkAshTheme,
-  darkMidnightTheme,
-  darkTheme,
-  lightTheme,
-  type SentryTheme,
-} from './theme';
-
-const darkThemes = {default: darkTheme, ash: darkAshTheme, midnight: darkMidnightTheme};
+import {darkThemes, lightTheme, type SentryTheme} from './theme';
 
 /**
  * Returns `theme` with literal color values for its `type` and `themeDark`.

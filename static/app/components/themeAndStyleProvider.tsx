@@ -57,11 +57,10 @@ function getTheme(
   if (!withThemeVariables) {
     return colorMode === 'dark' ? darkTheme : lightTheme;
   }
-  if (colorMode === 'light') {
-    return lightVariableTheme;
-  }
-  // theme.css already applies the variant; resolveTheme reads themeDark for literals.
-  return themeDark ? {...darkVariableTheme, themeDark} : darkVariableTheme;
+  const theme = colorMode === 'light' ? lightVariableTheme : darkVariableTheme;
+  // theme.css already applies the variant; resolveTheme and useInvertedTheme read
+  // themeDark for literals, so light themes carry it too.
+  return themeDark ? {...theme, themeDark} : theme;
 }
 
 /**
