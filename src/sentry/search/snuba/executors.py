@@ -1347,9 +1347,10 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
             name="search.postgres_sort.candidates",
             attributes={"sentry.op": "search.postgres_sort.candidates"},
         ) as span:
-            candidate_ids = list(
-                group_queryset.using_replica().values_list("id", flat=True)[: max_candidates + 1]
+            candidates = list(
+                group_queryset.using_replica().values_list("id", "project_id")[: max_candidates + 1]
             )
+            candidate_ids = [group_id for group_id, _ in candidates]
             span.set_attribute("candidate_count", len(candidate_ids))
 
         if not candidate_ids:
@@ -1407,7 +1408,9 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
                 snuba_groups, _ = self.snuba_search(
                     start=start,
                     end=end,
-                    project_ids=[p.id for p in projects],
+                    # Only the candidates' projects: listing every project in a large org
+                    # makes the query exceed Snuba's max query size.
+                    project_ids=sorted({project_id for _, project_id in candidates}),
                     environment_ids=[env.id for env in environments] if environments else None,
                     organization=organization,
                     sort_field=sort_field,

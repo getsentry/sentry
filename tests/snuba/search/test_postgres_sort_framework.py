@@ -295,6 +295,30 @@ class TestExecutePostgresSort(PostgresSortTestBase):
                 )
         assert snuba_spy.call_args.kwargs["aggregate_kwargs"] == weights
 
+    def test_snuba_only_gets_candidate_projects(self) -> None:
+        # Projects without candidate groups can't match the group_id filter, and listing
+        # every project in a large org pushes the query past Snuba's max query size.
+        empty_project = self.create_project(organization=self.project.organization)
+        strategy = _ts_strategy(snuba_aggregations=["last_seen"])
+        with _patch_pg_strategies({"test_sort": strategy}):
+            with mock.patch.object(
+                PostgresSnubaQueryExecutor,
+                "snuba_search",
+                return_value=([(g.id, 1) for g in self.groups], len(self.groups)),
+            ) as snuba_spy:
+                self.backend.query(
+                    [self.project, empty_project],
+                    search_filters=[],
+                    environments=None,
+                    count_hits=False,
+                    sort_by="test_sort",
+                    date_from=None,
+                    date_to=None,
+                    cursor=None,
+                    referrer=Referrer.TESTING_TEST,
+                )
+        assert snuba_spy.call_args.kwargs["project_ids"] == [self.project.id]
+
     def test_invalid_snuba_aggregation_raises(self) -> None:
         # A strategy whose snuba_aggregations name isn't a known aggregation must fail
         # loudly rather than with an opaque KeyError during query construction.
