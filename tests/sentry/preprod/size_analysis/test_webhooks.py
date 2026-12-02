@@ -743,7 +743,7 @@ class BuildStatusChangedPayloadTest(TestCase):
             build_number=42,
         )
 
-        payload = build_status_changed_payload(artifact)
+        payload = build_status_changed_payload(artifact, "size")
 
         assert set(payload) == {
             "buildId",
