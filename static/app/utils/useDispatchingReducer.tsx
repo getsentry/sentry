@@ -100,9 +100,11 @@ export function useDispatchingReducer<R extends React.Reducer<any, any>>(
   const [state, setState] = useState(initialState);
 
   const stateRef = useRef(state);
+  // oxlint-disable-next-line react/refs
   stateRef.current = state;
 
   const reducerRef = useRef(reducer);
+  // oxlint-disable-next-line react/refs
   reducerRef.current = reducer;
 
   const actionQueue = useRef<Array<ReducerAction<R>>>([]);
@@ -130,7 +132,7 @@ export function useDispatchingReducer<R extends React.Reducer<any, any>>(
       });
     },
     // Emitter is stable and can be ignored
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
     []
   );
 

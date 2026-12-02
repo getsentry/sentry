@@ -15,6 +15,8 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {toast} from '@sentry/scraps/toast';
+
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {
@@ -413,6 +415,36 @@ describe('DetectorsList', () => {
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
     });
 
+    it('tells Seer which monitors are selected', async () => {
+      let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
+      function Component() {
+        ({getLLMContext} = useLLMContext());
+        return <AllMonitors />;
+      }
+      const readSelection = () =>
+        getLLMContext!()
+          .nodes.find(node => node.nodeType === 'monitor-list')
+          ?.children.find(node => node.nodeType === 'selection')?.data;
+
+      render(<Component />, {organization});
+      await screen.findByText('Enabled Detector');
+      expect(readSelection()).toBeUndefined();
+
+      const rows = screen.getAllByTestId('detector-list-row');
+      await userEvent.click(within(rows[0]!).getByRole('checkbox'));
+
+      await waitFor(() =>
+        expect(readSelection()).toEqual(
+          expect.objectContaining({
+            itemType: 'monitor',
+            selectedCount: 1,
+            allSelected: false,
+            selectedItems: [expect.objectContaining({id: '1', name: 'Enabled Detector'})],
+          })
+        )
+      );
+    });
+
     it('can select detectors', async () => {
       render(<AllMonitors />, {organization});
       await screen.findByText('Enabled Detector');
@@ -498,6 +530,36 @@ describe('DetectorsList', () => {
           })
         );
       });
+    });
+
+    it('shows the error from the API when enabling fails', async () => {
+      const toastError = jest.spyOn(toast, 'error');
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/detectors/',
+        method: 'PUT',
+        statusCode: 400,
+        body: {detail: "This would exceed your plan's limit of 3 metric monitors."},
+      });
+
+      render(<AllMonitors />, {organization});
+      renderGlobalModal();
+
+      await screen.findByText('Disabled Detector');
+
+      const rows = screen.getAllByTestId('detector-list-row');
+      const disabledRow = rows.find(row => within(row).queryByText('Disabled Detector'));
+      await userEvent.click(within(disabledRow!).getByRole('checkbox'));
+      await userEvent.click(screen.getByRole('button', {name: 'Enable'}));
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', {name: 'Enable'})
+      );
+
+      await waitFor(() => {
+        expect(toastError).toHaveBeenCalledWith(
+          "This would exceed your plan's limit of 3 metric monitors."
+        );
+      });
+      toastError.mockRestore();
     });
 
     it('can disable selected detectors with confirmation', async () => {

@@ -47,7 +47,7 @@ from sentry.snuba.preprod_size import PreprodSize
 from sentry.snuba.processing_errors_rpc import ProcessingErrors
 from sentry.snuba.profile_functions import ProfileFunctions
 from sentry.snuba.query_sources import QuerySource
-from sentry.snuba.referrer import Referrer, is_valid_referrer
+from sentry.snuba.referrer import Referrer, resolve_client_referrer
 from sentry.snuba.spans_rpc import Spans
 from sentry.snuba.trace_metrics import TraceMetrics
 from sentry.snuba.utils import RPC_DATASETS
@@ -181,10 +181,8 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
             # Force the referrer to "api.auth-token.events" for events requests authorized through a bearer token
             if request.auth:
                 referrer = Referrer.API_AUTH_TOKEN_EVENTS.value
-            elif referrer is None or not referrer:
-                referrer = Referrer.API_ORGANIZATION_EVENTS.value
-            elif not is_valid_referrer(referrer):
-                referrer = Referrer.API_ORGANIZATION_EVENTS.value
+            else:
+                referrer = resolve_client_referrer(referrer, Referrer.API_ORGANIZATION_EVENTS.value)
             if referrer in SENTRY_BACKEND_REFERRERS:
                 query_source = QuerySource.SENTRY_BACKEND
 
@@ -348,15 +346,24 @@ class OrganizationEventsStatsEndpoint(OrganizationEventsEndpointBase):
                 return top_events_result
 
             if use_rpc:
-                rpc_timeseries: SnubaTSResult = scoped_dataset.run_timeseries_query(
-                    params=snuba_params,
-                    query_string=query,
-                    y_axes=final_columns,
-                    referrer=referrer,
-                    config=get_rpc_config(),
-                    sampling_mode=snuba_params.sampling_mode,
-                    comparison_delta=comparison_delta,
-                )
+                rpc_config = get_rpc_config()
+                try:
+                    rpc_timeseries: SnubaTSResult = scoped_dataset.run_timeseries_query(
+                        params=snuba_params,
+                        query_string=query,
+                        y_axes=final_columns,
+                        referrer=referrer,
+                        config=rpc_config,
+                        sampling_mode=snuba_params.sampling_mode,
+                        comparison_delta=comparison_delta,
+                    )
+                except NotImplementedError:
+                    dataset_label = request.GET.get("dataset")
+                    raise ParseError(
+                        detail=f"Timeseries queries are not supported for dataset {dataset_label}. "
+                        "Use the events endpoint for table queries on this dataset, "
+                        "or choose a dataset that supports timeseries."
+                    ) from None
                 return rpc_timeseries
 
             timeseries: SnubaTSResult = scoped_dataset.timeseries_query(

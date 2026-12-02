@@ -250,7 +250,8 @@ export function useReleaseSeries({
   const releaseSeries = useMemo(
     () =>
       releases
-        ? buildReleaseSeries({
+        ? // oxlint-disable-next-line react/refs
+          buildReleaseSeries({
             releases,
             emphasizeReleases,
             color: theme.tokens.dataviz.semantic.release,
@@ -286,6 +287,7 @@ export function useReleaseSeries({
           const getReleases = memoized
             ? getOrganizationReleasesMemoized
             : getOrganizationReleases;
+          // oxlint-disable-next-line react/exhaustive-effect-dependencies
           const [newReleases, , resp] = await getReleases(api, organization, conditions);
           allReleases.push(...newReleases);
           if (!cancelled) {

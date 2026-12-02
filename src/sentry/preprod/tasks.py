@@ -32,6 +32,7 @@ from sentry.preprod.quotas import (
     has_installable_quota,
     has_size_quota,
 )
+from sentry.preprod.retention import get_artifact_expiry
 from sentry.preprod.size_analysis.models import SizeAnalysisResults
 from sentry.preprod.size_analysis.monitors import maybe_emit_issues_from_absolute_size_results
 from sentry.preprod.size_analysis.tasks import compare_preprod_artifact_size_analysis
@@ -276,12 +277,19 @@ def create_preprod_artifact(
                 if install_groups:
                     extras["install_groups"] = install_groups
 
+            # `date_added` is set by Django on insert, so it is a few milliseconds
+            # later than this.
+            expiry = get_artifact_expiry(organization, timezone.now())
             preprod_artifact, _ = PreprodArtifact.objects.get_or_create(
                 project=project,
                 build_configuration=build_config,
                 state=PreprodArtifact.ArtifactState.UPLOADING,
                 commit_comparison=commit_comparison,
                 extras=extras,
+                defaults={
+                    "date_expires": expiry.date_expires,
+                    "date_size_analysis_expires": expiry.date_size_analysis_expires,
+                },
             )
 
             PreprodArtifactSizeMetrics.objects.get_or_create(

@@ -64,9 +64,20 @@ type MonitorTrigger = {
 type CronTrigger = {type: 'cron'};
 
 /**
+ * A run a user started by hand
+ */
+type ManualTrigger = {
+  type: 'manual';
+  /**
+   * The user who started the run, when known
+   */
+  userId?: string | null;
+};
+
+/**
  * What started a run. Discriminated by `type`; add new trigger variants to this union.
  */
-type WorkflowTrigger = MonitorTrigger | CronTrigger;
+type WorkflowTrigger = MonitorTrigger | CronTrigger | ManualTrigger;
 
 type SeerAutomationRunBase = {
   configId: string;
@@ -117,6 +128,10 @@ export type SeerServiceAccountResponse = {
 };
 
 export type SeerWorkflowConfigResponse = {
+  /**
+   * When a scheduled automation runs. Null when it has no saved schedules
+   */
+  cronSchedules: WorkflowCronSchedule[] | null;
   dateAdded: string;
   dateUpdated: string;
   enabled: boolean;
@@ -127,12 +142,16 @@ export type SeerWorkflowConfigResponse = {
   filters: Record<string, unknown>;
   id: string;
   monitorIds: number[];
+  /**
+   * When the automation next starts on its schedule. Null when it is paused or has
+   * nothing scheduled
+   */
+  nextFireAt: string | null;
   outputPolicy: Record<string, unknown>;
   /**
    * [-1] for all projects, [] for none, otherwise selected project IDs
    */
   projects: number[];
-  schedule: string;
   seededDefault: string | null;
   serviceAccount: SeerServiceAccountResponse | null;
   strategy: string;
@@ -168,9 +187,24 @@ type SeerServiceAccountRequest = {
 /**
  * Body of a POST to create a workflow config
  */
+/**
+ * When a scheduled automation runs
+ */
+export type WorkflowCronSchedule = {
+  /**
+   * Five field crontab expression, e.g. `0 0 * * *`
+   */
+  crontab: string;
+  /**
+   * IANA timezone the crontab is evaluated in, e.g. `America/New_York`
+   */
+  timezone: string;
+};
+
 export type SeerWorkflowConfigCreateRequest = {
   serviceAccount: SeerServiceAccountRequest;
   strategy: WorkflowStrategy;
+  cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**
    * Empty means all environments
@@ -185,13 +219,13 @@ export type SeerWorkflowConfigCreateRequest = {
    * [-1] for all projects, otherwise selected project IDs. Omitted means none
    */
   projectIds?: number[];
-  schedule?: string;
 };
 
 /**
  * Body of a PUT to a workflow config. Send at most one of projectIds or monitorIds
  */
 export type SeerWorkflowConfigUpdateRequest = {
+  cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**
    * Empty means all environments

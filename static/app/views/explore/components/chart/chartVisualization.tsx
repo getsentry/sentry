@@ -7,6 +7,7 @@ import styled from '@emotion/styled';
 import {Container} from '@sentry/scraps/layout';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import type {AnnotationBucket} from 'sentry/components/charts/bands/bucketAnnotations';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import type {ChartXRangeSelectionProps} from 'sentry/components/charts/useChartXRangeSelection';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
@@ -37,7 +38,7 @@ interface ChartVisualizationProps {
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
   droppedData?: DroppedDataProps;
   isDroppedDataLoading?: boolean;
-  onAnnotationClick?: (items: AnnotationItem[]) => void;
+  onAnnotationClick?: (bucket: AnnotationBucket) => void;
   /**
    * Overrides the plottables derived from `chartInfo`, e.g. when several
    * aggregates are plotted on the same chart.

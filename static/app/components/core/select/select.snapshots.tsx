@@ -38,6 +38,45 @@ function renderOpenMultiSelect(
 }
 
 describe('Select', () => {
+  it.snapshot('matches the control width with long option details', () => (
+    <Stack padding="md" width="280px">
+      <Select
+        aria-label="Role"
+        options={[
+          {
+            value: 'member',
+            label: 'Member',
+            details:
+              'Members can view and act on events and invite people to the organization.',
+          },
+        ]}
+        value="member"
+        isOpen
+        maxMenuWidth="100%"
+        styles={{menu: base => ({...base, position: 'initial'})}}
+        onChange={() => {}}
+      />
+    </Stack>
+  ));
+
+  it.snapshot.each(['empty', 'loading'] as const)(
+    'open menu in %s state',
+    state => (
+      <Stack padding="md" width="300px">
+        <Select
+          aria-label="Repository"
+          options={[]}
+          value={null}
+          isOpen
+          isLoading={state === 'loading'}
+          styles={{menu: base => ({...base, position: 'initial'})}}
+          onChange={() => {}}
+        />
+      </Stack>
+    ),
+    state => ({tags: {area: 'core', state}})
+  );
+
   it.snapshot.each(['xs', 'sm', 'md'] as const)(
     'saved indicator alignment at size %s',
     size => (
@@ -88,6 +127,22 @@ describe('Select', () => {
       </Stack>
     ),
     size => ({tags: {area: 'core', size, state: 'loading'}})
+  );
+
+  it.snapshot.each(['xs', 'sm', 'md'] as const)(
+    'control insets without a leading icon at size %s',
+    size => (
+      <Stack padding="md" width="300px">
+        <Select
+          aria-label="Environment"
+          options={options}
+          value="production"
+          size={size}
+          onChange={() => {}}
+        />
+      </Stack>
+    ),
+    size => ({tags: {area: 'core', size, state: 'no-leading-icon'}})
   );
 
   it.snapshot.each(['xs', 'sm', 'md'] as const)(

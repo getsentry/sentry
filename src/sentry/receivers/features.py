@@ -33,7 +33,6 @@ from sentry.analytics.events.issue_assigned import IssueAssignedEvent
 from sentry.analytics.events.issue_deleted import IssueDeletedEvent
 from sentry.analytics.events.issue_escalating import IssueEscalatingEvent
 from sentry.analytics.events.issue_ignored import IssueIgnoredEvent
-from sentry.analytics.events.issue_mark_reviewed import IssueMarkReviewedEvent
 from sentry.analytics.events.issue_priority import IssuePriorityUpdatedEvent
 from sentry.analytics.events.issue_resolved import IssueResolvedEvent
 from sentry.analytics.events.issue_unignored import IssueUnignoredEvent
@@ -82,7 +81,6 @@ from sentry.signals import (
     issue_deleted,
     issue_escalating,
     issue_ignored,
-    issue_mark_reviewed,
     issue_resolved,
     issue_unignored,
     issue_unresolved,
@@ -771,29 +769,6 @@ def record_issue_unignored(
                 organization_id=project.organization_id,
                 group_id=group.id,
                 transition_type=transition_type,
-            )
-        )
-    except Exception as e:
-        sentry_sdk.capture_exception(e)
-
-
-@issue_mark_reviewed.connect(weak=False)
-def record_issue_reviewed(
-    project: Project, user: RpcUser | User | None, group: Group, **kwargs: object
-) -> None:
-    if user and user.is_authenticated:
-        user_id = default_user_id = user.id
-    else:
-        user_id = None
-        default_user_id = project.organization.get_default_owner().id
-
-    try:
-        analytics.record(
-            IssueMarkReviewedEvent(
-                user_id=user_id,
-                default_user_id=default_user_id,
-                organization_id=project.organization_id,
-                group_id=group.id,
             )
         )
     except Exception as e:

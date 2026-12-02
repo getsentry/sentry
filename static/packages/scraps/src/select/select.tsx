@@ -9,33 +9,35 @@ import {
   useRef,
   useState,
 } from 'react';
-import {createPortal} from 'react-dom';
-import {css, type CSSObject, useTheme} from '@emotion/react';
+import {type CSSObject, useTheme} from '@emotion/react';
 import {getFocusableTreeWalker} from '@react-aria/focus';
 import {useInteractOutside} from '@react-aria/interactions';
 import {getItemId, useListBox} from '@react-aria/listbox';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
-import {mergeRefs, useObjectRef} from '@react-aria/utils';
+import {mergeRefs, scrollIntoView, useObjectRef} from '@react-aria/utils';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {Item, Section} from '@react-stately/collections';
 import {useListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
-import {IconChevron} from '@sentry/icons/chevron';
-import {IconClose} from '@sentry/icons/close';
 
-import {Button} from '@sentry/scraps/button';
-import {Flex, Grid} from '@sentry/scraps/layout';
-import {PanelProvider} from '@sentry/scraps/panelProvider';
-import {Spinner} from '@sentry/scraps/spinner';
+import {Flex} from '@sentry/scraps/layout';
 import type {FormSize} from '@sentry/scraps/theme';
 import {useTranslation} from '@sentry/scraps/translation';
 import {useOverlay} from '@sentry/scraps/useOverlay';
-import {useVirtualCollection, VirtualRows} from '@sentry/scraps/useVirtualCollection';
+import {
+  flattenSections,
+  getWidestMenuItemKey,
+  useVirtualCollection,
+  useVirtualMenuWidth,
+} from '@sentry/scraps/useVirtualCollection';
 
+import {SelectChips} from './chips';
 import {createFilter} from './filter';
-import {SelectOption, SelectSection} from './option';
-import {useOptionIndex, type OptionRow} from './options';
+import {SelectIndicators} from './indicators';
+import {MENU_GAP, SelectMenu} from './menu';
+import {CREATE_KEY, useOptionIndex, type OptionRow} from './options';
 import {getSelectStyles} from './styles';
+import {applyStyleSlot} from './types';
 import type {
   SelectComponents,
   SelectHandle,
@@ -43,10 +45,12 @@ import type {
   SelectValue,
   StylesConfig,
 } from './types';
+import {isRenderable} from './utils';
 
 export interface BaseSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
+  TSelected extends SelectValue<TValue | string> = TOption,
 > {
   // Include TValue here so options infer the value type without a selected value.
   options: ReadonlyArray<
@@ -62,7 +66,8 @@ export interface BaseSelectProps<
   blurInputOnSelect?: boolean;
   className?: string;
   /** Customize content while Select retains input, option, and chip behavior. */
-  components?: SelectComponents<TOption>;
+  components?: Pick<SelectComponents<TOption>, 'OptionLabel'> &
+    Omit<SelectComponents<TSelected>, 'OptionLabel'>;
   /** Allow values that are not in `options`. */
   creatable?: boolean;
   disabled?: boolean;
@@ -85,7 +90,10 @@ export interface BaseSelectProps<
   leadingItems?: React.ReactNode;
   loadingMessage?: () => React.ReactNode;
   maxMenuHeight?: number;
-  maxMenuWidth?: number | string;
+  /** Maximum menu width in pixels, or '100%' to use the control width. */
+  maxMenuWidth?: number | '100%';
+  /** Align the menu with the start or end edge of the control. Defaults to start. */
+  menuAlign?: 'start' | 'end';
   /** Content after the options, outside the scroll container. */
   menuFooter?: React.ReactNode;
   menuPortalTarget?: HTMLElement | null;
@@ -107,7 +115,7 @@ export interface BaseSelectProps<
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   size?: FormSize;
-  styles?: StylesConfig<NoInfer<TValue>, NoInfer<TOption>>;
+  styles?: StylesConfig<NoInfer<TValue | string>, NoInfer<TSelected>>;
   tabIndex?: number;
   /** Content beside the clear button and dropdown indicator. Each item is centered in a slot at least 24px wide. */
   trailingItems?: React.ReactNode;
@@ -119,17 +127,26 @@ type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends u
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
   : never;
 
+type SelectionProps<TValue, TOption> =
+  | SelectSelectionProps<TValue, TOption>
+  | DisabledSelectionProps<SelectSelectionProps<TValue, TOption>>;
+
+type ResolvedOption<TValue, TOption> = TOption | SelectValue<TValue | string>;
+
 export type ControlProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
-> = (
-  | SelectSelectionProps<TValue, TOption>
-  | DisabledSelectionProps<SelectSelectionProps<TValue, TOption>>
-) &
-  BaseSelectProps<TValue, TOption>;
+> = BaseSelectProps<TValue, TOption> &
+  SelectionProps<TValue, TOption> & {creatable?: false};
 
-const CREATE_KEY = 'create';
-const MENU_GAP = 8;
+export type CreatableControlProps<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+> = BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
+  SelectionProps<TValue, ResolvedOption<TValue, TOption>> & {
+    creatable: boolean | undefined;
+  };
+
 const defaultFilter = createFilter();
 
 function optionText(option: SelectValue<unknown>) {
@@ -143,6 +160,16 @@ function optionText(option: SelectValue<unknown>) {
 
 export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
   props: ControlProps<TValue, TOption>
+): React.JSX.Element;
+export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
+  props: CreatableControlProps<TValue, TOption>
+): React.JSX.Element;
+export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue<TValue>>(
+  props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
+): React.JSX.Element;
+export function Select<TValue, TOption extends SelectValue<TValue>>(
+  props: BaseSelectProps<TValue, TOption, ResolvedOption<TValue, TOption>> &
+    SelectionProps<TValue, ResolvedOption<TValue, TOption>>
 ) {
   const {
     options,
@@ -161,6 +188,7 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
     searchable = true,
     styles,
     size = 'md',
+    menuAlign = 'start',
     virtualized = false,
     components,
     blurInputOnSelect = !multiple,
@@ -178,11 +206,14 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
   const blurFrame = useRef<number | null>(null);
   const selectRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+  const scrolledLists = useRef<WeakSet<HTMLUListElement> | null>(null);
   const [localQuery, setLocalQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [focusedChip, setFocusedChip] = useState<number | null>(null);
+  const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
   const query = inputValue ?? localQuery;
 
   const cancelSelectionBlur = useCallback(() => {
@@ -215,13 +246,16 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
       }
       props.onOpenChange?.(open);
     },
-    position: 'bottom-start',
+    position: `bottom-${menuAlign}`,
     offset: MENU_GAP,
     strategy: menuPortalTarget ? 'fixed' : 'absolute',
     type: 'listbox',
     isKeyboardDismissDisabled: true,
     isDismissable: false,
   });
+  if (!isOpen && lockedMenuWidth !== undefined) {
+    setLockedMenuWidth(undefined);
+  }
   useInteractOutside({
     ref: selectRef,
     isDisabled: !isOpen,
@@ -232,52 +266,28 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
     },
   });
 
-  const {entries, rows} = useOptionIndex(options, isValueEqual);
-  const rowsByKey = new Map<Key, TOption>(rows.map(row => [row.key, row.option]));
-  const rawValues: Array<TValue | null> = props.multiple ? props.value : [props.value];
-  const selectedRows = rawValues.flatMap<{option: TOption; key?: string}>(value => {
-    const existing = rows.find(row =>
-      value != null && row.option.value != null && isValueEqual
-        ? isValueEqual(row.option.value, value)
-        : row.option.value === value
-    );
-    if (existing) {
-      return [existing];
-    }
-    if (creatable && value != null) {
-      return [{option: {value, label: String(value)} as TOption, key: undefined}];
-    }
-    return [];
+  const {entries, rows, selectedRows, canCreate} = useOptionIndex(options, {
+    creatable,
+    isLoading,
+    isValueEqual,
+    query,
+    values: props.multiple ? props.value : [props.value],
   });
+  const rowsByKey = new Map<Key, TOption>(rows.map(row => [row.key, row.option]));
   const selectedKeys = selectedRows.flatMap(({key}) => (key === undefined ? [] : [key]));
   const selected = selectedRows.map(({option}) => option);
   const disabledKeys = rows.flatMap(({key, option}) => (option.disabled ? [key] : []));
-  const canCreate =
-    creatable &&
-    query !== '' &&
-    !isLoading &&
-    ![...rows.map(row => row.option), ...selected].some(option =>
-      [option.label, option.value].some(
-        value => typeof value === 'string' && value.toLowerCase() === query.toLowerCase()
-      )
-    );
 
-  function commit(next: TOption[] | TOption | null, action: string) {
-    // The previous implementation also supplied action metadata at runtime.
-    const onChange = props.onChange as
-      | ((value: typeof next, metadata: {action: string; name?: string}) => void)
-      | undefined;
-    onChange?.(next, {action, name});
-  }
-
-  function choose(key: Key, deselect = false, fromKeyboard = false) {
+  function choose(
+    key: Key,
+    {deselect = false, fromKeyboard = false}: {deselect?: boolean; fromKeyboard?: boolean}
+  ) {
     const option = rowsByKey.get(key);
     if (key !== CREATE_KEY && (!option || option.disabled)) {
       return;
     }
     const created = key === CREATE_KEY;
-    const choice =
-      option ?? ({value: query, label: query, __isNew__: true} as unknown as TOption);
+    const choice = option ?? {value: query, label: query};
     setFocusedChip(null);
     if (!multiple && isOpen) {
       overlayState.close();
@@ -286,15 +296,14 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
     }
     if (created && props.onCreateOption) {
       props.onCreateOption(query);
-    } else if (multiple) {
-      commit(
+    } else if (props.multiple) {
+      props.onChange?.(
         deselect
           ? selectedRows.filter(row => row.key !== key).map(row => row.option)
-          : [...selected, choice],
-        created ? 'create-option' : deselect ? 'deselect-option' : 'select-option'
+          : [...selected, choice]
       );
     } else {
-      commit(choice, created ? 'create-option' : 'select-option');
+      props.onChange?.(choice);
     }
     if (blurInputOnSelect) {
       const input = inputRef.current;
@@ -311,16 +320,20 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
   }
 
   function clear() {
-    commit(multiple ? [] : null, 'clear');
+    if (props.multiple) {
+      props.onChange?.([]);
+    } else if (props.clearable) {
+      props.onChange?.(null);
+    }
     setFocusedChip(null);
     inputRef.current?.focus();
   }
 
-  function remove(index: number, action = 'remove-value') {
-    commit(
-      selected.filter((_, itemIndex) => itemIndex !== index),
-      action
-    );
+  function remove(index: number) {
+    if (!props.multiple) {
+      return;
+    }
+    props.onChange?.(selected.filter((_, itemIndex) => itemIndex !== index));
     setFocusedChip(null);
     inputRef.current?.focus();
   }
@@ -374,7 +387,7 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
       const removed = selectedKeys.find(key => !keys.has(key));
       const key = added ?? removed ?? keys.values().next().value;
       if (key !== undefined) {
-        choose(key, added === undefined && removed !== undefined);
+        choose(key, {deselect: added === undefined && removed !== undefined});
       }
     },
   });
@@ -382,6 +395,64 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
   const listId = useId();
   const inputId = useId();
   const valueId = useId();
+  const selectStyles = getSelectStyles(theme, size, {
+    disabled,
+    focused,
+    hasChips: multiple && selected.length > 0,
+    hasQuery: query !== '',
+    searchable,
+  });
+  const {maxMenuWidth} = props;
+  const baseMenuStyle: CSSObject = {
+    ...selectStyles.menu,
+    maxWidth: maxMenuWidth === '100%' ? (overlayStyle?.minWidth ?? '100%') : maxMenuWidth,
+  };
+  const menuStyle = applyStyleSlot(styles, 'menu', baseMenuStyle, {});
+  const shouldLockMenuWidth = isOpen && virtualized && menuStyle.width === 'max-content';
+  const widestKey = shouldLockMenuWidth
+    ? getWidestMenuItemKey(
+        flattenSections(state.collection).filter(node => node.type === 'item')
+      )
+    : undefined;
+  const virtual = useVirtualCollection({
+    collection: state.collection,
+    enabled: virtualized,
+    scrollRef: listRef,
+    focusedKey: isOpen ? selectionManager.focusedKey : null,
+    listPadding: 4,
+    size,
+    widestKey,
+  });
+  useVirtualMenuWidth({
+    enabled: shouldLockMenuWidth,
+    isWidthCandidateMounted: virtual.rows.some(row => row.node.key === widestKey),
+    isWidthLocked: lockedMenuWidth !== undefined,
+    menuRef,
+    onLockWidth: setLockedMenuWidth,
+  });
+  const {collection: listCollection, disabledKeys: listDisabledKeys} = state;
+  const delegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection: listCollection,
+        disabledKeys: listDisabledKeys,
+        ref: listRef,
+        layoutDelegate: virtual.layoutDelegate,
+      }),
+    [listCollection, listDisabledKeys, listRef, virtual.layoutDelegate]
+  );
+  const {collectionProps} = useSelectableCollection({
+    selectionManager,
+    keyboardDelegate: delegate,
+    ref: inputRef,
+    shouldFocusWrap: true,
+    shouldUseVirtualFocus: true,
+    disallowTypeAhead: true,
+    disallowSelectAll: true,
+    disallowEmptySelection: true,
+    isVirtualized: virtualized,
+  });
+
   const {listBoxProps} = useListBox(
     {
       id: listId,
@@ -394,34 +465,6 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
     state,
     listRef
   );
-  const virtual = useVirtualCollection({
-    collection: state.collection,
-    enabled: virtualized,
-    scrollRef: listRef,
-    focusedKey: isOpen ? selectionManager.focusedKey : null,
-    listPadding: 4,
-    size,
-  });
-  const delegate = useMemo(
-    () =>
-      new ListKeyboardDelegate({
-        collection: state.collection,
-        disabledKeys: state.disabledKeys,
-        ref: listRef,
-        layoutDelegate: virtual.layoutDelegate,
-      }),
-    [state.collection, state.disabledKeys, virtual.layoutDelegate]
-  );
-  const {collectionProps} = useSelectableCollection({
-    selectionManager,
-    keyboardDelegate: delegate,
-    ref: inputRef,
-    shouldUseVirtualFocus: true,
-    disallowTypeAhead: true,
-    disallowSelectAll: true,
-    disallowEmptySelection: true,
-    isVirtualized: virtualized,
-  });
 
   useImperativeHandle(
     selectHandleRef,
@@ -433,6 +476,9 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
   );
 
   const focusedKey = selectionManager.focusedKey;
+  const selectedOptionKey = selectedKeys.find(
+    key => state.collection.getItem(key) && !selectionManager.isDisabled(key)
+  );
   useEffect(() => {
     if (!isOpen) {
       if (focusedKey != null) {
@@ -441,17 +487,57 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
       return;
     }
     if (focusedKey == null && state.collection.size > 0) {
-      const firstSelectedKey = selectionManager.firstSelectedKey;
       selectionManager.setFocusedKey(
-        !multiple &&
-          firstSelectedKey != null &&
-          state.collection.getItem(firstSelectedKey) &&
-          !selectionManager.isDisabled(firstSelectedKey)
-          ? firstSelectedKey
-          : delegate.getFirstKey()
+        (query ? null : selectedOptionKey) ?? delegate.getFirstKey()
       );
     }
-  }, [delegate, isOpen, focusedKey, multiple, selectionManager, state.collection]);
+  }, [
+    delegate,
+    isOpen,
+    focusedKey,
+    query,
+    selectedOptionKey,
+    selectionManager,
+    state.collection,
+  ]);
+
+  const isMenuPositioned =
+    menuStyle.position === 'initial' || overlayStyle?.maxHeight != null;
+  const {scrollToKey} = virtual;
+  const scrollKey =
+    !isMenuPositioned || query || selectedOptionKey == null
+      ? undefined
+      : String(selectedOptionKey);
+  const selectedOptionId =
+    scrollKey === undefined ? undefined : getItemId(state, scrollKey);
+  const setListElement = useCallback(
+    (list: HTMLUListElement | null) => {
+      listRef.current = list;
+      if (!list || scrolledLists.current?.has(list) || scrollKey === undefined) {
+        return;
+      }
+
+      const frame = requestAnimationFrame(() => {
+        if (scrollToKey) {
+          scrollToKey(scrollKey);
+        } else {
+          const option =
+            selectedOptionId && list.ownerDocument.getElementById(selectedOptionId);
+          if (!option) {
+            return;
+          }
+          scrollIntoView(list, option);
+        }
+        (scrolledLists.current ??= new WeakSet()).add(list);
+      });
+
+      return () => {
+        cancelAnimationFrame(frame);
+        listRef.current = null;
+      };
+    },
+    [scrollKey, scrollToKey, selectedOptionId]
+  );
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     props.onKeyDown?.(event);
@@ -459,6 +545,13 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
       return;
     }
 
+    if (!handleMenuKey(event)) {
+      handleValueKey(event);
+    }
+  }
+
+  function handleMenuKey(event: React.KeyboardEvent<HTMLInputElement>): boolean {
+    // Inline footers follow the control in the DOM. Portaled footers need a focus handoff.
     if (
       event.key === 'Tab' &&
       !event.shiftKey &&
@@ -471,39 +564,36 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
         event.preventDefault();
         next.focus();
       }
-      return;
-    }
-    if (event.key === 'Escape' && isOpen) {
-      event.preventDefault();
-      event.stopPropagation();
-      overlayState.close();
-      return;
+      return true;
     }
     const isSpaceAction = event.key === ' ' && (!searchable || !query);
     if (isSpaceAction && !isOpen) {
       event.preventDefault();
       overlayState.open();
-      return;
+      return true;
     }
     if (isOpen && (event.key === 'Enter' || isSpaceAction)) {
       event.preventDefault();
       const key = focusedKey ?? delegate.getFirstKey();
       if (key != null) {
-        choose(key, multiple && selectionManager.isSelected(key), true);
+        choose(key, {
+          deselect: multiple && selectionManager.isSelected(key),
+          fromKeyboard: true,
+        });
       }
-      return;
+      return true;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!isOpen || focusedKey == null) {
-        selectionManager.setFocusedKey(
-          event.key === 'ArrowDown' ? delegate.getFirstKey() : delegate.getLastKey()
-        );
+        const edgeKey =
+          event.key === 'ArrowDown' ? delegate.getFirstKey() : delegate.getLastKey();
+        selectionManager.setFocusedKey(isOpen ? edgeKey : (selectedOptionKey ?? edgeKey));
         overlayState.open();
-        return;
+      } else {
+        collectionProps.onKeyDown?.(event);
       }
-      collectionProps.onKeyDown?.(event);
-      return;
+      return true;
     }
     if (
       isOpen &&
@@ -511,8 +601,12 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
       ['PageUp', 'PageDown', 'Home', 'End'].includes(event.key)
     ) {
       collectionProps.onKeyDown?.(event);
-      return;
+      return true;
     }
+    return false;
+  }
+
+  function handleValueKey(event: React.KeyboardEvent<HTMLInputElement>) {
     if (query || !selected.length) {
       return;
     }
@@ -526,11 +620,11 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
       focusedChip != null &&
       (event.key === 'Backspace' || event.key === 'Delete')
     ) {
-      remove(focusedChip, 'pop-value');
+      remove(focusedChip);
     } else if (event.key === 'Backspace' && clearable) {
       event.preventDefault();
       if (multiple) {
-        remove(selected.length - 1, 'pop-value');
+        remove(selected.length - 1);
       } else {
         clear();
       }
@@ -568,161 +662,54 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
       }
     },
   };
-  const selectStyles = getSelectStyles(theme, size, {
-    disabled,
-    focused,
-    hasChips: multiple && selected.length > 0,
-    searchable,
-  });
-  const optionStyle = (option: TOption) => ({
+  const optionStyle = (option: SelectValue<TValue | string>) => ({
     data: option,
     isDisabled: Boolean(disabled || option.disabled),
-    isSelected: selected.includes(option),
+    isSelected: true,
   });
   const {Value, MultiValueLabel, OptionLabel} = components ?? {};
   const showClearButton = clearable && selected.length > 0 && !disabled;
-  const indicators = (
-    <Flex align="center" gap="xs" css={selectStyles.indicators}>
-      <Grid
-        flow="column"
-        autoColumns="minmax(24px, max-content)"
-        align="center"
-        justifyItems="center"
-        gap="xs"
-        css={css`
-          &:empty {
-            display: none;
-          }
-        `}
-      >
-        {trailingItems}
-        {showClearButton && (
-          <Button
-            size="zero"
-            variant="transparent"
-            aria-label={t('Clear choices')}
-            icon={<IconClose css={selectStyles.clearIcon} />}
-            tabIndex={-1}
-            onMouseDown={event => event.preventDefault()}
-            onClick={clear}
-          />
-        )}
-        {isLoading && (
-          <Spinner
-            size={14}
-            css={css`
-              margin: 0;
-            `}
-          />
-        )}
-      </Grid>
-      {dropdownIndicator !== null && (
-        <Flex as="span" align="center" aria-hidden="true">
-          {dropdownIndicator ?? <IconChevron direction="down" size="xs" />}
-        </Flex>
-      )}
-    </Flex>
-  );
-  const baseMenuStyle: CSSObject = {...selectStyles.menu, maxWidth: props.maxMenuWidth};
-  const menuStyle = styles?.menu?.(baseMenuStyle, {}) ?? baseMenuStyle;
-  const positionStyle: CSSObject = {
-    ...(menuStyle.position === 'initial' ? {marginBlockStart: MENU_GAP} : overlayStyle),
-    display: 'flex',
-    flexDirection: 'column',
-    zIndex: props.isInsideModal ? theme.zIndex.modal + 1 : theme.zIndex.dropdown,
-  };
-  const menuListStyle = {
-    ...selectStyles.menuList,
-    maxHeight: maxMenuHeight,
-    minHeight: minMenuHeight ?? 0,
-  };
-  const menu = isOpen && (
-    <div
-      ref={setOverlayElement}
-      data-overlay-root=""
-      css={
-        menuPortalTarget
-          ? (styles?.menuPortal?.(positionStyle, {}) ?? positionStyle)
-          : positionStyle
-      }
-      onKeyDown={event => {
-        if (event.key === 'Escape' && !event.defaultPrevented) {
-          event.preventDefault();
-          event.stopPropagation();
-          inputRef.current?.focus();
-          overlayState.close();
-        }
-      }}
-      onBlur={event => {
-        if (
-          !event.currentTarget.contains(event.relatedTarget) &&
-          !controlRef.current?.contains(event.relatedTarget)
-        ) {
-          overlayState.close();
-        }
-      }}
-    >
-      <PanelProvider>
-        <div css={menuStyle}>
-          <ul {...listBoxProps} ref={listRef} css={menuListStyle}>
-            <VirtualRows
-              virtual={virtual}
-              renderRow={row => (
-                <SelectOption
-                  row={row}
-                  state={state}
-                  option={rowsByKey.get(row.node.key)}
-                  size={size}
-                  multiple={multiple}
-                  virtualized={virtualized}
-                  showDividers={props.showDividers}
-                  showCreateOptionIcon={props.showCreateOptionIcon}
-                  OptionLabel={OptionLabel}
-                  styleOption={styles?.option}
-                  create={row.node.key === CREATE_KEY}
-                />
-              )}
-              renderSection={(section, children) => (
-                <SelectSection row={section} headingStyle={selectStyles.heading}>
-                  {children}
-                </SelectSection>
-              )}
-            />
-          </ul>
-          {state.collection.size === 0 && (
-            <div role="status" css={selectStyles.message}>
-              {isLoading
-                ? props.loadingMessage
-                  ? props.loadingMessage()
-                  : t('Loading...')
-                : props.noOptionsMessage
-                  ? props.noOptionsMessage({inputValue: query})
-                  : t('No options')}
-            </div>
-          )}
-          {props.menuFooter && <div ref={footerRef}>{props.menuFooter}</div>}
-        </div>
-      </PanelProvider>
-    </div>
-  );
   const first = selected[0];
+  const activeChip = focusedChip === null ? undefined : selected[focusedChip];
 
   return (
     <div
       className={props.className}
       ref={selectRef}
       data-scraps-select=""
-      css={
-        styles?.container?.(selectStyles.container, {isDisabled: disabled}) ??
-        selectStyles.container
-      }
+      onKeyDown={event => {
+        if (
+          event.key !== 'Escape' ||
+          !isOpen ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing
+        ) {
+          return;
+        }
+
+        const input = inputRef.current;
+        const fromMenu =
+          event.target instanceof Node && overlayRef.current?.contains(event.target);
+        if (event.target !== input && !fromMenu) {
+          return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        if (fromMenu) {
+          input?.focus();
+        }
+        overlayState.close();
+      }}
+      css={applyStyleSlot(styles, 'container', selectStyles.container, {
+        isDisabled: disabled,
+      })}
     >
       <div
         ref={mergeRefs<HTMLDivElement>(controlRef, element => setTriggerElement(element))}
-        css={
-          styles?.control?.(selectStyles.control, {isDisabled: disabled}) ??
-          selectStyles.control
-        }
+        css={applyStyleSlot(styles, 'control', selectStyles.control, {
+          isDisabled: disabled,
+        })}
         onMouseDown={event => {
           if (
             event.target !== inputRef.current &&
@@ -748,68 +735,31 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
           }
         }}
       >
-        {leadingItems != null && typeof leadingItems !== 'boolean' && (
+        {isRenderable(leadingItems) && (
           <Flex align="center" flexShrink={0} gap="xs" css={selectStyles.leadingItems}>
             {leadingItems}
           </Flex>
         )}
         <div css={selectStyles.values}>
-          {multiple &&
-            selectedRows.map(({option, key}, index) => (
-              <div
-                key={key ?? index}
-                css={
-                  styles?.multiValue?.(
-                    {
-                      ...selectStyles.chip,
-                      ...(index === focusedChip && theme.focusRing()),
-                    },
-                    optionStyle(option)
-                  ) ?? {
-                    ...selectStyles.chip,
-                    ...(index === focusedChip && theme.focusRing()),
-                  }
-                }
-              >
-                <span
-                  css={
-                    styles?.multiValueLabel?.(
-                      selectStyles.chipLabel,
-                      optionStyle(option)
-                    ) ?? selectStyles.chipLabel
-                  }
-                >
-                  {MultiValueLabel ? (
-                    <MultiValueLabel option={option}>{option.label}</MultiValueLabel>
-                  ) : (
-                    option.label
-                  )}
-                </span>
-                {!disabled && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={t('Remove item')}
-                    css={
-                      styles?.multiValueRemove?.(
-                        selectStyles.chipRemove,
-                        optionStyle(option)
-                      ) ?? selectStyles.chipRemove
-                    }
-                    onMouseDown={event => event.preventDefault()}
-                    onClick={() => remove(index)}
-                  >
-                    <IconClose css={selectStyles.chipRemoveIcon} />
-                  </button>
-                )}
-              </div>
-            ))}
+          {multiple && (
+            <SelectChips
+              disabled={disabled}
+              focusedChip={focusedChip}
+              MultiValueLabel={MultiValueLabel}
+              onRemove={remove}
+              selectedRows={selectedRows}
+              selectStyles={selectStyles}
+              styles={styles}
+            />
+          )}
           {!query && !multiple && first && (
             <div
-              css={
-                styles?.singleValue?.(selectStyles.singleValue, optionStyle(first)) ??
-                selectStyles.singleValue
-              }
+              css={applyStyleSlot(
+                styles,
+                'singleValue',
+                selectStyles.singleValue,
+                optionStyle(first)
+              )}
             >
               {Value ? (
                 <Value option={first} />
@@ -829,10 +779,7 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
           )}
           {!query && !selected.length && (
             <div
-              css={
-                styles?.placeholder?.(selectStyles.placeholder, {}) ??
-                selectStyles.placeholder
-              }
+              css={applyStyleSlot(styles, 'placeholder', selectStyles.placeholder, {})}
             >
               {placeholder === undefined ? t('Select...') : placeholder}
             </div>
@@ -876,15 +823,31 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
                 : undefined
             }
             tabIndex={props.tabIndex}
-            css={styles?.input?.(selectStyles.input, {}) ?? selectStyles.input}
+            css={applyStyleSlot(styles, 'input', selectStyles.input, {})}
           />
         </div>
-        {(dropdownIndicator !== null ||
-          showClearButton ||
-          isLoading ||
-          (trailingItems != null && typeof trailingItems !== 'boolean')) &&
-          indicators}
+        <SelectIndicators
+          dropdownIndicator={dropdownIndicator}
+          isLoading={isLoading}
+          isOpen={isOpen}
+          onClear={clear}
+          selectStyles={selectStyles}
+          showClearButton={showClearButton}
+          trailingItems={trailingItems}
+        />
       </div>
+      {multiple && (
+        <VisuallyHidden role="status" aria-atomic="true">
+          {!query && focusedChip !== null && activeChip
+            ? t(
+                '%s, %s of %s. Press Backspace to remove.',
+                optionText(activeChip),
+                focusedChip + 1,
+                selected.length
+              )
+            : null}
+        </VisuallyHidden>
+      )}
       {name &&
         !disabled &&
         (selected.length ? selected : [null]).map((option, index) => (
@@ -895,7 +858,40 @@ export function Select<TValue, TOption extends SelectValue<TValue> = SelectValue
             value={String(option?.value ?? '')}
           />
         ))}
-      {menuPortalTarget && menu ? createPortal(menu, menuPortalTarget) : menu}
+      {isOpen && (
+        <SelectMenu
+          controlRef={controlRef}
+          footerRef={footerRef}
+          isInsideModal={props.isInsideModal}
+          isLoading={isLoading}
+          listBoxProps={listBoxProps}
+          listRef={setListElement}
+          loadingMessage={props.loadingMessage}
+          lockedMenuWidth={shouldLockMenuWidth ? lockedMenuWidth : undefined}
+          maxMenuHeight={maxMenuHeight}
+          menuFooter={props.menuFooter}
+          menuPortalTarget={menuPortalTarget}
+          menuRef={menuRef}
+          menuStyle={menuStyle}
+          minMenuHeight={minMenuHeight}
+          multiple={multiple}
+          noOptionsMessage={props.noOptionsMessage}
+          onClose={overlayState.close}
+          OptionLabel={OptionLabel}
+          overlayStyle={overlayStyle}
+          query={query}
+          rowsByKey={rowsByKey}
+          selectStyles={selectStyles}
+          setOverlayElement={setOverlayElement}
+          showCreateOptionIcon={props.showCreateOptionIcon}
+          showDividers={props.showDividers}
+          size={size}
+          state={state}
+          styles={styles}
+          virtual={virtual}
+          virtualized={virtualized}
+        />
+      )}
     </div>
   );
 }

@@ -472,8 +472,8 @@ class IssueTypeComparison(TypedDict):
         "issue_stream",
         "metric_issue",
         "error",
-        "uptime_domain_failure",
         "send-test-notification",
+        "uptime_domain_failure",
         "monitor_check_in_failure",
         "sourcemap_configuration",
         "low_value_span_configuration",
@@ -1167,7 +1167,8 @@ PluginActionData: TypeAlias = Any
 
 # data_schema of the seer_investigation action handler
 class SeerInvestigationActionData(TypedDict):
-    pass
+    prompt: NotRequired[str]
+    skill: NotRequired[Literal["agentic_triage"]]
 
 
 # data_schema of the sentry_app action handler

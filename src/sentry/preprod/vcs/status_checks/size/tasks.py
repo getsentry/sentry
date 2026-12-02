@@ -116,6 +116,7 @@ class SizeEvaluation(NamedTuple):
     # The filtered artifacts actually evaluated; empty when every artifact was
     # skipped or had no size metrics (i.e. there is no size data to report).
     evaluated_artifacts: list[PreprodArtifact]
+    rule_status: StatusCheckStatus | None = None
 
 
 def evaluate_size_and_format_messages(
@@ -210,12 +211,16 @@ def evaluate_size_and_format_messages(
         triggered_rules,
     )
 
+    rule_status = status
+
     # When no rules are configured, always show neutral status.
     # When rules exist, show actual status (in_progress, failure, action_required, success).
     if not rules:
         status = StatusCheckStatus.NEUTRAL
 
-    return SizeEvaluation(status, triggered_rules, title, subtitle, summary, evaluated_artifacts)
+    return SizeEvaluation(
+        status, triggered_rules, title, subtitle, summary, evaluated_artifacts, rule_status
+    )
 
 
 @instrumented_task(
@@ -438,7 +443,9 @@ def _is_artifact_size_skipped(
         return False
 
     return all(
-        m.error_code == PreprodArtifactSizeMetrics.ErrorCode.SKIPPED for m in size_metrics_list
+        m.state == PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN
+        and m.error_code == PreprodArtifactSizeMetrics.ErrorCode.SKIPPED
+        for m in size_metrics_list
     )
 
 
@@ -448,7 +455,8 @@ def _has_no_quota_artifact(
 ) -> bool:
     """Check if any artifact has NO_QUOTA error."""
     return any(
-        m.error_code == PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
+        m.state == PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN
+        and m.error_code == PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
         for artifact in artifacts
         for m in size_metrics_map.get(artifact.id, [])
     )

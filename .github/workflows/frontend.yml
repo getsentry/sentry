@@ -177,7 +177,9 @@ jobs:
       - uses: $/.github/actions/setup-node-pnpm
 
       - name: ${{ matrix.command }}
-        run: pnpm run ${{ matrix.command }}
+        env:
+          COMMAND: ${{ matrix.command }}
+        run: pnpm run "$COMMAND"
 
   jest-config:
     if: needs.files-changed.outputs.testable_rules_changed == 'true' || needs.files-changed.outputs.testable_modified == 'true'
@@ -187,6 +189,7 @@ jobs:
     needs: files-changed
     outputs:
       jest_test_matrix: ${{ steps.jest_test_config.outputs.jest_test_matrix }}
+      jest_run_started_at: ${{ steps.jest_test_config.outputs.jest_run_started_at }}
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         name: Checkout sentry
@@ -214,7 +217,7 @@ jobs:
         run: ./.github/workflows/scripts/jest-test-config.sh
 
       - name: Upload jest test file list
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # 4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: jest-test-files
           path: jest-test-files.json
@@ -282,6 +285,7 @@ jobs:
 
           CI_NODE_TOTAL: ${{ matrix.total }}
           CI_NODE_INDEX: ${{ matrix.index }}
+          JEST_RUN_STARTED_AT: ${{ needs.jest-config.outputs.jest_run_started_at }}
 
           GITHUB_PR_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GITHUB_PR_REF: ${{ github.event.pull_request.head.ref || github.ref }}

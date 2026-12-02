@@ -28,6 +28,15 @@ export enum DiscoverDatasets {
   TRACEMETRICS = 'tracemetrics',
 }
 
+export function supportsTagSummary(dataset: DiscoverDatasets | undefined): boolean {
+  return (
+    dataset === undefined ||
+    dataset === DiscoverDatasets.DISCOVER ||
+    dataset === DiscoverDatasets.ERRORS ||
+    dataset === DiscoverDatasets.TRANSACTIONS
+  );
+}
+
 export const DiscoverDatasetsToDatasetMap = {
   [DiscoverDatasets.ERRORS]: Dataset.ERRORS,
   [DiscoverDatasets.TRANSACTIONS]: Dataset.TRANSACTIONS,
