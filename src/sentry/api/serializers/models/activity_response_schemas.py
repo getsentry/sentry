@@ -91,7 +91,7 @@ _ACTIVITY_ONLY_PROPERTIES: dict[ActivityType, dict[str, dict[str, Any]]] = {
             "description": "Release the issue was resolved in before it regressed",
         },
     },
-    # issues/update_inbox.py
+    # Historical manual-review activity data.
     ActivityType.AUTO_SET_ONGOING: {
         "manually": {
             "type": "boolean",

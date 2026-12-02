@@ -178,7 +178,6 @@ SENTRY_AIR_GAP = False
 SENTRY_DYNAMIC_SAMPLING_RULES_REDIS_CLUSTER = "default"
 SENTRY_INCIDENT_RULES_REDIS_CLUSTER = "default"
 SENTRY_RATE_LIMIT_REDIS_CLUSTER = "default"
-SENTRY_RULE_TASK_REDIS_CLUSTER = "default"
 SENTRY_TRANSACTION_NAMES_REDIS_CLUSTER = "default"
 SENTRY_WEBHOOK_LOG_REDIS_CLUSTER = "default"
 SENTRY_ARTIFACT_BUNDLES_INDEXING_REDIS_CLUSTER = "default"
@@ -538,6 +537,7 @@ CSP_SCRIPT_SRC = [
     "'self'",
     "'unsafe-inline'",
     "'report-sample'",
+    "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
     "'self'",
@@ -602,6 +602,10 @@ CSP_REPORT_ONLY = True
 COOP_ENABLED = False
 COOP_REPORT_ONLY = True
 COOP_REPORT_TO: str | None = None
+
+NEL_REPORT_TO: str | None = None
+NEL_SUCCESS_FRACTION = 0.0
+NEL_FAILURE_FRACTION = 1.0
 
 TRUSTED_TYPES_ENABLED = False
 TRUSTED_TYPES_POLICIES: list[str] = []
@@ -981,6 +985,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.seer.entrypoints.slack.messaging",
     "sentry.seer.entrypoints.slack.tasks",
     "sentry.seer.workflows.scheduled",
+    "sentry.seer.workflows.slack",
     "sentry.seer_workflow_outputs.tasks",
     "sentry.snuba.query_subscriptions.run",
     "sentry.snuba.tasks",
@@ -993,7 +998,6 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.tasks.auto_ongoing_issues",
     "sentry.tasks.backfill_group_action_log",
     "sentry.tasks.backfill_pr_lifecycle_action_log",
-    "sentry.tasks.auto_remove_inbox",
     "sentry.tasks.auto_resolve_issues",
     "sentry.tasks.auto_source_code_config",
     "sentry.tasks.seer.autofix",
@@ -1065,10 +1069,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "selfhosted:sentry.tasks.send_beacon",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
-    "send-ping": {
-        "task": "selfhosted:sentry.tasks.send_ping",
-        "schedule": crontab("*/1", "*", "*", "*", "*"),
-    },
     "cadence-tick": {
         "task": "cadence:sentry.cadence.tasks.cadence_tick",
         "schedule": timedelta(seconds=10),
@@ -1132,10 +1132,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "schedule-auto-resolution": {
         "task": "issues:sentry.tasks.schedule_auto_resolution",
         "schedule": crontab("*/10", "*", "*", "*", "*"),
-    },
-    "auto-remove-inbox": {
-        "task": "issues:sentry.tasks.auto_remove_inbox",
-        "schedule": crontab("*/15", "*", "*", "*", "*"),
     },
     "schedule-deletions": {
         "task": "deletions:sentry.deletions.tasks.run_scheduled_deletions",
@@ -1235,6 +1231,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "seer:sentry.tasks.seer.context_engine_index.index_sentry_knowledge",
         # Run once a month at midnight
         "schedule": crontab("0", "0", "*", "1", "*"),
+    },
+    "seer-expire-workflow-runs": {
+        "task": "seer:sentry.tasks.seer.investigation.expire_workflow_runs",
+        "schedule": crontab("*/5", "*", "*", "*", "*"),
+    },
+    "seer-recover-workflow-nodes": {
+        "task": "seer:sentry.tasks.seer.investigation.recover_workflow_nodes",
+        "schedule": crontab("*", "*", "*", "*", "*"),
     },
     "seer-night-shift": {
         "task": "seer:sentry.tasks.seer.night_shift.schedule_night_shift",
@@ -1736,7 +1740,6 @@ SENTRY_BUFFER = "sentry.buffer.Buffer"
 SENTRY_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Workflow Buffer backend
-SENTRY_WORKFLOW_BUFFER = "sentry.buffer.Buffer"
 SENTRY_WORKFLOW_BUFFER_OPTIONS: dict[str, str] = {}
 
 # Cache backend
@@ -2920,6 +2923,9 @@ SENTRY_AWS_LAMBDA_CLOUDFORMATION_URL: str = ""
 SENTRY_PAGERDUTY_APP_ID: str = ""
 SENTRY_CURSOR_ORIGIN_APP_ID: str = ""
 SENTRY_SYSTEM_INTERNAL_URL_PREFIX: str = ""
+# Replaces the stored sentry:system-token. Every process in a deployment must
+# share one value, because one process mints the token and another verifies it.
+SENTRY_SYSTEM_TOKEN: str = ""
 SENTRY_SYMBOLICATOR_ENABLED: bool = False
 SENTRY_SYMBOLICATOR_OPTIONS: dict[str, Any] = {"url": "http://127.0.0.1:3021"}
 SENTRY_SYMBOLSERVER_ENABLED: bool = False
@@ -3450,6 +3456,12 @@ SENTRY_PROJECT_COUNTER_STATEMENT_TIMEOUT = 1000
 SENTRY_EXTRA_WORKERS: MutableSequence[str] = []
 
 SAMPLED_DEFAULT_RATE = 0.00075
+
+# Sample rate for backend traces that continue a sampled trace from sentry-cli. The CLI
+# and the bundler plugins that drive it sample every trace, and one upload fans out into
+# many chunk-upload and assemble requests and tasks, so inheriting their decision uses
+# unnecessary span quota.
+SENTRY_CLI_APM_SAMPLING: float = 1 if DEBUG else SAMPLED_DEFAULT_RATE
 
 # A set of extra URLs to sample
 ADDITIONAL_SAMPLED_URLS: dict[str, float] = {}

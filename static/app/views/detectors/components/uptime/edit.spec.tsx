@@ -1,13 +1,14 @@
 import {MemberFixture} from 'sentry-fixture/member';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {TeamFixture} from 'sentry-fixture/team';
 import {UptimeRuleFixture} from 'sentry-fixture/uptimeRule';
 
-import {initializeOrg} from 'sentry-test/initializeOrg';
 import {
   render,
   renderGlobalModal,
   screen,
   userEvent,
+  waitFor,
   within,
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
@@ -17,37 +18,30 @@ import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {UptimeRulesEdit} from './edit';
 
 describe('uptime/edit', () => {
+  const organization = OrganizationFixture();
+  const uptimeRule = UptimeRuleFixture({id: '42', projectSlug: 'uptime-project'});
+  const params = {projectId: uptimeRule.projectSlug, ruleId: uptimeRule.id};
+  const ruleEndpoint = `/projects/${organization.slug}/${params.projectId}/uptime/${params.ruleId}/`;
+
   beforeEach(() => {
+    OrganizationStore.onUpdate(organization);
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/members/',
+      url: `/organizations/${organization.slug}/members/`,
       body: [MemberFixture()],
     });
     MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/teams/',
+      url: `/organizations/${organization.slug}/teams/`,
       body: [TeamFixture()],
     });
+    MockApiClient.addMockResponse({url: ruleEndpoint, method: 'GET', body: uptimeRule});
   });
 
-  it('displays the edit form', async () => {
-    const {organization, project, routerProps} = initializeOrg();
-    OrganizationStore.onUpdate(organization);
-
-    const uptimeRule = UptimeRuleFixture();
-
-    const handleChangeTitle = jest.fn();
-
-    MockApiClient.addMockResponse({
-      url: `/projects/${organization.slug}/${project.slug}/uptime/${uptimeRule.id}/`,
-      method: 'GET',
-      body: uptimeRule,
-    });
-
+  it('loads the rule specified by the route params', async () => {
     render(
       <UptimeRulesEdit
-        {...routerProps}
-        onChangeTitle={handleChangeTitle}
+        onChangeTitle={jest.fn()}
         organization={organization}
-        params={{projectId: project.slug, ruleId: uptimeRule.id}}
+        params={params}
       />,
       {organization}
     );
@@ -59,37 +53,25 @@ describe('uptime/edit', () => {
     const name = screen.getByRole('textbox', {name: 'Uptime rule name'});
     expect(name).toHaveValue(uptimeRule.name);
 
-    await selectEvent.openMenu(screen.getByRole('textbox', {name: 'Owner'}));
-    expect(screen.getByRole('menuitemradio', {name: 'Foo Bar'})).toBeChecked();
+    await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Owner'}));
+    expect(
+      screen.getByRole('option', {name: 'Foo Bar', selected: true})
+    ).toBeInTheDocument();
   });
 
-  it('can delete rule', async () => {
-    const {organization, project, routerProps} = initializeOrg();
-    OrganizationStore.onUpdate(organization);
-
-    const uptimeRule = UptimeRuleFixture();
-
-    const handleChangeTitle = jest.fn();
-
-    MockApiClient.addMockResponse({
-      url: `/projects/${organization.slug}/${project.slug}/uptime/${uptimeRule.id}/`,
-      method: 'GET',
-      body: uptimeRule,
-    });
-
-    render(
+  it('deletes the rule and returns to the monitor list', async () => {
+    const {router} = render(
       <UptimeRulesEdit
-        {...routerProps}
-        onChangeTitle={handleChangeTitle}
+        onChangeTitle={jest.fn()}
         organization={organization}
-        params={{projectId: project.slug, ruleId: uptimeRule.id}}
+        params={params}
       />,
       {organization}
     );
     await screen.findByText('Configure Request');
 
     const deleteRule = MockApiClient.addMockResponse({
-      url: `/projects/${organization.slug}/${project.slug}/uptime/${uptimeRule.id}/`,
+      url: ruleEndpoint,
       method: 'DELETE',
     });
 
@@ -98,5 +80,10 @@ describe('uptime/edit', () => {
     const modal = await screen.findByRole('dialog');
     await userEvent.click(within(modal).getByRole('button', {name: 'Delete Rule'}));
     expect(deleteRule).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(router.location.pathname).toBe(
+        `/organizations/${organization.slug}/monitors/`
+      );
+    });
   });
 });

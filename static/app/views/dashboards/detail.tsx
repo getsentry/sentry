@@ -82,7 +82,6 @@ import {
   calculateColumnDepths,
   getDashboardLayout,
 } from './layoutUtils';
-import {DashboardSkipCacheProvider} from './skipTimeseriesCache';
 import type {
   DashboardDetails,
   DashboardFilters,
@@ -1101,7 +1100,7 @@ class DashboardDetail extends Component<Props, State> {
             {/* Mirrors ExploreBodySearch, the sticky controls pattern shared by Logs,
                             Traces, and Replays. */}
             <Layout.Body
-              borderBottom="primary"
+              borderBottomColor="primary"
               flexGrow={0}
               padding="0"
               position="sticky"
@@ -1306,13 +1305,11 @@ class DashboardDetail extends Component<Props, State> {
           }}
         />
 
-        <DashboardSkipCacheProvider>
-          {this.isEmbedded ? (
-            pageContent
-          ) : (
-            <DashboardPageFilters skipLoadLastUsed>{pageContent}</DashboardPageFilters>
-          )}
-        </DashboardSkipCacheProvider>
+        {this.isEmbedded ? (
+          pageContent
+        ) : (
+          <DashboardPageFilters skipLoadLastUsed>{pageContent}</DashboardPageFilters>
+        )}
       </SentryDocumentTitle>
     );
   }

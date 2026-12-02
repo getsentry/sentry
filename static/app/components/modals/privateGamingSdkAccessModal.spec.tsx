@@ -67,7 +67,7 @@ describe('PrivateGamingSdkAccessModal', () => {
     expect(sendButton).toBeEnabled();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Select Gaming Platforms'}),
+      screen.getByRole('combobox', {name: 'Select Gaming Platforms'}),
       'PlayStation'
     );
     expect(sendButton).toBeEnabled();

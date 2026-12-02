@@ -4,7 +4,6 @@ import hashlib
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from enum import StrEnum
 from functools import partial
 from random import random
 from typing import TYPE_CHECKING, Literal
@@ -105,18 +104,6 @@ class InboxItemType[SubjectT](ABC):
         """The given users who are allowed to see the subject."""
 
 
-class InboxEventSummary(StrEnum):
-    ISSUE_USER_ASSIGNED = "Assigned to you"
-    ISSUE_TEAM_ASSIGNED = "Assigned to your team"
-    ISSUE_USER_MENTIONED = "Mentioned you in a comment"
-    ISSUE_TEAM_MENTIONED = "Mentioned your team in a comment"
-    ISSUE_PR_READY_FOR_REVIEW = "Pull request ready for review"
-    NOTEBOOK_COMPLETED = "Investigation completed"
-    NOTEBOOK_USER_MENTIONED = "Mentioned you"
-    NOTEBOOK_TEAM_MENTIONED = "Mentioned your team"
-    NOTEBOOK_PARTICIPANT_ADDED = "Added you"
-
-
 class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
     """Builds the email and Slack notification a recipient gets for a new inbox event."""
 
@@ -133,11 +120,10 @@ class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
 
 
 @dataclass(frozen=True, kw_only=True)
-class InboxEventType[SubjectT, DataT: InboxEventData]:
+class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
     """Keep event_type stable so retained events can be looked up."""
 
     event_type: str
-    summary: InboxEventSummary
     item_type: InboxItemType[SubjectT]
     data_class: type[DataT]
     # Personal notification setting category that controls email and Slack for this event.
@@ -145,6 +131,10 @@ class InboxEventType[SubjectT, DataT: InboxEventData]:
     # Without a notifier, recipients see the event in their inbox but get no email or Slack message.
     notifier: InboxNotifier[SubjectT, DataT] | None = None
     recipient: Literal["team", "user"] = "user"
+
+    @abstractmethod
+    def get_summary(self, *, data: DataT, actor_name: str | None) -> str:
+        """Summary for an event. `actor_name` is None when Sentry is the actor."""
 
     def get_idempotency_key(self, *, data: DataT) -> str:
         return hashlib.sha256(orjson.dumps(asdict(data), option=orjson.OPT_SORT_KEYS)).hexdigest()

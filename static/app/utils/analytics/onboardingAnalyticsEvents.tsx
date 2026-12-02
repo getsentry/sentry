@@ -24,6 +24,7 @@ export type OnboardingEventParameters = {
     platform: string;
     product: 'logs' | 'traces' | 'conversations' | 'agents';
     source: 'install_command' | 'prompt';
+    project_id?: string;
   };
   'onboarding.scm_back_button_clicked': {
     browserBackButton: boolean;

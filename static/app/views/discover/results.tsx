@@ -66,6 +66,7 @@ import {
   DisplayModes,
   MULTI_Y_AXIS_SUPPORTED_DISPLAY_MODES,
   SavedQueryDatasets,
+  supportsTagSummary,
 } from 'sentry/utils/discover/types';
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
@@ -645,6 +646,7 @@ class ResultsContent extends Component<Props, State> {
     const hasDatasetSelectorFeature = hasDatasetSelector(organization);
 
     const transactionsUnsupported = this.isTransactionsUnsupported();
+    const showTagSummary = showTags && supportsTagSummary(eventView.dataset);
 
     const query = eventView.query;
     const title = this.getDocumentTitle();
@@ -721,7 +723,7 @@ class ResultsContent extends Component<Props, State> {
               )}
             </Top>
             <Layout.Main
-              width={showTags && !transactionsUnsupported ? 'twothirds' : 'full'}
+              width={showTagSummary && !transactionsUnsupported ? 'twothirds' : 'full'}
             >
               {transactionsUnsupported ? (
                 <Alert.Container>
@@ -746,7 +748,7 @@ class ResultsContent extends Component<Props, State> {
                   title={title}
                   setError={this.setError}
                   onChangeShowTags={this.handleChangeShowTags}
-                  showTags={showTags}
+                  showTags={showTagSummary}
                   confirmedQuery={confirmedQuery}
                   onCursor={this.handleCursor}
                   isHomepage={isHomepage}
@@ -765,7 +767,7 @@ class ResultsContent extends Component<Props, State> {
                 />
               )}
             </Layout.Main>
-            {showTags && !transactionsUnsupported ? (
+            {showTagSummary && !transactionsUnsupported ? (
               <TagsTable
                 confirmedQuery={confirmedQuery}
                 eventView={eventView}

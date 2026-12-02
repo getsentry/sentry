@@ -167,7 +167,7 @@ function WidgetBuilderSlideoutInner({
     // Ignore isEditing because it won't change during the
     // useful lifetime of the widget builder, but it
     // flickers when an edited widget is saved.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [openWidgetTemplates, organization]);
 
   const title = openWidgetTemplates
@@ -293,7 +293,7 @@ function WidgetBuilderSlideoutInner({
       align="center"
       justify="between"
       gap="md"
-      borderBottom="primary"
+      borderBottomColor="primary"
       height="44px"
       padding="0 lg"
     >

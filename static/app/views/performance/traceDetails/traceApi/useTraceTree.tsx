@@ -17,10 +17,12 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
   const organization = useOrganization();
   const traceState = useTraceState();
 
+  // oxlint-disable-next-line react/capitalized-calls
   const [tree, setTree] = useState(TraceTree.Empty());
 
   useEffect(() => {
     if (trace.status === 'error') {
+      // oxlint-disable-next-line react/set-state-in-effect
       setTree(t => (t.type === 'error' ? t : TraceTree.ErrorState(organization)));
 
       return;
@@ -47,7 +49,7 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
       newTree.build();
       return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Preference updates modify the existing tree; rebuilding it would discard expansion, zoom, and selection state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- Preference updates modify the existing tree; rebuilding it would discard expansion, zoom, and selection state.
   }, [organization, replay, trace.status, trace.data]);
 
   return tree;

@@ -79,13 +79,16 @@ export function getSummaryBreadcrumbs(
 }
 
 function getBreadcrumbTypeOptions(crumbs: EnhancedCrumb[], theme: Theme) {
-  const uniqueCrumbTypes = crumbs.reduce((crumbTypeSet, {breadcrumb: crumb}) => {
-    crumbTypeSet.add(crumb.type);
-    return crumbTypeSet;
-  }, new Set<BreadcrumbType>());
+  // Several crumb types share one filter, such as `user` and `ui` for "User Action",
+  // so there is one option per filter, shown with its first crumb type's icon.
+  const crumbTypeByFilter = new Map<string, BreadcrumbType>();
+  for (const {breadcrumb: crumb, filter} of crumbs) {
+    if (!crumbTypeByFilter.has(filter)) {
+      crumbTypeByFilter.set(filter, crumb.type);
+    }
+  }
 
-  const typeOptions = Array.from(uniqueCrumbTypes, crumbType => {
-    const crumbFilter = getBreadcrumbFilter(crumbType);
+  const typeOptions = Array.from(crumbTypeByFilter, ([crumbFilter, crumbType]) => {
     return {
       value: crumbFilter,
       label: crumbFilter,

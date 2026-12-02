@@ -123,13 +123,14 @@ export function ReleasesPromo({organization, project}: Props) {
 
   useEffect(() => {
     if (!isPending && data) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setApps(data);
     }
   }, [isPending, data]);
 
   useEffect(() => {
     trackAnalytics('releases.quickstart_viewed', {organization, project_id: project.id});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const getMarkdown = useCallback(() => {
