@@ -215,6 +215,7 @@ class FirstUserErrors:
                 "count()": users,
                 "env": ENV,
                 "prior_users": prior_users,
+                "interval_users": users - prior_users,
             }
         ]
 
