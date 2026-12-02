@@ -1,5 +1,6 @@
 import {useStore} from '@sentry/scraps/form';
 
+import {t} from 'sentry/locale';
 import {
   DataConditionGroupLogicType,
   DataConditionType,
@@ -63,6 +64,15 @@ export function usePreprodDetectorFormField<T extends PreprodDetectorFormFieldNa
 ): PreprodDetectorFormData[T] {
   const form = usePreprodDetectorForm();
   return useStore(form.store, state => state.values[name]);
+}
+
+export function getRequiredThresholdError({
+  highThreshold,
+  lowThreshold,
+}: Pick<PreprodDetectorFormData, 'highThreshold' | 'lowThreshold'>) {
+  return highThreshold || lowThreshold
+    ? undefined
+    : {message: t('At least one threshold is required')};
 }
 
 function createPreprodConditions(
