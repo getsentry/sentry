@@ -4,3 +4,4 @@ export {baseTheme} from './base';
 export {themeVariables} from './variables';
 export type * from './types';
 export {useInvertedTheme} from './useInvertedTheme';
+export {resolveTheme, useResolvedTheme} from './useResolvedTheme';

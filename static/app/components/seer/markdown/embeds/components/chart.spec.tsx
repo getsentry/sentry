@@ -1,8 +1,11 @@
+import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
+
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
 
+import {seriesFromTimeSeries} from './queryEmbed/queryEmbedChart';
 import {Chart} from './chart';
 import {renderEmbedMarkdown} from './resourceEmbedTestUtils';
 
@@ -312,6 +315,43 @@ describe('Chart embed', () => {
     );
 
     expect(screen.getByTestId('seer-chart-embed')).toBeInTheDocument();
+  });
+});
+
+describe('query chart series', () => {
+  it('keeps transformations attached to duplicate axes across groups', () => {
+    const timeSeries = ['api', 'api', 'worker', 'worker'].map((service, index) =>
+      TimeSeriesFixture({
+        yAxis: 'count()',
+        groupBy: [{key: 'service.name', value: service}],
+        requestedTransformations: ['fill(zero)'],
+        values: [{timestamp: 1_700_000_000_000, value: index + 1}],
+      })
+    );
+
+    expect(
+      seriesFromTimeSeries(timeSeries, {
+        yAxes: ['count()', 'count()'],
+        transformations: [[], ['fill(locf)', 'smooth(sma,3)']],
+      })
+    ).toEqual([
+      {
+        label: 'count() : service.name : api',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 1}],
+      },
+      {
+        label: 'count() : service.name : api · fill(locf) → smooth(sma,3)',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 2}],
+      },
+      {
+        label: 'count() : service.name : worker',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 3}],
+      },
+      {
+        label: 'count() : service.name : worker · fill(locf) → smooth(sma,3)',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 4}],
+      },
+    ]);
   });
 });
 

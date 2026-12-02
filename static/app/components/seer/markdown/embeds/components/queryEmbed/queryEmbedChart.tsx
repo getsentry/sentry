@@ -15,6 +15,7 @@ import {
 import {transformEventsStatsToSeries} from 'sentry/views/dashboards/utils/transformEventsStatsToSeries';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
+import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 
 /**
  * Matches the height `ChartContent` renders into, so the chart's loading state
@@ -81,10 +82,24 @@ export function seriesFromEventsStats(
  * happened. A series left with no points is dropped entirely, since the chart
  * schema requires at least one.
  */
-export function seriesFromTimeSeries(timeSeries: TimeSeries[]): ChartSeries {
+export function seriesFromTimeSeries(
+  timeSeries: TimeSeries[],
+  {
+    transformations,
+    yAxes,
+  }: Pick<EmbedOutput<'spansQuery'>, 'transformations' | 'yAxes'> = {}
+): ChartSeries {
   return timeSeries
-    .map(series => ({
-      label: formatTimeSeriesName(series),
+    .map((series, index) => ({
+      label: [
+        formatTimeSeriesName({...series, requestedTransformations: undefined}),
+        formatTimeSeriesTransformations(
+          transformations?.[index % (yAxes?.length || 1)] ??
+            series.requestedTransformations
+        ),
+      ]
+        .filter(Boolean)
+        .join(' · '),
       data: series.values
         .filter(item => item.value !== null)
         .map(item => ({
@@ -127,6 +142,7 @@ interface QueryEmbedChartProps {
   series: ChartSeries;
   title: string;
   unit: ChartUnit;
+  unsupportedTransformations?: boolean;
 }
 
 /** The timeseries preview every charting query embed shares. */
@@ -138,7 +154,16 @@ export function QueryEmbedChart({
   series,
   title,
   unit,
+  unsupportedTransformations,
 }: QueryEmbedChartProps) {
+  if (unsupportedTransformations) {
+    return (
+      <Alert role="alert" variant="warning">
+        {t('Chart transformations are not available for this organization')}
+      </Alert>
+    );
+  }
+
   if (isPending) {
     return (
       <Flex align="center" height={CHART_HEIGHT} justify="center" width="100%">
