@@ -30,8 +30,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
 import type {
-  SeerWorkflowConfigCreateRequest,
-  SeerWorkflowConfigUpdateRequest,
+  SeerWorkflowConfigResponse,
   WorkflowCronSchedule,
 } from 'sentry/views/seerWorkflows/types';
 import {
@@ -181,16 +180,50 @@ export function ScheduledInvestigationForm(
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
   const saveConfig = async (
-    payload: SeerWorkflowConfigCreateRequest | SeerWorkflowConfigUpdateRequest
-  ) => {
-    if ('strategy' in payload) {
-      const config = await createConfig.mutateAsync(payload);
+    value: z.infer<typeof schema>
+  ): Promise<SeerWorkflowConfigResponse> => {
+    const fields = {
+      ...(form.getFieldMeta('slackChannel')?.isDirty
+        ? getSlackChannelChange(
+            value.slackChannel,
+            form.options.defaultValues?.slackChannel ?? null
+          )
+        : {}),
+      cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
+      projectIds: value.projects.allProjects
+        ? [ALL_ACCESS_PROJECTS]
+        : value.projects.projectIds.map(Number),
+      serviceAccount: {
+        scopes: value.scopes,
+        // An automation scoped to all projects needs a service account that reaches them
+        projectIds: getServiceAccountProjectIds(
+          value.serviceAccountProjects,
+          value.projects
+        ).map(Number),
+        allProjects:
+          value.projects.allProjects || value.serviceAccountProjects.allProjects,
+      },
+    };
+    const environments = value.environment ? [value.environment] : [];
+    if (props.mode === 'create') {
+      const config = await createConfig.mutateAsync({
+        ...fields,
+        environments,
+        enabled: value.enabled,
+        strategy: 'scheduled_investigation',
+        name: value.name,
+      });
       toast.success(t('Automation created.'));
       navigate(getAutomationDetailPath(organization.slug, config.id));
       return config;
     }
-    const config = await updateConfig.mutateAsync(payload);
+    const config = await updateConfig.mutateAsync({
+      ...fields,
+      environments,
+      name: props.name,
+    });
     toast.success(t('Automation saved.'));
+    props.onSaved();
     return config;
   };
 
@@ -220,46 +253,8 @@ export function ScheduledInvestigationForm(
         return;
       }
       try {
-        const parsed = schema.parse(value);
-        const slackChannelChange = formApi.getFieldMeta('slackChannel')?.isDirty
-          ? getSlackChannelChange(
-              parsed.slackChannel,
-              formApi.options.defaultValues?.slackChannel ?? null
-            )
-          : {};
-        const fields = {
-          ...slackChannelChange,
-          cronSchedules: parsed.crontabs.map(crontab => ({
-            crontab,
-            timezone: parsed.timezone,
-          })),
-          environments: parsed.environment ? [parsed.environment] : [],
-          projectIds: parsed.projects.allProjects
-            ? [ALL_ACCESS_PROJECTS]
-            : parsed.projects.projectIds.map(Number),
-          serviceAccount: {
-            scopes: parsed.scopes,
-            // An automation scoped to all projects needs a service account that reaches them
-            projectIds: getServiceAccountProjectIds(
-              parsed.serviceAccountProjects,
-              parsed.projects
-            ).map(Number),
-            allProjects:
-              parsed.projects.allProjects || parsed.serviceAccountProjects.allProjects,
-          },
-        };
-        const config = await saveConfig(
-          props.mode === 'create'
-            ? {
-                ...fields,
-                enabled: parsed.enabled,
-                strategy: 'scheduled_investigation',
-                name: parsed.name,
-              }
-            : {...fields, name: props.name}
-        );
+        const config = await saveConfig(schema.parse(value));
         if (props.mode === 'edit') {
-          props.onSaved();
           formApi.reset({
             name: value.name,
             enabled: config.enabled,

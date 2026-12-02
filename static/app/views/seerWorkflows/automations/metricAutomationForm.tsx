@@ -34,10 +34,7 @@ import {
   allDetectorListsQueryKey,
   detectorListApiOptions,
 } from 'sentry/views/detectors/hooks';
-import type {
-  SeerWorkflowConfigCreateRequest,
-  SeerWorkflowConfigUpdateRequest,
-} from 'sentry/views/seerWorkflows/types';
+import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
 import {
   AUTO_REFRESH_INTERVAL,
   getAutomationDetailPath,
@@ -106,16 +103,41 @@ export function MetricAutomationForm(props: Props) {
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
   const saveConfig = async (
-    payload: SeerWorkflowConfigCreateRequest | SeerWorkflowConfigUpdateRequest
-  ) => {
-    if ('strategy' in payload) {
-      const config = await createConfig.mutateAsync(payload);
+    value: z.infer<typeof schema>
+  ): Promise<SeerWorkflowConfigResponse> => {
+    const fields = {
+      ...(form.getFieldMeta('slackChannel')?.isDirty
+        ? getSlackChannelChange(
+            value.slackChannel,
+            form.options.defaultValues?.slackChannel ?? null
+          )
+        : {}),
+      monitorIds: value.monitorIds.map(Number),
+      serviceAccount: {
+        scopes: value.scopes,
+        projectIds: getServiceAccountProjectIds(
+          value.serviceAccountProjects,
+          getMonitorScopeProjects(
+            monitors.filter(monitor => value.monitorIds.includes(monitor.id))
+          )
+        ).map(Number),
+        allProjects: value.serviceAccountProjects.allProjects,
+      },
+    };
+    if (props.mode === 'create') {
+      const config = await createConfig.mutateAsync({
+        ...fields,
+        enabled: value.enabled,
+        strategy: 'breached_metric_investigation',
+        name: value.name,
+      });
       toast.success(t('Automation created.'));
       navigate(getAutomationDetailPath(organization.slug, config.id));
       return config;
     }
-    const config = await updateConfig.mutateAsync(payload);
+    const config = await updateConfig.mutateAsync({...fields, name: props.name});
     toast.success(t('Automation saved.'));
+    props.onSaved();
     return config;
   };
   const form = useScrapsForm({
@@ -137,39 +159,8 @@ export function MetricAutomationForm(props: Props) {
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
       try {
-        const parsed = schema.parse(value);
-        const slackChannelChange = formApi.getFieldMeta('slackChannel')?.isDirty
-          ? getSlackChannelChange(
-              parsed.slackChannel,
-              formApi.options.defaultValues?.slackChannel ?? null
-            )
-          : {};
-        const fields = {
-          ...slackChannelChange,
-          monitorIds: parsed.monitorIds.map(Number),
-          serviceAccount: {
-            scopes: parsed.scopes,
-            projectIds: getServiceAccountProjectIds(
-              parsed.serviceAccountProjects,
-              getMonitorScopeProjects(
-                monitors.filter(monitor => parsed.monitorIds.includes(monitor.id))
-              )
-            ).map(Number),
-            allProjects: parsed.serviceAccountProjects.allProjects,
-          },
-        };
-        const config = await saveConfig(
-          props.mode === 'create'
-            ? {
-                ...fields,
-                enabled: parsed.enabled,
-                strategy: 'breached_metric_investigation',
-                name: parsed.name,
-              }
-            : {...fields, name: props.name}
-        );
+        const config = await saveConfig(schema.parse(value));
         if (props.mode === 'edit') {
-          props.onSaved();
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
