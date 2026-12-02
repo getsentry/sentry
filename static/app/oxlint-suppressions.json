@@ -1379,9 +1379,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 3},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/detectors/components/forms/common/issueOwnershipSection.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "views/detectors/components/forms/common/schedulePreview.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
@@ -1393,16 +1390,6 @@
   },
   "views/detectors/components/forms/metric/visualize.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
-  },
-  "views/detectors/components/forms/uptime/detect/uptimeHeadersField.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/detectors/components/forms/uptime/resolve.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "views/detectors/components/forms/uptime/styles.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 3},
-    "@sentry/scraps/prefer-container-responsive-props": {"count": 1}
   },
   "views/detectors/components/uptime/assertions/index.stories.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}

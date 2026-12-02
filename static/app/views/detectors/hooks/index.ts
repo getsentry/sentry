@@ -132,9 +132,7 @@ export function invalidateDetectorQueries(
   });
 }
 
-export function useCreateDetector({
-  showErrorToast = true,
-}: {showErrorToast?: boolean} = {}) {
+export function useCreateDetector() {
   const org = useOrganization();
   const queryClient = useQueryClient();
 
@@ -150,11 +148,6 @@ export function useCreateDetector({
       }),
     onSuccess: () => {
       invalidateDetectorQueries(queryClient, org);
-    },
-    onError: () => {
-      if (showErrorToast) {
-        toast.error(t('Unable to create monitor'));
-      }
     },
   });
 }
