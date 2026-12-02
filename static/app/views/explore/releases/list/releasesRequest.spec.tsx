@@ -209,6 +209,9 @@ describe('ReleasesRequest', () => {
     );
 
     expect(
+      healthData.getSessionCount('7a82c130be9143361f20bc77252df783cf91e4fc', projectId)
+    ).toBe(204582);
+    expect(
       healthData.getCrashFreeRate(
         '7a82c130be9143361f20bc77252df783cf91e4fc',
         projectId,
