@@ -47,15 +47,6 @@ function firstMessage(value: unknown) {
   return Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined;
 }
 
-function getSubmitErrorMessage(error: Error) {
-  const errorJson = error instanceof RequestError ? error.responseJSON : undefined;
-  return (
-    firstMessage(errorJson?.sourceUrl) ??
-    firstMessage(errorJson?.nonFieldErrors) ??
-    t('Unable to save configuration')
-  );
-}
-
 interface StacktraceLinkModalProps extends ModalRenderProps {
   filename: string;
   integrations: Integration[];
@@ -177,7 +168,11 @@ export function StacktraceLinkModal({
       return configData;
     },
     onError: error => {
-      const message = getSubmitErrorMessage(error);
+      const errorJson = error instanceof RequestError ? error.responseJSON : undefined;
+      const message =
+        firstMessage(errorJson?.sourceUrl) ??
+        firstMessage(errorJson?.nonFieldErrors) ??
+        t('Unable to save configuration');
       toast.error(
         message === 'Could not find repo'
           ? tct(
@@ -191,9 +186,7 @@ export function StacktraceLinkModal({
                 ),
               }
             )
-          : message.includes('blank')
-            ? t('URL is required.')
-            : message
+          : message
       );
     },
     onSuccess: (configData, fileUrl) => {
@@ -244,38 +237,44 @@ export function StacktraceLinkModal({
           </Text>
           <List symbol="colored-numeric" gap="xl">
             <ListItem>
-              <Stack marginTop="2xs" gap="md">
-                <Text as="div">
-                  {hasOneSourceCodeIntegration ? (
-                    <ExternalLink href={sourceUrl}>
-                      <Flex as="span" align="center" gap="xs">
-                        {t(
-                          'Open %s on %s',
-                          sourceCodeIntegration!.name,
-                          providerDisplayName
-                        )}
-                        <IconOpen size="xs" />
-                      </Flex>
-                    </ExternalLink>
-                  ) : (
-                    t('Open your source code provider')
-                  )}
-                </Text>
+              <Stack gap="md">
+                <Flex minHeight="24px" align="center">
+                  <Text as="div">
+                    {hasOneSourceCodeIntegration ? (
+                      <ExternalLink href={sourceUrl}>
+                        <Flex as="span" align="center" gap="xs">
+                          {t(
+                            'Open %s on %s',
+                            sourceCodeIntegration!.name,
+                            providerDisplayName
+                          )}
+                          <IconOpen size="xs" />
+                        </Flex>
+                      </ExternalLink>
+                    ) : (
+                      t('Open your source code provider')
+                    )}
+                  </Text>
+                </Flex>
               </Stack>
             </ListItem>
             <ListItem>
-              <Stack marginTop="2xs" gap="md">
-                <Text as="div">{t('Find the repository containing this file')}</Text>
+              <Stack gap="md">
+                <Flex minHeight="24px" align="center">
+                  <Text as="div">{t('Find the repository containing this file')}</Text>
+                </Flex>
                 <TextCopyInput aria-label={t('File path')}>{filename}</TextCopyInput>
               </Stack>
             </ListItem>
             <ListItem>
-              <Stack marginTop="2xs" gap="md">
-                <Text as="div">
-                  {suggestions.length
-                    ? t('Copy a suggested URL or paste the file URL')
-                    : t('Paste the file URL')}
-                </Text>
+              <Stack gap="md">
+                <Flex minHeight="24px" align="center">
+                  <Text as="div">
+                    {suggestions.length
+                      ? t('Copy a suggested URL or paste the file URL')
+                      : t('Paste the file URL')}
+                  </Text>
+                </Flex>
                 {suggestions.length ? (
                   <Stack gap="sm">
                     {suggestions.map(suggestion => (
