@@ -276,8 +276,7 @@ export function StorySearch() {
         trailingItems={<Hotkey value="/" />}
         virtualized
         maxMenuHeight={320}
-        minMenuHeight={groups.length > 0 ? 64 : undefined}
-        styles={{menu: base => ({...base, width: 320})}}
+        maxMenuWidth={320}
       />
     </StorySearchContainer>
   );
