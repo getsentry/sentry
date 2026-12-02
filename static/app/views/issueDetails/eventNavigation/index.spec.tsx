@@ -26,6 +26,11 @@ jest.mock('sentry/utils/analytics');
 
 describe('EventNavigation', () => {
   const organization = OrganizationFixture({features: ['discover-basic']});
+  // Orgs that hide AI get the issue content dropdown instead of the tab list.
+  const noAiOrganization = OrganizationFixture({
+    features: ['discover-basic'],
+    hideAiFeatures: true,
+  });
   const group = GroupFixture({id: 'group-id'});
   const testEvent = EventFixture({
     id: 'event-id',
@@ -96,6 +101,10 @@ describe('EventNavigation', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/replay-count/',
       body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/${group.id}/autofix/`,
+      body: {autofix: null},
     });
   });
 
@@ -190,10 +199,7 @@ describe('EventNavigation', () => {
         .mockReturnValue({...issueDetailsContext, eventCount: 3});
 
       renderMetricNav(
-        OrganizationFixture({
-          features: ['discover-basic', 'autofix-page'],
-          hideAiFeatures: false,
-        })
+        OrganizationFixture({features: ['discover-basic'], hideAiFeatures: false})
       );
 
       const openPeriodsTab = screen.getByRole('tab', {name: /Open Periods/});
@@ -204,10 +210,9 @@ describe('EventNavigation', () => {
 
   describe('issue content navigation', () => {
     const seerOrganization = OrganizationFixture({
-      features: ['discover-basic', 'autofix-page'],
+      features: ['discover-basic'],
       hideAiFeatures: false,
     });
-
     beforeEach(() => {
       MockApiClient.addMockResponse({
         url: `/organizations/${seerOrganization.slug}/issues/${group.id}/autofix/`,
@@ -227,7 +232,7 @@ describe('EventNavigation', () => {
       );
     }
 
-    it('renders a tab list with the autofix-page feature', () => {
+    it('renders a tab list', () => {
       renderNav(seerOrganization);
 
       // Tabs replace the dropdown entirely, so the trigger is gone.
@@ -256,8 +261,8 @@ describe('EventNavigation', () => {
       );
     });
 
-    it('falls back to the dropdown without the autofix-page feature', () => {
-      renderNav(organization);
+    it('falls back to the dropdown when AI features are hidden', () => {
+      renderNav(noAiOrganization);
 
       expect(screen.queryByRole('tab')).not.toBeInTheDocument();
       expect(
@@ -277,7 +282,7 @@ describe('EventNavigation', () => {
     });
 
     it('records dropdown selections with the dropdown surface', async () => {
-      renderNav(organization, {tab: Tab.DETAILS});
+      renderNav(noAiOrganization, {tab: Tab.DETAILS});
 
       await userEvent.click(screen.getByRole('button', {name: 'Select issue content'}));
       await userEvent.click(screen.getByRole('menuitemradio', {name: /Replays/}));
@@ -290,10 +295,7 @@ describe('EventNavigation', () => {
 
     it('omits the autofix tab when AI features are hidden', () => {
       renderNav(
-        OrganizationFixture({
-          features: ['discover-basic', 'autofix-page'],
-          hideAiFeatures: true,
-        })
+        OrganizationFixture({features: ['discover-basic'], hideAiFeatures: true})
       );
 
       expect(screen.queryByRole('tab', {name: 'Autofix'})).not.toBeInTheDocument();
@@ -385,7 +387,8 @@ describe('EventNavigation', () => {
       render(
         <GroupDataContextProvider group={group} project={group.project}>
           <IssueEventNavigation {...defaultProps} />
-        </GroupDataContextProvider>
+        </GroupDataContextProvider>,
+        {organization: noAiOrganization}
       );
       await userEvent.click(screen.getByRole('button', {name: 'Select issue content'}));
 
@@ -406,7 +409,8 @@ describe('EventNavigation', () => {
       render(
         <GroupDataContextProvider group={group} project={group.project}>
           <IssueEventNavigation {...defaultProps} />
-        </GroupDataContextProvider>
+        </GroupDataContextProvider>,
+        {organization: noAiOrganization}
       );
       await userEvent.click(screen.getByRole('button', {name: 'Select issue content'}));
 
@@ -428,7 +432,8 @@ describe('EventNavigation', () => {
       render(
         <GroupDataContextProvider group={group} project={group.project}>
           <IssueEventNavigation {...defaultProps} />
-        </GroupDataContextProvider>
+        </GroupDataContextProvider>,
+        {organization: noAiOrganization}
       );
       await userEvent.click(screen.getByRole('button', {name: 'Select issue content'}));
 
@@ -440,7 +445,7 @@ describe('EventNavigation', () => {
 
   describe('autofix tab', () => {
     const seerOrganization = OrganizationFixture({
-      features: ['discover-basic', 'autofix-page'],
+      features: ['discover-basic'],
       hideAiFeatures: false,
     });
 

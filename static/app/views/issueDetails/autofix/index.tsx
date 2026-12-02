@@ -21,7 +21,6 @@ import {useGroupData} from 'sentry/views/issueDetails/groupDataContext';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 import {useAutofixPanel} from './context';
-import {hasAutofixPage} from './utils';
 
 // getsentry supplies the upgrade CTA; open source has no billing UI to show.
 const AiSetupDataConsent = OverrideOrDefault({
@@ -33,9 +32,9 @@ export default function GroupAutofix() {
   const {group, project} = useGroupData();
   const {baseUrl} = useGroupDetailsRoute();
 
-  // The same three conditions the Seer drawer refuses to open under. Sending
-  // people back to the issue keeps a shared or bookmarked URL from dead-ending.
-  if (!hasAutofixPage(organization) || !areAiFeaturesAllowed(organization)) {
+  // Orgs that hide AI have no Autofix tab. Sending people back to the issue
+  // keeps a shared or bookmarked URL from dead-ending.
+  if (!areAiFeaturesAllowed(organization)) {
     return <Redirect to={baseUrl} />;
   }
 

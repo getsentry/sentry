@@ -704,11 +704,10 @@ describe('IssuePreview', () => {
     );
 
     expect(router.location.pathname).toBe(
-      `/organizations/${organization.slug}/issues/${group.id}/`
+      `/organizations/${organization.slug}/issues/${group.id}/autofix/`
     );
     expect(router.location.query).toEqual({
       referrer: 'inbox',
-      seerDrawer: 'true',
       seerDrawerAction: 'retry_code_changes',
     });
   });

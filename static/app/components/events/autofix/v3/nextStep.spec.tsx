@@ -147,7 +147,7 @@ describe('SeerDrawerNextStep', () => {
 
   describe('on the Autofix page', () => {
     const autofixPageOrganization = OrganizationFixture({
-      features: ['autofix-page', 'seer-explorer-chat-prompts', 'seer-explorer'],
+      features: ['seer-explorer-chat-prompts', 'seer-explorer'],
       openMembership: true,
       hideAiFeatures: false,
     });
@@ -208,7 +208,7 @@ describe('SeerDrawerNextStep', () => {
         </AutofixChatProvider>,
         {
           organization: OrganizationFixture({
-            features: ['autofix-page', 'seer-explorer-chat-prompts', 'seer-explorer'],
+            features: ['seer-explorer-chat-prompts', 'seer-explorer'],
             openMembership: true,
             hideAiFeatures: false,
           }),
@@ -234,7 +234,7 @@ describe('SeerDrawerNextStep', () => {
         />,
         {
           organization: OrganizationFixture({
-            features: ['autofix-page', 'seer-explorer'],
+            features: ['seer-explorer'],
             openMembership: true,
             hideAiFeatures: false,
           }),

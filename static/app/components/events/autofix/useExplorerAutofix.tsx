@@ -24,7 +24,7 @@ import {
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
-import {makeSeerPathname, makeSeerQuery} from 'sentry/views/issueDetails/autofix/utils';
+import {makeSeerPathname} from 'sentry/views/issueDetails/autofix/utils';
 import {groupQueryFilter} from 'sentry/views/issueDetails/useGroup';
 import {
   isArtifact,
@@ -1052,10 +1052,7 @@ export function useExplorerAutofix(
               data: {
                 issueId: groupId,
                 notification: {
-                  navigateTo: {
-                    pathname: makeSeerPathname(organization, groupId),
-                    query: makeSeerQuery(organization),
-                  },
+                  navigateTo: {pathname: makeSeerPathname(organization, groupId)},
                   project: {
                     avatar: 'https://sentry.io/favicon.ico', // TODO(ryan953): Use the project avatar url or base64 encoded bytes
                   },

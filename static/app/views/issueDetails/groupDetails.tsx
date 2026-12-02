@@ -5,7 +5,6 @@ import {useQueryClient} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
 import {
   createLoader,
-  parseAsBoolean,
   parseAsString,
   parseAsStringLiteral,
   useQueryState,
@@ -61,7 +60,7 @@ import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/pars
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
-import {hasAutofixPage, makeSeerLocation} from './autofix/utils';
+import {makeSeerLocation} from './autofix/utils';
 import {useDistributionsDrawerTagKey} from './groupDistributions/distributionsDrawerQuery';
 import {useGroupDistributionsDrawer} from './groupDistributions/useGroupDistributionsDrawer';
 import GroupEventDetails from './groupEventDetails/groupEventDetails';
@@ -69,7 +68,6 @@ import {useAiConfig} from './hooks/useAiConfig';
 import {useIssueActivityDrawer} from './hooks/useIssueActivityDrawer';
 import {useMergedIssuesDrawer} from './hooks/useMergedIssuesDrawer';
 import {useSimilarIssuesDrawer} from './hooks/useSimilarIssuesDrawer';
-import {useOpenSeerDrawer} from './sidebar/seerDrawer';
 import {ERROR_TYPES} from './constants';
 import {GroupDataContextProvider} from './groupDataContext';
 import {GroupDetailsLayout} from './groupDetailsLayout';
@@ -642,23 +640,20 @@ function GroupDetailsContentInner({
   const {openSimilarIssuesDrawer} = useSimilarIssuesDrawer({group, project});
   const {openMergedIssuesDrawer} = useMergedIssuesDrawer({group, project});
   const {openIssueActivityDrawer} = useIssueActivityDrawer({group});
-  const {openSeerDrawer} = useOpenSeerDrawer({group, project});
   const {isAnyDrawerOpen, closeDrawer} = useDrawer();
 
-  const autofixPage = hasAutofixPage(organization);
-  // nuqs flips these as soon as the drawer closes, before the URL catches up, so
+  // nuqs flips this as soon as the drawer closes, before the URL catches up, so
   // closing the drawer doesn't reopen it.
-  const [seerDrawer] = useQueryState('seerDrawer', parseAsBoolean.withDefault(false));
   const [drawer] = useQueryState('drawer', issueDrawerQueryParsers.drawer);
   const tagKey = useDistributionsDrawerTagKey();
-  // Autofix has its own tab behind the flag, so legacy `?seerDrawer=true` links
-  // are redirected there instead of opening the drawer. This reads the router
+  // Autofix has its own tab, so `?seerDrawer=true` links, which notifications
+  // and Seer pull requests still carry, are redirected there. This reads the router
   // location, which updates with the redirect, so it renders only once.
   const seerRedirectQuery = loadQueryParamsFromLocation(
     seerRedirectQueryParsers,
     location
   );
-  const redirectToAutofixTab = autofixPage && seerRedirectQuery.seerDrawer === 'true';
+  const redirectToAutofixTab = seerRedirectQuery.seerDrawer === 'true';
 
   const {hasAutofixQuota} = useAiConfig(group, project);
 
@@ -669,11 +664,6 @@ function GroupDetailsContentInner({
 
   useEffect(() => {
     if (isAnyDrawerOpen) {
-      return;
-    }
-
-    if (seerDrawer && !autofixPage) {
-      openSeerDrawer();
       return;
     }
 
@@ -690,13 +680,10 @@ function GroupDetailsContentInner({
   }, [
     drawer,
     isAnyDrawerOpen,
-    autofixPage,
-    seerDrawer,
     openDistributionsDrawer,
     openSimilarIssuesDrawer,
     openMergedIssuesDrawer,
     openIssueActivityDrawer,
-    openSeerDrawer,
   ]);
 
   useTrackView({

@@ -13,21 +13,8 @@ describe('IssueSeerBadge', () => {
     seerAutofixLastTriggered: '2026-07-20T12:00:00Z',
   });
 
-  it('links to the issue details drawer without the autofix-page feature', () => {
-    render(<IssueSeerBadge group={group} />, {
-      organization: OrganizationFixture({features: []}),
-    });
-
-    expect(screen.getByRole('link')).toHaveAttribute(
-      'href',
-      '/organizations/org-slug/issues/101/?seerDrawer=true'
-    );
-  });
-
-  it('links to the autofix tab with the feature', () => {
-    render(<IssueSeerBadge group={group} />, {
-      organization: OrganizationFixture({features: ['autofix-page']}),
-    });
+  it('links to the autofix tab', () => {
+    render(<IssueSeerBadge group={group} />, {organization: OrganizationFixture()});
 
     expect(screen.getByRole('link')).toHaveAttribute(
       'href',

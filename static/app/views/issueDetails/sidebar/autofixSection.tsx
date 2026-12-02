@@ -53,7 +53,7 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {hasAutofixPage, makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
+import {makeSeerLocation} from 'sentry/views/issueDetails/autofix/utils';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
@@ -222,16 +222,15 @@ export function AutofixContent({aiConfig, group, project}: AutofixContentProps) 
     return <AutofixSetupCard group={group} project={project} setupType={setupType} />;
   }
 
-  return <AutofixArtifacts autofix={autofix} group={group} project={project} />;
+  return <AutofixArtifacts autofix={autofix} group={group} />;
 }
 
 interface AutofixArtifactsProps {
   autofix: ReturnType<typeof useExplorerAutofix>;
   group: Group;
-  project: Project;
 }
 
-function AutofixArtifacts({autofix, group, project}: AutofixArtifactsProps) {
+function AutofixArtifacts({autofix, group}: AutofixArtifactsProps) {
   const sections = useMemo(
     () => getOrderedAutofixSections(autofix.runState),
     [autofix.runState]
@@ -240,14 +239,13 @@ function AutofixArtifacts({autofix, group, project}: AutofixArtifactsProps) {
   const referrer = autofix.runState?.blocks?.[0]?.message?.metadata?.referrer;
 
   if (!sections.length) {
-    return <AutofixEmptyState autofix={autofix} group={group} project={project} />;
+    return <AutofixEmptyState autofix={autofix} group={group} />;
   }
 
   return (
     <AutofixPreviews
       sections={sections}
       group={group}
-      project={project}
       referrer={referrer}
       singleRunId={
         autofix.runState && isSingleRunAutofix(autofix.runState)
@@ -261,11 +259,10 @@ function AutofixArtifacts({autofix, group, project}: AutofixArtifactsProps) {
 interface AutofixEmptyStateProps {
   autofix: ReturnType<typeof useExplorerAutofix>;
   group: Group;
-  project: Project;
 }
 
-function AutofixEmptyState({autofix, group, project}: AutofixEmptyStateProps) {
-  const {openSeerDrawer} = useOpenSeerDrawer({group, project});
+function AutofixEmptyState({autofix, group}: AutofixEmptyStateProps) {
+  const {openSeerDrawer} = useOpenSeerDrawer({group});
 
   const referrer = autofix.runState?.blocks?.[0]?.message?.metadata?.referrer;
 
@@ -282,19 +279,12 @@ function AutofixEmptyState({autofix, group, project}: AutofixEmptyStateProps) {
 
 interface AutofixPreviewsProps {
   group: Group;
-  project: Project;
   sections: AutofixSection[];
   referrer?: string;
   singleRunId?: SeerExplorerRunId;
 }
 
-function AutofixPreviews({
-  group,
-  project,
-  sections,
-  referrer,
-  singleRunId,
-}: AutofixPreviewsProps) {
+function AutofixPreviews({group, sections, referrer, singleRunId}: AutofixPreviewsProps) {
   const organization = useOrganization();
   const location = useLocation();
   const navigate = useNavigate();
@@ -322,7 +312,7 @@ function AutofixPreviews({
     autofix_referrer: referrer,
   });
 
-  const {openSeerDrawer} = useOpenSeerDrawer({group, project});
+  const {openSeerDrawer} = useOpenSeerDrawer({group});
 
   // On the autofix tab the full analysis is already open beside this sidebar,
   // so a button whose only job is to go there has nowhere to take you. The
@@ -365,15 +355,13 @@ function AutofixPreviews({
           onClick={
             defined(singleRunId)
               ? () => {
-                  if (hasAutofixPage(organization)) {
-                    navigate(
-                      makeSeerLocation({
-                        organization,
-                        groupId: group.id,
-                        query: location.query,
-                      })
-                    );
-                  }
+                  navigate(
+                    makeSeerLocation({
+                      organization,
+                      groupId: group.id,
+                      query: location.query,
+                    })
+                  );
                   openSingleRunChat(singleRunId);
                 }
               : openSeerDrawer

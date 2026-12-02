@@ -3,7 +3,6 @@ import {useCallback} from 'react';
 import type {AutofixExplorerStep} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {hasAutofixPage} from 'sentry/views/issueDetails/autofix/utils';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
 interface UseRethinkInChatOptions {
@@ -32,7 +31,6 @@ export function useRethinkInChat({
   );
 
   const isAvailable =
-    hasAutofixPage(organization) &&
     // The chat endpoint drops the question without this flag.
     organization.features.includes('seer-explorer-chat-prompts') &&
     isSeerExplorerEnabled(organization);

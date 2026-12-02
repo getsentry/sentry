@@ -58,7 +58,7 @@ export function SeerCommandPaletteActions({
     project
   );
 
-  const {openSeerDrawer} = useOpenSeerDrawer({group, project});
+  const {openSeerDrawer} = useOpenSeerDrawer({group});
 
   const {data: codingAgentResponse} = useQuery(
     organizationIntegrationsCodingAgents(organization)

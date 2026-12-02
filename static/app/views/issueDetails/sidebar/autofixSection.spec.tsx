@@ -356,30 +356,6 @@ describe('AutofixSection', () => {
     });
 
     it('opens the Autofix tab and the Explorer panel on Open Autofix', async () => {
-      const autofixPageOrganization = OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page'],
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${mockProject.organization.slug}/issues/${mockGroup.id}/autofix/`,
-        body: singleRunBody,
-      });
-
-      const {router} = render(
-        <AutofixSection group={mockGroup} project={mockProject} />,
-        {organization: autofixPageOrganization}
-      );
-
-      expect(await screen.findByText('Divides by zero')).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', {name: 'Open Autofix'}));
-
-      expect(mockOpenSeerExplorer).toHaveBeenCalledWith({runId: 776});
-      expect(router.location.pathname).toBe(
-        `/organizations/${autofixPageOrganization.slug}/issues/${mockGroup.id}/autofix/`
-      );
-    });
-
-    it('only opens the Explorer panel on Open Autofix without the Autofix tab', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${mockProject.organization.slug}/issues/${mockGroup.id}/autofix/`,
         body: singleRunBody,
@@ -394,6 +370,9 @@ describe('AutofixSection', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Open Autofix'}));
 
       expect(mockOpenSeerExplorer).toHaveBeenCalledWith({runId: 776});
+      expect(router.location.pathname).toBe(
+        `/organizations/${organization.slug}/issues/${mockGroup.id}/autofix/`
+      );
       expect(router.location.query.seerDrawer).toBeUndefined();
     });
 

@@ -91,8 +91,8 @@ describe('GroupAutofix', () => {
     });
   });
 
-  it('renders the autofix panel with the feature enabled', async () => {
-    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
+  it('renders the autofix panel', async () => {
+    renderPage(OrganizationFixture({hideAiFeatures: false}));
 
     // The toolbar renders in the issue navigation row, not in the tab.
     expect(
@@ -110,12 +110,7 @@ describe('GroupAutofix', () => {
       },
     });
 
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['seer-billing']}));
 
     // Starting a run would only fail without a subscription, so the upgrade
     // region replaces the start card.
@@ -138,12 +133,7 @@ describe('GroupAutofix', () => {
       body: ExplorerAutofixResponseFixture(),
     });
 
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['seer-billing']}));
 
     // The CTA replaces the start card, not the analysis an org already paid for.
     expect(
@@ -158,12 +148,7 @@ describe('GroupAutofix', () => {
       statusCode: 500,
     });
 
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['seer-billing']}));
 
     // A failed check reports no quota, which must not be read as "unsubscribed".
     expect(
@@ -173,12 +158,7 @@ describe('GroupAutofix', () => {
   });
 
   it('shows the start card when the org still has Autofix quota', async () => {
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['seer-billing']}));
 
     expect(
       await screen.findByRole('button', {name: 'Start Analysis'})
@@ -196,7 +176,7 @@ describe('GroupAutofix', () => {
       },
     });
 
-    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
+    renderPage(OrganizationFixture({hideAiFeatures: false}));
 
     expect(await screen.findByText('Finish Configuring Seer')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Set Up Seer'})).toHaveAttribute(
@@ -217,7 +197,7 @@ describe('GroupAutofix', () => {
       }),
     });
 
-    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
+    renderPage(OrganizationFixture({hideAiFeatures: false}));
 
     expect(await screen.findByText('Finish Configuring Seer')).toBeInTheDocument();
     expect(
@@ -238,12 +218,7 @@ describe('GroupAutofix', () => {
       },
     });
 
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-added'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['seer-added']}));
 
     expect(
       await screen.findByRole('button', {name: 'Start Analysis'})
@@ -265,7 +240,7 @@ describe('GroupAutofix', () => {
       body: ExplorerAutofixResponseFixture(),
     });
 
-    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
+    renderPage(OrganizationFixture({hideAiFeatures: false}));
 
     expect(
       await screen.findByText('The issue was caused by an unexpected value.')
@@ -279,7 +254,7 @@ describe('GroupAutofix', () => {
       statusCode: 500,
     });
 
-    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
+    renderPage(OrganizationFixture({hideAiFeatures: false}));
 
     expect(
       await screen.findByRole('button', {name: 'Start Analysis'})
@@ -287,22 +262,8 @@ describe('GroupAutofix', () => {
     expect(screen.queryByText('Finish Configuring Seer')).not.toBeInTheDocument();
   });
 
-  it('redirects to issue details without the autofix-page feature', async () => {
-    const {router} = renderPage(
-      OrganizationFixture({hideAiFeatures: false, features: []})
-    );
-
-    await waitFor(() => {
-      expect(router.location.pathname).toBe(
-        `/organizations/${orgSlug}/issues/${group.id}/`
-      );
-    });
-  });
-
   it('redirects when AI features are hidden for the organization', async () => {
-    const {router} = renderPage(
-      OrganizationFixture({hideAiFeatures: true, features: ['autofix-page']})
-    );
+    const {router} = renderPage(OrganizationFixture({hideAiFeatures: true}));
 
     await waitFor(() => {
       expect(router.location.pathname).toBe(

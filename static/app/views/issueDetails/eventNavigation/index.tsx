@@ -37,7 +37,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
 import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
 import {useAutofixPanel} from 'sentry/views/issueDetails/autofix/context';
-import {hasAutofixPage} from 'sentry/views/issueDetails/autofix/utils';
 import {useIssueDetails} from 'sentry/views/issueDetails/context';
 import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
@@ -100,10 +99,8 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
 
   useResizeObserver({ref: navigationRef, onResize: () => setSmallNav(checkNavIsSmall)});
 
-  // `autofix-page` rolls out with Seer, so the orgs that hide AI keep the
-  // dropdown rather than getting the tab list ahead of everyone else.
-  const showContentTabs =
-    hasAutofixPage(organization) && areAiFeaturesAllowed(organization);
+  // Orgs that hide AI keep the dropdown, since the tab list exists for Autofix.
+  const showContentTabs = areAiFeaturesAllowed(organization);
 
   // Autofix does not run on some issue types or on sample events, so those
   // issues get the tab list without an Autofix tab.

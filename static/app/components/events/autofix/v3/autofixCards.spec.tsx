@@ -193,7 +193,7 @@ describe('ArtifactCard', () => {
 
   describe('on the Autofix page', () => {
     const chatOrganization = OrganizationFixture({
-      features: ['autofix-page', 'seer-explorer-chat-prompts', 'seer-explorer'],
+      features: ['seer-explorer-chat-prompts', 'seer-explorer'],
       openMembership: true,
       hideAiFeatures: false,
     });
@@ -295,7 +295,7 @@ describe('ArtifactCard', () => {
         />,
         {
           organization: OrganizationFixture({
-            features: ['autofix-page', 'seer-explorer'],
+            features: ['seer-explorer'],
             openMembership: true,
             hideAiFeatures: false,
           }),

@@ -205,66 +205,6 @@ describe('groupDetails', () => {
     jest.restoreAllMocks();
   });
 
-  it.each(['button', 'Escape'])(
-    'keeps the Seer drawer closed after closing with %s',
-    async close => {
-      // Keep the real page/drawer lifecycle without rendering unrelated issue content.
-      jest
-        .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
-        .mockImplementation(MockComponent);
-      const organization = {...defaultInit.organization, hideAiFeatures: false};
-      const query = {
-        project: group.project.id,
-        statsPeriod: '14d',
-        seerDrawer: 'true',
-        seerDrawerAction: 'retry_code_changes',
-      };
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/issues/${group.id}/autofix/`,
-        body: {autofix: null},
-      });
-      MockApiClient.addMockResponse({
-        url: `/projects/${organization.slug}/${project.slug}/seer/preferences/`,
-        body: {code_mapping_repos: [], preference: null},
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/seer/onboarding-check/`,
-        body: {isSeerConfigured: false},
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/integrations/coding-agents/`,
-        body: {integrations: []},
-      });
-      MockApiClient.addMockResponse({
-        url: `/projects/${organization.slug}/${project.slug}/seer/repos/`,
-        body: [],
-      });
-      const {router} = createWrapper(
-        {
-          ...initialRouterConfig,
-          location: LocationFixture({...initialRouterConfig.location, query}),
-        },
-        organization
-      );
-
-      const closeButton = await screen.findByRole('button', {name: 'Close Drawer'});
-      if (close === 'button') {
-        await userEvent.click(closeButton);
-      } else {
-        await userEvent.keyboard('{Escape}');
-      }
-      await waitFor(() => {
-        expect(router.location.query).toEqual({
-          project: group.project.id,
-          statsPeriod: '14d',
-        });
-        expect(
-          screen.queryByRole('complementary', {name: 'Seer drawer'})
-        ).not.toBeInTheDocument();
-      });
-    }
-  );
-
   it('opens the drawer named in the drawer query param and removes it on close', async () => {
     jest
       .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
@@ -339,15 +279,11 @@ describe('groupDetails', () => {
     expect(await screen.findByLabelText('3 comments')).toBeInTheDocument();
   });
 
-  it('redirects legacy seerDrawer links to the autofix tab', async () => {
+  it('redirects seerDrawer links to the autofix tab', async () => {
     jest
       .spyOn(GroupDetailsLayoutModule, 'GroupDetailsLayout')
       .mockImplementation(MockComponent);
-    const organization = {
-      ...defaultInit.organization,
-      hideAiFeatures: false,
-      features: [...defaultInit.organization.features, 'autofix-page'],
-    };
+    const organization = {...defaultInit.organization, hideAiFeatures: false};
     const {router} = createWrapper(
       {
         ...initialRouterConfig,
