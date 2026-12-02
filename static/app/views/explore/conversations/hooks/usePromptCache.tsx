@@ -8,7 +8,7 @@ import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useComb
 
 interface PromptCacheConversation {
   conversationId: string;
-  projectId: number | null;
+  projectId: string | null;
   wastedUsd: number;
 }
 

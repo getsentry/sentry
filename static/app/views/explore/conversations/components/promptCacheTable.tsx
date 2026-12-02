@@ -87,7 +87,7 @@ function WorstConversations({row}: {row: PromptCacheRow}) {
       {row.topConversations.map(conversation => {
         const query = new URLSearchParams({referrer: 'prompt-cache-table'});
         if (conversation.projectId !== null) {
-          query.set('project', String(conversation.projectId));
+          query.set('project', conversation.projectId);
         }
         const to = normalizeUrl(
           `/organizations/${organization.slug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(conversation.conversationId)}/?${query.toString()}`

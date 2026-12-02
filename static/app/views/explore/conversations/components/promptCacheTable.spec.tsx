@@ -25,7 +25,7 @@ const ROW: PromptCacheRow = {
   monthlyWastedUsd: 540,
   monthlyWarmingSavingsUsd: 410,
   monthlyExtendedTtlSavingsUsd: 0,
-  topConversations: [{conversationId: 'conv-a', projectId: 7, wastedUsd: 1.5}],
+  topConversations: [{conversationId: 'conv-a', projectId: '7', wastedUsd: 1.5}],
 };
 
 function mockPromptCache(rows: PromptCacheRow[], truncated = false) {
