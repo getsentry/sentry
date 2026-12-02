@@ -16,12 +16,16 @@ import {
   webVitalScoreCountField,
   webVitalScoreField,
 } from 'sentry/views/dashboards/utils/webVitalTraceMetricFields';
+import {Referrer} from 'sentry/views/insights/browser/webVitals/referrers';
 import {MOBILE_BROWSER_TYPES} from 'sentry/views/insights/browser/webVitals/utils/deviceType';
 
 import {WebVitalsDetailPanel} from './webVitalsDetailPanel';
 
 const DESKTOP_FILTER = new MutableSearch('')
   .addFilterValueList('!browser.name', MOBILE_BROWSER_TYPES)
+  .formatString();
+const MOBILE_FILTER = new MutableSearch('')
+  .addFilterValueList('browser.name', MOBILE_BROWSER_TYPES)
   .formatString();
 const LCP_OPPORTUNITY =
   'equation|count(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond) * (1 - avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond))';
@@ -70,9 +74,18 @@ describe('WebVitalsDetailPanel', () => {
         }),
       })
     );
-    // Project performance score ring query
     expect(eventsMock).toHaveBeenNthCalledWith(
       2,
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] ${MOBILE_FILTER}`,
+        }),
+      })
+    );
+    // Project performance score ring query
+    expect(eventsMock).toHaveBeenNthCalledWith(
+      3,
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({
@@ -104,7 +117,7 @@ describe('WebVitalsDetailPanel', () => {
     );
     // Table query
     expect(eventsMock).toHaveBeenNthCalledWith(
-      3,
+      4,
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({
@@ -173,12 +186,21 @@ describe('WebVitalsDetailPanel', () => {
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({
-          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] browser.name:[Chrome] user.geo.subregion:[21,154]`,
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] user.geo.subregion:[21,154] browser.name:["Chrome Mobile"]`,
         }),
       })
     );
     expect(eventsMock).toHaveBeenNthCalledWith(
       3,
+      expect.anything(),
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] browser.name:[Chrome] user.geo.subregion:[21,154]`,
+        }),
+      })
+    );
+    expect(eventsMock).toHaveBeenNthCalledWith(
+      4,
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({
@@ -193,10 +215,35 @@ describe('WebVitalsDetailPanel', () => {
       expect.anything(),
       expect.objectContaining({
         query: expect.objectContaining({
-          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] user.geo.subregion:[21,154] browser.name:["Chrome Mobile"]`,
+          query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] browser.name:["Chrome Mobile"] user.geo.subregion:[21,154]`,
         }),
       })
     );
+  });
+
+  it("shows each device type's value in its tab", async () => {
+    for (const [filter, lcp] of [
+      [DESKTOP_FILTER, 1200],
+      [MOBILE_FILTER, 3400],
+    ] as const) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: [{'p75(browser.web_vital.lcp.value)': lcp}]},
+        match: [
+          MockApiClient.matchQuery({
+            referrer: Referrer.WEB_VITAL_PROJECT,
+            query: `span.op:[ui.interaction.click,ui.interaction.hover,ui.interaction.drag,ui.interaction.press,ui.webvital.cls,ui.webvital.lcp,pageload,""] ${filter}`,
+          }),
+        ],
+      });
+    }
+
+    render(<WebVitalsDetailPanel webVital="lcp" />, {organization});
+
+    expect(
+      await screen.findByRole('tab', {name: 'Desktop Web 1.20s'})
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Mobile Web 3.40s'})).toBeInTheDocument();
   });
 
   it('hides the device type tabs when the browser filter has one device type', async () => {

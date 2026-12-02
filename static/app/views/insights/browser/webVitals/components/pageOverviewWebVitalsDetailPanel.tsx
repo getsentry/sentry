@@ -33,7 +33,7 @@ import {
   parseAsScalar,
   parseAsSingleScalar,
 } from 'sentry/views/explore/queryParams/parsers';
-import {useProjectRawWebVitalsQuery} from 'sentry/views/insights/browser/webVitals/queries/rawWebVitalsQueries/useProjectRawWebVitalsQuery';
+import {useProjectRawWebVitalsByDeviceType} from 'sentry/views/insights/browser/webVitals/queries/rawWebVitalsQueries/useProjectRawWebVitalsQuery';
 import {getWebVitalScoresFromTableDataRow} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/getWebVitalScoresFromTableDataRow';
 import {useProjectWebVitalsScoresQuery} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/useProjectWebVitalsScoresQuery';
 import {useSpanSamplesCategorizedQuery} from 'sentry/views/insights/browser/webVitals/queries/useSpanSamplesCategorizedQuery';
@@ -43,6 +43,7 @@ import type {
   WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
 import {WEB_VITAL_TO_FIELD} from 'sentry/views/insights/browser/webVitals/types';
+import type {DeviceType} from 'sentry/views/insights/browser/webVitals/utils/deviceType';
 import {getBrowserTypesFromDashboardFilters} from 'sentry/views/insights/browser/webVitals/utils/getBrowserTypesFromDashboardFilters';
 import {decode as decodeBrowserTypes} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
 import {useProfileExists} from 'sentry/views/insights/browser/webVitals/utils/useProfileExists';
@@ -56,7 +57,11 @@ import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeade
 import {generateReplayLink} from 'sentry/views/performance/transactionSummary/utils';
 
 import {WebVitalStatusLineChart} from './charts/webVitalStatusLineChart';
-import {DeviceTypeDrawerHeader, useDeviceType} from './deviceTypeSelector';
+import {
+  DeviceTypeDrawerHeader,
+  formatWebVitalValue,
+  useDeviceType,
+} from './deviceTypeSelector';
 import {PerformanceBadge} from './performanceBadge';
 import {WebVitalDetailHeader} from './webVitalDescription';
 
@@ -175,7 +180,8 @@ export function PageOverviewWebVitalsDetailPanel({
   // Transaction filter can come from dashboard filters or URL (for insights module)
   const transaction = transactionFromDashboard || transactionParam || undefined;
 
-  const {data: projectData} = useProjectRawWebVitalsQuery({
+  const projectDataByDeviceType = useProjectRawWebVitalsByDeviceType({
+    canSelectDeviceType,
     transaction,
     browserTypes,
     deviceType,
@@ -354,9 +360,13 @@ export function PageOverviewWebVitalsDetailPanel({
 
   // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const webVitalScore = projectScore[`${webVital}Score`];
-  const webVitalValue = webVital
-    ? projectData?.[0]?.[`p75(${WEB_VITAL_TO_FIELD[webVital]})`]
-    : undefined;
+  const formatValue = (device: DeviceType) =>
+    webVital
+      ? formatWebVitalValue(
+          webVital,
+          projectDataByDeviceType[device]?.[0]?.[`p75(${WEB_VITAL_TO_FIELD[webVital]})`]
+        )
+      : undefined;
 
   return (
     <PageAlertProvider>
@@ -365,18 +375,13 @@ export function PageOverviewWebVitalsDetailPanel({
           value={deviceType}
           onChange={setDeviceType}
           canSelectDeviceType={canSelectDeviceType}
+          values={{desktop: formatValue('desktop'), mobile: formatValue('mobile')}}
         />
 
         <SampleDrawerBody>
           {webVital && (
             <WebVitalDetailHeader
-              value={
-                webVitalValue === undefined
-                  ? undefined
-                  : webVital === 'cls'
-                    ? webVitalValue?.toFixed(2)
-                    : getDuration(webVitalValue / 1000, {precision: 2, style: 'short'})
-              }
+              value={formatValue(deviceType)}
               webVital={webVital}
               score={webVitalScore}
             />
