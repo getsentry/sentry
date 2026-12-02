@@ -484,6 +484,30 @@ class GitHubIntegrationTest(IntegrationTestCase):
         ]
 
     @responses.activate
+    def test_get_repository_default_branch_uses_repo_endpoint(self) -> None:
+        with self.tasks():
+            self.assert_setup_flow()
+
+        integration = Integration.objects.get(provider=self.provider.key)
+        installation = get_installation_of_type(
+            GitHubIntegration, integration, self.organization.id
+        )
+        repo = self.create_repo(
+            project=self.project,
+            name="Test-Organization/example",
+            provider="integrations:github",
+            integration_id=integration.id,
+        )
+        responses.add(
+            responses.GET,
+            f"{self.base_url}/repos/Test-Organization/example",
+            json={"id": 10, "full_name": "Test-Organization/example", "default_branch": "main"},
+        )
+
+        assert installation.get_repository_default_branch(repo) == "main"
+        assert not any("/search/repositories" in call.request.url for call in responses.calls)
+
+    @responses.activate
     def test_get_repositories_accessible_only(self) -> None:
         """accessible_only+query filters cached repo list locally."""
         with self.tasks():
