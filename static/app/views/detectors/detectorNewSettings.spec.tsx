@@ -210,6 +210,60 @@ describe('DetectorEdit', () => {
     await waitFor(() => expect(mockCreateDetector).toHaveBeenCalled());
   });
 
+  it('renders a window of project options and can select a project outside it', async () => {
+    const projects = Array.from({length: 100}, (_, index) =>
+      ProjectFixture({
+        id: String(index + 2),
+        slug: `test-project-${index}`,
+        organization,
+        isMember: index < 50,
+      })
+    );
+    ProjectsStore.loadInitialData([project, ...projects]);
+
+    // jsdom has no layout. Give the virtualized menu a viewport.
+    const offsetHeight = jest
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute('data-index') ? 36 : 300;
+      });
+
+    try {
+      render(<DetectorNewSettings />, {
+        organization: OrganizationFixture({
+          ...organization,
+          features: [...organization.features, 'preprod-size-monitors-frontend'],
+        }),
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {detectorType: 'preprod_size_analysis', project: project.id},
+          },
+        },
+      });
+
+      const projectInput = await screen.findByRole('textbox', {name: 'Select Project'});
+      const projectSection = screen.getByText(/Choose a Project/).closest('section')!;
+      await userEvent.click(within(projectSection).getByText(project.slug));
+      expect(projectInput).toHaveFocus();
+      expect(projectInput).toHaveValue('');
+      expect(screen.getAllByRole('menuitemradio').length).toBeLessThan(30);
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'test-project-99'})
+      ).not.toBeInTheDocument();
+
+      await userEvent.keyboard('test-project-99');
+      await userEvent.click(
+        await screen.findByRole('menuitemradio', {name: 'test-project-99'})
+      );
+      expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
+      expect(within(projectSection).getByText('test-project-99')).toBeInTheDocument();
+    } finally {
+      offsetHeight.mockRestore();
+    }
+  });
+
   it('shows a permission error when no project is writable', () => {
     const readOnlyOrganization = OrganizationFixture({
       ...organization,
@@ -1504,12 +1558,27 @@ describe('DetectorEdit', () => {
       });
 
       const create = screen.getByRole('button', {name: 'Create Monitor'});
-      await userEvent.click(create);
-
+      const highThreshold = screen.getByRole('spinbutton', {name: 'High priority'});
       expect(await screen.findByText('At least one threshold is required')).toBeVisible();
+      expect(highThreshold).toHaveAttribute('aria-invalid', 'true');
+      expect(create).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(create);
       expect(createDetector).not.toHaveBeenCalled();
 
+      await userEvent.type(highThreshold, '1');
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
+      expect(create).toHaveAttribute('aria-disabled', 'false');
+      await userEvent.clear(highThreshold);
+      expect(await screen.findByText('At least one threshold is required')).toBeVisible();
+      expect(create).toHaveAttribute('aria-disabled', 'true');
+
       await userEvent.type(screen.getByRole('spinbutton', {name: 'Low priority'}), '0');
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
+      expect(create).toHaveAttribute('aria-disabled', 'false');
       await userEvent.click(create);
 
       await waitFor(() => {
@@ -1544,8 +1613,10 @@ describe('DetectorEdit', () => {
             query: {
               detectorType: 'preprod_size_analysis',
               draft: JSON.stringify({
+                lowThreshold: '0',
                 measurement: 'download_size',
                 name: 'Shared app size',
+                thresholdType: 'absolute',
               }),
             },
           },
@@ -1556,6 +1627,14 @@ describe('DetectorEdit', () => {
         await screen.findByRole('heading', {name: 'Shared app size'})
       ).toBeInTheDocument();
       expect(screen.getByRole('radio', {name: 'Download Size'})).toBeChecked();
+      expect(screen.getByRole('spinbutton', {name: 'Low priority'})).toHaveValue(0);
+      expect(screen.getByRole('button', {name: 'Create Monitor'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      );
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
     });
   });
 

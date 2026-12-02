@@ -1,5 +1,6 @@
 import {useTheme} from '@emotion/react';
 
+import {useStore} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 
 import {PreprodSearchBar} from 'sentry/components/preprod/preprodSearchBar';
@@ -23,6 +24,7 @@ import {STATUS_CHECK_ALLOWED_FILTER_KEYS} from 'sentry/views/settings/project/pr
 import {MobileBuildDetectSection} from './detectSection';
 import {PREPROD_DETECTOR_DRAFT_SCHEMA} from './mobileBuildDraftConfig';
 import {
+  getRequiredThresholdError,
   PREPROD_DEFAULT_FORM_DATA,
   PreprodDetectorFormContext,
   preprodFormDataToEndpointPayload,
@@ -91,11 +93,16 @@ export function NewPreprodDetectorForm({
       ? preprodSavedDetectorToFormData(duplicateDetector)
       : PREPROD_DEFAULT_FORM_DATA,
   });
+  const disabledCreate = useStore(
+    form.store,
+    state => getRequiredThresholdError(state.values)?.message
+  );
 
   return (
     <PreprodDetectorFormContext.Provider value={form}>
       <NewDetectorLayout
         form={form}
+        disabledCreate={disabledCreate}
         breadcrumbs={<DetectorFormBreadcrumbs form={form} fields={{name: 'name'}} />}
       >
         <MobileBuildDetectorForm />

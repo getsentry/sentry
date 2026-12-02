@@ -96,14 +96,16 @@ function useFocusRestore(ref: React.RefObject<HTMLElement | null>) {
   }, [isDisabledByAutoSave]);
 }
 
-type FieldState = {indicator: React.ReactNode};
+type FieldState = {indicator: React.ReactNode; status: React.ReactNode};
 
 export function BaseField<T extends HTMLElement>({
   children,
   disabled,
   ref: refProp,
+  statusInChildren,
 }: BaseFieldProps<T> & {
   children: (props: FieldChildrenProps<T>, state: FieldState) => React.ReactNode;
+  statusInChildren?: boolean;
 }) {
   const autoSaveContext = useAutoSaveContext();
   const indicator = useAutoSaveIndicator();
@@ -113,6 +115,7 @@ export function BaseField<T extends HTMLElement>({
   const hintTextId = useHintTextId();
   useScrollToHash(field.name, ref);
   useFocusRestore(ref);
+  const status = <FieldMeta.Status disabled={disabled} />;
 
   return (
     <Flex gap="sm" align="center">
@@ -127,10 +130,10 @@ export function BaseField<T extends HTMLElement>({
           name: field.name,
           id: fieldId,
         },
-        {indicator}
+        {indicator, status: statusInChildren ? status : null}
       )}
 
-      <FieldMeta.Status disabled={disabled} />
+      {!statusInChildren && status}
     </Flex>
   );
 }
