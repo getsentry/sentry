@@ -810,13 +810,74 @@ class ProjectPreprodSnapshotTest(APITestCase):
         assert response.status_code == 200
         head_artifact = PreprodArtifact.objects.get(id=response.data["artifactId"])
         assert head_artifact.commit_comparison is not None
-        assert head_artifact.commit_comparison.base_repo_name == repo_name
+        assert head_artifact.commit_comparison.base_repo_name is None
 
         comparison = PreprodSnapshotComparison.objects.get(
             head_snapshot_metrics__preprod_artifact=head_artifact,
             base_snapshot_metrics=base_metrics,
         )
         assert comparison.state == PreprodSnapshotComparison.State.PENDING
+        mock_compare_snapshots.apply_async.assert_called_once_with(
+            kwargs={
+                "project_id": self.project.id,
+                "org_id": self.org.id,
+                "head_artifact_id": head_artifact.id,
+                "base_artifact_id": base_artifact.id,
+            }
+        )
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.compare_snapshots")
+    def test_base_upload_triggers_comparison_for_waiting_head_without_base_repo_name(
+        self, mock_compare_snapshots: MagicMock, mock_get_session: MagicMock
+    ) -> None:
+        head_sha = "a" * 40
+        base_sha = "b" * 40
+        repo_name = "owner/repo"
+        app_id = "com.example.app"
+        images = {
+            "img1": {
+                "content_hash": "img1",
+                "display_name": "Screen 1",
+                "width": 375,
+                "height": 812,
+            },
+        }
+        url = self._get_create_url()
+
+        head_response = self.client.post(
+            url,
+            {
+                "app_id": app_id,
+                "head_sha": head_sha,
+                "base_sha": base_sha,
+                "provider": "github",
+                "head_repo_name": repo_name,
+                "head_ref": "feature-branch",
+                "images": images,
+            },
+            format="json",
+        )
+
+        assert head_response.status_code == 200
+        mock_compare_snapshots.apply_async.assert_not_called()
+        head_artifact = PreprodArtifact.objects.get(id=head_response.data["artifactId"])
+
+        base_response = self.client.post(
+            url,
+            {
+                "app_id": app_id,
+                "head_sha": base_sha,
+                "provider": "github",
+                "head_repo_name": repo_name,
+                "head_ref": "main",
+                "images": images,
+            },
+            format="json",
+        )
+
+        assert base_response.status_code == 200
+        base_artifact = PreprodArtifact.objects.get(id=base_response.data["artifactId"])
         mock_compare_snapshots.apply_async.assert_called_once_with(
             kwargs={
                 "project_id": self.project.id,

@@ -868,7 +868,7 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
         provider = data.get("provider")
         head_repo_name = data.get("head_repo_name")
         head_ref = data.get("head_ref")
-        base_repo_name = data.get("base_repo_name") or head_repo_name
+        base_repo_name = data.get("base_repo_name")
         base_ref = data.get("base_ref")
         pr_number = data.get("pr_number")
 
@@ -1067,12 +1067,13 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 logger.exception("Failed to record bundles_per_commit metric")
 
         comparison_starting = False
-        if base_sha and base_repo_name:
+        lookup_base_repo_name = base_repo_name or head_repo_name
+        if base_sha and lookup_base_repo_name:
             try:
                 base_artifact = find_base_snapshot_artifact(
                     organization_id=project.organization_id,
                     base_sha=base_sha,
-                    base_repo_name=base_repo_name,
+                    base_repo_name=lookup_base_repo_name,
                     project_id=project.id,
                     app_id=artifact.app_id,
                     artifact_type=artifact.artifact_type,
