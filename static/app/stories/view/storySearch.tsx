@@ -18,7 +18,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {StoryTreeNode} from './storyTree';
 import {
   COMPONENT_SUBCATEGORY_CONFIG,
-  isTreeSection,
   SECTION_CONFIG,
   SECTION_ORDER,
   useStoryHierarchy,
@@ -184,12 +183,8 @@ export function StorySearch() {
         continue;
       }
 
-      const nodes =
-        section === 'core'
-          ? data.stories.flatMap(folder => folder.flat())
-          : isTreeSection(section)
-            ? data.stories.flatMap(tree => tree.flat())
-            : data.stories;
+      const nodes = data.stories.flatMap(node => node.flat());
+
       result.push({
         key: section,
         label: SECTION_CONFIG[section].label,
