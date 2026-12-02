@@ -203,7 +203,7 @@ describe('Thresholds', () => {
       }
     );
 
-    await userEvent.hover(screen.getByTestId('more-information'));
+    await userEvent.hover(screen.getByText('Interval'));
 
     expect(
       await screen.findByText(

@@ -1,17 +1,19 @@
+import {useId} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {IconWarning} from '@sentry/icons/warning';
 import {parseAsJson} from 'nuqs';
 import {z} from 'zod';
 
-import {Flex} from '@sentry/scraps/layout';
+import {InfoText} from '@sentry/scraps/info';
+import {InputGroup} from '@sentry/scraps/input';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Radio} from '@sentry/scraps/radio';
+import {Select} from '@sentry/scraps/select';
+import {Text} from '@sentry/scraps/text';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {CircleIndicator} from 'sentry/components/circleIndicator';
-import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
-import {FieldWrapper} from 'sentry/components/forms/fieldGroup/fieldWrapper';
-import type {NumberFieldProps} from 'sentry/components/forms/fields/numberField';
-import {NumberField} from 'sentry/components/forms/fields/numberField';
-import type {SelectFieldProps} from 'sentry/components/forms/fields/selectField';
-import {SelectField} from 'sentry/components/forms/fields/selectField';
 import type {Polarity} from 'sentry/components/percentChange';
 import {t} from 'sentry/locale';
 import {getThresholdUnitSelectOptions} from 'sentry/views/dashboards/utils';
@@ -34,15 +36,23 @@ type ThresholdsStepProps = {
   thresholdTimeWindowDisabled?: boolean;
 };
 
+type ThresholdInputProps = {
+  'aria-label': string;
+  disabled?: boolean;
+  error?: string;
+  placeholder?: string;
+  value?: number | '';
+};
+
 type ThresholdRowProp = {
   color: string;
-  maxInputProps: NumberFieldProps;
-  minInputProps: NumberFieldProps;
+  maxInputProps: ThresholdInputProps;
+  minInputProps: ThresholdInputProps;
   unitOptions: Array<{label: string; value: string}>;
-  unitSelectProps: SelectFieldProps<any>;
+  unitSelectProps: {'aria-label': string; value: string; disabled?: boolean};
   maxKey?: ThresholdMaxKeys;
   onThresholdChange?: (maxKey: ThresholdMaxKeys, value: string) => void;
-  onUnitChange?: (maxKey: ThresholdMaxKeys, value: string) => void;
+  onUnitChange?: (unit: string) => void;
 };
 
 enum ThresholdMaxKeys {
@@ -95,6 +105,34 @@ const THRESHOLD_TIME_WINDOW_OPTIONS = [
   {value: '1d', label: t('1 day')},
 ];
 
+function ThresholdInput({
+  error,
+  value,
+  onChange,
+  ...props
+}: ThresholdInputProps & {onChange?: (value: string) => void}) {
+  return (
+    <Container width="200px">
+      <InputGroup>
+        <InputGroup.Input
+          {...props}
+          type="number"
+          value={value ?? ''}
+          aria-invalid={!!error}
+          onChange={e => onChange?.(e.target.value)}
+        />
+        {error ? (
+          <InputGroup.TrailingItems>
+            <Tooltip title={error} position="bottom" offset={8} forceVisible skipWrapper>
+              <IconWarning variant="danger" size="sm" />
+            </Tooltip>
+          </InputGroup.TrailingItems>
+        ) : null}
+      </InputGroup>
+    </Container>
+  );
+}
+
 function ThresholdRow({
   color,
   minInputProps,
@@ -114,16 +152,18 @@ function ThresholdRow({
   return (
     <Flex align="center" gap="xl">
       <CircleIndicator color={color} size={WIDGET_INDICATOR_SIZE} />
-      <StyledNumberField {...minInputProps} inline={false} disabled />
+      <ThresholdInput {...minInputProps} disabled />
       {t('to')}
-      <StyledNumberField onChange={handleChange} {...maxInputProps} inline={false} />
+      <ThresholdInput {...maxInputProps} onChange={handleChange} />
       {unitOptions.length > 0 && (
-        <StyledSelectField
-          {...unitSelectProps}
-          onChange={onUnitChange}
-          options={unitOptions}
-          inline={false}
-        />
+        <Container minWidth="150px">
+          <Select
+            {...unitSelectProps}
+            placeholder="--"
+            options={unitOptions}
+            onChange={option => onUnitChange?.(option.value)}
+          />
+        </Container>
       )}
     </Flex>
   );
@@ -143,6 +183,7 @@ export function Thresholds({
   thresholdTimeWindowDisabled = false,
 }: ThresholdsStepProps) {
   const theme = useTheme();
+  const thresholdTimeWindowId = useId();
   const maxOneValue = thresholdsConfig?.max_values?.[ThresholdMaxKeys.MAX_1] ?? '';
   const maxTwoValue = thresholdsConfig?.max_values?.[ThresholdMaxKeys.MAX_2] ?? '';
   const unit = thresholdsConfig?.unit ?? dataUnit;
@@ -170,86 +211,84 @@ export function Thresholds({
   const thresholdRowProps: ThresholdRowProp[] = [
     {
       maxKey: ThresholdMaxKeys.MAX_1,
-      minInputProps: {name: 'firstMinimum', value: 0, 'aria-label': 'First Minimum'},
+      minInputProps: {value: 0, 'aria-label': t('First Minimum')},
       maxInputProps: {
-        name: 'firstMaximum',
         value: maxOneValue,
-        'aria-label': 'First Maximum',
+        'aria-label': t('First Maximum'),
         error: errors?.max1,
       },
       color: bottomColor,
       unitOptions,
-      unitSelectProps: {name: 'First unit select', value: unit},
+      unitSelectProps: {'aria-label': t('First Unit'), value: unit},
     },
     {
       maxKey: ThresholdMaxKeys.MAX_2,
-      minInputProps: {
-        name: 'secondMinimum',
-        value: maxOneValue,
-        'aria-label': 'Second Minimum',
-      },
+      minInputProps: {value: maxOneValue, 'aria-label': t('Second Minimum')},
       maxInputProps: {
-        name: 'secondMaximum',
         value: maxTwoValue,
-        'aria-label': 'Second Maximum',
+        'aria-label': t('Second Maximum'),
         error: errors?.max2,
       },
       color: middleColor,
       unitOptions,
-      unitSelectProps: {name: 'Second unit select', value: unit, disabled: true},
+      unitSelectProps: {'aria-label': t('Second Unit'), value: unit, disabled: true},
     },
     {
-      minInputProps: {
-        name: 'thirdMinimum',
-        value: maxTwoValue,
-        'aria-label': 'Third Minimum',
-      },
+      minInputProps: {value: maxTwoValue, 'aria-label': t('Third Minimum')},
       maxInputProps: {
-        name: 'thirdMaximum',
         disabled: true,
         placeholder: t('No max'),
-        'aria-label': 'Third Maximum',
+        'aria-label': t('Third Maximum'),
       },
       color: topColor,
       unitOptions,
-      unitSelectProps: {name: 'Third unit select', value: unit, disabled: true},
+      unitSelectProps: {'aria-label': t('Third Unit'), value: unit, disabled: true},
     },
   ];
 
   return (
-    <ThresholdsContainer>
-      <RadioGroup
-        label={t('Preferred polarity')}
-        value={preferredPolarity || '-'}
-        onChange={value => onPolarityChange?.(value)}
-        orientInline
-        choices={[
-          ['-', t('Lower is better')],
-          ['+', t('Higher is better')],
-        ]}
-      />
+    <Stack gap="xl" paddingTop="md">
+      <Flex role="radiogroup" aria-label={t('Preferred polarity')} gap="2xl">
+        <Flex as="label" gap="sm" align="center" margin="0">
+          <Radio
+            name="preferredPolarity"
+            checked={preferredPolarity !== '+'}
+            onChange={() => onPolarityChange?.('-')}
+          />
+          <Text bold={false}>{t('Lower is better')}</Text>
+        </Flex>
+        <Flex as="label" gap="sm" align="center" margin="0">
+          <Radio
+            name="preferredPolarity"
+            checked={preferredPolarity === '+'}
+            onChange={() => onPolarityChange?.('+')}
+          />
+          <Text bold={false}>{t('Higher is better')}</Text>
+        </Flex>
+      </Flex>
       {showThresholdTimeWindow && (
-        <StyledThresholdTimeWindowField
-          name="thresholdTimeWindow"
-          label={t('Interval')}
-          help={t(
-            'Threshold values are defined for this interval and scale to match the dashboard interval.'
-          )}
-          showHelpInTooltip
-          value={thresholdTimeWindow}
-          disabled={thresholdTimeWindowDisabled}
-          onChange={(value: unknown) => {
-            if (typeof value !== 'string') {
-              return;
+        <Stack gap="md" width="200px">
+          <Text as="label" htmlFor={thresholdTimeWindowId} bold={false}>
+            <InfoText
+              title={t(
+                'Threshold values are defined for this interval and scale to match the dashboard interval.'
+              )}
+            >
+              {t('Interval')}
+            </InfoText>
+          </Text>
+          <Select
+            id={thresholdTimeWindowId}
+            value={thresholdTimeWindow}
+            disabled={thresholdTimeWindowDisabled}
+            options={thresholdTimeWindowOptions}
+            onChange={option =>
+              onThresholdTimeWindowChange?.(
+                option.value === FIXED_THRESHOLD_TIME_WINDOW ? undefined : option.value
+              )
             }
-
-            onThresholdTimeWindowChange?.(
-              value === FIXED_THRESHOLD_TIME_WINDOW ? undefined : value
-            );
-          }}
-          options={thresholdTimeWindowOptions}
-          inline={false}
-        />
+          />
+        </Stack>
       )}
       {thresholdRowProps.map((props, index) => (
         <ThresholdRow
@@ -259,33 +298,9 @@ export function Thresholds({
           key={index}
         />
       ))}
-    </ThresholdsContainer>
+    </Stack>
   );
 }
-
-const ThresholdsContainer = styled('div')`
-  display: flex;
-  flex-direction: column;
-  gap: ${p => p.theme.space.xl};
-  margin-top: ${p => p.theme.space.md};
-
-  ${FieldWrapper} {
-    padding: 0;
-    border-bottom: none;
-  }
-`;
-
-const StyledNumberField = styled(NumberField)`
-  width: 200px;
-`;
-
-const StyledSelectField = styled(SelectField)`
-  min-width: 150px;
-`;
-
-const StyledThresholdTimeWindowField = styled(SelectField)`
-  width: 200px;
-`;
 
 export const HighlightedText = styled('span')`
   font-family: ${p => p.theme.font.family.mono};
