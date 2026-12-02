@@ -62,7 +62,6 @@ from sentry.notifications.notifications.activity.resolved_in_release import (
 from sentry.notifications.notifications.activity.unassigned import UnassignedActivityNotification
 from sentry.notifications.notifications.activity.unresolved import UnresolvedActivityNotification
 from sentry.notifications.notifications.base import BaseNotification
-from sentry.notifications.platform.rollout import NotificationRolloutService
 from sentry.notifications.platform.types import SLACK_PROVIDERS, NotificationSource
 from sentry.notifications.utils.open_period import open_period_start_for_group
 from sentry.silo.base import SiloMode
@@ -255,17 +254,13 @@ class SlackService:
                     group_ids=[group.id],
                 )
 
-        # Also query platform threads for issue alerts sent via notification platform. Only orgs in
-        # a platform rollout tier have them, so skip the query for everyone else. This checks the
-        # tier, not the per-send random rollout rate, so replies reach every existing thread.
-        platform_threads = NotificationThread.objects.none()
-        if NotificationRolloutService(organization=group.organization).has_feature_flag_access():
-            platform_threads = NotificationThread.objects.filter(
-                object_type=NotificationThreadObjectType.GROUP,
-                object_id=group.id,
-                key_type=NotificationSource.ISSUE.value,
-                provider_key__in=SLACK_PROVIDERS,
-            )
+        # Also query platform threads for issue alerts sent via notification platform.
+        platform_threads = NotificationThread.objects.filter(
+            object_type=NotificationThreadObjectType.GROUP,
+            object_id=group.id,
+            key_type=NotificationSource.ISSUE.value,
+            provider_key__in=SLACK_PROVIDERS,
+        )
         if use_open_period_start:
             # The platform thread key stores the open period start as an ISO string
             platform_threads = platform_threads.filter(

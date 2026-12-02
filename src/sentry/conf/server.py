@@ -537,6 +537,7 @@ CSP_SCRIPT_SRC = [
     "'self'",
     "'unsafe-inline'",
     "'report-sample'",
+    "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
     "'self'",
@@ -601,6 +602,10 @@ CSP_REPORT_ONLY = True
 COOP_ENABLED = False
 COOP_REPORT_ONLY = True
 COOP_REPORT_TO: str | None = None
+
+NEL_REPORT_TO: str | None = None
+NEL_SUCCESS_FRACTION = 0.0
+NEL_FAILURE_FRACTION = 1.0
 
 TRUSTED_TYPES_ENABLED = False
 TRUSTED_TYPES_POLICIES: list[str] = []
@@ -1063,10 +1068,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "send-beacon": {
         "task": "selfhosted:sentry.tasks.send_beacon",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
-    },
-    "send-ping": {
-        "task": "selfhosted:sentry.tasks.send_ping",
-        "schedule": crontab("*/1", "*", "*", "*", "*"),
     },
     "cadence-tick": {
         "task": "cadence:sentry.cadence.tasks.cadence_tick",
@@ -2922,6 +2923,9 @@ SENTRY_AWS_LAMBDA_CLOUDFORMATION_URL: str = ""
 SENTRY_PAGERDUTY_APP_ID: str = ""
 SENTRY_CURSOR_ORIGIN_APP_ID: str = ""
 SENTRY_SYSTEM_INTERNAL_URL_PREFIX: str = ""
+# Replaces the stored sentry:system-token. Every process in a deployment must
+# share one value, because one process mints the token and another verifies it.
+SENTRY_SYSTEM_TOKEN: str = ""
 SENTRY_SYMBOLICATOR_ENABLED: bool = False
 SENTRY_SYMBOLICATOR_OPTIONS: dict[str, Any] = {"url": "http://127.0.0.1:3021"}
 SENTRY_SYMBOLSERVER_ENABLED: bool = False
@@ -3452,6 +3456,12 @@ SENTRY_PROJECT_COUNTER_STATEMENT_TIMEOUT = 1000
 SENTRY_EXTRA_WORKERS: MutableSequence[str] = []
 
 SAMPLED_DEFAULT_RATE = 0.00075
+
+# Sample rate for backend traces that continue a sampled trace from sentry-cli. The CLI
+# and the bundler plugins that drive it sample every trace, and one upload fans out into
+# many chunk-upload and assemble requests and tasks, so inheriting their decision uses
+# unnecessary span quota.
+SENTRY_CLI_APM_SAMPLING: float = 1 if DEBUG else SAMPLED_DEFAULT_RATE
 
 # A set of extra URLs to sample
 ADDITIONAL_SAMPLED_URLS: dict[str, float] = {}

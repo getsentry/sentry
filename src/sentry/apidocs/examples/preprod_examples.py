@@ -36,6 +36,7 @@ _BASE_RESPONSE = {
     "baseBuildId": None,
     "baseAppInfo": None,
     "comparisons": None,
+    "status": None,
 }
 
 

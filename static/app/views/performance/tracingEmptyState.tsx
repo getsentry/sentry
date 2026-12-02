@@ -1,4 +1,4 @@
-import {type ReactNode, useEffect} from 'react';
+import {type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {createSerializer, parseAsInteger, parseAsString} from 'nuqs';
 import {useStore} from 'zustand';
@@ -21,10 +21,7 @@ import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingSt
 import {useLoadGettingStarted} from 'sentry/components/onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
 import {ManualSetupSteps} from 'sentry/components/productEmptyState/manualSetupSteps';
 import {ProductEmptyState} from 'sentry/components/productEmptyState/productEmptyState';
-import {
-  withoutPerformanceSupport,
-  withPerformanceOnboarding,
-} from 'sentry/data/platformCategories';
+import {withoutPerformanceSupport} from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -37,6 +34,7 @@ import {Tab} from 'sentry/views/explore/hooks/useTab';
 
 import {traceAnalytics} from './traceDetails/traceAnalytics';
 import {useFirstTrace} from './useFirstTrace';
+import {useTrackTracingOnboardingViewed} from './useTrackTracingOnboardingViewed';
 
 const TRACING_BENEFITS = [
   t('See related errors, logs, replays, and metrics alongside each trace'),
@@ -224,26 +222,14 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
     productType: 'performance',
   });
 
-  useEffect(() => {
-    if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
-      return;
-    }
-    traceAnalytics.trackTracingOnboarding(organization, {
-      platform: currentPlatform.id,
-      project_id: project.id,
-      supports_onboarding_checklist: withPerformanceOnboarding.has(currentPlatform.id),
-      supports_performance: !noPerformanceSupport,
-      variant: 'agent_handoff',
-    });
-  }, [
+  useTrackTracingOnboardingViewed({
     currentPlatform,
-    isLoading,
-    dsn,
-    projectKeyId,
+    isReady: !isLoading && !!dsn && !!projectKeyId,
     organization,
-    noPerformanceSupport,
-    project.id,
-  ]);
+    project,
+    supportsPerformance: !noPerformanceSupport,
+    variant: 'agent_handoff',
+  });
 
   if (isLoading) {
     return <LoadingIndicator />;

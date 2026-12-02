@@ -7,9 +7,8 @@ const productionEntryPoints = [
   'components/core/*/index.tsx',
   // very dynamically imported
   'gettingStartedDocs/**/*.{js,ts,tsx}',
-  // --- we should be able to get rid of those: ---
-  // todo find out how chartcuterie works
-  'chartcuterie/**/*.{js,ts,tsx}',
+  // entry point used from build-chartcuterie.ts
+  'chartcuterie/config.tsx',
 ];
 
 // Scoped configs reuse the test package's dependencies. Parse the shared config

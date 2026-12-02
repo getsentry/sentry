@@ -36,13 +36,13 @@ env:
   SNUBA_NO_WORKERS: 1
   COLLECT_COVERAGE: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
   ACCEPTANCE_COVERAGE_DB: .artifacts/acceptance.coverage
-  ACCEPTANCE_COVERAGE_CACHE_PREFIX: acceptance-coverage-
+  ACCEPTANCE_COVERAGE_ARTIFACT: acceptance-coverage
 
 jobs:
   files-changed:
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'merge_group'
     name: detect what files changed
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 3
     permissions:
       contents: read
@@ -77,6 +77,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 10
     permissions:
+      actions: read # reads acceptance-coverage's artifact from another run
       contents: read
       pull-requests: read
     outputs:
@@ -92,19 +93,36 @@ jobs:
         id: changed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files \
-            --paginate | python3 .github/workflows/scripts/parse-pr-files.py >> "$GITHUB_OUTPUT"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 .github/workflows/scripts/list-pr-files.py
 
-      # The newest coverage that acceptance-coverage saved on master. The key
-      # never matches, so the prefix picks the newest. Without coverage,
+      # The newest coverage that acceptance-coverage uploaded on master. It is
+      # an artifact, not a cache entry, because pull request caches fill the
+      # repository's cache limit and evict it within hours. Without coverage,
       # Python changes run the whole suite.
-      - name: Restore acceptance coverage
-        uses: actions/cache/restore@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+      - name: Find acceptance coverage
+        id: coverage-run
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          path: ${{ env.ACCEPTANCE_COVERAGE_DB }}
-          key: ${{ env.ACCEPTANCE_COVERAGE_CACHE_PREFIX }}latest
-          restore-keys: ${{ env.ACCEPTANCE_COVERAGE_CACHE_PREFIX }}
+          script: |
+            const {findAcceptanceCoverageRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/find-acceptance-coverage-run.ts`
+            );
+            await findAcceptanceCoverageRun({
+              github,
+              context,
+              core,
+              artifactName: process.env.ACCEPTANCE_COVERAGE_ARTIFACT,
+            });
+
+      - name: Download acceptance coverage
+        if: steps.coverage-run.outputs.run-id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ env.ACCEPTANCE_COVERAGE_ARTIFACT }}
+          run-id: ${{ steps.coverage-run.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: .artifacts/
 
       - name: Select tests
         id: select
@@ -137,8 +155,7 @@ jobs:
       !(needs.select-tests.outputs.selected == 'true' && needs.select-tests.outputs.shard-count == '0')
     needs: [files-changed, select-tests]
     name: acceptance
-    # Arm runners on pull requests only; master stays on amd64 for now.
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     permissions:
       contents: read
@@ -159,8 +176,7 @@ jobs:
       PYTHONHASHSEED: '0'
       XDIST_PER_WORKER_SNUBA: '1'
       XDIST_WORKERS: '3'
-      # Arm pull requests and x64 master test against the same Chrome build.
-      # 156.0.8078.47 is what the x64 image shipped when this was pinned.
+      # The Arm runner image ships no Chrome, so acceptance pins one build.
       CHROME_FOR_TESTING_VERSION: '156.0.8078.47'
       CHROME_FOR_TESTING_DIR: /home/runner/.cache/chrome-for-testing
       DEVSERVICES_MODE: acceptance-ci
@@ -183,7 +199,7 @@ jobs:
       # Pulling and starting the services is the slowest part of the setup, so
       # start it before anything else. It only needs uv and the checkout.
       # "Setup sentry env" then waits for it instead of starting it again.
-      - uses: astral-sh/setup-uv@884ad927a57e558e7a70b92f2bccf9198a4be546 # v6
+      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
         with:
           version: '0.13.7'
           enable-cache: false
@@ -380,7 +396,7 @@ jobs:
           pattern: acceptance-coverage-shard-*
           path: .artifacts/shards
 
-      - uses: astral-sh/setup-uv@884ad927a57e558e7a70b92f2bccf9198a4be546 # v6
+      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
         with:
           version: '0.13.7'
           enable-cache: false
@@ -389,19 +405,21 @@ jobs:
       - name: Combine shard coverage
         run: uvx --from "coverage==$COVERAGE_VERSION" coverage combine --rcfile=/dev/null --data-file="$ACCEPTANCE_COVERAGE_DB" .artifacts/shards/*/acceptance.coverage
 
-      # select-tests restores the newest of these.
-      - name: Save acceptance coverage
-        uses: actions/cache/save@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+      # select-tests downloads the newest of these.
+      - name: Upload combined coverage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
+          name: ${{ env.ACCEPTANCE_COVERAGE_ARTIFACT }}
           path: ${{ env.ACCEPTANCE_COVERAGE_DB }}
-          key: ${{ env.ACCEPTANCE_COVERAGE_CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
 
   acceptance-required-checks:
     # this is a required check so we need this job to always run and report a status.
     if: always()
     name: Acceptance
     needs: [acceptance, files-changed]
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 3
     steps:
       - name: Check for failures

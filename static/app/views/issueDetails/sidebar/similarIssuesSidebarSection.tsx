@@ -3,13 +3,12 @@ import {Flex} from '@sentry/scraps/layout';
 import * as SidebarSection from 'sentry/components/sidebarSection';
 import {t} from 'sentry/locale';
 import {useLocation} from 'sentry/utils/useLocation';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+import {makeIssueDrawerLocation} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {ViewButton} from './viewButton';
 
 export function SimilarIssuesSidebarSection() {
-  const {baseUrl} = useGroupDetailsRoute();
   const location = useLocation();
 
   return (
@@ -19,10 +18,7 @@ export function SimilarIssuesSidebarSection() {
       </SidebarSection.Title>
       <ViewButton
         aria-label={t('View Similar Issues')}
-        to={{
-          pathname: `${baseUrl}${TabPaths[Tab.SIMILAR_ISSUES]}`,
-          query: location.query,
-        }}
+        to={makeIssueDrawerLocation({drawer: IssueDrawer.SIMILAR_ISSUES, location})}
         replace
         preventScrollReset
       >
