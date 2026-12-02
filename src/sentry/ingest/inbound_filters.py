@@ -658,7 +658,11 @@ def _release_matcher(name: str) -> _ConditionMatcher:
     return _ConditionMatcher(TEXT_OPERATORS | COMPARISON_OPERATORS, match)
 
 
+# Relay resolves this path for every item type. `<namespace>.client_ip` is the same address
+# for the item types of one namespace only.
 _client_ip_matcher = _cidr_matcher("envelope.client_ip")
+
+_EVERY_IP_ADDRESS = ["0.0.0.0/0", "::/0"]
 
 
 # Each negated operator and the operator it negates. The negation wraps the whole match of
@@ -683,16 +687,14 @@ def _negation(
     the field is kept too.
     """
     negation: NotCondition = {"op": "not", "inner": matcher.match(negated, values)}
-    if ConditionOperator.GLOB not in matcher.operators:
-        # The client IP belongs to the envelope, which every item type has.
-        return negation
-    return {"op": "and", "inner": [matcher.match(ConditionOperator.GLOB, ["*"]), negation]}
+    if ConditionOperator.GLOB in matcher.operators:
+        carries_field = matcher.match(ConditionOperator.GLOB, ["*"])
+    else:
+        carries_field = matcher.match(ConditionOperator.CIDR, _EVERY_IP_ADDRESS)
+    return {"op": "and", "inner": [carries_field, negation]}
 
 
-_CONDITION_MATCHERS: Mapping[
-    ConditionType,
-    _ConditionMatcher | Mapping[DataType, _ConditionMatcher],
-] = {
+_CONDITION_MATCHERS: Mapping[ConditionType, Mapping[DataType, _ConditionMatcher]] = {
     ConditionType.ERROR_TYPE: {
         DataType.ERROR: _text_matcher(_custom_error_type_condition),
     },
@@ -717,7 +719,13 @@ _CONDITION_MATCHERS: Mapping[
         DataType.METRIC: _field_matcher("trace_metric.attributes.sentry.environment.value"),
         DataType.SPAN: _field_matcher("span.attributes.sentry.environment.value"),
     },
-    ConditionType.IP_ADDRESS: _client_ip_matcher,
+    ConditionType.IP_ADDRESS: {
+        DataType.ALL: _client_ip_matcher,
+        DataType.ERROR: _cidr_matcher("event.client_ip"),
+        DataType.LOG: _cidr_matcher("log.client_ip"),
+        DataType.METRIC: _cidr_matcher("trace_metric.client_ip"),
+        DataType.SPAN: _cidr_matcher("span.client_ip"),
+    },
     # Relay fills the geo from the client IP before filtering, unless the SDK sent one.
     ConditionType.GEO_COUNTRY_CODE: {
         DataType.ERROR: _field_matcher("event.user.geo.country_code"),
@@ -755,10 +763,9 @@ def _any_condition_matcher(matchers: Sequence[_ConditionMatcher]) -> _ConditionM
 
 def _matcher(condition_type: ConditionType, data_type: DataType) -> _ConditionMatcher | None:
     spec = _CONDITION_MATCHERS[condition_type]
-    if isinstance(spec, _ConditionMatcher):
-        return spec
-    if data_type is not DataType.ALL:
-        return spec.get(data_type)
+    matcher = spec.get(data_type)
+    if matcher is not None or data_type is not DataType.ALL:
+        return matcher
     if set(spec) != _SINGLE_DATA_TYPES:
         return None
     return _any_condition_matcher(list(spec.values()))
@@ -782,8 +789,7 @@ def get_supported_condition_types(
 
 def get_supported_operators(condition_type: ConditionType) -> list[ConditionOperator]:
     """The operators a condition type takes, the same on every data type that carries it."""
-    spec = _CONDITION_MATCHERS[condition_type]
-    matchers = [spec] if isinstance(spec, _ConditionMatcher) else list(spec.values())
+    matchers = _CONDITION_MATCHERS[condition_type].values()
     operators = frozenset.intersection(*(matcher.operators for matcher in matchers))
     return [operator for operator in ConditionOperator if operator in operators]
 
