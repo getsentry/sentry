@@ -8,6 +8,7 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
@@ -77,7 +78,16 @@ export function CronRulesEdit({onChangeTitle, project, organization}: Props) {
       <MonitorForm
         monitor={monitor}
         apiMethod="PUT"
-        apiEndpoint={`/projects/${organization.slug}/${projectId}/monitors/${monitor.slug}/`}
+        apiEndpoint={getApiUrl(
+          '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
+          {
+            path: {
+              organizationIdOrSlug: organization.slug,
+              projectIdOrSlug: projectId,
+              monitorIdOrSlug: monitor.slug,
+            },
+          }
+        )}
         onSubmitSuccess={onSubmitSuccess}
       />
     </Layout.Main>

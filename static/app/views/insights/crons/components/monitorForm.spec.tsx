@@ -14,13 +14,14 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
+import {toast} from '@sentry/scraps/toast';
+
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {useOwners} from 'sentry/utils/useOwners';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {ScheduleType} from 'sentry/views/insights/crons/types';
 
 import {MonitorForm} from './monitorForm';
-
-jest.mock('sentry/utils/useOwners');
 
 describe('MonitorForm', () => {
   const organization = OrganizationFixture();
@@ -29,52 +30,53 @@ describe('MonitorForm', () => {
   const team = TeamFixture({slug: 'test-team'});
   const {project} = initializeOrg({organization});
 
-  beforeEach(() => {
-    ProjectsStore.loadInitialData([project]);
-
-    jest
-      .mocked(useOwners)
-      .mockReturnValue({
-        fetching: false,
-        members: [member.user!],
-        onMemberSearch: jest.fn(),
-        onTeamSearch: jest.fn(),
-        teams: [team],
-      });
+  const createEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/monitors/', {
+    path: {organizationIdOrSlug: organization.slug},
   });
 
-  it.isKnownFlake(
-    'shows validation errors on required sibling fields after first field change',
-    async () => {
-      render(
-        <MonitorForm
-          apiMethod="POST"
-          apiEndpoint={`/organizations/${organization.slug}/monitors/`}
-          onSubmitSuccess={jest.fn()}
-        />,
-        {organization}
-      );
+  beforeEach(() => {
+    OrganizationStore.onUpdate(organization, {replace: true});
+    ProjectsStore.loadInitialData([project]);
 
-      // Initially no validation error tooltips should be rendered
-      expect(document.querySelectorAll('[data-tooltip]')).toHaveLength(0);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/members/`,
+      body: [member],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/teams/`,
+      body: [team],
+    });
+  });
 
-      // Change one field (schedule) to trigger first-change validation
-      const schedule = screen.getByRole('textbox', {name: 'Crontab Schedule'});
-      await userEvent.clear(schedule);
-      await userEvent.type(schedule, '5 * * * *');
+  it('shows validation errors on required fields when saving', async () => {
+    const submitMock = MockApiClient.addMockResponse({
+      url: createEndpoint,
+      method: 'POST',
+    });
 
-      // Validation error tooltips should now appear on other required empty fields
-      await waitFor(() => {
-        expect(document.querySelectorAll('[data-tooltip]').length).toBeGreaterThan(0);
-      });
-    }
-  );
-
-  it.isKnownFlake('displays human readable schedule', async () => {
     render(
       <MonitorForm
         apiMethod="POST"
-        apiEndpoint={`/organizations/${organization.slug}/monitors/`}
+        apiEndpoint={createEndpoint}
+        onSubmitSuccess={jest.fn()}
+      />,
+      {organization}
+    );
+
+    await userEvent.clear(screen.getByRole('textbox', {name: 'Crontab Schedule'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    expect(await screen.findByText('Enter a name')).toBeInTheDocument();
+    expect(screen.getByText('Select a project')).toBeInTheDocument();
+    expect(screen.getByText('Enter a crontab schedule.')).toBeInTheDocument();
+    expect(submitMock).not.toHaveBeenCalled();
+  });
+
+  it('displays human readable schedule', async () => {
+    render(
+      <MonitorForm
+        apiMethod="POST"
+        apiEndpoint={createEndpoint}
         onSubmitSuccess={jest.fn()}
       />,
       {organization}
@@ -90,12 +92,10 @@ describe('MonitorForm', () => {
   it('submits a new monitor', async () => {
     const mockHandleSubmitSuccess = jest.fn();
 
-    const apiEndpont = `/organizations/${organization.slug}/monitors/`;
-
     render(
       <MonitorForm
         apiMethod="POST"
-        apiEndpoint={apiEndpont}
+        apiEndpoint={createEndpoint}
         onSubmitSuccess={mockHandleSubmitSuccess}
       />,
       {organization}
@@ -129,42 +129,109 @@ describe('MonitorForm', () => {
       '2'
     );
 
-    const ownerSelect = screen.getByRole('combobox', {name: 'Owner'});
-    await selectEvent.select(ownerSelect, 'John Smith');
+    await selectEvent.select(screen.getByRole('combobox', {name: 'Owner'}), 'John Smith');
 
-    const submitMock = MockApiClient.addMockResponse({url: apiEndpont, method: 'POST'});
+    const submitMock = MockApiClient.addMockResponse({
+      url: createEndpoint,
+      method: 'POST',
+      body: MonitorFixture({project}),
+    });
 
     await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
-    const config = {
-      checkinMargin: '5',
-      maxRuntime: '20',
-      failureIssueThreshold: '4',
-      recoveryThreshold: '2',
-      schedule: '5 * * * *',
-      scheduleType: 'crontab',
-      timezone: 'America/Los_Angeles',
-    };
-
+    await waitFor(() => {
+      expect(mockHandleSubmitSuccess).toHaveBeenCalled();
+    });
     expect(submitMock).toHaveBeenCalledWith(
-      expect.anything(),
+      createEndpoint,
       expect.objectContaining({
         data: {
           name: 'My Monitor',
           project: 'project-slug',
           owner: `user:${member.user?.id}`,
-          config,
+          config: {
+            checkinMargin: 5,
+            maxRuntime: 20,
+            failureIssueThreshold: 4,
+            recoveryThreshold: 2,
+            schedule: '5 * * * *',
+            scheduleType: 'crontab',
+            timezone: 'America/Los_Angeles',
+          },
         },
       })
     );
-
-    expect(mockHandleSubmitSuccess).toHaveBeenCalled();
   });
 
-  it.isKnownFlake('prefills with an existing monitor', async () => {
-    const monitor = MonitorFixture({project});
+  it('submits an interval schedule without a timezone', async () => {
+    render(
+      <MonitorForm
+        apiMethod="POST"
+        apiEndpoint={createEndpoint}
+        onSubmitSuccess={jest.fn()}
+      />,
+      {organization}
+    );
 
-    const apiEndpont = `/projects/${organization.slug}/${monitor.project.slug}/monitors/${monitor.slug}/`;
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'My Monitor');
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Project'}),
+      project.slug
+    );
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Schedule Type'}),
+      'Interval'
+    );
+
+    const frequency = screen.getByRole('spinbutton', {name: 'Interval Frequency'});
+    await userEvent.clear(frequency);
+    await userEvent.type(frequency, '2');
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Interval Type'}),
+      'hours'
+    );
+
+    const submitMock = MockApiClient.addMockResponse({
+      url: createEndpoint,
+      method: 'POST',
+      body: MonitorFixture({project}),
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => {
+      expect(submitMock).toHaveBeenCalledWith(
+        createEndpoint,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            config: {
+              checkinMargin: null,
+              maxRuntime: null,
+              failureIssueThreshold: null,
+              recoveryThreshold: null,
+              schedule: [2, 'hour'],
+              scheduleType: 'interval',
+            },
+          }),
+        })
+      );
+    });
+  });
+
+  it('prefills with an existing monitor', async () => {
+    const monitor = MonitorFixture({project});
+    const mockHandleSubmitSuccess = jest.fn();
+
+    const apiEndpoint = getApiUrl(
+      '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
+      {
+        path: {
+          organizationIdOrSlug: organization.slug,
+          projectIdOrSlug: monitor.project.slug,
+          monitorIdOrSlug: monitor.slug,
+        },
+      }
+    );
 
     if (monitor.config.schedule_type !== ScheduleType.CRONTAB) {
       throw new Error('Fixture is not crontab');
@@ -173,9 +240,9 @@ describe('MonitorForm', () => {
     render(
       <MonitorForm
         monitor={monitor}
-        apiMethod="POST"
-        apiEndpoint={apiEndpont}
-        onSubmitSuccess={jest.fn()}
+        apiMethod="PUT"
+        apiEndpoint={apiEndpoint}
+        onSubmitSuccess={mockHandleSubmitSuccess}
       />,
       {organization}
     );
@@ -214,12 +281,10 @@ describe('MonitorForm', () => {
 
     // Ownership
     await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Owner'}));
-    const ownerOption = screen.getByRole('option', {name: member.user?.name});
+    const ownerOption = await screen.findByRole('option', {name: member.user?.name});
     expect(ownerOption).toHaveAttribute('aria-selected', 'true');
     await userEvent.keyboard('{Escape}');
 
-    expect(screen.queryByRole('textbox', {name: 'Notify'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox', {name: 'Environment'})).not.toBeInTheDocument();
     expect(
       screen.getByRole('link', {name: 'Customize notification configuration in Alerts'})
     ).toHaveAttribute(
@@ -227,11 +292,11 @@ describe('MonitorForm', () => {
       `/organizations/${organization.slug}/issues/alerts/rules/${monitor.project.slug}/${monitor.config.alert_rule_id}/`
     );
 
-    const submitMock = MockApiClient.addMockResponse({url: apiEndpont, method: 'POST'});
-
-    // Monitor form is not submitable until something is changed
-    const submitButton = screen.getByRole('button', {name: 'Save Changes'});
-    expect(submitButton).toBeDisabled();
+    const submitMock = MockApiClient.addMockResponse({
+      url: apiEndpoint,
+      method: 'PUT',
+      body: monitor,
+    });
 
     // Change Failure Tolerance
     await userEvent.clear(screen.getByRole('spinbutton', {name: 'Failure Tolerance'}));
@@ -240,40 +305,147 @@ describe('MonitorForm', () => {
       '10'
     );
 
-    await userEvent.click(submitButton);
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
 
-    // XXX(epurkhiser): When the values are loaded directly from the
-    // monitor they come in as numbers, when changed via the toggles they
-    // are translated to strings :(
-    const config = {
-      maxRuntime: monitor.config.max_runtime,
-      checkinMargin: monitor.config.checkin_margin,
-      recoveryThreshold: monitor.config.recovery_threshold,
-      schedule: monitor.config.schedule,
-      scheduleType: monitor.config.schedule_type,
-      timezone: monitor.config.timezone,
-      failureIssueThreshold: '10',
-    };
-
+    await waitFor(() => {
+      expect(mockHandleSubmitSuccess).toHaveBeenCalledWith(monitor);
+    });
     expect(submitMock).toHaveBeenCalledWith(
-      expect.anything(),
+      apiEndpoint,
       expect.objectContaining({
         data: {
           name: monitor.name,
           slug: monitor.slug,
           project: monitor.project.slug,
           owner: `user:${member.user?.id}`,
-          config,
+          config: {
+            maxRuntime: monitor.config.max_runtime,
+            checkinMargin: monitor.config.checkin_margin,
+            recoveryThreshold: monitor.config.recovery_threshold,
+            schedule: monitor.config.schedule,
+            scheduleType: monitor.config.schedule_type,
+            timezone: monitor.config.timezone,
+            failureIssueThreshold: 10,
+          },
         },
       })
     );
+  });
+
+  it('shows nested config errors from the server on their fields', async () => {
+    const monitor = MonitorFixture({project});
+    const errorToast = jest.spyOn(toast, 'error');
+    const apiEndpoint = getApiUrl(
+      '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
+      {
+        path: {
+          organizationIdOrSlug: organization.slug,
+          projectIdOrSlug: monitor.project.slug,
+          monitorIdOrSlug: monitor.slug,
+        },
+      }
+    );
+    MockApiClient.addMockResponse({
+      url: apiEndpoint,
+      method: 'PUT',
+      statusCode: 400,
+      body: {
+        slug: ['The slug "my-monitor" is already in use.'],
+        config: {schedule: ['Schedule is invalid']},
+      },
+    });
+
+    render(
+      <MonitorForm
+        monitor={monitor}
+        apiMethod="PUT"
+        apiEndpoint={apiEndpoint}
+        onSubmitSuccess={jest.fn()}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    expect(await screen.findByText('Schedule is invalid')).toBeInTheDocument();
+    expect(
+      screen.getByText('The slug "my-monitor" is already in use.')
+    ).toBeInTheDocument();
+    expect(errorToast).not.toHaveBeenCalled();
+  });
+
+  it('shows slug errors on the name when creating a monitor', async () => {
+    MockApiClient.addMockResponse({
+      url: createEndpoint,
+      method: 'POST',
+      statusCode: 400,
+      body: {slug: ['The slug "my-monitor" is already in use.']},
+    });
+
+    render(
+      <MonitorForm
+        apiMethod="POST"
+        apiEndpoint={createEndpoint}
+        onSubmitSuccess={jest.fn()}
+      />,
+      {organization}
+    );
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'My Monitor');
+    await selectEvent.select(
+      screen.getByRole('combobox', {name: 'Project'}),
+      project.slug
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    expect(
+      await screen.findByText('The slug "my-monitor" is already in use.')
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', {name: 'Slug'})).not.toBeInTheDocument();
+  });
+
+  it('shows request errors without a field in a toast', async () => {
+    const monitor = MonitorFixture({project});
+    const errorToast = jest.spyOn(toast, 'error');
+    const apiEndpoint = getApiUrl(
+      '/projects/$organizationIdOrSlug/$projectIdOrSlug/monitors/$monitorIdOrSlug/',
+      {
+        path: {
+          organizationIdOrSlug: organization.slug,
+          projectIdOrSlug: monitor.project.slug,
+          monitorIdOrSlug: monitor.slug,
+        },
+      }
+    );
+    MockApiClient.addMockResponse({
+      url: apiEndpoint,
+      method: 'PUT',
+      statusCode: 400,
+      body: {detail: 'Monitor limit reached'},
+    });
+
+    render(
+      <MonitorForm
+        monitor={monitor}
+        apiMethod="PUT"
+        apiEndpoint={apiEndpoint}
+        onSubmitSuccess={jest.fn()}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() => {
+      expect(errorToast).toHaveBeenCalledWith('Monitor limit reached');
+    });
   });
 
   it('filters non-ASCII characters from crontab schedule', async () => {
     render(
       <MonitorForm
         apiMethod="POST"
-        apiEndpoint={`/organizations/${organization.slug}/monitors/`}
+        apiEndpoint={createEndpoint}
         onSubmitSuccess={jest.fn()}
       />,
       {organization}
@@ -283,11 +455,9 @@ describe('MonitorForm', () => {
 
     // Fire a single change event with mixed ASCII and non-ASCII characters.
     // Using fireEvent.change instead of userEvent.type avoids cursor desync
-    // caused by transformInput changing the controlled input's value mid-type.
+    // caused by the input dropping characters from the controlled value mid-type.
     fireEvent.change(schedule, {target: {value: '5 * * * *😀中文'}});
 
-    // Non-ASCII characters should be filtered out, leaving only valid ASCII
-    // Wait for any validation/tooltip updates to complete
     await waitFor(() => {
       expect(schedule).toHaveValue('5 * * * *');
     });
