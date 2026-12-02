@@ -129,7 +129,7 @@ class Command(BaseCommand):
                         )
                     )
                 self.stdout.write(f"Processed {len(results)} token(s)...")
-        except Exception:
+        except Exception as e:
             # Each token commits on its own, so show what ran before the failure.
             self.stderr.write("Stopped early. Tokens processed before the error:")
             self._print_revocation_summary(results)
@@ -138,7 +138,10 @@ class Command(BaseCommand):
                 "as already_inactive (personal tokens as not_found, since they're deleted), "
                 "and their pending notices are sent."
             )
-            raise
+            # Re-raising would let the SDK report the traceback, whose frame locals
+            # hold plaintext tokens. Django handles CommandError without reporting
+            # it. Only the type is shown, since database errors can quote values.
+            raise CommandError(f"Stopped early: {type(e).__name__}") from None
         return results
 
     def _print_revocation_summary(self, results: Sequence[TokenResult]) -> None:

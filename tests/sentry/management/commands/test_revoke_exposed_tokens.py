@@ -1,13 +1,16 @@
 import os
 import tempfile
 from io import StringIO
+from unittest.mock import patch
 
 import pytest
 from django.core import mail
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import DatabaseError
 
 from sentry.models.orgauthtoken import OrgAuthToken
+from sentry.security.exposed_tokens import TokenResult, revoke_exposed_tokens
 from sentry.security.models.exposedtokenrevocation import (
     REFERENCE_MAX_LENGTH,
     ExposedTokenNotificationStatus,
@@ -116,6 +119,34 @@ class RevokeExposedTokensCommandTest(TestCase):
         with pytest.raises(CommandError):
             self.run_command("--file", self.path, "--resend-notices")
         assert not mail.outbox
+
+    def test_failure_mid_run_raises_without_tokens(self) -> None:
+        def fail_on_second(
+            tokens: list[str], *, reference: str, source: str | None, dry_run: bool
+        ) -> list[TokenResult]:
+            if tokens != [self.plaintext]:
+                # Database errors can quote the values they failed on.
+                raise DatabaseError(f"Key (token)=({tokens[0]}) already exists")
+            return revoke_exposed_tokens(
+                tokens, reference=reference, source=source, dry_run=dry_run
+            )
+
+        with (
+            patch(
+                "sentry.management.commands.revoke_exposed_tokens.revoke_exposed_tokens",
+                side_effect=fail_on_second,
+            ),
+            pytest.raises(CommandError) as excinfo,
+        ):
+            self.run_command("--file", self.path, "--execute")
+
+        # A CommandError is handled by Django instead of reaching the SDK, and the
+        # original error, whose traceback holds the plaintext tokens, isn't chained.
+        assert str(excinfo.value) == "Stopped early: DatabaseError"
+        assert excinfo.value.__cause__ is None
+        assert excinfo.value.__suppress_context__
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is not None
 
     def test_both_forms_of_a_user_token_count_once(self) -> None:
         with outbox_runner():
