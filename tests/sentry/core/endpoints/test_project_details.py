@@ -1917,6 +1917,7 @@ class FilterListUpdatedByTest(APITestCase):
     features = [
         "organizations:inbound-filters-v2",
         "projects:custom-inbound-filters",
+        "organizations:inbound-filters-updated-by",
         "organizations:ourlogs-ingestion",
         "organizations:tracemetrics-ingestion",
     ]
@@ -1981,6 +1982,20 @@ class FilterListUpdatedByTest(APITestCase):
         )
 
         self.save_options(self.project, {"filters:error_messages": "TypeError*"})
+
+        self.assert_user_editor(self.editors_by_legacy_filter(self.project)["error-message"])
+
+    def test_saving_a_filter_list_without_the_updated_by_flag_records_the_acting_user(
+        self,
+    ) -> None:
+        # The flag only hides `updatedBy` in responses; the editor is recorded either way.
+        without_flag = [f for f in self.features if f != "organizations:inbound-filters-updated-by"]
+        with self.feature(without_flag):
+            self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                options={"filters:error_messages": "TypeError*"},
+            )
 
         self.assert_user_editor(self.editors_by_legacy_filter(self.project)["error-message"])
 
