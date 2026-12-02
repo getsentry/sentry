@@ -1,6 +1,7 @@
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useMutation, useQuery} from '@tanstack/react-query';
+import {z} from 'zod';
 
 import sentryPattern from 'sentry-images/pattern/sentry-pattern.png';
 
@@ -20,14 +21,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import type {OptionResponse, OptionValue} from 'sentry/views/admin/options';
-import {
-  emailSchema,
-  getBooleanValue,
-  getStringValue,
-  isOptionRequired,
-  textSchema,
-  urlSchema,
-} from 'sentry/views/admin/options';
 
 type InstallWizardProps = {onConfigured: () => void};
 
@@ -53,7 +46,6 @@ function InstallWizardForm({
   const show = (key: string) => shownKeys.has(key);
   const showSection = (section: string) =>
     [...shownKeys].some(key => key.startsWith(`${section}.`));
-  const required = (key: string) => isOptionRequired(options[key]);
 
   const mutation = useMutation({
     mutationFn: (data: Record<string, OptionValue>) =>
@@ -77,33 +69,30 @@ function InstallWizardForm({
     // option key and the field name.
     defaultValues: {
       system: {
-        'url-prefix': getStringValue(
-          options['system.url-prefix'],
-          `${document.location.protocol}//${document.location.host}`
+        'url-prefix': String(
+          options['system.url-prefix']?.value ??
+            `${document.location.protocol}//${document.location.host}`
         ),
-        'admin-email': getStringValue(
-          options['system.admin-email'],
-          ConfigStore.get('user').email
+        'admin-email': String(
+          options['system.admin-email']?.value ?? ConfigStore.get('user').email
         ),
       },
       mail: {
-        from: getStringValue(
-          options['mail.from'],
-          `sentry@${document.location.hostname}`
+        from: String(
+          options['mail.from']?.value ?? `sentry@${document.location.hostname}`
         ),
-        host: getStringValue(options['mail.host'], 'localhost'),
-        port: getStringValue(options['mail.port'], '25'),
-        username: getStringValue(options['mail.username']),
-        password: getStringValue(options['mail.password']),
-        'use-tls': getBooleanValue(options['mail.use-tls']),
-        'use-ssl': getBooleanValue(options['mail.use-ssl']),
+        host: String(options['mail.host']?.value ?? 'localhost'),
+        port: String(options['mail.port']?.value ?? '25'),
+        username: String(options['mail.username']?.value ?? ''),
+        password: String(options['mail.password']?.value ?? ''),
+        'use-tls': Boolean(options['mail.use-tls']?.value),
+        'use-ssl': Boolean(options['mail.use-ssl']?.value),
       },
-      auth: {'allow-registration': getBooleanValue(options['auth.allow-registration'])},
+      auth: {'allow-registration': Boolean(options['auth.allow-registration']?.value)},
       beacon: {
-        anonymous: getStringValue(options['beacon.anonymous'], 'false'),
-        record_cpu_ram_usage: getStringValue(
-          options['beacon.record_cpu_ram_usage'],
-          'true'
+        anonymous: String(options['beacon.anonymous']?.value ?? 'false'),
+        record_cpu_ram_usage: String(
+          options['beacon.record_cpu_ram_usage']?.value ?? 'true'
         ),
       },
     },
@@ -135,7 +124,12 @@ function InstallWizardForm({
               {show('system.url-prefix') && (
                 <form.AppField
                   name="system.url-prefix"
-                  validators={{onDynamic: urlSchema(required('system.url-prefix'))}}
+                  validators={{
+                    onDynamic: z.url({
+                      protocol: /^https?$/,
+                      error: t('Enter a valid HTTP or HTTPS URL'),
+                    }),
+                  }}
                 >
                   {field => (
                     <field.Layout.Row
@@ -143,7 +137,7 @@ function InstallWizardForm({
                       hintText={t(
                         'The root web address which is used to communicate with the Sentry backend.'
                       )}
-                      required={required('system.url-prefix')}
+                      required
                     >
                       <field.Input
                         type="url"
@@ -158,13 +152,18 @@ function InstallWizardForm({
               {show('system.admin-email') && (
                 <form.AppField
                   name="system.admin-email"
-                  validators={{onDynamic: emailSchema(required('system.admin-email'))}}
+                  validators={{
+                    onDynamic: z.email({
+                      pattern: z.regexes.html5Email,
+                      error: t('Enter a valid email address'),
+                    }),
+                  }}
                 >
                   {field => (
                     <field.Layout.Row
                       label={t('Admin Email')}
                       hintText={t('The technical contact for this Sentry installation.')}
-                      required={required('system.admin-email')}
+                      required
                     >
                       <field.Input
                         type="email"
@@ -184,7 +183,12 @@ function InstallWizardForm({
               {show('mail.from') && (
                 <form.AppField
                   name="mail.from"
-                  validators={{onDynamic: emailSchema(required('mail.from'))}}
+                  validators={{
+                    onDynamic: z.email({
+                      pattern: z.regexes.html5Email,
+                      error: t('Enter a valid email address'),
+                    }),
+                  }}
                 >
                   {field => (
                     <field.Layout.Row
@@ -192,7 +196,7 @@ function InstallWizardForm({
                       hintText={t(
                         'Email address to be used in From for all outbound email.'
                       )}
-                      required={required('mail.from')}
+                      required
                     >
                       <field.Input
                         type="email"
@@ -206,13 +210,10 @@ function InstallWizardForm({
               {show('mail.host') && (
                 <form.AppField
                   name="mail.host"
-                  validators={{onDynamic: textSchema(required('mail.host'))}}
+                  validators={{onDynamic: z.string().trim().min(1, t('Enter a value'))}}
                 >
                   {field => (
-                    <field.Layout.Row
-                      label={t('SMTP Host')}
-                      required={required('mail.host')}
-                    >
+                    <field.Layout.Row label={t('SMTP Host')} required>
                       <field.Input
                         placeholder="localhost"
                         value={field.state.value}
@@ -225,13 +226,10 @@ function InstallWizardForm({
               {show('mail.port') && (
                 <form.AppField
                   name="mail.port"
-                  validators={{onDynamic: textSchema(required('mail.port'))}}
+                  validators={{onDynamic: z.string().trim().min(1, t('Enter a value'))}}
                 >
                   {field => (
-                    <field.Layout.Row
-                      label={t('SMTP Port')}
-                      required={required('mail.port')}
-                    >
+                    <field.Layout.Row label={t('SMTP Port')} required>
                       <field.Input
                         placeholder="25"
                         value={field.state.value}
@@ -242,15 +240,9 @@ function InstallWizardForm({
                 </form.AppField>
               )}
               {show('mail.username') && (
-                <form.AppField
-                  name="mail.username"
-                  validators={{onDynamic: textSchema(required('mail.username'))}}
-                >
+                <form.AppField name="mail.username">
                   {field => (
-                    <field.Layout.Row
-                      label={t('SMTP Username')}
-                      required={required('mail.username')}
-                    >
+                    <field.Layout.Row label={t('SMTP Username')}>
                       <field.Input
                         value={field.state.value}
                         onChange={field.handleChange}
@@ -260,15 +252,9 @@ function InstallWizardForm({
                 </form.AppField>
               )}
               {show('mail.password') && (
-                <form.AppField
-                  name="mail.password"
-                  validators={{onDynamic: textSchema(required('mail.password'))}}
-                >
+                <form.AppField name="mail.password">
                   {field => (
-                    <field.Layout.Row
-                      label={t('SMTP Password')}
-                      required={required('mail.password')}
-                    >
+                    <field.Layout.Row label={t('SMTP Password')}>
                       {/* A real password field would hide the value with no way to
                           reveal it, so the admin couldn't confirm it is right. */}
                       <field.Input
@@ -282,10 +268,7 @@ function InstallWizardForm({
               {show('mail.use-tls') && (
                 <form.AppField name="mail.use-tls">
                   {field => (
-                    <field.Layout.Row
-                      label={t('Use STARTTLS? (exclusive with SSL)')}
-                      required={required('mail.use-tls')}
-                    >
+                    <field.Layout.Row label={t('Use STARTTLS? (exclusive with SSL)')}>
                       <field.Switch
                         checked={field.state.value}
                         onChange={field.handleChange}
@@ -297,10 +280,7 @@ function InstallWizardForm({
               {show('mail.use-ssl') && (
                 <form.AppField name="mail.use-ssl">
                   {field => (
-                    <field.Layout.Row
-                      label={t('Use SSL? (exclusive with STARTTLS)')}
-                      required={required('mail.use-ssl')}
-                    >
+                    <field.Layout.Row label={t('Use SSL? (exclusive with STARTTLS)')}>
                       <field.Switch
                         checked={field.state.value}
                         onChange={field.handleChange}
@@ -322,7 +302,6 @@ function InstallWizardForm({
                       hintText={t(
                         'Allow anyone to create an account and access this Sentry installation.'
                       )}
-                      required={required('auth.allow-registration')}
                     >
                       <field.Switch
                         checked={field.state.value}

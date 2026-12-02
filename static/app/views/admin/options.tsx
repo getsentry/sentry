@@ -1,6 +1,8 @@
-import {z} from 'zod';
+import {mutationOptions, type QueryClient} from '@tanstack/react-query';
 
-import {t} from 'sentry/locale';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 
 export type OptionValue = string | boolean;
 
@@ -23,17 +25,10 @@ export type OptionResponse = {
   value?: OptionValue | number | null;
 };
 
-export function isOptionRequired(option: OptionResponse | undefined) {
-  return Boolean(option?.field.required && !option.field.allowEmpty);
-}
-
-export function getStringValue(option: OptionResponse | undefined, fallback = '') {
-  return String(option?.value ?? fallback);
-}
-
-export function getBooleanValue(option: OptionResponse | undefined, fallback = false) {
-  return Boolean(option?.value ?? fallback);
-}
+export const optionsQueryOptions = apiOptions.as<Record<string, OptionResponse>>()(
+  '/internal/options/',
+  {staleTime: 0}
+);
 
 /**
  * Option keys contain dots, which the form treats as nested paths.
@@ -42,30 +37,29 @@ export function toFieldName(key: string) {
   return key.replaceAll('.', '_');
 }
 
-function withRequired(format: z.ZodType<string, string>, required: boolean) {
-  if (!required) {
-    return format.or(z.literal(''));
-  }
-  return z
-    .string()
-    .transform(value => value.trim())
-    .pipe(format);
-}
+/**
+ * Saves one option from its single-field form, and updates the cached options
+ * so the form resets to the saved value.
+ */
+export function updateOptionMutationOptions(queryClient: QueryClient, key: string) {
+  const fieldName = toFieldName(key);
 
-export function urlSchema(required: boolean) {
-  return withRequired(
-    z.url({protocol: /^https?$/, error: t('Enter a valid HTTP or HTTPS URL')}),
-    required
-  );
-}
-
-export function emailSchema(required: boolean) {
-  return withRequired(
-    z.email({pattern: z.regexes.html5Email, error: t('Enter a valid email address')}),
-    required
-  );
-}
-
-export function textSchema(required: boolean) {
-  return withRequired(z.string().min(1, t('Enter a value')), required);
+  return mutationOptions({
+    mutationFn: (data: Record<string, OptionValue>) =>
+      fetchMutation({
+        url: getApiUrl('/internal/options/'),
+        method: 'PUT',
+        data: {[key]: data[fieldName]},
+      }),
+    onSuccess: (_response, data) => {
+      queryClient.setQueryData(optionsQueryOptions.queryKey, previous => {
+        const value = data[fieldName];
+        const previousOption = previous?.json[key];
+        if (!previous || !previousOption || value === undefined) {
+          return previous;
+        }
+        return {...previous, json: {...previous.json, [key]: {...previousOption, value}}};
+      });
+    },
+  });
 }

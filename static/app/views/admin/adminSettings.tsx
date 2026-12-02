@@ -1,5 +1,5 @@
 import {Fragment, useEffect} from 'react';
-import {mutationOptions, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {AutoSaveForm, FieldGroup} from '@sentry/scraps/form';
@@ -10,27 +10,10 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {getApiUrl} from 'sentry/utils/api/getApiUrl';
-import {fetchMutation} from 'sentry/utils/queryClient';
 import {useLocation} from 'sentry/utils/useLocation';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
-import type {OptionResponse, OptionValue} from './options';
-import {
-  emailSchema,
-  getBooleanValue,
-  getStringValue,
-  isOptionRequired,
-  textSchema,
-  toFieldName,
-  urlSchema,
-} from './options';
-
-const optionsQueryOptions = apiOptions.as<Record<string, OptionResponse>>()(
-  '/internal/options/',
-  {staleTime: 0}
-);
+import {optionsQueryOptions, toFieldName, updateOptionMutationOptions} from './options';
 
 const disabledReasons: Record<string, string> = {
   diskPriority: t(
@@ -38,33 +21,6 @@ const disabledReasons: Record<string, string> = {
   ),
   smtpDisabled: t('SMTP mail has been disabled, so this option is unavailable'),
 };
-
-function useSaveOption() {
-  const queryClient = useQueryClient();
-
-  return (key: string) =>
-    mutationOptions({
-      mutationFn: (data: Record<string, OptionValue>) =>
-        fetchMutation({
-          url: getApiUrl('/internal/options/'),
-          method: 'PUT',
-          data: {[key]: data[toFieldName(key)]},
-        }),
-      onSuccess: (_response, data) => {
-        queryClient.setQueryData(optionsQueryOptions.queryKey, previous => {
-          const value = data[toFieldName(key)];
-          const previousOption = previous?.json[key];
-          if (!previous || !previousOption || value === undefined) {
-            return previous;
-          }
-          return {
-            ...previous,
-            json: {...previous.json, [key]: {...previousOption, value}},
-          };
-        });
-      },
-    });
-}
 
 export default function AdminSettings() {
   return (
@@ -77,7 +33,7 @@ export default function AdminSettings() {
 
 function AdminSettingsContent() {
   const {data, isPending, isError} = useQuery(optionsQueryOptions);
-  const saveOption = useSaveOption();
+  const queryClient = useQueryClient();
   const location = useLocation();
 
   useEffect(() => {
@@ -110,7 +66,6 @@ function AdminSettingsContent() {
     return <LoadingIndicator />;
   }
 
-  const required = (key: string) => isOptionRequired(data[key]);
   const disabled = (key: string) => {
     const meta = data[key]?.field;
     return meta?.disabled ? (disabledReasons[meta.disabledReason ?? ''] ?? true) : false;
@@ -123,13 +78,19 @@ function AdminSettingsContent() {
           <AutoSaveForm
             name="system_url-prefix"
             schema={z.object({
-              'system_url-prefix': urlSchema(required('system.url-prefix')),
+              'system_url-prefix': z.url({
+                protocol: /^https?$/,
+                error: t('Enter a valid HTTP or HTTPS URL'),
+              }),
             })}
-            initialValue={getStringValue(
-              data['system.url-prefix'],
-              `${document.location.protocol}//${document.location.host}`
+            initialValue={String(
+              data['system.url-prefix']?.value ??
+                `${document.location.protocol}//${document.location.host}`
             )}
-            mutationOptions={saveOption('system.url-prefix')}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'system.url-prefix'
+            )}
           >
             {field => (
               <field.Layout.Row
@@ -137,7 +98,7 @@ function AdminSettingsContent() {
                 hintText={t(
                   'The root web address which is used to communicate with the Sentry backend.'
                 )}
-                required={required('system.url-prefix')}
+                required
               >
                 <field.Input
                   type="url"
@@ -154,19 +115,24 @@ function AdminSettingsContent() {
           <AutoSaveForm
             name="system_admin-email"
             schema={z.object({
-              'system_admin-email': emailSchema(required('system.admin-email')),
+              'system_admin-email': z.email({
+                pattern: z.regexes.html5Email,
+                error: t('Enter a valid email address'),
+              }),
             })}
-            initialValue={getStringValue(
-              data['system.admin-email'],
-              ConfigStore.get('user').email
+            initialValue={String(
+              data['system.admin-email']?.value ?? ConfigStore.get('user').email
             )}
-            mutationOptions={saveOption('system.admin-email')}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'system.admin-email'
+            )}
           >
             {field => (
               <field.Layout.Row
                 label={t('Admin Email')}
                 hintText={t('The technical contact for this Sentry installation.')}
-                required={required('system.admin-email')}
+                required
               >
                 <field.Input
                   type="email"
@@ -183,19 +149,25 @@ function AdminSettingsContent() {
           <AutoSaveForm
             name="system_support-email"
             schema={z.object({
-              'system_support-email': emailSchema(required('system.support-email')),
+              'system_support-email': z
+                .email({
+                  pattern: z.regexes.html5Email,
+                  error: t('Enter a valid email address'),
+                })
+                .or(z.literal('')),
             })}
-            initialValue={getStringValue(
-              data['system.support-email'],
-              ConfigStore.get('user').email
+            initialValue={String(
+              data['system.support-email']?.value ?? ConfigStore.get('user').email
             )}
-            mutationOptions={saveOption('system.support-email')}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'system.support-email'
+            )}
           >
             {field => (
               <field.Layout.Row
                 label={t('Support Email')}
                 hintText={t('The support contact for this Sentry installation.')}
-                required={required('system.support-email')}
               >
                 <field.Input
                   type="email"
@@ -212,19 +184,25 @@ function AdminSettingsContent() {
           <AutoSaveForm
             name="system_security-email"
             schema={z.object({
-              'system_security-email': emailSchema(required('system.security-email')),
+              'system_security-email': z
+                .email({
+                  pattern: z.regexes.html5Email,
+                  error: t('Enter a valid email address'),
+                })
+                .or(z.literal('')),
             })}
-            initialValue={getStringValue(
-              data['system.security-email'],
-              ConfigStore.get('user').email
+            initialValue={String(
+              data['system.security-email']?.value ?? ConfigStore.get('user').email
             )}
-            mutationOptions={saveOption('system.security-email')}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'system.security-email'
+            )}
           >
             {field => (
               <field.Layout.Row
                 label={t('Security Email')}
                 hintText={t('The security contact for this Sentry installation.')}
-                required={required('system.security-email')}
               >
                 <field.Input
                   type="email"
@@ -244,8 +222,11 @@ function AdminSettingsContent() {
           <AutoSaveForm
             name="auth_allow-registration"
             schema={z.object({'auth_allow-registration': z.boolean()})}
-            initialValue={getBooleanValue(data['auth.allow-registration'])}
-            mutationOptions={saveOption('auth.allow-registration')}
+            initialValue={Boolean(data['auth.allow-registration']?.value)}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'auth.allow-registration'
+            )}
           >
             {field => (
               <field.Layout.Row
@@ -253,7 +234,6 @@ function AdminSettingsContent() {
                 hintText={t(
                   'Allow anyone to create an account and access this Sentry installation.'
                 )}
-                required={required('auth.allow-registration')}
               >
                 <field.Switch
                   checked={field.state.value}
@@ -267,11 +247,12 @@ function AdminSettingsContent() {
         {data['auth.ip-rate-limit'] && (
           <AutoSaveForm
             name="auth_ip-rate-limit"
-            schema={z.object({
-              'auth_ip-rate-limit': textSchema(required('auth.ip-rate-limit')),
-            })}
-            initialValue={getStringValue(data['auth.ip-rate-limit'])}
-            mutationOptions={saveOption('auth.ip-rate-limit')}
+            schema={z.object({'auth_ip-rate-limit': z.string()})}
+            initialValue={String(data['auth.ip-rate-limit']?.value ?? '')}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'auth.ip-rate-limit'
+            )}
           >
             {field => (
               <field.Layout.Row
@@ -279,7 +260,6 @@ function AdminSettingsContent() {
                 hintText={t(
                   'The maximum number of times an authentication attempt may be made by a single IP address in a 60 second window.'
                 )}
-                required={required('auth.ip-rate-limit')}
               >
                 <field.Input
                   placeholder="e.g. 10"
@@ -294,11 +274,12 @@ function AdminSettingsContent() {
         {data['auth.user-rate-limit'] && (
           <AutoSaveForm
             name="auth_user-rate-limit"
-            schema={z.object({
-              'auth_user-rate-limit': textSchema(required('auth.user-rate-limit')),
-            })}
-            initialValue={getStringValue(data['auth.user-rate-limit'])}
-            mutationOptions={saveOption('auth.user-rate-limit')}
+            schema={z.object({'auth_user-rate-limit': z.string()})}
+            initialValue={String(data['auth.user-rate-limit']?.value ?? '')}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'auth.user-rate-limit'
+            )}
           >
             {field => (
               <field.Layout.Row
@@ -306,7 +287,6 @@ function AdminSettingsContent() {
                 hintText={t(
                   'The maximum number of times an authentication attempt may be made against a single account in a 60 second window.'
                 )}
-                required={required('auth.user-rate-limit')}
               >
                 <field.Input
                   placeholder="e.g. 10"
@@ -321,13 +301,12 @@ function AdminSettingsContent() {
         {data['api.rate-limit.org-create'] && (
           <AutoSaveForm
             name="api_rate-limit_org-create"
-            schema={z.object({
-              'api_rate-limit_org-create': textSchema(
-                required('api.rate-limit.org-create')
-              ),
-            })}
-            initialValue={getStringValue(data['api.rate-limit.org-create'])}
-            mutationOptions={saveOption('api.rate-limit.org-create')}
+            schema={z.object({'api_rate-limit_org-create': z.string()})}
+            initialValue={String(data['api.rate-limit.org-create']?.value ?? '')}
+            mutationOptions={updateOptionMutationOptions(
+              queryClient,
+              'api.rate-limit.org-create'
+            )}
           >
             {field => (
               <field.Layout.Row
@@ -335,7 +314,6 @@ function AdminSettingsContent() {
                 hintText={t(
                   'The maximum number of organizations which may be created by a single account in a one hour window.'
                 )}
-                required={required('api.rate-limit.org-create')}
               >
                 <field.Input
                   placeholder="e.g. 5"
@@ -354,8 +332,8 @@ function AdminSettingsContent() {
           <AutoSaveForm
             name="beacon_anonymous"
             schema={z.object({beacon_anonymous: z.string()})}
-            initialValue={getStringValue(data['beacon.anonymous'], 'false')}
-            mutationOptions={saveOption('beacon.anonymous')}
+            initialValue={String(data['beacon.anonymous']?.value ?? 'false')}
+            mutationOptions={updateOptionMutationOptions(queryClient, 'beacon.anonymous')}
           >
             {field => (
               <field.Layout.Stack
