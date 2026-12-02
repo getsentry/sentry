@@ -24,7 +24,11 @@ import {
   METRIC_OPTIONS,
 } from 'sentry/views/settings/project/preprod/types';
 
-import {usePreprodDetectorForm, usePreprodDetectorFormField} from './mobileBuildFormData';
+import {
+  getRequiredThresholdError,
+  usePreprodDetectorForm,
+  usePreprodDetectorFormField,
+} from './mobileBuildFormData';
 
 export function MobileBuildDetectSection() {
   const form = usePreprodDetectorForm();
@@ -116,18 +120,32 @@ function PriorityRow({
   const isHigh = priority === DetectorPriorityLevel.HIGH;
   const label = isHigh ? t('High priority') : t('Low priority');
   const name = isHigh ? 'highThreshold' : 'lowThreshold';
+  const validateThresholds = (highThreshold: string) =>
+    getRequiredThresholdError({
+      highThreshold,
+      lowThreshold: form.getFieldValue('lowThreshold'),
+    });
 
   return (
     <form.AppField
       name={name}
+      listeners={
+        isHigh
+          ? {
+              // Show the requirement immediately, and let either field's changes clear it.
+              onMount: ({fieldApi, value}) =>
+                fieldApi.setErrorMap({
+                  ...fieldApi.state.meta.errorMap,
+                  onChange: validateThresholds(value),
+                }),
+            }
+          : undefined
+      }
       validators={
         isHigh
           ? {
               onChangeListenTo: ['lowThreshold'],
-              onDynamic: ({value}) =>
-                value || form.getFieldValue('lowThreshold')
-                  ? undefined
-                  : {message: t('At least one threshold is required')},
+              onChange: ({value}) => validateThresholds(value),
             }
           : undefined
       }
@@ -138,20 +156,17 @@ function PriorityRow({
           <Stack width="120px">
             <field.Meta.Label>{label}</field.Meta.Label>
           </Stack>
-          <Stack width="120px">
+          <Stack width="88px">
             <field.Input
               type="number"
               step="any"
               placeholder="-"
               value={field.state.value}
               onChange={field.handleChange}
-              trailingItems={
-                <Text variant="muted">
-                  {thresholdType === 'relative_diff' ? '%' : 'MB'}
-                </Text>
-              }
+              statusInTrailingItems
             />
           </Stack>
+          <Text variant="muted">{thresholdType === 'relative_diff' ? '%' : 'MB'}</Text>
         </Flex>
       )}
     </form.AppField>

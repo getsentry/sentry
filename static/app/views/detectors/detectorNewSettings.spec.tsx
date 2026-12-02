@@ -1558,12 +1558,27 @@ describe('DetectorEdit', () => {
       });
 
       const create = screen.getByRole('button', {name: 'Create Monitor'});
-      await userEvent.click(create);
-
+      const highThreshold = screen.getByRole('spinbutton', {name: 'High priority'});
       expect(await screen.findByText('At least one threshold is required')).toBeVisible();
+      expect(highThreshold).toHaveAttribute('aria-invalid', 'true');
+      expect(create).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(create);
       expect(createDetector).not.toHaveBeenCalled();
 
+      await userEvent.type(highThreshold, '1');
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
+      expect(create).toHaveAttribute('aria-disabled', 'false');
+      await userEvent.clear(highThreshold);
+      expect(await screen.findByText('At least one threshold is required')).toBeVisible();
+      expect(create).toHaveAttribute('aria-disabled', 'true');
+
       await userEvent.type(screen.getByRole('spinbutton', {name: 'Low priority'}), '0');
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
+      expect(create).toHaveAttribute('aria-disabled', 'false');
       await userEvent.click(create);
 
       await waitFor(() => {
@@ -1598,8 +1613,10 @@ describe('DetectorEdit', () => {
             query: {
               detectorType: 'preprod_size_analysis',
               draft: JSON.stringify({
+                lowThreshold: '0',
                 measurement: 'download_size',
                 name: 'Shared app size',
+                thresholdType: 'absolute',
               }),
             },
           },
@@ -1610,6 +1627,14 @@ describe('DetectorEdit', () => {
         await screen.findByRole('heading', {name: 'Shared app size'})
       ).toBeInTheDocument();
       expect(screen.getByRole('radio', {name: 'Download Size'})).toBeChecked();
+      expect(screen.getByRole('spinbutton', {name: 'Low priority'})).toHaveValue(0);
+      expect(screen.getByRole('button', {name: 'Create Monitor'})).toHaveAttribute(
+        'aria-disabled',
+        'false'
+      );
+      expect(
+        screen.queryByText('At least one threshold is required')
+      ).not.toBeInTheDocument();
     });
   });
 
