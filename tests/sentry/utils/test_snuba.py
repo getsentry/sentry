@@ -22,6 +22,7 @@ from sentry.utils import json
 from sentry.utils.snuba import (
     ROUND_UP,
     EmptyGroupIdIntersectionError,
+    QuerySizeExceeded,
     RateLimitExceeded,
     RetrySkipTimeout,
     SnubaQueryParams,
@@ -590,6 +591,23 @@ class SnubaQueryRateLimitTest(TestCase):
         assert (
             str(exc_info.value) == "Query on could not be run due to allocation policies, info: ..."
         )
+
+    @mock.patch("sentry.utils.snuba._snuba_query")
+    def test_query_too_long_error_handling(self, mock_snuba_query: mock.MagicMock) -> None:
+        mock_response = mock.Mock(spec=HTTPResponse)
+        mock_response.status = 400
+        mock_response.data = json.dumps(
+            {
+                "error": {
+                    "type": "query-too-long",
+                    "message": "After processing, query is 200000 bytes, which is too long for ClickHouse to process. Max size is 131072 bytes.",
+                }
+            }
+        ).encode()
+        mock_snuba_query.return_value = ("test_referrer", mock_response, lambda x: x, lambda x: x)
+
+        with pytest.raises(QuerySizeExceeded):
+            _bulk_snuba_query([self.snuba_request])
 
     @mock.patch("sentry.utils.snuba._snuba_query")
     def test_rate_limit_error_handling_without_quota_details(

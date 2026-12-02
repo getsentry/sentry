@@ -1409,6 +1409,8 @@ def _bulk_snuba_query(snuba_requests: Sequence[SnubaRequest]) -> ResultSet:
                         raise clickhouse_error_codes_map.get(error["code"], QueryExecutionError)(
                             error["message"]
                         )
+                    elif error["type"] == "query-too-long":
+                        raise QuerySizeExceeded(error["message"])
                     else:
                         raise SnubaError(error["message"])
                 else:
