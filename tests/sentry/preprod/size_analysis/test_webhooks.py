@@ -13,7 +13,6 @@ from sentry.preprod.models import (
 from sentry.preprod.size_analysis.webhooks import (
     build_status_changed_payload,
     build_webhook_payload,
-    get_status_changed_trigger,
     send_size_analysis_webhook,
 )
 from sentry.testutils.cases import TestCase
@@ -744,9 +743,7 @@ class BuildStatusChangedPayloadTest(TestCase):
             build_number=42,
         )
 
-        payload = build_status_changed_payload(
-            artifact, get_status_changed_trigger("compare_completion")
-        )
+        payload = build_status_changed_payload(artifact, "comparison_completed")
 
         assert set(payload) == {
             "buildId",
@@ -770,11 +767,3 @@ class BuildStatusChangedPayloadTest(TestCase):
         assert payload["gitInfo"] is not None
         assert payload["gitInfo"]["headSha"] == "a" * 40
         assert payload["gitInfo"]["prNumber"] == 123
-
-    def test_trigger_mapping(self) -> None:
-        assert get_status_changed_trigger("approval_endpoint") == "approval_changed"
-        assert get_status_changed_trigger("github_approve_webhook") == "approval_changed"
-        assert get_status_changed_trigger("compare_completion") == "comparison_completed"
-        assert get_status_changed_trigger("compare_build_config_mismatch") == "comparison_completed"
-        assert get_status_changed_trigger("rerun_endpoint") == "build_updated"
-        assert get_status_changed_trigger(None) == "build_updated"

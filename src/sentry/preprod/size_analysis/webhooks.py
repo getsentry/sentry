@@ -122,10 +122,6 @@ def send_size_analysis_webhook(
         )
 
 
-def get_status_changed_trigger(caller: str | None) -> StatusChangedTrigger:
-    return _CALLER_TO_TRIGGER.get(caller or "", "build_updated")
-
-
 def build_status_changed_payload(
     artifact: PreprodArtifact, trigger: StatusChangedTrigger
 ) -> StatusChangedPayload:
@@ -149,7 +145,9 @@ def send_status_changed_webhook(artifact: PreprodArtifact, caller: str | None) -
             event_name=PreprodArtifactActionType.STATUS_CHANGED.value,
             organization_id=artifact.project.organization_id,
             payload=dict(
-                build_status_changed_payload(artifact, get_status_changed_trigger(caller))
+                build_status_changed_payload(
+                    artifact, _CALLER_TO_TRIGGER.get(caller or "", "build_updated")
+                )
             ),
         )
     except Exception:
