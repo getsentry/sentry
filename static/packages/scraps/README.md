@@ -192,6 +192,46 @@ application preferences, without a React subtree's overrides.
 the minimum is one millisecond, and `precision` controls decimal places.
 Month and year conversions remain approximate elapsed durations.
 
+## ScrapsProvider
+
+Wrap the app once in `ScrapsProvider` and import `@sentry/scraps/theme.css`
+in your stylesheet (see [Theme CSS](#theme-css)). It sets up the theme and
+mounts the hosts that `openModal()`, `openConfirmModal()`, `toast()`, and
+`useDrawer().openDrawer()` render into. Without those hosts the calls do
+nothing, and development builds log a warning.
+
+```tsx
+import {ScrapsProvider} from '@sentry/scraps/provider';
+
+<ScrapsProvider colorScheme="system">
+  <App />
+</ScrapsProvider>;
+```
+
+- `colorScheme` (`light`, `dark`, or `system`, the default), `dark`, and
+  `light` set the theme. The provider writes them to `<html>` as
+  `data-color-scheme`, `data-theme-dark`, and `data-theme-light`.
+- `link` renders `Link` and `Tabs` destinations through your router, for
+  example `{component: RouterLink, behavior: props => props}`.
+- `onCursor` is the default `Pagination` handler, usually a URL update.
+- `location` is the current route. Drawers close when its pathname changes.
+- `dateTime` sets the timezone and clock for `DateTime`.
+
+### ThemeScope
+
+`ThemeScope` from `@sentry/scraps/theme` gives a subtree its own scheme, for
+example a dark panel on a light page. Values that aren't set come from the
+nearest parent scope. Tooltips and menus that portal out of the scope keep its
+scheme.
+
+```tsx
+import {ThemeScope} from '@sentry/scraps/theme';
+
+<ThemeScope colorScheme="dark">
+  <Panel />
+</ThemeScope>;
+```
+
 ## Prepare a release
 
 Run the `Release` GitHub workflow and select the `static/packages/scraps` workspace.

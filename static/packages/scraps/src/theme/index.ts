@@ -12,3 +12,10 @@ export {themeVariables} from './variables';
 export type * from './types';
 export {useInvertedTheme} from './useInvertedTheme';
 export {resolveTheme, useResolvedTheme} from './useResolvedTheme';
+export {
+  ThemeScope,
+  type ColorScheme,
+  type DarkThemeName,
+  type LightThemeName,
+  type ThemeScopeProps,
+} from './themeScope';
