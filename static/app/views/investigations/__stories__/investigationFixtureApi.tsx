@@ -13,7 +13,6 @@ import {DEFAULT_QUERY_CLIENT_CONFIG} from 'sentry/utils/queryClientConfig';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
-import {commentStoryAuthors} from 'sentry/views/investigations/__stories__/commentStoryFixtures';
 import type {ActionRequestError} from 'sentry/views/investigations/api';
 import {
   InvestigationBlockExecutionFixture,
@@ -30,12 +29,13 @@ import type {
   InvestigationComment,
   InvestigationDetail,
   InvestigationExecutionDetail,
-  InvestigationHypothesis,
   InvestigationListItem,
   InvestigationOrchestration,
   InvestigationOrchestrationCommand,
   InvestigationTitleGeneration,
 } from 'sentry/views/investigations/types';
+
+import {commentStoryAuthors} from './commentStoryFixtures';
 
 type FixtureApiMode = 'success' | 'loading' | 'error';
 
@@ -65,15 +65,9 @@ type FixtureApiConfig = Omit<InvestigationFixtureApiProps, 'children'> & {
   viewer: AvatarUser;
 };
 
-type FixtureResponse = {
-  body: unknown;
-  headers?: Record<string, string>;
-};
+type FixtureResponse = {body: unknown; headers?: Record<string, string>};
 
-type FixtureErrorResponse = {
-  body: ActionRequestError & {detail: string};
-  status: number;
-};
+type FixtureErrorResponse = {body: ActionRequestError & {detail: string}; status: number};
 
 type FixtureHandlerResult = Promise<FixtureResponse> | typeof NO_MATCH;
 type FixtureHandler = (
@@ -115,10 +109,7 @@ export function InvestigationFixtureApi({
         ...DEFAULT_QUERY_CLIENT_CONFIG,
         defaultOptions: {
           ...DEFAULT_QUERY_CLIENT_CONFIG.defaultOptions,
-          queries: {
-            ...DEFAULT_QUERY_CLIENT_CONFIG.defaultOptions?.queries,
-            retry: false,
-          },
+          queries: {...DEFAULT_QUERY_CLIENT_CONFIG.defaultOptions?.queries, retry: false},
         },
       })
   );
@@ -240,11 +231,15 @@ const fixtureRequestPromise = (async (
 }) as RequestPromise;
 
 function createFixtureHandler(config: FixtureApiConfig): FixtureHandler {
-  const basePath = `/organizations/${config.organizationSlug}/investigations/`;
+  const basePaths = [
+    `/organizations/${config.organizationSlug}/notebooks/`,
+    `/organizations/${config.organizationSlug}/investigations/`,
+  ];
   const state = createFixtureState(config);
 
   return (path, options) => {
-    if (!path.startsWith(basePath)) {
+    const basePath = basePaths.find(base => path.startsWith(base));
+    if (!basePath) {
       return NO_MATCH;
     }
     if (config.mode === 'loading') {
@@ -363,14 +358,10 @@ function handleFixtureRequest(
         `investigation-story-${state.list.length + 1}`,
         state.allocatedInvestigationIds
       );
-      const templateKey = getDataString(data, 'templateKey');
       const detail = InvestigationDetailFixture({
         id,
         title: getDataString(data, 'title') ?? 'Untitled investigation',
-        sourceType: templateKey ? 'metric_open_period' : 'manual',
-        template: templateKey
-          ? {key: templateKey, version: getDataNumber(data, 'templateVersion') ?? 1}
-          : null,
+        sourceType: data.source ? 'metric_open_period' : 'manual',
         blocks: [],
       });
       state.details.set(id, detail);
@@ -408,10 +399,7 @@ function handleFixtureRequest(
 
   if (parts[1] === 'favorite' && method === 'PUT') {
     const detail = getFixtureDetail(state, investigationId);
-    setFixtureDetail(state, {
-      ...detail,
-      isFavorited: data.shouldFavorite === true,
-    });
+    setFixtureDetail(state, {...detail, isFavorited: data.shouldFavorite === true});
     return {body: undefined};
   }
 
@@ -442,14 +430,14 @@ function handleFixtureRequest(
   ) {
     const run = getFixtureOrchestration(state, investigationId);
     const command = data.command as InvestigationOrchestrationCommand;
-    // Seer would apply the command and push a new projection; the fixture
-    // applies it inline so a story stays interactive.
+    // Seer would take the question and push a new projection; the fixture
+    // starts the run inline so a story stays interactive.
     const updated: InvestigationOrchestration = {
       ...run,
+      ...(command.type === 'provide_input'
+        ? {phase: 'broad_scan', status: 'processing', pendingInput: null}
+        : {}),
       workflowVersion: run.workflowVersion + 1,
-      hypotheses: run.hypotheses.map(hypothesis =>
-        applyFixtureCommandToHypothesis(hypothesis, command)
-      ),
     };
     state.orchestration.set(investigationId, updated);
     return {
@@ -742,11 +730,7 @@ function handleFixtureRequest(
       const current =
         state.executions.get(key) ??
         InvestigationExecutionDetailFixture({id: executionId});
-      state.executions.set(key, {
-        ...current,
-        status,
-        pendingUserInput: null,
-      });
+      state.executions.set(key, {...current, status, pendingUserInput: null});
       setFixtureDetail(state, {
         ...detail,
         blocks: detail.blocks?.map(block =>
@@ -803,52 +787,6 @@ function getFixtureOrchestration(state: FixtureState, investigationId: string) {
   return run;
 }
 
-function applyFixtureCommandToHypothesis(
-  hypothesis: InvestigationHypothesis,
-  command: InvestigationOrchestrationCommand
-): InvestigationHypothesis {
-  if (
-    command.type === 'set_hypothesis_disposition' &&
-    command.hypothesisId === hypothesis.id
-  ) {
-    if (command.disposition === null) {
-      // Clearing hands the hypothesis back to whatever the agent concluded.
-      return {
-        ...hypothesis,
-        decisionSource: 'agent',
-        effectiveStatus: hypothesis.agentVerdict?.verdict ?? 'inconclusive',
-      };
-    }
-    return {
-      ...hypothesis,
-      decisionSource: 'user',
-      effectiveStatus: command.disposition,
-    };
-  }
-
-  if (
-    command.type === 'retry' &&
-    command.target === 'hypothesis' &&
-    command.targetId === hypothesis.id
-  ) {
-    return {
-      ...hypothesis,
-      status: 'running',
-      effectiveStatus: 'investigating',
-      decisionSource: 'none',
-      confidence: null,
-      agentVerdict: null,
-      verificationSteps: (hypothesis.verificationSteps ?? []).map(step => ({
-        ...step,
-        status: 'queued',
-        result: null,
-      })),
-    };
-  }
-
-  return hypothesis;
-}
-
 function setFixtureDetail(state: FixtureState, detail: InvestigationDetail) {
   state.details.set(detail.id, detail);
   const listIndex = state.list.findIndex(item => item.id === detail.id);
@@ -881,11 +819,6 @@ function normalizeMethod(method: RequestOptions['method']) {
 function getDataString(data: Record<string, unknown>, key: string) {
   const value = data[key];
   return typeof value === 'string' ? value : undefined;
-}
-
-function getDataNumber(data: Record<string, unknown>, key: string) {
-  const value = data[key];
-  return typeof value === 'number' ? value : undefined;
 }
 
 function reserveFixtureId(preferredId: string, allocatedIds: Set<string>) {

@@ -17,9 +17,10 @@ import {
   DataConditionGroupLogicType,
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
-import {ActionNodeList} from 'sentry/views/automations/components/actionNodeList';
-import {AutomationFormProvider} from 'sentry/views/automations/components/forms/context';
-import {AutomationBuilderTestProvider} from 'sentry/views/automations/components/testUtils';
+
+import {AutomationFormProvider} from './forms/context';
+import {ActionNodeList} from './actionNodeList';
+import {AutomationBuilderTestProvider} from './testUtils';
 
 const slackActionHandler = ActionHandlerFixture();
 const actionHandlers: ActionHandler[] = [
@@ -83,19 +84,17 @@ describe('ActionNodeList', () => {
       </AutomationBuilderTestProvider>,
       {organization}
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Add action'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Add action'}));
 
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(5);
-    expect(screen.getByRole('menuitemradio', {name: 'Slack'})).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(5);
+    expect(screen.getByRole('option', {name: 'Slack'})).toBeInTheDocument();
     expect(
-      screen.getByRole('menuitemradio', {name: 'Notify on preferred channel'})
+      screen.getByRole('option', {name: 'Notify on preferred channel'})
     ).toBeInTheDocument();
 
-    expect(screen.getByRole('menuitemradio', {name: 'Pagerduty'})).toBeInTheDocument();
-    expect(
-      screen.getByRole('menuitemradio', {name: 'My Sentry App'})
-    ).toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', {name: 'Jira'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'Pagerduty'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'My Sentry App'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'Jira'})).toBeInTheDocument();
   });
 
   it('does not show plugin actions in the dropdown', async () => {
@@ -117,11 +116,11 @@ describe('ActionNodeList', () => {
       </AutomationBuilderTestProvider>,
       {organization}
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Add action'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Add action'}));
 
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(5);
+    expect(screen.getAllByRole('option')).toHaveLength(5);
     expect(
-      screen.queryByRole('menuitemradio', {name: 'Legacy integrations'})
+      screen.queryByRole('option', {name: 'Legacy integrations'})
     ).not.toBeInTheDocument();
   });
 
@@ -132,8 +131,8 @@ describe('ActionNodeList', () => {
       </AutomationBuilderTestProvider>,
       {organization}
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Add action'}));
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Slack'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Add action'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
 
     expect(mockOnAddRow).toHaveBeenCalledWith(slackActionHandler);
   });
@@ -149,9 +148,7 @@ describe('ActionNodeList', () => {
 
     await screen.findByText(textWithMarkupMatcher('Slack message'));
     await userEvent.type(screen.getByRole('textbox', {name: 'Tags'}), 's');
-    expect(mockUpdateAction).toHaveBeenCalledWith(slackAction.id, {
-      data: {tags: 's'},
-    });
+    expect(mockUpdateAction).toHaveBeenCalledWith(slackAction.id, {data: {tags: 's'}});
   });
 
   it('deletes existing actions', async () => {
@@ -214,9 +211,7 @@ describe('ActionNodeList', () => {
 
   it('shows warnings for incompatible actions', async () => {
     const model = new FormModel();
-    model.setInitialData({
-      detectorIds: ['123'],
-    });
+    model.setInitialData({detectorIds: ['123']});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/detectors/`,
       body: [MetricDetectorFixture({id: '123'})],

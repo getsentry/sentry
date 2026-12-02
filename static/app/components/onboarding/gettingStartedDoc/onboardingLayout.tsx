@@ -1,32 +1,13 @@
 import {Fragment, useCallback, useEffect, useMemo} from 'react';
 import styled from '@emotion/styled';
+import {useStore} from 'zustand';
+import {useShallow} from 'zustand/react/shallow';
 
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
 import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
-import {AuthTokenGeneratorProvider} from 'sentry/components/onboarding/gettingStartedDoc/authTokenGenerator';
-import {
-  docsFlowMarkdownParams,
-  docsFlowProjectIdParams,
-  docsFlowVariantParams,
-  DSN_COPIED_EVENT,
-  NEXT_STEP_CLICKED_EVENT,
-  resolveDocsFlowEvent,
-} from 'sentry/components/onboarding/gettingStartedDoc/docsFlowAnalytics';
-import {OnboardingCopyMarkdownButton} from 'sentry/components/onboarding/gettingStartedDoc/onboardingCopyMarkdownButton';
-import {TabSelectionScope} from 'sentry/components/onboarding/gettingStartedDoc/selectedCodeTabContext';
-import {Step} from 'sentry/components/onboarding/gettingStartedDoc/step';
-import {
-  ProductSolution,
-  type ConfigType,
-  type Docs,
-  type DocsFlow,
-  type DocsParams,
-} from 'sentry/components/onboarding/gettingStartedDoc/types';
-import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingStartedDoc/useSourcePackageRegistries';
-import {injectCopyDsnButtonIntoFirstConfigureStep} from 'sentry/components/onboarding/gettingStartedDoc/utils';
 import {
   PlatformOptionsControl,
   useUrlPlatformOptions,
@@ -35,12 +16,30 @@ import {ProductSelection} from 'sentry/components/onboarding/productSelection';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project, ProjectKey} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {AuthTokenGeneratorProvider} from './authTokenGenerator';
+import {
+  docsFlowMarkdownParams,
+  docsFlowVariantParams,
+  NEXT_STEP_CLICKED_EVENT,
+  resolveDocsFlowEvent,
+} from './docsFlowAnalytics';
+import {OnboardingCopyMarkdownButton} from './onboardingCopyMarkdownButton';
+import {TabSelectionScope} from './selectedCodeTabContext';
+import {Step} from './step';
+import {
+  ProductSolution,
+  type ConfigType,
+  type Docs,
+  type DocsFlow,
+  type DocsParams,
+} from './types';
+import {useSourcePackageRegistries} from './useSourcePackageRegistries';
 
 const ProductSelectionAvailabilityHook = OverrideOrDefault({
   overrideName: 'component:product-selection-availability',
@@ -83,7 +82,10 @@ export function OnboardingLayout({
     useSourcePackageRegistries(organization);
   const selectedOptions = useUrlPlatformOptions(docsConfig.platformOptions);
   const {platformOptions} = docsConfig;
-  const {urlPrefix, isSelfHosted} = useLegacyStore(ConfigStore);
+  const {urlPrefix, isSelfHosted} = useStore(
+    ConfigStore,
+    useShallow(state => ({urlPrefix: state.urlPrefix, isSelfHosted: state.isSelfHosted}))
+  );
 
   const {
     introduction,
@@ -111,10 +113,7 @@ export function OnboardingLayout({
       ),
       isProfilingSelected: activeProductSelection.includes(ProductSolution.PROFILING),
       isReplaySelected: activeProductSelection.includes(ProductSolution.SESSION_REPLAY),
-      sourcePackageRegistries: {
-        isLoading: isLoadingRegistry,
-        data: registryData,
-      },
+      sourcePackageRegistries: {isLoading: isLoadingRegistry, data: registryData},
       urlPrefix,
       isSelfHosted,
       platformOptions: selectedOptions,
@@ -131,18 +130,7 @@ export function OnboardingLayout({
       introduction: doc.introduction?.(docParams),
       steps: [
         ...doc.install(docParams),
-        ...injectCopyDsnButtonIntoFirstConfigureStep({
-          configureSteps: doc.configure(docParams),
-          dsn,
-          onCopyDsn: () => {
-            trackAnalytics(resolveDocsFlowEvent(DSN_COPIED_EVENT, docsFlow), {
-              organization,
-              platform: platformKey,
-              ...docsFlowProjectIdParams(docsFlow, project.id),
-              ...docsFlowVariantParams(docsFlow),
-            });
-          },
-        }),
+        ...doc.configure(docParams),
         ...doc.verify(docParams),
       ],
       nextSteps: doc.nextSteps?.(docParams) || [],
@@ -171,7 +159,7 @@ export function OnboardingLayout({
 
   useEffect(() => {
     onPageLoad?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleProductSelectionChange = useCallback(

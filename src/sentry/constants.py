@@ -101,6 +101,7 @@ RESERVED_ORGANIZATION_SLUGS = frozenset(
         "accountspayable",
         "acl",
         "admin",
+        "agent-handoff",
         "answers",
         "ap",
         "api",
@@ -374,6 +375,7 @@ KNOWN_DIF_FORMATS: dict[str, str] = {
     "application/x-il2cpp-json": "il2cpp",
     "application/x-portable-pdb": "portablepdb",
     "application/x-dartsymbolmap+json": "dartsymbolmap",
+    "application/x-dxil": "dxil",
 }
 
 NATIVE_UNKNOWN_STRING = "<unknown>"
@@ -537,6 +539,10 @@ class ObjectStatus:
         return cls._STR_TO_STATUS[status_str]
 
 
+# The names of the ObjectStatus choices, as get_status_display() returns them.
+ObjectStatusName = Literal["active", "disabled", "pending_deletion", "deletion_in_progress"]
+
+
 class SentryAppStatus:
     UNPUBLISHED = 0
     PUBLISHED = 1
@@ -598,6 +604,12 @@ class SentryAppStatus:
             cls.PUBLISH_REQUEST_INPROGRESS,
             cls.DELETION_IN_PROGRESS,
         ]
+
+
+# The names of the SentryAppStatus choices, as get_status_display() and as_str() return them.
+SentryAppStatusName = Literal[
+    "unpublished", "published", "internal", "publish_request_inprogress", "deletion_in_progress"
+]
 
 
 class SentryAppInstallationStatus:

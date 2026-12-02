@@ -174,8 +174,19 @@ describe('IssuePreviewAutofixSummary', () => {
               ExplorerAutofixBlockFixture({
                 id: 'progress',
                 artifacts: undefined,
+                message: {content: 'Tracing the failing request...', role: 'assistant'},
+              }),
+              ExplorerAutofixBlockFixture({
+                id: 'placeholder',
+                artifacts: undefined,
+                message: {content: '.', role: 'assistant'},
+              }),
+              ExplorerAutofixBlockFixture({
+                id: 'thinking-with-placeholder',
+                artifacts: undefined,
                 message: {
-                  content: 'Tracing the failing request...',
+                  content: ' . \n',
+                  thinking_content: 'Reviewing the serializer...',
                   role: 'assistant',
                 },
               }),
@@ -200,6 +211,8 @@ describe('IssuePreviewAutofixSummary', () => {
     expect(within(rootCause).getByText('Generating root cause...')).toBeInTheDocument();
     expect(within(rootCause).getByText('Inspecting the event context...')).toBeVisible();
     expect(within(rootCause).getByText('Tracing the failing request...')).toBeVisible();
+    expect(within(rootCause).getByText('Reviewing the serializer...')).toBeVisible();
+    expect(within(rootCause).queryByText('.')).not.toBeInTheDocument();
     expect(within(rootCause).queryByText('Thinking...')).not.toBeInTheDocument();
     expect(
       within(rootCause).queryByText('Start the root cause analysis')
@@ -246,10 +259,7 @@ describe('IssuePreviewAutofixSummary', () => {
               ExplorerAutofixBlockFixture({
                 id: 'first-iteration-progress',
                 artifacts: undefined,
-                message: {
-                  content: 'Applying the first review...',
-                  role: 'assistant',
-                },
+                message: {content: 'Applying the first review...', role: 'assistant'},
               }),
               ExplorerAutofixBlockFixture({
                 id: 'second-iteration-start',

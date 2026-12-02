@@ -17,24 +17,16 @@ import {
   DataConditionHandlerSubgroupType,
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
-import {
-  Interval,
-  MatchType,
-} from 'sentry/views/automations/components/actionFilters/constants';
-import {DataConditionNodeList} from 'sentry/views/automations/components/dataConditionNodeList';
-import {AutomationBuilderTestProvider} from 'sentry/views/automations/components/testUtils';
+
+import {Interval, MatchType} from './actionFilters/constants';
+import {DataConditionNodeList} from './dataConditionNodeList';
+import {AutomationBuilderTestProvider} from './testUtils';
 
 const dataConditionHandlers: DataConditionHandler[] = [
   DataConditionHandlerFixture({type: DataConditionType.AGE_COMPARISON}),
-  DataConditionHandlerFixture({
-    type: DataConditionType.ISSUE_PRIORITY_GREATER_OR_EQUAL,
-  }),
-  DataConditionHandlerFixture({
-    type: DataConditionType.ISSUE_PRIORITY_DEESCALATING,
-  }),
-  DataConditionHandlerFixture({
-    type: DataConditionType.ISSUE_TYPE,
-  }),
+  DataConditionHandlerFixture({type: DataConditionType.ISSUE_PRIORITY_GREATER_OR_EQUAL}),
+  DataConditionHandlerFixture({type: DataConditionType.ISSUE_PRIORITY_DEESCALATING}),
+  DataConditionHandlerFixture({type: DataConditionType.ISSUE_TYPE}),
   DataConditionHandlerFixture({
     type: DataConditionType.EVENT_FREQUENCY,
     handlerSubgroup: DataConditionHandlerSubgroupType.EVENT_ATTRIBUTES,
@@ -80,17 +72,13 @@ describe('DataConditionNodeList', () => {
       </AutomationBuilderTestProvider>,
       {organization}
     );
-    await userEvent.click(screen.getByRole('textbox', {name: 'Add condition'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Add condition'}));
 
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(5);
-    expect(screen.getByRole('menuitemradio', {name: 'Issue age'})).toBeInTheDocument();
-    expect(
-      screen.getByRole('menuitemradio', {name: 'Issue priority'})
-    ).toBeInTheDocument();
-    expect(screen.getByRole('menuitemradio', {name: 'Issue type'})).toBeInTheDocument();
-    expect(
-      screen.getByRole('menuitemradio', {name: 'Number of events'})
-    ).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(5);
+    expect(screen.getByRole('option', {name: 'Issue age'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'Issue priority'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'Issue type'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'Number of events'})).toBeInTheDocument();
   });
 
   it('adds conditions', async () => {
@@ -101,8 +89,8 @@ describe('DataConditionNodeList', () => {
       {organization}
     );
 
-    await userEvent.click(screen.getByRole('textbox', {name: 'Add condition'}));
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Issue age'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Add condition'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Issue age'}));
 
     expect(mockOnAddRow).toHaveBeenCalledWith(DataConditionType.AGE_COMPARISON);
   });
@@ -116,7 +104,7 @@ describe('DataConditionNodeList', () => {
     );
 
     // Wait until the request for tags is completed and the select is no longer disabled
-    const tagInput = await screen.findByRole('textbox', {name: 'Tag'});
+    const tagInput = await screen.findByRole('combobox', {name: 'Tag'});
     await waitFor(() => {
       expect(tagInput).toBeEnabled();
     });
@@ -146,9 +134,9 @@ describe('DataConditionNodeList', () => {
 
     expect(screen.getByRole('textbox', {name: 'Value'})).toBeInTheDocument();
 
-    const matchInput = await screen.findByRole('textbox', {name: 'Match type'});
+    const matchInput = await screen.findByRole('combobox', {name: 'Match type'});
     await userEvent.click(matchInput);
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'is set'}));
+    await userEvent.click(screen.getByRole('option', {name: 'is set'}));
 
     await waitFor(() => {
       expect(mockUpdateCondition).toHaveBeenCalledWith('1', {
@@ -165,11 +153,7 @@ describe('DataConditionNodeList', () => {
           conditions={[
             DataConditionFixture({
               type: DataConditionType.EVENT_ATTRIBUTE,
-              comparison: {
-                attribute: 'message',
-                match: MatchType.CONTAINS,
-                value: 'foo',
-              },
+              comparison: {attribute: 'message', match: MatchType.CONTAINS, value: 'foo'},
             }),
           ]}
         />
@@ -179,9 +163,9 @@ describe('DataConditionNodeList', () => {
 
     expect(screen.getByRole('textbox', {name: 'Value'})).toBeInTheDocument();
 
-    const matchInput = await screen.findByRole('textbox', {name: 'Match type'});
+    const matchInput = await screen.findByRole('combobox', {name: 'Match type'});
     await userEvent.click(matchInput);
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'is set'}));
+    await userEvent.click(screen.getByRole('option', {name: 'is set'}));
 
     await waitFor(() => {
       expect(mockUpdateCondition).toHaveBeenCalledWith('1', {
@@ -274,9 +258,7 @@ describe('DataConditionNodeList', () => {
   });
 
   it('displays error message when error context contains an error for a condition', () => {
-    const conditionWithError = DataConditionFixture({
-      id: 'condition-with-error',
-    });
+    const conditionWithError = DataConditionFixture({id: 'condition-with-error'});
     const errorMessage = 'This condition has an error';
 
     render(
@@ -305,11 +287,9 @@ describe('DataConditionNodeList', () => {
     );
 
     // Open dropdown
-    await userEvent.click(screen.getByRole('textbox', {name: 'Add condition'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Add condition'}));
     // Find the "Number of events" option which should have a warning icon
-    const numberOfEventsOption = screen.getByRole('menuitemradio', {
-      name: 'Number of events',
-    });
+    const numberOfEventsOption = screen.getByRole('option', {name: 'Number of events'});
     // Hover over the warning icon within the "Number of events" option
     const warningIcon = within(numberOfEventsOption).getByRole('img');
     await userEvent.hover(warningIcon);
@@ -326,10 +306,7 @@ describe('DataConditionNodeList', () => {
       const condition = DataConditionFixture({
         id: 'issue-category',
         type: DataConditionType.ISSUE_CATEGORY,
-        comparison: {
-          value: 1,
-          include: false,
-        },
+        comparison: {value: 1, include: false},
       });
 
       render(
@@ -340,25 +317,23 @@ describe('DataConditionNodeList', () => {
       );
 
       await userEvent.click(await screen.findByLabelText('Include or exclude'));
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'not equal to'}));
+      await userEvent.click(screen.getByRole('option', {name: 'not equal to'}));
 
       expect(mockUpdateCondition).toHaveBeenLastCalledWith('issue-category', {
         comparison: {value: 1, include: false},
       });
 
       await userEvent.click(await screen.findByLabelText('Issue category'));
-      expect(
-        screen.getByRole('menuitemradio', {name: 'configuration'})
-      ).toBeInTheDocument();
-      expect(screen.getByRole('menuitemradio', {name: 'preprod'})).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'metric'}));
+      expect(screen.getByRole('option', {name: 'configuration'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'preprod'})).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('option', {name: 'metric'}));
 
       expect(mockUpdateCondition).toHaveBeenLastCalledWith('issue-category', {
         comparison: {value: 11, include: false},
       });
 
       await userEvent.click(await screen.findByLabelText('Issue category'));
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'configuration'}));
+      await userEvent.click(screen.getByRole('option', {name: 'configuration'}));
 
       expect(mockUpdateCondition).toHaveBeenLastCalledWith('issue-category', {
         comparison: {value: 19, include: false},
@@ -369,10 +344,7 @@ describe('DataConditionNodeList', () => {
       const condition = DataConditionFixture({
         id: 'issue-type',
         type: DataConditionType.ISSUE_TYPE,
-        comparison: {
-          value: IssueType.ERROR,
-          include: true,
-        },
+        comparison: {value: IssueType.ERROR, include: true},
       });
 
       render(
@@ -384,7 +356,7 @@ describe('DataConditionNodeList', () => {
 
       await userEvent.click(await screen.findByLabelText('Issue type'));
       await userEvent.click(
-        screen.getByRole('menuitemradio', {name: 'Issue Detected by Metric Monitor'})
+        screen.getByRole('option', {name: 'Issue Detected by Metric Monitor'})
       );
 
       expect(mockUpdateCondition).toHaveBeenLastCalledWith('issue-type', {
@@ -408,7 +380,7 @@ describe('DataConditionNodeList', () => {
 
       await userEvent.click(await screen.findByLabelText('Comparison type'));
       await userEvent.click(
-        screen.getByRole('menuitemradio', {name: 'relatively higher than...'})
+        screen.getByRole('option', {name: 'relatively higher than...'})
       );
 
       expect(mockUpdateCondition).toHaveBeenLastCalledWith('event-frequency', {

@@ -3,16 +3,12 @@ import {useCallback, useMemo} from 'react';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {defaultAggregateSortBys} from 'sentry/views/explore/contexts/pageParamsContext/aggregateSortBys';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
-import {
-  useProgressiveQuery,
-  type RPCQueryExtras,
-} from 'sentry/views/explore/hooks/useProgressiveQuery';
-import {useTopEvents} from 'sentry/views/explore/hooks/useTopEvents';
 import {
   useQueryParamsAggregateSortBys,
   useQueryParamsExtrapolate,
@@ -20,7 +16,6 @@ import {
   useQueryParamsVisualizes,
 } from 'sentry/views/explore/queryParams/context';
 import {
-  isVisualizeFunction,
   type Visualize,
   VisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
@@ -31,6 +26,10 @@ import {
   useSortedTimeSeries,
   type SortedTimeSeries,
 } from 'sentry/views/insights/common/queries/useSortedTimeSeries';
+
+import {useExploreQuerySpeed} from './useExploreQuerySpeed';
+import {useProgressiveQuery, type RPCQueryExtras} from './useProgressiveQuery';
+import {useTopEvents} from './useTopEvents';
 
 interface UseExploreTimeseriesOptions {
   enabled: boolean;
@@ -49,6 +48,7 @@ export const useExploreTimeseries = ({
 }: UseExploreTimeseriesOptions) => {
   const visualizes = useQueryParamsVisualizes();
   const extrapolate = useQueryParamsExtrapolate();
+  const {isReady: querySpeedReady, samplingMode} = useExploreQuerySpeed();
   const topEvents = useTopEvents();
   const isTopN = topEvents ? topEvents > 0 : false;
 
@@ -61,10 +61,11 @@ export const useExploreTimeseries = ({
 
   return useProgressiveQuery<typeof useExploreTimeseriesImpl>({
     queryHookImplementation: useExploreTimeseriesImpl, // oxlint-disable-line react/hooks -- useProgressiveQuery takes the query hook as a value and calls it per accuracy tier.
-    queryHookArgs: {query, enabled, queryExtras},
+    queryHookArgs: {query, enabled: enabled && querySpeedReady, queryExtras},
     queryOptions: {
       canTriggerHighAccuracy,
       disableExtrapolation: !extrapolate,
+      samplingMode,
     },
   });
 };
@@ -154,15 +155,14 @@ function useExploreTimeseriesImpl({
     transformationsEnabled,
   ]);
 
+  const skipCache = useShouldSkipTimeseriesCache(dataset);
   const timeseriesResult = useSortedTimeSeries(
-    options,
+    {...options, skipCache},
     `api.explore.${dataset}-timeseries`,
     dataset
   );
 
-  return {
-    result: timeseriesResult,
-  };
+  return {result: timeseriesResult};
 }
 
 export function shouldTriggerHighAccuracy(
@@ -172,11 +172,7 @@ export function shouldTriggerHighAccuracy(
 ) {
   const samplingInfo = visualizes.map(visualize =>
     determineSeriesSampleCountAndIsSampled(
-      getTimeSeriesForQuery(
-        data,
-        visualize.yAxis,
-        isVisualizeFunction(visualize) ? visualize.transformations : []
-      ),
+      getTimeSeriesForQuery(data, visualize.yAxis, visualize.transformations),
       isTopN
     )
   );

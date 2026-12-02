@@ -28,6 +28,7 @@ import {
 } from 'sentry/views/explore/components/toolbar/toolbarVisualize/visualizeTransformations';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
 import {useMetricsPanelAnalytics} from 'sentry/views/explore/hooks/useAnalytics';
+import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {useMetricOptions} from 'sentry/views/explore/hooks/useMetricOptions';
 import {useTopEvents} from 'sentry/views/explore/hooks/useTopEvents';
 import {
@@ -130,11 +131,9 @@ export function MetricPanel({
 
   const isHeatmap = visualize.chartType === ChartType.HEATMAP;
   const showTransformationControls =
-    isVisualizeFunction(visualize) &&
-    !isHeatmap &&
-    organization.features.includes('explore-interpolation-and-smoothing');
+    !isHeatmap && organization.features.includes('explore-interpolation-and-smoothing');
 
-  const [interval, setInterval, intervalOptions] = useChartInterval({
+  const [chartInterval, setChartInterval, intervalOptions] = useChartInterval({
     unspecifiedStrategy: ChartIntervalUnspecifiedStrategy.USE_SMALLEST,
   });
 
@@ -181,6 +180,7 @@ export function MetricPanel({
   });
 
   const areHeatMapsEnabled = canUseMetricsHeatMap(organization);
+  const {isReady: querySpeedReady, samplingMode} = useExploreQuerySpeed();
 
   const {result: timeseriesResult} = useMetricTimeseries({
     traceMetric,
@@ -196,10 +196,7 @@ export function MetricPanel({
 
   const heatMapBucketDimensions = calculateHeatMapBucketDimensions(
     selection,
-    {
-      width: chartContainerWidth,
-      height: STACKED_GRAPH_HEIGHT,
-    },
+    {width: chartContainerWidth, height: STACKED_GRAPH_HEIGHT},
     intervalOptions.map(intervalOption => intervalOption.value)
   );
 
@@ -209,12 +206,13 @@ export function MetricPanel({
     traceMetric,
     query: userQuery,
     interval: heatMapBucketDimensions?.interval,
+    sampling: samplingMode,
     yBuckets: heatMapBucketDimensions?.yBuckets,
-    enabled: areHeatMapsEnabled && isHeatmap && !isMetricOptionsEmpty,
+    enabled: areHeatMapsEnabled && isHeatmap && !isMetricOptionsEmpty && querySpeedReady,
   });
 
   useMetricsPanelAnalytics({
-    interval,
+    interval: chartInterval,
     isTopN: !!topEvents,
     metricAggregatesTableResult,
     metricSamplesTableResult,
@@ -281,9 +279,11 @@ export function MetricPanel({
         onChange={option => handleChartTypeChange(option.value)}
       />
       <CompactSelect
-        value={isHeatmap ? (heatMapBucketDimensions?.interval ?? interval) : interval}
+        value={
+          isHeatmap ? (heatMapBucketDimensions?.interval ?? chartInterval) : chartInterval
+        }
         disabled={isHeatmap}
-        onChange={({value}) => setInterval(value)}
+        onChange={({value}) => setChartInterval(value)}
         trigger={triggerProps => (
           <OverlayTrigger.Button
             tooltipProps={{
@@ -303,9 +303,7 @@ export function MetricPanel({
   );
 
   function handleTransformationsChange(transformations: readonly string[]) {
-    setVisualizes(
-      visualizes.map(v => (isVisualizeFunction(v) ? v.replace({transformations}) : v))
-    );
+    setVisualizes(visualizes.map(v => v.replace({transformations})));
   }
 
   return (

@@ -2,6 +2,9 @@ from sentry.issues.action_log.types import (
     AssignAction,
     GroupActionType,
     GroupActorType,
+    ImpactAssessmentAction,
+    InvestigationLinkedAction,
+    InvestigationStartedAction,
 )
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.testutils.cases import TestCase
@@ -31,6 +34,64 @@ class GroupActionLogEntryActionPropertyTest(TestCase):
         loaded = GroupActionLogEntry.objects.get(id=entry.id)
 
         assert loaded.action is loaded.action
+
+    def test_impact_action_deserializes(self) -> None:
+        entry = self.create_group_action_log_entry(
+            type=GroupActionType.IMPACT_ASSESSMENT,
+            data={
+                "score": 75,
+                "description": "Users cannot submit an order.",
+                "citations": [
+                    {"reference": "trace", "claim": "The request failed.", "source": "trace"}
+                ],
+                "source_event_id": "a" * 32,
+            },
+        )
+
+        assert isinstance(entry.action, ImpactAssessmentAction)
+
+    def test_investigation_linked_payload_snapshot(self) -> None:
+        entry = self.create_group_action_log_entry(
+            type=GroupActionType.INVESTIGATION_LINKED,
+            data={
+                "notebook_id": 12,
+                "hypothesis_id": "h-1",
+                "hypothesis_statement": "Payment retries exhaust the pool",
+                "reason": "Its timeouts start with the deploy.",
+            },
+        )
+
+        assert entry.action == InvestigationLinkedAction(
+            notebook_id=12,
+            hypothesis_id="h-1",
+            hypothesis_statement="Payment retries exhaust the pool",
+            reason="Its timeouts start with the deploy.",
+        )
+        assert (
+            GroupActionType.INVESTIGATION_LINKED
+            in InvestigationLinkedAction.get_user_visible_types()
+        )
+
+    def test_investigation_linked_payload_without_reason(self) -> None:
+        entry = self.create_group_action_log_entry(
+            type=GroupActionType.INVESTIGATION_LINKED,
+            data={"notebook_id": 12, "hypothesis_id": "h-1", "hypothesis_statement": "Retries"},
+        )
+
+        assert entry.action == InvestigationLinkedAction(
+            notebook_id=12, hypothesis_id="h-1", hypothesis_statement="Retries", reason=None
+        )
+
+    def test_investigation_started_payload_snapshot(self) -> None:
+        entry = self.create_group_action_log_entry(
+            type=GroupActionType.INVESTIGATION_STARTED, data={"notebook_id": 12}
+        )
+
+        assert entry.action == InvestigationStartedAction(notebook_id=12)
+        assert (
+            GroupActionType.INVESTIGATION_STARTED
+            in InvestigationStartedAction.get_user_visible_types()
+        )
 
 
 class GroupActionLogEntryManagerTest(TestCase):

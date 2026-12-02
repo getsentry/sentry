@@ -1,15 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 from sentry.constants import SentryAppInstallationStatus
 from sentry.issues.escalating.escalating import manage_issue_states
+from sentry.issues.lifecycle import IssueStateChange
 from sentry.issues.ongoing import bulk_transition_group_to_ongoing
 from sentry.models.activity import Activity
 from sentry.models.commit import Commit
 from sentry.models.group import GroupStatus
 from sentry.models.groupassignee import GroupAssignee
-from sentry.models.groupinbox import GroupInboxReason
 from sentry.models.grouplink import GroupLink
 from sentry.models.release import Release
 from sentry.models.repository import Repository
@@ -40,8 +42,8 @@ class TestIssueWorkflowNotifications(APITestCase):
 
         self.login_as(self.user)
 
-    def update_issue(self, _data=None):
-        data = {"status": "resolved"}
+    def update_issue(self, _data: Mapping[str, object] | None = None) -> None:
+        data: dict[str, object] = {"status": "resolved"}
         data.update(_data or {})
         self.client.put(self.url, data=data, format="json")
 
@@ -90,7 +92,7 @@ class TestIssueWorkflowNotifications(APITestCase):
         event = self.issue.get_latest_event()
         manage_issue_states(
             group=self.issue,
-            group_inbox_reason=GroupInboxReason.ESCALATING,
+            state_change=IssueStateChange.ESCALATING,
             event=event,
             activity_data={},
         )
@@ -334,7 +336,7 @@ class TestComments(APITestCase):
     def test_comment_updated(self, delay: MagicMock) -> None:
         note = self.create_comment(self.issue, self.project, self.user)
         url = f"/api/0/issues/{self.issue.id}/notes/{note.id}/"
-        data = {"text": "goodbye cruel world"}
+        data: dict[str, Any] = {"text": "goodbye cruel world"}
         self.client.put(url, data=data, format="json")
         data = {
             "comment_id": note.id,

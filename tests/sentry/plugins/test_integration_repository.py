@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from functools import cached_property
 from unittest.mock import MagicMock, patch
 
@@ -7,10 +8,149 @@ from django.db import IntegrityError
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.github.repository import GitHubRepositoryProvider
+from sentry.integrations.services.repository import repository_service
+from sentry.integrations.source_code_management.repository_reconciliation import (
+    RepositoryConfig,
+    RepositoryReconciliationPolicy,
+    index_repository_configs,
+    index_repository_snapshots,
+    plan_repository_reconciliation,
+    select_adoptable_repositories,
+)
 from sentry.models.repository import REPOSITORY_NAME_LENGTH, REPOSITORY_URL_LENGTH, Repository
+from sentry.organizations.services.organization.serial import serialize_rpc_organization
 from sentry.plugins.providers.integration_repository import RepoExistsError
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+
+
+@dataclass
+class RepositorySnapshotFixture:
+    id: int
+    external_id: str | None
+    integration_id: int | None
+    provider: str | None
+    status: int = ObjectStatus.ACTIVE
+
+
+def repository_config(external_id: str, integration_id: int = 1) -> RepositoryConfig:
+    return {
+        "name": f"org/{external_id}",
+        "external_id": external_id,
+        "url": f"https://example.com/org/{external_id}",
+        "config": {},
+        "integration_id": integration_id,
+    }
+
+
+class TestRepositoryReconciliationPlanner:
+    policy = RepositoryReconciliationPolicy(
+        canonical_provider="integrations:github",
+        adoptable_providers=frozenset({"github"}),
+        can_transfer=True,
+    )
+
+    def test_duplicate_configs_use_the_last_value(self) -> None:
+        first = repository_config("duplicate", integration_id=1)
+        last = repository_config("duplicate", integration_id=2)
+
+        configs = index_repository_configs([first, last])
+
+        assert configs == {"duplicate": last}
+
+    def test_selects_only_adoptable_provider_rows(self) -> None:
+        canonical = RepositorySnapshotFixture(1, "taken", 1, "integrations:github")
+        legacy_taken = RepositorySnapshotFixture(2, "taken", None, "github")
+        legacy = RepositorySnapshotFixture(3, "legacy", None, "github")
+        providerless = RepositorySnapshotFixture(4, "providerless", None, None)
+        cross_provider = RepositorySnapshotFixture(5, "cross-provider", None, "gitlab")
+
+        selected = select_adoptable_repositories(
+            [canonical, legacy_taken, legacy, providerless, cross_provider],
+            taken_external_ids={"taken"},
+            policy=self.policy,
+        )
+
+        assert selected == [canonical, legacy, providerless]
+
+    def test_indexes_first_usable_snapshot(self) -> None:
+        canonical = RepositorySnapshotFixture(1, "same-id", 1, "integrations:github")
+        duplicate = RepositorySnapshotFixture(2, "same-id", None, "github")
+        pending = RepositorySnapshotFixture(
+            3, "pending", 1, "integrations:github", ObjectStatus.PENDING_DELETION
+        )
+        active_after_pending = RepositorySnapshotFixture(4, "pending", 1, "integrations:github")
+        deleting = RepositorySnapshotFixture(
+            5, "deleting", 1, "integrations:github", ObjectStatus.DELETION_IN_PROGRESS
+        )
+
+        indexed = index_repository_snapshots(
+            [canonical, duplicate, pending, active_after_pending, deleting],
+            {"same-id", "pending", "deleting"},
+        )
+
+        assert indexed == {"same-id": canonical, "pending": active_after_pending}
+
+    def test_plans_create_refresh_reactivation_adoption_and_transfer(self) -> None:
+        configs = index_repository_configs(
+            [
+                repository_config("create"),
+                repository_config("active"),
+                repository_config("disabled"),
+                repository_config("hidden"),
+                repository_config("unlinked"),
+                repository_config("transfer"),
+            ]
+        )
+        active = RepositorySnapshotFixture(1, "active", 1, "integrations:github")
+        disabled = RepositorySnapshotFixture(
+            2, "disabled", 1, "integrations:github", ObjectStatus.DISABLED
+        )
+        hidden = RepositorySnapshotFixture(
+            3, "hidden", 1, "integrations:github", ObjectStatus.HIDDEN
+        )
+        unlinked = RepositorySnapshotFixture(4, "unlinked", None, None)
+        transfer = RepositorySnapshotFixture(5, "transfer", 2, "integrations:github")
+
+        plan = plan_repository_reconciliation(
+            configs,
+            {
+                "active": active,
+                "disabled": disabled,
+                "hidden": hidden,
+                "unlinked": unlinked,
+                "transfer": transfer,
+            },
+            policy=self.policy,
+        )
+
+        assert plan.to_create == (configs["create"],)
+        assert plan.to_update == (
+            (active, configs["active"]),
+            (disabled, configs["disabled"]),
+            (hidden, configs["hidden"]),
+            (unlinked, configs["unlinked"]),
+        )
+        assert plan.to_transfer == ((transfer, configs["transfer"]),)
+        assert plan.conflicts == ()
+        assert plan.already_active_repository_ids == frozenset({active.id})
+        assert plan.already_active_configs == (configs["active"],)
+
+    def test_plans_untransferable_repository_as_conflict(self) -> None:
+        config = repository_config("conflict")
+        existing = RepositorySnapshotFixture(1, "conflict", 2, "integrations:github")
+        policy = RepositoryReconciliationPolicy(
+            canonical_provider="integrations:github",
+            adoptable_providers=frozenset({"github"}),
+            can_transfer=False,
+        )
+
+        plan = plan_repository_reconciliation(
+            {"conflict": config}, {"conflict": existing}, policy=policy
+        )
+
+        assert plan.to_transfer == ()
+        assert plan.conflicts == ((existing, config),)
 
 
 @patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
@@ -22,9 +162,11 @@ class IntegrationRepositoryTestCase(TestCase):
             organization=self.organization, provider="github", external_id="654321"
         )
         self.repo_name = "getsentry/sentry"
-        self.config = {
+        self.repo_external_id = "654321"
+        self.rpc_organization = serialize_rpc_organization(self.organization)
+        self.config: dict[str, str | int] = {
             "identifier": self.repo_name,
-            "external_id": "654321",
+            "external_id": self.repo_external_id,
             "integration_id": self.integration.id,
             "url": "https://github.com/getsentry/sentry",
         }
@@ -65,19 +207,19 @@ class IntegrationRepositoryTestCase(TestCase):
         )
 
     def test_create_repository_truncate_overflows(self, get_jwt: MagicMock) -> None:
-        config = self.config.copy()
-        config["identifier"] = "a" * 510
-        self.provider.create_repository(config, self.organization)
+        identifier = "a" * 510
+        config = {**self.config, "identifier": identifier}
+        self.provider.create_repository(config, self.rpc_organization)
 
         repos = Repository.objects.all()
         assert len(repos) == 1
 
-        assert repos[0].name == config["identifier"][:REPOSITORY_NAME_LENGTH]
-        assert repos[0].url == f"https://github.com/{config['identifier']}"[:REPOSITORY_URL_LENGTH]
+        assert repos[0].name == identifier[:REPOSITORY_NAME_LENGTH]
+        assert repos[0].url == f"https://github.com/{identifier}"[:REPOSITORY_URL_LENGTH]
         assert repos[0].provider == "integrations:github"
 
     def test_create_repository(self, get_jwt: MagicMock) -> None:
-        self.provider.create_repository(self.config, self.organization)
+        self.provider.create_repository(self.config, self.rpc_organization)
 
         repos = Repository.objects.all()
         assert len(repos) == 1
@@ -86,10 +228,10 @@ class IntegrationRepositoryTestCase(TestCase):
         assert repos[0].provider == "integrations:github"
 
     def test_create_repository__repo_exists(self, get_jwt: MagicMock) -> None:
-        existing = self._create_repo(external_id=self.config["external_id"])
+        existing = self._create_repo(external_id=self.repo_external_id)
 
         with pytest.raises(RepoExistsError) as exc_info:
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         assert exc_info.value.existing_repo is not None
         assert exc_info.value.existing_repo.id == existing.id
@@ -103,13 +245,13 @@ class IntegrationRepositoryTestCase(TestCase):
             organization=self.organization, provider="github", external_id="123456"
         )
         existing = self._create_repo(
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
             name="getsentry/santry",
             status=ObjectStatus.DISABLED,
             integration_id=integration.id,
         )
 
-        _, repo = self.provider.create_repository(self.config, self.organization)
+        _, repo = self.provider.create_repository(self.config, self.rpc_organization)
 
         assert repo.id == existing.id
         assert Repository.objects.count() == 1
@@ -126,7 +268,7 @@ class IntegrationRepositoryTestCase(TestCase):
             organization=self.organization, provider="github", external_id="123456"
         )
         repo = self._create_repo(
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
             name="getsentry/santry",
             status=ObjectStatus.DISABLED,
             integration_id=integration.id,
@@ -136,7 +278,7 @@ class IntegrationRepositoryTestCase(TestCase):
             patch.object(GitHubRepositoryProvider, "can_transfer_repositories", False),
             pytest.raises(RepoExistsError) as exc_info,
         ):
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         assert exc_info.value.existing_repo is None
         repo.refresh_from_db()
@@ -155,11 +297,11 @@ class IntegrationRepositoryTestCase(TestCase):
             name="ghe-org/sentry",
             provider="integrations:github_enterprise",
             integration_id=ghe_integration.id,
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
         Repository.objects.filter(id=ghe_repo.id).update(status=ObjectStatus.DISABLED)
 
-        _, repo = self.provider.create_repository(self.config, self.organization)
+        _, repo = self.provider.create_repository(self.config, self.rpc_organization)
 
         assert repo.id != ghe_repo.id
         assert repo.provider == "integrations:github"
@@ -170,10 +312,10 @@ class IntegrationRepositoryTestCase(TestCase):
         assert ghe_repo.status == ObjectStatus.DISABLED
 
     def test_create_repository__repo_exists_update_name(self, get_jwt: MagicMock) -> None:
-        repo = self._create_repo(external_id=self.config["external_id"], name="getsentry/santry")
+        repo = self._create_repo(external_id=self.repo_external_id, name="getsentry/santry")
 
         with pytest.raises(RepoExistsError) as exc_info:
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         existing = exc_info.value.existing_repo
         assert existing is not None
@@ -183,11 +325,11 @@ class IntegrationRepositoryTestCase(TestCase):
         assert repo.name == self.repo_name
 
     def test_create_repository__repo_exists_preserves_config(self, get_jwt: MagicMock) -> None:
-        repo = self._create_repo(external_id=self.config["external_id"])
+        repo = self._create_repo(external_id=self.repo_external_id)
         repo.update(config={**repo.config, "webhook_id": "hook-1"})
 
         with pytest.raises(RepoExistsError):
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         repo.refresh_from_db()
         assert repo.config["webhook_id"] == "hook-1"
@@ -203,7 +345,7 @@ class IntegrationRepositoryTestCase(TestCase):
         mock_on_delete.side_effect = IntegrationError
 
         with pytest.raises(RepoExistsError) as exc_info:
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         # Pre-existing repo is under the default external_id=123456, not the
         # config's 654321 — the lookup by (integration_id, external_id) misses,
@@ -211,13 +353,13 @@ class IntegrationRepositoryTestCase(TestCase):
         assert exc_info.value.existing_repo is None
 
     def test_create_repository__integrity_error_attaches_existing(self, get_jwt: MagicMock) -> None:
-        existing = self._create_repo(external_id=self.config["external_id"])
+        existing = self._create_repo(external_id=self.repo_external_id)
 
         with (
             patch("sentry.models.Repository.objects.create", side_effect=IntegrityError),
             pytest.raises(RepoExistsError) as exc_info,
         ):
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         assert exc_info.value.existing_repo is not None
         assert exc_info.value.existing_repo.id == existing.id
@@ -226,11 +368,11 @@ class IntegrationRepositoryTestCase(TestCase):
     def test_create_repository__activates_existing_hidden_repo(
         self, mock_metrics: MagicMock, get_jwt: MagicMock
     ) -> None:
-        repo = self._create_repo(external_id=self.config["external_id"])
+        repo = self._create_repo(external_id=self.repo_external_id)
         repo.status = ObjectStatus.HIDDEN
         repo.save()
 
-        self.provider.create_repository(self.config, self.organization)
+        self.provider.create_repository(self.config, self.rpc_organization)
         repo.refresh_from_db()
         assert repo.status == ObjectStatus.ACTIVE
         mock_metrics.incr.assert_called_with("sentry.integration_repo_provider.repo_relink")
@@ -243,11 +385,11 @@ class IntegrationRepositoryTestCase(TestCase):
             project=self.project,
             name="group/project",
             provider="integrations:gitlab",
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
         other.update(status=ObjectStatus.HIDDEN)
 
-        _, repo = self.provider.create_repository(self.config, self.organization)
+        _, repo = self.provider.create_repository(self.config, self.rpc_organization)
 
         assert repo.id != other.id
         assert repo.provider == "integrations:github"
@@ -258,11 +400,11 @@ class IntegrationRepositoryTestCase(TestCase):
         self, get_jwt: MagicMock
     ) -> None:
         orphan = self.create_repo(
-            project=self.project, name=self.repo_name, external_id=self.config["external_id"]
+            project=self.project, name=self.repo_name, external_id=self.repo_external_id
         )
         orphan.update(status=ObjectStatus.HIDDEN)
 
-        _, repo = self.provider.create_repository(self.config, self.organization)
+        _, repo = self.provider.create_repository(self.config, self.rpc_organization)
 
         assert repo.id == orphan.id
         orphan.refresh_from_db()
@@ -276,7 +418,7 @@ class IntegrationRepositoryTestCase(TestCase):
             project=self.project,
             name="group/hidden",
             provider="integrations:gitlab",
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
         hidden.update(status=ObjectStatus.HIDDEN)
         unlinked = self.create_repo(
@@ -288,7 +430,7 @@ class IntegrationRepositoryTestCase(TestCase):
         other_config = {**self.config, "external_id": "999", "identifier": "getsentry/other"}
 
         created, reactivated, missing = self.provider.create_repositories(
-            [self.config, other_config], self.organization
+            [self.config, other_config], self.rpc_organization
         )
 
         assert {repo.external_id for repo in created} == {self.config["external_id"], "999"}
@@ -306,14 +448,14 @@ class IntegrationRepositoryTestCase(TestCase):
             project=self.project,
             name=self.repo_name,
             provider="integrations:github",
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
         hidden.update(status=ObjectStatus.HIDDEN)
         orphan = self.create_repo(project=self.project, name="getsentry/other", external_id="999")
         other_config = {**self.config, "external_id": "999", "identifier": "getsentry/other"}
 
         created, reactivated, missing = self.provider.create_repositories(
-            [self.config, other_config], self.organization
+            [self.config, other_config], self.rpc_organization
         )
 
         assert created == []
@@ -325,6 +467,20 @@ class IntegrationRepositoryTestCase(TestCase):
             assert repo.provider == "integrations:github"
             assert repo.integration_id == self.integration.id
 
+    def test_create_repositories__scopes_lookups_to_external_ids(self, get_jwt: MagicMock) -> None:
+        other_config = {**self.config, "external_id": "999", "identifier": "getsentry/other"}
+
+        with patch.object(
+            repository_service,
+            "get_repositories",
+            wraps=repository_service.get_repositories,
+        ) as get_repositories:
+            self.provider.create_repositories([self.config, other_config], self.rpc_organization)
+
+        assert get_repositories.call_count == 4
+        for call in get_repositories.call_args_list:
+            assert set(call.kwargs["external_ids"]) == {"654321", "999"}
+
     def test_create_repository__does_not_adopt_over_an_existing_row(
         self, get_jwt: MagicMock
     ) -> None:
@@ -334,12 +490,12 @@ class IntegrationRepositoryTestCase(TestCase):
             project=self.project,
             name=self.repo_name,
             provider="github",
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
-        existing = self._create_repo(external_id=self.config["external_id"])
+        existing = self._create_repo(external_id=self.repo_external_id)
 
         with pytest.raises(RepoExistsError) as exc_info:
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         assert exc_info.value.existing_repo is not None
         assert exc_info.value.existing_repo.id == existing.id
@@ -353,18 +509,20 @@ class IntegrationRepositoryTestCase(TestCase):
             project=self.project,
             name=self.repo_name,
             provider="github",
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
         legacy.update(status=ObjectStatus.HIDDEN)
-        self._create_repo(external_id=self.config["external_id"])
+        self._create_repo(external_id=self.repo_external_id)
 
         created, reactivated, missing = self.provider.create_repositories(
-            [self.config], self.organization
+            [self.config], self.rpc_organization
         )
 
         assert created == []
         assert reactivated == []
-        assert missing == [self.provider.build_repository_config(self.organization, self.config)]
+        assert missing == [
+            self.provider.build_repository_config(self.rpc_organization, self.config)
+        ]
         legacy.refresh_from_db()
         assert (legacy.status, legacy.provider) == (ObjectStatus.HIDDEN, "github")
 
@@ -375,10 +533,10 @@ class IntegrationRepositoryTestCase(TestCase):
             project=self.project,
             name="group/project",
             provider="gitlab",
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
 
-        _, repo = self.provider.create_repository(self.config, self.organization)
+        _, repo = self.provider.create_repository(self.config, self.rpc_organization)
 
         assert repo.id != other.id
         other.refresh_from_db()
@@ -390,10 +548,10 @@ class IntegrationRepositoryTestCase(TestCase):
             project=self.project,
             name=self.repo_name,
             provider="github",
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
         )
 
-        _, repo = self.provider.create_repository(self.config, self.organization)
+        _, repo = self.provider.create_repository(self.config, self.rpc_organization)
 
         assert repo.id == legacy.id
         legacy.refresh_from_db()
@@ -401,12 +559,12 @@ class IntegrationRepositoryTestCase(TestCase):
         assert legacy.integration_id == self.integration.id
 
     def test_create_repository__only_activates_hidden_repo(self, get_jwt: MagicMock) -> None:
-        repo = self._create_repo(external_id=self.config["external_id"])
+        repo = self._create_repo(external_id=self.repo_external_id)
         repo.status = ObjectStatus.PENDING_DELETION
         repo.save()
 
         with pytest.raises(RepoExistsError) as exc_info:
-            self.provider.create_repository(self.config, self.organization)
+            self.provider.create_repository(self.config, self.rpc_organization)
 
         assert exc_info.value.existing_repo is None
         repo.refresh_from_db()
@@ -414,11 +572,11 @@ class IntegrationRepositoryTestCase(TestCase):
 
     def test_create_repositories__adopts_unlinked_active_repo(self, get_jwt: MagicMock) -> None:
         # ACTIVE unlinked rows are adopted, not reported as already-active/not-created
-        repo = self._create_repo(external_id=self.config["external_id"])
+        repo = self._create_repo(external_id=self.repo_external_id)
         Repository.objects.filter(id=repo.id).update(integration_id=None)
 
         created, updated, not_created = self.provider.create_repositories(
-            [self.config], self.organization
+            [self.config], self.rpc_organization
         )
 
         assert created == []
@@ -435,12 +593,12 @@ class IntegrationRepositoryTestCase(TestCase):
             name=self.repo_name,
             provider="github",
             integration_id=None,
-            external_id=self.config["external_id"],
+            external_id=self.repo_external_id,
             url="https://github.com/" + self.repo_name,
         )
 
         created, updated, not_created = self.provider.create_repositories(
-            [self.config], self.organization
+            [self.config], self.rpc_organization
         )
 
         assert created == []
@@ -454,10 +612,10 @@ class IntegrationRepositoryTestCase(TestCase):
     def test_create_repositories__already_active_on_integration_is_not_created(
         self, get_jwt: MagicMock
     ) -> None:
-        self._create_repo(external_id=self.config["external_id"])
+        self._create_repo(external_id=self.repo_external_id)
 
         created, updated, not_created = self.provider.create_repositories(
-            [self.config], self.organization
+            [self.config], self.rpc_organization
         )
 
         assert created == []
@@ -468,10 +626,10 @@ class IntegrationRepositoryTestCase(TestCase):
     def test_create_repositories__reactivating_hidden_is_not_already_active(
         self, get_jwt: MagicMock
     ) -> None:
-        repo = self._create_repo(external_id=self.config["external_id"], status=ObjectStatus.HIDDEN)
+        repo = self._create_repo(external_id=self.repo_external_id, status=ObjectStatus.HIDDEN)
 
         created, updated, not_created = self.provider.create_repositories(
-            [self.config], self.organization
+            [self.config], self.rpc_organization
         )
 
         assert created == []
@@ -487,9 +645,11 @@ class CreateRepositoriesTest(TestCase):
         self.integration = self.create_integration(
             organization=self.organization, provider="github", external_id="654321"
         )
-        self.config = {
+        self.repo_external_id = "654321"
+        self.rpc_organization = serialize_rpc_organization(self.organization)
+        self.config: dict[str, str | int] = {
             "identifier": "getsentry/sentry",
-            "external_id": "654321",
+            "external_id": self.repo_external_id,
             "integration_id": self.integration.id,
         }
 
@@ -503,7 +663,7 @@ class CreateRepositoriesTest(TestCase):
             provider="integrations:github",
             organization_id=self.organization.id,
             integration_id=self.integration.id,
-            external_id="654321",
+            external_id=self.repo_external_id,
             status=status,
         )
 
@@ -511,7 +671,7 @@ class CreateRepositoriesTest(TestCase):
         repo = self._existing(ObjectStatus.ACTIVE)
 
         created, reactivated, _ = self.provider.create_repositories(
-            configs=[self.config], organization=self.organization
+            configs=[self.config], organization=self.rpc_organization
         )
 
         assert (created, reactivated) == ([], [])
@@ -522,7 +682,7 @@ class CreateRepositoriesTest(TestCase):
         repo = self._existing(ObjectStatus.DISABLED)
 
         created, reactivated, _ = self.provider.create_repositories(
-            configs=[self.config], organization=self.organization
+            configs=[self.config], organization=self.rpc_organization
         )
 
         assert created == []

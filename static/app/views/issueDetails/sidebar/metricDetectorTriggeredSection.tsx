@@ -1,12 +1,4 @@
-import {
-  type ComponentProps,
-  Fragment,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import {type ComponentProps, Fragment, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
@@ -17,12 +9,11 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {AnnotatedText} from 'sentry/components/events/meta/annotatedText';
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {GroupList} from 'sentry/components/issues/groupList';
 import {Placeholder} from 'sentry/components/placeholder';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
@@ -41,15 +32,9 @@ import type {
 import {defined} from 'sentry/utils/defined';
 import {SavedQueryDatasets} from 'sentry/utils/discover/types';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
-import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
-import {
-  buildDetectorZoomQuery,
-  computeZoomRangeMs,
-} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
+import {calculateStartOfInterval} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
 import {getConditionDescription} from 'sentry/views/detectors/components/details/metric/detect';
 import {getDetectorOpenInDestination} from 'sentry/views/detectors/components/details/metric/getDetectorOpenInDestination';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
@@ -64,19 +49,26 @@ import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
   investigationCandidatesQueryOptions,
   getInvestigationDetailQueryOptions,
+  workflowPollInterval,
   investigationOrchestrationQueryOptions,
   useLaunchInvestigationMutation,
 } from 'sentry/views/investigations/api';
 import {shouldPollInvestigationBlocks} from 'sentry/views/investigations/detail/block';
 import {shouldPollInvestigationRun} from 'sentry/views/investigations/hypotheses/investigationHypotheses';
-import {getSeerStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
+import {
+  getSeerStatusBlock,
+  getWorkflowStatusBlock,
+} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import {SeerStatusBlock} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
 import type {
   InvestigationDetail,
   InvestigationOrchestration,
   MetricOpenPeriodInvestigationSource,
 } from 'sentry/views/investigations/types';
-import {getInvestigationPath} from 'sentry/views/investigations/utils';
+import {
+  getInvestigationPath,
+  useInvestigationsEnabled,
+} from 'sentry/views/investigations/utils';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 import {AttributeComparisonSection} from './attributeComparisonSection';
@@ -140,27 +132,6 @@ interface RelatedIssuesProps {
   start: string;
 }
 
-function calculateStartOfInterval({
-  openPeriodStart,
-  timeWindow,
-}: {
-  openPeriodStart: string;
-  timeWindow: number;
-}) {
-  const eventTimestamp = new Date(openPeriodStart).getTime();
-  const startOfInterval = new Date(
-    eventTimestamp -
-      // Subtract the time window (which is in seconds)
-      timeWindow * 1000 -
-      // Subtract one extra minute to account for delay in processing
-      60 * 1000
-  );
-  // Start from the beginning of the minute
-  startOfInterval.setSeconds(0, 0);
-
-  return startOfInterval;
-}
-
 function getFormattedEvaluatedValue({
   aggregate,
   detectionType,
@@ -176,69 +147,6 @@ function getFormattedEvaluatedValue({
 
   const unitSuffix = getMetricDetectorSuffix(detectionType, aggregate);
   return `${value.toLocaleString()}${unitSuffix}`;
-}
-
-/**
- * Once the open period loads, this hook will set the time range to visibly center the open period.
- * If the URL already has a time period, this hook will do nothing
- */
-function useZoomTimeRangeToOpenPeriod({
-  eventId,
-  intervalSeconds,
-  openPeriodStart,
-  openPeriodEnd,
-}: {
-  eventId: string;
-  intervalSeconds: number | undefined;
-  openPeriodEnd: string | null;
-  openPeriodStart: string | null;
-}) {
-  const organization = useOrganization();
-  const params = useParams<{groupId: string; eventId?: string}>();
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  const zoomTimeRangeToOpenPeriod = useEffectEvent(() => {
-    const hasTimePeriod =
-      defined(location.query.statsPeriod) ||
-      defined(location.query.start) ||
-      defined(location.query.end);
-
-    if (hasTimePeriod) {
-      return;
-    }
-
-    if (openPeriodStart) {
-      const zoomRange = computeZoomRangeMs({
-        startMs: new Date(openPeriodStart).getTime(),
-        endMs: openPeriodEnd ? new Date(openPeriodEnd).getTime() : Date.now(),
-        intervalSeconds,
-      });
-
-      const query = buildDetectorZoomQuery(location.query, zoomRange);
-
-      navigate(
-        {
-          pathname: normalizeUrl(
-            `/organizations/${organization.slug}/issues/${params.groupId}/events/${eventId}/`
-          ),
-          query,
-        },
-        {replace: true}
-      );
-    }
-  });
-
-  useEffect(() => {
-    zoomTimeRangeToOpenPeriod();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [openPeriodStart, openPeriodEnd, intervalSeconds]);
-}
-
-function ZoomToOpenPeriod(props: Parameters<typeof useZoomTimeRangeToOpenPeriod>[0]) {
-  useZoomTimeRangeToOpenPeriod(props);
-
-  return null;
 }
 
 /**
@@ -310,10 +218,7 @@ function ContributingIssues({
   };
 
   const discoverUrl: LocationDescriptor = {
-    pathname: makeDiscoverPathname({
-      organization,
-      path: '/results/',
-    }),
+    pathname: makeDiscoverPathname({organization, path: '/results/'}),
     query: {
       query,
       dataset: SavedQueryDatasets.ERRORS,
@@ -439,50 +344,24 @@ function TriggeredConditionDetails({
 
   return (
     <Fragment>
-      {!isOpenPeriodLoading && (
-        <ZoomToOpenPeriod
-          eventId={eventId}
-          intervalSeconds={snubaQuery?.timeWindow}
-          openPeriodStart={startDate}
-          openPeriodEnd={endDate}
-        />
-      )}
       <FoldSection
         title="Triggered Condition"
         sectionKey="triggered_condition"
         actions={
-          <Flex gap="xs">
-            <FeedbackButton
-              variant="secondary"
-              aria-label={t('Give feedback on metric issues')}
-              size="xs"
-              feedbackOptions={{
-                messagePlaceholder: t('Tell us what you think about this metric issue.'),
-                tags: {
-                  'feedback.source': 'metric_issue_details',
-                  'feedback.owner': 'aci',
-                },
-              }}
+          isOpenPeriodLoading ? null : (
+            <OpenInDestinationButton
+              snubaQuery={snubaQuery}
+              projectId={projectId}
+              start={startDate}
+              end={endDate}
             />
-            {!isOpenPeriodLoading && (
-              <OpenInDestinationButton
-                snubaQuery={snubaQuery}
-                projectId={projectId}
-                start={startDate}
-                end={endDate}
-              />
-            )}
-          </Flex>
+          )
         }
       >
         <KeyValueTableCard
           variant="label"
           contentItems={[
-            {
-              key: 'dataset',
-              value: datasetConfig.name,
-              subject: t('Dataset'),
-            },
+            {key: 'dataset', value: datasetConfig.name, subject: t('Dataset')},
             {
               key: 'aggregate',
               value: datasetConfig.fromApiAggregate(snubaQuery.aggregate),
@@ -520,9 +399,7 @@ function TriggeredConditionDetails({
               value: getConditionDescription({
                 aggregate: snubaQuery.aggregate,
                 condition: triggeredCondition,
-                config: evidenceData.config ?? {
-                  detectionType: 'static',
-                },
+                config: evidenceData.config ?? {detectionType: 'static'},
               }),
               subject: t('Condition'),
             },
@@ -596,10 +473,7 @@ function SeerInvestigationSection({
   const source = useMemo<MetricOpenPeriodInvestigationSource | null>(
     () =>
       openPeriod
-        ? {
-            type: 'metric_open_period',
-            ref: {groupId, openPeriodId: openPeriod.id},
-          }
+        ? {type: 'metric_open_period', ref: {groupId, openPeriodId: openPeriod.id}}
         : null,
     [groupId, openPeriod]
   );
@@ -668,7 +542,7 @@ function SeerInvestigationSection({
   const hasSummary = Boolean(
     existingInvestigation?.summary && existingInvestigation.summaryDescription
   );
-  const {data: orchestration} = useQuery({
+  const {data: orchestration, dataUpdatedAt: orchestrationReceivedAt} = useQuery({
     ...investigationOrchestrationQueryOptions(
       organization.slug,
       existingInvestigationId ?? 'disabled'
@@ -689,7 +563,11 @@ function SeerInvestigationSection({
         : false;
     },
   });
-  const statusBlock = getInvestigationStatusBlock(existingInvestigation, orchestration);
+  const statusBlock = getInvestigationStatusBlock(
+    existingInvestigation,
+    orchestration,
+    orchestrationReceivedAt
+  );
 
   const launchMutation = useLaunchInvestigationMutation(organization.slug, {
     onSuccess: launchedInvestigation => {
@@ -704,8 +582,30 @@ function SeerInvestigationSection({
       );
       navigate(getInvestigationPath(organization.slug, launchedInvestigation.id));
     },
-    onError: () => addErrorMessage(t('Unable to launch investigation.')),
+    onError: () => toast.error(t('Unable to launch investigation.')),
   });
+
+  const betaId = candidate?.workflowInvestigationId;
+  const beta = useQuery({
+    ...getInvestigationDetailQueryOptions(organization.slug, betaId ?? 'disabled'),
+    enabled: Boolean(betaId),
+    select: response => response.json.workflowReport,
+    refetchInterval: query => workflowPollInterval(query.state.data?.json),
+    refetchOnWindowFocus: 'always',
+  });
+
+  const launchV2Mutation = useLaunchInvestigationMutation(
+    organization.slug,
+    {
+      onSuccess: notebook => {
+        void queryClient.invalidateQueries({queryKey: candidateOptions.queryKey});
+        navigate(getInvestigationPath(organization.slug, notebook.id));
+      },
+      onError: () =>
+        toast.error(t('Unable to launch the v2 investigation. Please try again.')),
+    },
+    2
+  );
 
   const investigationPath =
     candidate?.status === 'view'
@@ -723,6 +623,23 @@ function SeerInvestigationSection({
     return null;
   }
 
+  const betaButton = betaId ? (
+    <LinkButton
+      size={statusBlock ? 'sm' : 'md'}
+      to={getInvestigationPath(organization.slug, betaId)}
+    >
+      {t('View investigation with v2 (beta)')}
+    </LinkButton>
+  ) : (
+    <Button
+      size={statusBlock ? 'sm' : 'md'}
+      busy={launchV2Mutation.isPending}
+      onClick={() => launchV2Mutation.mutate(source)}
+    >
+      {t('Investigation with v2 (beta)')}
+    </Button>
+  );
+
   return (
     <FoldSection
       title={
@@ -738,14 +655,20 @@ function SeerInvestigationSection({
         <Placeholder height="40px" width="160px" />
       ) : (
         <Stack gap="xl">
+          {beta.data?.active && (
+            <SeerStatusBlock {...getWorkflowStatusBlock(beta.data, beta.dataUpdatedAt)} />
+          )}
           {statusBlock ? (
             <SeerStatusBlock
               {...statusBlock}
               trailing={
                 investigationPath ? (
-                  <LinkButton size="sm" variant="primary" to={investigationPath}>
-                    {t('View Investigation')}
-                  </LinkButton>
+                  <Flex gap="sm" wrap="wrap">
+                    <LinkButton size="sm" variant="primary" to={investigationPath}>
+                      {t('View Investigation')}
+                    </LinkButton>
+                    {betaButton}
+                  </Flex>
                 ) : undefined
               }
             />
@@ -757,7 +680,7 @@ function SeerInvestigationSection({
             </Text>
           )}
           {statusBlock && investigationPath ? null : (
-            <Flex>
+            <Flex gap="sm" wrap="wrap">
               {investigationPath ? (
                 <LinkButton size="md" variant="primary" to={investigationPath}>
                   {t('View Investigation')}
@@ -772,6 +695,7 @@ function SeerInvestigationSection({
                   {t('Launch Investigation')}
                 </Button>
               )}
+              {betaButton}
             </Flex>
           )}
         </Stack>
@@ -786,7 +710,8 @@ function SeerInvestigationSection({
  */
 function getInvestigationStatusBlock(
   investigation: InvestigationDetail | undefined,
-  orchestration: InvestigationOrchestration | undefined
+  orchestration: InvestigationOrchestration | undefined,
+  orchestrationReceivedAt: number
 ): ComponentProps<typeof SeerStatusBlock> | null {
   // The run's projection carries the summary too, so it shows even when the
   // detail query stopped polling before the summary was written.
@@ -811,7 +736,9 @@ function getInvestigationStatusBlock(
       ),
     };
   }
-  const runStatus = orchestration ? getSeerStatusBlock(orchestration) : null;
+  const runStatus = orchestration
+    ? getSeerStatusBlock(orchestration, orchestrationReceivedAt)
+    : null;
   if (!runStatus) {
     return null;
   }
@@ -827,6 +754,7 @@ function getInvestigationStatusBlock(
     // what happened, carry it here.
     description: runStatus.variant === 'running' ? undefined : runStatus.description,
     toolActivity: runStatus.toolActivity,
+    startTime: runStatus.startTime,
   };
 }
 
@@ -838,8 +766,8 @@ export function MetricIssueSeerInvestigationSection({
   group,
   event,
 }: MetricDetectorTriggeredSectionProps) {
-  const organization = useOrganization();
-  if (!organization.openMembership) {
+  const investigationsEnabled = useInvestigationsEnabled();
+  if (!investigationsEnabled) {
     return null;
   }
 

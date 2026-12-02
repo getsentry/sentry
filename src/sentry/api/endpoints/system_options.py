@@ -11,6 +11,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.api.permissions import SuperuserPermission
+from sentry.auth.principal import acting_user_id
 from sentry.options.store import Key
 from sentry.utils.email import is_smtp_enabled
 
@@ -125,6 +126,10 @@ class SystemOptionsEndpoint(Endpoint):
                 )
 
             try:
+                # Reject externally managed SaaS configuration before opening
+                # an option-store transaction, including empty-value deletes.
+                if options.is_saas_runtime_option(k):
+                    raise AssertionError("%r cannot be changed at runtime" % k)
                 with transaction.atomic(router.db_for_write(options.default_store.model)):
                     if not (option.flags & options.FLAG_ALLOW_EMPTY) and not v:
                         options.delete(k)
@@ -135,7 +140,7 @@ class SystemOptionsEndpoint(Endpoint):
                         "options.update",
                         extra={
                             "ip_address": request.META["REMOTE_ADDR"],
-                            "user_id": request.user.id,
+                            "user_id": acting_user_id(request.user),
                             "option_key": k,
                             "option_value": "[redacted]" if _is_secret(option) else v,
                         },
@@ -151,11 +156,10 @@ class SystemOptionsEndpoint(Endpoint):
                     },
                     status=400,
                 )
-        # TODO(dcramer): this has nothing to do with configuring options and
-        # should not be set here
-        options.set(
-            "sentry:version-configured",
-            sentry.get_version(),
-            channel=options.UpdateChannel.APPLICATION,
-        )
+        if settings.SENTRY_SELF_HOSTED:
+            options.set(
+                "sentry:version-configured",
+                sentry.get_version(),
+                channel=options.UpdateChannel.APPLICATION,
+            )
         return Response(status=200)

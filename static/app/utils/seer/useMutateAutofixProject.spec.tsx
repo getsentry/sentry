@@ -6,7 +6,7 @@ import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary'
 import {
   AutofixSettingsPartialSaveError,
   useMutateAutofixProject,
-} from 'sentry/utils/seer/useMutateAutofixProject';
+} from './useMutateAutofixProject';
 
 describe('useMutateAutofixProject', () => {
   const organization = OrganizationFixture();
@@ -68,6 +68,38 @@ describe('useMutateAutofixProject', () => {
     // The legacy preferences endpoint is GitLab-incompatible for nested groups,
     // so the modal save path should avoid it.
     expect(prefsPost).not.toHaveBeenCalled();
+  });
+
+  it('leaves automation settings alone without a stopping point', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/coding-agents/`,
+      method: 'GET',
+      body: {integrations: []},
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/repos/`,
+      method: 'PUT',
+      status: 204,
+    });
+    const settingsPut = MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/seer/settings/`,
+      method: 'PUT',
+      status: 204,
+    });
+
+    const {result} = renderHookWithProviders(useMutateAutofixProject, {organization});
+
+    result.current.mutate({
+      project,
+      repoEntries: [{repoId: '7', branch: 'main'}],
+      agentOption: 'seer',
+    });
+
+    await waitFor(() => expect(settingsPut).toHaveBeenCalled());
+    expect(settingsPut).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({data: {agent: 'seer'}})
+    );
   });
 
   it('writes repos before settings and throws a partial-save error when settings fail', async () => {

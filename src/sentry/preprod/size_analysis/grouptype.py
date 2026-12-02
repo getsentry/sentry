@@ -25,6 +25,9 @@ from sentry.workflow_engine.registry import detector_settings_registry
 from sentry.workflow_engine.types import (
     DetectorGroupKey,
     DetectorSettings,
+    DetectorType,
+    FeatureGate,
+    WorkflowEngineAPIOperation,
 )
 
 if TYPE_CHECKING:
@@ -371,8 +374,16 @@ class PreprodSizeAnalysisGroupType(GroupType):
     )
 
 
-@detector_settings_registry.register(PreprodSizeAnalysisGroupType.slug)
+@detector_settings_registry.register(DetectorType.PREPROD_SIZE_ANALYSIS)
 class PreprodSizeAnalysisDetectorSettings(DetectorSettings):
+    api_availability = {
+        **DetectorSettings.DEFAULT_API_AVAILABILITY,
+        WorkflowEngineAPIOperation.DISCOVER: (
+            True
+            if PreprodSizeAnalysisGroupType.released
+            else FeatureGate(PreprodSizeAnalysisGroupType.build_visible_feature_name()[0])
+        ),
+    }
     handler = PreprodSizeAnalysisDetectorHandler
     validator = PreprodSizeAnalysisDetectorValidator
     config_schema = {

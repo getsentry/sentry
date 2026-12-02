@@ -5,15 +5,16 @@ import type {Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import type {SamplingMode} from 'sentry/views/explore/hooks/useProgressiveQuery';
-import type {ExtrapolationMode} from 'sentry/views/insights/common/queries/types';
+import type {SpanProperty, SpanResponse} from 'sentry/views/insights/types';
+
+import type {ExtrapolationMode} from './types';
 import {
   useWrappedDiscoverQuery,
   useWrappedDiscoverQueryWithoutPageFilters,
-} from 'sentry/views/insights/common/queries/useSpansQuery';
-import type {SpanProperty, SpanResponse} from 'sentry/views/insights/types';
+} from './useSpansQuery';
 
 interface UseDiscoverQueryOptions {
-  additonalQueryKey?: string[];
+  additionalQueryKey?: readonly unknown[];
   refetchInterval?: number;
 }
 
@@ -48,6 +49,19 @@ export const useSpans = <Fields extends SpanProperty[]>(
   referrer: string
 ) => {
   return useDiscover<Fields, SpanResponse>(options, DiscoverDatasets.SPANS, referrer);
+};
+
+type TraceMetricsResponse = Record<string, string | number | null | undefined>;
+
+export const useTraceMetrics = <Fields extends string[]>(
+  options: UseDiscoverOptions<Fields> = {},
+  referrer: string
+) => {
+  return useDiscover<Fields, TraceMetricsResponse>(
+    options,
+    DiscoverDatasets.TRACEMETRICS,
+    referrer
+  );
 };
 
 const useDiscover = <T extends Array<Extract<keyof ResponseType, string>>, ResponseType>(
@@ -98,18 +112,14 @@ const useDiscover = <T extends Array<Extract<keyof ResponseType, string>>, Respo
     noPagination,
     samplingMode,
     extrapolationMode,
-    additionalQueryKey: useQueryOptions?.additonalQueryKey,
+    additionalQueryKey: useQueryOptions?.additionalQueryKey,
     refetchInterval: useQueryOptions?.refetchInterval,
   });
 
   // This type is a little awkward but it explicitly states that the response could be empty. This doesn't enable unchecked access errors, but it at least indicates that it's possible that there's no data
   const data = (result?.data ?? []) as Array<Pick<ResponseType, T[number]>>;
 
-  return {
-    ...result,
-    data,
-    isEnabled: options.enabled,
-  };
+  return {...result, data, isEnabled: options.enabled};
 };
 
 export function getEventView(
@@ -123,13 +133,7 @@ export function getEventView(
   const query = typeof search === 'string' ? search : (search?.formatString() ?? '');
 
   const eventView = EventView.fromNewQueryWithPageFilters(
-    {
-      name: '',
-      query,
-      fields,
-      dataset,
-      version: 2,
-    },
+    {name: '', query, fields, dataset, version: 2},
     pageFilters
   );
 

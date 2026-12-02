@@ -1,7 +1,10 @@
 from io import BytesIO
+from typing import Any
 
 from django.urls import reverse
 
+from sentry.models.files.file import File
+from sentry.preprod.api.models.public.size_analysis import ComparisonResponseDict
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodArtifactSizeComparison,
@@ -34,19 +37,19 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
             build_number=42,
         )
 
-    def _get_url(self, artifact_id=None):
+    def _get_url(self, artifact_id: int | None = None) -> str:
         artifact_id = artifact_id or self.preprod_artifact.id
         return reverse(
             self.endpoint,
             args=[self.organization.slug, artifact_id],
         )
 
-    def _create_analysis_file(self, data):
+    def _create_analysis_file(self, data: dict[str, Any]) -> File:
         f = self.create_file(name="analysis.json", type="application/json")
         f.putfile(BytesIO(json.dumps(data).encode()))
         return f
 
-    def _make_analysis_data(self, **overrides):
+    def _make_analysis_data(self, **overrides: Any) -> dict[str, Any]:
         defaults = {
             "analysis_duration": 1.5,
             "download_size": 512000,
@@ -59,6 +62,31 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
         }
         defaults.update(overrides)
         return defaults
+
+    def _create_and_fetch_comparison(
+        self, comparison_file_id: int | None
+    ) -> ComparisonResponseDict:
+        head_artifact, head_metric, base_artifact, base_metric = (
+            self.create_preprod_artifact_pair_for_comparison()
+        )
+        analysis_file = self._create_analysis_file(self._make_analysis_data())
+        head_metric.update(analysis_file_id=analysis_file.id)
+        self.create_preprod_artifact_size_comparison(
+            organization=self.organization,
+            head_size_analysis=head_metric,
+            base_size_analysis=base_metric,
+            state=PreprodArtifactSizeComparison.State.SUCCESS,
+            file_id=comparison_file_id,
+        )
+
+        response = self.client.get(self._get_url(head_artifact.id))
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["state"] == "COMPLETED"
+        assert data["baseBuildId"] == str(base_artifact.id)
+        assert len(data["comparisons"]) == 1
+        return data["comparisons"][0]
 
     def test_artifact_not_found(self) -> None:
         response = self.client.get(self._get_url(artifact_id=999999))
@@ -167,6 +195,14 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
         assert len(data["appComponents"]) == 1
         assert data["appComponents"][0]["name"] == "Watch App"
         assert data["appComponents"][0]["componentType"] == "WATCH_ARTIFACT"
+        assert set(data["appComponents"][0]) == {
+            "componentType",
+            "name",
+            "appId",
+            "path",
+            "downloadSize",
+            "installSize",
+        }
         assert data["baseBuildId"] is None
         assert data["baseAppInfo"] is None
         assert data["comparisons"] is None
@@ -322,6 +358,44 @@ class ProjectPreprodPublicSizeAnalysisEndpointTest(APITestCase):
         data = response.json()
         assert data["baseBuildId"] == str(base_artifact.id)
         assert data["comparisons"] is not None
+
+    def test_comparison_without_file_id(self) -> None:
+        comparison = self._create_and_fetch_comparison(comparison_file_id=None)
+
+        assert comparison["state"] == "FAILED"
+        assert comparison["errorCode"] == "FILE_ERROR"
+        assert comparison["errorMessage"] == "Comparison file missing"
+
+    def test_comparison_file_not_found(self) -> None:
+        comparison = self._create_and_fetch_comparison(comparison_file_id=999999)
+
+        assert comparison["state"] == "FAILED"
+        assert comparison["errorCode"] == "FILE_ERROR"
+        assert comparison["errorMessage"] == "Comparison file not found"
+
+    def test_invalid_state(self) -> None:
+        self.create_preprod_artifact_size_metrics(self.preprod_artifact, state=99)
+
+        response = self.client.get(self._get_url())
+
+        assert response.status_code == 500
+        assert response.json() == {"detail": "There was an error retrieving size analysis results"}
+
+    def test_completed_state_without_analysis_file_id(self) -> None:
+        self.create_preprod_artifact_size_metrics(self.preprod_artifact, analysis_file_id=None)
+
+        response = self.client.get(self._get_url())
+
+        assert response.status_code == 500
+        assert response.json() == {"detail": "There was an error retrieving size analysis results"}
+
+    def test_completed_state_analysis_file_not_found(self) -> None:
+        self.create_preprod_artifact_size_metrics(self.preprod_artifact, analysis_file_id=999999)
+
+        response = self.client.get(self._get_url())
+
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Analysis file not found"}
 
     def test_invalid_base_id(self) -> None:
         analysis_file = self._create_analysis_file(self._make_analysis_data())

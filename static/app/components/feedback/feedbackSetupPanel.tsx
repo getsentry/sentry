@@ -6,20 +6,19 @@ import {Button} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Image} from '@sentry/scraps/image';
 
-import {useFeedbackOnboardingSidebarPanel} from 'sentry/components/feedback/useFeedbackOnboarding';
 import {Panel} from 'sentry/components/panels/panel';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {useFeedbackOnboardingSidebarPanel} from './useFeedbackOnboarding';
 
 export function FeedbackSetupPanel() {
   const organization = useOrganization();
   const {activateSidebar} = useFeedbackOnboardingSidebarPanel();
 
   useEffect(() => {
-    trackAnalytics('feedback.index-setup-viewed', {
-      organization,
-    });
+    trackAnalytics('feedback.index-setup-viewed', {organization});
   }, [organization]);
 
   return (
@@ -39,7 +38,7 @@ export function FeedbackSetupPanel() {
             )}
           />
         }
-        title={t('Set Up User Feedback')}
+        title={t('Set Up Feedback')}
         description={t(
           'Allow your users to create bug reports so they can let you know about these sneaky issues right away. Every report will automatically include related replays, tags, and errors, making fixing the issue dead simple.'
         )}

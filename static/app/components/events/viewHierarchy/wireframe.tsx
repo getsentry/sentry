@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconSubtract} from '@sentry/icons/subtract';
@@ -7,17 +6,19 @@ import {mat3, vec2} from 'gl-matrix';
 
 import {Button} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {ViewHierarchyWindow} from 'sentry/components/events/viewHierarchy';
+import {t} from 'sentry/locale';
+import {getCenterScaleMatrixFromConfigPosition} from 'sentry/utils/profiling/gl/utils';
+import type {Rect} from 'sentry/utils/profiling/speedscope';
+
 import {
   calculateScale,
   getDeepestNodeAtPoint,
   getHierarchyDimensions,
   useResizeCanvasObserver,
-} from 'sentry/components/events/viewHierarchy/utils';
-import {t} from 'sentry/locale';
-import {getCenterScaleMatrixFromConfigPosition} from 'sentry/utils/profiling/gl/utils';
-import type {Rect} from 'sentry/utils/profiling/speedscope';
+} from './utils';
 
 const MIN_BORDER_SIZE = 20;
 const MOUSE_DRAG_THRESHOLD = 3;
@@ -42,7 +43,7 @@ function Wireframe({
   positioning,
   platform,
 }: WireframeProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const [canvasRef, setCanvasRef] = useState<HTMLCanvasElement | null>(null);
   const [overlayRef, setOverlayRef] = useState<HTMLCanvasElement | null>(null);
   const [zoomIn, setZoomIn] = useState<HTMLElement | null>(null);
@@ -75,10 +76,7 @@ function Wireframe({
     return calculateScale(
       {width: canvasSize.width, height: canvasSize.height},
       {width: hierarchyData.maxWidth, height: hierarchyData.maxHeight},
-      {
-        x: MIN_BORDER_SIZE,
-        y: MIN_BORDER_SIZE,
-      }
+      {x: MIN_BORDER_SIZE, y: MIN_BORDER_SIZE}
     );
   }, [
     canvasSize.height,

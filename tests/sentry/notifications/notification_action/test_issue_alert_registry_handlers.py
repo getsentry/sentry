@@ -1,5 +1,7 @@
 import uuid
+from typing import Any
 from unittest import mock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -19,6 +21,9 @@ from sentry.notifications.notification_action.issue_alert_registry import (
     SlackIssueAlertHandler,
     WebhookIssueAlertHandler,
 )
+from sentry.notifications.notification_action.issue_alert_registry.handlers.sentry_app_issue_alert_handler import (
+    SentryAppInstallationNotFound,
+)
 from sentry.notifications.notification_action.types import (
     BaseIssueAlertHandler,
     RuleData,
@@ -30,6 +35,8 @@ from sentry.notifications.types import (
     FallthroughChoiceType,
     NotificationActionContext,
 )
+from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
+from sentry.sentry_apps.services.app import app_service
 from sentry.testutils.helpers.data_blobs import (
     AZURE_DEVOPS_ACTION_DATA_BLOBS,
     EMAIL_ACTION_DATA_BLOBS,
@@ -38,6 +45,7 @@ from sentry.testutils.helpers.data_blobs import (
     JIRA_SERVER_ACTION_DATA_BLOBS,
     WEBHOOK_ACTION_DATA_BLOBS,
 )
+from sentry.testutils.silo import assume_test_silo_mode_of
 from sentry.workflow_engine.models import Action
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.notification_action import (
@@ -51,7 +59,7 @@ from sentry.workflow_engine.typings.notification_action import (
 from tests.sentry.workflow_engine.test_base import BaseWorkflowTest
 
 
-def pop_keys_from_data_blob(data_blob: dict, action_type: str) -> dict:
+def pop_keys_from_data_blob(data_blob: dict[str, Any], action_type: str) -> dict[str, Any]:
     """
     Remove standard action fields from each dictionary in the data blob.
 
@@ -94,11 +102,15 @@ class TestBaseIssueAlertHandler(BaseWorkflowTest):
 
         class TestHandler(BaseIssueAlertHandler):
             @classmethod
-            def get_additional_fields(cls, action: Action, mapping: ActionFieldMapping):
+            def get_additional_fields(
+                cls, action: Action, mapping: ActionFieldMapping
+            ) -> dict[str, str]:
                 return {"tags": "environment,user,my_tag"}
 
             @classmethod
-            def get_target_display(cls, action: Action, mapping: ActionFieldMapping):
+            def get_target_display(
+                cls, action: Action, mapping: ActionFieldMapping
+            ) -> dict[str, object]:
                 return {}
 
         self.handler = TestHandler()
@@ -121,7 +133,9 @@ class TestBaseIssueAlertHandler(BaseWorkflowTest):
     def test_create_rule_instance_from_action_missing_properties_raises_value_error(self) -> None:
         class TestHandler(BaseIssueAlertHandler):
             @classmethod
-            def get_additional_fields(cls, action: Action, mapping: ActionFieldMapping):
+            def get_additional_fields(
+                cls, action: Action, mapping: ActionFieldMapping
+            ) -> dict[str, str]:
                 return {"tags": "environment,user,my_tag"}
 
         handler = TestHandler()
@@ -251,8 +265,11 @@ class TestBaseIssueAlertHandler(BaseWorkflowTest):
     @mock.patch("sentry.notifications.notification_action.types.activate_downstream_actions")
     @mock.patch("uuid.uuid4")
     def test_invoke_legacy_registry(
-        self, mock_uuid, mock_activate_downstream_actions, mock_invoke_future_with_error_handling
-    ):
+        self,
+        mock_uuid: MagicMock,
+        mock_activate_downstream_actions: MagicMock,
+        mock_invoke_future_with_error_handling: MagicMock,
+    ) -> None:
         # Test that invoke_legacy_registry correctly processes the action
         mock_uuid.return_value = uuid.UUID("12345678-1234-5678-1234-567812345678")
 
@@ -262,10 +279,17 @@ class TestBaseIssueAlertHandler(BaseWorkflowTest):
         mock_activate_downstream_actions.return_value = {"some_key": (mock_callback, mock_futures)}
 
         notification_uuid = str(uuid.uuid4())
+        # Slack, Discord, and Microsoft Teams send through the notification platform instead.
+        action = self.create_action(
+            type=Action.Type.PAGERDUTY,
+            integration_id="1234567890",
+            config={"target_identifier": "service123", "target_type": ActionTarget.SPECIFIC},
+            data={"priority": "default"},
+        )
 
         invocation = ActionInvocation(
             event_data=self.event_data,
-            action=self.action,
+            action=action,
             detector=self.detector,
             notification_uuid=notification_uuid,
             workflow_id=self.workflow.id,
@@ -282,11 +306,11 @@ class TestBaseIssueAlertHandler(BaseWorkflowTest):
         )
         context, actions, _, _ = mock_activate_downstream_actions.call_args.args
         assert isinstance(context, NotificationActionContext)
-        assert context.action_id == self.action.id
+        assert context.action_id == action.id
         assert context.origin.workflow_id == self.workflow.id
         assert context.origin.legacy_rule_id == self.rule.id
         assert actions[0]["id"] == (
-            "sentry.integrations.discord.notify_action.DiscordNotifyServiceAction"
+            "sentry.integrations.pagerduty.notify_action.PagerDutyNotifyServiceAction"
         )
 
         # Verify callback execution
@@ -526,7 +550,9 @@ class TestTicketingIssueAlertHandlerBase(BaseWorkflowTest):
         self.detector = self.create_detector(project=self.project)
         self.handler: TicketingIssueAlertHandler
 
-    def _test_build_rule_action_blob(self, expected, action_type: Action.Type):
+    def _test_build_rule_action_blob(
+        self, expected: dict[str, Any], action_type: Action.Type
+    ) -> None:
         action_data = pop_keys_from_data_blob(expected, action_type)
         action = self.create_action(
             type=action_type,
@@ -545,7 +571,7 @@ class TestTicketingIssueAlertHandlerBase(BaseWorkflowTest):
             **expected,
         }
 
-    def _form_ticketing_action_blob(self, expected):
+    def _form_ticketing_action_blob(self, expected: dict[str, Any]) -> dict[str, object]:
         dynamic_form_fields, additional_fields = TicketingActionDataBlobHelper.separate_fields(
             expected
         )
@@ -836,6 +862,66 @@ class TestSentryAppIssueAlertHandler(BaseWorkflowTest):
         # Both orgs should have different sentry app installations
         assert action_1_uuid != action_2_uuid
 
+    def _create_sentry_app_action(self) -> Action:
+        return self.create_action(
+            type=Action.Type.SENTRY_APP,
+            config={
+                "target_identifier": str(self.sentry_app.id),
+                "target_type": ActionTarget.SENTRY_APP.value,
+            },
+        )
+
+    def test_build_rule_action_blob_missing_installation(self) -> None:
+        action = self._create_sentry_app_action()
+        with assume_test_silo_mode_of(SentryAppInstallation):
+            self.sentry_app_installation.delete()
+
+        with pytest.raises(SentryAppInstallationNotFound):
+            self.handler.build_rule_action_blob(action, self.organization.id)
+
+    def test_build_rule_action_blob_multiple_installations(self) -> None:
+        action = self._create_sentry_app_action()
+        installs = app_service.get_many(
+            filter=dict(app_ids=[self.sentry_app.id], organization_id=self.organization.id)
+        )
+
+        with mock.patch.object(app_service, "get_many", return_value=installs * 2):
+            with pytest.raises(ValueError, match="Expected 1 sentry app installation"):
+                self.handler.build_rule_action_blob(action, self.organization.id)
+
+    @mock.patch(
+        "sentry.notifications.notification_action.issue_alert_registry.handlers.sentry_app_issue_alert_handler.logger"
+    )
+    @mock.patch("sentry.notifications.notification_action.types.activate_downstream_actions")
+    def test_invoke_legacy_registry_missing_installation(
+        self, mock_activate_downstream_actions: MagicMock, mock_logger: MagicMock
+    ) -> None:
+        action = self._create_sentry_app_action()
+        workflow = self.create_workflow(organization=self.organization)
+        group, _, group_event = self.create_group_event()
+        invocation = ActionInvocation(
+            event_data=WorkflowEventData(event=group_event, group=group),
+            action=action,
+            detector=self.detector,
+            notification_uuid=str(uuid.uuid4()),
+            workflow_id=workflow.id,
+        )
+        with assume_test_silo_mode_of(SentryAppInstallation):
+            self.sentry_app_installation.delete()
+
+        # Doesn't raise, so trigger_action won't retry or report an error.
+        self.handler.invoke_legacy_registry(invocation)
+
+        mock_activate_downstream_actions.assert_not_called()
+        mock_logger.info.assert_called_once_with(
+            "sentry_app.issue_alert.missing_installation",
+            extra={
+                "action_id": action.id,
+                "sentry_app_id": str(self.sentry_app.id),
+                "detector_id": self.detector.id,
+            },
+        )
+
 
 class TestInvokeFutureWithErrorHandling(BaseWorkflowTest):
     def setUp(self) -> None:
@@ -924,7 +1010,7 @@ class TestInvokeFutureWithErrorHandling(BaseWorkflowTest):
         self.mock_callback.assert_called_once()
 
     @mock.patch("logging.getLogger")
-    def test_safe_execute_exception_handling(self, mock_get_logger):
+    def test_safe_execute_exception_handling(self, mock_get_logger: MagicMock) -> None:
         from sentry.notifications.notification_action.types import invoke_future_with_error_handling
 
         mock_localized_logger = mock.Mock()
@@ -933,11 +1019,11 @@ class TestInvokeFutureWithErrorHandling(BaseWorkflowTest):
         test_exception = ValueError("Generic test error")
 
         class TestCallbackClass:
-            def __call__(self, event, futures):  # noqa: ARG002
+            def __call__(self, event: object, futures: object) -> None:  # noqa: ARG002
                 raise test_exception
 
             @property
-            def __name__(self):
+            def __name__(self) -> str:
                 return "test_callback"
 
         failing_callback = TestCallbackClass()
@@ -951,7 +1037,7 @@ class TestInvokeFutureWithErrorHandling(BaseWorkflowTest):
         )
 
     @mock.patch("logging.getLogger")
-    def test_generic_exception_with_no_name_attribute(self, mock_get_logger):
+    def test_generic_exception_with_no_name_attribute(self, mock_get_logger: MagicMock) -> None:
         from sentry.notifications.notification_action.types import invoke_future_with_error_handling
 
         mock_localized_logger = mock.Mock()
@@ -960,7 +1046,7 @@ class TestInvokeFutureWithErrorHandling(BaseWorkflowTest):
         test_exception = Exception("Test error")
 
         class CallableWithoutName:
-            def __call__(self, event, futures):  # noqa: ARG002
+            def __call__(self, event: object, futures: object) -> None:  # noqa: ARG002
                 raise test_exception
 
         callback_without_name = CallableWithoutName()

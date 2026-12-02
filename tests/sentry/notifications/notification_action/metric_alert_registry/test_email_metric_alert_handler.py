@@ -1,7 +1,7 @@
 import uuid
 from dataclasses import asdict
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -22,6 +22,7 @@ from sentry.incidents.typings.metric_detector import (
 )
 from sentry.models.activity import Activity
 from sentry.models.groupopenperiod import create_open_period, get_latest_open_period
+from sentry.models.organization import Organization
 from sentry.models.team import Team
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.notification_action.metric_alert_registry import EmailMetricAlertHandler
@@ -40,8 +41,15 @@ from tests.sentry.notifications.notification_action.test_metric_alert_registry_h
     MetricAlertHandlerBase,
 )
 
+_UnpackedSendAlert = tuple[
+    NotificationContext, AlertContext, MetricIssueContext, OpenPeriodContext, Organization, str
+]
+
 
 class TestEmailMetricAlertHandler(MetricAlertHandlerBase):
+    def unpack_kwargs(self, mock_send_alert: mock.MagicMock) -> _UnpackedSendAlert:
+        return cast(_UnpackedSendAlert, super().unpack_kwargs(mock_send_alert))
+
     def setUp(self) -> None:
         self.create_models()
         self.action = self.create_action(
@@ -227,6 +235,37 @@ class TestEmailMetricAlertHandler(MetricAlertHandlerBase):
             "referrer": ["metric_alert_email"],
             "notification_uuid": [notification_uuid],
         }
+
+    def test_send_rendered_email_with_enhanced_privacy(self) -> None:
+        self.organization.flags.enhanced_privacy = True
+        self.organization.save()
+        invocation = ActionInvocation(
+            event_data=self.event_data,
+            action=self.action,
+            detector=self.detector,
+            notification_uuid=str(uuid.uuid4()),
+            workflow_id=self.workflow.id,
+        )
+
+        with self.tasks():
+            self.handler.invoke_legacy_registry(invocation)
+
+        assert len(mail.outbox) == 1
+        message = mail.outbox[0]
+        assert isinstance(message, EmailMultiAlternatives)
+        assert isinstance(message.alternatives[0][0], str)
+        html = BeautifulSoup(message.alternatives[0][0], "html.parser")
+        title_link = html.select_one("a.alert-title-link")
+        assert title_link is not None
+        link = str(title_link["href"])
+
+        assert html.select_one("table.alert-details") is None
+        notices = html.select("div.notice")
+        assert len(notices) == 1
+        assert "Details about this alert" in notices[0].get_text()
+        assert message.body.count("enhanced privacy") == 1
+        assert link in message.body
+        assert "Threshold:" not in message.body
 
     @mock.patch(
         "sentry.notifications.notification_action.metric_alert_registry.EmailMetricAlertHandler.send_alert"

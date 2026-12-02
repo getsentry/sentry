@@ -1,10 +1,24 @@
-import type {ComponentProps} from 'react';
 import styled from '@emotion/styled';
 
-import {Select} from '@sentry/scraps/select';
+import {
+  Select,
+  type ControlProps,
+  type CreatableControlProps,
+  type SelectValue,
+} from '@sentry/scraps/select';
 
-export function AutomationBuilderSelect(props: ComponentProps<typeof Select>) {
-  return <StyledSelect styles={selectControlStyles} {...props} />;
+export function AutomationBuilderSelect<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+>(props: ControlProps<TValue, TOption>): React.JSX.Element;
+export function AutomationBuilderSelect<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+>(props: CreatableControlProps<TValue, TOption>): React.JSX.Element;
+export function AutomationBuilderSelect<TValue, TOption extends SelectValue<TValue>>(
+  props: ControlProps<TValue, TOption> | CreatableControlProps<TValue, TOption>
+) {
+  return <StyledSelect size="sm" {...props} />;
 }
 
 const StyledSelect = styled(Select)`
@@ -14,12 +28,4 @@ const StyledSelect = styled(Select)`
     padding-left: 0;
   }
   border: none;
-`;
-
-export const selectControlStyles = {
-  control: (provided: any) => ({
-    ...provided,
-    minHeight: '32px',
-    padding: 0,
-  }),
-};
+` as typeof Select;

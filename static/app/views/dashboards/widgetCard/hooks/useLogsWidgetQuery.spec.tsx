@@ -45,25 +45,58 @@ describe('useLogsSeriesQuery', () => {
     });
 
     renderHookWithProviders(() =>
-      useLogsSeriesQuery({
-        widget,
-        organization,
-        pageFilters,
-        enabled: true,
-      })
+      useLogsSeriesQuery({widget, organization, pageFilters, enabled: true})
     );
 
     await waitFor(() => {
       expect(mockRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/events-timeseries/',
         expect.objectContaining({
-          query: expect.objectContaining({
-            yAxis: ['count()'],
-            dataset: 'ourlogs',
-          }),
+          query: expect.objectContaining({yAxis: ['count()'], dataset: 'ourlogs'}),
         })
       );
     });
+  });
+
+  it('adds skipCache only when the skipCache URL param is set', async () => {
+    const widget = WidgetFixture({
+      displayType: DisplayType.LINE,
+      queries: [
+        {
+          name: 'test',
+          fields: ['count()'],
+          aggregates: ['count()'],
+          columns: [],
+          conditions: '',
+          orderby: '',
+        },
+      ],
+    });
+    const mockRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: [TimeSeriesFixture({yAxis: 'count()'})]},
+    });
+
+    const {unmount} = renderHookWithProviders(() =>
+      useLogsSeriesQuery({widget, organization, pageFilters, enabled: true})
+    );
+
+    await waitFor(() => expect(mockRequest).toHaveBeenCalled());
+    expect(mockRequest.mock.calls[0][1].query).not.toHaveProperty('skipCache');
+    unmount();
+
+    mockRequest.mockClear();
+    renderHookWithProviders(
+      () => useLogsSeriesQuery({widget, organization, pageFilters, enabled: true}),
+      {initialRouterConfig: {location: {pathname: '/', query: {skipCache: '1'}}}}
+    );
+
+    await waitFor(() =>
+      expect(mockRequest).toHaveBeenCalledWith(
+        '/organizations/org-slug/events-timeseries/',
+        expect.objectContaining({query: expect.objectContaining({skipCache: '1'})})
+      )
+    );
   });
 
   it('excludes the Other series for grouped widgets with multiple aggregates', async () => {
@@ -93,9 +126,7 @@ describe('useLogsSeriesQuery', () => {
     await waitFor(() => {
       expect(mockRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/events-timeseries/',
-        expect.objectContaining({
-          query: expect.objectContaining({excludeOther: '1'}),
-        })
+        expect.objectContaining({query: expect.objectContaining({excludeOther: '1'})})
       );
     });
   });
@@ -121,12 +152,7 @@ describe('useLogsSeriesQuery', () => {
     });
 
     const {result} = renderHookWithProviders(() =>
-      useLogsSeriesQuery({
-        widget,
-        organization,
-        pageFilters,
-        enabled: true,
-      })
+      useLogsSeriesQuery({widget, organization, pageFilters, enabled: true})
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -166,9 +192,7 @@ describe('useLogsSeriesQuery', () => {
         widget,
         organization,
         pageFilters,
-        dashboardFilters: {
-          release: ['1.0.0'],
-        },
+        dashboardFilters: {release: ['1.0.0']},
         enabled: true,
       })
     );
@@ -213,28 +237,17 @@ describe('useLogsTableQuery', () => {
 
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [],
-      },
+      body: {data: []},
     });
 
     renderHookWithProviders(() =>
-      useLogsTableQuery({
-        widget,
-        organization,
-        pageFilters,
-        enabled: true,
-      })
+      useLogsTableQuery({widget, organization, pageFilters, enabled: true})
     );
 
     await waitFor(() => {
       expect(mockRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/events/',
-        expect.objectContaining({
-          query: expect.objectContaining({
-            dataset: 'ourlogs',
-          }),
-        })
+        expect.objectContaining({query: expect.objectContaining({dataset: 'ourlogs'})})
       );
     });
   });
@@ -256,9 +269,7 @@ describe('useLogsTableQuery', () => {
 
     const mockRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
-      body: {
-        data: [],
-      },
+      body: {data: []},
     });
 
     renderHookWithProviders(() =>
@@ -276,10 +287,7 @@ describe('useLogsTableQuery', () => {
       expect(mockRequest).toHaveBeenCalledWith(
         '/organizations/org-slug/events/',
         expect.objectContaining({
-          query: expect.objectContaining({
-            per_page: 50,
-            cursor: 'test-cursor',
-          }),
+          query: expect.objectContaining({per_page: 50, cursor: 'test-cursor'}),
         })
       );
     });

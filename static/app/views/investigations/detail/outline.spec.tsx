@@ -1,9 +1,10 @@
-import {getInvestigationOutline} from 'sentry/views/investigations/detail/outline';
 import {
   InvestigationBlockExecutionFixture,
   InvestigationBlockFixture,
 } from 'sentry/views/investigations/fixtures';
 import type {InvestigationBlock} from 'sentry/views/investigations/types';
+
+import {getInvestigationOutline} from './outline';
 
 function textBlock(id: string, markdown: string, title = '') {
   return InvestigationBlockFixture({
@@ -55,6 +56,22 @@ describe('getInvestigationOutline', () => {
       nested: false,
       target: {blockId: 'when', headingIndex: 0},
     });
+  });
+
+  it('links a saved widget by its displayed title when the narrative has one heading', () => {
+    const outline = outlineOf([
+      textBlock('what', '## What happened'),
+      InvestigationBlockFixture({
+        kind: 'embed',
+        id: 'widget',
+        embed: {name: 'spansQuery', body: {title: 'Connection pool wait'}},
+      }),
+    ]);
+    expect(outline.map(entry => entry.label)).toEqual([
+      'What happened',
+      'Connection pool wait',
+    ]);
+    expect(outline[1]?.target).toEqual({blockId: 'widget', headingIndex: null});
   });
 
   it('is empty until the blocks have two headings between them', () => {

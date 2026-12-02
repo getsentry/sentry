@@ -3,12 +3,13 @@ import {IconCopy} from '@sentry/icons/copy';
 import {Button} from '@sentry/scraps/button';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {useAuthToken} from 'sentry/components/onboarding/gettingStartedDoc/authTokenGenerator';
-import {useTabSelectionsMap} from 'sentry/components/onboarding/gettingStartedDoc/selectedCodeTabContext';
-import type {OnboardingStep} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {stepsToMarkdown} from 'sentry/components/onboarding/utils/stepsToMarkdown';
 import {t} from 'sentry/locale';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
+
+import {useAuthToken} from './authTokenGenerator';
+import {useTabSelectionsMap} from './selectedCodeTabContext';
+import type {OnboardingStep} from './types';
 
 interface CopyMarkdownButtonProps {
   getMarkdown: () => string;
@@ -16,6 +17,8 @@ interface CopyMarkdownButtonProps {
   borderless?: boolean;
   label?: string;
   onCopy?: () => void;
+  /** Sent as `project_id` with the copy-as-markdown analytics event. */
+  projectId?: string;
   title?: string;
   /** Identifies the SCM or legacy experience for copy-as-markdown analytics. */
   variant?: 'scm' | 'legacy';
@@ -35,6 +38,7 @@ export function CopyMarkdownButton({
   source,
   borderless,
   onCopy,
+  projectId,
   title,
   label,
   variant,
@@ -54,7 +58,12 @@ export function CopyMarkdownButton({
         icon={<IconCopy />}
         analyticsEventKey="setup_guide.copy_as_markdown"
         analyticsEventName="Setup Guide: Copy as Markdown"
-        analyticsParams={{format: 'markdown', source, ...(variant ? {variant} : {})}}
+        analyticsParams={{
+          format: 'markdown',
+          source,
+          ...(variant ? {variant} : {}),
+          ...(projectId ? {project_id: projectId} : {}),
+        }}
         onClick={() => {
           copyToClipboard(getMarkdown());
           onCopy?.();
@@ -79,6 +88,8 @@ interface OnboardingCopyMarkdownButtonProps {
    * not represented as onboarding steps.
    */
   postamble?: string;
+  /** Sent as `project_id` with the copy-as-markdown analytics event. */
+  projectId?: string;
   /** Identifies the SCM or legacy experience for copy-as-markdown analytics. */
   variant?: 'scm' | 'legacy';
 }
@@ -93,6 +104,7 @@ export function OnboardingCopyMarkdownButton({
   borderless,
   postamble,
   onCopy,
+  projectId,
   variant,
 }: OnboardingCopyMarkdownButtonProps) {
   const authToken = useAuthToken();
@@ -100,10 +112,7 @@ export function OnboardingCopyMarkdownButton({
 
   const getMarkdown = () => {
     try {
-      const stepsMarkdown = stepsToMarkdown(steps, {
-        tabSelectionsMap,
-        authToken,
-      });
+      const stepsMarkdown = stepsToMarkdown(steps, {tabSelectionsMap, authToken});
 
       if (!postamble) {
         return stepsMarkdown;
@@ -121,6 +130,7 @@ export function OnboardingCopyMarkdownButton({
       source={source}
       borderless={borderless}
       onCopy={onCopy}
+      projectId={projectId}
       variant={variant}
     />
   );

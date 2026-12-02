@@ -1,11 +1,19 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 
+import {Tag} from '@sentry/scraps/badge';
+import {formatElapsedDuration} from '@sentry/scraps/duration';
+import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {formatElapsedDuration} from 'sentry/utils/duration/formatElapsedDuration';
-import {isOnlyNextStepPending} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
-import type {InvestigationOrchestration} from 'sentry/views/investigations/types';
+import {
+  getInvestigationActiveTime,
+  isOnlyNextStepPending,
+} from 'sentry/views/investigations/runState';
+import type {
+  InvestigationOrchestration,
+  WorkflowReport,
+} from 'sentry/views/investigations/types';
 
 export function InvestigationRunTimer({
   orchestration,
@@ -18,8 +26,9 @@ export function InvestigationRunTimer({
   } | null>(null);
   const runKey = `${orchestration.runId}:${orchestration.generation}`;
   const settled = isOnlyNextStepPending(orchestration);
-  const active = !settled && ['processing', 'pending'].includes(orchestration.status);
-  let seconds = getActiveSeconds(orchestration, settled, active);
+  const activeTime = getInvestigationActiveTime(orchestration);
+  const active = activeTime?.active ?? false;
+  let seconds = activeTime?.seconds ?? null;
 
   const frozenSeconds = settledSeconds?.runKey === runKey ? settledSeconds.seconds : null;
   if (settled && seconds !== null) {
@@ -51,52 +60,59 @@ export function InvestigationRunTimer({
   );
 }
 
-function getActiveSeconds(
-  orchestration: InvestigationOrchestration,
-  settled: boolean,
-  active: boolean
-): number | null {
-  const {
-    startedAt,
-    finishedAt,
-    activeTimeElapsedSeconds,
-    activeSince,
-    serverTime,
-    status,
-  } = orchestration;
-  const terminal = !settled && ['completed', 'failed', 'cancelled'].includes(status);
-  if (
-    !startedAt ||
-    !Number.isFinite(Date.parse(startedAt)) ||
-    activeTimeElapsedSeconds === null ||
-    activeTimeElapsedSeconds === undefined ||
-    !Number.isFinite(activeTimeElapsedSeconds) ||
-    activeTimeElapsedSeconds < 0 ||
-    (terminal && (!finishedAt || !Number.isFinite(Date.parse(finishedAt)))) ||
-    (active && finishedAt) ||
-    (!active && !terminal && !settled && status !== 'awaiting_input')
-  ) {
-    return null;
-  }
+const STATUS_TAG_VARIANT = {
+  running: 'info',
+  awaitingInput: 'warning',
+  failed: 'danger',
+  complete: 'success',
+  cancelled: 'muted',
+} as const;
 
-  let seconds = activeTimeElapsedSeconds;
-  if (active || (settled && activeSince !== null)) {
-    if (!activeSince || !serverTime) {
-      return null;
-    }
-    const interval = (Date.parse(serverTime) - Date.parse(activeSince)) / 1000;
-    if (!Number.isFinite(interval) || interval < 0) {
-      return null;
-    }
-    seconds += interval;
-  } else if (activeSince !== null) {
-    // A partial or stale projection cannot authoritatively freeze an active interval.
-    return null;
-  }
-  return seconds;
+export function InvestigationRunStatus({
+  variant,
+  label,
+  children,
+}: {
+  children: ReactNode;
+  label: string;
+  variant: keyof typeof STATUS_TAG_VARIANT;
+}) {
+  return (
+    <Flex align="center" gap="md" wrap="nowrap">
+      <Tag variant={STATUS_TAG_VARIANT[variant]}>{label}</Tag>
+      {children}
+    </Flex>
+  );
 }
 
-function LiveDuration({seconds, active}: {active: boolean; seconds: number}) {
+export function WorkflowRunTimer({report}: {report: WorkflowReport}) {
+  const elapsed = report.queued
+    ? report.elapsedSeconds
+    : (report.activeSeconds ?? report.elapsedSeconds);
+  const ticking =
+    report.queued ||
+    (typeof report.activeSeconds === 'number'
+      ? report.clockRunning === true
+      : report.active);
+  return typeof elapsed === 'number' ? (
+    <LiveDuration
+      key={`${report.runId}:${elapsed}:${ticking}`}
+      seconds={elapsed}
+      active={ticking}
+      label={t('Investigation elapsed time')}
+    />
+  ) : null;
+}
+
+function LiveDuration({
+  seconds,
+  active,
+  label = t('Investigation active time'),
+}: {
+  active: boolean;
+  seconds: number;
+  label?: string;
+}) {
   const [localSeconds, setLocalSeconds] = useState(0);
   useEffect(() => {
     if (!active) {
@@ -121,7 +137,7 @@ function LiveDuration({seconds, active}: {active: boolean; seconds: number}) {
       density="fixed"
       wrap="nowrap"
       role="timer"
-      aria-label={t('Investigation active time')}
+      aria-label={label}
     >
       {formatElapsedDuration((seconds + localSeconds) * 1000)}
     </Text>

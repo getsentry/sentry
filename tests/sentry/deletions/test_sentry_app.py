@@ -9,6 +9,7 @@ from sentry.sentry_apps.models.sentry_app import SentryApp
 from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import control_silo_test, create_test_cells
 from sentry.users.models.user import User
 from sentry.workflow_engine.models import Action
@@ -41,11 +42,13 @@ class TestSentryAppDeletionTask(TestCase):
 
     def test_deletes_api_application(self) -> None:
         application = self.sentry_app.application
+        assert application is not None
         deletions.exec_sync(self.sentry_app)
         assert not ApiApplication.objects.filter(pk=application.id).exists()
 
     def test_deletes_proxy_user(self) -> None:
         proxy_user = self.sentry_app.proxy_user
+        assert proxy_user is not None
         deletions.exec_sync(self.sentry_app)
         assert not User.objects.filter(pk=proxy_user.id).exists()
 
@@ -93,7 +96,8 @@ class TestSentryAppDeletionTask(TestCase):
                 "target_type": ActionTarget.SENTRY_APP,
             },
         )
-        deletions.exec_sync(self.sentry_app)
+        with outbox_runner():
+            deletions.exec_sync(self.sentry_app)
 
         action.refresh_from_db()
         assert action.status == ObjectStatus.DISABLED

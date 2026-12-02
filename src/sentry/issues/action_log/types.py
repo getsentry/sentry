@@ -11,10 +11,13 @@ from enum import IntEnum, StrEnum
 from typing import Any, ClassVar, Literal, NotRequired, Optional, TypeAlias, TypedDict
 
 import orjson
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from sentry.issues.impact.types import ImpactCitation
 
 # NOTE: Underspecified schema; don't copy this. See the GroupAction docstring.
-SeerPullRequestItem: TypeAlias = dict[str, str | dict[str, str | int]]
+# `int` comes first so pydantic keeps pr_number an int; with `str` first it coerced it to one.
+SeerPullRequestItem: TypeAlias = dict[str, str | dict[str, int | str]]
 
 
 class GroupActorType(IntEnum):
@@ -87,6 +90,9 @@ class GroupActionType(IntEnum):
     PULL_REQUEST_MERGED = 32
     PULL_REQUEST_UNLINKED = 33
     FIRST_SEEN = 34
+    IMPACT_ASSESSMENT = 35
+    INVESTIGATION_LINKED = 36
+    INVESTIGATION_STARTED = 37
 
     # Certain GroupActions are mirrors of Activity records.
     # (See ACTIVITY_TYPE_TO_GROUP_ACTION_TYPE for the mapping.)
@@ -130,6 +136,7 @@ class GroupActionType(IntEnum):
     SEER_ITERATION_COMPLETED = 1037
     SEER_PR_READY_FOR_REVIEW = 1038
     SMART_ASSIGNMENT_COMPLETED = 1043
+    SEER_STOPPED = 1045
 
 
 class ActionSource(StrEnum):
@@ -139,6 +146,7 @@ class ActionSource(StrEnum):
     SYSTEM = "system"
     MCP = "mcp"
     SEER_EXPLORER = "seer:explorer"
+    SEER_INVESTIGATION = "seer:investigation"
     SEER_SLACK = "seer:slack"
     SLACK = "slack"
     SLACK_STAGING = "slack_staging"
@@ -279,7 +287,8 @@ class GroupAction(BaseModel, abc.ABC):
 
     def json_dict(self) -> dict[str, Any]:
         """The action as JSON-safe data for storage; unlike dict(), datetimes become ISO 8601."""
-        return orjson.loads(self.json())
+        data = orjson.loads(self.json())
+        return data
 
 
 class ViewAction(GroupAction):
@@ -373,7 +382,9 @@ class SetPriorityAction(GroupAction):
 
 
 class MergeIntoOtherAction(GroupAction):
-    user_visible = True
+    # Hidden since merging moves this entry onto the surviving group, where it would only
+    # point back at that group. MergeFromOtherAction represents the merge there.
+    user_visible = False
     counterpart_group_id: int
 
     @classmethod
@@ -391,16 +402,12 @@ class MergeFromOtherAction(GroupAction):
 
 
 class DeleteAction(GroupAction):
-    user_visible = True
-
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.DELETE
 
 
 class BookmarkAction(GroupAction):
-    user_visible = True
-
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.BOOKMARK
@@ -453,16 +460,12 @@ class CommentDeleteAction(GroupAction):
 
 
 class SubscribeAction(GroupAction):
-    user_visible = True
-
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.SUBSCRIBE
 
 
 class UnsubscribeAction(GroupAction):
-    user_visible = True
-
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.UNSUBSCRIBE
@@ -486,7 +489,9 @@ class TriggerAutofixAction(GroupAction):
 
 
 class CreateExternalIssueAction(GroupAction):
-    user_visible = True
+    # Hidden while the CREATE_ISSUE Activity is still written, since its mirrored
+    # CreateIssueAction already represents this.
+    user_visible = False
     provider: str
     external_issue_key: str
 
@@ -496,7 +501,9 @@ class CreateExternalIssueAction(GroupAction):
 
 
 class LinkExternalIssueAction(GroupAction):
-    user_visible = True
+    # Hidden while the CREATE_ISSUE Activity is still written, since its mirrored
+    # CreateIssueAction already represents this.
+    user_visible = False
     provider: str
     external_issue_key: str
 
@@ -516,7 +523,9 @@ class UnlinkExternalIssueAction(GroupAction):
 
 
 class CreatePlatformExternalIssueAction(GroupAction):
-    user_visible = True
+    # Hidden while the CREATE_ISSUE Activity is still written, since its mirrored
+    # CreateIssueAction already represents this.
+    user_visible = False
     service_type: str
     display_name: str
     web_url: str
@@ -527,7 +536,9 @@ class CreatePlatformExternalIssueAction(GroupAction):
 
 
 class LinkPlatformExternalIssueAction(GroupAction):
-    user_visible = True
+    # Hidden while the CREATE_ISSUE Activity is still written, since its mirrored
+    # CreateIssueAction already represents this.
+    user_visible = False
     service_type: str
     display_name: str
     web_url: str
@@ -549,7 +560,6 @@ class UnlinkPlatformExternalIssueAction(GroupAction):
 
 
 class AutofixPrCreatedAction(GroupAction):
-    user_visible = True
     run_id: str | None = None
     # NOTE: Underspecified schema; don't copy this. See the GroupAction docstring.
     pull_requests: list[dict[str, object]]
@@ -571,8 +581,6 @@ class ResolvedInPullRequestAction(GroupAction):
 class RootCauseIdentifiedAction(GroupAction):
     """Seer (or a human) identified the root cause of an issue."""
 
-    user_visible = True
-
     run_id: str | None = None
     summary: str | None = None
 
@@ -583,8 +591,6 @@ class RootCauseIdentifiedAction(GroupAction):
 
 class AutofixCodingCompleteAction(GroupAction):
     """Seer finished writing a fix (code ready, PR not yet created)."""
-
-    user_visible = True
 
     run_id: str | None = None
 
@@ -641,6 +647,62 @@ class PullRequestUnlinkedAction(GroupAction):
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.PULL_REQUEST_UNLINKED
+
+
+class ImpactAssessmentAction(GroupAction):
+    user_visible = True
+
+    score: float | None = Field(default=None, ge=0, le=100)
+    description: str
+    citations: list[ImpactCitation]
+    source_event_id: str
+    # Null for assessments delivered before these were recorded.
+    run_uuid: str | None = None
+    prompt_version: str | None = None
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.IMPACT_ASSESSMENT
+
+
+class InvestigationLinkedAction(GroupAction):
+    """A completed Seer investigation found this group relevant to what it investigated.
+
+    Published at most once per investigation and group. Links are never withdrawn, so a
+    later run that no longer links the group leaves this entry in place.
+    """
+
+    user_visible = True
+
+    notebook_id: int  # notebooks.Notebook ID; the notebook may since have been deleted
+    # Seer's ID for the hypothesis whose evidence named the group. Only meaningful within
+    # that investigation's projection.
+    hypothesis_id: str = Field(max_length=128)
+    # That hypothesis's statement. Seer derives hypothesis IDs from the statement, so it
+    # can't change for this ID.
+    hypothesis_statement: str = Field(max_length=2_000)
+    # Seer's one-sentence explanation of why the group is relevant, or None if it gave none.
+    reason: Optional[str] = Field(default=None, max_length=1_000)
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.INVESTIGATION_LINKED
+
+
+class InvestigationStartedAction(GroupAction):
+    """A Seer investigation started directly from this group.
+
+    Published once, when the investigation is created. The actor is whoever started it:
+    a user from the issue page or Slack, or the system for an automation.
+    """
+
+    user_visible = True
+
+    notebook_id: int  # notebooks.Notebook ID; the notebook may since have been deleted
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.INVESTIGATION_STARTED
 
 
 class GroupActionLogPayload(TypedDict):
@@ -718,7 +780,6 @@ class SetResolvedInCommitAction(GroupAction):
 
 
 class DeployAction(GroupAction):
-    user_visible = True
     deploy_id: int
     version: str
     environment: str
@@ -729,7 +790,6 @@ class DeployAction(GroupAction):
 
 
 class NewProcessingIssuesAction(GroupAction):
-    user_visible = True
     reprocessing_active: bool
     # NOTE: Underspecified schema; don't copy this. See the GroupAction docstring.
     issues: list[dict[str, str | dict[str, str]]]
@@ -890,6 +950,17 @@ class SeerPRReadyForReviewAction(GroupAction):
     @classmethod
     def get_type(cls) -> GroupActionType:
         return GroupActionType.SEER_PR_READY_FOR_REVIEW
+
+
+class SeerStoppedAction(GroupAction):
+    user_visible = True
+    run_id: Optional[int] = None
+    reason: Optional[str] = Field(None, description="Why Seer stopped instead of fixing the issue")
+    suggestion: Optional[str] = Field(None, description="What Seer suggests doing instead")
+
+    @classmethod
+    def get_type(cls) -> GroupActionType:
+        return GroupActionType.SEER_STOPPED
 
 
 class SeerIterationStartedAction(GroupAction):

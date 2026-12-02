@@ -1,17 +1,18 @@
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {
-  InvestigationBlock,
-  InvestigationDetail,
-  InvestigationHypothesis,
-  InvestigationOrchestration,
-} from 'sentry/views/investigations/types';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {
   useSeerExplorerContext,
   type SeerExplorerContextValue,
 } from 'sentry/views/seerExplorer/useSeerExplorerContext';
+
+import type {
+  InvestigationBlock,
+  InvestigationDetail,
+  InvestigationHypothesis,
+  InvestigationOrchestration,
+} from './types';
 
 type InvestigationChatPrompt = Parameters<SeerExplorerContextValue['openChatPrompt']>[0];
 
@@ -71,8 +72,14 @@ export function getInvestigationLLMContext(
     summary: investigation.summary,
     summaryDescription: investigation.summaryDescription,
     // The investigation carries where the run was until the full run arrives.
-    runStatus: orchestration?.status ?? investigation.orchestration?.status,
-    runPhase: orchestration?.phase ?? investigation.orchestration?.phase,
+    runStatus:
+      orchestration?.status ??
+      investigation.orchestration?.status ??
+      investigation.workflowReport?.status,
+    runPhase:
+      orchestration?.phase ??
+      investigation.orchestration?.phase ??
+      investigation.workflowReport?.phase,
   };
 }
 
@@ -130,6 +137,9 @@ const BLOCK_OUTPUT_MAX_CHARS = 4000;
  * an older text block carries as its content instead.
  */
 function getBlockOutputText(block: InvestigationBlock): string {
+  if (block.kind === 'embed') {
+    return block.embedSummary || block.embedSource || block.content;
+  }
   const {output} = block;
   if (output && typeof output === 'object') {
     if ('tableMarkdown' in output && typeof output.tableMarkdown === 'string') {

@@ -33,6 +33,9 @@ from sentry.workflow_engine.types import (
     DetectorGroupKey,
     DetectorPriorityLevel,
     DetectorSettings,
+    DetectorType,
+    FeatureGate,
+    WorkflowEngineAPIOperation,
 )
 
 logger = logging.getLogger(__name__)
@@ -269,8 +272,16 @@ class SourcemapConfigurationType(GroupType):
     in_default_search = False
 
 
-@detector_settings_registry.register(SourcemapConfigurationType.slug)
+@detector_settings_registry.register(DetectorType.SOURCEMAP_CONFIGURATION)
 class SourcemapConfigurationDetectorSettings(DetectorSettings):
+    api_availability = {
+        **DetectorSettings.DEFAULT_API_AVAILABILITY,
+        WorkflowEngineAPIOperation.DISCOVER: (
+            True
+            if SourcemapConfigurationType.released
+            else FeatureGate(SourcemapConfigurationType.build_visible_feature_name()[0])
+        ),
+    }
     handler = SourcemapDetectorHandler
 
 

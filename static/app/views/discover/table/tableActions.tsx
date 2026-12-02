@@ -6,7 +6,7 @@ import type {Location} from 'history';
 
 import {Button} from '@sentry/scraps/button';
 
-import Feature from 'sentry/components/acl/feature';
+import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {GuideAnchor} from 'sentry/components/assistant/guideAnchor';
 import {Hovercard} from 'sentry/components/hovercard';
@@ -15,9 +15,10 @@ import type {OrganizationSummary} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
-import {SavedQueryDatasets} from 'sentry/utils/discover/types';
-import {DiscoverExportModalButton} from 'sentry/views/discover/table/discoverExportModalButton';
+import {SavedQueryDatasets, supportsTagSummary} from 'sentry/utils/discover/types';
 import {downloadAsCsv} from 'sentry/views/discover/utils';
+
+import {DiscoverExportModalButton} from './discoverExportModalButton';
 
 type Props = {
   error: string | null;
@@ -154,7 +155,7 @@ export function TableActions(props: Props) {
       <FeatureWrapper {...props} key="download">
         {renderDownloadButton}
       </FeatureWrapper>
-      {renderSummaryButton(props)}
+      {supportsTagSummary(props.eventView.dataset) && renderSummaryButton(props)}
     </Fragment>
   );
 }

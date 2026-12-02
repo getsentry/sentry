@@ -7,14 +7,15 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {scrollIntoViewBelowTopBar} from 'sentry/utils/scrollIntoViewBelowTopBar';
+import type {InvestigationBlock} from 'sentry/views/investigations/types';
+import {TOP_BAR_HEIGHT_CSS_VAR} from 'sentry/views/navigation/constants';
+
 import {
   getBlockElementId,
   getBlockHeadingElement,
   getTextBlockMarkdown,
   isBlockWorking,
-} from 'sentry/views/investigations/detail/block';
-import type {InvestigationBlock} from 'sentry/views/investigations/types';
-import {TOP_BAR_HEIGHT_CSS_VAR} from 'sentry/views/navigation/constants';
+} from './block';
 
 export const SUMMARY_ELEMENT_ID = 'investigation-summary';
 export const HYPOTHESES_ELEMENT_ID = 'investigation-hypotheses';
@@ -85,7 +86,7 @@ export function getInvestigationOutline({
   const blockEntries = headings
     .filter(heading => heading.depth === null || heading.depth <= topDepth + 1)
     .map((heading): InvestigationOutlineEntry => ({
-      // A title stands in for the heading Seer is about to write.
+      // Titles target the whole widget or text placeholder.
       depth: heading.depth ?? SECTION_DEPTH,
       key: `${heading.blockId}:${heading.headingIndex ?? 'title'}`,
       label: heading.label,
@@ -117,6 +118,11 @@ function getSectionEntry(
 }
 
 function getBlockHeadings(block: InvestigationBlock): BlockHeading[] {
+  if (block.kind === 'embed') {
+    const title = block.embed?.body.title;
+    const label = (typeof title === 'string' && title.trim()) || block.title.trim();
+    return label ? [{blockId: block.id, depth: null, headingIndex: null, label}] : [];
+  }
   if (block.kind !== 'text') {
     return [];
   }

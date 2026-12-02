@@ -11,7 +11,10 @@ from sentry.identity.slack.provider import PREFERRED_ORGANIZATION_ID_KEY
 from sentry.integrations.messaging.metrics import SeerSlackHaltReason
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.services.integration.model import RpcIntegration
-from sentry.integrations.slack.requests.base import SlackDMRequest, SlackRequestError
+from sentry.integrations.slack.requests.base import (
+    SlackDMRequest,
+    SlackRequestError,
+)
 from sentry.integrations.slack.unfurl.handlers import match_link
 from sentry.integrations.slack.unfurl.types import LinkType
 from sentry.integrations.slack.utils.constants import SlackScope
@@ -67,7 +70,9 @@ def _resolve_available_organizations(
     """
     available_organizations = []
     for organization_id in organization_ids:
-        ctx = organization_service.get_organization_by_id(id=organization_id, user_id=user_id)
+        ctx = organization_service.get_organization_by_id(
+            id=organization_id, user_id=user_id, include_projects=False, include_teams=False
+        )
         logging_ctx["current_organization_id"] = organization_id
         if ctx is None:
             logger.info("_resolve_available_organizations.no_rpc_response", extra=logging_ctx)
@@ -222,8 +227,19 @@ def resolve_seer_organization(
     organization_ids = [oi.organization_id for oi in ois]
     logging_ctx["organization_ids"] = organization_ids
 
+    # Each org checked below costs an RPC from CONTROL, so only check the user's active orgs.
+    member_organization_ids = {
+        org.id for org in user_service.get_organizations(user_id=user.id, only_visible=True)
+    }
+    candidate_organization_ids = [
+        organization_id
+        for organization_id in organization_ids
+        if organization_id in member_organization_ids
+    ]
+    logging_ctx["candidate_organization_ids"] = candidate_organization_ids
+
     available_organizations = _resolve_available_organizations(
-        user_id=user.id, organization_ids=organization_ids, logging_ctx=logging_ctx
+        user_id=user.id, organization_ids=candidate_organization_ids, logging_ctx=logging_ctx
     )
     logging_ctx["organization_slugs"] = [ctx.organization.slug for ctx in available_organizations]
     if not available_organizations:
@@ -334,7 +350,8 @@ class SlackEventRequest(SlackDMRequest):
 
     @property
     def dm_data(self) -> Mapping[str, Any]:
-        return self.data.get("event", {})
+        event = self.data.get("event", {})
+        return event
 
     @property
     def channel_id(self) -> str:

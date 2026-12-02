@@ -1,5 +1,6 @@
 import {Fragment, useCallback, useEffect} from 'react';
 import * as Sentry from '@sentry/react';
+import {useQueryState} from 'nuqs';
 
 import emptyStateImg from 'sentry-images/spot/feedback-empty-state.svg';
 
@@ -12,21 +13,16 @@ import {useFeedbackOnboardingSidebarPanel} from 'sentry/components/feedback/useF
 import {Panel} from 'sentry/components/panels/panel';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
-type Props = {
-  issueTab?: boolean;
-  projectIds?: string[];
-};
+type Props = {issueTab?: boolean; projectIds?: string[]};
 
 export function FeedbackEmptyState({projectIds, issueTab = false}: Props) {
   const {projects, initiallyLoaded} = useProjects();
   const loadingProjects = !initiallyLoaded;
   const organization = useOrganization();
-  const location = useLocation();
 
   const selectedProjects = projectIds?.length
     ? projects.filter(({id}) => projectIds.includes(id))
@@ -35,20 +31,16 @@ export function FeedbackEmptyState({projectIds, issueTab = false}: Props) {
   const hasAnyFeedback = selectedProjects.some(({hasUserReports}) => hasUserReports);
   const {activateSidebarIssueDetails} = useFeedbackOnboardingSidebarPanel();
 
-  const navigate = useNavigate();
+  const [, setProject] = useQueryState('project', pageFilterParsers.project);
   const setProjId = useCallback(() => {
-    navigate({
-      pathname: location.pathname,
-      query: {...location.query, project: projectIds?.[0]},
-      hash: location.hash,
-    });
-  }, [location.hash, location.query, location.pathname, projectIds, navigate]);
+    setProject(projectIds?.[0] ? [projectIds[0]] : null, {history: 'push'});
+  }, [projectIds, setProject]);
 
   useEffect(() => {
     if (issueTab) {
       setProjId();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   useEffect(() => {
@@ -56,9 +48,12 @@ export function FeedbackEmptyState({projectIds, issueTab = false}: Props) {
       // Mock the embed's submit xhr to always be successful
       // NOTE: this will not have errors if the form is empty
       embed.submit = function (_body: Record<string, unknown>) {
+        // oxlint-disable-next-line react/todo
         this._submitInProgress = true;
         setTimeout(() => {
+          // oxlint-disable-next-line react/todo
           this._submitInProgress = false;
+          // oxlint-disable-next-line react/todo
           this.onSuccess();
         }, 500);
       };

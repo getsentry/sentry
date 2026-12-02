@@ -14,14 +14,12 @@ export {Stack, type StackProps} from './stack';
 export {
   ContainerQueryContext,
   ContainerQueryProvider,
-  rc,
   type Responsive,
   type ResponsiveKey,
   /** @public */
   useContainerBreakpoint,
   useHasContainerQuery,
-  useResponsivePropResolver,
   useResponsivePropValue,
 } from './styles';
-export {getBorder, getMargin, getRadius, getSpacing} from './styles';
+export {getMargin, getRadius, getSpacing} from './styles';
 export {FLEX_JUSTIFY_CONTENT, type FlexJustify} from './styles';

@@ -1,11 +1,12 @@
 import type {AvatarUser} from 'sentry/types/user';
+import type {ToolResult} from 'sentry/views/seerExplorer/types';
+
 import type {
   ActionRequestError,
   ActionRequestFollowUp,
   CannotApplyReason,
   InvestigationDetectorValues,
-} from 'sentry/views/investigations/api';
-import type {ToolResult} from 'sentry/views/seerExplorer/types';
+} from './api';
 
 /**
  * The scalar head of an agentic run, served inline with an investigation so a
@@ -22,6 +23,18 @@ type InvestigationOrchestrationSummary = {
   status: InvestigationOrchestrationStatus;
 };
 
+/**
+ * What started an investigation: the automation run that created it, else the
+ * user who did.
+ */
+export type InvestigationTrigger =
+  | {
+      automation: {id: string; name: string | null; strategy: string};
+      runId: string;
+      type: 'automation';
+    }
+  | {type: 'user'; user: AvatarUser};
+
 export type InvestigationListItem = {
   blockCount: number;
   createdBy: string | null;
@@ -36,9 +49,9 @@ export type InvestigationListItem = {
   title: string;
   version: number;
   orchestration?: InvestigationOrchestrationSummary | null;
-  titleGeneration?: {
-    status: 'pending' | 'running' | 'completed' | 'failed' | null;
-  };
+  titleGeneration?: {status: 'pending' | 'running' | 'completed' | 'failed' | null};
+  trigger?: InvestigationTrigger | null;
+  workflowStatus?: WorkflowReport['status'];
 };
 
 // Expand this response type as the detail UI begins consuming additional fields.
@@ -62,15 +75,15 @@ export type InvestigationBlock = {
   staleAt: string | null;
   title: string;
   version: number;
+  embed?: {body: Record<string, unknown>; name: string} | null;
+  embedSource?: string | null;
+  embedSummary?: string | null;
+  producerKey?: string | null;
 };
 
-export type InvestigationBlockKind = 'query' | 'text';
+export type InvestigationBlockKind = 'embed' | 'query' | 'text';
 
-export type InvestigationViewer = {
-  active: boolean;
-  lastSeen: string;
-  userId: string;
-};
+export type InvestigationViewer = {active: boolean; lastSeen: string; userId: string};
 
 export type InvestigationComment = {
   /** Null once the author's account is deleted. */
@@ -81,6 +94,7 @@ export type InvestigationComment = {
   dateCreated: string;
   dateUpdated: string;
   id: string;
+  mentions: Array<{actor_type: 'User' | 'Team'; id: number; slug: string | null}>;
 };
 
 export type InvestigationExecutionStatus =
@@ -106,11 +120,7 @@ type InvestigationBlockExecution = {
 };
 
 export type InvestigationTranscriptBlock = {
-  artifacts: Array<{
-    data: Record<string, unknown> | null;
-    key: string;
-    reason: string;
-  }>;
+  artifacts: Array<{data: Record<string, unknown> | null; key: string; reason: string}>;
   id: string;
   loading: boolean;
   message: {
@@ -118,17 +128,10 @@ export type InvestigationTranscriptBlock = {
     role: 'user' | 'assistant' | 'tool_use';
     metadata?: Record<string, string> | null;
     thinking_content?: string | null;
-    tool_calls?: Array<{
-      args: string;
-      function: string;
-      id?: string | null;
-    }> | null;
+    tool_calls?: Array<{args: string; function: string; id?: string | null}> | null;
   };
   timestamp: string;
-  toolLinks: Array<{
-    kind: string;
-    params: Record<string, unknown>;
-  } | null> | null;
+  toolLinks: Array<{kind: string; params: Record<string, unknown>} | null> | null;
   toolResults: Array<{
     content: string;
     tool_call_function: string;
@@ -163,6 +166,39 @@ export type InvestigationQueryOutput = {
   tableMarkdown: string;
 };
 
+export type WorkflowReport = {
+  active: boolean;
+  activity: string[];
+  hypotheses: InvestigationHypothesis[];
+  hypothesisBlockKeys: string[];
+  runId: string;
+  summary: string | null;
+  activeSeconds?: number | null;
+  awaitingHypotheses?: boolean;
+  canCommand?: boolean;
+  canSteer?: boolean;
+  clockRunning?: boolean;
+  currentActivity?: Array<
+    InvestigationToolActivity | {id: string; kind: 'thought'; text: string}
+  >;
+  elapsedSeconds?: number | null;
+  error?: string | null;
+  nextStepStatus?: string | null;
+  pendingInputs?: Array<{inputId: string; nodeId: string; questions: string[]}>;
+  phase?: InvestigationOrchestrationPhase;
+  primaryHypothesisId?: string | null;
+  queued?: boolean;
+  reportReady?: boolean;
+  status?:
+    | 'pending'
+    | 'running'
+    | 'awaiting_input'
+    | 'succeeded'
+    | 'failed'
+    | 'cancelled';
+  titlePreview?: string | null;
+};
+
 export type InvestigationDetail = InvestigationListItem & {
   actionRequests?: InvestigationActionRequest[];
   blocks?: InvestigationBlock[];
@@ -175,7 +211,8 @@ export type InvestigationDetail = InvestigationListItem & {
     type: string;
     snapshot?: Record<string, unknown>;
   };
-  template?: {key: string; version: number} | null;
+  workflowLaunch?: {detail: string; status: 'starting' | 'unconfirmed' | 'failed'};
+  workflowReport?: WorkflowReport;
 };
 
 export type InvestigationTitleGeneration = {
@@ -184,10 +221,7 @@ export type InvestigationTitleGeneration = {
 };
 
 export type MetricOpenPeriodInvestigationSource = {
-  ref: {
-    groupId: string;
-    openPeriodId: string;
-  };
+  ref: {groupId: string; openPeriodId: string};
   type: 'metric_open_period';
 };
 
@@ -201,14 +235,15 @@ export type ManualInvestigationSource = {
   timeRange?: {end: string; start: string};
 };
 
-export type InvestigationCandidate =
+export type InvestigationCandidate = (
   | {status: 'investigate'}
   | {status: 'unavailable'}
-  | {investigationId: string; status: 'view'};
+  | {investigationId: string; status: 'view'}
+) & {workflowInvestigationId?: string};
 
 // The orchestration projection: the whole live state of an agentic run, which
 // Seer pushes as one JSON blob on every orchestration event and Sentry serves
-// from `/investigations/$investigationId/orchestration/`. The server contract
+// from `/investigations/$notebookId/orchestration/`. The server contract
 // lives in `src/sentry/investigations/contracts.py` — keep these types in step
 // with it.
 //
@@ -340,6 +375,14 @@ export type InvestigationToolActivity = {
   title: string;
 };
 
+/** The agent's reasoning before the calls that follow it in the same phase. */
+export type InvestigationThought = {
+  id: string;
+  text: string;
+  /** The tool activity entry this came before; null until a call follows it. */
+  beforeActivityId?: string | null;
+};
+
 type InvestigationOrchestrationEvidence = {
   data: Record<string, unknown>;
   id: string;
@@ -400,6 +443,8 @@ export type InvestigationHypothesis = {
   automaticRetryCount?: number;
   heartbeatAt?: string | null;
   investigatorRunId?: number | null;
+  notebookBlockKey?: string;
+  thoughts?: InvestigationThought[];
   toolActivity?: InvestigationToolActivity[];
   /**
    * Absent, not empty, until the agent has planned any checks: the contract
@@ -436,6 +481,7 @@ type InvestigationOrchestrationReport = {
   >;
   automaticRetryCount?: number;
   currentBlockStatus?: InvestigationOrchestrationWorkStatus | null;
+  currentBlockThoughts?: InvestigationThought[];
   currentBlockToolActivity?: InvestigationToolActivity[];
   heartbeatAt?: string | null;
   nextStep?: {
@@ -445,10 +491,7 @@ type InvestigationOrchestrationReport = {
     >;
     automaticRetryCount?: number;
   } | null;
-  suggestedHypotheses?: Array<{
-    statement: string;
-    rationale?: string | null;
-  }>;
+  suggestedHypotheses?: Array<{statement: string; rationale?: string | null}>;
 };
 
 export type InvestigationOrchestration = {
@@ -460,6 +503,7 @@ export type InvestigationOrchestration = {
     automaticRetryCount?: number;
     heartbeatAt?: string | null;
     runId?: number | string | null;
+    thoughts?: InvestigationThought[];
     toolActivity?: InvestigationToolActivity[];
   };
   errors: InvestigationOrchestrationError[];
@@ -480,8 +524,9 @@ export type InvestigationOrchestration = {
   activeTimeElapsedSeconds?: number | null;
   finishedAt?: string | null;
   pendingInput?: {
-    missingFields: Array<'prompt' | 'time_range'>;
     prompt: string;
+    /** What the run is waiting for. Optional on the wire. */
+    missingFields?: Array<'prompt' | 'time_range'>;
   } | null;
   /** Fresh API server time, independent of the projection's last update. */
   serverTime?: string;
@@ -499,41 +544,16 @@ export type InvestigationOrchestration = {
 };
 
 /**
- * A viewer-issued instruction to a running workflow. Mirrors
- * `COMMAND_VALIDATORS`. The inner payload stays camelCase because the server
+ * A viewer-issued instruction to a running workflow, from `COMMAND_VALIDATORS`.
+ * Only `provide_input` is sent from here; the others are left out until
+ * something sends them. The inner payload stays camelCase because the server
  * only case-converts the envelope keys.
  */
-export type InvestigationOrchestrationCommand =
-  | {
-      type: 'provide_input';
-      prompt?: string;
-      timeRange?: {end: string; start: string};
-    }
-  | {
-      statement: string;
-      type: 'add_hypothesis';
-      rationale?: string | null;
-    }
-  | {
-      disposition: 'accepted' | 'rejected' | null;
-      hypothesisId: string;
-      type: 'set_hypothesis_disposition';
-    }
-  | {
-      instruction: string;
-      target: 'workflow' | 'hypothesis' | 'report' | 'block';
-      type: 'steer';
-      targetId?: string | null;
-    }
-  | {
-      target: 'run' | 'hypothesis' | 'report';
-      type: 'retry';
-      targetId?: string | null;
-    }
-  | {
-      type: 'cancel';
-      reason?: string | null;
-    };
+export type InvestigationOrchestrationCommand = {
+  type: 'provide_input';
+  prompt?: string;
+  timeRange?: {end: string; start: string};
+};
 
 export type InvestigationOrchestrationCommandVariables = {
   command: InvestigationOrchestrationCommand;

@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconChat} from '@sentry/icons/chat';
 import {IconClose} from '@sentry/icons/close';
@@ -8,15 +8,19 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
+import {openConfirmModal} from '@sentry/scraps/confirm';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {type MarkdownProps, type MarkdownTableColumn} from '@sentry/scraps/markdown';
+import {
+  MarkedLexer,
+  type MarkdownProps,
+  type MarkdownTableColumn,
+} from '@sentry/scraps/markdown';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage} from 'sentry/actionCreators/indicator';
-import {openConfirmModal} from 'sentry/components/confirm';
 import {Duration} from 'sentry/components/duration';
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {ChartContent} from 'sentry/components/seer/markdown/embeds/components/chart';
@@ -33,7 +37,6 @@ import {
   useResumeInvestigationExecutionMutation,
   useStopInvestigationExecutionMutation,
 } from 'sentry/views/investigations/api';
-import {InvestigationBlockPlaceholder} from 'sentry/views/investigations/detail/blockPlaceholder';
 import {
   getBlockLLMContext,
   getInvestigationReference,
@@ -56,6 +59,9 @@ import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
 import type {Block} from 'sentry/views/seerExplorer/types';
+
+import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {NotebookEmbed} from './notebookEmbed';
 
 type InvestigationNotebookBlockProps = {
   block: InvestigationBlock;
@@ -94,7 +100,7 @@ function InvestigationNotebookBlockInner({
   const blockLLMContext = getBlockLLMContext(block);
   useLLMContext(blockLLMContext);
   const askSeer = useInvestigationAskSeer();
-  const progressState = getBlockProgressState(block, investigation.blocks ?? []);
+  const progressState = getBlockProgressState(block);
   const executionId = block.currentExecution?.id;
   const streamedTextQuery = useQuery({
     ...investigationExecutionDetailQueryOptions({
@@ -115,7 +121,7 @@ function InvestigationNotebookBlockInner({
   const deleteMutation = useDeleteInvestigationBlockMutation(
     organizationSlug,
     investigation.id,
-    {onError: () => addErrorMessage(t('Unable to delete this block.'))}
+    {onError: () => toast.error(t('Unable to delete this block.'))}
   );
 
   useEffect(() => {
@@ -162,12 +168,6 @@ function InvestigationNotebookBlockInner({
 
   const actionItems: MenuItemProps[] = [
     {
-      key: 'comment',
-      label: t('Comment'),
-      hidden: !onComment,
-      onAction: () => onComment?.(block.id),
-    },
-    {
       key: 'ask-seer',
       label: t('Ask Seer'),
       hidden: !handleAskSeer,
@@ -198,56 +198,17 @@ function InvestigationNotebookBlockInner({
           priority: 'danger',
           confirmText: t('Delete'),
           onConfirm: () =>
-            deleteMutation.mutate({
-              block,
-              investigationVersion: investigation.version,
-            }),
+            deleteMutation.mutate({block, notebookVersion: investigation.version}),
         }),
     },
   ];
 
-  const hasComments = commentCount > 0;
-  const actionSize = block.kind === 'query' ? 'zero' : 'xs';
-
-  const blockActions = (
-    <Flex align="center" gap="2xs" flexShrink={0}>
-      <BlockActions>
-        <DropdownMenu
-          position="bottom-end"
-          usePortal
-          trigger={triggerProps => (
-            <OverlayTrigger.IconButton
-              {...triggerProps}
-              size={actionSize}
-              variant="transparent"
-              icon={<IconEllipsis size="xs" />}
-              aria-label={t('Block actions for %s', displayTitle)}
-            />
-          )}
-          items={actionItems}
-        />
-      </BlockActions>
-      {onComment ? (
-        <BlockActions data-pinned={hasComments || undefined}>
-          <Button
-            size={actionSize}
-            variant="transparent"
-            icon={<IconChat size="xs" variant={hasComments ? 'accent' : undefined} />}
-            aria-label={
-              hasComments
-                ? tn('%s comment on %s', '%s comments on %s', commentCount, displayTitle)
-                : t('Comment on %s', displayTitle)
-            }
-            data-block-comments-trigger
-            tooltipProps={{
-              title: hasComments ? t('View comments') : t('Add a comment'),
-            }}
-            onClick={() => onComment(block.id)}
-          />
-        </BlockActions>
-      ) : null}
-    </Flex>
-  );
+  const actionButtonProps = {
+    actionItems,
+    commentCount,
+    displayTitle,
+    onComment: onComment ? () => onComment(block.id) : undefined,
+  };
 
   const panel =
     panelOpen && traceExecutionId ? (
@@ -268,10 +229,15 @@ function InvestigationNotebookBlockInner({
       padding="0"
       data-test-id={`investigation-block-${block.id}`}
     >
-      {block.kind === 'query' ? (
+      {block.kind === 'embed' ? (
+        <SavedEmbedBlock
+          block={block}
+          actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
+        />
+      ) : block.kind === 'query' ? (
         <Fragment>
           <QueryResult
-            actions={blockActions}
+            actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
             block={block}
             progressState={progressState}
           />
@@ -281,7 +247,8 @@ function InvestigationNotebookBlockInner({
         <Fragment>
           <BlockResult
             block={block}
-            actions={blockActions}
+            actions={<BlockActionButtons {...actionButtonProps} size="xs" />}
+            headerActions={<BlockActionButtons {...actionButtonProps} size="zero" />}
             progressState={progressState}
             streamedMarkdown={
               isExecutionActive(block.currentExecution?.status)
@@ -301,52 +268,189 @@ export const InvestigationNotebookBlock = registerLLMContext(
   InvestigationNotebookBlockInner
 );
 
+function BlockActionButtons({
+  actionItems,
+  commentCount,
+  displayTitle,
+  onComment,
+  size,
+}: {
+  actionItems: MenuItemProps[];
+  commentCount: number;
+  displayTitle: string;
+  /**
+   * `zero` keeps a card's header band its usual height; `xs` sits beside a
+   * text block's first line.
+   */
+  size: 'zero' | 'xs';
+  onComment?: () => void;
+}) {
+  const hasComments = commentCount > 0;
+  return (
+    <Flex align="center" gap="2xs" flexShrink={0}>
+      <BlockActions>
+        <DropdownMenu
+          position="bottom-end"
+          usePortal
+          trigger={triggerProps => (
+            <OverlayTrigger.IconButton
+              {...triggerProps}
+              size={size}
+              variant="transparent"
+              icon={<IconEllipsis size="xs" />}
+              aria-label={t('Block actions for %s', displayTitle)}
+            />
+          )}
+          items={actionItems}
+        />
+      </BlockActions>
+      {onComment ? (
+        <BlockActions data-pinned={hasComments || undefined}>
+          <Button
+            size={size}
+            variant="transparent"
+            icon={<IconChat size="xs" variant={hasComments ? 'accent' : undefined} />}
+            aria-label={
+              hasComments
+                ? tn('%s comment on %s', '%s comments on %s', commentCount, displayTitle)
+                : t('Comment on %s', displayTitle)
+            }
+            data-block-comments-trigger
+            tooltipProps={{title: hasComments ? t('View comments') : t('Add a comment')}}
+            onClick={onComment}
+          />
+        </BlockActions>
+      ) : null}
+    </Flex>
+  );
+}
+
+// Widgets with a card claim the actions for their header. Other widgets leave
+// the actions beside the notebook content, including when validation fails.
+function useEmbedActions() {
+  const [actionsInEmbed, setActionsInEmbed] = useState(false);
+  const claimActions = useCallback(() => {
+    setActionsInEmbed(true);
+    return () => setActionsInEmbed(false);
+  }, []);
+  return {actionsInEmbed, claimActions};
+}
+
+function SavedEmbedBlock({
+  block,
+  actions,
+}: {
+  actions: React.ReactNode;
+  block: InvestigationBlock;
+}) {
+  const {actionsInEmbed, claimActions} = useEmbedActions();
+  return (
+    <BlockHoverSurface>
+      {!actionsInEmbed && <Flex justify="end">{actions}</Flex>}
+      <NotebookEmbed block={block} hostActions={{actions, onClaim: claimActions}} />
+    </BlockHoverSurface>
+  );
+}
+
 function BlockResult({
   actions,
   block,
+  headerActions,
   progressState,
   streamedMarkdown,
 }: {
   actions: React.ReactNode;
   block: InvestigationBlock;
+  /** The same actions, sized for the header of an embed the markdown opens with. */
+  headerActions: React.ReactNode;
   progressState: BlockProgressState;
   streamedMarkdown?: string | null;
 }) {
   const markdown = streamedMarkdown ?? getTextBlockMarkdown(block);
+  const [firstMarkdownBlock, restMarkdown] = useMemo(
+    () => splitFirstMarkdownBlock(markdown ?? ''),
+    [markdown]
+  );
+  const {actionsInEmbed, claimActions} = useEmbedActions();
+  const actionsBesideFirstLine = actionsInEmbed ? null : (
+    <Grid area="1 / 2">
+      {/* A hidden line of text, so the actions sit on the content's first line. */}
+      <Container area="1 / 1">
+        <Text as="div" aria-hidden size="md" density="comfortable">
+          {'​'}
+        </Text>
+      </Container>
+      <Flex area="1 / 1" height="0" alignSelf="center" align="center">
+        {actions}
+      </Flex>
+    </Grid>
+  );
   return (
     <BlockHoverSurface
       flex={1}
       minWidth={0}
+      gap="sm"
       data-test-id="text-block-result"
       data-block-variant="unbordered"
     >
-      <Grid columns="minmax(0, 1fr) auto" gap="sm" align="start">
-        <Stack minWidth={0} gap="sm">
-          <BlockExecutionAlert block={block} />
-          {markdown ? (
-            <SeerMarkdown raw={markdown} components={TEXT_BLOCK_MARKDOWN_COMPONENTS} />
-          ) : isBlockWorking(block) ? (
+      <BlockExecutionAlert block={block} />
+      {markdown ? (
+        // The first block shares its row with the actions and wraps short of
+        // them; the rest runs the full width, so an embed further down lines up
+        // with a query block's card.
+        <Grid
+          columns={actionsInEmbed ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) auto'}
+          gap="lg sm"
+          align="start"
+        >
+          <Container area="1 / 1" minWidth={0}>
+            <SeerMarkdown
+              raw={firstMarkdownBlock}
+              components={TEXT_BLOCK_MARKDOWN_COMPONENTS}
+              leadingEmbedActions={{actions: headerActions, onClaim: claimActions}}
+            />
+          </Container>
+          {actionsBesideFirstLine}
+          {restMarkdown ? (
+            <Container area="2 / 1 / 3 / -1" minWidth={0}>
+              <SeerMarkdown
+                raw={restMarkdown}
+                components={TEXT_BLOCK_MARKDOWN_COMPONENTS}
+              />
+            </Container>
+          ) : null}
+        </Grid>
+      ) : (
+        <Grid columns="minmax(0, 1fr) auto" gap="sm" align="start">
+          {isBlockWorking(block) ? (
             <Container paddingBottom="xl">
               <InvestigationBlockPlaceholder title={block.title} />
             </Container>
           ) : (
             <BlockProgress state={progressState} />
           )}
-        </Stack>
-        {/* A hidden line of text, so the actions sit on the block's first line. */}
-        <Grid>
-          <Container area="1 / 1">
-            <Text as="div" aria-hidden size="md" density="comfortable">
-              {'​'}
-            </Text>
-          </Container>
-          <Flex area="1 / 1" height="0" alignSelf="center" align="center">
-            {actions}
-          </Flex>
+          {actionsBesideFirstLine}
         </Grid>
-      </Grid>
+      )}
     </BlockHoverSurface>
   );
+}
+
+/**
+ * Splits markdown after its first block. Token sources concatenate back to the
+ * input, so the halves render as the whole would, except that a reference-style
+ * link no longer resolves against a definition in the other half.
+ */
+function splitFirstMarkdownBlock(markdown: string): [string, string] {
+  const tokens = MarkedLexer.lex(markdown);
+  const first = tokens.findIndex(token => token.type !== 'space');
+  if (first === -1) {
+    return [markdown, ''];
+  }
+  const length = tokens
+    .slice(0, first + 1)
+    .reduce((total, token) => total + token.raw.length, 0);
+  return [markdown.slice(0, length), markdown.slice(length)];
 }
 
 /**
@@ -442,14 +546,7 @@ function QueryResult({
   );
 }
 
-type BlockProgressState =
-  | 'running'
-  | 'waiting'
-  | 'failed'
-  | 'cancelled'
-  | 'blockedByFailure'
-  | 'blockedByCancellation'
-  | null;
+type BlockProgressState = 'running' | 'failed' | 'cancelled' | null;
 
 function hasExecutionAlert(block: InvestigationBlock): boolean {
   const status = block.currentExecution?.status;
@@ -476,33 +573,21 @@ function BlockProgress({state}: {state: BlockProgressState}) {
   if (!state) {
     return <Text variant="muted">{t('This block has no output yet.')}</Text>;
   }
-  let message = t('Cancelled because a previous block failed.');
+  let message = t('This block run was cancelled.');
   if (state === 'running') {
     message = t('Seer is working on this block…');
-  } else if (state === 'waiting') {
-    message = t('Waiting for previous blocks…');
   } else if (state === 'failed') {
     message = t('This block failed to run.');
-  } else if (state === 'cancelled') {
-    message = t('This block run was cancelled.');
-  } else if (state === 'blockedByCancellation') {
-    message = t('Waiting because a previous block was cancelled.');
   }
   return (
     <Flex align="center" gap="xs" data-test-id={`block-progress-${state}`}>
-      <IconSeer
-        size="xs"
-        animation={['running', 'waiting'].includes(state) ? 'idle' : undefined}
-      />
+      <IconSeer size="xs" animation={state === 'running' ? 'idle' : undefined} />
       <Text variant="muted">{message}</Text>
     </Flex>
   );
 }
 
-function getBlockProgressState(
-  block: InvestigationBlock,
-  blocks: InvestigationBlock[]
-): BlockProgressState {
+function getBlockProgressState(block: InvestigationBlock): BlockProgressState {
   if (isExecutionActive(block.currentExecution?.status)) {
     return 'running';
   }
@@ -512,26 +597,16 @@ function getBlockProgressState(
   if (block.currentExecution?.status === 'cancelled') {
     return 'cancelled';
   }
-  if (
-    block.currentExecution ||
-    block.config.autoRun !== true ||
-    block.dependencies.length === 0
-  ) {
-    return null;
-  }
-  if (hasFailedDependency(block, blocks)) {
-    return 'blockedByFailure';
-  }
-  if (hasCancelledDependency(block, blocks)) {
-    return 'blockedByCancellation';
-  }
-  return 'waiting';
+  return null;
 }
 
 export function shouldDisplayInvestigationBlock(block: InvestigationBlock) {
   // Seer names a block before it fills it, so a block it has started can be shown
   // right away. A block that is only queued stays hidden — it may never produce
   // anything.
+  if (block.kind === 'embed') {
+    return Boolean(block.embed || block.embedSummary || block.embedSource);
+  }
   if (isBlockWorking(block) && block.title.trim()) {
     return true;
   }
@@ -549,74 +624,14 @@ export function shouldDisplayInvestigationBlock(block: InvestigationBlock) {
 }
 
 export function shouldPollInvestigationBlocks(blocks: InvestigationBlock[]) {
-  return blocks.some(
-    block =>
-      isExecutionActive(block.outputStatus) ||
-      getBlockProgressState(block, blocks) === 'waiting'
-  );
+  return blocks.some(block => isExecutionActive(block.outputStatus));
 }
 
-function isInvestigationFailureExecution(
-  execution: InvestigationBlock['currentExecution']
-) {
-  return (
-    execution?.status === 'failed' ||
-    (execution?.status === 'cancelled' &&
-      execution.error?.code === 'investigation_execution_failed')
-  );
-}
-
-function hasFailedDependency(
-  block: InvestigationBlock,
-  blocks: InvestigationBlock[],
-  visited = new Set<string>()
-): boolean {
-  for (const dependencyId of block.dependencies) {
-    if (visited.has(dependencyId)) {
-      continue;
-    }
-    visited.add(dependencyId);
-    const dependency = blocks.find(candidate => candidate.id === dependencyId);
-    if (!dependency) {
-      continue;
-    }
-    if (isInvestigationFailureExecution(dependency.currentExecution)) {
-      return true;
-    }
-    if (hasFailedDependency(dependency, blocks, visited)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function hasCancelledDependency(
-  block: InvestigationBlock,
-  blocks: InvestigationBlock[],
-  visited = new Set<string>()
-): boolean {
-  for (const dependencyId of block.dependencies) {
-    if (visited.has(dependencyId)) {
-      continue;
-    }
-    visited.add(dependencyId);
-    const dependency = blocks.find(candidate => candidate.id === dependencyId);
-    if (!dependency) {
-      continue;
-    }
-    if (dependency.currentExecution?.status === 'cancelled') {
-      return true;
-    }
-    if (hasCancelledDependency(dependency, blocks, visited)) {
-      return true;
-    }
-  }
-  return false;
-}
 /**
  * A query's results arrive as a Markdown table but render through
  * `SimpleTable`, the same table the query embeds use, so the two can't drift
- * apart.
+ * apart. The default widths are only a guess at what the agent wrote, so every
+ * column can be dragged to the split the reader actually needs.
  */
 function QueryResultTable({
   columns,
@@ -630,16 +645,24 @@ function QueryResultTable({
   return (
     <FlushSimpleTable
       data-query-result-table
-      // The same split the query embeds' tables use: the leading column tends
-      // to name the row, and the rest hold its values.
+      // The leading column usually names the row with a short label, like an
+      // issue short ID, so a fixed share of the width leaves it mostly empty
+      // while its neighbors truncate. It fits its content instead, capped so
+      // a long label can't crowd out the values beside it. A lone column has
+      // no neighbors to make room for, so it takes the full width.
       columns={columns.map((_, index) => ({
         key: String(index),
-        width: index === 0 ? 'minmax(0, 2fr)' : 'minmax(0, 1fr)',
+        resizable: true,
+        width: index === 0 && columns.length > 1 ? 'fit-content(40%)' : 'minmax(0, 1fr)',
       }))}
       header={
         <QueryResultHeaderRow>
           {header.map((cell, index) => (
-            <SimpleTable.HeaderCell key={index} align={columns[index]?.align}>
+            <SimpleTable.HeaderCell
+              key={index}
+              align={columns[index]?.align}
+              columnIndex={index}
+            >
               {cell}
             </SimpleTable.HeaderCell>
           ))}
@@ -686,14 +709,12 @@ function AgentActivityPanel({
   const stopMutation = useStopInvestigationExecutionMutation(
     organizationSlug,
     investigation.id,
-    {
-      onError: () => addErrorMessage(t('Unable to stop this Seer run.')),
-    }
+    {onError: () => toast.error(t('Unable to stop this Seer run.'))}
   );
   const resumeMutation = useResumeInvestigationExecutionMutation(
     organizationSlug,
     investigation.id,
-    {onError: () => addErrorMessage(t('Unable to resume this Seer run.'))}
+    {onError: () => toast.error(t('Unable to resume this Seer run.'))}
   );
   const executionQuery = useQuery({
     ...investigationExecutionDetailQueryOptions({
@@ -1087,7 +1108,7 @@ function hasRenderableContent(block: InvestigationBlock) {
  * question, or stopping. These are the four the server itself treats as live.
  *
  * `notRun` is the one unfinished state left out: nothing has been dispatched
- * for the block, and an auto-run block whose dependency failed never will be.
+ * for the block.
  */
 export function isBlockWorking(block: InvestigationBlock) {
   return (
@@ -1220,10 +1241,7 @@ function getChartMetadata(chart: ReturnType<typeof getRenderableChart>) {
     return totalMetadata;
   }
 
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
+  const formatter = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
   const start = formatter.format(new Date(Math.min(...timestamps)));
   const end = formatter.format(new Date(Math.max(...timestamps)));
   const range = start === end ? start : `${start}–${end}`;

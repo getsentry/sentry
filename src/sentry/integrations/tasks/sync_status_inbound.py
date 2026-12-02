@@ -7,6 +7,8 @@ import sentry_sdk
 from django.db.models import Q
 from django.utils import timezone as django_timezone
 from taskbroker_client.retry import Retry
+from taskbroker_client.state import current_task
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 
 from sentry import analytics, features, options
 from sentry.analytics.events.issue_resolved import IssueResolvedEvent
@@ -14,9 +16,16 @@ from sentry.api.helpers.group_index.update import get_current_release_version_of
 from sentry.constants import ObjectStatus
 from sentry.integrations.errors import OrganizationIntegrationNotFound
 from sentry.integrations.models.external_issue import ExternalIssue
-from sentry.integrations.models.integration import Integration
+from sentry.integrations.project_management.metrics import (
+    InboundStatusSyncFailureReason,
+    InboundStatusSyncHaltReason,
+    ProjectManagementActionType,
+    ProjectManagementEvent,
+)
 from sentry.integrations.services.integration import integration_service
+from sentry.integrations.types import EventLifecycleOutcome
 from sentry.integrations.utils.status_sync import (
+    INTEGRATION_PROVIDER_KEY,
     is_stale_status_event,
     parse_provider_event_time,
 )
@@ -37,14 +46,29 @@ from sentry.utils import metrics
 logger = logging.getLogger(__name__)
 
 
+ResolutionParams = dict[str, Any]
+SYNC_STATUS_INBOUND_RETRY_TIMES = 5
+
+
+class MissingProviderContext(ValueError):
+    """The task payload carries no integration provider, so it has no matching `started`."""
+
+
+def _is_final_attempt() -> bool:
+    current = current_task()
+    if current is None:
+        return True
+    return current.attempt >= SYNC_STATUS_INBOUND_RETRY_TIMES - 1
+
+
 def get_resolutions_and_activity_data_for_groups(
     affected_groups: Iterable[Group],
     resolution_strategy: str | None,
-    activity_data: dict,
+    activity_data: dict[str, object],
     organization_id: int,
-):
+) -> tuple[dict[int, ResolutionParams], ActivityType, dict[str, object]]:
     activity_data = activity_data.copy()
-    resolutions_by_group_id = {}
+    resolutions_by_group_id: dict[int, ResolutionParams] = {}
     activity_type = ActivityType.SET_RESOLVED
     # If the resolution strategy is set to resolve in the next release or current release
     if resolution_strategy in [
@@ -206,17 +230,51 @@ def group_was_recently_resolved(group: Group) -> bool:
         return False
 
 
-@instrumented_task(
-    name="sentry.integrations.tasks.sync_status_inbound",
-    namespace=integrations_tasks,
-    processing_deadline_duration=150,
-    retry=Retry(times=5, delay=60 * 5, on=(Exception,), ignore=(Integration.DoesNotExist,)),
-    silo_mode=SiloMode.CELL,
-    silenced_exceptions=(Integration.DoesNotExist,),
-)
-@track_group_async_operation
-def sync_status_inbound(
-    integration_id: int, organization_id: int, issue_key: str, data: Mapping[str, Any]
+class _InboundStatusSyncLifecycle:
+    def __init__(
+        self,
+        event: ProjectManagementEvent,
+        *,
+        integration_id: int,
+        organization_id: int,
+        issue_key: str,
+    ) -> None:
+        self.event = event
+        self.failure_reason = InboundStatusSyncFailureReason.PROCESSING_FAILED
+        self.log_context = {
+            "integration_id": integration_id,
+            "organization_id": organization_id,
+            "issue_key": issue_key,
+        }
+
+    def record_halt(self, reason: InboundStatusSyncHaltReason) -> None:
+        self.event.record_outcome(
+            EventLifecycleOutcome.HALTED,
+            outcome_reason=reason,
+            extra=self.log_context,
+        )
+
+    def record_success(self) -> None:
+        self.event.record_outcome(
+            EventLifecycleOutcome.SUCCESS,
+            extra=self.log_context,
+        )
+
+    def record_final_failure(self, error: BaseException) -> None:
+        if _is_final_attempt():
+            self.event.record_outcome(
+                EventLifecycleOutcome.FAILURE,
+                outcome_reason=self.failure_reason,
+                extra={**self.log_context, "exception_summary": repr(error)},
+            )
+
+
+def _sync_status_inbound(
+    integration_id: int,
+    organization_id: int,
+    issue_key: str,
+    data: Mapping[str, Any],
+    lifecycle: _InboundStatusSyncLifecycle,
 ) -> None:
     from sentry.integrations.mixins import ResolveSyncAction
 
@@ -225,17 +283,22 @@ def sync_status_inbound(
         using_replica=options.get("integration_service.get_integration.using_replica"),
     )
     if integration is None:
-        raise Integration.DoesNotExist
-    elif integration.status != ObjectStatus.ACTIVE:
+        lifecycle.record_halt(InboundStatusSyncHaltReason.INTEGRATION_MISSING)
+        return
+
+    if integration.status != ObjectStatus.ACTIVE:
+        lifecycle.record_halt(InboundStatusSyncHaltReason.INTEGRATION_INACTIVE)
         return
 
     try:
         organization = Organization.objects.get(id=organization_id)
     except Organization.DoesNotExist:
+        lifecycle.record_halt(InboundStatusSyncHaltReason.ORGANIZATION_MISSING)
         return
 
     installation = integration.get_installation(organization_id=organization_id)
     if not hasattr(installation, "get_resolve_sync_action"):
+        lifecycle.record_halt(InboundStatusSyncHaltReason.UNSUPPORTED_INSTALLATION)
         return
     try:
         org_integration = installation.org_integration
@@ -245,6 +308,7 @@ def sync_status_inbound(
             "sync_status_inbound.organization_integration_missing",
             extra={"integration_id": integration_id, "organization_id": organization_id},
         )
+        lifecycle.record_halt(InboundStatusSyncHaltReason.ORGANIZATION_INTEGRATION_MISSING)
         return
 
     affected_groups = list(
@@ -253,14 +317,15 @@ def sync_status_inbound(
         )
     )
     if not affected_groups:
+        lifecycle.record_halt(InboundStatusSyncHaltReason.NO_LINKED_GROUPS)
         return
 
     # Webhook delivery is not ordered, and every provider hands us a delta ("closed",
     # "reopened", a from/to state pair) rather than a snapshot, so a delivery that lands
     # late writes an old status over a newer one.
-    external_issue = ExternalIssue.objects.filter(
+    external_issue = ExternalIssue.objects.get_or_none(
         organization_id=organization_id, integration_id=integration_id, key=issue_key
-    ).first()
+    )
     event_time = parse_provider_event_time(data)
     if external_issue is not None and is_stale_status_event(
         external_issue.provider_status_updated_at, event_time
@@ -279,14 +344,22 @@ def sync_status_inbound(
                 "last_event_time": external_issue.provider_status_updated_at,
             },
         )
+        lifecycle.record_halt(InboundStatusSyncHaltReason.STALE_EVENT)
         return
 
     config = org_integration.config
+    lifecycle.failure_reason = InboundStatusSyncFailureReason.ACTION_LOOKUP_FAILED
     try:
         # This makes an API call.
         action = installation.get_resolve_sync_action(data)
     except Exception:
-        return
+        logger.warning(
+            "sync_status_inbound.get_resolve_sync_action_failed",
+            exc_info=True,
+            extra={"integration_id": integration_id, "organization_id": organization_id},
+        )
+        raise
+    lifecycle.failure_reason = InboundStatusSyncFailureReason.PROCESSING_FAILED
 
     provider = installation.model.get_provider()
     activity_data = {
@@ -310,7 +383,7 @@ def sync_status_inbound(
                 activity_type,
                 activity_data,
             ) = get_resolutions_and_activity_data_for_groups(
-                affected_groups, config.get("resolution_strategy"), activity_data, organization_id
+                resolvable_groups, config.get("resolution_strategy"), activity_data, organization_id
             )
             with action_context_scope(source=provider.key, actor=SYSTEM_ACTOR):
                 Group.objects.update_group_status(
@@ -405,3 +478,56 @@ def sync_status_inbound(
     # reopen an issue a human resolved in Sentry, and destroying an intent is worse than
     # missing a sync.
     _record_provider_event_time(external_issue, event_time)
+    lifecycle.record_success()
+
+
+@instrumented_task(
+    name="sentry.integrations.tasks.sync_status_inbound",
+    namespace=integrations_tasks,
+    processing_deadline_duration=150,
+    retry=Retry(
+        times=SYNC_STATUS_INBOUND_RETRY_TIMES,
+        delay=60 * 5,
+        on=(Exception, ProcessingDeadlineExceeded),
+        # A malformed payload will not fix itself on retry.
+        ignore=(MissingProviderContext,),
+    ),
+    silo_mode=SiloMode.CELL,
+)
+@track_group_async_operation
+def sync_status_inbound(
+    integration_id: int,
+    organization_id: int,
+    issue_key: str,
+    data: Mapping[str, Any],
+) -> None:
+    integration_provider = data.get(INTEGRATION_PROVIDER_KEY)
+    if not isinstance(integration_provider, str):
+        # Every producer records `started` and attaches the provider before enqueueing.
+        # A payload without it has no matching `started`, so it cannot be tracked.
+        raise MissingProviderContext(
+            "sync_status_inbound payload is missing the integration provider"
+        )
+    provider_data = {key: value for key, value in data.items() if key != INTEGRATION_PROVIDER_KEY}
+    event = ProjectManagementEvent(
+        action_type=ProjectManagementActionType.INBOUND_STATUS_SYNC,
+        provider_key=integration_provider,
+        event_integration_id=integration_id,
+    )
+    lifecycle = _InboundStatusSyncLifecycle(
+        event,
+        integration_id=integration_id,
+        organization_id=organization_id,
+        issue_key=issue_key,
+    )
+    try:
+        _sync_status_inbound(
+            integration_id=integration_id,
+            organization_id=organization_id,
+            issue_key=issue_key,
+            data=provider_data,
+            lifecycle=lifecycle,
+        )
+    except (Exception, ProcessingDeadlineExceeded) as error:
+        lifecycle.record_final_failure(error)
+        raise

@@ -3,28 +3,29 @@ from __future__ import annotations
 import logging
 from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
+from typing import Any, Literal
 
-from django.db import router, transaction
+import orjson
+from django.db import OperationalError, router, transaction
+from django.db.models import Count, Min
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 from urllib3.exceptions import HTTPError
 
 from sentry import features
-from sentry.investigations.agent import (
-    cancel_investigation_executions_after_failure,
-    start_execution_run,
-)
+from sentry.hybridcloud.rpc.service import RpcRemoteException
 from sentry.investigations.models import (
-    Investigation,
-    InvestigationBlockExecution,
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationCommandStatus,
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationRerun,
     InvestigationOrchestrationRun,
     InvestigationOrchestrationStatus,
+    WorkflowNodeRun,
+    WorkflowRun,
 )
 from sentry.investigations.seer_client import (
     CommandRejectionCode,
@@ -33,10 +34,6 @@ from sentry.investigations.seer_client import (
     dispatch_investigation_orchestration_command,
     get_investigation_orchestration_run,
 )
-from sentry.investigations.services import (
-    mark_block_execution_dispatch_failed,
-    mark_block_execution_dispatch_started,
-)
 from sentry.investigations.services.action_kinds.connect_telemetry import (
     TELEMETRY_FEATURE,
     ConnectTelemetryAppliedDetails,
@@ -44,7 +41,8 @@ from sentry.investigations.services.action_kinds.connect_telemetry import (
     open_connect_requests,
     telemetry_available,
 )
-from sentry.investigations.services.action_requests import complete_action_requests
+from sentry.investigations.services.actor_access import resolve_investigation_service_account
+from sentry.investigations.services.issue_links import link_investigation_issues
 from sentry.investigations.services.orchestration import (
     FOLLOW_UP_COMMAND_TYPES,
     INTERNAL_COMMAND_TYPES,
@@ -58,13 +56,22 @@ from sentry.investigations.services.orchestration_events import (
     schedule_investigation_updates,
     synchronize_orchestration_projection,
 )
-from sentry.investigations.telemetry import record_execution_failed
+from sentry.investigations.services.workflow_runtime import claim_due_nodes
 from sentry.models.organization import Organization
+from sentry.notebooks.models import Notebook
+from sentry.notebooks.services.action_requests import complete_action_requests
+from sentry.notebooks.services.notebooks import NotebookValidationError
 from sentry.seer.models import SeerApiError
-from sentry.seer.signed_seer_api import SeerViewerContext
+from sentry.seer.signed_seer_api import (
+    SeerViewerContext,
+    make_signed_seer_api_request,
+    seer_autofix_default_connection_pool,
+)
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
-from sentry.users.services.user.service import user_service
+from sentry.types.cell import get_local_cell
+from sentry.utils import metrics
+from sentry.utils.cache import cache
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 logger = logging.getLogger(__name__)
@@ -72,12 +79,17 @@ logger = logging.getLogger(__name__)
 ORCHESTRATION_DISPATCH_RETRIES = 3
 CREATE_DISPATCH_ERROR_MESSAGE = "Unable to start this investigation. Try again."
 COMMAND_DISPATCH_ERROR_MESSAGE = "Unable to deliver this investigation command. Try again."
+ACTOR_ACCESS_DENIED_MESSAGE = (
+    "The investigation's user or service account no longer has access. "
+    "Check permissions and try again."
+)
 COMMAND_VERSION_CONFLICT_MESSAGE = (
     "The investigation changed before this update could be applied. "
     "Progress was refreshed; try again."
 )
 INTERNAL_COMMAND_REJECTED_MESSAGE = "Seer turned down this update."
 AUTO_CONNECT_MAX_AGE = timedelta(days=1)
+RECOVERY_ORGS_PER_TICK = 32
 
 
 def _is_last_dispatch_attempt() -> bool:
@@ -87,30 +99,38 @@ def _is_last_dispatch_attempt() -> bool:
 
 def _lock_orchestration_run(run_id: int) -> InvestigationOrchestrationRun | None:
     investigation = (
-        Investigation.objects.select_for_update(of=("self",))
+        Notebook.objects.select_for_update(of=("self",))
         .filter(orchestration_run__id=run_id)
-        .first()
+        .first()  # noqa: S035
     )
     if investigation is None:
         return None
     return (
         InvestigationOrchestrationRun.objects.select_for_update(of=("self",))
         .filter(id=run_id)
-        .first()
+        .get_or_none()
     )
 
 
-def _mark_create_dispatch_failed(run_id: int) -> None:
+def _mark_create_dispatch_failed(
+    run_id: int, *, reason: Literal["actor_access_denied"] | None = None
+) -> None:
     database = router.db_for_write(InvestigationOrchestrationRun)
     with transaction.atomic(using=database):
         run = _lock_orchestration_run(run_id)
-        if run is None or run.seer_run_id is not None:
+        if run is None or run.seer_run_id:
             return
         detail = {
             "code": "seer_dispatch_failed",
-            "message": CREATE_DISPATCH_ERROR_MESSAGE,
+            "message": (
+                ACTOR_ACCESS_DENIED_MESSAGE
+                if reason == "actor_access_denied"
+                else CREATE_DISPATCH_ERROR_MESSAGE
+            ),
             "retryable": True,
         }
+        if reason is not None:
+            detail["dispatchReason"] = reason
         run.phase = InvestigationOrchestrationPhase.FAILED
         run.status = InvestigationOrchestrationStatus.FAILED
         run.error = detail
@@ -149,10 +169,12 @@ def _fail_commands_after(
     return blocked_user_command
 
 
-def _mark_command_dispatch_failed(command_id: int) -> None:
+def _mark_command_dispatch_failed(
+    command_id: int, *, reason: Literal["actor_access_denied"] | None = None
+) -> None:
     database = router.db_for_write(InvestigationOrchestrationCommand)
     with transaction.atomic(using=database):
-        command_snapshot = InvestigationOrchestrationCommand.objects.filter(id=command_id).first()
+        command_snapshot = InvestigationOrchestrationCommand.objects.get_or_none(id=command_id)
         if command_snapshot is None:
             return
         run = _lock_orchestration_run(command_snapshot.orchestration_run_id)
@@ -163,7 +185,7 @@ def _mark_command_dispatch_failed(command_id: int) -> None:
         command = (
             InvestigationOrchestrationCommand.objects.select_for_update()
             .filter(id=command_id)
-            .first()
+            .get_or_none()
         )
         # A rerun_updated event means Seer has it, whatever happened to the response.
         if (
@@ -174,11 +196,17 @@ def _mark_command_dispatch_failed(command_id: int) -> None:
             return
         detail = {
             "code": "seer_command_dispatch_failed",
-            "message": COMMAND_DISPATCH_ERROR_MESSAGE,
+            "message": (
+                ACTOR_ACCESS_DENIED_MESSAGE
+                if reason == "actor_access_denied"
+                else COMMAND_DISPATCH_ERROR_MESSAGE
+            ),
             "requestId": str(command.request_id),
             "commandType": command.type,
             "retryable": True,
         }
+        if reason is not None:
+            detail["dispatchReason"] = reason
         command.status = InvestigationOrchestrationCommandStatus.FAILED
         command.error = detail
         command.save(update_fields=["status", "error", "date_updated"])
@@ -206,7 +234,7 @@ def _mark_command_dispatch_failed(command_id: int) -> None:
 def _mark_command_version_conflicted(command_id: int, reason: CommandRejectionCode) -> None:
     database = router.db_for_write(InvestigationOrchestrationCommand)
     with transaction.atomic(using=database):
-        command_snapshot = InvestigationOrchestrationCommand.objects.filter(id=command_id).first()
+        command_snapshot = InvestigationOrchestrationCommand.objects.get_or_none(id=command_id)
         if command_snapshot is None:
             return
         run = _lock_orchestration_run(command_snapshot.orchestration_run_id)
@@ -217,7 +245,7 @@ def _mark_command_version_conflicted(command_id: int, reason: CommandRejectionCo
         command = (
             InvestigationOrchestrationCommand.objects.select_for_update()
             .filter(id=command_id)
-            .first()
+            .get_or_none()
         )
         if (
             command is None
@@ -262,7 +290,7 @@ def _mark_internal_command_rejected(command_id: int, code: CommandRejectionCode 
 
     database = router.db_for_write(InvestigationOrchestrationCommand)
     with transaction.atomic(using=database):
-        command_snapshot = InvestigationOrchestrationCommand.objects.filter(id=command_id).first()
+        command_snapshot = InvestigationOrchestrationCommand.objects.get_or_none(id=command_id)
         if command_snapshot is None:
             return
         run = _lock_orchestration_run(command_snapshot.orchestration_run_id)
@@ -273,7 +301,7 @@ def _mark_internal_command_rejected(command_id: int, code: CommandRejectionCode 
         command = (
             InvestigationOrchestrationCommand.objects.select_for_update()
             .filter(id=command_id)
-            .first()
+            .get_or_none()
         )
         if (
             command is None
@@ -292,16 +320,32 @@ def _mark_internal_command_rejected(command_id: int, code: CommandRejectionCode 
         command.save(update_fields=["status", "error", "date_updated"])
 
 
-def _command_viewer_scope(
-    command: InvestigationOrchestrationCommand, organization_id: int
+def _dispatch_viewer_scope(
+    investigation: Notebook, *, command: InvestigationOrchestrationCommand | None = None
 ) -> AbstractContextManager[None]:
-    if command.actor_id is not None:
+    try:
+        actor = command.requested_by_actor if command is not None else investigation.creator_actor
+    except ValueError as error:
+        raise PermissionDenied from error
+    # Human dispatch and missing creators retain the legacy ambient-context merging.
+    # Actorless commands are already interpreted as system by requested_by_actor.
+    if actor is None or actor.type == ActorType.USER:
         return nullcontext()
-    # Without an acting user, send it as Sentry. The task's inherited context can be missing,
-    # or belong to someone else, and Seer rejects an unknown actor.
-    return viewer_context_scope(
-        ViewerContext(organization_id=organization_id, actor=Actor(type=ActorType.SYSTEM))
-    )
+    if actor.type == ActorType.SERVICE_ACCOUNT:
+        try:
+            context = resolve_investigation_service_account(
+                organization=investigation.organization,
+                account_id=actor.id,
+                project_ids=investigation.projects.values_list("id", flat=True),
+            )
+        except NotebookValidationError as error:
+            raise PermissionDenied from error
+    else:
+        context = ViewerContext(
+            organization_id=investigation.organization_id,
+            actor=Actor(type=actor.type, actor_id=actor.id),
+        )
+    return viewer_context_scope(context)
 
 
 def _reconcile_command_version_conflict(
@@ -376,18 +420,19 @@ def dispatch_investigation_orchestration_create(orchestration_run_id: int) -> No
     run = (
         InvestigationOrchestrationRun.objects.select_related("investigation__organization")
         .filter(id=orchestration_run_id)
-        .first()
+        .get_or_none()
     )
     if run is None:
         return
-    if run.seer_run_id is not None:
+    if run.seer_run_id:
         dispatch_investigation_orchestration_commands.delay(run.id)
         return
     viewer_context = SeerViewerContext(organization_id=run.investigation.organization_id)
     if run.investigation.created_by_id is not None:
         viewer_context["user_id"] = run.investigation.created_by_id
     try:
-        response = create_investigation_orchestration_run(run, viewer_context=viewer_context)
+        with _dispatch_viewer_scope(run.investigation):
+            response = create_investigation_orchestration_run(run, viewer_context=viewer_context)
         seer_run_id = response["runId"]
         projection = response["projection"]
         synchronize_orchestration_projection(
@@ -395,6 +440,9 @@ def dispatch_investigation_orchestration_create(orchestration_run_id: int) -> No
             seer_run_id=seer_run_id,
             projection=projection,
         )
+    except PermissionDenied:
+        _mark_create_dispatch_failed(run.id, reason="actor_access_denied")
+        return
     except (SeerApiError, HTTPError):
         if _is_last_dispatch_attempt():
             logger.exception("investigations.orchestration.create_dispatch_failed")
@@ -421,7 +469,7 @@ def dispatch_investigation_orchestration_commands(orchestration_run_id: int) -> 
     run = (
         InvestigationOrchestrationRun.objects.select_related("investigation__organization")
         .filter(id=orchestration_run_id)
-        .first()
+        .get_or_none()
     )
     if run is None:
         return
@@ -460,7 +508,7 @@ def dispatch_investigation_orchestration_commands(orchestration_run_id: int) -> 
         if command.actor_id is not None:
             viewer_context["user_id"] = command.actor_id
         try:
-            with _command_viewer_scope(command, run.investigation.organization_id):
+            with _dispatch_viewer_scope(run.investigation, command=command):
                 response = dispatch_investigation_orchestration_command(
                     command,
                     viewer_context=viewer_context,
@@ -474,6 +522,9 @@ def dispatch_investigation_orchestration_commands(orchestration_run_id: int) -> 
                 seer_run_id=response_run_id,
                 projection=projection,
             )
+        except PermissionDenied:
+            _mark_command_dispatch_failed(command.id, reason="actor_access_denied")
+            return
         except SeerApiError as error:
             if error.status == 409 and command.type in INTERNAL_COMMAND_TYPES:
                 code = error.code if isinstance(error, SeerCommandRejected) else None
@@ -506,8 +557,10 @@ def dispatch_investigation_orchestration_commands(orchestration_run_id: int) -> 
                     },
                 )
                 try:
-                    with _command_viewer_scope(command, run.investigation.organization_id):
+                    with _dispatch_viewer_scope(run.investigation, command=command):
                         _reconcile_command_version_conflict(run, command, viewer_context, reason)
+                except PermissionDenied:
+                    _mark_command_dispatch_failed(command.id, reason="actor_access_denied")
                 except (SeerApiError, HTTPError):
                     if _is_last_dispatch_attempt():
                         logger.exception(
@@ -542,38 +595,15 @@ def dispatch_investigation_orchestration_commands(orchestration_run_id: int) -> 
 
 
 @instrumented_task(
-    name="sentry.tasks.seer.investigation.dispatch_investigation_execution",
+    name="sentry.tasks.seer.investigation.publish_investigation_issue_links",
     namespace=seer_tasks,
+    # Publishing is idempotent per investigation and issue, so a retry can't duplicate.
+    retry=Retry(times=3, on=(RpcRemoteException, OperationalError), delay=60),
 )
-def dispatch_investigation_execution(execution_id: int) -> None:
-    execution = (
-        InvestigationBlockExecution.objects.select_related("block__investigation__organization")
-        .filter(id=execution_id)
-        .first()
-    )
-    if execution is None:
-        return
-    dispatch_claimed_at = mark_block_execution_dispatch_started(execution)
-    if dispatch_claimed_at is None:
-        return
-    user = (
-        user_service.get_user(user_id=execution.triggered_by_id)
-        if execution.triggered_by_id is not None
-        else None
-    )
-    try:
-        start_execution_run(
-            execution,
-            execution.block.investigation.organization,
-            user,
-            dispatch_claimed_at=dispatch_claimed_at,
-        )
-    except Exception:
-        logger.exception("investigations.execution.dispatch_failed")
-        if mark_block_execution_dispatch_failed(execution, dispatch_claimed_at=dispatch_claimed_at):
-            execution.refresh_from_db(fields=["completed_at"])
-            record_execution_failed(execution, reason="dispatch_failed", seer_run_id=None)
-            cancel_investigation_executions_after_failure(execution)
+def publish_investigation_issue_links(
+    investigation_id: int, linked_issues: list[dict[str, Any]]
+) -> None:
+    link_investigation_issues(investigation_id=investigation_id, linked_issues=linked_issues)
 
 
 class TelemetryNotConnectedYet(Exception):
@@ -601,7 +631,7 @@ def mark_investigation_telemetry_connected(
     )
     if not connect_requests.exists():
         return
-    organization = Organization.objects.filter(id=organization_id).first()
+    organization = Organization.objects.get_or_none(id=organization_id)
     if organization is None or not features.has(TELEMETRY_FEATURE, organization):
         return
     if not telemetry_available(organization, provider):
@@ -613,3 +643,116 @@ def mark_investigation_telemetry_connected(
         applied_by=user_id,
         details=ConnectTelemetryAppliedDetails(provider=provider),
     )
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.recover_workflow_nodes",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+)
+def recover_workflow_nodes() -> None:
+    """Give each organization with overdue nodes a turn, even if earlier jobs are still queued."""
+    now = timezone.now()
+    due = WorkflowNodeRun.objects.filter(next_check_at__lte=now)
+    oldest = due.order_by("next_check_at").values_list("next_check_at", flat=True).first()
+    metrics.gauge(
+        "seer.workflow.recovery.oldest_due_seconds",
+        (now - oldest).total_seconds() if oldest else 0,
+        unit="second",
+    )
+    if oldest is None:
+        return
+
+    cursor_key = f"workflow:recovery:org-cursor:{get_local_cell().name}"
+    cursor = cache.get(cursor_key, 0)
+    organizations = (
+        due.values("run__organization_id")
+        .annotate(backlog=Count("id"), oldest=Min("next_check_at"))
+        .order_by("run__organization_id")
+    )
+    page = list(organizations.filter(run__organization_id__gt=cursor)[:RECOVERY_ORGS_PER_TICK])
+    if cursor and len(page) < RECOVERY_ORGS_PER_TICK:
+        page.extend(
+            organizations.filter(run__organization_id__lte=cursor)[
+                : RECOVERY_ORGS_PER_TICK - len(page)
+            ]
+        )
+    if page:
+        cache.set(cursor_key, page[-1]["run__organization_id"], timeout=86400)
+
+    for row in page:
+        org = row["run__organization_id"]
+        age = (now - row["oldest"]).total_seconds()
+        metrics.distribution("seer.workflow.recovery.organization_due_nodes", row["backlog"])
+        metrics.distribution(
+            "seer.workflow.recovery.organization_oldest_due_seconds", age, unit="second"
+        )
+        logger.info(
+            "workflow.node_recovery_backlog",
+            extra={"organization_id": org, "due_nodes": row["backlog"], "oldest_due_seconds": age},
+        )
+        try:
+            recover_workflow_nodes_for_organization.delay(organization_id=org)
+        except Exception:
+            logger.exception(
+                "workflow.node_recovery_enqueue_failed", extra={"organization_id": org}
+            )
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.recover_workflow_nodes_for_organization",
+    namespace=seer_tasks,
+    processing_deadline_duration=30,
+    expires=timedelta(minutes=5),
+)
+def recover_workflow_nodes_for_organization(organization_id: int) -> None:
+    claim = claim_due_nodes(organization_id)
+    if not claim.node_ids:
+        return
+
+    with viewer_context_scope(
+        ViewerContext(actor=Actor(type=ActorType.SYSTEM), organization_id=organization_id)
+    ):
+        try:
+            response = make_signed_seer_api_request(
+                seer_autofix_default_connection_pool,
+                "/v1/automation/investigation-workflows/recover",
+                body=orjson.dumps({"nodes": claim.node_ids}),
+                timeout=5,
+                retries=False,
+            )
+        except HTTPError:
+            logger.exception(
+                "workflow.node_recovery_unavailable", extra={"organization_id": organization_id}
+            )
+            return
+    if response.status == 200:
+        try:
+            receipt = orjson.loads(response.data)
+        except orjson.JSONDecodeError:
+            receipt = None
+        if isinstance(receipt, dict) and receipt.get("accepted") == len(claim.node_ids):
+            claim.acknowledge()
+            return
+    logger.error(
+        "workflow.node_recovery_rejected",
+        extra={"organization_id": organization_id, "status": response.status},
+    )
+
+
+@instrumented_task(
+    name="sentry.tasks.seer.investigation.expire_workflow_runs",
+    namespace=seer_tasks,
+    processing_deadline_duration=60,
+)
+def expire_workflow_runs() -> None:
+    """Expire run inputs and cascading node state 91 days after the run was created."""
+    cutoff = timezone.now() - timedelta(days=91)
+    with transaction.atomic(using=router.db_for_write(WorkflowRun)):
+        ids = list(
+            WorkflowRun.objects.select_for_update(skip_locked=True)
+            .filter(date_added__lt=cutoff)
+            .order_by("date_added", "id")
+            .values_list("id", flat=True)[:1000]
+        )
+        WorkflowRun.objects.filter(pk__in=ids).delete()

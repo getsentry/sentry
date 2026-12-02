@@ -8,14 +8,18 @@ import {useDebouncedCallback} from '@tanstack/react-pacer';
 import type {DistributedOmit} from 'type-fest';
 
 import {Button} from '@sentry/scraps/button';
-import {Flex} from '@sentry/scraps/layout';
-import type {ControlProps, SelectValue, StylesConfig} from '@sentry/scraps/select';
+import {Container, Flex} from '@sentry/scraps/layout';
+import type {
+  ControlProps,
+  SelectHandle,
+  SelectValue,
+  StylesConfig,
+} from '@sentry/scraps/select';
 import {Select, createFilter} from '@sentry/scraps/select';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {openCreateTeamModal} from 'sentry/actionCreators/modal';
 import {addTeamToProject} from 'sentry/actionCreators/projects';
-import {IdBadge} from 'sentry/components/idBadge';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {Team} from 'sentry/types/organization';
@@ -25,6 +29,8 @@ import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useTeams} from 'sentry/utils/useTeams';
 import {useTeamsById} from 'sentry/utils/useTeamsById';
+
+import {IdBadge} from './idBadge';
 
 const StyledIconUser = styled(IconUser)`
   margin-left: ${p => p.theme.space['2xs']};
@@ -48,13 +54,11 @@ const unassignedOption = {
 
 const CREATE_TEAM_VALUE = 'CREATE_TEAM_VALUE';
 
-const optionFilter = createFilter({
-  stringify: option => `${option.label} ${option.value}`,
-});
+const optionFilter = createFilter();
 
 const filterOption = (candidate: Parameters<typeof optionFilter>[0], input: string) =>
   // Never filter out the create team option
-  candidate.data.value === CREATE_TEAM_VALUE || optionFilter(candidate, input);
+  candidate.value === CREATE_TEAM_VALUE || optionFilter(candidate, input);
 
 // Ensures that the svg icon is white when selected
 const getUnassignedSelectStyles = (theme: Theme): StylesConfig => ({
@@ -64,29 +68,10 @@ const getUnassignedSelectStyles = (theme: Theme): StylesConfig => ({
   }),
 });
 
-const getPlaceholderSelectStyles = (theme: Theme): StylesConfig => ({
-  input: provided => ({
-    ...provided,
-    display: 'grid',
-    gridTemplateColumns: 'max-content 1fr',
-    alignItems: 'center',
-    gridGap: theme.space.md,
-    ':before': {
-      backgroundColor: theme.tokens.background.secondary,
-      height: 24,
-      width: 24,
-      borderRadius: 3,
-      content: '""',
-      display: 'block',
-    },
-  }),
-  placeholder: provided => ({
-    ...provided,
-    paddingLeft: 32,
-  }),
-});
-
-type Props = DistributedOmit<ControlProps, 'onChange'> & {
+type Props = DistributedOmit<
+  ControlProps<string | null, TeamOption>,
+  'onChange' | 'options'
+> & {
   onChange: (value: any) => void;
   /**
    * Controls whether the dropdown allows to create a new team
@@ -115,11 +100,7 @@ type Props = DistributedOmit<ControlProps, 'onChange'> & {
   useTeamDefaultIfOnlyOne?: boolean;
 };
 
-type TeamActor = {
-  id: string;
-  name: string;
-  type: 'team';
-};
+type TeamActor = {id: string; name: string; type: 'team'};
 
 export interface TeamOption extends SelectValue<string | null> {
   actor: TeamActor | null;
@@ -133,6 +114,7 @@ export function TeamSelector(props: Props) {
     allowCreate,
     includeUnassigned,
     filterByUserMembership = false,
+    leadingItems,
     styles: stylesProp,
     onChange,
     useTeamDefaultIfOnlyOne = false,
@@ -155,7 +137,7 @@ export function TeamSelector(props: Props) {
   }, [useId, value]);
   const {isLoading: loadingSelectedTeams} = useTeamsById(selectedTeamsQuery);
 
-  const selectRef = useRef<{select: {inputRef: HTMLInputElement | null}}>(null);
+  const selectRef = useRef<SelectHandle>(null);
 
   const canCreateTeam = organization?.access?.includes('project:admin') ?? false;
   const canAddTeam = organization?.access?.includes('project:write') ?? false;
@@ -166,31 +148,13 @@ export function TeamSelector(props: Props) {
       label: `#${team.slug}`,
       leadingItems: <IdBadge team={team} hideName />,
       searchKey: team.slug,
-      actor: {
-        type: 'team',
-        id: team.id,
-        name: team.slug,
-      },
+      actor: {type: 'team', id: team.id, name: team.slug},
     }),
     [useId]
   );
 
-  /**
-   * Closes the select menu by blurring input if possible since that seems to
-   * be the only way to close it.
-   */
   function closeSelectMenu() {
-    if (!selectRef.current) {
-      return;
-    }
-
-    const select = selectRef.current.select;
-    const input = select.inputRef;
-
-    if (input) {
-      // I don't think there's another way to close `react-select`
-      input.blur();
-    }
+    selectRef.current?.blur();
   }
 
   const handleAddTeamToProject = useCallback(
@@ -360,11 +324,13 @@ export function TeamSelector(props: Props) {
   const styles = useMemo(
     () => ({
       ...(includeUnassigned ? getUnassignedSelectStyles(theme) : {}),
-      ...(multiple ? {} : getPlaceholderSelectStyles(theme)),
       ...stylesProp,
     }),
-    [includeUnassigned, multiple, stylesProp, theme]
+    [includeUnassigned, stylesProp, theme]
   );
+
+  const showPlaceholderAvatar =
+    !multiple && !options.some(option => option.value === value);
 
   useEffect(() => {
     // Only take action after we've finished loading the teams
@@ -391,6 +357,18 @@ export function TeamSelector(props: Props) {
       options={options}
       onInputChange={handleInputChange}
       filterOption={filterOption}
+      leadingItems={
+        leadingItems ??
+        (showPlaceholderAvatar ? (
+          <Container
+            aria-hidden
+            width="24px"
+            height="24px"
+            background="secondary"
+            radius="xs"
+          />
+        ) : undefined)
+      }
       styles={styles}
       isLoading={fetching || loadingSelectedTeams}
       onChange={handleChange as never}

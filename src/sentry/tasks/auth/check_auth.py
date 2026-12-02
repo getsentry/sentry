@@ -10,6 +10,7 @@ from sentry_sdk import capture_exception
 
 from sentry.auth import find_providers_requiring_refresh
 from sentry.auth.exceptions import IdentityNotValid
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.organizations.services.organization import RpcOrganizationMember, organization_service
@@ -31,7 +32,7 @@ AUTH_CHECK_SKEW = 3600 * 2
     namespace=auth_control_tasks,
     silo_mode=SiloMode.CONTROL,
 )
-def check_auth(chunk_size=100, **kwargs):
+def check_auth(chunk_size: int = 100, **kwargs: object) -> None:
     """
     Checks for batches of auth identities and schedules them to refresh in a batched job.
     That batched job can recursively trigger check_auth to continue processing auth identities if necessary.
@@ -62,7 +63,7 @@ def check_auth(chunk_size=100, **kwargs):
     namespace=auth_control_tasks,
     silo_mode=SiloMode.CONTROL,
 )
-def check_auth_identity(auth_identity_id: int, **kwargs):
+def check_auth_identity(auth_identity_id: int, **kwargs: object) -> None:
     check_single_auth_identity(auth_identity_id)
 
 
@@ -75,9 +76,9 @@ def check_auth_identity(auth_identity_id: int, **kwargs):
 def check_auth_identities(
     auth_identity_id: int | None = None,
     auth_identity_ids: list[int] | None = None,
-    chunk_size=100,
-    **kwargs,
-):
+    chunk_size: int = 100,
+    **kwargs: object,
+) -> None:
     if auth_identity_ids is None and isinstance(auth_identity_id, int):
         auth_identity_ids = [auth_identity_id]
 
@@ -94,7 +95,7 @@ def check_auth_identities(
     check_auth.apply_async(kwargs={"chunk_size": chunk_size})
 
 
-def check_single_auth_identity(auth_identity_id: int):
+def check_single_auth_identity(auth_identity_id: int) -> None:
     try:
         auth_identity = AuthIdentity.objects.get(id=auth_identity_id)
     except AuthIdentity.DoesNotExist:
@@ -155,4 +156,5 @@ def check_single_auth_identity(auth_identity_id: int):
             organization_service.update_membership_flags(organization_member=om)
 
     now = timezone.now()
-    auth_identity.update(last_verified=now, last_synced=now)
+    with outbox_context(flush=False):
+        auth_identity.update(last_verified=now, last_synced=now)

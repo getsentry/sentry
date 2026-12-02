@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from unittest import mock
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import orjson
@@ -27,7 +28,6 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
 from sentry.uptime.grouptype import UptimeDomainCheckFailure
@@ -64,7 +64,7 @@ class TestGetNotificationMessageToSend(TestCase):
             group_link = self.group.get_absolute_url(
                 params={
                     "referrer": "activity_notification",
-                    "notification_uuid": uuid,
+                    "notification_uuid": str(uuid),
                 }
             )
             assert (
@@ -127,7 +127,7 @@ class TestNotifyAllThreadsForActivity(TestCase):
                 extra={
                     "activity_id": self.activity.id,
                     "project_id": self.activity.project.id,
-                    "group_id": self.activity.group.id,
+                    "group_id": self.group.id,
                     "organization_id": self.organization.id,
                 },
             )
@@ -144,7 +144,7 @@ class TestNotifyAllThreadsForActivity(TestCase):
                 extra={
                     "activity_id": self.activity.id,
                     "project_id": self.activity.project.id,
-                    "group_id": self.activity.group.id,
+                    "group_id": self.group.id,
                     "organization_id": self.organization.id,
                 },
             )
@@ -160,7 +160,7 @@ class TestNotifyAllThreadsForActivity(TestCase):
                 extra={
                     "activity_id": self.activity.id,
                     "project_id": self.activity.project.id,
-                    "group_id": self.activity.group.id,
+                    "group_id": self.group.id,
                     "organization_id": self.organization.id,
                 },
             )
@@ -176,7 +176,7 @@ class TestNotifyAllThreadsForActivity(TestCase):
                 extra={
                     "activity_id": self.activity.id,
                     "project_id": self.activity.project.id,
-                    "group_id": self.activity.group.id,
+                    "group_id": self.group.id,
                     "organization_id": self.organization.id,
                 },
             )
@@ -189,8 +189,11 @@ class TestNotifyAllThreadsForActivity(TestCase):
         "sentry.integrations.slack.service.SlackService._get_channel_id_from_parent_notification_notification_action"
     )
     def test_calls_handle_parent_notification(
-        self, mock_get_channel_id, mock_send_notification, mock_record
-    ):
+        self,
+        mock_get_channel_id: MagicMock,
+        mock_send_notification: MagicMock,
+        mock_record: MagicMock,
+    ) -> None:
         self.service.notify_all_threads_for_activity(activity=self.activity)
 
         mock_get_channel_id.assert_called()
@@ -212,7 +215,10 @@ class TestNotifyAllThreadsForActivity(TestCase):
         "sentry.integrations.slack.service.SlackService._get_channel_id_from_parent_notification_notification_action"
     )
     def test_handle_parent_notification_with_open_period(
-        self, mock_get_channel_id, mock_send_notification, mock_record
+        self,
+        mock_get_channel_id: MagicMock,
+        mock_send_notification: MagicMock,
+        mock_record: MagicMock,
     ) -> None:
         group = self.create_group(type=UptimeDomainCheckFailure.type_id)
 
@@ -282,20 +288,13 @@ class TestNotifyAllThreadsForActivity(TestCase):
                 external_message_id=thread_ts,
             )
 
-    @with_feature(
-        [
-            "organizations:slack-threads-refactor-uptime",
-            "organizations:notification-platform.internal-testing",
-        ]
-    )
-    # A 0% rate would skip every new send, but replies still reach threads sent at a higher rate
-    @override_options({"notifications.platform-rollout.internal-testing": {"issue": 0.0}})
+    @with_feature("organizations:slack-threads-refactor-uptime")
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @mock.patch(
         "sentry.integrations.slack.service.SlackService._send_notification_to_slack_channel"
     )
     def test_platform_threads_filtered_to_current_open_period(
-        self, mock_send_notification, mock_record
+        self, mock_send_notification: MagicMock, mock_record: MagicMock
     ) -> None:
         group = self.create_group(type=UptimeDomainCheckFailure.type_id)
         activity = Activity.objects.create(
@@ -323,39 +322,14 @@ class TestNotifyAllThreadsForActivity(TestCase):
     @mock.patch(
         "sentry.integrations.slack.service.SlackService._send_notification_to_slack_channel"
     )
-    def test_platform_threads_skipped_outside_platform_rollout(
-        self, mock_send_notification, mock_record
-    ) -> None:
-        group = self.create_group(type=UptimeDomainCheckFailure.type_id)
-        activity = Activity.objects.create(
-            group=group,
-            project=self.project,
-            type=ActivityType.SET_IGNORED.value,
-            user_id=self.user.id,
-            data={"ignoreUntilEscalating": True},
-        )
-        self.create_platform_threads(group)
-
-        with mock.patch.object(
-            type(group),
-            "issue_category",
-            new_callable=mock.PropertyMock,
-            return_value=GroupCategory.OUTAGE,
-        ):
-            self.service.notify_all_threads_for_activity(activity=activity)
-
-        mock_send_notification.assert_not_called()
-
-    @with_feature("organizations:slack-threads-refactor-uptime")
-    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
-    @mock.patch(
-        "sentry.integrations.slack.service.SlackService._send_notification_to_slack_channel"
-    )
     @mock.patch(
         "sentry.integrations.slack.service.SlackService._get_channel_id_from_parent_notification_notification_action"
     )
     def test_handle_parent_notification_with_open_period_model_open_period_model(
-        self, mock_get_channel_id, mock_send_notification, mock_record
+        self,
+        mock_get_channel_id: MagicMock,
+        mock_send_notification: MagicMock,
+        mock_record: MagicMock,
     ) -> None:
         group = self.create_group(type=UptimeDomainCheckFailure.type_id)
 
@@ -412,7 +386,10 @@ class TestNotifyAllThreadsForActivity(TestCase):
         "sentry.integrations.slack.service.SlackService._get_channel_id_from_parent_notification_notification_action"
     )
     def test_handle_parent_notification_with_open_period_uptime_resolved(
-        self, mock_get_channel_id, mock_send_notification, mock_record
+        self,
+        mock_get_channel_id: MagicMock,
+        mock_send_notification: MagicMock,
+        mock_record: MagicMock,
     ) -> None:
         group = self.create_group(type=UptimeDomainCheckFailure.type_id)
 
@@ -485,8 +462,11 @@ class TestNotifyAllThreadsForActivity(TestCase):
         "sentry.integrations.slack.service.SlackService._get_channel_id_from_parent_notification_notification_action"
     )
     def test_handle_parent_notification_with_notification_action(
-        self, mock_get_channel_id, mock_send_notification, mock_record
-    ):
+        self,
+        mock_get_channel_id: MagicMock,
+        mock_send_notification: MagicMock,
+        mock_record: MagicMock,
+    ) -> None:
         """Test that notification action repository is used when feature flag is enabled"""
         activity = Activity.objects.create(
             group=self.group,
@@ -507,7 +487,7 @@ class TestNotifyAllThreadsForActivity(TestCase):
         group_link = self.group.get_absolute_url(
             params={
                 "referrer": "activity_notification",
-                "notification_uuid": uuid,
+                "notification_uuid": str(uuid),
             }
         )
 
@@ -533,8 +513,11 @@ class TestNotifyAllThreadsForActivity(TestCase):
         "sentry.integrations.slack.service.SlackService._get_channel_id_from_parent_notification_notification_action"
     )
     def test_handle_parent_notification_with_notification_action_and_open_period(
-        self, mock_get_channel_id, mock_send_notification, mock_record
-    ):
+        self,
+        mock_get_channel_id: MagicMock,
+        mock_send_notification: MagicMock,
+        mock_record: MagicMock,
+    ) -> None:
         """Test that notification action repository is used with open period when both features are enabled"""
         group = self.create_group(type=UptimeDomainCheckFailure.type_id)
 

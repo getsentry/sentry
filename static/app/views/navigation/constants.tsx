@@ -7,6 +7,7 @@ export const NAVIGATION_SECONDARY_SIDEBAR_DATA_ATTRIBUTE =
   'data-secondary-navigation-sidebar';
 
 export const PRIMARY_SIDEBAR_WIDTH = 74;
+export const PRIMARY_NAVIGATION_OVERLAY_OFFSET = 12;
 export const PRIMARY_HEADER_HEIGHT = 49;
 export const PRIMARY_HEADER_TITLE_MIN_WIDTH = 120;
 export const SUPERUSER_MARQUEE_HEIGHT = 24;
@@ -34,3 +35,7 @@ export const SETTINGS_PATH_PREFIX = '/settings';
 // Scoped by organization so "Back to app" never returns to another organization.
 export const getSettingsReturnPathKey = (organizationSlug: string) =>
   `settings-return-path:${organizationSlug}`;
+
+// The project the settings rail links to after the user leaves project settings.
+export const getSettingsLastProjectKey = (organizationSlug: string) =>
+  `settings-last-project:${organizationSlug}`;

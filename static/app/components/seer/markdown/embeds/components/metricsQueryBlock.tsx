@@ -1,24 +1,23 @@
 import {IconGraph} from '@sentry/icons/graph';
 
-import {QueryEmbedCard} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedCard';
-import {
-  chartUnitFromTimeSeries,
-  QueryEmbedChart,
-  seriesFromTimeSeries,
-} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedChart';
-import {QUERY_EMBED_ROW_LIMIT} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedConstants';
-import {useQueryEmbedEventsTable} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedQueries';
-import {
-  eventColumns,
-  eventRowKey,
-  QueryEmbedTable,
-} from 'sentry/components/seer/markdown/embeds/components/queryEmbed/queryEmbedTable';
-import {toPageFilters} from 'sentry/components/seer/markdown/embeds/components/queryEmbedParams';
 import {t} from 'sentry/locale';
+import type {Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useFetchEventsTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {QueryEmbedCard} from './queryEmbed/queryEmbedCard';
+import {
+  chartUnitFromTimeSeries,
+  QueryEmbedChart,
+  seriesFromTimeSeries,
+} from './queryEmbed/queryEmbedChart';
+import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
+import {
+  useHasUnsupportedQueryTransformations,
+  useQueryEmbedEventsTable,
+} from './queryEmbed/queryEmbedQueries';
+import {eventColumns, eventRowKey, QueryEmbedTable} from './queryEmbed/queryEmbedTable';
 import {getMetricsQueryTitle} from './metricsQueryLink';
 import {
   buildMetricsEventView,
@@ -27,6 +26,7 @@ import {
   resolveMetricYAxes,
   type MetricsQueryData,
 } from './metricsQueryUtils';
+import {toPageFilters} from './queryEmbedParams';
 
 /** An aggregate that groups by nothing collapses to one row per y-axis. */
 function hasNoGroupBy(data: MetricsQueryData): boolean {
@@ -36,11 +36,16 @@ function hasNoGroupBy(data: MetricsQueryData): boolean {
 function MetricsQueryChart({
   data,
   hasTable,
+  sort,
 }: {
   data: MetricsQueryData;
   hasTable: boolean;
+  sort: Sort | undefined;
 }) {
   const groupBy = (data.groupBy ?? []).filter(Boolean);
+  const unsupportedTransformations = useHasUnsupportedQueryTransformations(
+    data.transformations
+  );
 
   // The metric's identity rides in the y-axis arguments, so the search string
   // stays the user's own predicate — unlike the samples table, which has no
@@ -48,10 +53,14 @@ function MetricsQueryChart({
   const query = useFetchEventsTimeSeries(
     DiscoverDatasets.TRACEMETRICS,
     {
+      enabled: !unsupportedTransformations,
       yAxis: resolveMetricYAxes(data),
+      transformations: data.transformations,
+      interval: data.interval,
       query: data.query,
       groupBy: groupBy.length > 0 ? groupBy : undefined,
       topEvents: groupBy.length > 0 ? QUERY_EMBED_ROW_LIMIT : undefined,
+      sort: groupBy.length > 0 ? sort : undefined,
       pageFilters: toPageFilters(data),
     },
     'seer-metrics-query-embed'
@@ -65,9 +74,10 @@ function MetricsQueryChart({
       hasTable={hasTable}
       isError={query.isError}
       isPending={query.isPending}
-      series={seriesFromTimeSeries(timeSeries)}
+      series={seriesFromTimeSeries(timeSeries, data)}
       title={data.title ?? data.name}
       unit={chartUnitFromTimeSeries(timeSeries)}
+      unsupportedTransformations={unsupportedTransformations}
     />
   );
 }
@@ -105,7 +115,7 @@ export default function MetricsQueryBlock({data}: {data: MetricsQueryData}) {
       testId={`seer-metrics-query-${data.mode}-embed`}
       title={getMetricsQueryTitle(data)}
     >
-      <MetricsQueryChart data={data} hasTable={!isChartOnly} />
+      <MetricsQueryChart data={data} hasTable={!isChartOnly} sort={eventView.sorts[0]} />
     </QueryEmbedCard>
   );
 }

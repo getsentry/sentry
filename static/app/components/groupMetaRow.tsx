@@ -3,29 +3,25 @@ import {IconChat} from '@sentry/icons/chat';
 
 import {ExternalLink, Link} from '@sentry/scraps/link';
 
-import {
-  getAutofixRunExists,
-  isIssueQuickFixable,
-} from 'sentry/components/events/autofix/utils';
-import {ShortId} from 'sentry/components/group/inboxBadges/shortId';
-import {TimesTag} from 'sentry/components/group/inboxBadges/timesTag';
-import {UnhandledTag} from 'sentry/components/group/inboxBadges/unhandledTag';
-import {IssueReplayCount} from 'sentry/components/group/issueReplayCount';
-import {IssueSeerBadge} from 'sentry/components/group/issueSeerBadge';
-import ProjectBadge from 'sentry/components/idBadge/projectBadge';
-import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
-import {Placeholder} from 'sentry/components/placeholder';
 import type {Group} from 'sentry/types/group';
 import {getTitle} from 'sentry/utils/events';
 import {projectCanLinkToReplay} from 'sentry/utils/replays/projectSupportsReplay';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
-type Props = {
-  data: Group;
-  showLifetime?: boolean;
-};
+import {getAutofixRunExists, isIssueQuickFixable} from './events/autofix/utils';
+import {ShortId} from './group/inboxBadges/shortId';
+import {TimesTag} from './group/inboxBadges/timesTag';
+import {UnhandledTag} from './group/inboxBadges/unhandledTag';
+import {IssueReplayCount} from './group/issueReplayCount';
+import {IssueSeerBadge} from './group/issueSeerBadge';
+import ProjectBadge from './idBadge/projectBadge';
+import {extractSelectionParameters} from './pageFilters/parse';
+import {Placeholder} from './placeholder';
+
+type Props = {data: Group; showLifetime?: boolean};
 
 function Lifetime({
   firstSeen,
@@ -98,8 +94,8 @@ export function GroupMetaRow({data, showLifetime = true}: Props) {
       {numComments > 0 ? (
         <CommentsLink
           to={{
-            pathname: `${issuesPath}${id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `${issuesPath}${id}/`,
+            query: {drawer: IssueDrawer.ACTIVITY, filter: 'comments'},
           }}
         >
           <IconChat

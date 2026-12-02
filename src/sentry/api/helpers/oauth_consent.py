@@ -133,6 +133,17 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "membership",
+        "Organization and team membership",
+        ("membership:read", "membership:write", "membership:admin", "membership:invite"),
+        access_descriptions={
+            "read": "View organization members, invites, invite requests, and team access requests.",
+            "write": "Invite members, handle invite and team access requests, and manage team membership.",
+            "admin": "Change member roles and remove organization members.",
+            "invite": "Invite organization members.",
+        },
+    ),
+    OAuthPermissionResource(
         "projects",
         "Projects",
         ("project:read", "project:write", "project:admin"),
@@ -179,12 +190,19 @@ _PERMISSION_RESOURCES = (
     OAuthPermissionResource(
         "dashboards",
         "Dashboards",
-        ("dashboard:read", "dashboard:create", "dashboard:update", "dashboard:delete"),
+        ("dashboard:read", "dashboard:write"),
         access_descriptions={
-            "read": "View dashboards.",
-            "create": "Create dashboards.",
-            "write": "Update dashboards.",
-            "delete": "Delete dashboards.",
+            "read": "View dashboards and record visits to them.",
+            "write": "Create, update, and delete dashboards.",
+        },
+    ),
+    OAuthPermissionResource(
+        "saved_queries",
+        "Saved queries",
+        ("saved_query:read", "saved_query:write"),
+        access_descriptions={
+            "read": "View saved queries in Discover and Explore and issue views, and record visits to them.",
+            "write": "Create, update, and delete saved queries.",
         },
     ),
     OAuthPermissionResource(
@@ -194,6 +212,24 @@ _PERMISSION_RESOURCES = (
         access_descriptions={
             "read": "View Seer-generated work, including Autofix analysis.",
             "write": "Run and update Seer-generated work, including Autofix analysis.",
+        },
+    ),
+    OAuthPermissionResource(
+        "service_accounts",
+        "Service accounts",
+        ("service_account:read", "service_account:write"),
+        access_descriptions={
+            "read": "View service accounts and their project access.",
+            "write": "Create, update, and delete service accounts.",
+        },
+    ),
+    OAuthPermissionResource(
+        "user_preferences",
+        "Your preferences",
+        ("user_preference:read", "user_preference:write"),
+        access_descriptions={
+            "read": "View your starred dashboards and issue views, recent searches, and dismissed prompts.",
+            "write": "Star and unstar dashboards, saved queries, issue views, and Insights segments, and reorder your starred items. Save recent searches and dismiss prompts.",
         },
     ),
     OAuthPermissionResource(
@@ -217,12 +253,17 @@ _PERMISSION_RESOURCES = (
 _PERMISSION_ACTIONS = {
     "read": ("read",),
     "write": ("read", "write"),
-    # The consent screen shows update access in its "write" column.
-    "dashboard:update": ("read", "create", "write"),
     "admin": ("read", "write", "admin"),
     "create": ("read", "create"),
     "delete": ("read", "create", "write", "delete"),
     "invite": ("invite",),
+    # Granular write scopes do not imply read.
+    "dashboard:write": ("write",),
+    "saved_query:write": ("write",),
+    "service_account:write": ("write",),
+    "user_preference:write": ("write",),
+    "membership:write": ("write",),
+    "membership:admin": ("admin",),
     "org:integrations": ("read", "write", "admin"),
     "project:releases": ("read", "write", "admin"),
 }

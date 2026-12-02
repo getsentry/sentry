@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from unittest import mock
 from unittest.mock import MagicMock, patch
@@ -9,7 +10,7 @@ import responses
 import sentry
 from sentry.constants import ObjectStatus
 from sentry.digests.backends.redis import RedisBackend
-from sentry.digests.notifications import event_to_record, get_rules_from_workflows
+from sentry.digests.notifications import event_to_record
 from sentry.integrations.models.external_actor import ExternalActor
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.slack.message_builder.issues import get_tags
@@ -31,6 +32,7 @@ from sentry.notifications.types import (
     NotificationOrigin,
 )
 from sentry.plugins.base import Notification
+from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.silo.base import SiloMode
 from sentry.tasks.digests import deliver_digest
 from sentry.testutils.cases import PerformanceIssueTestCase, SlackActivityNotificationTest
@@ -41,7 +43,6 @@ from sentry.testutils.helpers.notifications import (
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.users.models.identity import Identity, IdentityStatus
-from sentry.workflow_engine.models import Workflow
 
 pytestmark = [requires_snuba]
 
@@ -49,7 +50,10 @@ pytestmark = [requires_snuba]
 old_get_tags = get_tags
 
 
-def fake_get_tags(event_for_tags, tags):
+def fake_get_tags(
+    event_for_tags: Event | GroupEvent | None,
+    tags: set[str] | list[tuple[str]] | None,
+) -> Sequence[Mapping[str, str | bool | None]]:
     return old_get_tags(event_for_tags, None)
 
 
@@ -129,13 +133,14 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         return_value=TEST_PERF_ISSUE_OCCURRENCE,
         new_callable=mock.PropertyMock,
     )
-    def test_performance_issue_alert_user_block(self, occurrence) -> None:
+    def test_performance_issue_alert_user_block(self, occurrence: object) -> None:
         """
         Test that performance issue alerts are sent to a Slack user with the proper payload when
         block kit is enabled.
         """
 
         event = self.create_performance_issue()
+        assert event.group is not None
         # this is a PerformanceNPlusOneGroupType event
         notification = AlertRuleNotification(
             Notification(event=event, rule=self.create_workflow_origin(self.rule)),
@@ -221,6 +226,7 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         event = self.store_event(
             data={"message": "Hellboy's world", "level": "error"}, project_id=self.project.id
         )
+        assert event.group is not None
         group_event = event.for_group(event.groups[0])
 
         notification = AlertRuleNotification(
@@ -261,6 +267,7 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         event = self.store_event(
             data={"message": "Hellboy's world", "level": "error"}, project_id=self.project.id
         )
+        assert event.group is not None
         group_event = event.for_group(event.groups[0])
 
         workflow_id = 123
@@ -443,28 +450,6 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         )
 
         self._assert_issue_owners_env_block(origin, environment)
-
-    def test_issue_alert_uses_environment_from_workflow_rule(self) -> None:
-        development = self.create_environment(self.project, name="development")
-        production = self.create_environment(self.project, name="production")
-        ProjectOwnership.objects.create(project_id=self.project.id)
-        action_data = {
-            "id": "sentry.mail.actions.NotifyEmailAction",
-            "targetType": "IssueOwners",
-            "targetIdentifier": "",
-        }
-        legacy_rule = self.create_project_rule(
-            project=self.project,
-            action_data=[action_data],
-            name="ja rule",
-            environment_id=development.id,
-        )
-        workflow_id = self.create_workflow_origin(legacy_rule).workflow_id
-        assert workflow_id is not None
-        Workflow.objects.filter(id=workflow_id).update(environment_id=production.id)
-        workflow_rule = get_rules_from_workflows(self.project, {workflow_id})[workflow_id]
-
-        self._assert_issue_owners_env_block(workflow_rule, production)
 
     @responses.activate
     def test_issue_alert_team_issue_owners_block(self) -> None:

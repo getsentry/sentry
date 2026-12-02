@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from typing import Any, cast
 
 from sentry.replays.testutils import (
     mock_replay,
@@ -11,7 +12,7 @@ from sentry.replays.testutils import (
 from sentry.testutils.cases import ReplaysAcceptanceTestCase
 from sentry.testutils.silo import no_silo_test
 
-FEATURE_NAME = ["organizations:session-replay", "organizations:performance-view"]
+FEATURE_NAME = ["organizations:session-replay"]
 
 
 @no_silo_test
@@ -31,7 +32,11 @@ class ReplayDetailsTest(ReplaysAcceptanceTestCase):
         self.login_as(self.user)
 
         replay_id = "b58a67446c914f44a4e329763420047b"
-        self.path = f"/organizations/{self.org.slug}/explore/replays/{replay_id}/"
+        # Open on the Activity tab: the default AI Summary tab keeps showing a loading
+        # placeholder here because there is no Seer to answer the summary request.
+        self.path = (
+            f"/organizations/{self.org.slug}/explore/replays/{replay_id}/?t_main=breadcrumbs"
+        )
 
         seq1_timestamp = datetime.now() - timedelta(minutes=10, seconds=52)
         seq2_timestamp = datetime.now() - timedelta(minutes=10, seconds=35)
@@ -63,7 +68,9 @@ class ReplayDetailsTest(ReplaysAcceptanceTestCase):
             ),
         ]
         for segment_id, segment in enumerate(segments):
-            self.store_replay_segments(replay_id, self.project.id, segment_id, segment)
+            self.store_replay_segments(
+                replay_id, self.project.id, segment_id, cast("dict[str, Any]", segment)
+            )
 
     def test_console_tab(self) -> None:
         with self.feature(FEATURE_NAME):

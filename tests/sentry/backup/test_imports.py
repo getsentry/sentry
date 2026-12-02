@@ -4,6 +4,7 @@ import io
 import os
 import tarfile
 import tempfile
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -33,6 +34,7 @@ from sentry.backup.imports import (
 )
 from sentry.backup.scopes import ExportScope, ImportScope, RelocationScope
 from sentry.backup.services.import_export.model import RpcImportErrorKind
+from sentry.integrations.models.integration import Integration
 from sentry.models.apitoken import DEFAULT_EXPIRATION, ApiToken, generate_token
 from sentry.models.importchunk import (
     ControlImportChunk,
@@ -104,7 +106,7 @@ pytestmark = pytest.mark.usefixtures("skip_group_attributes_snapshots")
 
 
 class ImportTestCase(BackupTransactionTestCase):
-    def export_to_tmp_file_and_clear_database(self, tmp_dir) -> Path:
+    def export_to_tmp_file_and_clear_database(self, tmp_dir: str) -> Path:
         tmp_path = Path(tmp_dir).joinpath(f"{self._testMethodName}.json")
         export_to_file(tmp_path, ExportScope.Global)
         clear_database()
@@ -802,7 +804,7 @@ class ScopingTests(ImportTestCase):
     """
 
     @staticmethod
-    def verify_model_inclusion(scope: ImportScope):
+    def verify_model_inclusion(scope: ImportScope) -> None:
         """
         Ensure all in-scope models are included, and that no out-of-scope models are included.
         Additionally, we verify that each such model had an appropriate `*ImportChunk` written out
@@ -812,8 +814,10 @@ class ScopingTests(ImportTestCase):
             lambda mr: len(mr.get_possible_relocation_scopes() & scope.value) > 0
         )
         excluded_models = get_matching_exportable_models(
-            lambda mr: mr.get_possible_relocation_scopes() != {RelocationScope.Excluded}
-            and not (mr.get_possible_relocation_scopes() & scope.value)
+            lambda mr: (
+                mr.get_possible_relocation_scopes() != {RelocationScope.Excluded}
+                and not (mr.get_possible_relocation_scopes() & scope.value)
+            )
         )
 
         for model in included_models:
@@ -929,7 +933,7 @@ class DatabaseResetTests(ImportTestCase):
     Ensure that database resets work as intended in different import scopes.
     """
 
-    def import_empty_backup_file(self, import_fn):
+    def import_empty_backup_file(self, import_fn: Callable[..., object]) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_empty_file_path = tmp_dir + "empty_backup.json"
             with open(tmp_empty_file_path, "wb") as tmp_file:
@@ -1016,7 +1020,7 @@ class DecryptionTests(ImportTestCase):
     """
 
     @staticmethod
-    def encrypt_json_fixture(tmp_dir) -> tuple[Path, Path]:
+    def encrypt_json_fixture(tmp_dir: str) -> tuple[Path, Path]:
         good_file_path = get_fixture_path("backup", "fresh-install.json")
         (priv_key_pem, pub_key_pem) = generate_rsa_key_pair()
 
@@ -1702,7 +1706,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, ControlOption, Option, Relay, RelayUsage, UserRole)
     def test_colliding_configs_overwrite_configs_enabled_in_config_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         owner = self.create_exhaustive_user("owner", is_admin=True)
         self.create_exhaustive_global_configs(owner)
 
@@ -1798,7 +1802,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, ControlOption, Option, Relay, RelayUsage, UserRole)
     def test_colliding_configs_overwrite_configs_disabled_in_config_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         owner = self.create_exhaustive_user("owner", is_admin=True)
         self.create_exhaustive_global_configs(owner)
 
@@ -1890,7 +1894,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, User, UserEmail)
     def test_colliding_user_with_merging_enabled_in_user_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         self.create_exhaustive_user(username="owner", email="importing@example.com")
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -1933,7 +1937,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, User, UserEmail)
     def test_colliding_user_with_merging_disabled_in_user_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         self.create_exhaustive_user(username="owner", email="importing@example.com")
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -1977,7 +1981,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, Organization, OrganizationMember, User, UserEmail)
     def test_colliding_user_with_merging_enabled_in_organization_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         owner = self.create_exhaustive_user(username="owner", email="importing@example.com")
         org = self.create_organization("some-org", owner=owner)
         old_org_membership = OrganizationMember.objects.get(organization=org)
@@ -2063,7 +2067,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, Organization, OrganizationMember, User, UserEmail)
     def test_colliding_user_with_merging_disabled_in_organization_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         owner = self.create_exhaustive_user(username="owner", email="importing@example.com")
         org = self.create_organization("some-org", owner=owner)
         old_org_membership = OrganizationMember.objects.get(organization=org)
@@ -2154,7 +2158,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, User, UserEmail, UserPermission)
     def test_colliding_user_with_merging_enabled_in_config_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         self.create_exhaustive_user(username="owner", email="importing@example.com", is_admin=True)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -2201,7 +2205,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, User, UserEmail, UserPermission)
     def test_colliding_user_with_merging_disabled_in_config_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         self.create_exhaustive_user(username="owner", email="importing@example.com", is_admin=True)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -2248,7 +2252,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, Organization, OrganizationMember, User, UserEmail)
     def test_colliding_user_email_unique_with_merging_disabled_in_organization_scope(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         # Create an owner, and set email_unique as it isn't populated by factory methods.
         owner = self.create_exhaustive_user(username="owner", email="importing@example.com")
         owner.email_unique = owner.email
@@ -2301,7 +2305,7 @@ class CollisionTests(ImportTestCase):
     @expect_models(COLLISION_TESTED, Organization, OrganizationMember, User, UserEmail)
     def test_colliding_user_email_unique_existing_user_no_merge(
         self, expected_models: list[type[Model]]
-    ):
+    ) -> None:
         # Create an owner, and ensure that email_unique is None
         owner = self.create_exhaustive_user(username="owner", email="importing@example.com")
         assert owner.email_unique is None
@@ -2535,7 +2539,7 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         assert ServiceAccountReplica.objects.get(service_account_id=account.id).id != account.id
         config = Factories.create_seer_workflow_config(
             org,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             service_account_id=account.id,
             enabled=True,
             filters={"environments": ["production"]},
@@ -2545,10 +2549,12 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         Factories.create_seer_workflow_config_project(config, project)
         Factories.create_seer_workflow_config(
             org,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             service_account_id=inactive.id,
         )
-        Factories.create_seer_workflow_config(org, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2)
+        Factories.create_seer_workflow_config(
+            org, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
         return config
 
     def test_account_identity_remapped_before_replication(self) -> None:
@@ -2575,7 +2581,7 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         assert config.version == original.version
         assert SeerWorkflowConfig.objects.filter(service_account_id=None).count() == 1
         inactive_config = SeerWorkflowConfig.objects.get(service_account_id=inactive.id)
-        workflow = SeerWorkflow(config)
+        workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
         assert workflow.get_project_ids() == [project.id]
         # Shared databases may replicate during import; explicitly simulate delayed delivery.
         ServiceAccountReplica.objects.filter(
@@ -2600,7 +2606,9 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
             )
         ) == [project.id]
         with pytest.raises(ValueError, match="inactive"):
-            SeerWorkflow(inactive_config).resolve_service_account()
+            SeerWorkflow(
+                config_id=inactive_config.id, organization_id=inactive_config.organization_id
+            ).resolve_service_account()
         config.refresh_from_db()
         assert config.version == original.version
 
@@ -2617,6 +2625,48 @@ class SeerWorkflowServiceAccountTests(ImportTestCase):
         assert SeerWorkflowConfig.objects.count() == 3
         assert SeerWorkflowConfig.objects.filter(service_account_id__isnull=True).count() == 3
         assert SeerWorkflowConfigProject.objects.count() == 1
+
+
+class SeerWorkflowSlackDestinationTests(ImportTestCase):
+    def restore_workflow(self, import_fn: Callable[..., object]) -> SeerWorkflowConfig:
+        organization = self.create_organization()
+        integration = Factories.create_integration(
+            organization, provider="slack", external_id="T123"
+        )
+        Factories.create_seer_workflow_config(
+            organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            extras={
+                "slack_destination": {
+                    "integration_id": integration.id,
+                    "channel_id": "C123",
+                    "channel_name": "ops",
+                }
+            },
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+            with open(tmp_path, "rb") as tmp_file:
+                import_fn(tmp_file, printer=NOOP_PRINTER)
+
+        return SeerWorkflowConfig.objects.get()
+
+    def test_global_restore_preserves_slack_destination(self) -> None:
+        config = self.restore_workflow(import_in_global_scope)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            integration = Integration.objects.get(provider="slack", external_id="T123")
+
+        assert config.extras["slack_destination"] == {
+            "integration_id": integration.id,
+            "channel_id": "C123",
+            "channel_name": "ops",
+        }
+
+    def test_organization_restore_clears_unmapped_slack_destination(self) -> None:
+        config = self.restore_workflow(import_in_organization_scope)
+
+        assert "slack_destination" not in config.extras
 
 
 class BatchingTests(TestCase):

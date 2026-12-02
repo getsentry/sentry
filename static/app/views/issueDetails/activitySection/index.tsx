@@ -5,8 +5,8 @@ import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Grid} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
-import {addErrorMessage, addSuccessMessage} from 'sentry/actionCreators/indicator';
 import {t, tct, tn} from 'sentry/locale';
 import type {NoteType} from 'sentry/types/alerts';
 import type {Group, GroupActivity, GroupActivityNote} from 'sentry/types/group';
@@ -14,18 +14,20 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {ActivityFeed} from 'sentry/views/issueDetails/activitySection/activityFeed';
+import {SectionKey} from 'sentry/views/issueDetails/context';
+import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
+import {makeIssueDrawerLocation} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
+import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+
 import {
   buildActivityFeedItems,
   type DisplayedActivityFeedItem,
-} from 'sentry/views/issueDetails/activitySection/activityLineItem/activityFeedItem';
-import {isActivityNote} from 'sentry/views/issueDetails/activitySection/activityLineItem/note';
-import {ActivityNoteInput} from 'sentry/views/issueDetails/activitySection/activityNoteInput';
-import {useMutateActivity} from 'sentry/views/issueDetails/activitySection/useMutateActivity';
-import {SectionKey} from 'sentry/views/issueDetails/context';
-import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+} from './activityLineItem/activityFeedItem';
+import {isActivityNote} from './activityLineItem/note';
+import {ActivityFeed} from './activityFeed';
+import {ActivityNoteInput} from './activityNoteInput';
+import {useMutateActivity} from './useMutateActivity';
 
 interface ActivitySectionProps {
   group: Group;
@@ -37,6 +39,8 @@ interface ActivitySectionProps {
    * Whether to filter the activity to only show comments.
    */
   filterComments?: boolean;
+  /** Activity to highlight and scroll into view in the standalone feed. */
+  highlightedActivityId?: string;
   /** Prepared feed rows. Defaults to building rows from the issue activity. */
   items?: DisplayedActivityFeedItem[];
   minHeight?: number;
@@ -54,6 +58,7 @@ export function ActivitySection({
   group,
   activities: providedActivities,
   filterComments,
+  highlightedActivityId,
   onActivityChange,
   items,
   variant = 'sidebar',
@@ -73,14 +78,14 @@ export function ActivitySection({
     try {
       const result = await createComment(data);
       trackAnalytics('issue_details.comment_created', {organization});
-      addSuccessMessage(t('Comment posted'));
+      toast.success(t('Comment posted'));
       onActivityChange?.([result, ...activities]);
     } catch (error) {
       const detail =
         error instanceof RequestError && typeof error.responseJSON?.detail === 'string'
           ? error.responseJSON.detail
           : null;
-      addErrorMessage(
+      toast.error(
         detail ? tct('Error: [msg]', {msg: detail}) : t('Unable to post comment')
       );
       throw error;
@@ -91,7 +96,7 @@ export function ActivitySection({
     const commentId = item.commentId;
     await deleteComment(commentId);
     trackAnalytics('issue_details.comment_deleted', {organization});
-    addSuccessMessage(t('Comment removed'));
+    toast.success(t('Comment removed'));
     onActivityChange?.(
       activities.filter(
         activity => !isActivityNote(activity) || activity.commentId !== commentId
@@ -104,7 +109,7 @@ export function ActivitySection({
       const commentId = item.commentId;
       const result = await updateComment(commentId, data);
       trackAnalytics('issue_details.comment_updated', {organization});
-      addSuccessMessage(t('Comment updated'));
+      toast.success(t('Comment updated'));
       onActivityChange?.(
         activities.map(activity =>
           isActivityNote(activity) && activity.commentId === commentId
@@ -113,33 +118,28 @@ export function ActivitySection({
         )
       );
     } catch (error) {
-      addErrorMessage(t('Unable to update comment'));
+      toast.error(t('Unable to update comment'));
       throw error;
     }
   }
 
   const isStandalone = variant === 'standalone';
-  const activityLink = {
-    pathname: `${baseUrl}${TabPaths[Tab.ACTIVITY]}`,
-    query: {
-      ...location.query,
-      cursor: undefined,
-    },
-  };
+  const activityLink = makeIssueDrawerLocation({
+    drawer: IssueDrawer.ACTIVITY,
+    // Open the drawer on top of the current issue page, or go to the issue
+    // when this section is shown elsewhere, such as an issue preview.
+    location: location.pathname.startsWith(baseUrl)
+      ? location
+      : {pathname: baseUrl, query: location.query},
+    query: {cursor: undefined},
+  });
   const commentsLink = {
     pathname: activityLink.pathname,
-    query: {
-      ...activityLink.query,
-      filter: 'comments',
-    },
+    query: {...activityLink.query, filter: 'comments'},
   };
 
   const displayedActivities =
-    items ??
-    buildActivityFeedItems({
-      activities,
-      filterComments,
-    });
+    items ?? buildActivityFeedItems({activities, filterComments});
   const inputVariant = isStandalone ? 'full' : 'compact';
   const timestampUnitStyle = isStandalone ? undefined : 'short';
 
@@ -158,6 +158,7 @@ export function ActivitySection({
     <ActivityFeed
       group={group}
       items={displayedActivities}
+      highlightedActivityId={highlightedActivityId}
       inputVariant={inputVariant}
       timestampUnitStyle={timestampUnitStyle}
       onCommentDelete={handleDelete}
@@ -202,9 +203,7 @@ export function ActivitySection({
             preventScrollReset
             analyticsEventKey="issue_details.activity_expanded"
             analyticsEventName="Issue Details: Activity Expanded"
-            analyticsParams={{
-              num_activities_hidden: hiddenActivityCount,
-            }}
+            analyticsParams={{num_activities_hidden: hiddenActivityCount}}
           >
             {hiddenActivityCount > 0
               ? t('View %s more', hiddenActivityCount)

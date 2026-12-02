@@ -1,14 +1,13 @@
 import {lazy, useMemo} from 'react';
-import {IconIssues} from '@sentry/icons/issues';
 
 import {LazyLoad} from 'sentry/components/lazyLoad';
-import {
-  ResourceLink,
-  type ResourceLinkFormatProps,
-} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
-import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
+
+import {ResourceLink, type ResourceLinkFormatProps} from './resourceLink';
+import {SeerEmbedBlock} from './seerEmbedBlock';
 
 const LazyGroupList = lazy(async () => {
   const {GroupList} = await import('sentry/components/issues/groupList');
@@ -33,10 +32,7 @@ function isGroupId(value: string) {
 function normalizeIds({id, shortId}: {id: string | number; shortId?: string}) {
   // A numeric `shortId` is the group ID under the wrong name. Dropping it beats
   // passing it to `issue:`, which resolves short IDs only and would reject it.
-  return {
-    id: String(id),
-    shortId: shortId && !isGroupId(shortId) ? shortId : undefined,
-  };
+  return {id: String(id), shortId: shortId && !isGroupId(shortId) ? shortId : undefined};
 }
 
 /** Shared by the inline link and the block's header link, so the two cannot drift. */
@@ -57,7 +53,7 @@ function IssueLink({format, id, shortId}: IssueEmbedProps & ResourceLinkFormatPr
   return (
     <ResourceLink
       format={format}
-      icon={IconIssues}
+      icon={SEER_EMBED_ICONS.issue}
       href={getIssueHref(id)}
       title={getIssueTitle({id, shortId})}
     />
@@ -74,7 +70,13 @@ function issueQuery({id, shortId}: IssueEmbedProps) {
 
 function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
   const queryParams = useMemo(
-    () => ({query: issueQuery({id, shortId}), limit: '1'}),
+    () => ({
+      query: issueQuery({id, shortId}),
+      // Without a project the endpoint searches only the viewer's team
+      // projects, so an issue in any other project would render as empty.
+      project: ALL_ACCESS_PROJECTS,
+      limit: '1',
+    }),
     [id, shortId]
   );
 
@@ -83,7 +85,7 @@ function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
     // behind a closed panel.
     <SeerEmbedBlock
       href={getIssueHref(id)}
-      icon={IconIssues}
+      icon={SEER_EMBED_ICONS.issue}
       linkLabel={t('View Issue')}
       padding="0"
       testId="seer-issue-embed"

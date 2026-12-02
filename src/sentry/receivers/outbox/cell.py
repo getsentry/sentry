@@ -35,6 +35,7 @@ from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.authproviderreplica import AuthProviderReplica
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.models.team import Team
 from sentry.receivers.outbox import maybe_process_tombstone
 from sentry.seer.agent.client import (
     _trigger_explorer_indexes_if_needed,
@@ -47,9 +48,20 @@ from sentry.seer.agent.client_utils import (
     make_feature_run_request,
 )
 from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
+from sentry.seer.autofix.feature.models import AUTOFIX_FEATURE_IDS
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.seer.signed_seer_api import SearchAgentStartRequest, make_search_agent_start_request
+from sentry.seer.workflows.workflow import SEER_WORKFLOW_SERVICE_ACCOUNT_OWNER
 from sentry.sentry_apps.services.app.service import app_service
+from sentry.service_accounts.models import ServiceAccountOwnerKind
+from sentry.service_accounts.outbox import (
+    ServiceAccountCreatePayload,
+    ServiceAccountGrantUpdatePayload,
+    ServiceAccountOwner,
+    ServiceAccountTokenUsedPayload,
+    create_owned_service_account,
+    update_service_account_grant,
+)
 from sentry.service_accounts.services.service_account import service_account_service
 from sentry.types.cell import get_local_cell
 from sentry.utils.env import in_test_environment
@@ -70,7 +82,7 @@ def update_sentry_app_action_data(
     shard_identifier: int,
     object_identifier: int,
     **kwds: Any,
-):
+) -> None:
     try:
         action = Action.objects.get(
             id=shard_identifier,
@@ -185,19 +197,19 @@ def backfill_scm_integration_config(shard_identifier: int, payload: Any, **kwds:
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.AUDIT_LOG_EVENT)
-def process_audit_log_event(payload: Any, **kwds: Any):
+def process_audit_log_event(payload: Any, **kwds: Any) -> None:
     if payload is not None:
         log_rpc_service.record_audit_log(event=AuditLogEvent(**payload))
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.ORGAUTHTOKEN_UPDATE_USED)
-def process_orgauthtoken_update(payload: Any, **kwds: Any):
+def process_orgauthtoken_update(payload: Any, **kwds: Any) -> None:
     if payload is not None:
         orgauthtoken_rpc_service.update_orgauthtoken(**payload)
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.USER_IP_EVENT)
-def process_user_ip_event(payload: Any, **kwds: Any):
+def process_user_ip_event(payload: Any, **kwds: Any) -> None:
     if payload is not None:
         log_rpc_service.record_user_ip(event=UserIpEvent(**payload))
 
@@ -205,7 +217,7 @@ def process_user_ip_event(payload: Any, **kwds: Any):
 @receiver(process_cell_outbox, sender=OutboxCategory.PROJECT_UPDATE)
 def process_project_updates(
     object_identifier: int, shard_identifier: int, payload: Any, **kwds: Any
-):
+) -> None:
     if (proj := maybe_process_tombstone(Project, object_identifier)) is None:
         return
     if not payload or "transferred_at" not in payload:
@@ -220,10 +232,15 @@ def process_project_updates(
     )
 
 
+@receiver(process_cell_outbox, sender=OutboxCategory.TEAM_UPDATE)
+def process_team_deletions(object_identifier: int, **kwds: Any) -> None:
+    maybe_process_tombstone(Team, object_identifier)
+
+
 @receiver(process_cell_outbox, sender=OutboxCategory.ORGANIZATION_MAPPING_CUSTOMER_ID_UPDATE)
 def process_organization_mapping_customer_id_update(
     object_identifier: int, payload: Any, **kwds: Any
-):
+) -> None:
     if (org := maybe_process_tombstone(Organization, object_identifier)) is None:
         return
 
@@ -235,10 +252,62 @@ def process_organization_mapping_customer_id_update(
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.DISABLE_AUTH_PROVIDER)
-def process_disable_auth_provider(object_identifier: int, shard_identifier: int, **kwds: Any):
+def process_disable_auth_provider(
+    object_identifier: int, shard_identifier: int, **kwds: Any
+) -> None:
     # Deprecated
     auth_service.disable_provider(provider_id=object_identifier)
     AuthProviderReplica.objects.filter(auth_provider_id=object_identifier).delete()
+
+
+def _service_account_owner(kind: ServiceAccountOwnerKind) -> ServiceAccountOwner | None:
+    match kind:
+        case ServiceAccountOwnerKind.SEER_WORKFLOW_CONFIG:
+            return SEER_WORKFLOW_SERVICE_ACCOUNT_OWNER
+        case ServiceAccountOwnerKind.ORGANIZATION:
+            # `service_account_create_outbox` refuses this kind: there's no cell object to link.
+            return None
+        case _:
+            assert_never(kind)
+
+
+@receiver(process_cell_outbox, sender=OutboxCategory.SERVICE_ACCOUNT_CREATE)
+def handle_service_account_create(
+    shard_identifier: int, payload: ServiceAccountCreatePayload, **kwds: Any
+) -> None:
+    owner = _service_account_owner(ServiceAccountOwnerKind(payload["owner_kind"]))
+    if owner is None:
+        # Raising would retry forever and stall the org's shard.
+        logger.error(
+            "service_accounts.outbox_create.no_owner",
+            extra={"organization_id": shard_identifier, "owner_kind": payload["owner_kind"]},
+        )
+        return
+    create_owned_service_account(shard_identifier, payload, owner)
+
+
+@receiver(process_cell_outbox, sender=OutboxCategory.SERVICE_ACCOUNT_GRANT_UPDATE)
+def handle_service_account_grant_update(
+    shard_identifier: int,
+    object_identifier: int,
+    payload: ServiceAccountGrantUpdatePayload,
+    **kwds: Any,
+) -> None:
+    update_service_account_grant(shard_identifier, object_identifier, payload)
+
+
+@receiver(process_cell_outbox, sender=OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED)
+def handle_service_account_token_used(
+    shard_identifier: int,
+    object_identifier: int,
+    payload: ServiceAccountTokenUsedPayload,
+    **kwds: Any,
+) -> None:
+    service_account_service.record_token_used(
+        organization_id=shard_identifier,
+        token_id=object_identifier,
+        date_last_used=datetime.fromisoformat(payload["date_last_used"]),
+    )
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.SEER_RUN_CREATE)
@@ -281,8 +350,8 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
     with scope:
         match run_type:
             case SeerRunType.EXPLORER:
-                try:
-                    organization = Organization.objects.get_from_cache(id=run.organization_id)
+                organization = _get_organization(run)
+                if organization is not None:
                     monitoring_provider_connections = get_monitoring_provider_connections(
                         organization, run.user_id
                     )
@@ -297,11 +366,6 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
                         )
                         if available_monitoring_providers:
                             body["available_monitoring_providers"] = available_monitoring_providers
-                except Organization.DoesNotExist:
-                    logger.warning(
-                        "seer_run_create.organization_dne",
-                        extra={"organization_id": run.organization_id, "run_id": run.id},
-                    )
                 response = make_agent_chat_request(
                     cast(AgentChatRequest, body), viewer_context=viewer_context
                 )
@@ -326,6 +390,15 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
                     cast(SearchAgentStartRequest, body), viewer_context=viewer_context
                 )
             case SeerRunType.FEATURE_RUN:
+                if body.get("feature_id") in AUTOFIX_FEATURE_IDS:
+                    organization = _get_organization(run)
+                    if organization is not None:
+                        body["monitoring_providers"] = [
+                            connection.dict()
+                            for connection in get_monitoring_provider_connections(
+                                organization, None
+                            )
+                        ]
                 wire_body = {**body, "ref": str(run.uuid)}
                 response = make_feature_run_request(
                     cast(SeerFeatureRunWireRequest, wire_body), viewer_context=viewer_context
@@ -378,6 +451,17 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
                 )
 
         transaction.on_commit(_trigger_on_commit, using=router.db_for_write(SeerRun))
+
+
+def _get_organization(run: SeerRun) -> Organization | None:
+    try:
+        return Organization.objects.get_from_cache(id=run.organization_id)
+    except Organization.DoesNotExist:
+        logger.warning(
+            "seer_run_create.organization_dne",
+            extra={"organization_id": run.organization_id, "run_id": run.id},
+        )
+        return None
 
 
 def _mark_seer_run_failed(run: SeerRun, event: str, **extra: Any) -> None:

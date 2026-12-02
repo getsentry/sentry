@@ -5,8 +5,9 @@ import {Button} from '@sentry/scraps/button';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
-import type {VirtualizedViewManager} from 'sentry/views/performance/traceDetails/traceRenderers/virtualizedViewManager';
+
+import type {VirtualizedViewManager} from './traceRenderers/virtualizedViewManager';
+import {traceAnalytics} from './traceAnalytics';
 
 export function TraceResetZoomButton(props: {
   organization: Organization;
@@ -19,7 +20,6 @@ export function TraceResetZoomButton(props: {
 
   return (
     <ResetZoomButton
-      // oxlint-disable-next-line react/refs
       hide={props.viewManager.reset_zoom_button?.disabled !== false}
       size="xs"
       onClick={onResetZoom}
@@ -30,9 +30,7 @@ export function TraceResetZoomButton(props: {
   );
 }
 
-const ResetZoomButton = styled(Button)<{
-  hide: boolean;
-}>`
+const ResetZoomButton = styled(Button)<{hide: boolean}>`
   display: ${props => (props.hide ? 'none' : 'block')};
 
   &[disabled] {

@@ -6,7 +6,6 @@ import {
   InvestigationFixtureApi,
   investigationExecutionFixtureKey,
 } from 'sentry/views/investigations/__stories__/investigationFixtureApi';
-import {InvestigationNotebookBlock} from 'sentry/views/investigations/detail/block';
 import {
   InvestigationBlockExecutionFixture,
   InvestigationBlockFixture,
@@ -16,13 +15,8 @@ import {
   InvestigationTranscriptBlockFixture,
 } from 'sentry/views/investigations/fixtures';
 
-const completedDependency = InvestigationBlockFixture({
-  id: 'completed-dependency',
-  title: 'Collect baseline evidence',
-  outputStatus: 'completed',
-  output: {schemaVersion: 1, markdown: 'Baseline evidence collected.'},
-  currentExecution: InvestigationBlockExecutionFixture({id: 'completed-dependency-run'}),
-});
+import {InvestigationNotebookBlock} from './block';
+
 const notRunBlock = InvestigationBlockFixture({
   id: 'not-run-block',
   position: 1,
@@ -48,17 +42,9 @@ const restrictedBlock = InvestigationBlockFixture({
   content: '',
   outputStatus: 'restricted',
 });
-const waitingBlock = InvestigationBlockFixture({
-  id: 'waiting-block',
-  position: 4,
-  title: 'Waiting for dependencies',
-  content: '',
-  config: {autoRun: true},
-  dependencies: [completedDependency.id],
-});
 const completedBlock = InvestigationBlockFixture({
   id: 'completed-block',
-  position: 5,
+  position: 4,
   title: 'Completed',
   content: '',
   outputStatus: 'completed',
@@ -70,14 +56,7 @@ const completedBlock = InvestigationBlockFixture({
 });
 const preRunInvestigation = InvestigationDetailFixture({
   id: 'block-pre-run-states',
-  blocks: [
-    completedDependency,
-    notRunBlock,
-    availableBlock,
-    restrictedBlock,
-    waitingBlock,
-    completedBlock,
-  ],
+  blocks: [notRunBlock, availableBlock, restrictedBlock, completedBlock],
 });
 
 const pendingExecutionId = 'pending-block-run';
@@ -236,7 +215,7 @@ export default Storybook.story('Investigations — Blocks', story => {
       details={[preRunInvestigation]}
     >
       <Stack gap="2xl">
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Not run
           </Heading>
@@ -246,7 +225,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={preRunInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Available
           </Heading>
@@ -256,7 +235,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={preRunInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Restricted
           </Heading>
@@ -266,17 +245,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={preRunInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
-          <Heading as="h3" size="md">
-            Waiting for an auto-run dependency
-          </Heading>
-          <InvestigationNotebookBlock
-            block={waitingBlock}
-            canRun
-            investigation={preRunInvestigation}
-          />
-        </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Completed
           </Heading>
@@ -336,7 +305,7 @@ export default Storybook.story('Investigations — Blocks', story => {
       }}
     >
       <Stack gap="2xl">
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Pending
           </Heading>
@@ -346,7 +315,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={activeInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Running
           </Heading>
@@ -356,7 +325,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             investigation={activeInvestigation}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Stopping
           </Heading>
@@ -481,7 +450,7 @@ export default Storybook.story('Investigations — Blocks', story => {
       details={[commentButtonInvestigation]}
     >
       <Stack gap="2xl">
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             No comments, shown on hover
           </Heading>
@@ -492,7 +461,7 @@ export default Storybook.story('Investigations — Blocks', story => {
             onComment={() => {}}
           />
         </Stack>
-        <Stack gap="sm" padding="lg" border="primary" radius="md">
+        <Stack gap="sm" padding="lg" borderColor="primary" radius="md">
           <Heading as="h3" size="md">
             Has comments, always shown
           </Heading>

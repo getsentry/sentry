@@ -1,16 +1,15 @@
 import type {AlertProps} from '@sentry/scraps/alert';
 import type {SelectValue, createFilter} from '@sentry/scraps/select';
 
-import type {ChoiceMapperProps} from 'sentry/components/forms/fields/choiceMapperField';
-import type {FormModel} from 'sentry/components/forms/model';
 import type {SliderProps} from 'sentry/components/slider';
+
+import type {FormModel} from './model';
 
 type FieldType =
   | 'array'
   | 'blank'
   | 'bool'
   | 'boolean'
-  | 'choice_mapper'
   | 'datetime'
   | 'email'
   | 'file'
@@ -118,26 +117,17 @@ type SelectControlType = {type: 'choice' | 'select'} & {
   options?: Array<SelectValue<any>>;
 };
 
-type TextareaType = {type: 'textarea'} & {
-  autosize?: boolean;
-  rows?: number;
-};
+type TextareaType = {type: 'textarea'} & {autosize?: boolean; rows?: number};
 
-type NumberType = {type: 'number'} & {
-  max?: number;
-  min?: number;
-  step?: number;
-};
+type NumberType = {type: 'number'} & {max?: number; min?: number; step?: number};
 
 type RangeType = {type: 'range'} & SliderProps;
 
-type FileType = {type: 'file'} & {
-  accept?: string[];
-};
+type FileType = {type: 'file'} & {accept?: string[]};
 
 type DateTimeType = {type: 'datetime'};
 
-export interface TableType {
+interface TableType {
   /**
    * A list of column keys for the table, in the order that you want
    * the columns to appear - order doesn't matter in columnLabels
@@ -155,10 +145,6 @@ export interface TableType {
   // TODO(TS): Should we have addButtonText and allowEmpty here as well?
 }
 
-type ChoiceMapperType = {
-  type: 'choice_mapper';
-} & ChoiceMapperProps;
-
 export type Field = (
   | CustomType
   | SelectControlType
@@ -167,7 +153,6 @@ export type Field = (
   | NumberType
   | RangeType
   | TableType
-  | ChoiceMapperType
   | {type: FieldType}
   | FileType
   | DateTimeType

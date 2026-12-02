@@ -61,7 +61,11 @@ def run_main(
     total: int,
     group: int,
     exit_code: pytest.ExitCode = pytest.ExitCode.OK,
+    durations: dict[str, object] | None = None,
 ) -> tuple[int, list[tuple[object, ...]]]:
+    durations_file = tmp_path / "durations.json"
+    if durations is not None:
+        durations_file.write_text(json.dumps(durations))
     selected_file = tmp_path / "selected-tests.txt"
     selected_file.write_text("".join(f"{path}\n" for path in selected))
     if counts:
@@ -78,7 +82,11 @@ def run_main(
         "TOTAL_TEST_GROUPS": str(total),
         "TEST_GROUP": str(group),
     }
-    with mock.patch.dict(os.environ, env), mock.patch.object(pytest, "main", fake_main):
+    with (
+        mock.patch.dict(os.environ, env),
+        mock.patch.object(_mod, "DURATIONS_FILE", durations_file),
+        mock.patch.object(pytest, "main", fake_main),
+    ):
         return main(["tests", "-q"]), calls
 
 
@@ -102,6 +110,55 @@ class TestMain:
     def test_empty_shard_is_not_a_failure(self, tmp_path: Path) -> None:
         exit_code, _ = run_main(
             tmp_path, ["a.py", "b.py"], {}, 2, 0, exit_code=pytest.ExitCode.NO_TESTS_COLLECTED
+        )
+        assert exit_code == 0
+
+    def test_balances_by_duration_and_slices_slow_files(self, tmp_path: Path) -> None:
+        # By test count slow.py would get one shard of its own. By duration it
+        # is cut into a piece per shard, and the small files fill in around them.
+        durations = {
+            "seconds_per_test": 1.0,
+            "files": {"tests/a.py": 1.0, "tests/b.py": 1.0, "tests/slow.py": 20.0},
+        }
+        with mock.patch.object(_mod, "SELECTED_PIECES_PER_SHARD", 1):
+            plans = [
+                run_main(
+                    tmp_path,
+                    ["tests/a.py", "tests/b.py", "tests/slow.py"],
+                    {"tests/a.py": 1, "tests/b.py": 1, "tests/slow.py": 2},
+                    3,
+                    group,
+                    durations=durations,
+                )
+                for group in range(3)
+            ]
+        shards = [
+            (tmp_path / f"selected-tests.shard-{group}.txt").read_text().split()
+            for group in range(3)
+        ]
+        parts = [
+            json.loads((tmp_path / f"selected-tests.shard-{group}.json").read_text())
+            for group in range(3)
+        ]
+        assert all(exit_code == 0 for exit_code, _ in plans)
+        assert sorted(map(sorted, shards)) == [
+            ["tests/a.py", "tests/slow.py"],
+            ["tests/b.py", "tests/slow.py"],
+            ["tests/slow.py"],
+        ]
+        assert sorted(tuple(p["tests/slow.py"]) for p in parts) == [(0, 3), (1, 3), (2, 3)]
+        # Every shard runs its own file list, unsplit by the sentry plugin.
+        assert [call[2:] for _, calls in plans for call in calls] == [("1", "0")] * 3
+
+    def test_empty_duration_shard_is_not_a_failure(self, tmp_path: Path) -> None:
+        exit_code, _ = run_main(
+            tmp_path,
+            ["tests/a.py", "tests/b.py"],
+            {},
+            2,
+            0,
+            exit_code=pytest.ExitCode.NO_TESTS_COLLECTED,
+            durations={"seconds_per_test": 1.0, "files": {"tests/a.py": 1.0, "tests/b.py": 1.0}},
         )
         assert exit_code == 0
 
@@ -204,6 +261,8 @@ def run_full_main(
     total: int,
     group: int,
     addopts: str = "",
+    extra_env: dict[str, str] | None = None,
+    exit_code: pytest.ExitCode = pytest.ExitCode.OK,
 ) -> tuple[int, list[tuple[object, ...]]]:
     write_files(tmp_path, files)
     durations_file = tmp_path / "durations.json"
@@ -214,13 +273,15 @@ def run_full_main(
     def fake_main(args: list[str]) -> pytest.ExitCode:
         env = ("SELECTED_TESTS_FILE", "TOTAL_TEST_GROUPS", "TEST_GROUP", "PYTEST_SHARD_PARTS")
         calls.append((args, *(os.environ.get(k) for k in env)))
-        return pytest.ExitCode.OK
+        return exit_code
 
     env = {
         "SELECTED_TESTS_FILE": "",
         "TOTAL_TEST_GROUPS": str(total),
         "TEST_GROUP": str(group),
         "PYTEST_ADDOPTS": addopts,
+        "PYTEST_SELECTED_FILTERED_PLAN": "",
+        **(extra_env or {}),
     }
     with (
         contextlib.chdir(tmp_path),
@@ -279,6 +340,51 @@ class TestFullRunMain:
         )
         assert calls == [(["tests", "-q"], "", "16", "12", None)]
 
+    def test_opted_in_filtered_run_runs_only_this_shards_files(self, tmp_path: Path) -> None:
+        durations = {"seconds_per_test": 1.0, "files": {}}
+        with pieces_per_shard(1):
+            exit_code, calls = run_full_main(
+                tmp_path,
+                ["tests/test_a.py", "tests/test_b.py"],
+                durations,
+                2,
+                1,
+                "-k 'not __In' -m snuba_ci",
+                {"PYTEST_SELECTED_FILTERED_PLAN": "1"},
+            )
+        shard_file = ".artifacts/full-tests.shard-1.txt"
+        assert exit_code == 0
+        assert calls == [
+            (["tests", "-q"], shard_file, "1", "0", ".artifacts/full-tests.shard-1.json")
+        ]
+        assert (tmp_path / shard_file).read_text() == "tests/test_b.py\n"
+
+    def test_opted_in_filtered_shard_with_no_selected_tests_passes(self, tmp_path: Path) -> None:
+        durations = {"seconds_per_test": 1.0, "files": {}}
+        exit_code, _ = run_full_main(
+            tmp_path,
+            ["tests/test_a.py", "tests/test_b.py"],
+            durations,
+            2,
+            0,
+            "-m snuba_ci",
+            {"PYTEST_SELECTED_FILTERED_PLAN": "1"},
+            pytest.ExitCode.NO_TESTS_COLLECTED,
+        )
+        assert exit_code == 0
+
+    def test_unfiltered_shard_with_no_tests_still_fails(self, tmp_path: Path) -> None:
+        durations = {"seconds_per_test": 1.0, "files": {}}
+        exit_code, _ = run_full_main(
+            tmp_path,
+            ["tests/test_a.py", "tests/test_b.py"],
+            durations,
+            2,
+            0,
+            exit_code=pytest.ExitCode.NO_TESTS_COLLECTED,
+        )
+        assert exit_code == pytest.ExitCode.NO_TESTS_COLLECTED
+
 
 @pytest.mark.parametrize(
     ("args", "addopts", "files", "applies"),
@@ -297,4 +403,20 @@ def test_per_file_plan_applies(
     args: list[str], addopts: str, files: list[str], applies: bool
 ) -> None:
     with mock.patch.dict(os.environ, {"PYTEST_ADDOPTS": addopts}):
+        assert _mod.per_file_plan_applies(args, files) is applies
+
+
+@pytest.mark.parametrize(
+    ("args", "addopts", "files", "applies"),
+    [
+        (["tests", "-m", "snuba_ci"], "", ["tests/a.py"], True),
+        (["tests"], "-k 'not __In' -m 'snuba_ci or snuba'", ["tests/a.py"], True),
+        (["/abs/tests", "-m", "snuba_ci"], "", ["/abs/tests/a.py"], False),
+    ],
+)
+def test_per_file_plan_applies_to_opted_in_filtered_runs(
+    args: list[str], addopts: str, files: list[str], applies: bool
+) -> None:
+    env = {"PYTEST_ADDOPTS": addopts, "PYTEST_SELECTED_FILTERED_PLAN": "1"}
+    with mock.patch.dict(os.environ, env):
         assert _mod.per_file_plan_applies(args, files) is applies

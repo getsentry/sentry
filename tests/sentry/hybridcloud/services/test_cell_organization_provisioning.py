@@ -12,12 +12,9 @@ from sentry.analytics.events.data_consent_org_creation import (
 )
 from sentry.analytics.events.organization_created import OrganizationCreatedEvent
 from sentry.hybridcloud.models.outbox import CellOutbox, outbox_context
-from sentry.hybridcloud.outbox.category import OutboxCategory
+from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.hybridcloud.services.cell_organization_provisioning import (
     cell_organization_provisioning_rpc_service,
-)
-from sentry.hybridcloud.services.cell_organization_provisioning.impl import (
-    DatabaseBackedCellOrganizationProvisioningRpcService,
 )
 from sentry.hybridcloud.services.control_organization_provisioning import (
     RpcOrganizationSlugReservation,
@@ -41,7 +38,6 @@ from sentry.signals import organization_created, terms_accepted
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.analytics import get_matching_analytics_events
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test, create_test_cells
 from sentry.users.models.user import User
@@ -399,10 +395,9 @@ class TestRegionOrganizationProvisioningCreateInControl(TestCase):
             organization_id=42,
             user=user,
             capture=capture,
-            sender=DatabaseBackedCellOrganizationProvisioningRpcService,
+            sender="provision_analytics",
         )
 
-    @override_options({"organization.provision-analytics-with-outbox": True})
     def test_creates_analytics_and_audit_logs_with_outbox(self) -> None:
         user = self.create_user()
         capture = self.provision_and_capture(42, self.get_provisioning_args(user))
@@ -411,18 +406,6 @@ class TestRegionOrganizationProvisioningCreateInControl(TestCase):
             organization_id=42, user=user, capture=capture, sender="provision_analytics"
         )
 
-    def test_creates_analytics_and_audit_logs_minimal_options(self) -> None:
-        user = self.create_user()
-        capture = self.provision_and_capture(42, self.get_minimal_provisioning_args(user))
-
-        self.assert_minimal_analytics_and_audit_logs(
-            organization_id=42,
-            user=user,
-            capture=capture,
-            sender=DatabaseBackedCellOrganizationProvisioningRpcService,
-        )
-
-    @override_options({"organization.provision-analytics-with-outbox": True})
     def test_creates_analytics_and_audit_logs_minimal_options_with_outbox(self) -> None:
         user = self.create_user()
         capture = self.provision_and_capture(42, self.get_minimal_provisioning_args(user))
@@ -432,13 +415,6 @@ class TestRegionOrganizationProvisioningCreateInControl(TestCase):
         )
 
     def test_no_analytics_or_audit_logs_when_provisioning_fails(self) -> None:
-        self.create_conflicting_org(42)
-        capture = self.provision_and_capture(42, self.get_provisioning_args(self.create_user()))
-
-        self.assert_no_analytics_or_audit_logs(organization_id=42, capture=capture)
-
-    @override_options({"organization.provision-analytics-with-outbox": True})
-    def test_no_analytics_or_audit_logs_when_provisioning_fails_with_outbox(self) -> None:
         self.create_conflicting_org(42)
         capture = self.provision_and_capture(42, self.get_provisioning_args(self.create_user()))
 
@@ -547,3 +523,61 @@ class TestRegionOrganizationProvisioningUpdateOrganizationSlug(TestCase):
         with assume_test_silo_mode(SiloMode.CELL):
             org = Organization.objects.get(id=self.provisioned_org.id)
         assert org.slug == self.provisioned_org.slug
+
+
+@control_silo_test(cells=create_test_cells("us"))
+class TestOrganizationProvisioningAsyncReplication(TestCase):
+    """Create and rename replicate right away even with org replication async."""
+
+    OPTION = "hybridcloud.outbox.organization_async_replication.enabled"
+
+    def _pending(self, organization_id: int) -> bool:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return CellOutbox.objects.filter(
+                shard_scope=OutboxScope.ORGANIZATION_SCOPE,
+                shard_identifier=organization_id,
+                category=OutboxCategory.ORGANIZATION_UPDATE,
+                object_identifier=organization_id,
+            ).exists()
+
+    def test_create_is_sync(self) -> None:
+        rpc_user = serialize_generic_user(self.create_user())
+        assert rpc_user
+        payload = OrganizationProvisioningOptions(
+            provision_options=OrganizationOptions(
+                name="Santry", slug="santry", owner=rpc_user, create_default_team=True
+            ),
+            post_provision_options=PostProvisionOptions(),
+        )
+        with self.options({self.OPTION: True}), self.captureOnCommitCallbacks(execute=True):
+            assert cell_organization_provisioning_rpc_service.create_organization_in_cell(
+                organization_id=42, provision_payload=payload, cell_name="us"
+            )
+        assert not self._pending(42)
+
+    def test_rename_is_sync(self) -> None:
+        org = self.create_organization(slug="santry", owner=self.create_user())
+        with (
+            assume_test_silo_mode(SiloMode.CONTROL),
+            outbox_context(transaction.atomic(router.db_for_write(OrganizationSlugReservation))),
+        ):
+            OrganizationSlugReservation(
+                reservation_type=OrganizationSlugReservationType.TEMPORARY_RENAME_ALIAS,
+                slug="new-santry",
+                organization_id=org.id,
+                cell_name="us",
+                user_id=-1,
+            ).save(unsafe_write=True)
+        reservation = RpcOrganizationSlugReservation(
+            id=7,
+            slug="new-santry",
+            organization_id=org.id,
+            user_id=-1,
+            cell_name="us",
+            reservation_type=OrganizationSlugReservationType.TEMPORARY_RENAME_ALIAS.value,
+        )
+        with self.options({self.OPTION: True}), self.captureOnCommitCallbacks(execute=True):
+            assert cell_organization_provisioning_rpc_service.update_organization_slug_from_reservation(
+                cell_name="us", org_slug_temporary_alias_res=reservation
+            )
+        assert not self._pending(org.id)

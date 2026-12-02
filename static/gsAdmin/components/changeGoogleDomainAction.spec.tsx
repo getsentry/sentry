@@ -1,13 +1,13 @@
 import {renderGlobalModal, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {ModalStore} from 'sentry/stores/modalStore';
+import {closeModal} from '@sentry/scraps/modal';
 
 import {triggerGoogleDomainModal} from 'admin/components/changeGoogleDomainAction';
 
 describe('ChangeGoogleDomainAction', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
-    ModalStore.reset();
+    closeModal();
   });
 
   it('runs a preview before changing the domain', async () => {
@@ -22,8 +22,8 @@ describe('ChangeGoogleDomainAction', () => {
     const {waitForModalToHide} = renderGlobalModal();
 
     await userEvent.type(screen.getByRole('textbox', {name: 'New Domain'}), 'new.test');
-    await userEvent.click(screen.getByRole('textbox', {name: 'Change Option'}));
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Swap'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Change Option'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Swap'}));
     await userEvent.click(screen.getByRole('button', {name: 'Do Dry Run'}));
 
     expect(

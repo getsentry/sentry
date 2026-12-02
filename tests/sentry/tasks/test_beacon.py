@@ -1,11 +1,15 @@
 import platform
+from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 from importlib.metadata import PackageNotFoundError
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import pytest
 import responses
+from django.test import override_settings
 from django.utils import timezone
 
 import sentry
@@ -36,6 +40,20 @@ def test_get_all_package_versions_with_imports() -> None:
         ),
     ):
         assert get_all_package_versions() == {"foo": "1.0", "sys": "3.13.0"}
+
+
+@pytest.mark.parametrize(
+    "send", [send_beacon, partial(send_beacon_metric, metrics=[])], ids=["beacon", "beacon-metric"]
+)
+@override_settings(SENTRY_SELF_HOSTED=False, SENTRY_BEACON=True)
+def test_saas_beacon_does_not_access_install_id(send: Callable[[], None]) -> None:
+    with patch(
+        "sentry.tasks.beacon.get_install_id",
+        side_effect=AssertionError("SaaS beacon accessed the install ID"),
+    ) as get_install_id:
+        send()
+
+    get_install_id.assert_not_called()
 
 
 @no_silo_test
@@ -119,13 +137,13 @@ class SendBeaconTest(OutcomesSnubaTest):
     @responses.activate
     def test_simple(
         self,
-        safe_urlread,
-        safe_urlopen,
-        mock_get_all_package_versions,
-        mock_cpu_count,
-        mock_cpu_percent,
-        mock_virtual_memory,
-    ):
+        safe_urlread: MagicMock,
+        safe_urlopen: MagicMock,
+        mock_get_all_package_versions: MagicMock,
+        mock_cpu_count: MagicMock,
+        mock_cpu_percent: MagicMock,
+        mock_virtual_memory: MagicMock,
+    ) -> None:
         self.organization
         self.project
         self.team
@@ -179,13 +197,13 @@ class SendBeaconTest(OutcomesSnubaTest):
     @responses.activate
     def test_no_cpu_ram_usage(
         self,
-        safe_urlread,
-        safe_urlopen,
-        mock_get_all_package_versions,
-        mock_cpu_count,
-        mock_cpu_percent,
-        mock_virtual_memory,
-    ):
+        safe_urlread: MagicMock,
+        safe_urlopen: MagicMock,
+        mock_get_all_package_versions: MagicMock,
+        mock_cpu_count: MagicMock,
+        mock_cpu_percent: MagicMock,
+        mock_virtual_memory: MagicMock,
+    ) -> None:
         self.organization
         self.project
         self.team
@@ -239,13 +257,13 @@ class SendBeaconTest(OutcomesSnubaTest):
     @responses.activate
     def test_anonymous(
         self,
-        safe_urlread,
-        safe_urlopen,
-        mock_get_all_package_versions,
-        mock_cpu_count,
-        mock_cpu_percent,
-        mock_virtual_memory,
-    ):
+        safe_urlread: MagicMock,
+        safe_urlopen: MagicMock,
+        mock_get_all_package_versions: MagicMock,
+        mock_cpu_count: MagicMock,
+        mock_cpu_percent: MagicMock,
+        mock_virtual_memory: MagicMock,
+    ) -> None:
         self.organization
         self.project
         self.team
@@ -298,13 +316,13 @@ class SendBeaconTest(OutcomesSnubaTest):
     @responses.activate
     def test_with_broadcasts(
         self,
-        safe_urlread,
-        safe_urlopen,
-        mock_get_all_package_versions,
-        mock_cpu_count,
-        mock_cpu_percent,
-        mock_virtual_memory,
-    ):
+        safe_urlread: MagicMock,
+        safe_urlopen: MagicMock,
+        mock_get_all_package_versions: MagicMock,
+        mock_cpu_count: MagicMock,
+        mock_cpu_percent: MagicMock,
+        mock_virtual_memory: MagicMock,
+    ) -> None:
         broadcast_id = uuid4().hex
         mock_get_all_package_versions.return_value = {}
         safe_urlread.return_value = json.dumps(
@@ -362,13 +380,13 @@ class SendBeaconTest(OutcomesSnubaTest):
     @responses.activate
     def test_disabled(
         self,
-        safe_urlread,
-        safe_urlopen,
-        mock_get_all_package_versions,
-        mock_cpu_count,
-        mock_cpu_percent,
-        mock_virtual_memory,
-    ):
+        safe_urlread: MagicMock,
+        safe_urlopen: MagicMock,
+        mock_get_all_package_versions: MagicMock,
+        mock_cpu_count: MagicMock,
+        mock_cpu_percent: MagicMock,
+        mock_virtual_memory: MagicMock,
+    ) -> None:
         mock_get_all_package_versions.return_value = {"foo": "1.0"}
 
         with self.settings(SENTRY_BEACON=False):
@@ -382,13 +400,13 @@ class SendBeaconTest(OutcomesSnubaTest):
     @responses.activate
     def test_debug(
         self,
-        safe_urlread,
-        safe_urlopen,
-        mock_get_all_package_versions,
-        mock_cpu_count,
-        mock_cpu_percent,
-        mock_virtual_memory,
-    ):
+        safe_urlread: MagicMock,
+        safe_urlopen: MagicMock,
+        mock_get_all_package_versions: MagicMock,
+        mock_cpu_count: MagicMock,
+        mock_cpu_percent: MagicMock,
+        mock_virtual_memory: MagicMock,
+    ) -> None:
         mock_get_all_package_versions.return_value = {"foo": "1.0"}
 
         with self.settings(DEBUG=True):
@@ -400,11 +418,11 @@ class SendBeaconTest(OutcomesSnubaTest):
     @responses.activate
     def test_metrics(
         self,
-        safe_urlopen,
-        mock_cpu_count,
-        mock_cpu_percent,
-        mock_virtual_memory,
-    ):
+        safe_urlopen: MagicMock,
+        mock_cpu_count: MagicMock,
+        mock_cpu_percent: MagicMock,
+        mock_virtual_memory: MagicMock,
+    ) -> None:
         metrics = [
             {
                 "description": "SentryApp",

@@ -27,6 +27,12 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
         self.url = reverse(
             self.endpoint, args=(self.organization.slug, self.project.slug, self.replay_id)
         )
+        seer_delete_patcher = patch(
+            "sentry.replays.usecases.delete.make_replay_delete_request",
+            return_value=Mock(status=204),
+        )
+        seer_delete_patcher.start()
+        self.addCleanup(seer_delete_patcher.stop)
 
     def test_feature_flag_disabled(self) -> None:
         response = self.client.get(self.url)
@@ -133,12 +139,14 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
             )
         )
         self.store_replays(
-            self.mock_event_links(
-                seq1_timestamp,
-                self.project.id,
-                "error",
-                replay1_id,
-                "a3a62ef6ac86415b83c2416fc2f76db1",
+            dict(
+                self.mock_event_links(
+                    seq1_timestamp,
+                    self.project.id,
+                    "error",
+                    replay1_id,
+                    "a3a62ef6ac86415b83c2416fc2f76db1",
+                )
             )
         )
 
@@ -271,7 +279,7 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
 
     @patch("sentry.replays.usecases.delete.make_replay_delete_request")
     def test_delete_replay_from_seer(self, mock_seer_api_request: MagicMock) -> None:
-        """Test delete method deletes from Seer if summaries are enabled."""
+        """Test delete method deletes from Seer."""
         kept_replay_id = uuid4().hex
 
         t1 = datetime.datetime.now() - datetime.timedelta(seconds=10)
@@ -284,7 +292,7 @@ class ProjectReplayDetailsTest(APITestCase, ReplaysSnubaTestCase):
         mock_response.status = 204
         mock_seer_api_request.return_value = mock_response
 
-        with self.feature({**REPLAYS_FEATURES, "organizations:replay-ai-summaries": True}):
+        with self.feature(REPLAYS_FEATURES):
             with TaskRunner():
                 response = self.client.delete(self.url)
                 assert response.status_code == 204

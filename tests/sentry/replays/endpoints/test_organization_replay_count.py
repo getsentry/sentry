@@ -9,6 +9,10 @@ import pytest
 from django.db.models import F
 from django.urls import reverse
 
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+)
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.replays.endpoints.organization_replay_count import project_in_org_has_sent_replay
@@ -21,7 +25,7 @@ from sentry.testutils.cases import (
     SnubaTestCase,
     SpanTestCase,
 )
-from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.utils.samples import load_data
 
 pytestmark = pytest.mark.sentry_metrics
@@ -108,6 +112,8 @@ class OrganizationReplayCountEndpointTest(
             project_id=self.project.id,
         )
 
+        assert event_a.group is not None
+        assert event_c.group is not None
         query = {"query": f"(issue.id:[{event_a.group.id}, {event_c.group.id}] or abc)"}
         with self.feature(self.features):
             response = self.client.get(self.url, query, format="json")
@@ -184,6 +190,8 @@ class OrganizationReplayCountEndpointTest(
             project_id=self.project.id,
         )
 
+        assert event_a.group is not None
+        assert event_c.group is not None
         query: dict[str, Any] = {
             "query": f"issue.id:[{event_a.group.id}, {event_c.group.id}]",
             "returnIds": True,
@@ -340,6 +348,8 @@ class OrganizationReplayCountEndpointTest(
             project_id=self.project.id,
         )
 
+        assert event_a.group is not None
+        assert event_b.group is not None
         query = {
             "query": f"issue.id:[{event_a.group.id}, {event_b.group.id}]",
             "data_source": data_source,
@@ -420,6 +430,8 @@ class OrganizationReplayCountEndpointTest(
             project_id=self.project.id,
         )
 
+        assert event_a.group is not None
+        assert event_b.group is not None
         query = {"query": f"issue.id:[{event_a.group.id}, {event_b.group.id}]"}
         with self.feature(self.features):
             response = self.client.get(self.url, query, format="json")
@@ -462,6 +474,8 @@ class OrganizationReplayCountEndpointTest(
             project_id=self.project.id,
         )
 
+        assert event_a.group is not None
+        assert event_b.group is not None
         query = {"query": f"issue.id:[{event_a.group.id}, {event_b.group.id}]"}
         with self.feature(self.features):
             response = self.client.get(self.url, query, format="json")
@@ -594,7 +608,9 @@ class OrganizationReplayCountEndpointTest(
 
         assert response.status_code == 400, response.content
         assert response.content == (
-            b'{"detail":"Invalid quote at \'[\\"root\': quotes must enclose text or be escaped."}'
+            b'{"detail":"Invalid quote at \'[\\"root\': quotes must enclose text or be escaped. '
+            b"To match text with spaces, quote the whole value, wildcards included, such as "
+            b'`key:\\"*foo bar*\\"`","code":"invalid_search_query"}'
         ), response.content
 
     def test_replay_count_invalid_replay_ids(self) -> None:
@@ -628,6 +644,7 @@ class OrganizationReplayCountEndpointTest(
             },
             project_id=self.project.id,
         )
+        assert event_a.group is not None
         query = {"query": f"issue.id:[{event_a.group.id}]"}
 
         with self.feature(self.features):
@@ -696,6 +713,8 @@ class OrganizationReplayCountEndpointTest(
         )
 
         # IDs from both orgs are passed to the endpoint.
+        assert event_a.group is not None
+        assert event_b.group is not None
         query = {"query": f"issue.id:[{event_a.group.id}, {event_b.group.id}]"}
         with self.feature(self.features):
             response = self.client.get(self.url, query, format="json")
@@ -747,6 +766,7 @@ class OrganizationReplayCountEndpointTest(
         )
 
         self.login_as(user=restricted_user)
+        assert event_b.group is not None
         query = {"query": f"issue.id:[{event_b.group.id}]"}
         with self.feature(self.features):
             response = self.client.get(self.url, query, format="json")
@@ -828,3 +848,20 @@ class OrganizationReplayCountEndpointTest(
 
         assert response.status_code == 400
         assert response.data["detail"] == "The spans data source only supports a single value"
+
+    def test_legacy_data_source_brownout(self) -> None:
+        api_key = self.create_api_key(organization=self.organization, scope_list=["org:read"])
+        brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
+        with (
+            self.feature({**self.features, "organizations:legacy-datasets-api-brownout": True}),
+            self.settings(SENTRY_SELF_HOSTED=False),
+            freeze_time(brownout),
+        ):
+            response = self.client.get(
+                self.url,
+                {"query": "issue.id:[1]"},
+                HTTP_AUTHORIZATION=self.create_basic_auth_header(api_key.key),
+            )
+
+        assert response.status_code == 410
+        assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}

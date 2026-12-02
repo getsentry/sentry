@@ -2,7 +2,7 @@ import {Fragment} from 'react';
 import styled from '@emotion/styled';
 
 import {Button} from '@sentry/scraps/button';
-import {CodeBlock} from '@sentry/scraps/code';
+import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -26,7 +26,7 @@ export function DebugNotificationsExample({
     ExampleDataFormat.FORMATTED
   );
   return (
-    <Container padding="md" border="primary" radius="md">
+    <Container padding="md" borderColor="primary" radius="md">
       <ExampleGrid columns="auto minmax(0, 1fr)" gap="lg xl">
         <Flex justify="between" column="span 2" align="center">
           <Heading as="h3">Example Data</Heading>

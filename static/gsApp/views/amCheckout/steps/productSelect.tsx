@@ -14,8 +14,8 @@ import {ToggleCard} from '@sentry/scraps/toggleCard';
 import {t, tct} from 'sentry/locale';
 import {DataCategory} from 'sentry/types/core';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {SeerPricingChangeAlert} from 'getsentry/components/ai/seerPricingChangeAlert';
 import {AddOnCategory} from 'getsentry/types';
 import {
   displayUnitPrice,
@@ -51,8 +51,6 @@ export function ProductSelect({
   onUpdate,
   subscription,
 }: Pick<StepProps, 'activePlan' | 'onUpdate' | 'formData' | 'subscription'>) {
-  const organization = useOrganization();
-
   const availableAddOns = Object.values(activePlan.addOnCategories).filter(
     addOnInfo =>
       // if the add-on is not available, don't show it
@@ -72,9 +70,7 @@ export function ProductSelect({
           addOnCategory: apiName,
         });
 
-        const priceInDollars = formatPrice({
-          cents: priceInCents,
-        });
+        const priceInDollars = formatPrice({cents: priceInCents});
 
         const reservedBudgetCategory = getReservedBudgetCategoryForAddOn(apiName);
         let reservedBudgetInfo = null;
@@ -94,14 +90,7 @@ export function ProductSelect({
         const ariaLabel = t('Add %s to plan', productName);
 
         const toggleProductOption = () => {
-          onUpdate({
-            addOns: {
-              ...formData.addOns,
-              [apiName]: {
-                enabled: !isSelected,
-              },
-            },
-          });
+          onUpdate({addOns: {...formData.addOns, [apiName]: {enabled: !isSelected}}});
         };
 
         if (apiName === AddOnCategory.LEGACY_SEER) {
@@ -140,9 +129,7 @@ export function ProductSelect({
                     <ToggleCard.Indicator />
                     <Flex align="center" justify="between" gap="sm" flex="1">
                       <Heading as="h3" variant="primary">
-                        {toTitleCase(productName, {
-                          allowInnerUpperCase: true,
-                        })}
+                        {toTitleCase(productName, {allowInnerUpperCase: true})}
                       </Heading>
                       <Flex align="center" gap="md">
                         {formattedMonthlyBudget && (
@@ -166,7 +153,7 @@ export function ProductSelect({
                       </Flex>
                     </Flex>
                   </Flex>
-                  <Separator orientation="horizontal" border="primary" />
+                  <Separator orientation="horizontal" borderColor="primary" />
                   <Stack gap="xl" paddingTop="xl">
                     {Object.entries(SUBCATEGORY_TEXT).map(([category, info]) => {
                       const pricingInfo =
@@ -217,7 +204,6 @@ export function ProductSelect({
         }
 
         if (apiName === AddOnCategory.SEER) {
-          const hasGitLabSupport = organization.features.includes('seer-gitlab-support');
           return (
             <Stack gap="xl" key={apiName}>
               <Flex gap="sm" align="start">
@@ -226,6 +212,7 @@ export function ProductSelect({
                   {t('Find and fix issues anywhere with Seer AI debugger')}
                 </Heading>
               </Flex>
+              <SeerPricingChangeAlert />
               {!isSelected && subscription.addOns?.[AddOnCategory.SEER]?.enabled && (
                 <Alert variant="warning" icon={<IconWarning />}>
                   {t(
@@ -246,9 +233,7 @@ export function ProductSelect({
                     <ToggleCard.Indicator />
                     <Flex align="center" justify="between" gap="sm" flex="1" wrap="wrap">
                       <Heading as="h3" variant="primary">
-                        {toTitleCase(productName, {
-                          allowInnerUpperCase: true,
-                        })}
+                        {toTitleCase(productName, {allowInnerUpperCase: true})}
                       </Heading>
                       <Flex align="start" gap="xs" wrap="wrap">
                         {/* TODO(seer): serialize pricing info */}
@@ -261,16 +246,12 @@ export function ProductSelect({
                       </Flex>
                     </Flex>
                   </Flex>
-                  <Separator orientation="horizontal" border="primary" />
+                  <Separator orientation="horizontal" borderColor="primary" />
                   <Stack gap="lg" data-test-id="product-option-description">
                     <Text variant="muted">
-                      {hasGitLabSupport
-                        ? t(
-                            'An active contributor is anyone who opens 2 or more PRs in a connected GitHub or GitLab repository. Count resets each month.'
-                          )
-                        : t(
-                            'An active contributor is anyone who opens 2 or more PRs in a connected GitHub repository. Count resets each month.'
-                          )}
+                      {t(
+                        'An active contributor is anyone who opens 2 or more PRs in a connected GitHub or GitLab repository. Count resets each month.'
+                      )}
                     </Text>
                     <Stack gap="xs">
                       <Text variant="muted">

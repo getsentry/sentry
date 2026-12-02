@@ -1,14 +1,15 @@
+import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
+
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
 
+import {seriesFromTimeSeries} from './queryEmbed/queryEmbedChart';
 import {Chart} from './chart';
 import {renderEmbedMarkdown} from './resourceEmbedTestUtils';
 
-jest.mock('sentry/components/charts/baseChart', () => ({
-  BaseChart: jest.fn(() => null),
-}));
+jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() => null)}));
 
 function ExampleChartEmbed({body}: {body: Record<string, unknown>}) {
   return <SeerMarkdown raw={`{% chart %}${JSON.stringify(body)}{% /chart %}`} />;
@@ -55,9 +56,9 @@ describe('Chart embed', () => {
           name: 'seer-chart-series-0',
           type: visualization === 'bar' ? 'bar' : 'line',
           data: [
-            [Date.parse('2026-07-30T12:00:00Z'), 12],
-            [Date.parse('2026-07-30T13:00:00Z'), 18],
-            [Date.parse('2026-07-30T14:00:00Z'), 15],
+            expect.objectContaining({value: [Date.parse('2026-07-30T12:00:00Z'), 12]}),
+            expect.objectContaining({value: [Date.parse('2026-07-30T13:00:00Z'), 18]}),
+            expect.objectContaining({value: [Date.parse('2026-07-30T14:00:00Z'), 15]}),
           ],
         }),
       ]);
@@ -137,8 +138,12 @@ describe('Chart embed', () => {
         Array.isArray(props.yAxes) ? props.yAxes[0]?.axisLabel?.formatter : undefined
       ) as ((axisValue: number) => string) | undefined;
       expect(props.series?.[0]?.data).toEqual([
-        [Date.parse('2026-07-30T12:00:00Z'), chartValue],
-        [Date.parse('2026-07-30T13:00:00Z'), chartValue],
+        expect.objectContaining({
+          value: [Date.parse('2026-07-30T12:00:00Z'), chartValue],
+        }),
+        expect.objectContaining({
+          value: [Date.parse('2026-07-30T13:00:00Z'), chartValue],
+        }),
       ]);
       expect(formatter?.(chartValue)).toBe(expected);
     }
@@ -201,8 +206,8 @@ describe('Chart embed', () => {
 
     const props = jest.mocked(BaseChart).mock.calls.at(-1)![0];
     expect(props.series?.[0]?.data).toEqual([
-      [Date.parse('2026-07-30T11:00:00Z'), 18],
-      [Date.parse('2026-07-30T12:00:00Z'), 12],
+      expect.objectContaining({value: [Date.parse('2026-07-30T11:00:00Z'), 18]}),
+      expect.objectContaining({value: [Date.parse('2026-07-30T12:00:00Z'), 12]}),
     ]);
     expect(props.start).toEqual(new Date('2026-07-30T11:00:00Z'));
     expect(props.end).toEqual(new Date('2026-07-30T12:00:00Z'));
@@ -310,6 +315,43 @@ describe('Chart embed', () => {
     );
 
     expect(screen.getByTestId('seer-chart-embed')).toBeInTheDocument();
+  });
+});
+
+describe('query chart series', () => {
+  it('keeps transformations attached to duplicate axes across groups', () => {
+    const timeSeries = ['api', 'api', 'worker', 'worker'].map((service, index) =>
+      TimeSeriesFixture({
+        yAxis: 'count()',
+        groupBy: [{key: 'service.name', value: service}],
+        requestedTransformations: ['fill(zero)'],
+        values: [{timestamp: 1_700_000_000_000, value: index + 1}],
+      })
+    );
+
+    expect(
+      seriesFromTimeSeries(timeSeries, {
+        yAxes: ['count()', 'count()'],
+        transformations: [[], ['fill(locf)', 'smooth(sma,3)']],
+      })
+    ).toEqual([
+      {
+        label: 'count() : service.name : api',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 1}],
+      },
+      {
+        label: 'count() : service.name : api · fill(locf) → smooth(sma,3)',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 2}],
+      },
+      {
+        label: 'count() : service.name : worker',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 3}],
+      },
+      {
+        label: 'count() : service.name : worker · fill(locf) → smooth(sma,3)',
+        data: [{x: '2023-11-14T22:13:20.000Z', y: 4}],
+      },
+    ]);
   });
 });
 

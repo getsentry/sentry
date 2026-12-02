@@ -7,6 +7,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from http import HTTPStatus
 from typing import Any, NotRequired, TypedDict
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import rest_framework
 from django.contrib.auth.models import AnonymousUser
@@ -19,9 +20,12 @@ from rest_framework.response import Response
 
 from sentry import analytics, features
 from sentry.analytics.events.manual_issue_assignment import ManualIssueAssignment
+from sentry.api.exceptions import UserRequired
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
+from sentry.auth.principal import has_user
+from sentry.deletions.tasks.groups import discard_group
 from sentry.exceptions import InvalidSearchQuery
 from sentry.hybridcloud.rpc import coerce_id_from
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
@@ -38,15 +42,12 @@ from sentry.issues.ignored import handle_archived_until_escalating, handle_ignor
 from sentry.issues.merge import MergedGroup, handle_merge
 from sentry.issues.priority import update_priority
 from sentry.issues.status_change import handle_status_update, infer_substatus
-from sentry.issues.update_inbox import update_inbox
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.commit import Commit
 from sentry.models.group import STATUS_UPDATE_CHOICES, Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
-from sentry.models.grouphash import GroupHash
 from sentry.models.grouphistory import record_group_history_from_activity_type
-from sentry.models.groupinbox import GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupopenperiod import update_group_open_period
 from sentry.models.grouprelease import GroupRelease
@@ -59,6 +60,7 @@ from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.release import Release, ReleaseStatus, follows_semver_versioning_scheme
 from sentry.notifications.types import SUBSCRIPTION_REASON_MAP, GroupSubscriptionReason
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.signals import issue_resolved
 from sentry.types.activity import ActivityType
 from sentry.types.actor import Actor, ActorType
@@ -70,7 +72,8 @@ from sentry.users.services.user.service import user_service
 from sentry.users.services.user_option import user_option_service
 from sentry.utils import metrics
 
-from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction, delete_group_list
+from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction
+from .delete import create_audit_entries, project_viewer_context
 from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
 
@@ -103,32 +106,45 @@ def handle_discard(
         raise rest_framework.exceptions.ValidationError(
             detail="Only error issues can be discarded."
         )
+    transaction_id = uuid4().hex
+    discards: list[tuple[Group, GroupTombstone]] = []
     # grouped by project_id
-    groups_to_delete = defaultdict(list)
+    newly_discarded = defaultdict(list)
 
     for group in group_list:
-        with transaction.atomic(router.db_for_write(GroupTombstone)):
-            try:
+        try:
+            with transaction.atomic(router.db_for_write(GroupTombstone)):
                 tombstone = GroupTombstone.objects.create(
                     previous_group_id=group.id,
                     actor_id=coerce_id_from(acting_user),
                     **{name: getattr(group, name) for name in TOMBSTONE_FIELDS_FROM_GROUP},
                 )
-            except IntegrityError:
-                # in this case, a tombstone has already been created
-                # for a group, so no hash updates are necessary
-                pass
-            else:
-                groups_to_delete[group.project_id].append(group)
+        except IntegrityError:
+            # An earlier request already discarded this group, and its task may have stopped
+            # before it finished. Run the task again; it continues where it left off.
+            try:
+                tombstone = GroupTombstone.objects.get(previous_group_id=group.id)
+            except GroupTombstone.DoesNotExist:
+                # An undiscard removed that tombstone after the conflict, so leave the group be.
+                continue
+        else:
+            newly_discarded[group.project_id].append(group)
+        discards.append((group, tombstone))
 
-                GroupHash.objects.filter(group=group).update(
-                    group=None, group_tombstone_id=tombstone.id
-                )
+    projects_by_id = {project.id: project for project in projects}
+    for project_id, groups in newly_discarded.items():
+        create_audit_entries(request, projects_by_id[project_id], groups, "discard", transaction_id)
 
-    for project in projects:
-        delete_group_list(
-            request, project, groups_to_delete.get(project.id, []), delete_type="discard"
-        )
+    for group, tombstone in discards:
+        with project_viewer_context(projects_by_id[group.project_id]):
+            discard_group.apply_async(
+                kwargs={
+                    "group_id": group.id,
+                    "project_id": group.project_id,
+                    "tombstone_id": tombstone.id,
+                    "transaction_id": transaction_id,
+                }
+            )
 
     return Response(status=204)
 
@@ -189,7 +205,7 @@ def get_current_release_version_of_group(group: Group, follows_semver: bool = Fa
         current_release_version = (
             Release.objects.filter(id__in=latest_observation)
             .values_list("version", flat=True)
-            .first()
+            .first()  # noqa: S035
         )
     return current_release_version
 
@@ -197,13 +213,13 @@ def get_current_release_version_of_group(group: Group, follows_semver: bool = Fa
 def update_groups(
     request: Request,
     groups: Sequence[Group],
-    user: RpcUser | User | AnonymousUser | None = None,
+    user: RpcUser | User | AnonymousUser | ServiceAccountPrincipal | None = None,
     data: Mapping[str, Any] | None = None,
 ) -> Response:
     # If `user` and `data` are passed as parameters then they should override
     # the values in `request`.
     user = user or request.user
-    acting_user = user if user and user.is_authenticated else None
+    acting_user = user if user and has_user(user) else None
     data = data or request.data
 
     # so we won't have to requery for each group
@@ -226,6 +242,10 @@ def update_groups(
         return Response(status=500)
 
     result = dict(serializer.validated_data)
+
+    # Bookmarks and subscriptions belong to a user; checked before any group changes.
+    if acting_user is None and ("isBookmarked" in result or "isSubscribed" in result):
+        raise UserRequired()
 
     discard = result.get("discard")
     if discard:
@@ -349,7 +369,7 @@ def validate_request(
     request: Request,
     projects: Sequence[Project],
     data: Mapping[str, Any],
-    user: RpcUser | User | AnonymousUser | None = None,
+    user: RpcUser | User | AnonymousUser | ServiceAccountPrincipal | None = None,
 ) -> GroupValidator | None:
     serializer = None
     # TODO(jess): We may want to look into refactoring GroupValidator
@@ -531,7 +551,7 @@ def process_group_resolution(
             "release": release,
             "type": res_type,
             "status": res_status,
-            "actor_id": acting_user.id if acting_user and acting_user.is_authenticated else None,
+            "actor_id": acting_user.id if acting_user else None,
         }
 
         # We only set `current_release_version` if GroupResolution type is
@@ -636,8 +656,6 @@ def process_group_resolution(
     group.status = GroupStatus.RESOLVED
     group.substatus = None
     group.resolved_at = now
-    remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED, user=acting_user)
-    result["inbox"] = None
 
     assigned_to = self_subscribe_and_assign_issue(acting_user, group, self_assign_issue)
     if assigned_to is not None:
@@ -745,7 +763,6 @@ def handle_other_status_updates(
                 )
             else:
                 result["statusDetails"] = handle_ignored(group_list, status_details, acting_user)
-            result["inbox"] = None
         else:
             result["statusDetails"] = {}
 
@@ -787,6 +804,8 @@ def prepare_response(
                     group,
                     acting_user,
                     endpoint=activity_read_endpoint(request),
+                    # Slack and Discord actions have no request access.
+                    access=getattr(request, "access", None),
                     limit=ACTIVITIES_COUNT - 1,
                 )
                 if activity_items is not None:
@@ -854,16 +873,6 @@ def prepare_response(
                     project=child.project,
                     actor=ctx.actor,
                 )
-
-    inbox = result.get("inbox", None)
-    if inbox is not None:
-        result["inbox"] = update_inbox(
-            inbox,
-            group_list,
-            project_lookup,
-            acting_user,
-            sender=update_groups,
-        )
 
     # TODO(issues): This type is very fragile since it's fields are updated in quite a few places.
     # Since this is a public API, we are using assuming a shape of MutateIssueResponse, but this

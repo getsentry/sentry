@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
 
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {
   useSearchQueryBuilderAI,
@@ -8,6 +9,7 @@ import {
 } from 'sentry/components/searchQueryBuilder/context';
 import {Token} from 'sentry/components/searchSyntax/parser';
 import {stringifyToken} from 'sentry/components/searchSyntax/utils';
+import {t} from 'sentry/locale';
 import type {DateString, PageFilterDatetime} from 'sentry/types/core';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -89,7 +91,12 @@ export function useSelectedProjectIds(): number[] {
     ) {
       return pageFilters.selection.projects;
     }
-    return projects.filter(p => p.isMember).map(p => parseInt(p.id, 10));
+    const memberProjectIds = projects
+      .filter(p => p.isMember)
+      .map(p => parseInt(p.id, 10));
+    // Users on no project team can still browse every project in open-membership
+    // orgs, and the search agent rejects an empty project list.
+    return memberProjectIds.length > 0 ? memberProjectIds : [ALL_ACCESS_PROJECTS];
   }, [pageFilters.selection.projects, projects]);
 }
 
@@ -104,7 +111,8 @@ export function useSelectedProjectIdsForMutation(): Array<number | string> {
     ) {
       return pageFilters.selection.projects;
     }
-    return projects.filter(p => p.isMember).map(p => p.id);
+    const memberProjectIds = projects.filter(p => p.isMember).map(p => p.id);
+    return memberProjectIds.length > 0 ? memberProjectIds : [ALL_ACCESS_PROJECTS];
   }, [pageFilters.selection.projects, projects]);
 }
 
@@ -189,6 +197,13 @@ export function mapSeerResponseItem(
   defaultMode = 'samples'
 ): AskSeerSearchQuery {
   const interval = getRawSeerInterval(item);
+  const plottedVisualizations = item.visualization?.filter(viz => viz.y_axes?.length);
+  const hasTransformations = plottedVisualizations?.some(
+    viz => viz.transformations?.length
+  );
+  const intervals = new Set(
+    plottedVisualizations?.map(viz => viz.interval).filter(Boolean)
+  );
   const crossEvents = defaultMode === 'spans' ? buildCrossEvents(item) : [];
   return {
     visualizations:
@@ -198,6 +213,9 @@ export function mapSeerResponseItem(
             ? {chartType: visualization.chart_type}
             : {}),
           yAxes: visualization.y_axes ?? [],
+          ...(visualization.transformations
+            ? {transformations: visualization.transformations}
+            : {}),
         }))
         .filter(visualization => visualization.yAxes.length > 0) ?? [],
     query: item.query ?? '',
@@ -210,6 +228,13 @@ export function mapSeerResponseItem(
     ...(interval ? {interval} : {}),
     ...(crossEvents.length ? {crossEvents} : {}),
     ...(item.extra_fields?.length ? {extraFields: item.extra_fields} : {}),
+    ...(hasTransformations && intervals.size > 1
+      ? {
+          unsupportedReason: t(
+            'This suggestion uses different chart intervals. Ask Seer to use one interval for all charts.'
+          ),
+        }
+      : {}),
   };
 }
 
@@ -245,12 +270,7 @@ export function buildSeerDateTimeSelection(
   });
 
   if (normalized.statsPeriod) {
-    return {
-      start: null,
-      end: null,
-      period: normalized.statsPeriod,
-      utc: null,
-    };
+    return {start: null, end: null, period: normalized.statsPeriod, utc: null};
   }
 
   if (normalized.start && normalized.end) {

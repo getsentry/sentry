@@ -57,7 +57,7 @@ ENTITY_TIME_COLUMNS: Mapping[EntityKey, str] = {
     EntityKey.EAPItems: "timestamp",
 }
 CRASH_RATE_ALERT_AGGREGATE_RE = (
-    r"^percentage\([ ]*(sessions_crashed|users_crashed)[ ]*\,[ ]*(sessions|users)[ ]*\)"
+    r"^percentage\([ ]*(sessions_crashed|users_crashed)[ ]*,[ ]*(sessions|users)[ ]*\)"
 )
 ALERT_BLOCKED_FIELDS = {
     "start",
@@ -347,7 +347,7 @@ class PerformanceSpansEAPRpcEntitySubscription(BaseEntitySubscription):
             search_config,
         )
 
-        rpc_request, _, _ = dataset_module.get_timeseries_query(
+        rpc_request, _, _, _ = dataset_module.get_timeseries_query(
             search_resolver=search_resolver,
             params=snuba_params,
             query_string=query,

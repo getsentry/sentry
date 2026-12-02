@@ -1,6 +1,7 @@
 import {Fragment, useCallback, useEffect, useId, useMemo, useRef, useState} from 'react';
-import {useTheme, css} from '@emotion/react';
+import {css} from '@emotion/react';
 import {IconBroadcast} from '@sentry/icons/broadcast';
+import {IconSearch} from '@sentry/icons/search';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
 import {motion} from 'framer-motion';
 import {PlatformIcon} from 'platformicons';
@@ -8,12 +9,12 @@ import {PlatformIcon} from 'platformicons';
 import {Button} from '@sentry/scraps/button';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {useModal} from '@sentry/scraps/modal';
-import {Select, type StylesConfig, createFilter} from '@sentry/scraps/select';
+import {useModal, closeModal} from '@sentry/scraps/modal';
+import {createFilter, Select} from '@sentry/scraps/select';
 import {Heading, Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
-import {closeModal, openConsoleModal} from 'sentry/actionCreators/modal';
+import {openConsoleModal} from 'sentry/actionCreators/modal';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
@@ -43,15 +44,13 @@ import {
   shouldSuggestFramework,
   toSelectedSdk,
 } from './scmPlatformHelpers';
-import {ScmSearchControl} from './scmSearchControl';
-import {ScmVirtualizedMenuList} from './scmVirtualizedMenuList';
 import {useScmResolvedPlatform} from './useScmResolvedPlatform';
 
 type PlatformOption = (typeof platformOptions)[number];
 
 const matchesPlatformOption = createFilter({
-  stringify: (option: {data: PlatformOption; label: string; value: string}) =>
-    option.data.textValue ?? `${option.label} ${option.value}`,
+  stringify: (option: PlatformOption) =>
+    option.textValue ?? `${option.label} ${option.value}`,
 });
 
 const CHANGE_PLATFORM_CLICKED_EVENT = {
@@ -94,7 +93,6 @@ export function ScmPlatformFeaturesCore({
   selectedRepository,
 }: ScmPlatformFeaturesCoreProps) {
   const isOnboarding = analyticsFlow === 'onboarding';
-  const theme = useTheme();
   const {openModal} = useModal();
   const organization = useOrganization();
 
@@ -363,12 +361,7 @@ export function ScmPlatformFeaturesCore({
 
   const manualPickerFilteredOptions = useMemo(
     () =>
-      platformOptions.filter(option =>
-        matchesPlatformOption(
-          {label: option.label, value: option.value, data: option},
-          manualPickerFilter
-        )
-      ),
+      platformOptions.filter(option => matchesPlatformOption(option, manualPickerFilter)),
     [manualPickerFilter]
   );
 
@@ -386,38 +379,16 @@ export function ScmPlatformFeaturesCore({
         variant: 'scm',
       });
     },
-    {
-      wait: DEFAULT_DEBOUNCE_DURATION,
-      onUnmount: debouncer => debouncer.flush(),
-    }
+    {wait: DEFAULT_DEBOUNCE_DURATION, onUnmount: debouncer => debouncer.flush()}
   );
 
-  function handleManualPickerSearch(query: string, {action}: {action: string}) {
-    if (action !== 'input-change') {
+  function handleManualPickerSearch(query: string, reason: 'input' | 'reset') {
+    if (reason !== 'input') {
       return;
     }
     setManualPickerFilter(query);
     debounceManualPickerSearch();
   }
-
-  // Align the platform icons and section headings with the input text. Options
-  // reserve space for the menu-item inset, inner inset, checkmark, and
-  // leading-item gap. Must override the group padding shorthand: base already
-  // has a paddingLeft key before its padding shorthand, which would reset a
-  // paddingLeft override. Shared by both manual-picker Select variants below.
-  const manualPickerStyles: StylesConfig = {
-    container: base => ({...base, width: '100%'}),
-    menu: base => ({
-      ...base,
-      '& [role="menuitemradio"]': {
-        paddingLeft: theme.space.md,
-      },
-    }),
-    groupHeading: base => ({
-      ...base,
-      padding: `${theme.space.xs} ${theme.space.lg} ${theme.space.xs} calc(${theme.space.md} + ${theme.space.lg} + ${theme.form.md.fontSize} + ${theme.space.md})`,
-    }),
-  };
 
   // When the active platform is a manual (non-detected) pick, show the manual
   // picker so the selection stays visible (see showDetectedPlatforms below).
@@ -572,7 +543,7 @@ export function ScmPlatformFeaturesCore({
               picker (and the feature panel) showing it while the committed selection
               is empty. "Back to what we found" covers reverting. */}
           {detectedPlatformKey ? (
-            <Select<(typeof platformOptions)[number]>
+            <Select<string, (typeof platformOptions)[number]>
               {...manualPickerLabel}
               autoFocus={focusTarget === 'manualPicker'}
               placeholder={t('Search')}
@@ -581,11 +552,10 @@ export function ScmPlatformFeaturesCore({
               onChange={handleManualPickerChange}
               onInputChange={handleManualPickerSearch}
               searchable
-              components={{Control: ScmSearchControl, MenuList: ScmVirtualizedMenuList}}
-              styles={manualPickerStyles}
+              leadingItems={<IconSearch size="sm" variant="muted" aria-hidden />}
             />
           ) : (
-            <Select<(typeof platformOptions)[number]>
+            <Select<string, (typeof platformOptions)[number]>
               {...manualPickerLabel}
               autoFocus={focusTarget === 'manualPicker'}
               placeholder={t('Search')}
@@ -595,8 +565,7 @@ export function ScmPlatformFeaturesCore({
               onInputChange={handleManualPickerSearch}
               clearable
               searchable
-              components={{Control: ScmSearchControl, MenuList: ScmVirtualizedMenuList}}
-              styles={manualPickerStyles}
+              leadingItems={<IconSearch size="sm" variant="muted" aria-hidden />}
             />
           )}
         </MotionStack>
