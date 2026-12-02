@@ -80,7 +80,7 @@ class CallSite(TypedDict):
 
 class TopConversation(TypedDict):
     conversationId: str
-    projectId: int | None
+    projectId: str | None
     wastedUsd: float
 
 
@@ -347,7 +347,7 @@ class OrganizationAIPromptCacheEndpoint(OrganizationEventsEndpointBase):
                     "topConversations": [
                         {
                             "conversationId": conversation_id,
-                            "projectId": project_id,
+                            "projectId": None if project_id is None else str(project_id),
                             "wastedUsd": wasted,
                         }
                         for (conversation_id, project_id), wasted in top[:MAX_TOP_CONVERSATIONS]
