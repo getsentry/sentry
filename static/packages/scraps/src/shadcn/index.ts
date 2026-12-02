@@ -93,5 +93,25 @@ export function generateShadcnRegistry() {
     },
   };
 
-  return {$schema: 'https://ui.shadcn.com/schema/registry.json', items: [item]};
+  const button = {
+    name: 'scraps/button',
+    type: 'registry:ui',
+    title: 'Scraps Button',
+    description:
+      "The Button from Sentry's Scraps design system. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+    dependencies: ['@sentry/scraps@>=0.7.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: 'src/shadcn/ui/button.tsx',
+        type: 'registry:ui',
+        // Without a target it would overwrite shadcn's own `ui/button.tsx`.
+        target: 'components/ui/scraps/button.tsx',
+      },
+    ],
+  };
+
+  return {
+    $schema: 'https://ui.shadcn.com/schema/registry.json',
+    items: [item, button] as const,
+  };
 }
