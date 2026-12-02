@@ -10,7 +10,7 @@ interface TraceExpandCollapseAllButtonsProps {
 
 export function TraceExpandCollapseAllButtons(props: TraceExpandCollapseAllButtonsProps) {
   return (
-    <ButtonBar>
+    <ButtonBar alignSelf="start">
       <Button size="xs" disabled={props.disabled} onClick={props.onExpandAll}>
         {t('Expand All')}
       </Button>
