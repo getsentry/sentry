@@ -1,22 +1,17 @@
+import type {Path} from 'react-router';
+
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {TextCopyInput} from 'sentry/components/textCopyInput';
 import {t, tct} from 'sentry/locale';
-import type {RouteComponentProps} from 'sentry/types/legacyReactRouter';
 import type {ProjectKey} from 'sentry/types/project';
-import {recreateRoute} from 'sentry/utils/recreateRoute';
 
-type Props = {projectKey: ProjectKey} & Pick<
-  RouteComponentProps,
-  'routes' | 'location' | 'params'
->;
+type Props = {editTo: Path; projectKey: ProjectKey};
 
-export function LoaderScript({projectKey, routes, params, location}: Props) {
+export function LoaderScript({projectKey, editTo}: Props) {
   const loaderLink = projectKey.dsn.cdn;
-
-  const editUrl = recreateRoute(`${projectKey.id}/`, {routes, params, location});
 
   return (
     <Stack padding="xl" gap="md">
@@ -39,7 +34,7 @@ export function LoaderScript({projectKey, routes, params, location}: Props) {
       <Text size="sm" variant="muted">
         {tct(
           'You can [configureLink:configure] the Loader Script to enable/disable Performance, Replay, and more.',
-          {configureLink: <Link to={editUrl} />}
+          {configureLink: <Link to={editTo} />}
         )}
       </Text>
     </Stack>
