@@ -24,7 +24,7 @@ type Props = {
   transaction?: string;
 };
 
-export const useProjectRawWebVitalsQuery = ({
+const useProjectRawWebVitalsQuery = ({
   transaction,
   browserTypes,
   deviceType,
