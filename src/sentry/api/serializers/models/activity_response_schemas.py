@@ -91,7 +91,7 @@ _ACTIVITY_ONLY_PROPERTIES: dict[ActivityType, dict[str, dict[str, Any]]] = {
             "description": "Release the issue was resolved in before it regressed",
         },
     },
-    # issues/update_inbox.py
+    # Historical manual-review activity data.
     ActivityType.AUTO_SET_ONGOING: {
         "manually": {
             "type": "boolean",
@@ -311,8 +311,26 @@ def _data_overrides(resolve: Callable[[Any], dict[str, Any]]) -> dict[str, dict[
                     "type": "string",
                     "description": "ID of the event the assessment is based on",
                 },
+                "runUuid": {
+                    "type": "string",
+                    "nullable": True,
+                    "description": "UUID of the Seer run that produced the assessment",
+                },
+                "promptVersion": {
+                    "type": "string",
+                    "nullable": True,
+                    "description": "Version of the prompt that produced the assessment",
+                },
             },
-            required=("score", "level", "description", "citations", "sourceEventId"),
+            required=(
+                "score",
+                "level",
+                "description",
+                "citations",
+                "sourceEventId",
+                "runUuid",
+                "promptVersion",
+            ),
         ),
         "investigation_linked": _object(
             {

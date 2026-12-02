@@ -552,7 +552,16 @@ def unmerge(*posargs: Any, operation_id: int | None = None, **kwargs: Any) -> No
             )
             return
 
-        source = Group.objects.get(project_id=args.project_id, id=args.source_id)
+        try:
+            source = Group.objects.get(project_id=args.project_id, id=args.source_id)
+        except Group.DoesNotExist:
+            record_progress(
+                IssueUnmergeOperation,
+                args.project_id,
+                operation_id,
+                status=OperationStatus.NEEDS_ATTENTION,
+            )
+            raise
 
         caches: Mapping[str, Any] = get_caches()
 

@@ -13,6 +13,7 @@ from sentry.apidocs.formats import (
     JsonValue,
     Url,
 )
+from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 
 
@@ -70,6 +71,26 @@ def test_annotated_field_descriptions() -> None:
     assert sorted(schema["required"]) == sorted(
         k for k in DescribedResponse.__annotations__ if k != "not_required"
     )
+
+
+@sentry_schema_serializer(deprecate={"old": "Use new instead."})
+class DeprecatingBase(TypedDict):
+    old: Annotated[str, ApiDescription("Deprecated, use new")]
+    new: str
+
+
+class DeprecatingResponse(DeprecatingBase):
+    extra: int
+
+
+def test_a_deprecated_field_is_marked_on_subclasses() -> None:
+    schema = resolve_type_hint(DeprecatingResponse)
+
+    assert schema["properties"] == {
+        "old": {"type": "string", "description": "Deprecated, use new", "deprecated": True},
+        "new": {"type": "string"},
+        "extra": {"type": "integer"},
+    }
 
 
 def test_annotated_field_without_description_matches_plain_type() -> None:

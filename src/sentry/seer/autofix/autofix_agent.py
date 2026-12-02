@@ -482,6 +482,7 @@ def trigger_autofix_agent(
             quota for free cohort orgs. Not exposed via the API.
     """
     outcome = "success"
+    reason = "none"
     try:
         if run_id is not None:
             _assert_existing_run_belongs_to_group(group, run_id)
@@ -554,13 +555,21 @@ def trigger_autofix_agent(
             actor_user_id=actor_user_id,
         )
         return feature_run
-    except (
-        NoSeerQuotaException,
-        SeerOutOfCreditsException,
-        SeerPermissionError,
-        PrIterationNoPullRequestException,
-    ):
+    except NoSeerQuotaException:
         outcome = "declined"
+        reason = "no_quota"
+        raise
+    except SeerOutOfCreditsException:
+        outcome = "declined"
+        reason = "out_of_credits"
+        raise
+    except SeerPermissionError:
+        outcome = "declined"
+        reason = "permission"
+        raise
+    except PrIterationNoPullRequestException:
+        outcome = "declined"
+        reason = "no_pr"
         raise
     except BaseException:
         outcome = "error"
@@ -569,7 +578,12 @@ def trigger_autofix_agent(
         metrics.incr(
             "autofix.trigger.attempt",
             sample_rate=1.0,
-            tags={"referrer": referrer.value, "step": step.value, "outcome": outcome},
+            tags={
+                "referrer": referrer.value,
+                "step": step.value,
+                "outcome": outcome,
+                "reason": reason,
+            },
         )
 
 
@@ -654,7 +668,7 @@ def generate_autofix_handoff_prompt(
     single_run_root_cause = artifacts.get(SINGLE_RUN_ROOT_CAUSE_KEY)
     if single_run_root_cause and single_run_root_cause.data:
         parts.append("## Root Cause Analysis")
-        for field in ("headline", "cause"):
+        for field in ("headline", "cause", "details"):
             if single_run_root_cause.data.get(field):
                 parts.append(single_run_root_cause.data[field])
 

@@ -270,6 +270,7 @@ function Graph({
   const {droppedData, layerControl, showConfidence} = useChartLayers({
     dataset: DiscoverDatasets.TRACEMETRICS,
     interval,
+    plottables,
     source: 'explore',
     enabled: showChart,
   });

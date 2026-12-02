@@ -1,6 +1,5 @@
 import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {useParams} from 'react-router';
-import styled from '@emotion/styled';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
@@ -15,6 +14,12 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {AnsiText} from 'sentry/components/ansiText';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {EventMessage} from 'sentry/components/events/eventMessage';
+import {AssessImpactButton} from 'sentry/components/issues/impact/assessImpact';
+import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
+import {
+  useAssessedImpact,
+  useHasImpactAssessment,
+} from 'sentry/components/issues/impact/utils';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -36,12 +41,6 @@ import {IssueDetailsContextProvider} from 'sentry/views/issueDetails/context';
 import {EventDetailsHeader} from 'sentry/views/issueDetails/eventDetailsHeader';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
 import GroupEventDetails from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
-import {
-  AssessImpactButton,
-  GroupImpactBadge,
-  useAssessedImpact,
-  useHasImpactAssessment,
-} from 'sentry/views/issueDetails/groupImpact';
 import {GroupPriority} from 'sentry/views/issueDetails/groupPriority';
 import {
   relatedIssuesApiOptions,
@@ -109,7 +108,7 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
         <Tabs value={tab} onChange={setTab}>
           {({TabList, TabPanels}) => (
             <Fragment>
-              <Container padding="0 2xl" borderBottom="primary">
+              <Container padding="0 2xl" borderBottomColor="primary">
                 <TabList>
                   <TabList.Item key="overview">{t('Overview')}</TabList.Item>
                   <TabList.Item key="telemetry">{t('Telemetry')}</TabList.Item>
@@ -156,6 +155,7 @@ interface InboxIssueSectionProps {
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
   const organization = useOrganization();
+  const impact = useAssessedImpact(group);
   const {title = ''} = getTitle(group);
   const {userParticipants, teamParticipants} = useMemo(
     () => ({
@@ -175,11 +175,11 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
       <Grid columns="minmax(0, 1fr) auto" gap="xs xl" align="start">
         <Stack gap="xs" minWidth={0}>
           <Heading as="h2" size="xl">
-            <IssueTitleLink
+            <Link
               to={normalizeUrl(`/organizations/${organization.slug}/issues/${group.id}/`)}
             >
               <AnsiText>{title}</AnsiText>
-            </IssueTitleLink>
+            </Link>
           </Heading>
           <EventMessage
             level={group.level}
@@ -192,7 +192,7 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
       <Flex justify="between" align="center" gap="md" wrap="wrap">
         <GroupActions group={group} project={project} event={event ?? null} />
         <Flex align="center" gap="md">
-          <GroupImpactBadge group={group} />
+          {impact && <ImpactBadge impact={impact} group={group} hovercard />}
           {hasParticipants && (
             <ParticipantList
               users={userParticipants}
@@ -229,8 +229,8 @@ function InboxIssueOverview({group, project, event}: InboxIssueSectionProps) {
           as="aside"
           aria-label={t('Issue overview')}
           padding="xl 2xl"
-          borderLeft={{zero: 'none', xl: 'primary'}}
-          borderTop={{zero: 'primary', xl: 'none'}}
+          borderLeftColor={{zero: 'none', xl: 'primary'}}
+          borderTopColor={{zero: 'primary', xl: 'none'}}
           minWidth={0}
         >
           <InboxIssueSidebar group={group} project={project} event={event} />
@@ -274,18 +274,18 @@ function InboxIssueSidebar({group, project, event}: InboxIssueSectionProps) {
 }
 
 function InboxImpactField({group}: {group: Group}) {
-  const hasImpact = useAssessedImpact(group) !== null;
+  const impact = useAssessedImpact(group);
   const canAssessImpact = useHasImpactAssessment();
 
-  if (!hasImpact && !canAssessImpact) {
+  if (!impact && !canAssessImpact) {
     return null;
   }
 
   return (
     <SidebarField label={t('Impact')} leadingItems={<FeatureBadge type="alpha" />}>
-      {hasImpact ? (
+      {impact ? (
         <Flex>
-          <GroupImpactBadge group={group} />
+          <ImpactBadge impact={impact} group={group} hovercard />
         </Flex>
       ) : (
         <AssessImpactButton group={group} />
@@ -444,10 +444,10 @@ function InboxIssueRelatedRow({
             </Stack>
           }
         >
-          <IssueTitleLink {...linkProps} to={to}>
+          <Link {...linkProps} to={to}>
             {icon}
             <Text ellipsis>{label}</Text>
-          </IssueTitleLink>
+          </Link>
         </Tooltip>
       )}
     </Flex>
@@ -511,17 +511,3 @@ function InboxIssueTelemetry({group, project, event}: InboxIssueSectionProps) {
     </IssueDetailsContextProvider>
   );
 }
-
-const IssueTitleLink = styled(Link)`
-  color: inherit;
-  text-decoration: none;
-
-  &:hover,
-  &:focus-visible {
-    color: inherit;
-  }
-
-  &:hover {
-    text-decoration: underline;
-  }
-`;
