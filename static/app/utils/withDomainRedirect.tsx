@@ -1,8 +1,8 @@
-import {generatePath, Navigate, useLocation} from 'react-router';
+import {Navigate, useLocation} from 'react-router';
 import trimEnd from 'lodash/trimEnd';
 import trimStart from 'lodash/trimStart';
 
-import {useMatchedRoute} from 'sentry/router/useMatchedRoute';
+import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {normalizeUrl} from './url/normalizeUrl';
@@ -47,7 +47,7 @@ export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
       return <WrappedComponent {...props} />;
     }
 
-    const pathname = `${trimEnd(generatePath(orglessPattern, params), '/')}/`;
+    const pathname = generateMatchedPath(orglessPattern, params);
     return <Navigate to={{pathname, search, hash}} replace />;
   };
 }

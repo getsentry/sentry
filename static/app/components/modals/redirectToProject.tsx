@@ -1,6 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
-import {createPath, generatePath, useLocation} from 'react-router';
-import trimEnd from 'lodash/trimEnd';
+import {createPath, useLocation} from 'react-router';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
@@ -8,7 +7,7 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
-import {useMatchedRoute} from 'sentry/router/useMatchedRoute';
+import {generateMatchedPath, useMatchedRoute} from 'sentry/router/useMatchedRoute';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 
 interface Props extends ModalRenderProps {
@@ -22,7 +21,7 @@ function RedirectToProjectModal({slug, Header, Body}: Props) {
   const [timer, setTimer] = useState(5);
 
   const newPath = createPath({
-    pathname: `${trimEnd(generatePath(pattern, {...params, projectId: slug}), '/')}/`,
+    pathname: generateMatchedPath(pattern, {...params, projectId: slug}),
     search,
     hash,
   });

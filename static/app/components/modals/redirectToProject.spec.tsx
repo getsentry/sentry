@@ -65,15 +65,17 @@ describe('RedirectToProjectModal', () => {
     });
   });
 
-  it('keeps the active project tab when the API reports a moved project', async () => {
+  it('keeps an encoded project subpath when the API reports a moved project', async () => {
     renderGlobalModal({
       initialRouterConfig: {
-        location: {pathname: '/projects/old-slug/getting-started/?q=old-slug#install'},
+        location: {
+          pathname: '/projects/old-slug/docs/foo%3Fbar/baz%23qux/?q=old-slug#install',
+        },
         route: '/',
         children: [
           translateSentryRoute({
             path: 'projects/:projectId/',
-            children: [{path: 'getting-started/'}],
+            children: [{path: 'docs/*'}],
           }),
         ],
       },
@@ -93,6 +95,9 @@ describe('RedirectToProjectModal', () => {
 
     expect(
       await screen.findByRole('button', {name: 'Continue to new-slug'})
-    ).toHaveAttribute('href', '/projects/new-slug/getting-started/?q=old-slug#install');
+    ).toHaveAttribute(
+      'href',
+      '/projects/new-slug/docs/foo%3Fbar/baz%23qux/?q=old-slug#install'
+    );
   });
 });

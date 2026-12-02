@@ -162,6 +162,37 @@ describe('withDomainRedirect', () => {
     }
   );
 
+  it('keeps the encoded splat and URL suffix when stripping the organization prefix', async () => {
+    ConfigStore.set('features', new Set(['system:multi-region']));
+    const {router} = render(<Outlet />, {
+      organization: OrganizationFixture({slug: 'albertos-apples'}),
+      initialRouterConfig: {
+        location: {
+          pathname:
+            '/organizations/albertos-apples/scraps/foo%3Fbar/baz%23qux/?q=1#section',
+        },
+        route: '/',
+        children: [
+          translateSentryRoute({
+            path: '/scraps/*',
+            withOrgPath: true,
+            component: ProjectOutlet,
+          }),
+          {path: '/scraps/*', element: <MyComponent />},
+        ],
+      },
+    });
+
+    await waitFor(() =>
+      expect(router.location).toMatchObject({
+        pathname: '/scraps/foo%3Fbar/baz%23qux/',
+        search: '?q=1',
+        hash: '#section',
+      })
+    );
+    expect(router.historyAction).toBe('REPLACE');
+  });
+
   it('does not redirect when :orgId is not present in the routes', () => {
     ConfigStore.set('features', new Set(['system:multi-region']));
     const organization = OrganizationFixture({slug: 'albertos-apples'});
