@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
-import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {defined} from 'sentry/utils/defined';
@@ -50,7 +50,7 @@ describe('useProgressiveQuery', () => {
     });
 
     afterEach(() => {
-      PageFiltersStore.reset();
+      act(() => PageFiltersStore.reset());
     });
 
     it('takes in a callback that determines if we can trigger the high accuracy request', async () => {
