@@ -749,6 +749,14 @@ SIGNUP_VERIFICATION_EMAIL_SALT = os.environ.get(
     "SIGNUP_VERIFICATION_EMAIL_SALT", "signup-verification-email-salt"
 )
 
+# reCAPTCHA v3 configuration for signup.
+GOOGLE_RECAPTCHA_V3_SITE_KEY = os.environ.get("GOOGLE_RECAPTCHA_V3_SITE_KEY", "")
+GOOGLE_RECAPTCHA_V3_SECRET_KEY = os.environ.get("GOOGLE_RECAPTCHA_V3_SECRET_KEY", "")
+GOOGLE_RECAPTCHA_V3_VERIFY_URL = "https://www.google.com/recaptcha/api/siteverify"
+GOOGLE_RECAPTCHA_V3_ENABLED = False
+GOOGLE_RECAPTCHA_V3_PERFORM_ACTIONS = False
+GOOGLE_RECAPTCHA_V3_FAIL_THRESHOLD = 0.7
+
 # Auth engines and the settings required for them to be listed
 AUTH_PROVIDERS = {
     "github": ("GITHUB_APP_ID", "GITHUB_API_SECRET"),
