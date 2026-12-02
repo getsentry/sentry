@@ -5,7 +5,7 @@ import pytest
 
 from sentry.anomaly_detection.contracts import ChangeType, Episode, Metric, SeriesKey, Signal
 from sentry.anomaly_detection.evaluation.baseline import Baseline
-from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftConfig, RateShiftTracker
+from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTracker, RateShiftTrackerConfig
 from sentry.anomaly_detection.evaluation.series import Series
 from sentry.anomaly_detection.inputs.shapes import compute, day_of
 
@@ -52,7 +52,7 @@ def test_uncovered_change_point_tick_resets_persistence() -> None:
         ERRORS: points(0, 170, 20.0) | points(170, 220, 40.0),
         ERROR_RATE: points(0, 220, None),
     }
-    detector = RateShiftTracker(series, Baseline({}), RateShiftConfig(persist=2))
+    detector = RateShiftTracker(series, Baseline({}), RateShiftTrackerConfig(persist=2))
     assert detector.step(minute(185)) == []
     assert detector.state[ERROR_RATE].hits == 1
     counts = series[ERRORS]

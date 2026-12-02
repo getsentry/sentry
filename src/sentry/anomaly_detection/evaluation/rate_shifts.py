@@ -50,7 +50,7 @@ class Observation(NamedTuple):
 
 
 @dataclass(frozen=True)
-class RateShiftConfig:
+class RateShiftTrackerConfig:
     """Window sizes and thresholds for opening and closing change-point episodes."""
 
     # Length of the recent window, in minutes, that is tested for a shift.
@@ -81,7 +81,7 @@ class RateShiftConfig:
 
 
 @dataclass
-class RateShiftState:
+class RateShiftSeriesState:
     """Detection progress for one watched series; mutated on every check."""
 
     # Consecutive checks that cleared every gate; any failing or unmeasurable check resets it.
@@ -113,9 +113,9 @@ class RateShiftTracker:
     series: dict[SeriesKey, Series]
     # Hourly seasonal shapes used to remove the daily pattern before comparing windows.
     baseline: Baseline
-    cfg: RateShiftConfig = field(default_factory=RateShiftConfig)
+    cfg: RateShiftTrackerConfig = field(default_factory=RateShiftTrackerConfig)
     # Watched series in scoring order.
-    state: dict[SeriesKey, RateShiftState] = field(default_factory=dict)
+    state: dict[SeriesKey, RateShiftSeriesState] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.refresh()
@@ -130,7 +130,7 @@ class RateShiftTracker:
             and key not in self.state
         ]
         for key in new:
-            self.state[key] = RateShiftState()
+            self.state[key] = RateShiftSeriesState()
         return len(new)
 
     def note_spike(self, episode: Episode, minute: datetime) -> None:
@@ -166,7 +166,7 @@ class RateShiftTracker:
             return None
         episode = state.open
         episode.ended_at = at
-        self.state[key] = RateShiftState(
+        self.state[key] = RateShiftSeriesState(
             spike_minutes=state.spike_minutes, spike_seen=state.spike_seen
         )
         return episode
