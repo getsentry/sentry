@@ -84,10 +84,10 @@ class SeerAutofixStoppedTemplate(NotificationTemplate[SeerAutofixStopped]):
 
 
 # NO_RELOADS is for when auto-reload is already on.
-AUTOFIX_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credits to continue your Autofix run. Set up auto-reload to keep your flow uninterrupted."
-AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits to continue your Autofix run, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
+AUTOFIX_OUT_OF_CREDITS_MESSAGE = "Your organization does not have enough credits to run Autofix. Set up auto-reload to keep your flow uninterrupted."
+AUTOFIX_OUT_OF_CREDITS_NO_RELOADS_MESSAGE = "Your organization does not have enough credits to run Autofix, and you have no auto-reloads remaining. Adjust your spend and turn on auto-reload."
 AUTOFIX_DAILY_LIMIT_MESSAGE = (
-    "Your organization hit its daily usage limit, so you cannot continue your Autofix run."
+    "Your organization hit its daily usage limit, so you cannot run Autofix."
 )
 
 
@@ -344,6 +344,30 @@ class SeerAgentWriteApprovalTemplate(NotificationTemplate[SeerAgentWriteApproval
 
     def render(self, data: SeerAgentWriteApproval) -> NotificationRenderedTemplate:
         return NotificationRenderedTemplate(subject="Seer Agent Write Approval", body=[])
+
+
+class SeerAutomationRunStarted(NotificationData):
+    automation_name: str
+    runs_url: str
+    source: NotificationSource = NotificationSource.SEER_AUTOMATION_RUN_STARTED
+
+
+@template_registry.register(NotificationSource.SEER_AUTOMATION_RUN_STARTED)
+class SeerAutomationRunStartedTemplate(NotificationTemplate[SeerAutomationRunStarted]):
+    category = NotificationCategory.SEER
+    example_data = SeerAutomationRunStarted(
+        organization_id=1,
+        automation_name="Latency investigation",
+        runs_url="https://example.sentry.io/seer/automations/1/runs/",
+    )
+    hide_from_debugger = True
+
+    def render(self, data: SeerAutomationRunStarted) -> NotificationRenderedTemplate:
+        return NotificationRenderedTemplate(
+            subject=f"{data.automation_name} started a run",
+            body=[],
+            actions=[NotificationRenderedAction(label="View runs", link=data.runs_url)],
+        )
 
 
 class SeerInvestigationStarted(NotificationData):

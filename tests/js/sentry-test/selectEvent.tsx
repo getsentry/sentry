@@ -70,7 +70,7 @@ interface Config extends UserEventOptions {
 /**
  * Utility for selecting a value in a Select dropdown.
  * @param input The input field (eg. `getByLabelText('The label')`)
- * @param optionOrOptions The display name(s) for the option(s) to select
+ * @param optionOrOptions The accessible name(s) for the option(s) to select
  */
 const select = async (
   input: HTMLElement,
@@ -88,22 +88,24 @@ const select = async (
     const target = config.container;
     const container =
       typeof target === 'function' ? await waitFor(target) : (target ?? document.body);
+    const menus = within(container);
     const popup = await waitFor(() => {
-      const id = input.getAttribute('aria-controls');
-      // eslint-disable-next-line testing-library/no-node-access -- Follow aria-controls to the popup, which may be portaled.
-      const element = id && input.ownerDocument.getElementById(id);
-      if (!element || !container.contains(element)) {
-        throw new Error('Expected an open popup for the Select');
+      const listboxes = menus.getAllByRole('listbox');
+      if (listboxes.length === 1) {
+        return listboxes[0]!;
       }
-      return element;
+
+      const popupId = input.getAttribute('aria-controls');
+      const listbox = listboxes.find(menu => menu.id === popupId);
+      if (!listbox) {
+        throw new Error('Expected an open listbox for the Select');
+      }
+      return listbox;
     });
 
     const row = typeof option === 'number' ? String(option) : option;
-    const menu = within(popup);
-    const matchingOptions = menu.queryAllByRole('option', {name: row});
-    const optionElement =
-      matchingOptions.at(-1) ?? (await menu.findAllByText(row)).at(-1)!;
-    await user.click(optionElement, {skipHover: true});
+    const matchingOptions = await within(popup).findAllByRole('option', {name: row});
+    await user.click(matchingOptions.at(-1)!, {skipHover: true});
   }
 };
 
@@ -162,11 +164,8 @@ const clearAll = async (
   {user = userEvent}: UserEventOptions = {}
 ) => {
   const container = getSelectContainer(input);
-  await user.click(
-    within(container).queryByRole('button', {name: 'Clear choices'}) ??
-      within(container).getAllByRole('button', {name: 'Remove item'})[0]!,
-    {skipHover: true}
-  );
+  const clearButton = within(container).getByRole('button', {name: 'Clear choices'});
+  await user.click(clearButton, {skipHover: true});
 };
 
 export const selectEvent = {select, create, clearFirst, clearAll, openMenu};

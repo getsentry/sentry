@@ -876,6 +876,7 @@ describe('ScmCreateProject', () => {
                 ],
               },
             ],
+            type: 'alert',
           },
         })
       );
@@ -1067,6 +1068,7 @@ describe('ScmCreateProject', () => {
                 ],
               },
             ],
+            type: 'alert',
           },
         })
       );
@@ -1290,6 +1292,27 @@ describe('ScmCreateProject', () => {
       expect(sessionStorage.getItem(WIZARD_KEY)).toBeNull();
     });
 
+    it('uses the same page heading for agent and manual setup', async () => {
+      const request = mockAgentRun();
+      render(<ScmCreateProject />, {organization: agentOrganization});
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+
+      expect(
+        screen.getByRole('heading', {level: 1, name: 'Create a project'})
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: /Set up manually/}));
+      expect(
+        await screen.findByRole('textbox', {name: 'Project name'})
+      ).toBeInTheDocument();
+      // The agent view stays mounted (hidden) after switching, so both h1s exist.
+      const headings = screen.getAllByRole('heading', {level: 1});
+      expect(headings.map(heading => heading.textContent)).toEqual([
+        'Create a project',
+        'Create a project',
+      ]);
+    });
+
     it('keeps the run and manual form choices when switching setup methods', async () => {
       const request = mockAgentRun();
       render(<ScmCreateProject />, {organization: agentOrganization});
@@ -1356,11 +1379,7 @@ describe('ScmCreateProject', () => {
         expect(handoffRequest).toHaveBeenCalledWith(
           `/organizations/${agentOrganization.slug}/agent-handoff/prompts/`,
           expect.objectContaining({
-            data: {
-              context: {runId: run.runId},
-              disableIpPinning: false,
-              flow: 'create_project',
-            },
+            data: {context: {runId: run.runId}, flow: 'create_project'},
           })
         )
       );

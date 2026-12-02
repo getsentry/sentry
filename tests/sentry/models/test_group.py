@@ -345,11 +345,35 @@ class GroupTest(TestCase, SnubaTestCase):
         project = self.create_project(organization=org)
         group_id = 23
         params = None
-        expected = f"http://testserver/organizations/org1/feedback/?feedbackSlug={project.slug}%3A23&project={project.id}"
+        expected = f"http://testserver/organizations/org1/issues/feedback/?feedbackSlug={project.slug}%3A23&project={project.id}"
 
         group = self.create_group(id=group_id, project=project, type=FeedbackGroup.type_id)
         actual = group.get_absolute_url(params)
         assert actual == expected
+
+    def test_get_absolute_replays_url(self) -> None:
+        org = self.create_organization(slug="org1")
+        project = self.create_project(organization=org)
+        group = self.create_group(id=23, project=project)
+
+        assert (
+            group.get_absolute_replays_url()
+            == "http://testserver/organizations/org1/issues/23/replays/"
+        )
+        assert (
+            group.get_absolute_replays_url({"referrer": "slack"})
+            == "http://testserver/organizations/org1/issues/23/replays/?referrer=slack"
+        )
+
+    def test_get_absolute_replays_url_feedback(self) -> None:
+        org = self.create_organization(slug="org1")
+        project = self.create_project(organization=org)
+        group = self.create_group(id=23, project=project, type=FeedbackGroup.type_id)
+
+        assert group.get_absolute_replays_url({"referrer": "slack"}) == (
+            "http://testserver/organizations/org1/issues/feedback/"
+            f"?referrer=slack&feedbackSlug={project.slug}%3A23&project={project.id}"
+        )
 
     def test_get_absolute_url_event(self) -> None:
         project = self.create_project()

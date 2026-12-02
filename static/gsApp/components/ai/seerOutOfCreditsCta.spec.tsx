@@ -123,7 +123,7 @@ describe('SeerOutOfCreditsCta', () => {
       'This will reset at 12:00 AM UTC.'
     );
     expect(
-      screen.getByRole('button', {name: 'Configure auto-reload'})
+      screen.getByRole('button', {name: 'Configure daily usage limit'})
     ).toBeInTheDocument();
   });
 

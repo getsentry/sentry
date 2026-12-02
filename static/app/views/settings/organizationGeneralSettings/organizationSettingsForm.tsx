@@ -581,9 +581,10 @@ export function OrganizationSettingsForm({initialData, onSave}: Props) {
                   })}
                 </Text>
               </Stack>
-              <Container flexGrow={1}>
-                <Text>{localityData.label}</Text>
-              </Container>
+              <Flex flexGrow={1} align="center" gap="xs">
+                {localityData.flag}
+                <Text>{localityData.displayName}</Text>
+              </Flex>
             </Flex>
           )}
 

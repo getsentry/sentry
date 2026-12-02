@@ -8,6 +8,7 @@ import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
+import {isComponentCategory} from 'sentry/stories/componentCategories';
 import {storyFrontmatterIndex, storyHeadingIndex} from 'sentry/stories/storyManifest';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -18,7 +19,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {StoryTreeNode} from './storyTree';
 import {
   COMPONENT_SUBCATEGORY_CONFIG,
-  isTreeSection,
   SECTION_CONFIG,
   SECTION_ORDER,
   useStoryHierarchy,
@@ -35,10 +35,10 @@ interface SearchItem {
   keywords?: string[];
   match?: {rank: number; score: number};
   parents?: string[];
+  subcategory?: string;
 }
 
 interface SearchSection {
-  key: string;
   label: string;
   options: SearchItem[];
 }
@@ -49,17 +49,27 @@ function matchScore(item: SearchItem, term: string) {
   );
 }
 
-function getStoryItems(nodes: StoryTreeNode[], orgSlug: string): SearchItem[] {
+function getStoryItems(
+  nodes: StoryTreeNode[],
+  orgSlug: string,
+  section: keyof typeof SECTION_CONFIG
+): SearchItem[] {
   return nodes.flatMap(node => {
     const pathname = normalizeUrl(
       `/organizations/${orgSlug}/scraps/${node.category}/${node.slug}/`
     );
+    const {category, keywords} = storyFrontmatterIndex[node.filesystemPath] ?? {};
+    const subcategory =
+      section === 'core' && isComponentCategory(category)
+        ? COMPONENT_SUBCATEGORY_CONFIG[category].label
+        : undefined;
     const page: SearchItem = {
       key: pathname,
       label: node.label,
       title: node.label,
       node,
-      keywords: storyFrontmatterIndex[node.filesystemPath]?.keywords,
+      keywords,
+      subcategory,
     };
     return [
       page,
@@ -72,16 +82,21 @@ function getStoryItems(nodes: StoryTreeNode[], orgSlug: string): SearchItem[] {
           node,
           hash,
           parents: heading.parents,
+          subcategory,
         };
       }),
     ];
   });
 }
 
-function searchItems(items: SearchItem[], query: string): SearchItem[] {
+function searchItems(
+  items: SearchItem[],
+  query: string,
+  currentKey: string | undefined
+): SearchItem[] {
   const term = query.trim().toLowerCase();
   if (!term) {
-    return items.filter(item => !item.hash);
+    return items.filter(item => !item.hash || item.key === currentKey);
   }
   return items
     .map(item => {
@@ -184,16 +199,11 @@ export function StorySearch() {
         continue;
       }
 
-      const nodes =
-        section === 'core'
-          ? data.stories.flatMap(folder => folder.flat())
-          : isTreeSection(section)
-            ? data.stories.flatMap(tree => tree.flat())
-            : data.stories;
+      const nodes = data.stories.flatMap(node => node.flat());
+
       result.push({
-        key: section,
         label: SECTION_CONFIG[section].label,
-        options: getStoryItems(nodes, orgSlug),
+        options: getStoryItems(nodes, orgSlug, section),
       });
     }
     return result;
@@ -209,7 +219,10 @@ export function StorySearch() {
   }, [sections, pathname, hash]);
 
   const results = sections
-    .map(section => ({...section, options: searchItems(section.options, inputValue)}))
+    .map(section => ({
+      ...section,
+      options: searchItems(section.options, inputValue, current?.key),
+    }))
     .filter(section => section.options.length > 0);
   if (inputValue.trim()) {
     // Put the section with the best match first.
@@ -222,27 +235,16 @@ export function StorySearch() {
         {section.label}
       </Text>
     ),
-    options: collapseBreadcrumbs(section.options).map(item => {
-      const category =
-        section.key === 'core'
-          ? storyFrontmatterIndex[item.node.filesystemPath]?.category
-          : undefined;
-      const subcategory = category
-        ? (COMPONENT_SUBCATEGORY_CONFIG as Record<string, {label: string} | undefined>)[
-            category
-          ]?.label
-        : undefined;
-      return {
-        value: item.key,
-        label: <SearchResultLabel item={item} query={inputValue} />,
-        textValue: item.label,
-        trailingItems: subcategory ? (
-          <Text size="xs" variant="muted" ellipsis>
-            {subcategory}
-          </Text>
-        ) : undefined,
-      };
-    }),
+    options: collapseBreadcrumbs(section.options).map(item => ({
+      value: item.key,
+      label: <SearchResultLabel item={item} query={inputValue} />,
+      textValue: item.label,
+      trailingItems: item.subcategory ? (
+        <Text size="xs" variant="muted" ellipsis>
+          {item.subcategory}
+        </Text>
+      ) : undefined,
+    })),
   }));
 
   // Select needs the current option for its label even when it is outside the results.
@@ -280,8 +282,7 @@ export function StorySearch() {
         leadingItems={<IconSearch size="sm" aria-hidden />}
         trailingItems={<Hotkey value="/" />}
         maxMenuHeight={320}
-        minMenuHeight={groups.length > 0 ? 64 : undefined}
-        styles={{menu: base => ({...base, width: 320})}}
+        maxMenuWidth={320}
       />
     </StorySearchContainer>
   );

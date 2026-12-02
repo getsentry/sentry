@@ -8,7 +8,7 @@ import {Text} from '@sentry/scraps/text';
 
 import {
   getAutofixArtifactFromSection,
-  getSingleRunStop,
+  hasSingleRunOutOfCreditsRetry,
   isOutOfCreditsSection,
   isRootCauseArtifact,
   isSingleRunAutofix,
@@ -16,7 +16,7 @@ import {
   type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
-import {STOPPED_STEP_MESSAGE} from 'sentry/components/seer/outOfCredits/messages';
+import {getStoppedStepMessage} from 'sentry/components/seer/outOfCredits/messages';
 import {useOutOfCreditsRetry} from 'sentry/components/seer/outOfCredits/useOutOfCreditsRetry';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
@@ -45,30 +45,28 @@ export function RootCauseCard({autofix, groupId, section}: RootCauseCardProps) {
     const sectionArtifact = getAutofixArtifactFromSection(section);
     return isRootCauseArtifact(sectionArtifact) ? sectionArtifact : null;
   }, [section]);
-  const stop = getSingleRunStop(section);
-  const stopDetails = stop ? (
-    <ArtifactDetails>
-      <Text bold>{t('Why Seer stopped')}</Text>
-      <SeerMarkdown raw={stop.reason} />
-      <Text bold>{t('Suggestion')}</Text>
-      <SeerMarkdown raw={stop.suggestion} />
-    </ArtifactDetails>
-  ) : null;
 
   const {copy} = useCopyToClipboard();
   const isSingleRun = isSingleRunAutofix(autofix.runState);
+  const isOutOfCredits = isOutOfCreditsSection(section);
+  const hasOutOfCreditsRetry = isSingleRun
+    ? hasSingleRunOutOfCreditsRetry(section, autofix.runState)
+    : isOutOfCredits;
   const singleRunRerun = useRerunSingleRun(autofix, {
-    enabled: isSingleRun && section.status !== 'processing' && !artifact?.data && !stop,
+    enabled:
+      isSingleRun &&
+      section.status !== 'processing' &&
+      !artifact?.data &&
+      (!isOutOfCredits || hasOutOfCreditsRetry),
   });
   const markdown = useMemo(
     () => (artifact ? artifactToMarkdown(artifact) : null),
     [artifact]
   );
 
-  const isOutOfCredits = isOutOfCreditsSection(section);
   const outOfCreditsRetry = useOutOfCreditsRetry('root_cause', {
     billingFeature: isSingleRun ? undefined : autofix.runState?.billing_feature,
-    enabled: isOutOfCredits,
+    enabled: hasOutOfCreditsRetry,
   });
 
   const {canReset, shouldShowReset, setShouldShowReset, handleReset} =
@@ -164,33 +162,33 @@ export function RootCauseCard({autofix, groupId, section}: RootCauseCardProps) {
             </Fragment>
           ) : null}
           {evidenceDetails}
-          {stopDetails}
         </Fragment>
       ) : isOutOfCredits ? (
         <Fragment>
           <ArtifactPartialDetails blocks={section.blocks} />
           {evidenceDetails}
-          <OutOfCreditsStatus message={STOPPED_STEP_MESSAGE.root_cause}>
-            {resetPrompt ?? (
-              <Flex>
-                <Button
-                  variant="primary"
-                  icon={<IconRefresh />}
-                  // Single runs reject step restarts, so this starts a new one.
-                  disabled={isSingleRun ? singleRunRerun.disabled : !canReset}
-                  tooltipProps={{title: outOfCreditsRetry.tooltip}}
-                  onClick={
-                    isSingleRun ? () => singleRunRerun.rerun() : () => handleReset()
-                  }
-                >
-                  {t('Re-run')}
-                </Button>
-              </Flex>
-            )}
+          <OutOfCreditsStatus
+            message={getStoppedStepMessage('root_cause', section.creditDenialReason)}
+          >
+            {resetPrompt ??
+              (hasOutOfCreditsRetry ? (
+                <Flex>
+                  <Button
+                    variant="primary"
+                    icon={<IconRefresh />}
+                    // Single runs reject step restarts, so this starts a new one.
+                    disabled={isSingleRun ? singleRunRerun.disabled : !canReset}
+                    tooltipProps={{title: outOfCreditsRetry.tooltip}}
+                    onClick={
+                      isSingleRun ? () => singleRunRerun.rerun() : () => handleReset()
+                    }
+                  >
+                    {t('Re-run')}
+                  </Button>
+                </Flex>
+              ) : null)}
           </OutOfCreditsStatus>
         </Fragment>
-      ) : stopDetails ? (
-        stopDetails
       ) : (
         <ArtifactDetails>
           <Text>

@@ -66,19 +66,6 @@ EXTRA_FILE_TO_TEST_MAPPING: dict[str, list[str]] = {
     "fixtures/backup/user-with-minimum-privileges.json": ["tests/sentry/backup/test_rpc.py"],
     "fixtures/backup/single-integration.json": ["tests/sentry/backup/test_validate.py"],
     "fixtures/backup/single-option.json": ["tests/sentry/backup/test_validate.py"],
-    # JSON test-data files co-located with tests — only .py files are auto-selected
-    "tests/sentry/runner/commands/valid_patch.json": [
-        "tests/sentry/runner/commands/test_configoptions.py"
-    ],
-    "tests/sentry/runner/commands/badsync.json": [
-        "tests/sentry/runner/commands/test_configoptions.py"
-    ],
-    "tests/sentry/runner/commands/badpatch.json": [
-        "tests/sentry/runner/commands/test_configoptions.py"
-    ],
-    "tests/sentry/runner/commands/unsetsync.json": [
-        "tests/sentry/runner/commands/test_configoptions.py"
-    ],
 }
 
 # Like EXTRA_FILE_TO_TEST_MAPPING but keys are directory prefixes: any changed file
@@ -121,6 +108,23 @@ ALWAYS_RUN_TESTS: set[str] = {
     # parses each __init__ with inspect.getsource + ast, so an exception edited in any
     # module never runs under this test's coverage context.
     "tests/sentry/apidocs/test_error_codes.py",
+    # Walks every SentryPermission subclass via __subclasses__() and reads its
+    # scope_map, a class attribute set at import time, so a scope_map edit in any
+    # endpoint module never runs under this test's coverage context.
+    "tests/sentry/api/bases/test_organization.py",
+    # Walks action_handler_registry and reads each handler's config_schema and
+    # data_schema, class attributes set at import time, so a schema edit in any
+    # handler module never runs under this test's coverage context.
+    "tests/sentry/workflow_engine/endpoints/serializers/test_response_schemas.py",
+    # Regenerates TypedDicts from JSON Schemas that include enums built from the
+    # group type registry, which fills at import time, so a change in import order
+    # anywhere in src/ can change the output without running under this test's
+    # coverage context.
+    "tests/sentry/apidocs/test_generate_schema_types.py",
+    # Compares monitorAggregates.generated.json with EAP_MONITOR_FUNCTIONS, which
+    # is built at import time from the EAP span and log definitions, so an
+    # aggregate edit there never runs under this test's coverage context.
+    "tests/sentry/workflow_engine/endpoints/validators/test_metric_data_source_schema.py",
 }
 
 # Seer public-API matrix discovers published mutations at collection time, so

@@ -3,12 +3,8 @@ import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useQuery} from '@tanstack/react-query';
 
-import {
-  Select,
-  type BaseSelectProps,
-  type StylesConfig,
-  type SelectValue,
-} from '@sentry/scraps/select';
+import {Select, type StylesConfig, type SelectValue} from '@sentry/scraps/select';
+import type {FormSize} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {UserBadge} from 'sentry/components/idBadge/userBadge';
@@ -39,7 +35,7 @@ interface Props {
   value: SelectMemberValue;
   'aria-label'?: string;
   projectIds?: readonly string[];
-  size?: BaseSelectProps<string>['size'];
+  size?: FormSize;
 }
 
 interface FilterOption {

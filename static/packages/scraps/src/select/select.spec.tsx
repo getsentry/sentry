@@ -1,337 +1,64 @@
-import type * as React from 'react';
 import {createRef, Fragment, useState} from 'react';
-import {ThemeProvider} from '@emotion/react';
+import {useFloating} from '@floating-ui/react-dom';
 import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {expectTypeOf} from 'expect-type';
 
 import {Button} from '@sentry/scraps/button';
 import {Text} from '@sentry/scraps/text';
 
-import {lightTheme} from '../theme';
+import {
+  FruitOptionLabel,
+  FruitValue,
+  options,
+  ThemeWrapper,
+} from '../../test/selectFixtures';
 
-import {createFilter} from './filter';
 import {Select} from './select';
-import type {ControlProps} from './select';
-import type {SelectComponents, SelectHandle, SelectValue, StylesConfig} from './types';
+import type {SelectHandle} from './types';
 
-const options = [
-  {value: 'apple', label: 'Apple', details: 'Fruit'},
-  {value: 'cherry', label: 'Cherry', details: 'Fruit'},
-];
+jest.mock('@floating-ui/react-dom', () => {
+  const floating = jest.requireActual('@floating-ui/react-dom');
+  return {...floating, useFloating: jest.fn(floating.useFloating)};
+});
 
-function FruitValue({option}: {option: (typeof options)[number]}) {
-  return <Text>Selected {option.label}</Text>;
-}
-
-function FruitOptionLabel({option}: {option: (typeof options)[number]}) {
-  return <Text>Choose {option.label}</Text>;
-}
-
-function FruitMultiValueLabel({
-  option,
-  children,
-}: {
-  children: React.ReactNode;
-  option: (typeof options)[number];
-}) {
-  return (
-    <Text>
-      {children}: {option.details}
-    </Text>
+it.each([
+  {menuAlign: undefined, placement: 'bottom-start'},
+  {menuAlign: 'end', placement: 'bottom-end'},
+] as const)('opens the options at $placement', async ({menuAlign, placement}) => {
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      value={null}
+      menuAlign={menuAlign}
+      onChange={() => {}}
+    />,
+    {wrapper: ThemeWrapper}
   );
-}
 
-describe('selection types', () => {
-  it('checks option types and required props for content components', () => {
-    type Option = (typeof options)[number];
-    type ValueComponent = NonNullable<SelectComponents<Option>['Value']>;
-    type OptionLabel = NonNullable<SelectComponents<Option>['OptionLabel']>;
-    type MultiValueLabel = NonNullable<SelectComponents<Option>['MultiValueLabel']>;
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
 
-    expectTypeOf<typeof FruitValue>().toMatchTypeOf<ValueComponent>();
-    expectTypeOf<typeof FruitOptionLabel>().toMatchTypeOf<OptionLabel>();
-    expectTypeOf<typeof FruitMultiValueLabel>().toMatchTypeOf<MultiValueLabel>();
-    expectTypeOf<
-      (props: {option: SelectValue<number>}) => React.ReactNode
-    >().not.toMatchTypeOf<ValueComponent>();
-    expectTypeOf<
-      (props: {option: SelectValue<number>}) => React.ReactNode
-    >().not.toMatchTypeOf<OptionLabel>();
-    expectTypeOf<
-      (props: {children: React.ReactNode; option: SelectValue<number>}) => React.ReactNode
-    >().not.toMatchTypeOf<MultiValueLabel>();
-    expectTypeOf<'Input' | 'Control' | 'Option'>().not.toMatchTypeOf<
-      keyof SelectComponents<Option>
-    >();
-    expectTypeOf<
-      (props: {option: Option; required: string}) => React.ReactNode
-    >().not.toMatchTypeOf<ValueComponent>();
-  });
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+  expect(useFloating).toHaveBeenLastCalledWith(expect.objectContaining({placement}));
+});
 
-  it('infers option objects for single, clearable, and multiple selections', () => {
-    const single = (
-      <Select
-        options={options}
-        value="apple"
-        onChange={option => {
-          expectTypeOf(option).toEqualTypeOf<(typeof options)[number]>();
-        }}
-      />
-    );
-    const clearable = (
-      <Select
-        clearable
-        options={options}
-        value={null}
-        onChange={option => {
-          expectTypeOf(option).toEqualTypeOf<(typeof options)[number] | null>();
-        }}
-      />
-    );
-    const multiple = (
-      <Select
-        multiple
-        clearable
-        options={options}
-        value={['apple']}
-        onChange={selected => {
-          expectTypeOf(selected).toEqualTypeOf<typeof options>();
-        }}
-      />
-    );
+it('omits the empty message when noOptionsMessage returns null', async () => {
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      value={null}
+      onChange={() => {}}
+      noOptionsMessage={() => null}
+    />,
+    {wrapper: ThemeWrapper}
+  );
 
-    void [single, clearable, multiple];
-  });
+  await userEvent.type(screen.getByRole('combobox', {name: 'Fruit'}), 'pineapple');
 
-  it('infers number and object values without changing the callback payload', () => {
-    const number = (
-      <Select
-        options={[{value: 1, label: 'One'}]}
-        value={1}
-        onChange={option => {
-          expectTypeOf(option.value).toEqualTypeOf<number>();
-        }}
-      />
-    );
-    const object = (
-      <Select
-        options={[{value: {id: 1}, label: 'One'}]}
-        value={{id: 1}}
-        isValueEqual={(a, b) => a.id === b.id}
-        onChange={option => {
-          expectTypeOf(option.value).toEqualTypeOf<{id: number}>();
-        }}
-      />
-    );
-
-    void [number, object];
-  });
-
-  it('allows disabled selects to omit onChange while retaining typed callbacks', () => {
-    const single = <Select disabled options={options} value="apple" />;
-    const clearable = <Select disabled clearable options={options} value={null} />;
-    const multiple = <Select disabled multiple options={options} value={['apple']} />;
-
-    const withCallbacks = (
-      <Fragment>
-        <Select
-          disabled
-          options={options}
-          value="apple"
-          onChange={option => {
-            expectTypeOf(option).toEqualTypeOf<(typeof options)[number]>();
-          }}
-        />
-        <Select
-          disabled
-          clearable
-          options={options}
-          value={null}
-          onChange={option => {
-            expectTypeOf(option).toEqualTypeOf<(typeof options)[number] | null>();
-          }}
-        />
-        <Select
-          disabled
-          multiple
-          options={options}
-          value={[]}
-          onChange={selected => {
-            expectTypeOf(selected).toEqualTypeOf<typeof options>();
-          }}
-        />
-      </Fragment>
-    );
-
-    void [single, clearable, multiple, withCallbacks];
-  });
-
-  it('requires onChange unless disabled is always true', () => {
-    type Option = (typeof options)[number];
-    expectTypeOf<{options: typeof options; value: string}>().not.toMatchTypeOf<
-      ControlProps<string, Option>
-    >();
-    expectTypeOf<{
-      disabled: false;
-      options: typeof options;
-      value: string;
-    }>().not.toMatchTypeOf<ControlProps<string, Option>>();
-    expectTypeOf<{
-      disabled: boolean;
-      options: typeof options;
-      value: string;
-    }>().not.toMatchTypeOf<ControlProps<string, Option>>();
-    expectTypeOf<{disabled: true; options: typeof options}>().not.toMatchTypeOf<
-      ControlProps<string, Option>
-    >();
-    expectTypeOf<{
-      disabled: true;
-      multiple: true;
-      options: typeof options;
-      value: string;
-    }>().not.toMatchTypeOf<ControlProps<string, Option>>();
-  });
-
-  it('infers values and custom option data from options without a selected value', () => {
-    const objectOptions = [{value: {id: 1}, label: 'One', searchKey: 'first'}];
-    type TOption = (typeof objectOptions)[number];
-    const styles: StylesConfig = {option: base => base};
-    const select = (
-      <Select
-        value={null}
-        options={objectOptions}
-        styles={styles}
-        isValueEqual={(a, b) => {
-          expectTypeOf(a).toEqualTypeOf<{id: number}>();
-          expectTypeOf(b).toEqualTypeOf<{id: number}>();
-          return a.id === b.id;
-        }}
-        filterOption={option => {
-          expectTypeOf(option).toEqualTypeOf<TOption>();
-          return option.searchKey === 'first';
-        }}
-        components={{
-          Value: ({option}) => {
-            expectTypeOf(option).toEqualTypeOf<TOption>();
-            return option.searchKey;
-          },
-          OptionLabel: ({option}) => {
-            expectTypeOf(option).toEqualTypeOf<TOption>();
-            return option.searchKey;
-          },
-        }}
-        onChange={option => {
-          expectTypeOf(option).toEqualTypeOf<TOption>();
-        }}
-      />
-    );
-    const clearable = (
-      <Select
-        clearable
-        options={objectOptions}
-        value={null}
-        isValueEqual={(a, b) => {
-          expectTypeOf(a).toEqualTypeOf<{id: number}>();
-          expectTypeOf(b).toEqualTypeOf<{id: number}>();
-          return a.id === b.id;
-        }}
-        onChange={option => {
-          expectTypeOf(option).toEqualTypeOf<TOption | null>();
-        }}
-      />
-    );
-
-    void [select, clearable];
-  });
-
-  it('infers custom option data from readonly groups with an empty selection', () => {
-    const groupedOptions = [{label: 'Fruit', options}] as const;
-    const select = (
-      <Select
-        multiple
-        options={groupedOptions}
-        value={[]}
-        components={{
-          MultiValueLabel: ({option}) => {
-            expectTypeOf(option).toEqualTypeOf<(typeof options)[number]>();
-            return option.details;
-          },
-        }}
-        styles={{
-          option: (base, {data}) => {
-            expectTypeOf(data).toEqualTypeOf<(typeof options)[number]>();
-            return base;
-          },
-        }}
-        onChange={selected => {
-          expectTypeOf(selected).toEqualTypeOf<typeof options>();
-        }}
-      />
-    );
-
-    void select;
-  });
-
-  it('preserves custom option data in filters and style overrides', () => {
-    type TOption = SelectValue<number> & {searchKey: string};
-    const filter = createFilter({stringify: (option: TOption) => option.searchKey});
-    expectTypeOf(filter).toEqualTypeOf<(option: TOption, input: string) => boolean>();
-    const styles: StylesConfig<number, TOption> = {
-      option: (base, {data}) => {
-        expectTypeOf(data).toEqualTypeOf<TOption>();
-        return base;
-      },
-    };
-
-    void styles;
-  });
-
-  it('rejects scalar multiple values and array single values', () => {
-    type Option = (typeof options)[number];
-    expectTypeOf<{
-      multiple: true;
-      onChange: (options: Option[]) => void;
-      options: typeof options;
-      value: string;
-    }>().not.toMatchTypeOf<ControlProps<string, Option>>();
-    expectTypeOf<{
-      multiple: false;
-      onChange: (option: Option) => void;
-      options: typeof options;
-      value: string[];
-    }>().not.toMatchTypeOf<ControlProps<string, Option>>();
-    expectTypeOf<{
-      multiple: false;
-      onChange: (option: SelectValue<readonly string[]>) => void;
-      options: Array<{value: readonly string[]}>;
-      value: readonly string[];
-    }>().not.toMatchTypeOf<ControlProps<readonly string[]>>();
-  });
-
-  it('requires controlled selection and options without exposing defaults or choices', () => {
-    type Option = (typeof options)[number];
-    expectTypeOf<Omit<ControlProps<string, Option>, 'options'>>().not.toMatchTypeOf<
-      ControlProps<string, Option>
-    >();
-    expectTypeOf<Omit<ControlProps<string, Option>, 'value'>>().not.toMatchTypeOf<
-      ControlProps<string, Option>
-    >();
-    expectTypeOf<Omit<ControlProps<string, Option>, 'onChange'>>().not.toMatchTypeOf<
-      ControlProps<string, Option>
-    >();
-    expectTypeOf<'defaultValue'>().not.toMatchTypeOf<
-      keyof ControlProps<string, Option>
-    >();
-    expectTypeOf<'choices'>().not.toMatchTypeOf<keyof ControlProps<string, Option>>();
-    expectTypeOf<
-      Extract<
-        keyof ControlProps<string, Option>,
-        'emptyOptionLabel' | 'inFieldLabel' | 'optionHeight'
-      >
-    >().toBeNever();
-    expectTypeOf<'indicator'>().not.toMatchTypeOf<keyof ControlProps<string, Option>>();
-  });
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+  expect(screen.queryByRole('option')).not.toBeInTheDocument();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
 
 it('customizes value and option content while preserving selection data', async () => {
@@ -351,87 +78,7 @@ it('customizes value and option content while preserving selection data', async 
   await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
   await userEvent.click(screen.getByRole('option', {name: 'Choose Cherry'}));
 
-  expect(onChange).toHaveBeenCalledWith(options[1], expect.anything());
-});
-
-it('customizes chip labels while retaining the remove control', async () => {
-  const onChange = jest.fn();
-  render(
-    <Select
-      multiple
-      clearable
-      aria-label="Fruit"
-      options={options}
-      value={['apple', 'cherry']}
-      onChange={onChange}
-      components={{MultiValueLabel: FruitMultiValueLabel}}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  expect(screen.getByText('Apple: Fruit')).toBeInTheDocument();
-  await userEvent.click(screen.getAllByLabelText('Remove item')[0]!);
-
-  expect(onChange).toHaveBeenCalledWith([options[1]], expect.anything());
-});
-
-it('removes the last selected item with Backspace when the search is empty', async () => {
-  const onChange = jest.fn();
-  render(
-    <Select
-      multiple
-      aria-label="Fruit"
-      options={options}
-      value={['apple', 'cherry']}
-      onChange={onChange}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  await userEvent.tab();
-  await userEvent.keyboard('a{Backspace}');
-  expect(screen.getByRole('combobox', {name: 'Fruit'})).toHaveValue('');
-  expect(onChange).not.toHaveBeenCalled();
-
-  await userEvent.keyboard('{Backspace}');
-  expect(onChange).toHaveBeenCalledWith([options[0]], expect.anything());
-});
-
-it('keeps the last selected item on Backspace when clearable is false', async () => {
-  const onChange = jest.fn();
-  render(
-    <Select
-      multiple
-      clearable={false}
-      aria-label="Fruit"
-      options={options}
-      value={['apple', 'cherry']}
-      onChange={onChange}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  await userEvent.tab();
-  await userEvent.keyboard('{Backspace}');
-  expect(onChange).not.toHaveBeenCalled();
-  expect(screen.queryByRole('button', {name: 'Clear choices'})).not.toBeInTheDocument();
-});
-
-it('clears all selected items in a multi-select by default', async () => {
-  const onChange = jest.fn();
-  render(
-    <Select
-      multiple
-      aria-label="Fruit"
-      options={options}
-      value={['apple', 'cherry']}
-      onChange={onChange}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  await userEvent.click(screen.getByRole('button', {name: 'Clear choices'}));
-  expect(onChange).toHaveBeenCalledWith([], expect.anything());
+  expect(onChange).toHaveBeenCalledWith(options[1]);
 });
 
 it('shows trailing items alongside the clear button', async () => {
@@ -449,7 +96,7 @@ it('shows trailing items alongside the clear button', async () => {
 
   expect(screen.getByText('Saved')).toBeInTheDocument();
   await userEvent.click(screen.getByLabelText('Clear choices'));
-  expect(onChange).toHaveBeenCalledWith(null, expect.anything());
+  expect(onChange).toHaveBeenCalledWith(null);
 });
 
 it('keeps option selection and clearing available when the chevron is hidden', async () => {
@@ -467,10 +114,10 @@ it('keeps option selection and clearing available when the chevron is hidden', a
   );
 
   await userEvent.click(screen.getByRole('button', {name: 'Clear choices'}));
-  expect(onChange).toHaveBeenCalledWith(null, expect.anything());
+  expect(onChange).toHaveBeenCalledWith(null);
   await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
   await userEvent.click(screen.getByRole('option', {name: 'Cherry'}));
-  expect(onChange).toHaveBeenCalledWith(options[1], expect.anything());
+  expect(onChange).toHaveBeenCalledWith(options[1]);
 });
 
 it('provides a native input ref and forwards validation attributes', () => {
@@ -618,10 +265,7 @@ it.each([false, true])(
     await userEvent.click(screen.getByRole('option', {name: 'Cherry'}));
     await userEvent.keyboard('{Escape}');
 
-    expect(onChange).toHaveBeenCalledWith(
-      multiple ? options : options[1],
-      expect.anything()
-    );
+    expect(onChange).toHaveBeenCalledWith(multiple ? options : options[1]);
     expect(screen.getByText('Apple')).toBeInTheDocument();
     expect(screen.queryByText('Cherry')).not.toBeInTheDocument();
 
@@ -738,25 +382,6 @@ it('filters numeric labels as text', async () => {
   expect(screen.getByRole('option', {name: '123'})).toBeInTheDocument();
 });
 
-it('preserves creatable values with an empty options list', () => {
-  render(
-    <Fragment>
-      <Select<string> onChange={jest.fn()} creatable options={[]} value="New fruit" />
-      <Select<string>
-        onChange={jest.fn()}
-        creatable
-        multiple
-        options={[]}
-        value={['New tag']}
-      />
-    </Fragment>,
-    {wrapper: ThemeWrapper}
-  );
-
-  expect(screen.getByText('New fruit')).toBeInTheDocument();
-  expect(screen.getByText('New tag')).toBeInTheDocument();
-});
-
 it('passes option data directly to custom filters', async () => {
   render(
     <Select
@@ -798,209 +423,3 @@ it('shows the placeholder for an empty selection without adding menu options', a
     'true'
   );
 });
-
-function ThemeWrapper({children}: {children: React.ReactNode}) {
-  return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
-}
-
-it('leaves the current choice unchanged when Tab moves past an open select', async () => {
-  const onChange = jest.fn();
-  render(
-    <Fragment>
-      <Select aria-label="Fruit" options={options} value="apple" onChange={onChange} />
-      <Button>Next field</Button>
-    </Fragment>,
-    {wrapper: ThemeWrapper}
-  );
-
-  const input = screen.getByRole('combobox', {name: 'Fruit'});
-  await userEvent.click(input);
-  await userEvent.keyboard('{ArrowDown}');
-  expect(input).toHaveAttribute(
-    'aria-activedescendant',
-    screen.getByRole('option', {name: 'Cherry'}).id
-  );
-
-  await userEvent.tab();
-  expect(screen.getByRole('button', {name: 'Next field'})).toHaveFocus();
-  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-  expect(onChange).not.toHaveBeenCalled();
-});
-
-it('runs the caller keyboard handler before opening or choosing options', async () => {
-  const onOpenChange = jest.fn();
-  render(
-    <Select
-      aria-label="Fruit"
-      options={options}
-      value={null}
-      onChange={jest.fn()}
-      onOpenChange={onOpenChange}
-      onKeyDown={event => event.preventDefault()}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  act(() => screen.getByRole('combobox', {name: 'Fruit'}).focus());
-  await userEvent.keyboard('{ArrowDown}');
-  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-  expect(onOpenChange).not.toHaveBeenCalled();
-});
-
-it.each([true, false])(
-  'opens the menu and then selects an option with Space (searchable: %s)',
-  async searchable => {
-    const onChange = jest.fn();
-    render(
-      <Select
-        aria-label="Fruit"
-        options={options}
-        value={null}
-        onChange={onChange}
-        searchable={searchable}
-      />,
-      {wrapper: ThemeWrapper}
-    );
-
-    await userEvent.tab();
-    await userEvent.keyboard('[Space]');
-
-    expect(screen.getByRole('listbox')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', {name: 'Fruit'})).toHaveValue('');
-    expect(onChange).not.toHaveBeenCalled();
-
-    await userEvent.keyboard('[Space]');
-
-    expect(onChange.mock.calls[0]?.[0]).toBe(options[0]);
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-  }
-);
-
-it('inserts Space into an active search query', async () => {
-  const onChange = jest.fn();
-  render(
-    <Select
-      aria-label="Fruit"
-      options={options}
-      value={[]}
-      onChange={onChange}
-      multiple
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  await userEvent.tab();
-  await userEvent.keyboard('apple[Space]');
-
-  expect(screen.getByRole('combobox', {name: 'Fruit'})).toHaveValue('apple ');
-  expect(screen.getByRole('option', {name: 'Apple'})).toBeInTheDocument();
-  expect(onChange).not.toHaveBeenCalled();
-});
-
-it('keeps the controlled menu closed while entering text', async () => {
-  const onInputChange = jest.fn();
-  render(
-    <Select
-      aria-label="Fruit"
-      options={options}
-      value={null}
-      onChange={jest.fn()}
-      onInputChange={onInputChange}
-      isOpen={false}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  const input = screen.getByRole('combobox', {name: 'Fruit'});
-  await userEvent.type(input, 'a');
-  await userEvent.keyboard('{ArrowDown}');
-  expect(input).toHaveValue('a');
-  expect(onInputChange).toHaveBeenCalledWith('a', 'input');
-  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-});
-
-it('tabs to a footer button outside a portaled listbox', async () => {
-  const onChange = jest.fn();
-  render(
-    <Select
-      aria-label="Fruit"
-      options={options}
-      value={null}
-      onChange={onChange}
-      menuPortalTarget={document.body}
-      menuFooter={<Button>Manage fruit</Button>}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
-  await userEvent.tab();
-  expect(screen.getByRole('button', {name: 'Manage fruit'})).toHaveFocus();
-  expect(screen.getByRole('listbox')).toBeInTheDocument();
-  expect(onChange).not.toHaveBeenCalled();
-});
-
-it('preserves the active option when object choices refetch and reorder', async () => {
-  const first = {label: 'Apple', value: {id: 1}};
-  const second = {label: 'Cherry', value: {id: 2}};
-  const isValueEqual = (a: {id: number}, b: {id: number}) => a.id === b.id;
-  const onChange = jest.fn();
-  const {rerender} = render(
-    <Select
-      aria-label="Fruit"
-      options={[first, second]}
-      value={null}
-      onChange={onChange}
-      isValueEqual={isValueEqual}
-    />,
-    {wrapper: ThemeWrapper}
-  );
-
-  const input = screen.getByRole('combobox', {name: 'Fruit'});
-  await userEvent.click(input);
-  await userEvent.keyboard('{ArrowDown}');
-  const activeId = screen.getByRole('option', {name: 'Cherry'}).id;
-  expect(input).toHaveAttribute('aria-activedescendant', activeId);
-
-  const updatedCherry = {label: 'Cherry', value: {id: 2}};
-  rerender(
-    <Select
-      aria-label="Fruit"
-      options={[updatedCherry, first]}
-      value={null}
-      onChange={onChange}
-      isValueEqual={isValueEqual}
-    />
-  );
-  expect(input).toHaveAttribute('aria-activedescendant', activeId);
-
-  await userEvent.keyboard('{Enter}');
-  expect(onChange.mock.calls[0]?.[0]).toBe(updatedCherry);
-});
-
-it.each([150, 151])(
-  'virtualizes only above the default threshold (%s options)',
-  async count => {
-    const options = Array.from({length: count}, (_, index) => ({
-      value: String(index),
-      label: `Option ${index}`,
-    }));
-    render(
-      <Select
-        aria-label="Choices"
-        options={[{label: 'Group', options}]}
-        value={null}
-        onChange={() => {}}
-      />,
-      {wrapper: ThemeWrapper}
-    );
-
-    await userEvent.click(screen.getByRole('combobox', {name: 'Choices'}));
-    const mountedOptions = screen.queryAllByRole('option');
-    if (count === 150) {
-      expect(mountedOptions).toHaveLength(count);
-    } else {
-      expect(mountedOptions.length).toBeLessThan(count);
-    }
-  }
-);

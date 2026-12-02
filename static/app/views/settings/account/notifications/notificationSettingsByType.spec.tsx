@@ -290,6 +290,54 @@ describe('NotificationSettingsByType', () => {
     expect(screen.queryByText('Value\u2026')).not.toBeInTheDocument();
   });
 
+  it('shows the issue workflow delivery method for inbox until one is saved', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'workflow',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    ).toHaveTextContent('None');
+  });
+
+  it('prefers the saved inbox delivery method over issue workflow', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'workflow',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+        {
+          id: '2',
+          type: 'inbox',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'always',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    ).toHaveTextContent('Email');
+  });
+
   it('saves the inbox delivery method from the dropdown', async () => {
     renderComponent({
       notificationType: 'inbox',

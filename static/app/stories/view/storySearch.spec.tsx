@@ -39,7 +39,8 @@ jest.mock('sentry/stories/storyManifest.generated', () => ({
 
 describe('StorySearch', () => {
   beforeEach(() => {
-    // jsdom has no layout; give the real virtualized list a visible viewport.
+    // jsdom has no layout; give the real virtualized list a visible viewport
+    // that fits several rows.
     jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
       this: HTMLElement
     ) {
@@ -72,9 +73,11 @@ describe('StorySearch', () => {
     expect(input).toHaveAccessibleDescription('Selected: Badge › FeatureBadge');
 
     await userEvent.click(input);
+    expect(await screen.findByRole('option', {name: 'Badge'})).toBeInTheDocument();
     expect(
-      screen.queryByRole('option', {name: 'Badge › FeatureBadge'})
-    ).not.toBeInTheDocument();
+      screen.getByRole('option', {name: 'Badge › FeatureBadge', selected: true})
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: /Accessibility/})).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('option', {name: 'Tag'}));
     expect(input).toHaveAccessibleDescription('Selected: Tag');
 
