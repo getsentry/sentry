@@ -29,7 +29,11 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
-import type {WorkflowCronSchedule} from 'sentry/views/seerWorkflows/types';
+import type {
+  SeerWorkflowConfigCreateRequest,
+  SeerWorkflowConfigUpdateRequest,
+  WorkflowCronSchedule,
+} from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
   getAutomationsPath,
@@ -177,46 +181,16 @@ export function ScheduledInvestigationForm(
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
   const saveConfig = async (
-    value: z.infer<typeof schema>,
-    slackChannelChange: ReturnType<typeof getSlackChannelChange>
+    payload: SeerWorkflowConfigCreateRequest | SeerWorkflowConfigUpdateRequest
   ) => {
-    const fields = {
-      ...slackChannelChange,
-      cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
-      projectIds: value.projects.allProjects
-        ? [ALL_ACCESS_PROJECTS]
-        : value.projects.projectIds.map(Number),
-      serviceAccount: {
-        scopes: value.scopes,
-        // An automation scoped to all projects needs a service account that reaches them
-        projectIds: getServiceAccountProjectIds(
-          value.serviceAccountProjects,
-          value.projects
-        ).map(Number),
-        allProjects:
-          value.projects.allProjects || value.serviceAccountProjects.allProjects,
-      },
-    };
-    const environments = value.environment ? [value.environment] : [];
-    if (props.mode === 'create') {
-      const config = await createConfig.mutateAsync({
-        ...fields,
-        environments,
-        enabled: value.enabled,
-        strategy: 'scheduled_investigation',
-        name: value.name,
-      });
+    if ('strategy' in payload) {
+      const config = await createConfig.mutateAsync(payload);
       toast.success(t('Automation created.'));
       navigate(getAutomationDetailPath(organization.slug, config.id));
       return config;
     }
-    const config = await updateConfig.mutateAsync({
-      ...fields,
-      environments,
-      name: props.name,
-    });
+    const config = await updateConfig.mutateAsync(payload);
     toast.success(t('Automation saved.'));
-    props.onSaved();
     return config;
   };
 
@@ -253,8 +227,39 @@ export function ScheduledInvestigationForm(
               formApi.options.defaultValues?.slackChannel ?? null
             )
           : {};
-        const config = await saveConfig(parsed, slackChannelChange);
+        const fields = {
+          ...slackChannelChange,
+          cronSchedules: parsed.crontabs.map(crontab => ({
+            crontab,
+            timezone: parsed.timezone,
+          })),
+          environments: parsed.environment ? [parsed.environment] : [],
+          projectIds: parsed.projects.allProjects
+            ? [ALL_ACCESS_PROJECTS]
+            : parsed.projects.projectIds.map(Number),
+          serviceAccount: {
+            scopes: parsed.scopes,
+            // An automation scoped to all projects needs a service account that reaches them
+            projectIds: getServiceAccountProjectIds(
+              parsed.serviceAccountProjects,
+              parsed.projects
+            ).map(Number),
+            allProjects:
+              parsed.projects.allProjects || parsed.serviceAccountProjects.allProjects,
+          },
+        };
+        const config = await saveConfig(
+          props.mode === 'create'
+            ? {
+                ...fields,
+                enabled: parsed.enabled,
+                strategy: 'scheduled_investigation',
+                name: parsed.name,
+              }
+            : {...fields, name: props.name}
+        );
         if (props.mode === 'edit') {
+          props.onSaved();
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
