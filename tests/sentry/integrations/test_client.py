@@ -1,10 +1,15 @@
 import errno
 import os
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from unittest import TestCase, mock
 
+import boto3
 import orjson
 import pytest
 import responses
+from botocore.stub import Stubber
+from cryptography.fernet import Fernet
 from django.test import override_settings
 from requests import Response
 from requests.exceptions import ConnectionError, HTTPError, Timeout
@@ -18,8 +23,12 @@ from sentry.integrations.aws.client import (
     AWS_STATUS_CONNECTED,
     AWS_STATUS_ERROR,
     AWS_VERIFICATION_MESSAGE,
+    SEER_SESSION_POLICY,
+    AwsRoleAccessError,
+    AwsVerifyConnectionResult,
     build_cloudformation_template,
     get_mcp_url,
+    issue_seer_session,
     parse_role_arn,
     verify_aws_connection,
 )
@@ -34,7 +43,6 @@ from sentry.shared_integrations.exceptions import (
 )
 from sentry.shared_integrations.response.base import BaseApiResponse
 from sentry.testutils.helpers.options import override_options
-from sentry.utils import jwt
 
 
 class ApiClientTest(TestCase):
@@ -497,7 +505,8 @@ class ApiClientTest(TestCase):
             )
 
 
-AWS_TEST_SIGNING_KEY = "test-aws-contract-key-at-least-32-bytes"
+AWS_TEST_ENCRYPT_KEY = Fernet.generate_key().decode()
+AWS_TEST_EXPIRATION = datetime(2030, 1, 1, tzinfo=UTC)
 AWS_TEST_ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
 AWS_TEST_PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
 AWS_TEST_EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
@@ -550,104 +559,246 @@ def test_aws_mcp_url_rejects_unsupported_regions(region: str) -> None:
         get_mcp_url(region)
 
 
-@override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN})
-@override_settings(SEER_API_SHARED_SECRET=AWS_TEST_SIGNING_KEY)
-def test_aws_connection_requires_correct_external_id() -> None:
-    with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
-        verify.return_value = mock.Mock(status=200, data=b'{"connection_status":"connected"}')
-        result = verify_aws_connection(
-            AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
-        )
-    assert result == {
-        "connection_status": AWS_STATUS_CONNECTED,
-        "error_detail": None,
-        "verified_principal_arn": AWS_TEST_PRINCIPAL_ARN,
-    }
-    assert verify.call_args.args[1] == "/v1/monitoring-providers/aws/verify-connection"
-    assert verify.call_args.kwargs["retries"] == 0
-    handoff = orjson.loads(verify.call_args.kwargs["body"])
-    claims = jwt.decode(
-        handoff.pop("signed_runtime_contract"),
-        AWS_TEST_SIGNING_KEY,
-        audience="seer.aws.verify.v1",
-        require_exp=False,
+@pytest.fixture
+def aws_sts() -> Iterator[Stubber]:
+    client = boto3.client(
+        "sts",
+        region_name="us-east-1",
+        aws_access_key_id="source",
+        aws_secret_access_key="source-secret",
     )
-    assert claims["organization_id"] == 42
-    assert claims["connection"] == handoff
-    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
-    role = template["Resources"]["SeerRole"]["Properties"]
-    assert (
-        claims["contract"]["telemetry_actions"]
-        == role["Policies"][0]["PolicyDocument"]["Statement"][0]["Action"]
-    )
-    assert claims["contract"]["customer_role_path"] == role["Path"]
-    assert handoff == {
-        "role_arn": AWS_TEST_ROLE_ARN,
-        "external_id": AWS_TEST_EXTERNAL_ID,
-        "region": "us-east-1",
-        "principal_arn": AWS_TEST_PRINCIPAL_ARN,
-    }
+    with (
+        Stubber(client) as stubber,
+        mock.patch("sentry.integrations.aws.client.boto3.client", return_value=client),
+        override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN}),
+        override_settings(SEER_GHE_ENCRYPT_KEY=AWS_TEST_ENCRYPT_KEY),
+    ):
+        yield stubber
+        stubber.assert_no_pending_responses()
 
 
-@pytest.mark.parametrize(
-    "payload,message",
-    [
-        (
-            {"connection_status": "error", "error_code": "external_id_not_enforced"},
-            AWS_EXTERNAL_ID_MESSAGE,
-        ),
-        (
-            {"connection_status": "error", "error_code": "role_access_denied"},
-            AWS_ROLE_ACCESS_MESSAGE,
-        ),
-        (
-            {"connection_status": "error", "error_code": "telemetry_access_denied"},
-            AWS_VERIFICATION_MESSAGE,
-        ),
-        (
-            {"connection_status": "error", "error_code": "private diagnostic"},
-            AWS_VERIFICATION_MESSAGE,
-        ),
-        # A reachable Seer answering nonsense is a failed verification with the
-        # generic fixed message; Seer's text never reaches the result.
-        ({}, AWS_VERIFICATION_MESSAGE),
-    ],
-)
-@override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN})
-@override_settings(SEER_API_SHARED_SECRET=AWS_TEST_SIGNING_KEY)
-def test_aws_connection_reports_failed_verification(payload: dict[str, str], message: str) -> None:
-    with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
-        verify.return_value = mock.Mock(status=200, data=orjson.dumps(payload))
-        result = verify_aws_connection(
-            AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
-        )
-    assert result == {
+@pytest.fixture
+def aws_seer() -> Iterator[mock.Mock]:
+    with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as seer:
+        seer.return_value = mock.Mock(status=200, data=b'{"connection_status":"connected"}')
+        yield seer
+
+
+def _aws_caller(
+    sts: Stubber, arn: str = "arn:aws:sts::987654321098:assumed-role/SeerWorkload/runtime"
+) -> None:
+    sts.add_response(
+        "get_caller_identity", {"Arn": arn, "Account": "987654321098", "UserId": "source"}, {}
+    )
+
+
+def _aws_assume(sts: Stubber) -> None:
+    """The only assumption that may succeed: the stored external ID under the session policy."""
+    sts.add_response(
+        "assume_role",
+        {
+            "Credentials": {
+                "AccessKeyId": "ASIATEMPORARYEXAMPLE1",
+                "SecretAccessKey": "synthetic-secret-key",
+                "SessionToken": "synthetic-session-token",
+                "Expiration": AWS_TEST_EXPIRATION,
+            }
+        },
+        {
+            "RoleArn": AWS_TEST_ROLE_ARN,
+            "RoleSessionName": "SentrySeerTelemetry",
+            "DurationSeconds": 900,
+            "ExternalId": AWS_TEST_EXTERNAL_ID,
+            "Policy": SEER_SESSION_POLICY,
+        },
+    )
+
+
+def _aws_decrypt(encrypted_session: str) -> dict[str, str]:
+    return orjson.loads(Fernet(AWS_TEST_ENCRYPT_KEY.encode()).decrypt(encrypted_session.encode()))
+
+
+def _aws_verify() -> AwsVerifyConnectionResult:
+    return verify_aws_connection(
+        AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
+    )
+
+
+def _aws_error(message: str) -> AwsVerifyConnectionResult:
+    return {
         "connection_status": AWS_STATUS_ERROR,
         "error_detail": message,
         "verified_principal_arn": AWS_TEST_PRINCIPAL_ARN,
     }
 
 
+def test_aws_session_policy_is_the_template_policy_and_nothing_else() -> None:
+    template = build_cloudformation_template(AWS_TEST_PRINCIPAL_ARN, AWS_TEST_EXTERNAL_ID)
+    actions = template["Resources"]["SeerRole"]["Properties"]["Policies"][0]["PolicyDocument"][
+        "Statement"
+    ][0]["Action"]
+    assert orjson.loads(SEER_SESSION_POLICY)["Statement"] == [
+        {"Effect": "Allow", "Action": actions, "Resource": "*"},
+        {"Effect": "Deny", "NotAction": actions, "Resource": "*"},
+    ]
+    # STS rejects a longer inline session policy.
+    assert len(SEER_SESSION_POLICY) <= 2048
+
+
+def test_aws_connection_verifies_trust_here_and_telemetry_through_seer(
+    aws_sts: Stubber, aws_seer: mock.Mock
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+
+    assert _aws_verify() == {
+        "connection_status": AWS_STATUS_CONNECTED,
+        "error_detail": None,
+        "verified_principal_arn": AWS_TEST_PRINCIPAL_ARN,
+    }
+    assert aws_seer.call_args.args[1] == "/v1/monitoring-providers/aws/verify-connection"
+    assert aws_seer.call_args.kwargs["retries"] == 0
+    assert aws_seer.call_args.kwargs["viewer_context"] == {"organization_id": 42}
+    body = orjson.loads(aws_seer.call_args.kwargs["body"])
+    assert body.keys() == {"region", "encrypted_session"}
+    assert body["region"] == "us-east-1"
+    # Seer receives a session, never the role or its external ID.
+    assert _aws_decrypt(body["encrypted_session"]) == {
+        "access_key_id": "ASIATEMPORARYEXAMPLE1",
+        "secret_access_key": "synthetic-secret-key",
+        "session_token": "synthetic-session-token",
+        "expiration": AWS_TEST_EXPIRATION.isoformat(),
+    }
+
+
+def test_aws_connection_reports_a_role_that_cannot_be_assumed(
+    aws_sts: Stubber, aws_seer: mock.Mock
+) -> None:
+    _aws_caller(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied", "private diagnostic")
+    assert _aws_verify() == _aws_error(AWS_ROLE_ACCESS_MESSAGE)
+    aws_seer.assert_not_called()
+
+
+@pytest.mark.parametrize("accepts_missing_external_id", [True, False])
+def test_aws_connection_requires_the_role_to_enforce_the_external_id(
+    aws_sts: Stubber, aws_seer: mock.Mock, accepts_missing_external_id: bool
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    if not accepts_missing_external_id:
+        aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_sts.add_response("assume_role", {})
+    assert _aws_verify() == _aws_error(AWS_EXTERNAL_ID_MESSAGE)
+    aws_seer.assert_not_called()
+
+
+@pytest.mark.parametrize("failed_call", ["get_caller_identity", "assume_role", "negative_check"])
+def test_aws_throttling_proves_nothing_about_the_role(
+    aws_sts: Stubber, aws_seer: mock.Mock, failed_call: str
+) -> None:
+    if failed_call == "get_caller_identity":
+        aws_sts.add_client_error("get_caller_identity", "Throttling")
+    else:
+        _aws_caller(aws_sts)
+        if failed_call == "negative_check":
+            _aws_assume(aws_sts)
+        aws_sts.add_client_error("assume_role", "Throttling", "private diagnostic")
+    with pytest.raises(IntegrationError) as excinfo:
+        _aws_verify()
+    assert "private diagnostic" not in str(excinfo.value.message)
+    aws_seer.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "caller",
+    [
+        "arn:aws:iam::987654321098:user/SeerWorkload",
+        "arn:aws:sts::111111111111:assumed-role/SeerWorkload/runtime",
+        "arn:aws:sts::987654321098:assumed-role/WrongRole/runtime",
+    ],
+)
+def test_aws_rejects_ambient_credentials_for_another_principal(
+    aws_sts: Stubber, aws_seer: mock.Mock, caller: str
+) -> None:
+    _aws_caller(aws_sts, caller)
+    with pytest.raises(IntegrationConfigurationError, match="not configured"):
+        _aws_verify()
+    with pytest.raises(IntegrationConfigurationError, match="not configured"):
+        _aws_caller(aws_sts, caller)
+        issue_seer_session(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    aws_seer.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"connection_status": "error"},
+        {"connection_status": "error", "error_detail": "private diagnostic"},
+        # A reachable Seer answering nonsense is a failed verification with the
+        # generic fixed message; Seer's text never reaches the result.
+        {},
+    ],
+)
+def test_aws_connection_reports_failed_telemetry_read(
+    aws_sts: Stubber, aws_seer: mock.Mock, payload: dict[str, str]
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_seer.return_value = mock.Mock(status=200, data=orjson.dumps(payload))
+    assert _aws_verify() == _aws_error(AWS_VERIFICATION_MESSAGE)
+
+
 @pytest.mark.parametrize("status,data", [(404, b""), (503, b""), (200, b"not json"), (200, b"[]")])
-@override_options({"aws-seer.principal-arn": AWS_TEST_PRINCIPAL_ARN})
-@override_settings(SEER_API_SHARED_SECRET=AWS_TEST_SIGNING_KEY)
-def test_aws_connection_fails_closed_for_unavailable_seer(status: int, data: bytes) -> None:
-    with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
-        verify.return_value = mock.Mock(status=status, data=data)
-        with pytest.raises(IntegrationError, match=AWS_VERIFICATION_MESSAGE):
-            verify_aws_connection(
-                AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
-            )
+def test_aws_connection_fails_closed_for_unavailable_seer(
+    aws_sts: Stubber, aws_seer: mock.Mock, status: int, data: bytes
+) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    aws_seer.return_value = mock.Mock(status=status, data=data)
+    with pytest.raises(IntegrationError, match=AWS_VERIFICATION_MESSAGE):
+        _aws_verify()
 
 
-@override_options({"aws-seer.principal-arn": ""})
-def test_aws_connection_requires_sentry_workload_configuration() -> None:
-    with mock.patch("sentry.integrations.aws.client.make_signed_seer_api_request") as verify:
+@pytest.mark.parametrize(
+    "missing",
+    [{"aws-seer.principal-arn": ""}, {"SEER_GHE_ENCRYPT_KEY": ""}],
+)
+def test_aws_requires_sentry_workload_configuration(
+    aws_sts: Stubber, aws_seer: mock.Mock, missing: dict[str, str]
+) -> None:
+    unset = (
+        override_settings(**missing)
+        if "SEER_GHE_ENCRYPT_KEY" in missing
+        else (override_options(missing))
+    )
+    with unset:
         with pytest.raises(IntegrationConfigurationError, match="not configured"):
-            verify_aws_connection(
-                AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1", organization_id=42
-            )
-        verify.assert_not_called()
+            _aws_verify()
+        with pytest.raises(IntegrationConfigurationError, match="not configured"):
+            issue_seer_session(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    aws_seer.assert_not_called()
+
+
+def test_aws_issues_seer_an_encrypted_session(aws_sts: Stubber) -> None:
+    _aws_caller(aws_sts)
+    _aws_assume(aws_sts)
+    session = issue_seer_session(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
+    assert session["expires"] == int(AWS_TEST_EXPIRATION.timestamp())
+    assert _aws_decrypt(session["encrypted_session"])["session_token"] == "synthetic-session-token"
+
+
+def test_aws_issues_no_session_once_the_role_refuses_sentry(aws_sts: Stubber) -> None:
+    _aws_caller(aws_sts)
+    aws_sts.add_client_error("assume_role", "AccessDenied")
+    with pytest.raises(AwsRoleAccessError):
+        issue_seer_session(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
 
 
 def test_aws_cloudformation_provisions_scoped_machine_identity() -> None:

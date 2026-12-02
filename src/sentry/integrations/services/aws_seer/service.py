@@ -12,9 +12,9 @@ from sentry.silo.base import SiloMode
 
 class AwsSeerService(RpcService):
     """
-    Seer runs in each cell, so each cell has its own AWS workload identity. This
-    service only exposes that identity to control-silo setup code for the
-    CloudFormation template; role verification never crosses silos through RPC.
+    Each cell assumes customer roles for its own Seer, with its own AWS workload
+    identity. This service only exposes that identity to control-silo setup code for
+    the CloudFormation template; role verification never crosses silos through RPC.
     It runs in the organization's cell via its cell-silo verify-connection endpoint.
     """
 
@@ -30,7 +30,7 @@ class AwsSeerService(RpcService):
     @cell_rpc_method(resolve=ByOrganizationId())
     @abstractmethod
     def get_principal_arn(self, *, organization_id: int) -> str | None:
-        """The ARN of the cell's Seer workload role, or None if the cell has not configured one."""
+        """The ARN of the cell's AWS workload role, or None if the cell has not configured one."""
 
 
 aws_seer_service = AwsSeerService.create_delegation()

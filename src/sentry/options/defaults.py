@@ -1081,8 +1081,9 @@ register("gcp.client-id", flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE
 register("gcp.client-secret", flags=FLAG_CREDENTIAL | FLAG_PRIORITIZE_DISK)
 
 # AWS MCP Integration
-# Must match Seer's AWS_SEER_WORKLOAD_ROLE_ARN. Seer independently verifies its
-# SDK/workload-federation identity; setting this option does not configure credentials.
+# The IAM role this cell's AWS SDK credential chain resolves to, which customer roles
+# trust. Sentry checks its caller identity against this before assuming a customer
+# role; setting this option does not configure credentials.
 register("aws-seer.principal-arn", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # AWS Lambda Integration

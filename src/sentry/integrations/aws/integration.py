@@ -19,8 +19,8 @@ from sentry.integrations.aws.client import (
     AWS_STATUS_UNVERIFIED,
     AwsVerifyConnectionResult,
     build_cloudformation_template,
-    build_role_handoff,
     get_mcp_url,
+    issue_seer_session,
     parse_role_arn,
 )
 from sentry.integrations.aws.serializers import (
@@ -47,7 +47,7 @@ from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.aws_seer import aws_seer_service
-from sentry.integrations.services.integration import integration_service
+from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.locks import locks
 from sentry.models.organization import Organization
@@ -58,8 +58,12 @@ from sentry.seer.agent.monitoring_providers import (
     OrgMonitoringProvider,
     org_monitoring_provider_registry,
 )
-from sentry.seer.sentry_data_models import AwsAssumeRoleConnectionData
-from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.seer.sentry_data_models import (
+    AwsAssumeRoleConnectionData,
+    RefreshMonitoringProviderTokenErrorResponse,
+    RefreshMonitoringProviderTokenSuccessResponse,
+)
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +87,7 @@ metadata = IntegrationMetadata(
 
 
 def get_cell_principal_arn(organization_id: int) -> str:
-    """The Seer workload role in the organization's cell, which customer roles must trust."""
+    """The workload role of the organization's cell, which customer roles must trust."""
     principal_arn = aws_seer_service.get_principal_arn(organization_id=organization_id)
     if principal_arn is None:
         raise NotFound(AWS_NOT_CONFIGURED_MESSAGE)
@@ -345,9 +349,10 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
             return False
         return _connection_status(org_integration.config, organization.id) == AWS_STATUS_CONNECTED
 
-    def build_connection(
+    def _verified_role(
         self, organization: Organization
-    ) -> list[AwsAssumeRoleConnectionData] | None:
+    ) -> tuple[RpcIntegration, Mapping[str, Any]] | None:
+        """The active integration and its config, if Seer may use the role it names."""
         if not features.has("organizations:integrations-aws", organization):
             return None
         active = integration_service.organization_context(
@@ -359,34 +364,62 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
         config = org_integration.config
         if _connection_status(config, organization.id) != AWS_STATUS_CONNECTED:
             return None
-        role_arn = config.get("role_arn")
-        external_id = config.get("external_id")
-        region = config.get("region")
-        if not role_arn or not external_id or region not in AWS_MCP_REGIONS:
+        if (
+            not config.get("role_arn")
+            or not config.get("external_id")
+            or config.get("region") not in AWS_MCP_REGIONS
+        ):
             logger.error(
                 "seer.monitoring_providers.aws_integration_invalid",
                 extra={"organization_id": organization.id, "integration_id": integration.id},
             )
             return None
-        try:
-            handoff = build_role_handoff(
-                role_arn,
-                external_id,
-                region,
-                config["verified_principal_arn"],
-                organization_id=organization.id,
-                purpose="run",
-            )
-        except IntegrationConfigurationError:
-            logger.exception(
-                "seer.monitoring_providers.aws_identity_invalid",
-                extra={"organization_id": organization.id, "integration_id": integration.id},
-            )
+        return integration, config
+
+    def build_connection(
+        self, organization: Organization
+    ) -> list[AwsAssumeRoleConnectionData] | None:
+        verified = self._verified_role(organization)
+        if verified is None:
             return None
+        integration, config = verified
+        # No role is assumed here: most runs never query AWS. Seer asks for a
+        # session through `issue_credentials` when it does.
         return [
             AwsAssumeRoleConnectionData(
                 provider_key=self.provider_key,
-                url=get_mcp_url(region),
-                **handoff,
+                url=get_mcp_url(config["region"]),
+                region=config["region"],
+                integration_id=integration.id,
             )
         ]
+
+    def issue_credentials(
+        self, organization_id: int, integration_id: int
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
+    ):
+        try:
+            organization = Organization.objects.get_from_cache(id=organization_id)
+        except Organization.DoesNotExist:
+            return RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
+        verified = self._verified_role(organization)
+        if verified is None or verified[0].id != integration_id:
+            return RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
+        _, config = verified
+        try:
+            session = issue_seer_session(
+                config["role_arn"], config["external_id"], config["region"]
+            )
+        except IntegrationError:
+            logger.warning(
+                "seer.monitoring_providers.aws_session_failed",
+                extra={"organization_id": organization_id, "integration_id": integration_id},
+                exc_info=True,
+            )
+            return RefreshMonitoringProviderTokenErrorResponse(error="refresh_failed")
+        return RefreshMonitoringProviderTokenSuccessResponse(
+            encrypted_auth_headers={},
+            expires=session["expires"],
+            encrypted_aws_session=session["encrypted_session"],
+        )

@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
 import pytest
+from botocore.exceptions import ClientError
+from cryptography.fernet import Fernet
 from django.http.response import HttpResponse
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.exceptions import ValidationError
 from urllib3.response import HTTPResponse
 
+from sentry import options
 from sentry.integrations.aws.client import (
     AWS_NOT_CONFIGURED_MESSAGE,
     AWS_ROLE_ACCESS_MESSAGE,
@@ -847,16 +851,34 @@ class AwsApiPipelineTest(APITestCase):
             integration__external_id=str(self.organization.id),
         )
 
-    def _verification_receipt(self, role_arn: str, result: dict[str, Any]) -> str:
+    def _verification_receipt(self, role_arn: str, *, assumable: bool = True) -> str:
+        """Verify through the cell endpoint, faking only AWS STS and Seer."""
         url = reverse(
             "sentry-api-0-organization-monitoring-provider-aws-verify-connection",
             args=[self.organization.slug],
         )
+        principal_arn = options.get("aws-seer.principal-arn")
+        workload = f"{principal_arn.split(':')[4]}:assumed-role/{principal_arn.rsplit('/', 1)[1]}"
+        denied = ClientError({"Error": {"Code": "AccessDenied"}}, "AssumeRole")
+        session = {
+            "Credentials": {
+                "AccessKeyId": "ASIATEMPORARYEXAMPLE1",
+                "SecretAccessKey": "synthetic-secret-key",
+                "SessionToken": "synthetic-session-token",
+                "Expiration": datetime(2030, 1, 1, tzinfo=UTC),
+            }
+        }
+        sts = MagicMock()
+        sts.get_caller_identity.return_value = {"Arn": f"arn:aws:sts::{workload}/cell"}
+        # Only the stored external ID is accepted, as the trust policy requires.
+        sts.assume_role.side_effect = [session, denied, denied] if assumable else [denied]
         with (
             assume_test_silo_mode(SiloMode.CELL),
+            override_settings(SEER_GHE_ENCRYPT_KEY=Fernet.generate_key().decode()),
+            patch("sentry.integrations.aws.client.boto3.client", return_value=sts),
             patch(
                 "sentry.integrations.aws.client.make_signed_seer_api_request",
-                return_value=HTTPResponse(status=200, body=orjson.dumps(result)),
+                return_value=HTTPResponse(status=200, body=b'{"connection_status":"connected"}'),
             ),
         ):
             response = self.client.post(
@@ -900,9 +922,8 @@ class AwsApiPipelineTest(APITestCase):
         }
         assert not Integration.objects.filter(provider="aws").exists()
 
-        connected = {"connection_status": "connected", "error_detail": None}
         other_receipt = self._verification_receipt(
-            "arn:aws:iam::123456789012:role/sentry-seer/Other", connected
+            "arn:aws:iam::123456789012:role/sentry-seer/Other"
         )
         # Even an authentic receipt is not valid for a different role.
         error = self._submit_role(
@@ -911,7 +932,7 @@ class AwsApiPipelineTest(APITestCase):
         assert "verify" in error["data"]["detail"]
 
         with freeze_time("2024-01-01T00:00:00Z"):
-            expired = self._verification_receipt(self.role_arn, connected)
+            expired = self._verification_receipt(self.role_arn)
         for invalid in [expired, other_receipt + "invalid"]:
             self._step(status_code=400, verificationReceipt=invalid)
         assert not Integration.objects.filter(provider="aws").exists()
@@ -919,7 +940,7 @@ class AwsApiPipelineTest(APITestCase):
         # The verification step records the outcome of the cell-silo verify-connection
         # endpoint; a customer-controlled external ID in the body is ignored.
         step = self._submit_role(
-            verificationReceipt=self._verification_receipt(self.role_arn, connected),
+            verificationReceipt=self._verification_receipt(self.role_arn),
             connectionStatus="connected",
             externalId="customer-controlled-value",
         )
@@ -945,9 +966,8 @@ class AwsApiPipelineTest(APITestCase):
     def test_install_completes_with_failed_verification_recorded(self) -> None:
         self._initialize()
         self._submit_role()
-        failure = {"connection_status": "error", "error_code": "role_access_denied"}
         step = self._submit_role(
-            verificationReceipt=self._verification_receipt(self.role_arn, failure),
+            verificationReceipt=self._verification_receipt(self.role_arn, assumable=False),
             connectionStatus="connected",
             errorDetail=None,
         )
@@ -964,17 +984,14 @@ class AwsApiPipelineTest(APITestCase):
     def test_receipt_requires_the_current_cell_principal(self) -> None:
         self._initialize()
         self._submit_role()
-        connected = {"connection_status": "connected"}
-        receipt = self._verification_receipt(self.role_arn, connected)
+        receipt = self._verification_receipt(self.role_arn)
         replacement = "arn:aws:iam::987654321098:role/ReplacementWorkload"
         with self.options({"aws-seer.principal-arn": replacement}):
             error = self._step(status_code=400, verificationReceipt=receipt)
             assert "workload role changed" in error["data"]["detail"]
             assert not Integration.objects.filter(provider="aws").exists()
 
-            step = self._step(
-                verificationReceipt=self._verification_receipt(self.role_arn, connected)
-            )
+            step = self._step(verificationReceipt=self._verification_receipt(self.role_arn))
             assert step["data"]["configData"]["connection_status"] == "connected"
             assert self._org_integration().config["verified_principal_arn"] == replacement
 
