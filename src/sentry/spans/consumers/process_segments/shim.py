@@ -16,6 +16,7 @@ from sentry.spans.consumers.process_segments.types import (
     Attribute,
     CompatibleSpan,
     attribute_value,
+    get_attribute_from_span,
     get_span_op,
 )
 from sentry.utils import json, metrics
@@ -264,7 +265,13 @@ def _extract_attribute_values(
     values_by_field_name = {}
 
     for attribute_name, field_name in attribute_to_field_map.items():
-        value = attribute_value(segment_span, attribute_name)
+        attribute_dict = get_attribute_from_span(segment_span, attribute_name)
+        if not attribute_dict:
+            continue
+
+        value = _get_attribute_value_as_expected_type_if_possible(
+            segment_span, attribute_dict, attribute_name
+        )
         if value or value in FALSY_ATTRIBUTE_VALUE_ALLOWLIST:
             if attribute_name.startswith("sentry.event.serialized_"):
                 try:
