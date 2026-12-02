@@ -192,6 +192,25 @@ application preferences, without a React subtree's overrides.
 the minimum is one millisecond, and `precision` controls decimal places.
 Month and year conversions remain approximate elapsed durations.
 
+## Overlays
+
+`openModal()`, `openConfirmModal()`, `toast()`, and `useDrawer().openDrawer()`
+render into hosts that the app mounts once. `ScrapsProvider` mounts all three;
+without it these calls do nothing, and development builds log a warning.
+
+```tsx
+import {ScrapsProvider} from '@sentry/scraps/provider';
+
+<ThemeProvider theme={lightTheme}>
+  <ScrapsProvider>
+    <App />
+  </ScrapsProvider>
+</ThemeProvider>;
+```
+
+To close overlays on navigation, wrap it in `OverlayContextProvider` from
+`@sentry/scraps/overlayContext` with the current `location`.
+
 ## Prepare a release
 
 Run the `Release` GitHub workflow and select the `static/packages/scraps` workspace.
