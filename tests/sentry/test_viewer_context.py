@@ -228,10 +228,7 @@ class TestViewerContextScope:
 class TestObserve:
     @pytest.fixture(autouse=True)
     def patch_metrics(self) -> Iterator[mock.MagicMock]:
-        with (
-            mock.patch("sentry.viewer_context.random", return_value=0.0),
-            mock.patch("sentry.viewer_context.sentry_sdk.metrics.count") as m,
-        ):
+        with mock.patch("sentry.viewer_context.sentry_sdk.metrics.count") as m:
             yield m
 
     def _tags(self, m: mock.MagicMock) -> dict[str, object]:
@@ -252,7 +249,6 @@ class TestObserve:
             "has_user_id": "false",
             "has_org_id": "false",
             "expected": "true",
-            "sentry.client_sample_rate": 0.001,
         }
 
     def test_with_context_tags_actor_and_presence_flags(

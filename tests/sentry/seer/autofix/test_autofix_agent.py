@@ -950,7 +950,12 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
         )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "api.group_ai_autofix", "step": "code_changes", "outcome": "success"}
+            {
+                "referrer": "api.group_ai_autofix",
+                "step": "code_changes",
+                "outcome": "success",
+                "reason": "none",
+            }
         ]
 
     def test_counts_declined_when_no_quota(
@@ -975,6 +980,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
                 "outcome": "declined",
+                "reason": "no_quota",
             }
         ]
 
@@ -1004,6 +1010,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
                 "referrer": "issue_summary.post_process_fixability",
                 "step": "root_cause",
                 "outcome": "declined",
+                "reason": "out_of_credits",
             }
         ]
 
@@ -1027,7 +1034,7 @@ class TestTriggerAutofixAgentAttemptMetric(TestCase):
             )
 
         assert _trigger_attempts(mock_incr) == [
-            {"referrer": "slack", "step": "code_changes", "outcome": "error"}
+            {"referrer": "slack", "step": "code_changes", "outcome": "error", "reason": "none"}
         ]
 
 
@@ -1622,6 +1629,7 @@ class TestTriggerCodingAgentHandoff(TestCase):
                     data={
                         "headline": "Checkout crashes on empty carts",
                         "cause": "The total is read before the cart loads.",
+                        "details": "`get_total` in cart.py reads `items` before `load` sets it.",
                         "relevant_repos": ["owner/relevant-repo", "owner/other-repo"],
                     },
                     reason="test",
@@ -1646,6 +1654,9 @@ class TestTriggerCodingAgentHandoff(TestCase):
         assert "## Root Cause Analysis" in call_kwargs["prompt"]
         assert "Checkout crashes on empty carts" in call_kwargs["prompt"]
         assert "The total is read before the cart loads." in call_kwargs["prompt"]
+        assert (
+            "`get_total` in cart.py reads `items` before `load` sets it." in call_kwargs["prompt"]
+        )
 
     @patch("sentry.seer.autofix.autofix_agent.SeerAgentClient")
     def test_single_run_handoff_skips_relevant_repos_the_project_lacks(

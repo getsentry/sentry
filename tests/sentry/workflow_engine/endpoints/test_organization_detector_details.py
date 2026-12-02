@@ -43,7 +43,6 @@ from sentry.workflow_engine.models import (
     DataSource,
     DataSourceDetector,
     Detector,
-    Workflow,
 )
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.models.detector_workflow import DetectorWorkflow
@@ -52,12 +51,16 @@ from sentry.workflow_engine.types import (
     DetectorPriorityLevel,
     FeatureGate,
     WorkflowEngineAPIOperation,
+    WorkflowSettings,
+    WorkflowType,
 )
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 from tests.sentry.workflow_engine.endpoints.test_helpers import (
     GATE_FEATURE,
+    GET_AND_PUT_ONLY_AVAILABILITY,
     assert_querysets_unchanged,
     override_detector_api_availability,
+    override_workflow_api_availability,
 )
 from tests.sentry.workflow_engine.test_base import ProjectAccessTestMixin
 
@@ -996,32 +999,38 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
                 == 1
             )
 
-    def test_update_workflows_cannot_attach_hidden_workflow(self) -> None:
-        hidden_workflow = self.create_workflow(
-            organization_id=self.organization.id, type=Workflow.Type.INBOX
+    def test_update_workflows_cannot_attach_readable_workflow_type_closed_for_list(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
         )
 
-        response = self.get_error_response(
-            self.organization.slug,
-            self.detector.id,
-            **{**self.valid_data, "workflowIds": [hidden_workflow.id]},
-            status_code=400,
-        )
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.detector.id,
+                **{**self.valid_data, "workflowIds": [inbox_workflow.id]},
+                status_code=400,
+            )
 
         assert "Some workflows do not exist" in str(response.data)
 
         assert not DetectorWorkflow.objects.filter(detector=self.detector).exists()
 
-    def test_update_workflows_keeps_hidden_workflow_connection(self) -> None:
+    def test_update_workflows_keeps_connection_to_readable_workflow_type_closed_for_list(
+        self,
+    ) -> None:
         alert_workflow = self.create_workflow(organization_id=self.organization.id)
 
-        hidden_workflow = self.create_workflow(
-            organization_id=self.organization.id, type=Workflow.Type.INBOX
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
         )
 
-        self.create_detector_workflow(detector=self.detector, workflow=hidden_workflow)
+        self.create_detector_workflow(detector=self.detector, workflow=inbox_workflow)
 
-        with outbox_runner():
+        with (
+            override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY),
+            outbox_runner(),
+        ):
             response = self.get_success_response(
                 self.organization.slug,
                 self.detector.id,
@@ -1037,7 +1046,59 @@ class OrganizationDetectorDetailsPutTest(OrganizationDetectorDetailsBaseTest):
             )
         )
 
-        assert connected_workflow_ids == {alert_workflow.id, hidden_workflow.id}
+        assert connected_workflow_ids == {alert_workflow.id, inbox_workflow.id}
+
+    def test_update_workflows_can_attach_workflow_type_open_for_list(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
+        )
+
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            outbox_runner(),
+        ):
+            response = self.get_success_response(
+                self.organization.slug,
+                self.detector.id,
+                **{**self.valid_data, "workflowIds": [inbox_workflow.id]},
+                status_code=200,
+            )
+
+        assert response.data["workflowIds"] == [str(inbox_workflow.id)]
+
+    def test_update_workflows_removes_omitted_connection_to_workflow_type_open_for_list(
+        self,
+    ) -> None:
+        alert_workflow = self.create_workflow(organization_id=self.organization.id)
+
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
+        )
+
+        self.create_detector_workflow(detector=self.detector, workflow=inbox_workflow)
+
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            outbox_runner(),
+        ):
+            self.get_success_response(
+                self.organization.slug,
+                self.detector.id,
+                workflowIds=[alert_workflow.id],
+                status_code=200,
+            )
+
+        connected_workflow_ids = set(
+            DetectorWorkflow.objects.filter(detector=self.detector).values_list(
+                "workflow_id", flat=True
+            )
+        )
+
+        assert connected_workflow_ids == {alert_workflow.id}
 
     def test_update_workflows_invalid_workflow_ids(self) -> None:
         """Test validation failure with non-existent workflow IDs"""

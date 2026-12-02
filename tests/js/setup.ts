@@ -191,6 +191,7 @@ jest.mock('@sentry/react', function sentryReact() {
     addBreadcrumb: jest.fn(),
     captureMessage: jest.fn(),
     captureException: jest.fn(),
+    captureFeedback: jest.fn(),
     showReportDialog: jest.fn(),
     getDefaultIntegrations: jest.spyOn(SentryReact, 'getDefaultIntegrations'),
     startSpan: jest.spyOn(SentryReact, 'startSpan'),
@@ -335,6 +336,8 @@ window.IntersectionObserver = class IntersectionObserver {
 };
 
 HTMLElement.prototype.setPointerCapture ??= jest.fn();
+// jsdom does no layout, so it leaves out Range#getBoundingClientRect entirely.
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 
 window.ResizeObserver = MockResizeObserver;
 

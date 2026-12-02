@@ -305,6 +305,7 @@ export type SeerExplorerResponse = {
     blocks?: Block[];
     credit_denial_reason?: SeerCreditDenialReason | null;
     failure_reason?: ExplorerFailureReason | null;
+    input_revision?: number | null;
     owner_user_id?: number | null;
     pending_user_input?: PendingUserInput | null;
     repo_pr_states?: Record<string, RepoPRState>;

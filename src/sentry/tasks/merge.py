@@ -163,6 +163,17 @@ def merge_groups(
             "group.malformed.invalid_id",
             extra={"transaction_id": transaction_id, "old_object_ids": from_object_ids},
         )
+        if operation_id is not None:
+            project_id = IssueMergeOperation.objects.values_list(
+                "project_id", flat=True
+            ).get_or_none(id=operation_id)
+            if project_id is not None:
+                record_progress(
+                    IssueMergeOperation,
+                    project_id,
+                    operation_id,
+                    status=OperationStatus.NEEDS_ATTENTION,
+                )
         return False
 
     if killswitch_matches_context(

@@ -193,7 +193,7 @@ export function FiltersBar({
         [DashboardFilterKeys.GLOBAL_FILTER]: activeGlobalFilters,
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   useEffect(() => {
@@ -203,7 +203,7 @@ export function FiltersBar({
     if (urlFilters && urlFilters.length > 0) {
       for (const filter of urlFilters) {
         if (!activeGlobalFilters.some(f => globalFiltersAreEqual(f, filter))) {
-          // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
+          // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect
           setActiveGlobalFilters(mergeGlobalFilters(activeGlobalFilters, urlFilters));
         }
       }
