@@ -49,7 +49,6 @@ export type InvestigationListItem = {
   title: string;
   version: number;
   orchestration?: InvestigationOrchestrationSummary | null;
-  titleGeneration?: {status: 'pending' | 'running' | 'completed' | 'failed' | null};
   trigger?: InvestigationTrigger | null;
   workflowStatus?: WorkflowReport['status'];
 };
@@ -213,11 +212,6 @@ export type InvestigationDetail = InvestigationListItem & {
   };
   workflowLaunch?: {detail: string; status: 'starting' | 'unconfirmed' | 'failed'};
   workflowReport?: WorkflowReport;
-};
-
-export type InvestigationTitleGeneration = {
-  preview: string | null;
-  status: 'pending' | 'running' | 'completed' | 'failed' | null;
 };
 
 export type MetricOpenPeriodInvestigationSource = {

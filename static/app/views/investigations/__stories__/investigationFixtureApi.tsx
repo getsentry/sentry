@@ -32,7 +32,6 @@ import type {
   InvestigationListItem,
   InvestigationOrchestration,
   InvestigationOrchestrationCommand,
-  InvestigationTitleGeneration,
 } from 'sentry/views/investigations/types';
 
 import {commentStoryAuthors} from './commentStoryFixtures';
@@ -57,7 +56,6 @@ type InvestigationFixtureApiProps = {
   /** Agentic run state, keyed by investigation id. */
   orchestration?: Record<string, InvestigationOrchestration>;
   pageLinks?: string;
-  titleGenerations?: Record<string, InvestigationTitleGeneration>;
 };
 
 type FixtureApiConfig = Omit<InvestigationFixtureApiProps, 'children'> & {
@@ -99,7 +97,6 @@ export function InvestigationFixtureApi({
   openMembership = true,
   orchestration = {},
   pageLinks,
-  titleGenerations = {},
 }: InvestigationFixtureApiProps) {
   const outerOrganization = useOrganization();
   const viewer = useStoryViewer();
@@ -127,7 +124,6 @@ export function InvestigationFixtureApi({
       openMembership,
       orchestration,
       pageLinks,
-      titleGenerations,
       viewer,
     })
   );
@@ -268,7 +264,6 @@ type FixtureState = {
   executions: Map<string, InvestigationExecutionDetail>;
   list: InvestigationListItem[];
   orchestration: Map<string, InvestigationOrchestration>;
-  titleGenerations: Map<string, InvestigationTitleGeneration>;
   viewer: AvatarUser;
   pageLinks?: string;
 };
@@ -316,12 +311,6 @@ function createFixtureState(config: FixtureApiConfig): FixtureState {
       Object.entries(config.executions ?? {}).map(([key, execution]) => [
         key,
         cloneFixture(execution),
-      ])
-    ),
-    titleGenerations: new Map(
-      Object.entries(config.titleGenerations ?? {}).map(([key, generation]) => [
-        key,
-        cloneFixture(generation),
       ])
     ),
     viewer: config.viewer,
@@ -498,18 +487,6 @@ function handleFixtureRequest(
       ),
     });
     return {body: {actionRequest: cloneFixture(applied)}};
-  }
-
-  if (parts[1] === 'title-generation' && method === 'GET') {
-    const detail = getFixtureDetail(state, investigationId);
-    return {
-      body: cloneFixture(
-        state.titleGenerations.get(investigationId) ?? {
-          status: detail.titleGeneration?.status ?? null,
-          preview: null,
-        }
-      ),
-    };
   }
 
   if (parts[1] === 'comments' && parts.length === 2 && method === 'GET') {

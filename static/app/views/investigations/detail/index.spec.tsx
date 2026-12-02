@@ -23,7 +23,6 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {
   getInvestigationDetailQueryOptions,
   investigationExecutionDetailQueryOptions,
-  investigationListQueryOptions,
   investigationOrchestrationQueryOptions,
 } from 'sentry/views/investigations/api';
 import InvestigationDetailView from 'sentry/views/investigations/detail';
@@ -59,8 +58,6 @@ const askSeerOrganization = OrganizationFixture({
   openMembership: true,
 });
 const detailUrl = '/organizations/org-slug/notebooks/investigation-1/';
-const titleGenerationUrl =
-  '/organizations/org-slug/notebooks/investigation-1/title-generation/';
 const orchestrationUrl =
   '/organizations/org-slug/investigations/investigation-1/orchestration/';
 
@@ -2260,155 +2257,6 @@ describe('Investigation detail', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders the streamed investigation title preview', async () => {
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationDetailFixture({
-        title: 'Untitled investigation',
-        titleGeneration: {status: 'running'},
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: titleGenerationUrl,
-      body: {status: 'running', preview: 'Checkout error rate spike'},
-    });
-
-    renderView();
-
-    await waitFor(() =>
-      expect(screen.getByRole('textbox', {name: 'Investigation title'})).toHaveValue(
-        'Checkout error rate spike'
-      )
-    );
-  });
-
-  it('restores the generated preview after abandoning an empty title edit', async () => {
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationDetailFixture({
-        title: 'Untitled investigation',
-        titleGeneration: {status: 'running'},
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: titleGenerationUrl,
-      body: {status: 'running', preview: 'Checkout error rate spike'},
-    });
-
-    renderView();
-
-    const titleInput = await screen.findByRole('textbox', {name: 'Investigation title'});
-    await waitFor(() => expect(titleInput).toHaveValue('Checkout error rate spike'));
-    await userEvent.clear(titleInput);
-    fireEvent.blur(titleInput);
-
-    await waitFor(() => expect(titleInput).toHaveValue('Checkout error rate spike'));
-  });
-
-  it('does not replace an investigation title that was renamed before mount', async () => {
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationDetailFixture({
-        title: 'Manually renamed investigation',
-        titleGeneration: {status: 'running'},
-      }),
-    });
-    const titleRequest = MockApiClient.addMockResponse({
-      url: titleGenerationUrl,
-      body: {status: 'running', preview: 'Generated title preview'},
-    });
-
-    renderView();
-
-    await waitFor(() => expect(titleRequest).toHaveBeenCalled());
-    expect(screen.getByRole('textbox', {name: 'Investigation title'})).toHaveValue(
-      'Manually renamed investigation'
-    );
-    expect(screen.queryByDisplayValue('Generated title preview')).not.toBeInTheDocument();
-  });
-
-  describe('renders the persisted title when completion has no preview with fake timers', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(async () => {
-      try {
-        cleanup();
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('renders the persisted title when completion has no preview', async () => {
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: InvestigationDetailFixture({
-          title: 'Untitled investigation',
-          titleGeneration: {status: 'running'},
-        }),
-      });
-      MockApiClient.addMockResponse({
-        url: titleGenerationUrl,
-        body: {status: 'running', preview: null},
-      });
-
-      const startedAt = Date.now();
-      renderView();
-      expect(
-        await screen.findByDisplayValue('Untitled investigation')
-      ).toBeInTheDocument();
-
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: InvestigationDetailFixture({
-          title: 'Mobile API Monitor False Alert',
-          summary: 'Comparison logic triggered breach',
-          summaryDescription: 'One event appeared against a zero-event baseline.',
-          titleGeneration: {status: 'completed'},
-        }),
-      });
-      MockApiClient.addMockResponse({
-        url: titleGenerationUrl,
-        body: {status: 'completed', preview: null},
-      });
-
-      await act(() => jest.advanceTimersByTimeAsync(500));
-      await waitFor(() =>
-        expect(screen.getByRole('textbox', {name: 'Investigation title'})).toHaveValue(
-          'Mobile API Monitor False Alert'
-        )
-      );
-      // Completion must refresh metadata before the independent 2s detail poll.
-      expect(Date.now() - startedAt).toBeLessThan(2000);
-      expect(screen.getByText(/Comparison logic triggered breach/)).toBeInTheDocument();
-    });
-  });
-
-  it('invalidates the investigations list when metadata generation settles', async () => {
-    const queryClient = makeTestQueryClient();
-    const listOptions = investigationListQueryOptions({organizationSlug: 'org-slug'});
-    queryClient.setQueryData(listOptions.queryKey, {headers: {}, json: []});
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationDetailFixture({
-        title: 'Untitled investigation',
-        titleGeneration: {status: 'running'},
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: titleGenerationUrl,
-      body: {status: 'completed', preview: 'Checkout error rate spike'},
-    });
-
-    renderView(organization, queryClient);
-
-    await waitFor(() =>
-      expect(queryClient.getQueryState(listOptions.queryKey)?.isInvalidated).toBe(true)
-    );
-  });
-
   it('shows a placeholder for the running block, then the results', async () => {
     const investigation = InvestigationDetailFixture();
     investigation.blocks[0] = {
@@ -3704,56 +3552,6 @@ describe('Investigation detail', () => {
         })
       )
     );
-  });
-
-  describe('polls for and displays a generated title after block execution finishes with fake timers', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(async () => {
-      try {
-        cleanup();
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('polls for and displays a generated title after block execution finishes', async () => {
-      let requestCount = 0;
-      MockApiClient.addMockResponse({
-        url: titleGenerationUrl,
-        body: {status: 'running', preview: null},
-      });
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: () => {
-          requestCount += 1;
-          return requestCount === 1
-            ? InvestigationDetailFixture({
-                title: 'Untitled Investigation',
-                titleGeneration: {status: 'running'},
-              })
-            : InvestigationDetailFixture({
-                title: 'Generated latency investigation',
-                titleGeneration: {status: 'completed'},
-              });
-        },
-      });
-
-      renderView();
-      expect(
-        await screen.findByDisplayValue('Untitled Investigation')
-      ).toBeInTheDocument();
-
-      expect(requestCount).toBe(1);
-      await act(() => jest.advanceTimersByTimeAsync(2000));
-      expect(
-        screen.getByDisplayValue('Generated latency investigation')
-      ).toBeInTheDocument();
-      expect(requestCount).toBe(2);
-    });
   });
 
   it('duplicates and opens the duplicate from the title menu', async () => {

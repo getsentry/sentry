@@ -510,16 +510,11 @@ function SeerInvestigationSection({
       const orchestrationActive =
         investigation.orchestration &&
         shouldPollInvestigationRun(investigation.orchestration.status);
-      if (
-        orchestrationActive ||
-        shouldPollInvestigationBlocks(blocks) ||
-        isTitleGenerationActive(investigation.titleGeneration?.status)
-      ) {
+      if (orchestrationActive || shouldPollInvestigationBlocks(blocks)) {
         metadataIdleSince.current = null;
         return INVESTIGATION_POLL_INTERVAL;
       }
       if (
-        investigation.titleGeneration?.status === 'failed' ||
         blocks.some(
           block =>
             block.config.autoRun === true &&
@@ -756,10 +751,6 @@ function getInvestigationStatusBlock(
     toolActivity: runStatus.toolActivity,
     startTime: runStatus.startTime,
   };
-}
-
-function isTitleGenerationActive(status: string | null | undefined) {
-  return status === 'pending' || status === 'running';
 }
 
 export function MetricIssueSeerInvestigationSection({

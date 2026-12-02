@@ -122,7 +122,6 @@ describe('MetricDetectorTriggeredSection', () => {
         id: '4567',
         summary: 'Errors rose across releases',
         summaryDescription: 'All active releases increased together.',
-        titleGeneration: {status: 'completed'},
       },
     });
     render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
@@ -159,7 +158,6 @@ describe('MetricDetectorTriggeredSection', () => {
         id: '4567',
         summary: null,
         summaryDescription: null,
-        titleGeneration: {status: 'completed'},
         orchestration: {
           phase: 'broad_scan',
           status: 'processing',
@@ -205,7 +203,6 @@ describe('MetricDetectorTriggeredSection', () => {
         id: '4567',
         summary: null,
         summaryDescription: null,
-        titleGeneration: {status: 'completed'},
         orchestration: {
           phase: 'planning',
           status: 'awaiting_input',
@@ -258,7 +255,6 @@ describe('MetricDetectorTriggeredSection', () => {
         id: '4567',
         summary: null,
         summaryDescription: null,
-        titleGeneration: {status: 'completed'},
         orchestration: {
           phase: 'completed',
           status: 'completed',
@@ -314,7 +310,6 @@ describe('MetricDetectorTriggeredSection', () => {
         id: '4567',
         summary: null,
         summaryDescription: null,
-        titleGeneration: {status: 'completed'},
         orchestration: {
           phase: 'failed',
           status: 'failed',
@@ -364,7 +359,6 @@ describe('MetricDetectorTriggeredSection', () => {
         id: '4567',
         summary: 'Errors rose across releases',
         summaryDescription: null,
-        titleGeneration: {status: 'failed'},
       },
     });
 
@@ -409,7 +403,6 @@ describe('MetricDetectorTriggeredSection', () => {
           id: '4567',
           summary: null,
           summaryDescription: null,
-          titleGeneration: {status: 'completed'},
           orchestration: {
             phase: 'broad_scan',
             status: 'processing',
@@ -480,7 +473,6 @@ describe('MetricDetectorTriggeredSection', () => {
           id: '4567',
           summary: null,
           summaryDescription: null,
-          titleGeneration: {status: null},
           blocks: [
             {
               id: 'block-1',
@@ -519,7 +511,6 @@ describe('MetricDetectorTriggeredSection', () => {
           id: '4567',
           summary: null,
           summaryDescription: null,
-          titleGeneration: {status: null},
           blocks: [
             {
               id: 'block-1',

@@ -13,7 +13,6 @@ import {shouldPollInvestigationRun} from 'sentry/views/investigations/hypotheses
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
 import {shouldPollInvestigationBlocks} from './block';
-import {isTitleGenerationActive} from './utils';
 
 export function useInvestigationDetail(investigationId: string) {
   const organization = useOrganization();
@@ -40,8 +39,7 @@ export function useInvestigationDetail(investigationId: string) {
       return isSeerWorking ||
         orchestrationActive ||
         data?.actionRequests?.some(isFollowUpPending) ||
-        shouldPollInvestigationBlocks(data?.blocks ?? []) ||
-        isTitleGenerationActive(data?.titleGeneration?.status)
+        shouldPollInvestigationBlocks(data?.blocks ?? [])
         ? 2000
         : workflowPollInterval(data);
     },
