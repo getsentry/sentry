@@ -634,6 +634,9 @@ from sentry.seer.endpoints.organization_seer_onboarding_check import Organizatio
 from sentry.seer.endpoints.organization_seer_repo_access import (
     OrganizationSeerRepoAccessEndpoint,
 )
+from sentry.seer.endpoints.organization_seer_report_llm_usage import (
+    OrganizationSeerReportLLMUsageEndpoint,
+)
 from sentry.seer.endpoints.organization_seer_rpc import OrganizationSeerRpcEndpoint
 from sentry.seer.endpoints.organization_seer_runs import OrganizationSeerRunsEndpoint
 from sentry.seer.endpoints.organization_seer_setup_check import OrganizationSeerSetupCheckEndpoint
@@ -2731,6 +2734,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/credit-check/$",
         OrganizationSeerCreditCheckEndpoint.as_view(),
         name="sentry-api-0-organization-seer-credit-check",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/seer/report-llm-usage/$",
+        OrganizationSeerReportLLMUsageEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-report-llm-usage",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/seer/monitoring-connections/$",
