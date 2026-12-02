@@ -162,6 +162,38 @@ def test_prune_preserves_lookback_boundary_and_observed_days() -> None:
     assert novelty.judge(quiet, 9.0, t).observed_days == 14.0
 
 
+def test_capped_history_counts_only_coverage_since_the_earliest_kept_episode() -> None:
+    # Hourly 2x slowdowns, plus a 9x slowdown twice a day.
+    novelty = Novelty()
+    end = T0 + timedelta(days=14)
+    observe_window(novelty, FLAPPY, T0, end)
+    for hour in range(14 * 24):
+        start = T0 + timedelta(hours=hour)
+        novelty.record(_episode(FLAPPY, start + 5 * MINUTE, 2.0))
+        if hour % 12 == 0:
+            novelty.record(_episode(FLAPPY, start + 30 * MINUTE, 9.0))
+
+    novelty.cap_history(64)
+    own = novelty.judge(_episode(FLAPPY, end, 9.0), 9.0, end)
+
+    # The kept episodes cover only the last ~2.5 days. Dividing their 9x slowdowns by all
+    # 14 observed days would make a twice-daily slowdown look unusual.
+    complete_since = novelty.state.complete_since[FLAPPY]
+    assert own.observed_days == pytest.approx((end - complete_since) / timedelta(days=1))
+    assert own.similar == 5
+    assert not own.unusual
+
+    # Peers' exposure is limited the same way; their hits are capped at 2 per observed day.
+    newcomer = SeriesKey(2, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/new")
+    episode = _episode(newcomer, end, 9.0)
+    pooled = novelty.judge(episode, 9.0, end)
+    cold = Novelty().judge(episode, 9.0, end)
+    peer_hits = min(own.similar, 2 * own.observed_days)
+    assert pooled.pooled_rate == pytest.approx(
+        (peer_hits + cold.pooled_rate) / (own.observed_days + 1)
+    )
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [

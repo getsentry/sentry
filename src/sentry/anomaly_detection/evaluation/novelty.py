@@ -154,8 +154,8 @@ class NoveltyState:
 
     history: dict[SeriesKey, list[Episode]] = field(default_factory=dict)
     coverage: dict[SeriesKey, HourlyCoverage] = field(default_factory=dict)
-    # Where a series' history became complete after older episodes were capped away;
-    # its coverage before then has no matching episodes.
+    # The start of a series' earliest episode left after cap_history dropped older ones. Its
+    # observed minutes before then are not counted, because their episodes are gone.
     complete_since: dict[SeriesKey, datetime] = field(default_factory=dict)
 
 
@@ -292,7 +292,15 @@ class Novelty:
         )
 
     def _observed_days(self, key: SeriesKey, now: datetime) -> float:
-        start = now - timedelta(days=self.cfg.lookback_days)
+        """Days `key` was observed in the lookback window while its recorded history is complete.
+
+        Coverage before `complete_since` is skipped: counting it without the episodes that
+        cap_history dropped would understate how often the series has episodes.
+        """
+        start = max(
+            now - timedelta(days=self.cfg.lookback_days),
+            self.state.complete_since.get(key, _NEVER),
+        )
         return self._covered_minutes(key, start, now) / (DAY / 60)
 
     def _covered_minutes(self, key: SeriesKey, start: datetime, end: datetime) -> int:
