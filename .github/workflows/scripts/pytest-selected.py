@@ -217,19 +217,21 @@ def run_full_shard(args: list[str], total: int, group: int) -> int:
         return int(pytest.main(args))
     artifacts = Path(".artifacts")
     artifacts.mkdir(exist_ok=True)
-    exit_code = run_planned_shard(
-        args, plan, group, len(files), artifacts / f"full-tests.shard-{group}.txt"
-    )
+    shard_file = artifacts / f"full-tests.shard-{group}.txt"
     # A filter can select none of this shard's files.
-    if exit_code == pytest.ExitCode.NO_TESTS_COLLECTED and is_filtered(args):
-        return 0
-    return exit_code
+    return run_planned_shard(args, plan, group, len(files), shard_file, is_filtered(args))
 
 
 def run_planned_shard(
-    args: list[str], plan: list[Shard], group: int, file_count: int, shard_file: Path
+    args: list[str],
+    plan: list[Shard],
+    group: int,
+    file_count: int,
+    shard_file: Path,
+    empty_ok: bool,
 ) -> int:
-    """Run this shard of a plan_full_shards plan."""
+    """Run this shard of a plan_full_shards plan. With empty_ok, a shard that
+    collects no tests passes."""
     shard = plan[group]
     print(
         f"pytest-selected: shard {group + 1}/{len(plan)} runs {len(shard.files)} of "
@@ -253,7 +255,10 @@ def run_planned_shard(
         filter(None, [os.environ.get("PYTEST_PLUGINS"), "pytest_shard_plugin"])
     )
     start_assert_rewrite_prewarm(shard_file)
-    return int(pytest.main(args))
+    exit_code = pytest.main(args)
+    if empty_ok and exit_code == pytest.ExitCode.NO_TESTS_COLLECTED:
+        return 0
+    return int(exit_code)
 
 
 def main(args: list[str]) -> int:
@@ -273,11 +278,8 @@ def main(args: list[str]) -> int:
         plan = plan_full_shards(file_weights(selected), total, SELECTED_PIECES_PER_SHARD)
         if plan is not None:
             shard_file = Path(selected_file).with_suffix(f".shard-{group}.txt")
-            exit_code = run_planned_shard(args, plan, group, len(selected), shard_file)
             # Durations are estimates, so a shard can end up with no tests.
-            if exit_code == pytest.ExitCode.NO_TESTS_COLLECTED:
-                return 0
-            return exit_code
+            return run_planned_shard(args, plan, group, len(selected), shard_file, True)
 
     counts_file = Path(selected_file).with_suffix(".counts.json")
     counts = json.loads(counts_file.read_text()) if counts_file.is_file() else {}
