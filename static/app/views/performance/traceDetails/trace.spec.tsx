@@ -1202,6 +1202,61 @@ describe('trace view', () => {
       }
     );
 
+    it('expands and collapses every row from the toolbar', async () => {
+      setupEAPTraceView();
+      mockTraceResponse({
+        body: makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'root-transaction',
+            description: 'root transaction',
+            is_transaction: true,
+            start_timestamp: 1,
+            end_timestamp: 4,
+            children: [
+              makeEAPSpan({
+                event_id: 'second-transaction',
+                description: 'second transaction',
+                is_transaction: true,
+                start_timestamp: 1,
+                end_timestamp: 2,
+                children: Array.from({length: 100}, (_, index) =>
+                  makeEAPSpan({
+                    description: `hidden span ${index}`,
+                    start_timestamp: 1,
+                    end_timestamp: 2,
+                  })
+                ),
+              }),
+              makeEAPSpan({
+                event_id: 'third-transaction',
+                description: 'third transaction',
+                is_transaction: true,
+                start_timestamp: 3,
+                end_timestamp: 4,
+              }),
+            ],
+          }),
+        ]),
+      });
+
+      render(<TraceView />, {initialRouterConfig});
+
+      const waterfall = within(await screen.findByTestId('trace-virtualized-list'));
+      expect(await waterfall.findByText('second transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Expand All'}));
+
+      expect(await waterfall.findByText('hidden span 0')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Collapse All'}));
+
+      expect(waterfall.getByText('root transaction')).toBeInTheDocument();
+      expect(waterfall.queryByText('second transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('third transaction')).not.toBeInTheDocument();
+      expect(waterfall.queryByText('hidden span 0')).not.toBeInTheDocument();
+    });
+
     it('hides nested transactions on collapse and restores their expansion states', async () => {
       setupEAPTraceView();
       mockTraceResponse({

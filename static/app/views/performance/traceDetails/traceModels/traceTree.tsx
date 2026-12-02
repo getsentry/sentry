@@ -22,6 +22,7 @@ import type {
 import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
+  isCollapsedNode,
   isEAPError,
   isEAPSpan,
   isEAPSpanNode,
@@ -1057,6 +1058,42 @@ export class TraceTree extends TraceTreeEventDispatcher {
     return index;
   }
 
+  /**
+   * Expands every visible node, including nodes that become visible as their
+   * parents expand. Autogroups keep their state because grouping is controlled
+   * by its own preference.
+   */
+  static ExpandAll(tree: TraceTree): void {
+    // Traversal is pre-order, so a parent expands before we visit its children
+    // and they are already in the list when we reach them.
+    tree.root.forEachChild(node => {
+      if (node.expanded || !canToggleAll(node) || !tree.list.includes(node)) {
+        return;
+      }
+      node.expand(true, tree);
+    });
+  }
+
+  /**
+   * Collapses every visible node, leaving only the trace roots. Autogroups keep
+   * their state because grouping is controlled by its own preference.
+   */
+  static CollapseAll(tree: TraceTree): void {
+    const nodes: BaseNode[] = [];
+    tree.root.forEachChild(node => {
+      nodes.push(node);
+    });
+
+    // Collapse descendants before their ancestors, so each node is still in the
+    // list when we reach it.
+    for (const node of nodes.toReversed()) {
+      if (!node.canCollapse || !canToggleAll(node) || !tree.list.includes(node)) {
+        continue;
+      }
+      node.expand(false, tree);
+    }
+  }
+
   static ExpandToEventID(
     tree: TraceTree,
     eventId: string,
@@ -1437,4 +1474,12 @@ function isJavascriptSDKEvent(value: TraceTree.NodeValue): boolean {
 function isRootEvent(value: TraceTree.NodeValue): boolean {
   // Root events has no parent_span_id
   return !!value && 'parent_span_id' in value && value.parent_span_id === null;
+}
+
+function canToggleAll(node: BaseNode): boolean {
+  return (
+    !isParentAutogroupedNode(node) &&
+    !isSiblingAutogroupedNode(node) &&
+    !isCollapsedNode(node)
+  );
 }

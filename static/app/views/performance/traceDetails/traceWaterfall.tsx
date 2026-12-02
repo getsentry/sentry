@@ -58,6 +58,7 @@ import {
 } from './traceState/traceStateProvider';
 import {Trace} from './trace';
 import {traceAnalytics} from './traceAnalytics';
+import {TraceExpandCollapseAllButtons} from './traceExpandCollapseAllButtons';
 import {TraceOpenInExploreButton} from './traceOpenInExploreButton';
 import {
   TracePinnedAttributeContext,
@@ -770,6 +771,18 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     traceDispatch({type: 'set compressed timeline', payload: value});
   }, [traceDispatch, traceState.preferences.compressed_timeline, props.organization]);
 
+  const onExpandAll = useCallback(() => {
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'expand');
+    TraceTree.ExpandAll(props.tree);
+    rerender();
+  }, [props.tree, props.organization]);
+
+  const onCollapseAll = useCallback(() => {
+    traceAnalytics.trackExpandCollapseAll(props.organization, 'collapse');
+    TraceTree.CollapseAll(props.tree);
+    rerender();
+  }, [props.tree, props.organization]);
+
   if (props.tree.type === 'empty' && props.hideIfNoData) {
     return null;
   }
@@ -806,6 +819,11 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
           <TraceResetZoomButton
             viewManager={viewManager}
             organization={props.organization}
+          />
+          <TraceExpandCollapseAllButtons
+            disabled={props.tree.type !== 'trace' || onLoadScrollStatus === 'pending'}
+            onExpandAll={onExpandAll}
+            onCollapseAll={onCollapseAll}
           />
           <TracePreferencesDropdown
             fallbackPlacements={
