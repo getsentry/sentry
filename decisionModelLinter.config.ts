@@ -260,30 +260,29 @@ const api = {
         },
       ],
     },
-    // mirrors DEPRECATED_SCOPE_TRANSLATIONS in src/sentry/conf/server.py, update both together
-    usesDeprecatedScope: {
+    reusesBroadScopeForNewFeature: {
       threshold: 0.8,
       prompt:
-        'Does the code accept a deprecated scope without the granular scope that replaces it? It counts when: a method in a scope_map lists member scopes (member:read, member:write, member:invite, member:admin) but no membership scope (membership:read, membership:write, membership:invite, membership:admin); a dashboard permission\'s scope_map lists org:read without dashboard:read or dashboard:write, or a saved query permission\'s lists it without saved_query:read or saved_query:write; or the code checks a member scope with access.has_scope("member:...") instead of has_member_scope(access, "member:..."), which also accepts the membership scope. MemberPermission\'s "GET": ["member:read", "member:write", "member:admin", "membership:read"] is correct. org:read on endpoints that are not about dashboards or saved queries, project:read, and every other scope do not count, since they have no granular replacement yet. ' +
+        'Does the change add an endpoint for a new product area or feature that accepts only broad scopes (org:read, org:write, org:admin, project:read, project:write, project:admin, team:read, team:write, team:admin, member:read, member:write, member:invite, member:admin, event:read, event:write, event:admin)? A new feature should get its own <resource>:<action> scope, for example inbox:read and inbox:write for a personal inbox. It counts when an added scope_map, in a new permission class or on the endpoint, has a method that lists only broad scopes, or when a new endpoint uses OrganizationPermission, ProjectPermission, or TeamPermission, or sets no permission_classes on an OrganizationEndpoint, ControlSiloOrganizationEndpoint, ProjectEndpoint, or TeamEndpoint, whose defaults accept only broad scopes. It also counts when a new endpoint in an area that has its own scope (dashboards, saved queries, Seer, alerts) lists only broad scopes. An endpoint or scope_map is new when its class line or scope_map = line is an added line in diff. It does not count when every method also lists a feature scope (for example dashboard:read, saved_query:write, seer:read, membership:read, or alerts:read), when a method is added to a scope_map that already existed, or when the endpoint is new but belongs to an existing area that has no scope of its own, such as issues, releases, projects, or teams. ' +
         CAUSED_BY_THIS_CHANGE,
       values: [
         {
           value: 'INTRODUCED',
           description:
-            'An added line makes a scope_map method accept a deprecated scope without its granular replacement, or adds an access.has_scope check on a member scope. When diff says No diff available., this is the answer for any such problem.',
+            "The endpoint or scope_map is added in diff, belongs to a new feature, or to an area with its own scope it doesn't use, and accepts only broad scopes. When diff says No diff available., this is the answer for any such endpoint.",
           severity: 'warn',
           report:
-            'New code should accept the granular scope too: add membership:* next to member:*, and dashboard:* or saved_query:* next to org:read on dashboards and saved queries. Check member scopes in code with has_member_scope. Keep the deprecated scope too, since tokens created before granular scopes only hold it.',
+            'A new feature should get its own <resource>:<action> scope instead of reusing a broad one. Register it like seer:read (SENTRY_SCOPES, its hierarchy, the roles that need it, and ApiScopes), and add it to the token scopes page once its APIs go public.',
         },
         {
           value: 'PREEXISTING',
           description:
-            'The scope_map method or has_scope check already accepted only the deprecated scope before this change: the line is not added in diff, or appears as both removed and added lines. Never the answer when diff says No diff available.',
+            'The endpoint or scope_map already existed before this change: its class line or scope_map = line is not added in diff, or appears as both removed and added lines. Never the answer when diff says No diff available.',
         },
         {
           value: 'NONE',
           description:
-            'Every deprecated scope is listed with its granular replacement, member scopes are checked with has_member_scope, or the code uses no deprecated scope that has a replacement.',
+            'No endpoint or scope_map is added, every method lists a feature scope, or the new endpoint belongs to an existing area with no scope of its own.',
         },
       ],
     },
