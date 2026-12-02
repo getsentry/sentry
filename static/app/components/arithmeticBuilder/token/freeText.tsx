@@ -440,12 +440,10 @@ function useSuggestionItems({
   });
   const referenceItems = useReferenceItems({nextAllowedTokenKinds});
 
-  return useMemo(() => {
-    if (referenceItems.length > 0) {
-      return [...parenthesisItems, ...operatorItems, ...referenceItems];
-    }
-    return [...parenthesisItems, ...operatorItems, ...functionItems];
-  }, [parenthesisItems, operatorItems, functionItems, referenceItems]);
+  return useMemo(
+    () => [...parenthesisItems, ...operatorItems, ...referenceItems, ...functionItems],
+    [parenthesisItems, operatorItems, functionItems, referenceItems]
+  );
 }
 
 function useParenthesisItems({

@@ -16,6 +16,7 @@ interface ExploreEquationArithmeticBuilderProps {
   traceItemType: TraceItemDataset;
   ['data-test-id']?: string;
   menuPresentation?: ComboBoxMenuPresentation;
+  references?: Set<string>;
   truncateArguments?: boolean;
 }
 
@@ -32,6 +33,7 @@ export function ExploreEquationArithmeticBuilder({
   booleanTags,
   'data-test-id': dataTestId,
   menuPresentation,
+  references,
   truncateArguments,
 }: ExploreEquationArithmeticBuilderProps) {
   const {
@@ -58,6 +60,7 @@ export function ExploreEquationArithmeticBuilder({
       setExpression={setExpression}
       getSuggestedKey={getSuggestedKey}
       menuPresentation={menuPresentation}
+      references={references}
       truncateArguments={truncateArguments}
     />
   );

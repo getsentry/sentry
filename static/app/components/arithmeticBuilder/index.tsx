@@ -50,8 +50,8 @@ interface ArithmeticBuilderProps {
    */
   menuPresentation?: ComboBoxMenuPresentation;
   /**
-   * When provided, the arithmetic builder will use the references to suggest
-   * keys for the user instead of aggregations and function arguments.
+   * When provided, the arithmetic builder suggests these names alongside the
+   * aggregations.
    */
   references?: Set<string>;
   setExpression?: (expression: Expression) => void;

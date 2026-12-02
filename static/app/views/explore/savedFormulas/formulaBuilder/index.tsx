@@ -33,7 +33,7 @@ import {
   type SavedFormula,
 } from 'sentry/views/explore/hooks/useGetSavedFormulas';
 import {useSaveFormula} from 'sentry/views/explore/hooks/useSaveFormula';
-import {FormulaEquationInput} from 'sentry/views/explore/savedFormulas/formulaEquationInput';
+import {FormulaExpressionInput} from 'sentry/views/explore/savedFormulas/formulaEquationInput';
 import {makeSavedFormulasPathname} from 'sentry/views/explore/savedFormulas/pathnames';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
@@ -250,13 +250,15 @@ function FormulaBuilder({formula}: {formula?: SavedFormula}) {
             <FormSection
               title={t('Formula')}
               description={t(
-                'Combines the parameters and references into the value the formula returns.'
+                'Combines the parameters, references, and aggregates into the value the formula returns.'
               )}
             >
               <LayoutContainer maxWidth={FIELD_MAX_WIDTH}>
-                <FormulaEquationInput
+                <FormulaExpressionInput
                   value={draft.formula}
                   names={variableNames(draft)}
+                  dataset={draft.dataset}
+                  params={draft.params}
                   onChange={expression => setDraft({...draft, formula: expression})}
                 />
               </LayoutContainer>

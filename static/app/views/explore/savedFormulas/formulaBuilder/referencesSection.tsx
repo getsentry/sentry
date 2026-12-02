@@ -34,7 +34,10 @@ export const TRACE_ITEM_DATASET_MAP: Record<FormulaDataset, TraceItemDataset> = 
  * picked anywhere an attribute can. They're spread first so they lead the attribute
  * list rather than getting lost among the dataset's own attributes.
  */
-function useParamAttributes(params: DraftParam[], traceItemType: TraceItemDataset) {
+export function useParamAttributes(
+  params: DraftParam[],
+  traceItemType: TraceItemDataset
+) {
   const {attributes: numberAttributes} = useTraceItemDatasetAttributes(
     traceItemType,
     {},

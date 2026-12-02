@@ -418,8 +418,10 @@ describe('token', () => {
 
       await userEvent.click(input);
 
-      // 3 originally because of the parens
-      expect(screen.getAllByRole('option')).toHaveLength(3);
+      // References are suggested alongside the aggregations.
+      expect(screen.getByRole('option', {name: 'A'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'B'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'avg'})).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('option', {name: 'A'}));
 
@@ -436,7 +438,6 @@ describe('token', () => {
       expect(input).toBeInTheDocument();
 
       await userEvent.click(input);
-      expect(screen.getAllByRole('option')).toHaveLength(3);
       expect(screen.getByRole('option', {name: 'A'})).toBeInTheDocument();
       await userEvent.type(input, 'A');
 

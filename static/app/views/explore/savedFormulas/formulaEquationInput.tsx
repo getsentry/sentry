@@ -5,6 +5,13 @@ import {
   VALID_REFERENCE_PATTERN,
 } from 'sentry/components/arithmeticBuilder';
 import type {Expression} from 'sentry/components/arithmeticBuilder/expression';
+import {ExploreEquationArithmeticBuilder} from 'sentry/views/explore/components/exploreEquationArithmeticBuilder';
+import type {FormulaDataset} from 'sentry/views/explore/hooks/useGetSavedFormulas';
+import type {DraftParam} from 'sentry/views/explore/savedFormulas/formulaBuilder/draft';
+import {
+  TRACE_ITEM_DATASET_MAP,
+  useParamAttributes,
+} from 'sentry/views/explore/savedFormulas/formulaBuilder/referencesSection';
 
 /**
  * An equation that can refer to the formula's params and references by name, which
@@ -42,6 +49,46 @@ export function FormulaEquationInput({
       expression={value}
       setExpression={(expression: Expression) => onChange(expression.text)}
       disabled={disabled}
+    />
+  );
+}
+
+/**
+ * The formula's own expression. Unlike calculations, it can call the dataset's
+ * aggregates directly, eg. `count() + 2`, as well as refer to params and
+ * references by name.
+ */
+export function FormulaExpressionInput({
+  value,
+  names,
+  onChange,
+  dataset,
+  params,
+}: {
+  dataset: FormulaDataset;
+  names: string[];
+  onChange: (expression: string) => void;
+  params: DraftParam[];
+  value: string;
+}) {
+  const traceItemType = TRACE_ITEM_DATASET_MAP[dataset];
+  const {numberTags, stringTags, booleanTags} = useParamAttributes(params, traceItemType);
+  const nameList = names.filter(name => VALID_REFERENCE_PATTERN.test(name)).join(',');
+  const references = useMemo(
+    () => new Set(nameList ? nameList.split(',') : []),
+    [nameList]
+  );
+
+  return (
+    <ExploreEquationArithmeticBuilder
+      expression={value}
+      setExpression={expression => onChange(expression.text)}
+      traceItemType={traceItemType}
+      numberTags={numberTags}
+      stringTags={stringTags}
+      booleanTags={booleanTags}
+      references={references}
+      truncateArguments={false}
     />
   );
 }
