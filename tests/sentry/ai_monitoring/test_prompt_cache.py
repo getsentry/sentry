@@ -164,6 +164,35 @@ def test_implicit_cache_miss_is_priced_at_input() -> None:
 
     assert group.wasted == pytest.approx(50_000 * (1.25e-6 - 1.25e-7))
     assert group.warming_cost == pytest.approx(2 * 50_000 * 1.25e-7)
+    # A 12 hour lifetime writes the uncached prompt at 2.5x input, except the prefix it would read.
+    assert group.extended_ttl_cost == pytest.approx(51_000 * (2.5 * 1.25e-6 - 1.25e-6))
+    assert group.extended_ttl_savings == 0
+
+
+def test_extended_ttl_benefit_goes_to_the_call_site_that_left_the_prefix_cached() -> None:
+    writer = GroupKey(
+        provider="anthropic",
+        model=CLAUDE,
+        agent="support",
+        code_file_path="agents/plan.py",
+        code_function="plan",
+    )
+    reader = GroupKey(
+        provider="anthropic",
+        model=CLAUDE,
+        agent="support",
+        code_file_path="agents/reply.py",
+        code_function="reply",
+    )
+    analysis = analyze(
+        [call(0, write=100_000, key=writer), call(600, write=100_000, key=reader)], CONFIG
+    )
+
+    assert analysis.groups[writer].extended_ttl_savings == pytest.approx(
+        100_000 * (3.75e-6 - 3e-7) - 100_000 * (6e-6 - 3.75e-6)
+    )
+    assert analysis.groups[reader].wasted == pytest.approx(100_000 * (3.75e-6 - 3e-7))
+    assert analysis.groups[reader].extended_ttl_savings == 0
 
 
 def test_explicit_cache_uncached_tail_is_not_a_miss() -> None:
