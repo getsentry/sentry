@@ -35,7 +35,9 @@ def service_account_reaches(access: ServiceAccountAccess, project_ids: Collectio
 
 
 def service_account_reaches_notebook(access: ServiceAccountAccess, notebook: Notebook) -> bool:
-    if not service_account_reaches(access, list(notebook.projects.values_list("id", flat=True))):
+    if not service_account_reaches(
+        access, [link.project_id for link in notebook.project_links.all()]
+    ):
         return False
     evidence = notebook.workflow_evidence_project_ids()
     return evidence is None or service_account_reaches(access, evidence)

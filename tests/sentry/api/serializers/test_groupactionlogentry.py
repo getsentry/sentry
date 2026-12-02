@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.groupactionlogentry import get_serialized_activity_items
-from sentry.auth.access import Access, from_user
+from sentry.auth.access import Access, ServiceAccountAccess, from_user
 from sentry.investigations.models import (
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationStatus,
@@ -17,7 +17,8 @@ from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.commit import Commit
 from sentry.models.group import GroupStatus
 from sentry.models.pullrequest import PullRequest
-from sentry.notebooks.models import Notebook, NotebookActionRequestState
+from sentry.notebooks.models import Notebook, NotebookActionRequestState, WorkflowEvidenceScope
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.action_log import action_log_activity_enabled
@@ -201,6 +202,47 @@ class GroupActionLogEntrySerializerTestCase(TestCase):
         self._investigation_link(investigation.id)
 
         assert [item["type"] for item in self._activity_items()] == ["first_seen"]
+
+    @with_feature(["organizations:investigations", "organizations:investigations-issue-links"])
+    @action_log_activity_enabled()
+    def test_service_account_only_sees_activity_for_accessible_investigations(self) -> None:
+        account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["event:read", "org:read"],
+            all_projects=False,
+            project_ids=[self.project.id],
+        )
+        access = ServiceAccountAccess(
+            service_account_id=account.id,
+            organization_id=self.organization.id,
+            scopes=account.scope_list,
+            all_projects=account.all_projects,
+        )
+        principal = ServiceAccountPrincipal(account.id, self.organization.id, account.name)
+        visible = self.create_notebook(organization=self.organization, title="Visible")
+        self.create_notebook_project(visible, self.project)
+        entry = self._investigation_link(visible.id)
+
+        other = self.create_project(organization=self.organization)
+        restricted = self.create_notebook(organization=self.organization, title="Multiple projects")
+        self.create_notebook_project(restricted, self.project)
+        self.create_notebook_project(restricted, other)
+        self._investigation_link(restricted.id)
+
+        org_evidence = self.create_notebook(
+            organization=self.organization,
+            title="Organization-wide evidence",
+            workflow_evidence_scope=WorkflowEvidenceScope.ORGANIZATION,
+        )
+        self.create_notebook_project(org_evidence, self.project)
+        self._investigation_start(org_evidence.id)
+
+        items = get_serialized_activity_items(
+            self.group, principal, access=access, endpoint="test", limit=1, include_first_seen=False
+        )
+        assert items is not None
+        assert [item["id"] for item in items] == [str(entry.id)]
+        assert items[0]["data"]["investigation"]["id"] == str(visible.id)
 
     def _investigation_start(self, notebook_id: int) -> GroupActionLogEntry:
         return self.create_group_action_log_entry(
