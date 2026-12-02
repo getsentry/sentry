@@ -147,6 +147,15 @@ def _breach_notebook(
     )
 
 
+def run_owner(actor: ActorId) -> dict[str, int | None]:
+    """The owner columns of a run started by a user or a service account."""
+    if actor.type == ActorType.SERVICE_ACCOUNT:
+        return {"user_id": None, "service_account_id": actor.id}
+    if actor.type == ActorType.USER:
+        return {"user_id": actor.id, "service_account_id": None}
+    raise PermissionDenied
+
+
 def create_run(
     organization: Organization,
     checkpoint: dict[str, Any],
@@ -158,12 +167,14 @@ def create_run(
     if (
         identity["organization_id"] != organization.id
         or checkpoint["organization_id"] != organization.id
-        or not identity["actor_id"]
-        or identity["actor_type"] != "user"
+        or identity["actor_type"] not in (ActorType.USER, ActorType.SERVICE_ACCOUNT)
+        or type(identity["actor_id"]) is not int
+        or identity["actor_id"] <= 0
     ):
         raise serializers.ValidationError("Invalid workflow owner.")
     source = _breach_source(definition, checkpoint["input"], destination)
-    creator = ActorId(ActorType.USER, identity["actor_id"])
+    creator = ActorId(ActorType(identity["actor_type"]), identity["actor_id"])
+    owner = run_owner(creator)
     if source is not None and not actor_can_investigate(
         organization=organization, actor=creator, project_ids=[]
     ):
@@ -176,7 +187,7 @@ def create_run(
                 "uuid": UUID(checkpoint["id"]),
                 "checkpoint": checkpoint,
                 "definition": definition,
-                "user_id": identity["actor_id"],
+                **owner,
             },
         )
         if created:
@@ -225,7 +236,7 @@ def create_run(
                         creator={
                             "created_by_id": run.user_id,
                             "created_by_org_auth_token_id": None,
-                            "created_by_service_account_id": None,
+                            "created_by_service_account_id": run.service_account_id,
                         },
                     )
                 except NotebookSourceNotFound as exc:
@@ -281,6 +292,9 @@ def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
         "version": run.version,
         "nodes": list(run.nodes.order_by("id").values_list("checkpoint", flat=True)),
     }
+
+
+WORKFLOW_TERMINAL_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
 
 
 def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
@@ -349,6 +363,20 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
+        notebook_id = run.checkpoint.get("notebook_id")
+        if (
+            notebook_id is not None
+            and run.checkpoint["status"] in WORKFLOW_TERMINAL_STATUSES
+            and previous["status"] not in WORKFLOW_TERMINAL_STATUSES
+        ):
+            # Automation runs that wait on this notebook can finish now. Imported here like
+            # orchestration_events does, to keep the task module out of this import graph.
+            from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
+
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+                using=router.db_for_write(WorkflowRun),
+            )
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:

@@ -249,7 +249,13 @@ def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError, gene
 class WorkflowConfigCreateSerializer(serializers.Serializer):
     slackChannel = SlackChannelSerializer(required=False, allow_null=True)
     strategy = serializers.ChoiceField(
-        choices=sorted(s.value for s in SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)
+        # Anomaly investigation automations are created by Sentry when the detector first
+        # needs one, so they can be edited but not created through the API.
+        choices=sorted(
+            s.value
+            for s in SEER_CONFIGURABLE_WORKFLOW_STRATEGIES
+            if s != SeerWorkflowStrategy.ANOMALY_INVESTIGATION
+        )
     )
     enabled = serializers.BooleanField(default=False)
     environments = serializers.ListField(
