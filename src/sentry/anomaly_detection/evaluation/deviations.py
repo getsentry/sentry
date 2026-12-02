@@ -224,12 +224,11 @@ class DeviationTracker:
             and key.metric in (Metric.P95_DURATION, Metric.COUNT_SAMPLE)
         }
         state = self.state
-        restored_series = False
-        for key, exclusion_reason in quality.assess_p95_quality(hourly_series).items():
-            if exclusion_reason is not None:
-                state.excluded_series[key] = exclusion_reason
-            elif state.excluded_series.pop(key, None) is not None:
-                restored_series = True
+        assessment = quality.assess_p95_quality(hourly_series)
+        state.excluded_series.update(assessment.broken)
+        restored_series = bool(assessment.healthy & state.excluded_series.keys())
+        for key in assessment.healthy:
+            state.excluded_series.pop(key, None)
         for key in state.excluded_series.keys() & state.watched_rules.keys():
             if key.project_id == project_id and state.series_states[key].active_episode is None:
                 del state.watched_rules[key]
