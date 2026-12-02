@@ -684,7 +684,7 @@ def _remove_replaced_report_blocks(
     return bool(removed)
 
 
-def _complete_metadata(
+def complete_report_metadata(
     run: InvestigationOrchestrationRun,
     payload: dict[str, Any],
     *,
@@ -782,7 +782,7 @@ def _apply_snapshot(
     if metadata is not None:
         metadata = {**metadata, "reportRevision": revision}
         metadata = _validate_event_payload("metadata_completed", metadata)
-        _complete_metadata(run, metadata, bump=False)
+        complete_report_metadata(run, metadata, bump=False)
     # An older snapshot doesn't clear the report, so its list isn't the full current one.
     if "actionRequests" in payload and revision == _report_revision(run):
         _sync_snapshot_action_requests(run, payload["actionRequests"])
@@ -953,7 +953,7 @@ def _apply_generation_event(
                     metadata.update({"status": "generating", "title": title})
                 _bump_notebook(run, writes)
         elif event.type == "metadata_completed":
-            _complete_metadata(run, payload)
+            complete_report_metadata(run, payload)
     elif event.type == "action_requested":
         request = payload["request"]
         if request is None:
@@ -1103,10 +1103,10 @@ def _apply_available_events(
             projection_applied = True
         else:
             while True:
-                next_event = InvestigationOrchestrationEvent.objects.filter(
+                next_event = InvestigationOrchestrationEvent.objects.get_or_none(
                     orchestration_run=run,
                     sequence=run.last_event_sequence + 1,
-                ).first()
+                )
                 if next_event is None:
                     break
                 if next_event.application_status != InvestigationOrchestrationEventStatus.PENDING:
@@ -1243,9 +1243,9 @@ def deliver_orchestration_event(
                     "Run ID is already in use."
                 ) from error
 
-        existing = InvestigationOrchestrationEvent.objects.filter(
+        existing = InvestigationOrchestrationEvent.objects.get_or_none(
             orchestration_run=run, event_id=event["event_id"]
-        ).first()
+        )
         if existing is not None:
             if (
                 existing.sequence != event["sequence"]

@@ -25,7 +25,7 @@ class CreateProjectTest(AcceptanceTestCase):
 
     def test_no_teams(self) -> None:
         self.load_project_creation_page()
-        self.browser.click(None, "//*[text()='Select a Team']")
+        self.browser.click('[role="combobox"][aria-label="Select a Team"]')
         self.browser.click('[data-test-id="create-team-option"]')
         self.browser.wait_until("[role='dialog']")
         input = self.browser.element('input[name="slug"]')
@@ -235,20 +235,14 @@ class ScmCreateProjectTest(AcceptanceTestCase):
             self.create_scm_project("Django", "python-django", "sentry")
 
     def test_create_without_repository(self) -> None:
-        with self.feature(
-            {
-                "organizations:onboarding-scm-project-creation": True,
-                "organizations:performance-view": True,
-            }
-        ):
+        with self.feature({"organizations:onboarding-scm-project-creation": True}):
             self.load_project_creation_page()
 
             platform_input = self.browser.element('input[aria-autocomplete="list"]')
             platform_input.send_keys("React")
-            self.browser.wait_until(
-                xpath='//p[@data-test-id="menu-list-item-label"][text()="React"]'
-            )
-            self.browser.click(xpath='//p[@data-test-id="menu-list-item-label"][text()="React"]')
+            react_option = '[role="option"][data-test-id="javascript-react"]'
+            self.browser.wait_until(react_option)
+            self.browser.click(react_option)
 
             self.browser.wait_until(
                 xpath='//*[@role="checkbox" or (self::label and .//input[@type="checkbox"])][.//*[text()="Tracing"]]'

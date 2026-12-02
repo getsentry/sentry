@@ -8,20 +8,10 @@ import {useParams} from 'sentry/utils/useParams';
 import {useGroupId} from './groupIdContext';
 import {Tab, TabPaths} from './types';
 
-function getCurrentTab({
-  matches,
-  params,
-}: {
-  matches: UIMatch[];
-  params: Record<string, string | undefined>;
-}) {
+function getCurrentTab(matches: UIMatch[]) {
   const currentMatch = matches[matches.length - 1];
   const currentPath = (currentMatch?.handle as {path?: string} | undefined)?.path;
 
-  // If we're in the tag details page ("/distributions/:tagKey/")
-  if (params.tagKey) {
-    return Tab.DISTRIBUTIONS;
-  }
   return Object.values(Tab).find(tab => currentPath === TabPaths[tab]) ?? Tab.DETAILS;
 }
 
@@ -37,11 +27,8 @@ function getCurrentRouteInfo({
   matches: UIMatch[];
   organization: Organization;
   params: Record<string, string | undefined>;
-}): {
-  baseUrl: string;
-  currentTab: Tab;
-} {
-  const currentTab = getCurrentTab({matches, params});
+}): {baseUrl: string; currentTab: Tab} {
+  const currentTab = getCurrentTab(matches);
 
   const baseUrl = normalizeUrl(
     `/organizations/${organization.slug}/issues/${groupId}/${
@@ -58,20 +45,13 @@ function getCurrentRouteInfo({
  * works in the sidebar and other places mounted beside the group route.
  */
 export function useCurrentTab(): Tab {
-  const params = useParams<{tagKey?: string}>();
   const matches = useMatches();
-  return getCurrentTab({matches, params});
+  return getCurrentTab(matches);
 }
 
-export function useGroupDetailsRoute(): {
-  baseUrl: string;
-  currentTab: Tab;
-} {
+export function useGroupDetailsRoute(): {baseUrl: string; currentTab: Tab} {
   const organization = useOrganization();
-  const params = useParams<{
-    eventId?: string;
-    tagKey?: string;
-  }>();
+  const params = useParams<{eventId?: string}>();
   const matches = useMatches();
   const groupId = useGroupId();
   return getCurrentRouteInfo({

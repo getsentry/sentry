@@ -77,8 +77,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: 1,
-  overrideBashModeEnabled: false,
-  overrideCodeModeEnable: 'off',
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -86,8 +84,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
-  setOverrideCodeModeEnable: jest.fn(),
 };
 
 describe('SeerExplorerContent re-renders', () => {
@@ -129,14 +125,16 @@ describe('SeerExplorerContent re-renders', () => {
   });
 
   it('does not re-render the transcript while typing', async () => {
-    jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockReturnValue({
-      ...defaultHookReturn,
-      sessionData: {
-        blocks: completedBlocks,
-        status: 'completed',
-        updated_at: '2024-01-01T01:00:00Z',
-      },
-    });
+    jest
+      .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+      .mockReturnValue({
+        ...defaultHookReturn,
+        sessionData: {
+          blocks: completedBlocks,
+          status: 'completed',
+          updated_at: '2024-01-01T01:00:00Z',
+        },
+      });
 
     renderContent();
     const editor = await screen.findByRole('combobox');

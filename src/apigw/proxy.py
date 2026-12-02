@@ -61,6 +61,7 @@ proxy_client_h1 = Client(
     follow_redirects=False,
     http1=True,
     http2=False,
+    tcp_user_timeout=105.0,
 )
 proxy_client_h2 = Client(
     limits=punkreq.Limits(
@@ -72,6 +73,8 @@ proxy_client_h2 = Client(
     follow_redirects=False,
     http1=False,
     http2=True,
+    http2_keep_alive_interval=5.0,
+    http2_keep_alive_timeout=5.0,
 )
 proxy_clients_by_proto: dict[str, Client] = {
     "h1": proxy_client_h1,
@@ -196,11 +199,17 @@ def build_proxied_request(
         params=params,
         headers=headers,
         stream=stream,
-        timeout=punkreq.Timeout(client.timeout, total=timeout) if timeout else client.timeout,
+        timeout=punkreq.Timeout(
+            client.timeout, total=timeout, read=max(client.timeout.read, timeout - 5)
+        )
+        if timeout
+        else client.timeout,
     )
 
 
 def get_cell_address(cell: Cell) -> str:
+    if app.config.endpoints.protos.get(cell.name) == "h2" and cell.api_gateway_h2_address:
+        return cell.api_gateway_h2_address
     if app.config.endpoints.use_cell_gw and cell.api_gateway_address:
         return cell.api_gateway_address
     return cell.address
@@ -284,7 +293,10 @@ def proxy_cell_request(cell: Cell, request: Any, timeout: float | None = None) -
     return proxy_request(request, cell.name, target_url, headers, timeout)
 
 
-def proxy_control_request(request: Any) -> Any:
-    target_url = build_proxied_url(app.config.endpoints.control, request.path)
-    headers = build_proxied_headers(request, app.config.endpoints.control, pass_host=True)
-    return proxy_request(request, "control", target_url, headers, app.config.proxy.timeout)
+def proxy_control_request(request: Any, upstream: str | None = None) -> Any:
+    base_url = app.config.endpoints.control.get(upstream)
+    label = f"control-{upstream}" if upstream and (base_url is not None) else "control"
+    base_url = base_url or app.config.endpoints.control[None]
+    target_url = build_proxied_url(base_url, request.path)
+    headers = build_proxied_headers(request, base_url, pass_host=True)
+    return proxy_request(request, label, target_url, headers, app.config.proxy.timeout)

@@ -124,11 +124,17 @@ export function ReleaseCard({
   return (
     <ResponsivePanel reloading={reloading} data-test-id="release-panel">
       <Stack
-        borderRight={{zero: 'none', '3xl': 'primary'}}
+        borderRightColor={{zero: 'none', '3xl': 'primary'}}
         flexShrink={1}
         gap={{zero: 'md', '3xl': '0'}}
-        maxWidth={{zero: 'none', '3xl': '300px'}}
-        minWidth={{zero: '0', '3xl': '260px'}}
+        maxWidth={{
+          zero: 'none',
+          '3xl': getSidecardWidthBound(300, showReleaseAdoptionStages),
+        }}
+        minWidth={{
+          zero: '0',
+          '3xl': getSidecardWidthBound(260, showReleaseAdoptionStages),
+        }}
         padding="lg xl"
         width={{zero: 'auto', '3xl': '22%'}}
       >
@@ -225,7 +231,7 @@ export function ReleaseCard({
         </ReleaseInfoSubheader>
       </Stack>
 
-      <Container borderTop={{zero: 'primary', '3xl': 'none'}} flexGrow={1}>
+      <Container borderTopColor={{zero: 'primary', '3xl': 'none'}} flexGrow={1}>
         <ProjectsTable
           aria-label={t('Projects in release %s', formatVersion(version))}
           columns={getProjectColumns(showReleaseAdoptionStages)}
@@ -391,6 +397,14 @@ const AdoptionHeaderCell = styled(Table.HeadCell)`
   font-weight: ${p => p.theme.font.weight.sans.medium};
   color: ${p => p.theme.tokens.content.secondary};
 `;
+
+function getSidecardWidthBound(
+  baseline: number,
+  showReleaseAdoptionStages: boolean
+): `clamp(${string})` {
+  const reservedTableWidth = showReleaseAdoptionStages ? 1160 : 1024;
+  return `clamp(${baseline}px, 100% - ${reservedTableWidth}px, 30%)`;
+}
 
 function getProjectColumns(showReleaseAdoptionStages: boolean): TableColumnConfig[] {
   return [

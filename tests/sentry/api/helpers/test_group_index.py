@@ -43,7 +43,6 @@ from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
 from sentry.models.grouphash import GroupHash
-from sentry.models.groupinbox import GroupInbox, GroupInboxReason, add_group_to_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupresolution import GroupResolution
 from sentry.models.groupseen import GroupSeen
@@ -357,7 +356,6 @@ class UpdateGroupsTest(TestCase):
     @patch("sentry.signals.issue_resolved.send_robust")
     def test_resolving_unresolved_group(self, send_robust: Mock) -> None:
         unresolved_group = self.create_group(status=GroupStatus.UNRESOLVED)
-        add_group_to_inbox(unresolved_group, GroupInboxReason.NEW)
         assert unresolved_group.status == GroupStatus.UNRESOLVED
 
         http_request = self.make_request(user=self.user, method="GET")
@@ -370,7 +368,6 @@ class UpdateGroupsTest(TestCase):
         unresolved_group.refresh_from_db()
 
         assert unresolved_group.status == GroupStatus.RESOLVED
-        assert not GroupInbox.objects.filter(group=unresolved_group).exists()
         assert send_robust.called
         # Resolving "now" has no commit associated with it.
         assert send_robust.call_args.kwargs["commit_id"] is None
@@ -524,7 +521,6 @@ class UpdateGroupsTest(TestCase):
     @patch("sentry.signals.issue_ignored.send_robust")
     def test_ignoring_group_archived_forever(self, send_robust: Mock) -> None:
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.NEW)
 
         http_request = self.make_request(user=self.user, method="GET")
         http_request.GET = QueryDict(query_string=f"id={group.id}")
@@ -540,12 +536,10 @@ class UpdateGroupsTest(TestCase):
         assert group.status == GroupStatus.IGNORED
         assert group.substatus == GroupSubStatus.FOREVER
         assert send_robust.called
-        assert not GroupInbox.objects.filter(group=group).exists()
 
     @patch("sentry.signals.issue_ignored.send_robust")
     def test_ignoring_group_archived_until_condition_met(self, send_robust: Mock) -> None:
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.NEW)
 
         http_request = self.make_request(user=self.user, method="GET")
         http_request.GET = QueryDict(query_string=f"id={group.id}")
@@ -566,7 +560,6 @@ class UpdateGroupsTest(TestCase):
         assert group.status == GroupStatus.IGNORED
         assert group.substatus == GroupSubStatus.UNTIL_CONDITION_MET
         assert send_robust.called
-        assert not GroupInbox.objects.filter(group=group).exists()
         assert GroupSnooze.objects.filter(group=group).exists()
 
     @patch("sentry.signals.issue_unignored.send_robust")
@@ -611,27 +604,9 @@ class UpdateGroupsTest(TestCase):
             assert group.substatus == data["expected_substatus"]
             assert send_robust.called
 
-    @patch("sentry.signals.issue_mark_reviewed.send_robust")
-    def test_mark_reviewed_group(self, send_robust: Mock) -> None:
-        group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.NEW)
-
-        http_request = self.make_request(user=self.user, method="GET")
-        http_request.GET = QueryDict(query_string=f"id={group.id}")
-        request = _wrap_request(http_request, data={"inbox": False})
-
-        group_list = get_group_list(self.organization.id, [self.project], request.GET.getlist("id"))
-        update_groups(request, group_list)
-
-        group.refresh_from_db()
-
-        assert not GroupInbox.objects.filter(group=group).exists()
-        assert send_robust.called
-
     @patch("sentry.signals.issue_ignored.send_robust")
     def test_ignore_with_substatus_archived_until_escalating(self, send_robust: Mock) -> None:
         group = self.create_group()
-        add_group_to_inbox(group, GroupInboxReason.NEW)
 
         http_request = self.make_request(user=self.user, method="GET")
         http_request.GET = QueryDict(query_string=f"id={group.id}")
@@ -647,7 +622,6 @@ class UpdateGroupsTest(TestCase):
         assert group.status == GroupStatus.IGNORED
         assert group.substatus == GroupSubStatus.UNTIL_ESCALATING
         assert send_robust.called
-        assert not GroupInbox.objects.filter(group=group).exists()
 
     @patch("sentry.signals.issue_resolved.send_robust")
     def test_resolving_group_with_short_id(self, send_robust: Mock) -> None:
@@ -1834,17 +1808,12 @@ class DeleteGroupsTest(TestCase):
         hashes = ["0" * 32, "1" * 32]
         for i, group in enumerate(groups):
             GroupHash.objects.create(project=self.project, group=group, hash=hashes[i])
-            add_group_to_inbox(group, GroupInboxReason.NEW)
 
         with self.tasks():
             schedule_tasks_to_delete_groups(request, [self.project], self.organization.id)
 
         assert (
             len(GroupHash.objects.filter(project_id=self.project.id, group_id__in=group_ids).all())
-            == 0
-        )
-        assert (
-            len(GroupInbox.objects.filter(project_id=self.project.id, group_id__in=group_ids).all())
             == 0
         )
         assert send_robust.called
@@ -1879,17 +1848,12 @@ class DeleteGroupsTest(TestCase):
         hashes = ["0" * 32, "1" * 32]
         for i, group in enumerate(groups):
             GroupHash.objects.create(project=self.project, group=group, hash=hashes[i])
-            add_group_to_inbox(group, GroupInboxReason.NEW)
 
         with self.tasks(), viewer_context_scope(request_context):
             schedule_tasks_to_delete_groups(request, [self.project], self.organization.id)
 
         assert (
             len(GroupHash.objects.filter(project_id=self.project.id, group_id__in=group_ids).all())
-            == 0
-        )
-        assert (
-            len(GroupInbox.objects.filter(project_id=self.project.id, group_id__in=group_ids).all())
             == 0
         )
         assert send_robust.called

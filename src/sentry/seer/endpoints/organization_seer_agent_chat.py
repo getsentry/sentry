@@ -12,6 +12,9 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_SEER_AGENT,
+)
 
 from sentry import features
 from sentry.api.api_owners import ApiOwner
@@ -31,26 +34,27 @@ from sentry.seer.agent.client_utils import (
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
+from sentry.seer.agent.scm_connect_analytics import (
+    record_scm_connect_new_message,
+    record_scm_connect_shown,
+)
 from sentry.seer.autofix.constants import (
     AUTOFIX_RUN_SCOPES,
     PUBLISH_SCOPES,
     AutofixReferrer,
 )
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
-from sentry.seer.autofix.feature.dispatch import continue_single_run
+from sentry.seer.autofix.feature.dispatch import continue_single_run, get_run_billing_feature
 from sentry.seer.autofix.feature.models import SINGLE_RUN_FEATURE_ID
 from sentry.seer.autofix.prompt_redaction import redact_autofix_prompts
 from sentry.seer.autofix.single_run import is_single_run
-from sentry.seer.credits import (
-    SeerFeature,
-    SeerOperation,
-    check_seer_operation,
-    get_denial_reason,
-)
+from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_reason
 from sentry.seer.endpoints.group_ai_autofix import RUN_IN_FLIGHT_CODE
 from sentry.seer.endpoints.utils import (
     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL,
     ResolvedSeerRun,
+    record_manual_continuation,
+    refuse_service_account_token,
     resolve_seer_run,
     seer_out_of_credits_response,
 )
@@ -77,6 +81,7 @@ _CHAT_REFERRER_RE = re.compile(r"[a-z0-9_]+(?:\.[a-z0-9_]+)*")
 class SeerAgentChatStateResponse(BaseModel):
     session: SeerRunState
     sentry_run_id: str | None
+    owner_only: bool
     feature_id: str | None = None
 
 
@@ -134,6 +139,17 @@ class SeerAgentChatSerializer(serializers.Serializer):
         allow_null=True,
         help_text="Optional index to insert the message at.",
     )
+    retry_block_id = serializers.CharField(
+        required=False,
+        allow_null=True,
+        max_length=128,
+        help_text="Optional ID of the user message being retried.",
+    )
+    retry_input_revision = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        help_text="Optional input_revision of the run state being retried.",
+    )
     on_page_context = serializers.CharField(
         required=False,
         allow_null=True,
@@ -163,11 +179,6 @@ class SeerAgentChatSerializer(serializers.Serializer):
             "Client-rendered send times, e.g. local time with its zone name plus the "
             "same instant in UTC. Passed through to the agent as display strings."
         ),
-    )
-    override_bash_mode_enabled = serializers.BooleanField(
-        required=False,
-        default=False,
-        help_text="Override bash mode tools.",
     )
     override_ce_enable = serializers.BooleanField(
         required=False,
@@ -225,6 +236,8 @@ class OrganizationSeerAgentChatPermission(OrganizationPermission):
             if not is_demo_mode_enabled() or request.method not in self.DEMO_ALLOWED_METHODS:
                 return False
             return True
+        if request.method == "POST":
+            refuse_service_account_token(request)
         return super().has_permission(request, view)
 
     def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
@@ -263,7 +276,7 @@ def _maybe_reply_to_single_run(
             group__isnull=False,
         )
         .select_related("run", "group__project")
-        .first()
+        .first()  # noqa: S035
     )
     replier = acting_user(request.user)
     if single_run is None or single_run.group is None or replier is None:
@@ -273,12 +286,10 @@ def _maybe_reply_to_single_run(
     if not request.access.has_any_project_scope(project, AUTOFIX_RUN_SCOPES):
         raise PermissionDenied("You do not have access to this run.")
     try:
-        if (
-            SeerAgentClient(organization, request.user)
-            .get_run(run_id=resolved.seer_run_state_id)
-            .status
-            == "processing"
-        ):
+        run_state = SeerAgentClient(organization, request.user).get_run(
+            run_id=resolved.seer_run_state_id
+        )
+        if run_state.status == "processing":
             return Response(
                 {
                     "detail": "This run is still working",
@@ -292,9 +303,10 @@ def _maybe_reply_to_single_run(
             single_run,
             single_run.group,
             reply,
+            referrer=AutofixReferrer.SEER_EXPLORER,
+            billing_feature=get_run_billing_feature(run_state),
             user=replier,
             can_publish=request.access.has_any_project_scope(project, PUBLISH_SCOPES),
-            referrer=AutofixReferrer.SEER_EXPLORER,
         )
     except SeerOutOfCreditsException as e:
         return seer_out_of_credits_response(SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, e.denial_reason)
@@ -361,11 +373,19 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         try:
             client = SeerAgentClient(organization, request.user)
             state = client.get_run(run_id=resolved.seer_run_state_id)
+            record_scm_connect_shown(
+                organization,
+                acting_user_id(request.user),
+                resolved.seer_run_state_id,
+                state,
+                can_install_integrations=request.access.has_scope("org:integrations"),
+            )
             session = state if has_elevated_mode(request) else redact_autofix_prompts(state)
             return Response(
                 SeerAgentChatStateResponse(
                     session=session,
                     sentry_run_id=resolved.uuid,
+                    owner_only=resolved.owner_only,
                     feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
                 ).dict()
             )
@@ -392,7 +412,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         Parameters:
         - run_id: Optional session ID to continue an existing session (from URL).
         - query: The user's query.
-        - insert_index: Optional index to insert the message at.
+        - insert_index: Optional index to insert the message at. Ignored without retry_block_id.
+        - retry_block_id: Optional ID of the user message being retried.
+        - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
 
         Returns:
@@ -411,12 +433,12 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
 
         validated_data = serializer.validated_data
         query = validated_data["query"]
-        insert_index = validated_data.get("insert_index")
+        retry_block_id = validated_data.get("retry_block_id")
+        insert_index = validated_data.get("insert_index") if retry_block_id else None
         on_page_context = validated_data.get("on_page_context")
         page_name = validated_data.get("page_name")
         page_location = validated_data.get("page_location")
         sent_at = validated_data.get("sent_at")
-        override_bash_mode_enabled = validated_data["override_bash_mode_enabled"]
         override_ce_enable = validated_data["override_ce_enable"]
         override_code_mode_enable = validated_data.get("override_code_mode_enable")
         ui_tools = validated_data.get("ui_tools")
@@ -455,13 +477,17 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
             user_id = acting_user_id(request.user)
             if user_id is None:
                 raise PermissionDenied("A user account is required to continue a conversation.")
-            result = resolve_seer_run(run_id, organization, for_continue=True, user_id=user_id)
+            result = resolve_seer_run(
+                run_id, organization, for_continue=True, user_id=user_id, access=request.access
+            )
             if isinstance(result, Response):
                 return result
             resolved = result
 
             single_run_response = _maybe_reply_to_single_run(request, organization, resolved, query)
             if single_run_response is not None:
+                if single_run_response.status_code == 200:
+                    record_manual_continuation(request, run_id=resolved.seer_run_state_id)
                 return single_run_response
 
         is_dashboard_generate_run = resolved is not None and _is_dashboard_generate_run(
@@ -472,7 +498,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         # Do not bill for dashboard generation.
         if not is_dashboard_generate_run:
             credits = check_seer_operation(
-                organization, SeerFeature.EXPLORER, SeerOperation.AGENT_CHAT_MESSAGE
+                organization, SEER_BILLING_FEATURE_SEER_AGENT, SeerOperation.AGENT_CHAT_MESSAGE
             )
             if not credits.has_enough_credits:
                 return seer_out_of_credits_response(
@@ -480,7 +506,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 )
 
         try:
-            # Seer only exposes write_pull_request when coding and bash mode are also on.
+            # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
                 "organizations:ask-seer-create-pr", organization, actor=request.user
             )
@@ -495,17 +521,16 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 organization,
                 request.user,
                 is_interactive=True,
-                enable_bash_mode=override_bash_mode_enabled or has_create_pr,
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
                 enable_code_mode_tools=enable_code_mode_tools,
                 enable_investigation_tools=True,
                 enable_inbox_tools=True,
-                # Only users who can install integrations are asked to fix repo access.
+                # Members are asked too: they can't install integrations, but the popup lets them
+                # request one from the owners.
                 enable_scm_connect_prompt=features.has(
                     "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
-                )
-                and request.access.has_scope("org:integrations"),
+                ),
                 reasoning_effort="medium",
             )
             if resolved is not None:
@@ -515,12 +540,19 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     prompt=query,
                     prompt_metadata=prompt_metadata,
                     insert_index=insert_index,
+                    retry_block_id=retry_block_id,
+                    retry_input_revision=validated_data.get("retry_input_revision"),
                     on_page_context=on_page_context,
                     page_name=page_name,
                     page_location=page_location,
                     sent_at=sent_at,
                     ui_tools=ui_tools,
                     request=request,
+                )
+                record_manual_continuation(request, run_id=resolved.seer_run_state_id)
+                # A new message closes a popup still asking to fix repository access.
+                record_scm_connect_new_message(
+                    organization, acting_user_id(request.user), resolved.seer_run_state_id
                 )
                 return Response(
                     {"run_id": resolved.seer_run_state_id, "sentry_run_id": resolved.uuid}
@@ -547,6 +579,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:
+            if retry_block_id and e.status == 409:
+                return Response({"detail": "This message can't be retried."}, status=409)
             sentry_sdk.capture_exception(e)
             return Response(
                 {"detail": "Failed to start or continue chat session"},
