@@ -18,7 +18,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
-import {renderOptionField} from 'sentry/views/admin/optionField';
 import type {
   OptionDefinition,
   OptionKey,
@@ -30,6 +29,7 @@ import {
   getOptionInitialValue,
   getOptionSchema,
   isOptionRequired,
+  renderOptionField,
   sections,
   toFieldName,
 } from 'sentry/views/admin/options';

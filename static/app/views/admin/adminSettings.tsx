@@ -14,13 +14,13 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useLocation} from 'sentry/utils/useLocation';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
-import {renderOptionField} from './optionField';
 import type {OptionDefinition, OptionKey, OptionResponse, OptionValue} from './options';
 import {
   getOption,
   getOptionInitialValue,
   getOptionSchema,
   isOptionRequired,
+  renderOptionField,
   toFieldName,
 } from './options';
 
