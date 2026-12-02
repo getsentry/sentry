@@ -48,7 +48,6 @@ from sentry.models.group import STATUS_UPDATE_CHOICES, Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupbookmark import GroupBookmark
 from sentry.models.grouphistory import record_group_history_from_activity_type
-from sentry.models.groupinbox import GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupopenperiod import update_group_open_period
 from sentry.models.grouprelease import GroupRelease
@@ -657,7 +656,6 @@ def process_group_resolution(
     group.status = GroupStatus.RESOLVED
     group.substatus = None
     group.resolved_at = now
-    remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED, user=acting_user)
 
     assigned_to = self_subscribe_and_assign_issue(acting_user, group, self_assign_issue)
     if assigned_to is not None:

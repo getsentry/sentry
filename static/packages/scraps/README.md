@@ -58,6 +58,33 @@ The stylesheet uses relative URLs to separate WOFF2 files. For direct asset impo
 
 To self-host without a bundler, copy `fonts.css` and the `fonts/` directory from the installed package into the same public directory, then link to `fonts.css` in your page. Keep `fonts/OFL.txt` with the font files.
 
+## Theme CSS variables
+
+`@sentry/scraps/theme.css` declares the theme's semantic tokens as `--scraps-*`
+custom properties in `@layer scraps.tokens`. It is generated from the
+[design tokens](https://github.com/getsentry/design-engineering/tree/main/packages/tokens);
+do not edit `src/theme/variables.css` or `src/theme/variables.tsx` by hand.
+
+```css
+@import '@sentry/scraps/theme.css';
+
+.panel {
+  padding: var(--scraps-space-md);
+  background: var(--scraps-background-primary);
+}
+```
+
+The nearest ancestor's `data-color-scheme` attribute picks the values: none or
+`light` is light, `dark` is dark, and `system` follows `prefers-color-scheme`.
+In dark mode, the nearest ancestor's `data-theme-dark` attribute (`ash` or
+`midnight`) picks a dark theme; any other value or none keeps the default dark
+theme. Scheme values live in `@layer colorScheme` and theme overrides in
+`@layer themeVariant`, both inside `scraps.tokens`.
+`themeVariables` from `@sentry/scraps/theme` has the same shape as the theme's
+`tokens` and `shadow`, with `var(--scraps-*)` values. Components still read
+literal values from the Emotion theme, so loading this file does not change
+how they render yet.
+
 ## Date and duration formatting
 
 Components and plain formatters share the same presentation options:

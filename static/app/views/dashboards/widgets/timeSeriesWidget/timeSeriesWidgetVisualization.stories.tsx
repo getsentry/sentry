@@ -94,6 +94,7 @@ const releases = [
 const releaseAnnotations: AnnotationItem[] = releases.map(({timestamp, version}) => ({
   id: `release:${version}`,
   kind: 'release',
+  category: 'release',
   start: new Date(timestamp).getTime(),
   title: version,
 }));
@@ -104,6 +105,7 @@ const flagAnnotations: AnnotationItem[] = [
 ].map(({flag, index}) => ({
   id: `flag:${flag}`,
   kind: 'flag',
+  category: 'feature_flag_change',
   start: new Date(sampleThroughputTimeSeries.values.at(index)!.timestamp).getTime(),
   title: flag,
 }));
@@ -121,7 +123,7 @@ const changeAnnotations: AnnotationItem[] = (
       'ongoing',
     ],
   ] as const
-).map(([index, severity, pinned, annotationType, title, endIndex]) => ({
+).map(([index, severity, pinned, category, title, endIndex]) => ({
   id: `change:${index}`,
   kind: 'timeseriesAnnotation',
   start: sampleThroughputTimeSeries.values.at(index)!.timestamp,
@@ -130,7 +132,7 @@ const changeAnnotations: AnnotationItem[] = (
       ? sampleThroughputTimeSeries.values.at(endIndex)!.timestamp
       : endIndex,
   title,
-  annotationType,
+  category,
   pinned,
   severity,
 }));

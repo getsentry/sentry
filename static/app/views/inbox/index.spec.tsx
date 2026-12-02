@@ -15,6 +15,8 @@ import {
   waitFor,
 } from 'sentry-test/reactTestingLibrary';
 
+import {Container} from '@sentry/scraps/layout';
+
 import {PRELOAD_HANDLE} from 'sentry/router/preload';
 import {buildRoutes} from 'sentry/router/routes';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -39,6 +41,7 @@ const INBOX_ROUTER_CONFIG = {
 const NEXT_CURSOR = '2020-01-01T00:00:00+00:00|3:0:0';
 
 function mockIssuePreviewRequests(groupId: string, activity: GroupActivity[] = []) {
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/replay-count/', body: {}});
   MockApiClient.addMockResponse({
     url: `/organizations/org-slug/issues/${groupId}/`,
     body: GroupFixture({id: groupId, metadata: {type: 'TypeError'}, activity}),
@@ -51,6 +54,10 @@ function mockIssuePreviewRequests(groupId: string, activity: GroupActivity[] = [
   MockApiClient.addMockResponse({
     url: '/projects/org-slug/project-slug/events/event-id/owners/',
     body: {owners: [], rules: []},
+  });
+  MockApiClient.addMockResponse({
+    url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+    body: [],
   });
   MockApiClient.addMockResponse({
     url: `/organizations/org-slug/issues/${groupId}/first-last-release/`,
@@ -161,6 +168,7 @@ describe('Inbox', () => {
   });
 
   beforeEach(() => {
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1024);
     ProjectsStore.reset();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/inbox/',
@@ -171,6 +179,10 @@ describe('Inbox', () => {
       method: 'PUT',
       body: {updatedCount: 1},
     });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('shows subject titles and event summaries with short IDs and project icons for issues', async () => {
@@ -493,7 +505,9 @@ describe('Inbox', () => {
       },
     });
 
-    expect(await screen.findByRole('heading', {name: 'TypeError'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {name: 'Issue, TypeError'})
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('link', {name: /TypeError: Cannot read properties/})
     ).toHaveAttribute('aria-current', 'true');
@@ -515,7 +529,9 @@ describe('Inbox', () => {
       },
     });
 
-    expect(await screen.findByRole('heading', {name: 'TypeError'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {name: 'Issue, TypeError'})
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('link', {name: /TypeError: Cannot read properties/})
     ).not.toHaveAttribute('aria-current');
@@ -638,7 +654,9 @@ describe('Inbox', () => {
       },
     });
 
-    expect(await screen.findByRole('heading', {name: 'TypeError'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {name: 'Issue, TypeError'})
+    ).toBeInTheDocument();
     await expectMarkedRead(issueItem.subject);
     expect(listRequest).toHaveBeenCalledTimes(1);
     expect(nextPageRequest).not.toHaveBeenCalled();
@@ -1393,6 +1411,46 @@ describe('Inbox', () => {
       ).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', {name: 'Remove Recipient filter'})
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('layout', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('returns to the list with the same filters in a narrow container', async () => {
+      jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+      mockIssuePreviewRequests(issueItem.subject.id);
+
+      // The Inbox reads its layout from the nearest query container, which is #main in the app.
+      const {router} = render(
+        <Container containerType="inline-size">
+          <Inbox />
+        </Container>,
+        {
+          organization,
+          initialRouterConfig: {
+            ...INBOX_ROUTER_CONFIG,
+            location: {pathname: inboxPath, query: {subjectType: 'issue'}},
+          },
+        }
+      );
+
+      await userEvent.click(
+        await screen.findByRole('link', {name: issueItem.subject.title})
+      );
+      expect(
+        await screen.findByRole('heading', {name: 'Issue, TypeError'})
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Back to inbox'}));
+
+      expect(router.location.pathname).toBe(inboxPath);
+      expect(router.location.query).toEqual({subjectType: 'issue'});
+      expect(
+        screen.queryByRole('button', {name: 'Back to inbox'})
       ).not.toBeInTheDocument();
     });
   });

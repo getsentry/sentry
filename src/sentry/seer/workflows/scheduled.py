@@ -8,7 +8,6 @@ while the execution flag is off.
 
 from __future__ import annotations
 
-import functools
 import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -21,7 +20,6 @@ from pydantic import BaseModel, root_validator, validator
 
 from sentry import features
 from sentry.cadence.api import (
-    CronSchedule,
     Schedule,
     ScheduledTriggerType,
     TriggerFiring,
@@ -44,7 +42,6 @@ from sentry.seer.models.workflow import (
     SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunSource,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
@@ -123,27 +120,18 @@ class ManualRunInputs(BaseModel):
     user_id: int | None = None
 
 
-@functools.cache
-def _daily() -> CronSchedule:
-    # Matches the legacy night shift's morning run. Firings are spread over the following
-    # hour by the trigger type's spread window.
-    return cron("0 10 * * *")
-
-
 def schedule_for(config: SeerWorkflowConfig) -> Schedule | None:
-    """The schedule a scheduled `config` should run on, or None while it is disabled."""
+    """
+    The schedule a scheduled `config` should run on, or None while it is disabled or has no
+    cron schedules.
+    """
     if not AutomationDefinition.is_enabled(config):
         return None
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     settings = ScheduleSettings.parse_obj(extras.trigger_settings or {})
-    if settings.cron_schedules is not None:
-        return cron(settings.cron_schedules[0].crontab, settings.cron_schedules[0].timezone)
-    schedule = SeerWorkflowSchedule(config.schedule)
-    match schedule:
-        case SeerWorkflowSchedule.DAILY:
-            return _daily()
-        case _:
-            assert_never(schedule)
+    if settings.cron_schedules is None:
+        return None
+    return cron(settings.cron_schedules[0].crontab, settings.cron_schedules[0].timezone)
 
 
 def sync_schedule(config: SeerWorkflowConfig) -> None:
