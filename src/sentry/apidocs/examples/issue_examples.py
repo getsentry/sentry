@@ -8,7 +8,7 @@ from sentry.api.serializers.models.group import (
     SharedGroupSerializerResponse,
 )
 from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnubaResponse
-from sentry.apidocs.examples.release_examples import RELEASE
+from sentry.apidocs.examples.release_examples import COMMIT, RELEASE
 from sentry.apidocs.formats import absolute_url, hex_id, numeric_id, slug
 from sentry.issues.related.types import (
     ContributingMeta,
@@ -151,10 +151,6 @@ MUTATE_ISSUE_RESULT: MutateIssueResponse = {
         "ignoreUserWindow": 60,
         "inNextRelease": False,
         "inRelease": "1.0.0",
-        "inCommit": {
-            "commit": "123def456abc",
-            "repository": "getsentry/sentry",
-        },
     },
     "subscriptionDetails": {
         "disabled": False,
@@ -409,7 +405,13 @@ class IssueExamples:
             value=MUTATE_ISSUE_RESULT,
             response_only=True,
             status_codes=["200"],
-        )
+        ),
+        OpenApiExample(
+            "Return issues resolved in a commit",
+            value={"status": "resolved", "statusDetails": {"inCommit": COMMIT}},
+            response_only=True,
+            status_codes=["200"],
+        ),
     ]
     GROUP_DETAILS = [
         OpenApiExample(

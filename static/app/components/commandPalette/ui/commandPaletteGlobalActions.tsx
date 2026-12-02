@@ -69,7 +69,7 @@ import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useMutateUserOptions} from 'sentry/utils/useMutateUserOptions';
+import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -84,6 +84,7 @@ import {
   useGetSavedQueries,
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import {AGENTS_LANDING_SUB_PATH} from 'sentry/views/insights/pages/agents/settings';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/settings';
@@ -305,7 +306,7 @@ export function GlobalCommandPaletteActions() {
   const settingsV3 = useSettingsV3();
   const params = useParams();
   const location = useLocation();
-  const {mutateAsync: mutateUserOptions} = useMutateUserOptions();
+  const {mutateAsync: mutateUserOptions} = useMutation(useUserOptionsMutationOptions());
   const {starredViews} = useStarredIssueViews();
   const {data: starredDashboards = []} = useGetStarredDashboards();
   const {mutate: exitSuperuser} = useMutation({
@@ -408,8 +409,8 @@ export function GlobalCommandPaletteActions() {
               />
             ))}
           <CMDKAction
-            display={{label: t('User Feedback')}}
-            to={`${prefix}/issues/feedback/`}
+            display={{label: t('Feedback')}}
+            to={makeFeedbackPathname({path: '/', organization})}
           />
           <CMDKAction display={{label: t('All Views')}} to={`${prefix}/issues/views/`} />
           {starredViews.map(starredView => (

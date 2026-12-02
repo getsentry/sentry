@@ -16,7 +16,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {SidebarFoldSection} from 'sentry/views/issueDetails/foldSection';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
+import {makeIssueDrawerLocation} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 import {
@@ -123,10 +124,15 @@ export function ActivitySection({
   }
 
   const isStandalone = variant === 'standalone';
-  const activityLink = {
-    pathname: `${baseUrl}${TabPaths[Tab.ACTIVITY]}`,
-    query: {...location.query, cursor: undefined},
-  };
+  const activityLink = makeIssueDrawerLocation({
+    drawer: IssueDrawer.ACTIVITY,
+    // Open the drawer on top of the current issue page, or go to the issue
+    // when this section is shown elsewhere, such as an issue preview.
+    location: location.pathname.startsWith(baseUrl)
+      ? location
+      : {pathname: baseUrl, query: location.query},
+    query: {cursor: undefined},
+  });
   const commentsLink = {
     pathname: activityLink.pathname,
     query: {...activityLink.query, filter: 'comments'},

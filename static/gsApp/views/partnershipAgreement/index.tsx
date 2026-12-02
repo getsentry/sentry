@@ -73,7 +73,12 @@ export default function PartnershipAgreement({
           </Text>
         </Stack>
         <ScrapsForm form={form}>
-          <Flex justify="end" borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+          <Flex
+            justify="end"
+            borderTopColor="secondary"
+            paddingTop="xl"
+            paddingBottom="xl"
+          >
             <form.SubmitButton>{t('Continue')}</form.SubmitButton>
           </Flex>
         </ScrapsForm>

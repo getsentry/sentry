@@ -298,6 +298,7 @@ function AccountDetails() {
                   value={field.value}
                   onChange={field.handleChange}
                   options={timezoneOptions}
+                  virtualized
                 />
               </field.Layout.Row>
             )}

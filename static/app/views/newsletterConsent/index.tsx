@@ -88,7 +88,12 @@ function NewsletterConsent({onSubmitSuccess}: Props) {
                 </field.RadioGroup>
               )}
             </form.Field>
-            <Flex justify="end" borderTop="secondary" paddingTop="xl" paddingBottom="xl">
+            <Flex
+              justify="end"
+              borderTopColor="secondary"
+              paddingTop="xl"
+              paddingBottom="xl"
+            >
               <form.SubmitButton>{t('Continue')}</form.SubmitButton>
             </Flex>
           </Stack>

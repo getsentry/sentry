@@ -14,7 +14,6 @@ import type {CreateValidationErrorFn} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -56,7 +55,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
+import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
@@ -143,13 +142,6 @@ const sentryAppBaseSchema = z.object({
 });
 
 type SentryAppFormValues = z.infer<typeof sentryAppBaseSchema>;
-
-const APP_TOKEN_COLUMNS: TableColumnConfig[] = [
-  {key: 'token', width: 'auto'},
-  {key: 'created', width: 'auto'},
-  {key: 'scopes', width: 'auto'},
-  {key: 'actions', width: 'auto'},
-];
 
 function requireField(ctx: z.RefinementCtx, value: string, field: string) {
   if (!value.trim()) {
@@ -1093,7 +1085,8 @@ function SentryAppEditForm({
       <Stack gap="xl">
         {isInternal && (
           <SimpleTable
-            columns={APP_TOKEN_COLUMNS}
+            scrollable
+            columns={API_TOKEN_COLUMNS}
             header={
               <SimpleTable.HeaderRow>
                 <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>

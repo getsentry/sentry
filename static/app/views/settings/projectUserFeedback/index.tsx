@@ -79,9 +79,9 @@ export default function ProjectUserFeedback() {
 
   return (
     <FormSearch route="/settings/:orgId/projects/:projectId/user-feedback/">
-      <SentryDocumentTitle title={t('User Feedback')} projectSlug={project.slug}>
+      <SentryDocumentTitle title={t('Feedback')} projectSlug={project.slug}>
         <SettingsPageHeader
-          title={t('User Feedback')}
+          title={t('Feedback')}
           action={
             <Button variant="primary" size="md" onClick={handleClick}>
               {t('Open the Crash Report Modal')}
@@ -167,7 +167,7 @@ export default function ProjectUserFeedback() {
                     <field.Layout.Row
                       label={t('Enable Spam Detection')}
                       hintText={tct(
-                        'Toggles whether or not to enable auto spam detection in User Feedback. [privacyNotice]',
+                        'Toggles whether or not to enable auto spam detection in Feedback. [privacyNotice]',
                         {privacyNotice: <AiPrivacyNotice />}
                       )}
                     >

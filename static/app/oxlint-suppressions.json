@@ -940,7 +940,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
   "components/selectMembers/index.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2},
+    "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/shortId.tsx": {
@@ -1099,17 +1099,13 @@
   "stories/resizableWindow.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 3}},
   "stories/table.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 8}},
   "stories/tokenReference.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
-  "stories/view/index.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 6},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
+  "stories/view/index.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 6}},
   "stories/view/storyFooter.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "stories/view/storyHeader.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "stories/view/storyHeading.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
-  "stories/view/storySearch.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "stories/view/storySidebar.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 5}},
   "stories/view/storySourceLinks.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "stories/view/storyTableOfContents.tsx": {

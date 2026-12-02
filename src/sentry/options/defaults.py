@@ -2676,6 +2676,12 @@ register("features.error.capture_rate", default=0.1, flags=FLAG_AUTOMATOR_MODIFI
 # Retry controls
 register("hybridcloud.regionsiloclient.retries", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("hybridcloud.rpc.retries", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
+# Seconds a pooled RPC session may sit idle before it is replaced; 0 disables.
+register(
+    "hybridcloud.rpc.connection_max_idle_seconds",
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 register("hybridcloud.integrationproxy.retries", default=5, flags=FLAG_AUTOMATOR_MODIFIABLE)
 register(
     "hybridcloud.integrationproxy.retry_max_sleep",
@@ -2685,6 +2691,13 @@ register(
 register(
     "hybridcloud.integrationproxy.respect_retry_after",
     default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Seconds a cell waits for the integration proxy beyond the timeout it forwards to control, so
+# that control's own work before calling the provider doesn't make the cell give up first.
+register(
+    "hybridcloud.integrationproxy.cell_timeout_margin",
+    default=2.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
@@ -2852,6 +2865,11 @@ register(
 # needs the change right away.
 register(
     "hybridcloud.outbox.organization_member_async_replication.enabled",
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+register(
+    "hybridcloud.outbox.sentry_app_installation_delete_async.enabled",
     default=False,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )

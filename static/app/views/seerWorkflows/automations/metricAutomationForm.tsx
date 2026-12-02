@@ -380,7 +380,7 @@ export function MetricAutomationForm(props: Props) {
                           </field.Layout.Stack>
                         )}
                       </form.Field>
-                      <Container borderTop="primary" paddingTop="2xl">
+                      <Container borderTopColor="primary" paddingTop="2xl">
                         <form.Field name="scopes">
                           {field => (
                             <field.Layout.Stack label={t('Permissions')}>

@@ -4,13 +4,24 @@ from uuid import uuid4
 import orjson
 from django.test import override_settings
 from django.urls import reverse
+from rest_framework.test import APIClient
 from urllib3.response import HTTPResponse
 
+from sentry.investigations.models import WorkflowRun
+from sentry.service_accounts.services.service_account import service_account_service
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
-from sentry.viewer_context import decode_viewer_context
+from sentry.testutils.outbox import outbox_runner
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    decode_viewer_context,
+    encode_viewer_context,
+)
 
 POOL = "sentry.investigations.services.workflow_client.seer_autofix_default_connection_pool"
+SECRET = "workflow-service-test-key-for-signed-requests"
 
 
 @with_feature("organizations:investigations")
@@ -41,9 +52,7 @@ class OrganizationWorkflowRunsTest(APITestCase):
             )
             pool.urlopen.assert_not_called()
 
-    @override_settings(
-        DEBUG=True, SEER_API_SHARED_SECRET="workflow-service-test-key-for-signed-requests"
-    )
+    @override_settings(DEBUG=True, SEER_API_SHARED_SECRET=SECRET)
     def test_signed_run_and_status(self) -> None:
         self.login_as(self.user)
         run_id = str(uuid4())
@@ -58,7 +67,7 @@ class OrganizationWorkflowRunsTest(APITestCase):
             assert args == ("POST", "/v1/automation/investigation-workflows/runs")
             viewer = decode_viewer_context(
                 kwargs["headers"]["X-Viewer-Context"],
-                key="workflow-service-test-key-for-signed-requests",
+                key=SECRET,
             )
             assert viewer.organization_id == self.organization.id
             assert viewer.actor.actor_id == self.user.id
@@ -81,3 +90,56 @@ class OrganizationWorkflowRunsTest(APITestCase):
                 "POST",
                 f"/v1/automation/investigation-workflows/runs/{run_id}/commands",
             )
+
+    @override_settings(SEER_API_SHARED_SECRET=SECRET)
+    @with_feature("organizations:service-accounts")
+    def test_service_account_reads_only_its_own_runs(self) -> None:
+        account = self.create_service_account(
+            organization=self.organization, scope_list=["org:read"], all_projects=True
+        )
+        run = self.create_workflow_run(service_account_id=account.id)
+        users_run = self.create_workflow_run(user_id=self.user.id)
+        client = APIClient()
+        client.credentials(
+            HTTP_X_VIEWER_CONTEXT=encode_viewer_context(
+                ViewerContext(
+                    actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+                    organization_id=self.organization.id,
+                ),
+                key=SECRET,
+            )
+        )
+
+        def url(run: WorkflowRun) -> str:
+            return reverse(
+                "sentry-api-0-organization-investigation-workflow-run",
+                args=[self.organization.slug, str(run.uuid)],
+            )
+
+        response = client.get(url(run))
+        assert response.status_code == 200, response.data
+        assert response.data["id"] == str(run.uuid)
+        assert client.get(url(users_run)).status_code == 404
+        self.login_as(self.user)
+        assert self.client.get(url(run)).status_code == 404
+
+        # An unbound run has no persisted project scope for a restricted account to match.
+        with outbox_runner():
+            service_account_service.update_service_account(
+                organization_id=self.organization.id,
+                service_account_id=account.id,
+                scope_list=["org:read"],
+                project_ids=[self.project.id],
+                all_projects=False,
+            )
+        assert client.get(url(run)).status_code == 404
+
+    def create_workflow_run(self, **owner: int) -> WorkflowRun:
+        return WorkflowRun.objects.create(
+            organization=self.organization,
+            uuid=uuid4(),
+            request_id=uuid4(),
+            definition={"name": "Example", "nodes": {}, "output": "$scan"},
+            checkpoint={"status": "running", "input": {}, "max_attempts": 1},
+            **owner,
+        )

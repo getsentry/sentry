@@ -631,6 +631,23 @@ class SendSizeAnalysisWebhookTest(TestCase):
         )
         return artifact
 
+    def _create_artifact_with_comparison(self, comparison_file_id: int | None) -> PreprodArtifact:
+        head_artifact, head_metric, _, base_metric = (
+            self.create_preprod_artifact_pair_for_comparison()
+        )
+        analysis_file = self._create_analysis_file(
+            {"analysis_duration": 1.5, "download_size": 1048576, "install_size": 2097152}
+        )
+        head_metric.update(analysis_file_id=analysis_file.id)
+        self.create_preprod_artifact_size_comparison(
+            organization=self.organization,
+            head_size_analysis=head_metric,
+            base_size_analysis=base_metric,
+            state=PreprodArtifactSizeComparison.State.SUCCESS,
+            file_id=comparison_file_id,
+        )
+        return head_artifact
+
     @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
     def test_sends_webhook(self, mock_broadcast: MagicMock) -> None:
         """Webhook is sent for a completed build with API-subset payload."""
@@ -647,6 +664,30 @@ class SendSizeAnalysisWebhookTest(TestCase):
         assert call_kwargs.kwargs["payload"]["organizationSlug"] == self.organization.slug
         assert call_kwargs.kwargs["payload"]["projectSlug"] == self.project.slug
         assert call_kwargs.kwargs["payload"]["state"] == "COMPLETED"
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_sends_webhook_for_comparison_without_file_id(self, mock_broadcast: MagicMock) -> None:
+        artifact = self._create_artifact_with_comparison(comparison_file_id=None)
+
+        send_size_analysis_webhook(artifact=artifact, organization_id=self.organization.id)
+
+        mock_broadcast.delay.assert_called_once()
+        comparison = mock_broadcast.delay.call_args.kwargs["payload"]["comparisons"][0]
+        assert comparison["state"] == "FAILED"
+        assert comparison["errorCode"] == "FILE_ERROR"
+        assert comparison["errorMessage"] == "Comparison file missing"
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_sends_webhook_when_comparison_file_not_found(self, mock_broadcast: MagicMock) -> None:
+        artifact = self._create_artifact_with_comparison(comparison_file_id=999999)
+
+        send_size_analysis_webhook(artifact=artifact, organization_id=self.organization.id)
+
+        mock_broadcast.delay.assert_called_once()
+        comparison = mock_broadcast.delay.call_args.kwargs["payload"]["comparisons"][0]
+        assert comparison["state"] == "FAILED"
+        assert comparison["errorCode"] == "FILE_ERROR"
+        assert comparison["errorMessage"] == "Comparison file not found"
 
     @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
     def test_does_not_send_for_not_ran(self, mock_broadcast: MagicMock) -> None:

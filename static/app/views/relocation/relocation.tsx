@@ -137,8 +137,9 @@ export function RelocationOnboarding() {
       });
   }, [api, navigate, localityOptions, relocationState, stepId]);
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchExistingRelocation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const fetchPublicKeys = useCallback(() => {
@@ -165,8 +166,9 @@ export function RelocationOnboarding() {
       });
   }, [api, localityOptions]);
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchPublicKeys();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   // Called onExitComplete

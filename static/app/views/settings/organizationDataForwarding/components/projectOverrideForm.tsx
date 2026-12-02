@@ -114,7 +114,7 @@ export function ProjectOverrideForm({
         </Flex>
       </Disclosure.Title>
       <Disclosure.Content>
-        <Stack borderTop="primary">
+        <Stack borderTopColor="primary">
           <ScrapsForm form={form}>
             <form.Field name="is_enabled">
               {field => (
