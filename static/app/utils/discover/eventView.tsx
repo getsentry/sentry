@@ -1431,12 +1431,9 @@ export const isAPIPayloadSimilar = (
     return false;
   }
 
-  const currentPayload: Record<string, unknown> = current;
-  const otherPayload: Record<string, unknown> = other;
-
   for (const key of currentKeys) {
-    const currentValue = currentPayload[key];
-    const otherValue = otherPayload[key];
+    const currentValue = current[key as keyof typeof current];
+    const otherValue = other[key as keyof typeof other];
     if (key === 'field') {
       if (!isFieldsSimilar(current.field, other.field)) {
         return false;

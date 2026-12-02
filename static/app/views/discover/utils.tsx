@@ -298,8 +298,7 @@ function generateAdditionalConditions(
 
     // If we have an event, check tags as well.
     if (dataRow.tags && Array.isArray(dataRow.tags)) {
-      const tags: Array<string | EventTag> = dataRow.tags;
-      const tag = tags.find(
+      const tag = dataRow.tags.find(
         (item): item is EventTag => typeof item !== 'string' && item.key === dataKey
       );
       if (tag) {
