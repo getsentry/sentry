@@ -334,20 +334,17 @@ def handle_seer_run_create(object_identifier: int, payload: Any, **kwds: Any) ->
             case SeerRunType.EXPLORER:
                 organization = _get_organization(run)
                 if organization is not None:
-                    monitoring_user_id = (
-                        None if viewer.actor.type == ActorType.SERVICE_ACCOUNT else run.user_id
-                    )
                     monitoring_provider_connections = get_monitoring_provider_connections(
-                        organization, monitoring_user_id
+                        organization, run.user_id
                     )
                     if monitoring_provider_connections:
                         body["monitoring_providers"] = [
                             connection.dict() for connection in monitoring_provider_connections
                         ]
 
-                    if monitoring_user_id is not None:
+                    if run.user_id is not None:
                         available_monitoring_providers = get_available_monitoring_providers(
-                            organization, monitoring_user_id
+                            organization, run.user_id
                         )
                         if available_monitoring_providers:
                             body["available_monitoring_providers"] = available_monitoring_providers

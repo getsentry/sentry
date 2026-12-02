@@ -333,7 +333,7 @@ def _dispatch_viewer_scope(
         actor = command.requested_by_actor if command is not None else investigation.creator_actor
     except ValueError as error:
         raise PermissionDenied from error
-    # Missing creators keep the ambient context, as do users unless a service account triggered it.
+    # Missing creators keep the caller's context, as do users unless a service account triggered it.
     # Actorless commands are already interpreted as system by requested_by_actor.
     viewer = get_viewer_context()
     if actor is None or (

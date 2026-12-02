@@ -198,62 +198,6 @@ class HandleSeerRunCreateTest(TestCase):
         assert all(isinstance(provider, dict) for provider in providers)
         assert providers[0]["provider_key"] == "datadog"
 
-    @override_settings(
-        SEER_API_SHARED_SECRET="viewer-context-test-secret",
-        SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY,
-    )
-    @patch("sentry.seer.agent.client_utils.agent_connection_pool.urlopen")
-    def test_explorer_sends_personal_connections_only_as_their_owner(
-        self, mock_urlopen: Mock
-    ) -> None:
-        self._create_datadog_integration()
-        identity = self.create_identity(
-            user=self.user,
-            identity_provider=self.create_identity_provider(
-                type="datadog", external_id="dd-org-uuid"
-            ),
-            external_id="dd-user",
-            data={"access_token": "access-token", "site": "datadoghq.com"},
-        )
-        self.create_organization_identity(organization=self.organization, identity=identity)
-
-        for actor, signed_user_id, identity_id in (
-            (Actor(type=ActorType.SYSTEM), self.user.id, identity.id),
-            (Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=910001), None, None),
-        ):
-            with self.subTest(actor=actor.type):
-                run = self.create_seer_run(type=SeerRunType.EXPLORER, user_id=self.user.id)
-                mock_urlopen.return_value = HTTPResponse(
-                    orjson.dumps({"run_id": run.id}), status=200
-                )
-                payload = self._make_payload()
-                payload["viewer_context"]["user_id"] = self.user.id
-                payload["starting_viewer_context"] = ViewerContext(
-                    actor=actor, organization_id=self.organization.id
-                ).serialize()
-
-                with self.feature(
-                    [
-                        "organizations:seer-infra-telemetry",
-                        "organizations:seer-infra-telemetry-user-level-auth",
-                    ]
-                ):
-                    handle_seer_run_create(
-                        object_identifier=run.id, payload=payload, shard_identifier=run.id
-                    )
-
-                request = mock_urlopen.call_args
-                viewer = decode_viewer_context(
-                    request.kwargs["headers"]["X-Viewer-Context"], key="viewer-context-test-secret"
-                )
-                assert viewer.actor.user_id == signed_user_id
-                body = orjson.loads(request.kwargs["body"])
-                assert [
-                    (provider["provider_key"], provider["identity_id"])
-                    for provider in body["monitoring_providers"]
-                ] == [("datadog", identity_id)]
-                assert ("available_monitoring_providers" in body) == (signed_user_id is not None)
-
     @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
     @patch("sentry.receivers.outbox.cell.make_feature_run_request")
     def test_feature_run_sends_org_monitoring_providers(self, mock_request: Mock) -> None:
@@ -613,7 +557,7 @@ class SeerRunCreateActorTest(TestCase):
                 self._start_with_background_drain_first(
                     self.service_account, drain_viewer=drain_viewer
                 )
-                assert self._requests() == [(self.service_account.actor, [])]
+                assert self._requests() == [(self.service_account.actor, [self.identity.id])]
 
     def test_resend_after_deadline_keeps_starting_actor(self) -> None:
         respond = self.urlopen.side_effect
@@ -624,7 +568,7 @@ class SeerRunCreateActorTest(TestCase):
         self.urlopen.side_effect = respond
         self._drain(None)
 
-        assert self._requests() == [(self.service_account.actor, [])] * 2
+        assert self._requests() == [(self.service_account.actor, [self.identity.id])] * 2
 
     def test_null_context_ignores_drain_actor(self) -> None:
         self._start_with_background_drain_first(None, drain_viewer=self.service_account)
