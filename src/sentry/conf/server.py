@@ -537,6 +537,7 @@ CSP_SCRIPT_SRC = [
     "'self'",
     "'unsafe-inline'",
     "'report-sample'",
+    "'strict-dynamic'",  # Trust scripts loaded by nonce'd scripts
 ]
 CSP_FONT_SRC = [
     "'self'",
