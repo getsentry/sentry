@@ -134,6 +134,17 @@ Regenerate it after token changes:
 pnpm --dir static/packages/scraps build:registry
 ```
 
+getsentry/scraps builds the same registry from master and serves it at
+`https://scraps.sentry.dev/r/{name}.json`. Map the `@sentry` namespace to it in
+`components.json`:
+
+```json
+{"registries": {"@sentry": "https://scraps.sentry.dev/r/{name}.json"}}
+```
+
+Then `pnpm dlx shadcn@latest add @sentry/scraps @sentry/scraps/button` installs
+the theme and a Scraps `Button` at `components/ui/scraps/button.tsx`.
+
 ## Date and duration formatting
 
 Components and plain formatters share the same presentation options:
