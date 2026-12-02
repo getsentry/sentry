@@ -132,6 +132,10 @@ export interface LLMContextInternalValue {
   getSnapshot: (fromNodeId?: string) => LLMContextSnapshot;
   /** Whether the user turned this node off, see `setNodeExcluded`. */
   isNodeExcluded: (nodeId: string) => boolean;
+  isPageReady: (
+    scope: string,
+    requiredNodeTypes?: readonly LLMContextNodeType[]
+  ) => boolean;
   registerNode: (nodeId: string, nodeType: string, parentId?: string) => void;
   /** Leaves the node and its descendants out of `getSnapshot()` until turned back on. */
   setNodeExcluded: (nodeId: string, excluded: boolean) => void;

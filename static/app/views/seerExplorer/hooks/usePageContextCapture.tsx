@@ -118,13 +118,20 @@ export function usePageContextCapture() {
 }
 
 export function usePublishedPageContext(route: string) {
-  const {subscribe, getPageSnapshot} = useLLMContextRegistry();
+  const {
+    subscribe,
+    getPageSnapshot,
+    isPageReady: checkPageReady,
+  } = useLLMContextRegistry();
   const scope = useLLMContextPageScope();
-  const readSnapshot = useCallback(
-    () => getPageSnapshot(scope, PAGE_CONTEXT_READY_NODES.get(route)),
-    [getPageSnapshot, route, scope]
+  const requiredNodeTypes = PAGE_CONTEXT_READY_NODES.get(route);
+  const isPageReady = useSyncExternalStore(subscribe, () =>
+    checkPageReady(scope, requiredNodeTypes)
   );
-  const isPageReady = useSyncExternalStore(subscribe, () => readSnapshot() !== null);
+  const readSnapshot = useCallback(
+    () => getPageSnapshot(scope, requiredNodeTypes),
+    [getPageSnapshot, scope, requiredNodeTypes]
+  );
 
   return {isPageReady, readSnapshot};
 }

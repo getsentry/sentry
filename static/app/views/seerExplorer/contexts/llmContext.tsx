@@ -19,7 +19,6 @@ import type {
   LLMContextLocation,
   LLMContextNode,
   LLMContextNodeSnapshot,
-  LLMContextNodeType,
   LLMContextOverlayNode,
   LLMContextSnapshot,
   LLMContextState,
@@ -237,14 +236,6 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
   const loadingNodeIdsRef = useRef(new Set<string>());
   const excludedNodeIdsRef = useRef(new Set<string>());
   const nodeScopesRef = useRef(new Map<string, string>());
-  const pageSnapshotCacheRef = useRef({
-    page: null as PagePublication | null,
-    version: -1,
-    snapshots: new Map<
-      readonly LLMContextNodeType[] | undefined,
-      LLMContextSnapshot | null
-    >(),
-  });
 
   const notifyListeners = useCallback(() => {
     for (const listener of listenersRef.current) {
@@ -347,57 +338,55 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
     return () => listenersRef.current.delete(listener);
   }, []);
 
+  const isPageReady = useCallback<LLMContextInternalValue['isPageReady']>(
+    (scope, requiredNodeTypes) => {
+      if (pageRef.current?.scope !== scope) {
+        return false;
+      }
+      if (!requiredNodeTypes) {
+        return true;
+      }
+      for (const [id, node] of stateRef.current.nodes) {
+        if (
+          nodeScopesRef.current.get(id) === scope &&
+          !loadingNodeIdsRef.current.has(id) &&
+          requiredNodeTypes.some(type => type === node.nodeType)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    },
+    []
+  );
+
   const getPageSnapshot = useCallback<LLMContextInternalValue['getPageSnapshot']>(
     (scope, requiredNodeTypes) => {
       const page = pageRef.current;
-      if (page?.scope !== scope) {
+      if (!page || !isPageReady(scope, requiredNodeTypes)) {
         return null;
       }
 
       const {nodes, version} = stateRef.current;
-      const cache = pageSnapshotCacheRef.current;
-      const {snapshots} = cache;
-      if (page !== cache.page || version !== cache.version) {
-        snapshots.clear();
-        cache.page = page;
-        cache.version = version;
-      }
-      const cached = snapshots.get(requiredNodeTypes);
-      if (cached !== undefined) {
-        return cached;
-      }
-
       const publishedNodeIds = new Set<string>();
-      let isReady = requiredNodeTypes === undefined;
-      for (const [id, node] of nodes) {
-        if (nodeScopesRef.current.get(id) !== scope) {
-          continue;
-        }
-        publishedNodeIds.add(id);
-        if (
-          !loadingNodeIdsRef.current.has(id) &&
-          requiredNodeTypes?.some(type => type === node.nodeType)
-        ) {
-          isReady = true;
+      for (const [id, nodeScope] of nodeScopesRef.current) {
+        if (nodeScope === scope) {
+          publishedNodeIds.add(id);
         }
       }
-      const snapshot = isReady
-        ? {
-            version,
-            location: page.location,
-            nodes: buildTree(
-              nodes,
-              nodeDataRef.current,
-              excludedNodeIdsRef.current,
-              undefined,
-              publishedNodeIds
-            ),
-          }
-        : null;
-      snapshots.set(requiredNodeTypes, snapshot);
-      return snapshot;
+      return {
+        version,
+        location: page.location,
+        nodes: buildTree(
+          nodes,
+          nodeDataRef.current,
+          excludedNodeIdsRef.current,
+          undefined,
+          publishedNodeIds
+        ),
+      };
     },
-    []
+    [isPageReady]
   );
 
   // Flat (id-keyed) view of the registry, for consumers that need to pair a
@@ -420,6 +409,7 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
       getPageSnapshot,
       getSnapshot,
       isNodeExcluded,
+      isPageReady,
       registerNode,
       setNodeExcluded,
       subscribe,
@@ -431,6 +421,7 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
       getPageSnapshot,
       getSnapshot,
       isNodeExcluded,
+      isPageReady,
       registerNode,
       setNodeExcluded,
       subscribe,
