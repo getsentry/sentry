@@ -26,6 +26,8 @@ def is_internal_ip(request: HttpRequest) -> bool:
 
 
 def get_system_token() -> str:
+    if settings.SENTRY_SYSTEM_TOKEN:
+        return settings.SENTRY_SYSTEM_TOKEN
     token = options.get("sentry:system-token")
     if not token:
         token = secrets.token_hex()

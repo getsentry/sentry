@@ -15,13 +15,9 @@ __all__ = [
     "SlackIssueAlertHandler",
     "SlackStagingIssueAlertHandler",
     "WebhookIssueAlertHandler",
-    "DiscordMetricAlertHandler",
-    "MSTeamsMetricAlertHandler",
     "OpsgenieMetricAlertHandler",
     "PagerDutyMetricAlertHandler",
     "SentryAppMetricAlertHandler",
-    "SlackMetricAlertHandler",
-    "SlackStagingMetricAlertHandler",
     "EmailMetricAlertHandler",
     "PluginActionHandler",
     "WebhookActionHandler",
@@ -93,12 +89,8 @@ from .issue_alert_registry import (
     WebhookIssueAlertHandler,
 )
 from .metric_alert_registry import (
-    DiscordMetricAlertHandler,
     EmailMetricAlertHandler,
-    MSTeamsMetricAlertHandler,
     OpsgenieMetricAlertHandler,
     PagerDutyMetricAlertHandler,
     SentryAppMetricAlertHandler,
-    SlackMetricAlertHandler,
-    SlackStagingMetricAlertHandler,
 )

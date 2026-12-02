@@ -31,6 +31,11 @@ from sentry.integrations.source_code_management.metrics import (
 )
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
 from sentry.integrations.source_code_management.repo_rename import get_repo_rename
+from sentry.integrations.source_code_management.repo_sync_status import (
+    record_batch_finished,
+    record_sync_failed,
+    record_synced,
+)
 from sentry.integrations.source_code_management.repository import (
     RepositoryInfo,
     RepositoryIntegration,
@@ -148,7 +153,7 @@ SYNC_DEADLINE_SECONDS = 10 * 60
     processing_deadline_duration=SYNC_DEADLINE_SECONDS,
     silo_mode=SiloMode.CONTROL,
 )
-def sync_repos_for_org(organization_integration_id: int) -> None:
+def sync_repos_for_org(organization_integration_id: int, track_status: bool = False) -> None:
     """
     Sync repositories for a single OrganizationIntegration.
 
@@ -166,12 +171,12 @@ def sync_repos_for_org(organization_integration_id: int) -> None:
         return
 
     try:
-        _sync_repos_for_org(organization_integration_id)
+        _sync_repos_for_org(organization_integration_id, track_status)
     finally:
         lock.release()
 
 
-def _sync_repos_for_org(organization_integration_id: int) -> None:
+def _sync_repos_for_org(organization_integration_id: int, track_status: bool) -> None:
     ctx = _get_sync_context(organization_integration_id)
     if ctx is None:
         return
@@ -218,6 +223,8 @@ def _sync_repos_for_org(organization_integration_id: int) -> None:
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if track_status:
+                    record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
         except Exception as e:
@@ -226,6 +233,8 @@ def _sync_repos_for_org(organization_integration_id: int) -> None:
                 _halt_broken_integration(
                     lifecycle, e, integration.id, rpc_org.id, provider_key, halt_reason
                 )
+                if track_status:
+                    record_sync_failed(rpc_org.id, integration.id, halt_reason)
                 return
             raise
 
@@ -368,12 +377,21 @@ def _sync_repos_for_org(organization_integration_id: int) -> None:
             if repo["external_id"] in new_ids
         ]
         restored_id_list = list(restored_ids)
+        create_batches = list(chunked(new_repo_configs, SYNC_BATCH_SIZE))
+        restore_batches = list(chunked(restored_id_list, SYNC_BATCH_SIZE))
+        # Count these batches before queueing them, so the status stays "syncing" until they
+        # have added the repos.
+        if track_status:
+            record_synced(
+                rpc_org.id, integration.id, batches=len(create_batches) + len(restore_batches)
+            )
 
-        for config_batch in chunked(new_repo_configs, SYNC_BATCH_SIZE):
+        for config_batch in create_batches:
             create_repos_batch.apply_async(
                 kwargs={
                     "organization_integration_id": organization_integration_id,
                     "repo_configs": config_batch,
+                    "track_status": track_status,
                 }
             )
 
@@ -385,11 +403,12 @@ def _sync_repos_for_org(organization_integration_id: int) -> None:
                 }
             )
 
-        for restored_batch in chunked(restored_id_list, SYNC_BATCH_SIZE):
+        for restored_batch in restore_batches:
             restore_repos_batch.apply_async(
                 kwargs={
                     "organization_integration_id": organization_integration_id,
                     "external_ids": restored_batch,
+                    "track_status": track_status,
                 }
             )
 
@@ -495,6 +514,7 @@ def _get_sync_context(
 def create_repos_batch(
     organization_integration_id: int,
     repo_configs: list[dict[str, object]],
+    track_status: bool = False,
 ) -> None:
     ctx = _get_sync_context(organization_integration_id)
     if ctx is None:
@@ -528,6 +548,9 @@ def create_repos_batch(
         repository_service.auto_link_repos_by_name(
             organization_id=rpc_org.id, repo_ids=[r.id for r in created_repos]
         )
+
+    if track_status:
+        record_batch_finished(rpc_org.id, integration.id)
 
 
 @instrumented_task(
@@ -584,6 +607,7 @@ def disable_repos_batch(
 def restore_repos_batch(
     organization_integration_id: int,
     external_ids: list[str],
+    track_status: bool = False,
 ) -> None:
     ctx = _get_sync_context(organization_integration_id)
     if ctx is None:
@@ -619,6 +643,9 @@ def restore_repos_batch(
                     "repository_id": repo.id,
                 },
             )
+
+    if track_status:
+        record_batch_finished(rpc_org.id, integration.id)
 
 
 @instrumented_task(
