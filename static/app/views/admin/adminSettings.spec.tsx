@@ -76,7 +76,8 @@ describe('AdminSettings', () => {
 
   it.each([
     ['system.url-prefix', 'Root URL', 'not-a-url', 'Enter a valid HTTP or HTTPS URL'],
-    ['system.url-prefix', 'Root URL', '   ', 'Enter a valid HTTP or HTTPS URL'],
+    // URL and email inputs strip surrounding whitespace, so blank values are empty.
+    ['system.url-prefix', 'Root URL', '   ', 'Field is required'],
     [
       'system.url-prefix',
       'Root URL',
@@ -89,46 +90,36 @@ describe('AdminSettings', () => {
       'not-an-email',
       'Enter a valid email address',
     ],
-    [
-      'system.support-email',
-      'Support Email',
-      '     ',
-      'Enter a valid email address',
-      false,
-    ],
-    ['system.admin-email', 'Admin Email', '     ', 'Enter a valid email address'],
-  ])(
-    'does not save %s (%s) with %j',
-    async (name, label, value, message, required = true) => {
-      MockApiClient.addMockResponse({
-        url: '/internal/options/',
-        body: {
-          [name]: {
-            field: {disabled: false, required},
-            value:
-              name === 'system.url-prefix'
-                ? 'https://sentry.example.com'
-                : 'old@example.com',
-          },
+    ['system.admin-email', 'Admin Email', '     ', 'Field is required'],
+  ])('does not save %s (%s) with %j', async (name, label, value, message) => {
+    MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      body: {
+        [name]: {
+          field: {disabled: false, required: true},
+          value:
+            name === 'system.url-prefix'
+              ? 'https://sentry.example.com'
+              : 'old@example.com',
         },
-      });
-      const save = MockApiClient.addMockResponse({
-        url: '/internal/options/',
-        method: 'PUT',
-        body: {},
-      });
+      },
+    });
+    const save = MockApiClient.addMockResponse({
+      url: '/internal/options/',
+      method: 'PUT',
+      body: {},
+    });
 
-      render(<AdminSettings />);
+    render(<AdminSettings />);
 
-      const input = await screen.findByRole('textbox', {name: label});
-      await userEvent.clear(input);
-      await userEvent.type(input, value);
-      await userEvent.tab();
+    const input = await screen.findByRole('textbox', {name: label});
+    await userEvent.clear(input);
+    await userEvent.type(input, value);
+    await userEvent.tab();
 
-      expect(await screen.findByText(message)).toBeInTheDocument();
-      expect(save).not.toHaveBeenCalled();
-    }
-  );
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+  });
 
   it('clears an optional email field', async () => {
     MockApiClient.addMockResponse({

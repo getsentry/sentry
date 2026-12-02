@@ -1,12 +1,9 @@
-import keyBy from 'lodash/keyBy';
 import {z} from 'zod';
 
 import {ExternalLink} from '@sentry/scraps/link';
 
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
-
-type Section = {key: string; heading?: string};
 
 export type OptionValue = string | boolean;
 
@@ -24,10 +21,12 @@ type OptionFieldMeta = {
 /**
  * One option as the `/internal/options/` endpoint returns it.
  */
-export type OptionResponse = {field: OptionFieldMeta; value?: OptionValue | number};
+export type OptionResponse = {
+  field: OptionFieldMeta;
+  value?: OptionValue | number | null;
+};
 
 type BaseOptionDefinition = {
-  key: string;
   label: React.ReactNode;
   help?: React.ReactNode;
   placeholder?: string;
@@ -37,12 +36,8 @@ type BaseOptionDefinition = {
   required?: boolean;
 };
 
-type BooleanOptionDefinition = BaseOptionDefinition & {
-  defaultValue: () => boolean;
-  type: 'boolean';
-};
-
-type StringOptionDefinition =
+export type OptionDefinition =
+  | (BaseOptionDefinition & {defaultValue: () => boolean; type: 'boolean'})
   | (BaseOptionDefinition & {type: 'text' | 'email' | 'url'; defaultValue?: () => string})
   | (BaseOptionDefinition & {
       choices: Array<[value: string, label: string]>;
@@ -50,59 +45,43 @@ type StringOptionDefinition =
       defaultValue?: () => string;
     });
 
-export type OptionDefinition = BooleanOptionDefinition | StringOptionDefinition;
-
-// This are ordered based on their display order visually
-export const sections: Section[] = [
-  {key: 'system'},
-  {key: 'mail', heading: t('Outbound email')},
-  {key: 'auth', heading: t('Authentication')},
-  {key: 'beacon', heading: t('Beacon')},
-];
-
-// This are ordered based on their display order visually
-const definitions: OptionDefinition[] = [
-  {
-    key: 'system.url-prefix',
+// Ordered by display order
+const definitions = {
+  'system.url-prefix': {
     type: 'url',
     label: t('Root URL'),
     placeholder: 'https://sentry.example.com',
     help: t('The root web address which is used to communicate with the Sentry backend.'),
     defaultValue: () => `${document.location.protocol}//${document.location.host}`,
   },
-  {
-    key: 'system.admin-email',
+  'system.admin-email': {
     label: t('Admin Email'),
     placeholder: 'admin@example.com',
     help: t('The technical contact for this Sentry installation.'),
     type: 'email',
     defaultValue: () => ConfigStore.get('user').email,
   },
-  {
-    key: 'system.support-email',
+  'system.support-email': {
     label: t('Support Email'),
     placeholder: 'support@example.com',
     help: t('The support contact for this Sentry installation.'),
     type: 'email',
     defaultValue: () => ConfigStore.get('user').email,
   },
-  {
-    key: 'system.security-email',
+  'system.security-email': {
     label: t('Security Email'),
     placeholder: 'security@example.com',
     help: t('The security contact for this Sentry installation.'),
     type: 'email',
     defaultValue: () => ConfigStore.get('user').email,
   },
-  {
-    key: 'auth.allow-registration',
+  'auth.allow-registration': {
     label: t('Allow Registration'),
     help: t('Allow anyone to create an account and access this Sentry installation.'),
     type: 'boolean',
     defaultValue: () => false,
   },
-  {
-    key: 'auth.ip-rate-limit',
+  'auth.ip-rate-limit': {
     type: 'text',
     label: t('IP Rate Limit'),
     placeholder: 'e.g. 10',
@@ -110,8 +89,7 @@ const definitions: OptionDefinition[] = [
       'The maximum number of times an authentication attempt may be made by a single IP address in a 60 second window.'
     ),
   },
-  {
-    key: 'auth.user-rate-limit',
+  'auth.user-rate-limit': {
     type: 'text',
     label: t('User Rate Limit'),
     placeholder: 'e.g. 10',
@@ -119,8 +97,7 @@ const definitions: OptionDefinition[] = [
       'The maximum number of times an authentication attempt may be made against a single account in a 60 second window.'
     ),
   },
-  {
-    key: 'api.rate-limit.org-create',
+  'api.rate-limit.org-create': {
     type: 'text',
     label: t('Organization Creation Rate Limit'),
     placeholder: 'e.g. 5',
@@ -128,8 +105,7 @@ const definitions: OptionDefinition[] = [
       'The maximum number of organizations which may be created by a single account in a one hour window.'
     ),
   },
-  {
-    key: 'beacon.anonymous',
+  'beacon.anonymous': {
     label: 'Usage Statistics',
     type: 'radio',
     required: true,
@@ -144,8 +120,7 @@ const definitions: OptionDefinition[] = [
       {link: <ExternalLink href="https://develop.sentry.dev/self-hosted/" />}
     ),
   },
-  {
-    key: 'beacon.record_cpu_ram_usage',
+  'beacon.record_cpu_ram_usage': {
     label: 'RAM/CPU usage',
     type: 'radio',
     required: true,
@@ -165,30 +140,26 @@ const definitions: OptionDefinition[] = [
       {link: <ExternalLink href="https://sentry.io/privacy/" />}
     ),
   },
-  {
-    key: 'mail.from',
+  'mail.from': {
     label: t('Email From'),
     type: 'email',
     defaultValue: () => `sentry@${document.location.hostname}`,
     help: t('Email address to be used in From for all outbound email.'),
   },
-  {
-    key: 'mail.host',
+  'mail.host': {
     type: 'text',
     label: t('SMTP Host'),
     placeholder: 'localhost',
     defaultValue: () => 'localhost',
   },
-  {
-    key: 'mail.port',
+  'mail.port': {
     type: 'text',
     label: t('SMTP Port'),
     placeholder: '25',
     defaultValue: () => '25',
   },
-  {key: 'mail.username', type: 'text', label: t('SMTP Username'), defaultValue: () => ''},
-  {
-    key: 'mail.password',
+  'mail.username': {type: 'text', label: t('SMTP Username'), defaultValue: () => ''},
+  'mail.password': {
     type: 'text',
     label: t('SMTP Password'),
     // TODO(mattrobenolt): We don't want to use a real password field unless
@@ -197,32 +168,81 @@ const definitions: OptionDefinition[] = [
     // component: PasswordField,
     defaultValue: () => '',
   },
-  {
-    key: 'mail.use-tls',
+  'mail.use-tls': {
     label: t('Use STARTTLS? (exclusive with SSL)'),
     type: 'boolean',
     defaultValue: () => false,
   },
-  {
-    key: 'mail.use-ssl',
+  'mail.use-ssl': {
     label: t('Use SSL? (exclusive with STARTTLS)'),
     type: 'boolean',
     defaultValue: () => false,
   },
+} satisfies Record<string, OptionDefinition>;
+
+export type OptionKey = keyof typeof definitions;
+
+type OptionSection = {key: string; options: OptionKey[]; heading?: string};
+
+/**
+ * Sections of the install wizard, in display order.
+ */
+export const sections: OptionSection[] = [
+  {
+    key: 'system',
+    options: [
+      'system.url-prefix',
+      'system.admin-email',
+      'system.support-email',
+      'system.security-email',
+    ],
+  },
+  {
+    key: 'mail',
+    heading: t('Outbound email'),
+    options: [
+      'mail.from',
+      'mail.host',
+      'mail.port',
+      'mail.username',
+      'mail.password',
+      'mail.use-tls',
+      'mail.use-ssl',
+    ],
+  },
+  {
+    key: 'auth',
+    heading: t('Authentication'),
+    options: ['auth.allow-registration', 'auth.ip-rate-limit', 'auth.user-rate-limit'],
+  },
+  {
+    key: 'beacon',
+    heading: t('Beacon'),
+    options: ['beacon.anonymous', 'beacon.record_cpu_ram_usage'],
+  },
 ];
 
-const definitionsMap = keyBy(definitions, def => def.key);
-
-export function getOption(option: string): OptionDefinition {
-  return definitionsMap[option]!;
-}
-
-export function optionsForSection(section: Section) {
-  return definitions.filter(option => option.key.split('.')[0] === section.key);
+export function getOption(key: OptionKey): OptionDefinition {
+  return definitions[key];
 }
 
 export function isOptionRequired(definition: OptionDefinition, field: OptionFieldMeta) {
   return Boolean(definition.required || (field.required && !field.allowEmpty));
+}
+
+/**
+ * The form value for an option: its stored value, falling back to the
+ * definition's default.
+ */
+export function getOptionInitialValue(
+  definition: OptionDefinition,
+  option: OptionResponse
+): OptionValue | undefined {
+  const value = option.value ?? definition.defaultValue?.();
+  if (definition.type === 'boolean') {
+    return Boolean(value);
+  }
+  return value === undefined ? undefined : String(value);
 }
 
 /**
@@ -232,43 +252,32 @@ export function toFieldName(key: string) {
   return key.replaceAll('.', '_');
 }
 
-type StringOptionSchema = z.ZodType<string | undefined, string | undefined>;
-
-export function getOptionSchema(
-  definition: BooleanOptionDefinition,
-  required: boolean
-): z.ZodBoolean;
-export function getOptionSchema(
-  definition: StringOptionDefinition,
-  required: boolean
-): StringOptionSchema;
-export function getOptionSchema(
-  definition: OptionDefinition,
-  required: boolean
-): z.ZodBoolean | StringOptionSchema;
-export function getOptionSchema(
-  definition: OptionDefinition,
-  required: boolean
-): z.ZodBoolean | StringOptionSchema {
-  const requiredMessage = t('Field is required');
-
-  switch (definition.type) {
-    case 'boolean':
-      return z.boolean();
+function getStringFormatSchema(type: 'text' | 'email' | 'url' | 'radio') {
+  switch (type) {
     case 'url':
       return z.url({protocol: /^https?$/, error: t('Enter a valid HTTP or HTTPS URL')});
-    case 'email': {
-      const email = z.email({
+    case 'email':
+      return z.email({
         pattern: z.regexes.html5Email,
         error: t('Enter a valid email address'),
       });
-      return required ? email : email.or(z.literal('')).optional();
-    }
-    case 'radio':
-      return required ? z.string({error: requiredMessage}) : z.string().optional();
     case 'text':
-      return required
-        ? z.string({error: requiredMessage}).min(1, requiredMessage)
-        : z.string().optional();
+    case 'radio':
+      return z.string();
   }
+}
+
+export function getOptionSchema(
+  definition: OptionDefinition,
+  required: boolean
+): z.ZodType<OptionValue | undefined, OptionValue | undefined> {
+  if (definition.type === 'boolean') {
+    return z.boolean();
+  }
+  const format = getStringFormatSchema(definition.type);
+  if (!required) {
+    return format.or(z.literal('')).optional();
+  }
+  const requiredMessage = t('Field is required');
+  return z.string({error: requiredMessage}).min(1, requiredMessage).pipe(format);
 }

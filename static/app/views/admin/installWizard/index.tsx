@@ -18,15 +18,18 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {renderOptionField} from 'sentry/views/admin/optionField';
 import type {
   OptionDefinition,
+  OptionKey,
   OptionResponse,
   OptionValue,
 } from 'sentry/views/admin/options';
 import {
+  getOption,
+  getOptionInitialValue,
   getOptionSchema,
   isOptionRequired,
-  optionsForSection,
   sections,
   toFieldName,
 } from 'sentry/views/admin/options';
@@ -37,6 +40,7 @@ export type InstallWizardOptions = Record<string, OptionResponse>;
 
 type WizardField = {
   definition: OptionDefinition;
+  key: OptionKey;
   name: string;
   option: OptionResponse;
   required: boolean;
@@ -57,15 +61,17 @@ function getWizardSections(options: InstallWizardOptions): WizardSection[] {
     .map(section => ({
       key: section.key,
       heading: section.heading,
-      fields: optionsForSection(section).flatMap(definition => {
-        const option = options[definition.key];
-        if (!option || !shownKeys.has(definition.key) || option.field.disabled) {
+      fields: section.options.flatMap(key => {
+        const option = options[key];
+        if (!option || !shownKeys.has(key) || option.field.disabled) {
           return [];
         }
+        const definition = getOption(key);
         return [
           {
             definition,
-            name: toFieldName(definition.key),
+            key,
+            name: toFieldName(key),
             option,
             required: isOptionRequired(definition, option.field),
           },
@@ -73,25 +79,6 @@ function getWizardSections(options: InstallWizardOptions): WizardSection[] {
       }),
     }))
     .filter(section => section.fields.length > 0);
-}
-
-function getInitialValue(
-  definition: OptionDefinition,
-  option: OptionResponse
-): OptionValue | undefined {
-  const value = option.value ?? definition.defaultValue?.();
-
-  if (definition.type === 'boolean') {
-    return Boolean(value);
-  }
-  if (
-    typeof value === 'string' ||
-    typeof value === 'number' ||
-    typeof value === 'boolean'
-  ) {
-    return String(value);
-  }
-  return undefined;
 }
 
 function InstallWizardForm({
@@ -104,7 +91,7 @@ function InstallWizardForm({
   const defaultValues: Record<string, OptionValue | undefined> = Object.fromEntries(
     fields.map(({definition, name, option}) => [
       name,
-      getInitialValue(definition, option),
+      getOptionInitialValue(definition, option),
     ])
   );
 
@@ -129,10 +116,10 @@ function InstallWizardForm({
     defaultValues,
     onSubmit: ({value}) => {
       const data: Record<string, OptionValue> = {};
-      for (const {definition, name} of fields) {
+      for (const {key, name} of fields) {
         const optionValue = value[name];
         if (optionValue !== undefined) {
-          data[definition.key] = optionValue;
+          data[key] = optionValue;
         }
       }
 
@@ -161,65 +148,7 @@ function InstallWizardForm({
                     ),
                   }}
                 >
-                  {field => {
-                    const {definition, required} = wizardField;
-                    const value = field.state.value;
-                    let control: React.ReactNode;
-                    switch (definition.type) {
-                      case 'boolean':
-                        control = (
-                          <field.Switch
-                            checked={value === true}
-                            onChange={field.handleChange}
-                          />
-                        );
-                        break;
-                      case 'radio':
-                        control = (
-                          <field.RadioGroup
-                            value={typeof value === 'string' ? value : ''}
-                            onChange={field.handleChange}
-                          >
-                            {({Item}) => (
-                              <Stack gap="sm">
-                                {definition.choices.map(([choice, choiceLabel]) => (
-                                  <Item key={choice} value={choice}>
-                                    {choiceLabel}
-                                  </Item>
-                                ))}
-                              </Stack>
-                            )}
-                          </field.RadioGroup>
-                        );
-                        break;
-                      case 'text':
-                      case 'email':
-                      case 'url':
-                        control = (
-                          <field.Input
-                            type={definition.type}
-                            placeholder={definition.placeholder}
-                            value={typeof value === 'string' ? value : ''}
-                            onChange={field.handleChange}
-                          />
-                        );
-                        break;
-                    }
-
-                    // Radio options have long labels, so they stack below the
-                    // label instead of sharing a row with it.
-                    const FieldLayout =
-                      definition.type === 'radio' ? field.Layout.Stack : field.Layout.Row;
-                    return (
-                      <FieldLayout
-                        label={definition.label}
-                        hintText={definition.help}
-                        required={required}
-                      >
-                        {control}
-                      </FieldLayout>
-                    );
-                  }}
+                  {renderOptionField(wizardField)}
                 </form.AppField>
               ))}
             </form.FieldGroup>

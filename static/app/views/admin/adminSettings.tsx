@@ -14,8 +14,15 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {useLocation} from 'sentry/utils/useLocation';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
-import type {OptionDefinition, OptionResponse} from './options';
-import {getOption, getOptionSchema, isOptionRequired, toFieldName} from './options';
+import {renderOptionField} from './optionField';
+import type {OptionDefinition, OptionKey, OptionResponse, OptionValue} from './options';
+import {
+  getOption,
+  getOptionInitialValue,
+  getOptionSchema,
+  isOptionRequired,
+  toFieldName,
+} from './options';
 
 const optionsQueryOptions = apiOptions.as<Record<string, OptionResponse>>()(
   '/internal/options/',
@@ -29,7 +36,7 @@ const disabledReasons: Record<string, string> = {
   smtpDisabled: t('SMTP mail has been disabled, so this option is unavailable'),
 };
 
-const optionGroups = [
+const optionGroups: Array<{keys: OptionKey[]; title: string}> = [
   {
     title: t('General'),
     keys: [
@@ -52,29 +59,23 @@ const optionGroups = [
 ];
 
 function useAdminOption(
-  name: string,
+  name: OptionKey,
   definition: OptionDefinition,
-  option: OptionResponse | undefined
+  option: OptionResponse
 ) {
   const queryClient = useQueryClient();
   const fieldName = toFieldName(name);
-  const meta = option?.field;
-  const initialValue =
-    option?.value === undefined ? (definition.defaultValue?.() ?? '') : option.value;
-  const disabled = meta?.disabled
-    ? (disabledReasons[meta.disabledReason ?? ''] ?? true)
-    : false;
-  const required = meta
-    ? isOptionRequired(definition, meta)
-    : Boolean(definition.required);
+  const {field: meta} = option;
 
   return {
     fieldName,
-    initialValue,
-    disabled,
-    required,
+    initialValue: getOptionInitialValue(definition, option),
+    disabled: meta.disabled
+      ? (disabledReasons[meta.disabledReason ?? ''] ?? true)
+      : false,
+    required: isOptionRequired(definition, meta),
     adminMutationOptions: mutationOptions({
-      mutationFn: (data: Record<string, boolean | string | undefined>) =>
+      mutationFn: (data: Record<string, OptionValue | undefined>) =>
         fetchMutation({
           url: getApiUrl('/internal/options/'),
           method: 'PUT',
@@ -83,11 +84,8 @@ function useAdminOption(
       onSuccess: (_response, data) => {
         queryClient.setQueryData(optionsQueryOptions.queryKey, previous => {
           const value = data[fieldName];
-          if (!previous || value === undefined) {
-            return previous;
-          }
-          const previousOption = previous.json[name];
-          if (!previousOption) {
+          const previousOption = previous?.json[name];
+          if (!previous || !previousOption || value === undefined) {
             return previous;
           }
           return {
@@ -100,7 +98,7 @@ function useAdminOption(
   };
 }
 
-type AdminOptionFieldProps = {name: string; option: OptionResponse | undefined};
+type AdminOptionFieldProps = {name: OptionKey; option: OptionResponse};
 
 function AdminOptionField({name, option}: AdminOptionFieldProps) {
   const definition = getOption(name);
@@ -111,71 +109,10 @@ function AdminOptionField({name, option}: AdminOptionFieldProps) {
     <AutoSaveForm
       name={fieldName}
       schema={z.object({[fieldName]: getOptionSchema(definition, required)})}
-      initialValue={
-        definition.type === 'boolean' ? Boolean(initialValue) : String(initialValue)
-      }
+      initialValue={initialValue}
       mutationOptions={adminMutationOptions}
     >
-      {field => {
-        const value = field.state.value;
-        let control: React.ReactNode;
-        switch (definition.type) {
-          case 'boolean':
-            control = (
-              <field.Switch
-                checked={value === true}
-                onChange={field.handleChange}
-                disabled={disabled}
-              />
-            );
-            break;
-          case 'radio':
-            control = (
-              <field.RadioGroup
-                value={typeof value === 'string' ? value : ''}
-                onChange={field.handleChange}
-                disabled={disabled}
-              >
-                {({Item}) => (
-                  <Stack gap="sm">
-                    {definition.choices.map(([choice, label]) => (
-                      <Item key={choice} value={choice}>
-                        {label}
-                      </Item>
-                    ))}
-                  </Stack>
-                )}
-              </field.RadioGroup>
-            );
-            break;
-          case 'text':
-          case 'email':
-          case 'url':
-            control = (
-              <field.Input
-                value={typeof value === 'string' ? value : ''}
-                onChange={field.handleChange}
-                disabled={disabled}
-                placeholder={definition.placeholder}
-              />
-            );
-            break;
-        }
-
-        // Radio options have long labels, so they stack below the label
-        // instead of sharing a row with it.
-        const FieldLayout =
-          definition.type === 'radio' ? field.Layout.Stack : field.Layout.Row;
-        return (
-          <FieldLayout
-            label={definition.label}
-            hintText={definition.help}
-            required={required}
-          >
-            {control}
-          </FieldLayout>
-        );
-      }}
+      {renderOptionField({definition, required, disabled})}
     </AutoSaveForm>
   );
 }
@@ -227,9 +164,12 @@ function AdminSettingsContent() {
     <Stack gap="xl">
       {optionGroups.map(group => (
         <FieldGroup key={group.title} title={group.title}>
-          {group.keys.map(key => (
-            <AdminOptionField key={key} name={key} option={data[key]} />
-          ))}
+          {group.keys.map(key => {
+            const option = data[key];
+            return option ? (
+              <AdminOptionField key={key} name={key} option={option} />
+            ) : null;
+          })}
         </FieldGroup>
       ))}
     </Stack>
