@@ -5,16 +5,13 @@ import {
 } from 'sentry/utils/discover/fields';
 
 export function normalizeUnit(value: number, unit: string, dataType: string): number {
-  const multiplier =
+  const multipliers: Record<string, number> | undefined =
     dataType === 'rate'
-      ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        RATE_UNIT_MULTIPLIERS[unit]
+      ? RATE_UNIT_MULTIPLIERS
       : dataType === 'duration'
-        ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          DURATION_UNIT_MULTIPLIERS[unit]
+        ? DURATION_UNIT_MULTIPLIERS
         : dataType === 'size'
-          ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            SIZE_UNIT_MULTIPLIERS[unit]
-          : 1;
-  return value * multiplier;
+          ? SIZE_UNIT_MULTIPLIERS
+          : undefined;
+  return value * (multipliers ? (multipliers[unit] ?? NaN) : 1);
 }
