@@ -141,9 +141,7 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/spendAllocations/components/allocationForm.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 2}
+    "@sentry/scraps/prefer-container-responsive-props": {"count": 1}
   },
   "views/spendAllocations/index.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
   "views/spendAllocations/rootAllocationCard.tsx": {
