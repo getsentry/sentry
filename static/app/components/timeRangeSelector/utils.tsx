@@ -110,6 +110,11 @@ export function parseStatsPeriod(
   };
 }
 
+export function getDefaultRelativePeriodLabel(period: string): string | undefined {
+  const labels: Record<string, string> = DEFAULT_RELATIVE_PERIODS;
+  return Object.hasOwn(labels, period) ? labels[period] : undefined;
+}
+
 /**
  * Given a relative stats period, e.g. `1h`, return a pretty string if it
  * is a default stats period. Otherwise if it's a valid period (can be any number
@@ -120,9 +125,7 @@ export function parseStatsPeriod(
  */
 export function getRelativeSummary(relative: string): string {
   try {
-    const defaultRelativePeriodString =
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      DEFAULT_RELATIVE_PERIODS[relative];
+    const defaultRelativePeriodString = getDefaultRelativePeriodLabel(relative);
 
     if (defaultRelativePeriodString) {
       return defaultRelativePeriodString;
