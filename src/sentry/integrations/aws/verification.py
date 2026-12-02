@@ -1,3 +1,21 @@
+"""
+Cryptographic helpers for the AWS integration setup pipeline.
+
+Why
+------
+During first-time setup, the organization's cell checks the customer's
+AWS role. The AWS identity is stored on the cell. Control doesn't know
+but control is the silo that will finish the integration. There's no
+installed integration to save the result against yet, so the cell gives
+the browser a verificationReceipt to carry back to control.
+
+If we can install the integration from the cell silo then this machinery
+can go away.
+
+The tl;dr is we're using the user's browsers as a cross-region state
+store for some properties which were verified by the cell.
+"""
+
 from __future__ import annotations
 
 from django.conf import settings
