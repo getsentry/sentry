@@ -60,7 +60,10 @@ import {
   hasDisplayMetricUnit,
   makeMetricSelectValue,
 } from 'sentry/views/explore/metrics/utils';
-import type {VirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
+import {
+  isVirtualTraceMetricName,
+  type VirtualTraceMetric,
+} from 'sentry/views/explore/metrics/virtualMetrics';
 
 import {MetricDetailPanel} from './metricDetailPanel';
 import {MetricListBoxOption} from './metricListBoxOption';
@@ -87,6 +90,11 @@ const METRIC_EXISTS_LOOKBACK: PageFilterDatetime = {
   end: null,
   utc: null,
 };
+
+// a missing unit or '-' is sent as `none`, and `none` matches metrics without a unit.
+function toQueryUnit(unit: unknown): string {
+  return unit && typeof unit === 'string' && unit !== '-' ? unit : NONE_UNIT;
+}
 
 function maybePortal(element: React.ReactElement, portal?: boolean) {
   return portal ? createPortal(element, document.body) : element;
@@ -161,6 +169,8 @@ export function MetricSelector({
   const sidePanelRef = useRef<HTMLDivElement>(null);
 
   const [searchInputValue, setSearchInputValue] = useState('');
+  // Filters the type and unit steps, and is reset when the user goes back to the search step
+  const [stepSearchValue, setStepSearchValue] = useState('');
   const [sidePanelAnchorOffset, setSidePanelAnchorOffset] = useState<number | null>(null);
   const [debouncedSearch] = useDebouncedValue(searchInputValue, {
     wait: DEFAULT_DEBOUNCE_DURATION,
@@ -203,7 +213,9 @@ export function MetricSelector({
     !selectedMetricData.data?.some(
       row =>
         row[TraceMetricKnownFieldKey.METRIC_NAME] === selectedStoredMetric.name &&
-        row[TraceMetricKnownFieldKey.METRIC_TYPE] === selectedStoredMetric.type
+        row[TraceMetricKnownFieldKey.METRIC_TYPE] === selectedStoredMetric.type &&
+        toQueryUnit(row[TraceMetricKnownFieldKey.METRIC_UNIT]) ===
+          toQueryUnit(selectedStoredMetric.unit)
     );
 
   // The search results match substrings and are capped, so they can miss an
@@ -211,8 +223,7 @@ export function MetricSelector({
   const freeformCandidate = debouncedSearch.trim();
   // Don't offer a virtual metric as freeform choice
   const isTypedVirtualMetric = Boolean(
-    freeformCandidate &&
-    virtualMetrics?.some(virtual => virtual.name === freeformCandidate)
+    freeformCandidate && isVirtualTraceMetricName(freeformCandidate)
   );
   const {data: exactNameData, isFetching: isFetchingExactName} = useMetricOptions({
     exactName: freeformCandidate,
@@ -287,17 +298,14 @@ export function MetricSelector({
   const metricOptions = useMemo((): MetricSelectorItem[] => {
     const seenValues = new Set<string>();
     // Rows found only by the exact-name lookup are listed too, so a metric that's
-    // missing from the capped search results can still be picked.
-    const rows = [...(exactNameData?.data ?? []), ...(metricOptionsData?.data ?? [])];
+    // missing from the capped search results can still be picked. Search rows
+    // come first so they win the dedupe below.
+    const rows = [...(metricOptionsData?.data ?? []), ...(exactNameData?.data ?? [])];
     const apiOptions: MetricSelectorOption[] = rows.flatMap(option => {
       const metricName = option[TraceMetricKnownFieldKey.METRIC_NAME];
 
       const metricType = option[TraceMetricKnownFieldKey.METRIC_TYPE];
-      const rawMetricUnit: unknown = option[TraceMetricKnownFieldKey.METRIC_UNIT];
-      const metricUnit =
-        rawMetricUnit && typeof rawMetricUnit === 'string' && rawMetricUnit !== '-'
-          ? rawMetricUnit
-          : NONE_UNIT;
+      const metricUnit = toQueryUnit(option[TraceMetricKnownFieldKey.METRIC_UNIT]);
       const value = makeMetricSelectValue({
         name: metricName,
         type: metricType,
@@ -473,7 +481,10 @@ export function MetricSelector({
   // default synchronously (or otherwise closing that gap) so the preview never
   // flashes. See newWidgetBuilder's `isResolving`.
   useEffect(() => {
-    if (traceMetric.name || fieldOption?.isSelected) {
+    // A default is for an empty slot, not for what's being typed. While typing,
+    // the list can include a metric found by the typed name, which would get
+    // picked mid-word.
+    if (traceMetric.name || fieldOption?.isSelected || debouncedSearch) {
       return;
     }
     const firstSelectable = metricOptions.find(
@@ -491,6 +502,7 @@ export function MetricSelector({
       });
     }
   }, [
+    debouncedSearch,
     fieldOption?.isSelected,
     getDisabledOptionReason,
     metricOptions,
@@ -516,7 +528,7 @@ export function MetricSelector({
 
   const displayedOptions = useMemo((): MetricSelectorItem[] => {
     if (pendingFreeformName && pendingFreeformType) {
-      const unitSearch = searchInputValue.trim().toLowerCase();
+      const unitSearch = stepSearchValue.trim().toLowerCase();
       return FREEFORM_METRIC_UNITS.filter(({label, description}) =>
         `${label} ${description}`.toLowerCase().includes(unitSearch)
       ).map(({value: metricUnit, label, description}) => ({
@@ -531,7 +543,7 @@ export function MetricSelector({
       }));
     }
     if (pendingFreeformName) {
-      const metricTypeSearch = searchInputValue.trim().toLowerCase();
+      const metricTypeSearch = stepSearchValue.trim().toLowerCase();
       return FREEFORM_METRIC_TYPES.filter(({label}) =>
         label.toLowerCase().includes(metricTypeSearch)
       ).map(({value: metricType, label, description}) => ({
@@ -568,7 +580,7 @@ export function MetricSelector({
   }, [
     freeformName,
     isFetching,
-    searchInputValue,
+    stepSearchValue,
     pendingFreeformName,
     pendingFreeformType,
     previousOptions,
@@ -657,6 +669,7 @@ export function MetricSelector({
     }
 
     setSearchInputValue('');
+    setStepSearchValue('');
     setPendingFreeformName(null);
     setPendingFreeformType(null);
     comboBoxState.selectionManager.setFocused(false);
@@ -686,8 +699,8 @@ export function MetricSelector({
     shouldCloseOnBlur: false,
     menuTrigger: 'manual',
     defaultFilter: () => true,
-    inputValue: searchInputValue,
-    onInputChange: setSearchInputValue,
+    inputValue: pendingFreeformName ? stepSearchValue : searchInputValue,
+    onInputChange: pendingFreeformName ? setStepSearchValue : setSearchInputValue,
     value: fieldOption?.isSelected
       ? FIELD_OPTION_VALUE
       : traceMetric.name
@@ -709,12 +722,12 @@ export function MetricSelector({
       switch (selectedOption?.kind) {
         case 'freeform':
           setPendingFreeformName(selectedOption.metricName);
-          setSearchInputValue('');
+          setStepSearchValue('');
           return;
         case 'freeformMetricType':
           if (pendingFreeformName) {
             setPendingFreeformType(selectedOption.metricType);
-            setSearchInputValue('');
+            setStepSearchValue('');
           }
           return;
         case 'freeformMetricUnit':
@@ -794,18 +807,34 @@ export function MetricSelector({
   // Go back a step when adding a freeform metric.
   // Backspace works when the input is empty, escape always works
   function handleSearchInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    // With nothing highlighted, Enter would close the picker and lose the
+    // freeform metric, so pick the only match or stay on the step.
+    if (
+      pendingFreeformName &&
+      e.key === 'Enter' &&
+      comboBoxState.selectionManager.focusedKey === null
+    ) {
+      e.preventDefault();
+      const enabledOptions = displayedOptions.filter(
+        option => !disabledOptionKeys.has(option.value)
+      );
+      if (enabledOptions.length === 1) {
+        comboBoxState.setSelectedKey(enabledOptions[0]!.value);
+      }
+      return;
+    }
     const isStepBack =
-      e.key === 'Escape' || (e.key === 'Backspace' && searchInputValue === '');
+      e.key === 'Escape' ||
+      (e.key === 'Backspace' && !e.repeat && stepSearchValue === '');
     if (!isStepBack || !pendingFreeformName) {
       comboBoxInputProps.onKeyDown?.(e);
       return;
     }
     e.preventDefault();
+    setStepSearchValue('');
     if (pendingFreeformType) {
       setPendingFreeformType(null);
-      setSearchInputValue('');
     } else {
-      setSearchInputValue(pendingFreeformName);
       setPendingFreeformName(null);
     }
   }

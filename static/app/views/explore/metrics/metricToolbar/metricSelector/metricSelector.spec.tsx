@@ -1,3 +1,4 @@
+import * as reactPacer from '@tanstack/react-pacer';
 import {ThemeFixture} from 'sentry-fixture/theme';
 import {
   createTraceMetricFixtures,
@@ -13,6 +14,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
 import type {VirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
@@ -886,14 +888,13 @@ describe('MetricSelector', () => {
       expect(virtualNameLookup).not.toHaveBeenCalled();
     });
 
-    it('does not offer a typed virtual metric name as freeform', async () => {
+    it('does not offer a virtual metric name as freeform, even when virtual metrics are not listed', async () => {
       const searchMock = mockStoredMetrics([{name: 'bar'}]);
       render(
         <MetricSelector
           traceMetric={DEFAULT_TRACE_METRIC}
           onChange={jest.fn()}
           allowFreeformMetric
-          virtualMetrics={[SCORE_METRIC]}
         />,
         {organization}
       );
@@ -901,14 +902,16 @@ describe('MetricSelector', () => {
       await userEvent.click(screen.getByRole('button', {name: 'bar'}));
       await userEvent.type(
         await screen.findByPlaceholderText('Search application metrics\u2026'),
-        'foo.score'
+        'Browser.Web_Vital.LCP.Score'
       );
       // Wait for the search for the full name, after which a freeform row would show.
       await waitFor(() => {
         expect(searchMock).toHaveBeenCalledWith(
           expect.anything(),
           expect.objectContaining({
-            query: expect.objectContaining({query: expect.stringContaining('foo.score')}),
+            query: expect.objectContaining({
+              query: expect.stringContaining('Browser.Web_Vital.LCP.Score'),
+            }),
           })
         );
       });
@@ -1045,6 +1048,157 @@ describe('MetricSelector', () => {
         type: 'distribution',
         unit: 'millisecond',
       });
+    });
+
+    it('picks the only match on Enter in the type and unit steps', async () => {
+      const onChange = jest.fn();
+      render(
+        <MetricSelector
+          traceMetric={DEFAULT_TRACE_METRIC}
+          onChange={onChange}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'checkout.latency'
+      );
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'checkout.latency'})
+      );
+
+      await userEvent.type(
+        screen.getByPlaceholderText('Search metric types\u2026'),
+        'gauge'
+      );
+      await userEvent.keyboard('{Enter}');
+      expect(screen.getByText(/Choose a unit for/)).toBeInTheDocument();
+
+      // With several matches, Enter keeps the step open.
+      const unitSearch = screen.getByPlaceholderText('Search units\u2026');
+      await userEvent.type(unitSearch, 'second');
+      await userEvent.keyboard('{Enter}');
+      expect(screen.getByText(/Choose a unit for/)).toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+
+      await userEvent.clear(unitSearch);
+      await userEvent.type(unitSearch, 'milli');
+      await userEvent.keyboard('{Enter}');
+      expect(onChange).toHaveBeenCalledWith({
+        name: 'checkout.latency',
+        type: 'gauge',
+        unit: 'millisecond',
+      });
+    });
+
+    it('does not step back when Backspace is held to clear the search', async () => {
+      render(
+        <MetricSelector
+          traceMetric={DEFAULT_TRACE_METRIC}
+          onChange={jest.fn()}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'checkout.latency'
+      );
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'checkout.latency'})
+      );
+      await userEvent.click(screen.getByRole('option', {name: /Gauge/}));
+
+      const unitSearch = screen.getByPlaceholderText('Search units\u2026');
+      await userEvent.type(unitSearch, 'mi');
+      await userEvent.keyboard('{Backspace>6}');
+      expect(unitSearch).toHaveValue('');
+      expect(screen.getByText(/Choose a unit for/)).toBeInTheDocument();
+    });
+
+    it('does not auto-select a metric found only by its exact name', async () => {
+      setupEventsMock(
+        [],
+        [
+          MockApiClient.matchQuery({
+            dataset: 'tracemetrics',
+            referrer: 'api.explore.metric-options',
+          }),
+        ]
+      );
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {
+          data: [
+            {
+              'metric.name': 'cart',
+              'metric.type': 'counter',
+              'metric.unit': 'none',
+              'count(metric.name)': 1,
+            },
+          ],
+        },
+        match: [MockApiClient.matchQuery({query: 'metric.name:cart'})],
+      });
+      const onChange = jest.fn();
+      render(
+        <MetricSelector
+          traceMetric={{name: '', type: ''}}
+          onChange={onChange}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'None'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'cart'
+      );
+      expect(await screen.findByRole('option', {name: /cart/})).toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('shows the count from the page time range for a metric in both lookups', async () => {
+      const row = {
+        'metric.name': 'checkout',
+        'metric.type': 'counter',
+        'metric.unit': 'none',
+      };
+      // Added in this order, the exact-name mock wins for its query and the
+      // search mock answers every other metric-options request.
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: [{...row, 'count(metric.name)': 7}]},
+        match: [MockApiClient.matchQuery({referrer: 'api.explore.metric-options'})],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: [{...row, 'count(metric.name)': 30000}]},
+        match: [MockApiClient.matchQuery({query: 'metric.name:checkout'})],
+      });
+      render(
+        <MetricSelector
+          traceMetric={DEFAULT_TRACE_METRIC}
+          onChange={jest.fn()}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'checkout'
+      );
+      await userEvent.hover(await screen.findByRole('option', {name: 'checkout'}));
+      expect(await screen.findByText('7')).toBeInTheDocument();
+      expect(screen.queryByText('30,000')).not.toBeInTheDocument();
     });
 
     it('goes back a step on Escape, then closes from the metric search', async () => {
@@ -1220,11 +1374,31 @@ describe('MetricSelector', () => {
     });
 
     it.each([
-      {sentType: 'gauge', hasNoRecentData: true},
-      {sentType: 'counter', hasNoRecentData: false},
+      {
+        sentType: 'gauge',
+        sentUnit: 'millisecond',
+        unit: 'millisecond',
+        hasNoRecentData: true,
+      },
+      {
+        sentType: 'counter',
+        sentUnit: 'millisecond',
+        unit: 'millisecond',
+        hasNoRecentData: false,
+      },
+      {
+        sentType: 'counter',
+        sentUnit: 'second',
+        unit: 'millisecond',
+        hasNoRecentData: true,
+      },
+      // `none` also matches metrics sent without a unit
+      {sentType: 'counter', sentUnit: null, unit: 'none', hasNoRecentData: false},
+      {sentType: 'counter', sentUnit: 'none', unit: undefined, hasNoRecentData: false},
+      {sentType: 'counter', sentUnit: 'millisecond', unit: 'none', hasNoRecentData: true},
     ])(
-      'marks no recent data by name and type (sent as $sentType)',
-      async ({sentType, hasNoRecentData}) => {
+      'marks no recent data by name, type and unit (sent as $sentType in $sentUnit, selected in $unit)',
+      async ({sentType, sentUnit, unit, hasNoRecentData}) => {
         const exactNameMock = MockApiClient.addMockResponse({
           url: `/organizations/${organization.slug}/events/`,
           body: {
@@ -1232,7 +1406,7 @@ describe('MetricSelector', () => {
               {
                 'metric.name': 'checkout.latency',
                 'metric.type': sentType,
-                'metric.unit': 'millisecond',
+                'metric.unit': sentUnit,
                 'count(metric.name)': 1,
               },
             ],
@@ -1241,7 +1415,7 @@ describe('MetricSelector', () => {
         });
         render(
           <MetricSelector
-            traceMetric={{name: 'checkout.latency', type: 'counter', unit: 'millisecond'}}
+            traceMetric={{name: 'checkout.latency', type: 'counter', unit}}
             onChange={jest.fn()}
             allowFreeformMetric
           />,
@@ -1260,6 +1434,72 @@ describe('MetricSelector', () => {
         }
       }
     );
+
+    it('does not search for metrics after leaving the type or unit step', async () => {
+      // The test setup makes debounced values update at once, which would hide a
+      // search for the step's text that's still pending when the step is left.
+      const {useDebouncedValue} = jest.requireActual<typeof reactPacer>(
+        '@tanstack/react-pacer'
+      );
+      jest.spyOn(reactPacer, 'useDebouncedValue').mockImplementation(useDebouncedValue);
+      const waitForDebounce = () =>
+        act(
+          () => new Promise(resolve => setTimeout(resolve, DEFAULT_DEBOUNCE_DURATION * 2))
+        );
+      const eventsMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: []},
+      });
+      const onChange = jest.fn();
+      render(
+        <MetricSelector
+          traceMetric={DEFAULT_TRACE_METRIC}
+          onChange={onChange}
+          allowFreeformMetric
+        />,
+        {organization}
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'bar'}));
+      await userEvent.type(
+        await screen.findByPlaceholderText('Search application metrics\u2026'),
+        'checkout.latency'
+      );
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'checkout.latency'})
+      );
+
+      await userEvent.type(
+        screen.getByPlaceholderText('Search metric types\u2026'),
+        'gau'
+      );
+      await waitForDebounce();
+      await userEvent.keyboard('{Escape}');
+      // Back on the metric search, which still holds the typed name
+      expect(screen.getByPlaceholderText('Search application metrics\u2026')).toHaveValue(
+        'checkout.latency'
+      );
+      await waitForDebounce();
+
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'checkout.latency'})
+      );
+      await userEvent.click(screen.getByRole('option', {name: /Distribution/}));
+      await userEvent.type(screen.getByPlaceholderText('Search units\u2026'), 'milli');
+      await waitForDebounce();
+      await userEvent.click(screen.getByRole('option', {name: 'millisecond'}));
+      await waitForDebounce();
+
+      expect(onChange).toHaveBeenCalledWith({
+        name: 'checkout.latency',
+        type: 'distribution',
+        unit: 'millisecond',
+      });
+      const searches = eventsMock.mock.calls.map(([, request]) =>
+        String(request.query.query)
+      );
+      expect(searches.filter(query => /gau|milli/.test(query))).toEqual([]);
+    });
 
     it('disables freeform metric types that getDisabledOptionReason rejects', async () => {
       const onChange = jest.fn();
