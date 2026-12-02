@@ -6,11 +6,11 @@ INBOX_EVENT = {
     "actor": {
         "type": "user",
         "id": "42",
-        "name": "Alex Example",
+        "name": "Example User",
         "avatar": None,
     },
     "data": {"commentId": "456"},
-    "summary": "Alex Example mentioned you",
+    "summary": "Example User mentioned you",
     "isUnread": True,
     "dateAdded": "2024-01-15T12:00:00Z",
 }
