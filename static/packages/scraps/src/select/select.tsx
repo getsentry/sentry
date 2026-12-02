@@ -14,7 +14,7 @@ import {getFocusableTreeWalker} from '@react-aria/focus';
 import {useInteractOutside} from '@react-aria/interactions';
 import {getItemId, useListBox} from '@react-aria/listbox';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
-import {mergeRefs, useObjectRef} from '@react-aria/utils';
+import {mergeRefs, scrollIntoView, useObjectRef} from '@react-aria/utils';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {Item, Section} from '@react-stately/collections';
 import {useListState} from '@react-stately/list';
@@ -209,6 +209,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+  const scrolledLists = useRef<WeakSet<HTMLUListElement> | null>(null);
   const [localQuery, setLocalQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [focusedChip, setFocusedChip] = useState<number | null>(null);
@@ -475,14 +476,9 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   );
 
   const focusedKey = selectionManager.focusedKey;
-  const firstSelectedKey = selectionManager.firstSelectedKey;
-  const selectedOptionKey =
-    !multiple &&
-    firstSelectedKey != null &&
-    state.collection.getItem(firstSelectedKey) &&
-    !selectionManager.isDisabled(firstSelectedKey)
-      ? firstSelectedKey
-      : null;
+  const selectedOptionKey = selectedKeys.find(
+    key => state.collection.getItem(key) && !selectionManager.isDisabled(key)
+  );
   useEffect(() => {
     if (!isOpen) {
       if (focusedKey != null) {
@@ -504,6 +500,44 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     selectionManager,
     state.collection,
   ]);
+
+  const isMenuPositioned =
+    menuStyle.position === 'initial' || overlayStyle?.maxHeight != null;
+  const {scrollToKey} = virtual;
+  const scrollKey =
+    !isMenuPositioned || query || selectedOptionKey == null
+      ? undefined
+      : String(selectedOptionKey);
+  const selectedOptionId =
+    scrollKey === undefined ? undefined : getItemId(state, scrollKey);
+  const setListElement = useCallback(
+    (list: HTMLUListElement | null) => {
+      listRef.current = list;
+      if (!list || scrolledLists.current?.has(list) || scrollKey === undefined) {
+        return;
+      }
+
+      const frame = requestAnimationFrame(() => {
+        if (scrollToKey) {
+          scrollToKey(scrollKey);
+        } else {
+          const option =
+            selectedOptionId && list.ownerDocument.getElementById(selectedOptionId);
+          if (!option) {
+            return;
+          }
+          scrollIntoView(list, option);
+        }
+        (scrolledLists.current ??= new WeakSet()).add(list);
+      });
+
+      return () => {
+        cancelAnimationFrame(frame);
+        listRef.current = null;
+      };
+    },
+    [scrollKey, scrollToKey, selectedOptionId]
+  );
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     props.onKeyDown?.(event);
@@ -831,7 +865,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
           isInsideModal={props.isInsideModal}
           isLoading={isLoading}
           listBoxProps={listBoxProps}
-          listRef={listRef}
+          listRef={setListElement}
           loadingMessage={props.loadingMessage}
           lockedMenuWidth={shouldLockMenuWidth ? lockedMenuWidth : undefined}
           maxMenuHeight={maxMenuHeight}

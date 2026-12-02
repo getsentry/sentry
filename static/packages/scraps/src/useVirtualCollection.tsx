@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import {Fragment, useEffect, useLayoutEffect} from 'react';
+import {Fragment, useCallback, useEffect, useLayoutEffect} from 'react';
 import {getInteractionModality} from '@react-aria/interactions';
 import type {Key, LayoutDelegate, Node} from '@react-types/shared';
 import {
@@ -198,6 +198,7 @@ export interface VirtualCollection<T> {
   spaceAfter: number;
   /** Scroll geometry for keyboard navigation over rows outside the viewport. */
   layoutDelegate?: LayoutDelegate;
+  scrollToKey?: (key: Key) => void;
 }
 
 /**
@@ -296,6 +297,19 @@ export function useVirtualCollection<T>({
     observeElementRect: observeViewportCappedRect,
   });
 
+  const scrollToKey = useCallback(
+    (key: Key) => {
+      const {count, getItemKey} = virtualizer.options;
+      for (let index = 0; index < count; index++) {
+        if (getItemKey(index) === key) {
+          virtualizer.scrollToIndex(index, {align: 'auto'});
+          return;
+        }
+      }
+    },
+    [virtualizer]
+  );
+
   // Keyboard navigation can move focus to a row that is not mounted. Scroll it
   // into view so it mounts; React Aria then focuses it. Pointer focus follows
   // the hovered row, which is already visible, so scrolling would only fight it.
@@ -330,6 +344,7 @@ export function useVirtualCollection<T>({
   return {
     rows,
     spaceAfter: enabled ? Math.max(0, totalSize - (last?.end ?? listPadding)) : 0,
+    scrollToKey: enabled ? scrollToKey : undefined,
     layoutDelegate: enabled
       ? {
           getItemRect(key) {
