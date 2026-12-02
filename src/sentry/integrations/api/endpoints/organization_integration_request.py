@@ -128,14 +128,15 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
                 return Response({"detail": f"Provider {provider_slug} not found"}, status=400)
 
         if (
-            repo_name is None
-            or provider_type != CATEGORY_PROVIDER_TYPE
+            provider_type != CATEGORY_PROVIDER_TYPE
             or provider_slug != SCM_CATEGORY
             or not features.has(
                 "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
             )
         ):
             repo_name = None
+        elif not isinstance(repo_name, str):
+            repo_name = ""
 
         async_send_notification(
             IntegrationRequestNotification,
@@ -145,7 +146,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
             provider_slug,
             provider_name,
             message_option,
-            **({"repo_name": repo_name} if repo_name else {}),
+            **({"repo_name": repo_name} if repo_name is not None else {}),
         )
 
         return Response(status=201)
