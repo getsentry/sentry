@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from copy import deepcopy
 from typing import Any
+from uuid import UUID
 
-from django.db import router, transaction
+from django.db import IntegrityError, router, transaction
 from django.db.models import Max
 from django.utils import timezone
+from rest_framework import serializers
 
+from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.creator import CreatorReference
 from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization
@@ -17,10 +20,13 @@ from sentry.notebooks.models import (
     NotebookBlock,
     NotebookBlockExecution,
     NotebookBlockExecutionStatus,
+    NotebookEvidenceProject,
     NotebookProject,
     NotebookSourceType,
     NotebookStatus,
+    NotebookWorkflowRun,
 )
+from sentry.notebooks.services.producer_sources import ProducerSource, split_workflow_block_key
 
 UPDATABLE_NOTEBOOK_FIELDS = frozenset({"title", "status", "filters"})
 MAX_NOTEBOOK_TITLE_LENGTH = 255
@@ -34,6 +40,7 @@ UPDATABLE_BLOCK_FIELDS = CREATABLE_BLOCK_FIELDS - {"kind"}
 _NOTEBOOK_TYPE_LABELS: dict[str, str] = {
     NotebookSourceType.MANUAL: "manual",
     NotebookSourceType.METRIC_OPEN_PERIOD: "breached metrics",
+    NotebookSourceType.DETECTOR: "detector",
 }
 
 
@@ -74,6 +81,11 @@ class NotebookConflictError(NotebookServiceError):
     pass
 
 
+class NotebookWriterConflict(ConflictError):
+    def __init__(self, detail: str) -> None:
+        super().__init__({"code": "writer_replaced", "detail": detail})
+
+
 class NotebookSourceNotFound(NotebookServiceError):
     pass
 
@@ -97,6 +109,43 @@ def _create_project_links(notebook: Notebook, project_ids: Iterable[int]) -> Non
     NotebookProject.objects.bulk_create(
         [NotebookProject(notebook=notebook, project_id=project_id) for project_id in requested]
     )
+
+
+def validate_evidence_scope(project_ids: list[int], evidence_ids: list[int] | None) -> None:
+    # A notebook with no project selection requires access to every project.
+    if (
+        project_ids
+        and evidence_ids is not None
+        and (not evidence_ids or not set(evidence_ids).issubset(project_ids))
+    ):
+        raise NotebookValidationError(
+            {"projectIds": "The notebook must cover every evidence project."}
+        )
+
+
+def latest_workflow_binding(notebook: Notebook) -> NotebookWorkflowRun | None:
+    """Read the current binding after acquiring the notebook lock."""
+    return (
+        NotebookWorkflowRun.objects.select_for_update(of=("self",))
+        .select_related("writer_run")
+        .filter(organization_id=notebook.organization_id, notebook=notebook)
+        .order_by("-id")
+        .first()
+    )
+
+
+def require_workflow_writer(
+    notebook: Notebook, run_id: UUID, writer_run_id: int
+) -> NotebookWorkflowRun:
+    """Fence a mutation against writer replacement while the caller holds the notebook lock."""
+    binding = latest_workflow_binding(notebook)
+    if binding is None:
+        raise serializers.ValidationError({"workflowRunId": "Open this notebook first."})
+    if binding.run_id != run_id:
+        raise NotebookWriterConflict("Another workflow owns this notebook.")
+    if not binding.writer_run or binding.writer_run.seer_run_state_id != writer_run_id:
+        raise NotebookWriterConflict("This writer is not the registered notebook writer.")
+    return binding
 
 
 def create_manual_notebook(
@@ -147,6 +196,78 @@ def create_notebook(
     return notebook
 
 
+def get_or_create_source_notebook(
+    *, organization: Organization, source_key: str, create: Callable[[int], Notebook]
+) -> tuple[Notebook, bool]:
+    """The active notebook for source_key, or the one create() makes at the next revision.
+    The bool is True when create() ran.
+    """
+    # Uniqueness on the active source and revision arbitrates concurrent launches.
+    for attempt in range(3):
+        active = (
+            Notebook.objects.filter(
+                organization=organization,
+                source_key=source_key,
+                status=NotebookStatus.ACTIVE,
+            )
+            .order_by("-source_revision", "-id")
+            .first()
+        )
+        if active is not None:
+            return active, False
+        latest_revision = Notebook.objects.filter(
+            organization=organization,
+            source_key=source_key,
+        ).aggregate(latest=Max("source_revision"))["latest"]
+        try:
+            with transaction.atomic(using=router.db_for_write(Notebook)):
+                return create((latest_revision or 0) + 1), True
+        except IntegrityError:
+            if attempt == 2:
+                active = Notebook.objects.filter(
+                    organization=organization,
+                    source_key=source_key,
+                    status=NotebookStatus.ACTIVE,
+                ).first()  # noqa: S035
+                if active is not None:
+                    return active, False
+                raise
+    raise AssertionError("unreachable")
+
+
+def create_producer_notebook(
+    *,
+    organization: Organization,
+    creator: CreatorReference,
+    title: str,
+    source: ProducerSource,
+    filters: dict[str, Any],
+) -> tuple[Notebook, bool]:
+    """The active notebook for the producer's source, or a new revision of it.
+    The bool is True when it was created.
+    """
+    source_type, resolved = source.source_type, source.resolved
+    source_key = source_type.source_key(resolved)
+
+    def create(revision: int) -> Notebook:
+        return create_notebook(
+            organization=organization,
+            created_by_id=creator["created_by_id"],
+            created_by_service_account_id=creator["created_by_service_account_id"],
+            title=title,
+            source_type=source_type.name,
+            source_key=source_key,
+            source=source_type.notebook_source(resolved),
+            source_revision=revision,
+            filters=filters,
+            project_ids=resolved.project_ids,
+        )
+
+    return get_or_create_source_notebook(
+        organization=organization, source_key=source_key, create=create
+    )
+
+
 def _copy_title(title: str) -> str:
     prefix = "Copy of "
     return prefix + title[: MAX_NOTEBOOK_TITLE_LENGTH - len(prefix)]
@@ -167,12 +288,19 @@ def duplicate_notebook(*, notebook: Notebook, creator: CreatorReference) -> Note
             **creator,
             title=_copy_title(source.title),
             filters=deepcopy(source.filters),
+            workflow_evidence_scope=source.workflow_evidence_scope,
         )
         _create_project_links(
             duplicate,
             source.project_links.values_list("project_id", flat=True),
         )
 
+        NotebookEvidenceProject.objects.bulk_create(
+            [
+                NotebookEvidenceProject(notebook=duplicate, project_id=project_id)
+                for project_id in source.evidence_project_links.values_list("project_id", flat=True)
+            ]
+        )
         for block in source.blocks.filter(deleted_at__isnull=True).order_by("position", "id"):
             NotebookBlock.objects.create(
                 notebook=duplicate,
@@ -184,6 +312,9 @@ def duplicate_notebook(*, notebook: Notebook, creator: CreatorReference) -> Note
                 content="" if block.content_execution_id else block.content,
                 prompt=block.prompt,
                 generated_content="" if block.content_execution_id else block.generated_content,
+                embed=deepcopy(block.embed),
+                embed_source=block.embed_source,
+                embed_summary=block.embed_summary,
                 config=deepcopy(block.config),
                 display=deepcopy(block.display),
             )
@@ -230,9 +361,14 @@ def update_notebook_row(
             raise NotebookValidationError(
                 {"fields": f"Cannot be updated: {', '.join(unsupported)}."}
             )
+        if "title" in fields and fields["title"] != locked.title:
+            NotebookWorkflowRun.objects.filter(notebook=locked, preserve_title=False).update(
+                preserve_title=True
+            )
         for field, value in fields.items():
             setattr(locked, field, value)
         if project_ids is not None:
+            validate_evidence_scope(project_ids, locked.workflow_evidence_project_ids())
             NotebookProject.objects.filter(notebook=locked).delete()
             _create_project_links(locked, project_ids)
         bump_notebook_version(locked)
@@ -257,6 +393,9 @@ def archive_notebook_row(*, notebook: Notebook, expected_version: int) -> Notebo
             raise NotebookValidationError(
                 {"detail": "Stop active block runs before archiving this investigation."}
             )
+        from sentry.investigations.services.workflow_runtime import cancel_notebook_workflows
+
+        cancel_notebook_workflows(locked)
         locked.status = NotebookStatus.ARCHIVED
         bump_notebook_version(locked)
     return locked
@@ -266,7 +405,7 @@ def create_block(
     *,
     notebook: Notebook,
     expected_notebook_version: int,
-    user_id: int,
+    user_id: int | None,
     values: dict[str, Any],
 ) -> NotebookBlock:
     with transaction.atomic(using=router.db_for_write(Notebook)):
@@ -294,7 +433,7 @@ def update_block(
     block: NotebookBlock,
     expected_notebook_version: int,
     expected_block_version: int,
-    user_id: int,
+    user_id: int | None,
     values: dict[str, Any],
 ) -> NotebookBlock:
     with transaction.atomic(using=router.db_for_write(Notebook)):
@@ -327,14 +466,31 @@ def update_block(
 
 
 def delete_block(
-    *, block: NotebookBlock, expected_notebook_version: int, expected_block_version: int
+    *,
+    block: NotebookBlock,
+    expected_notebook_version: int,
+    expected_block_version: int,
+    workflow_run_id: UUID | None = None,
+    writer_run_id: int | None = None,
 ) -> None:
     with transaction.atomic(using=router.db_for_write(Notebook)):
         notebook = lock_notebook(block.notebook, expected_notebook_version)
+        if workflow_run_id is not None:
+            assert writer_run_id is not None
+            require_workflow_writer(notebook, workflow_run_id, writer_run_id)
         try:
             locked = NotebookBlock.objects.select_for_update().get(id=block.id)
         except NotebookBlock.DoesNotExist:
             raise NotebookSourceNotFound
+        if workflow_run_id is not None:
+            owner, _ = split_workflow_block_key(locked.producer_key or "")
+            if owner != str(workflow_run_id):
+                raise ConflictError(
+                    {
+                        "code": "foreign_block",
+                        "detail": "This workflow can only remove its own blocks.",
+                    }
+                )
         if notebook.status != NotebookStatus.ACTIVE:
             raise NotebookValidationError({"detail": "Archived investigations are read-only."})
         if locked.version != expected_block_version:

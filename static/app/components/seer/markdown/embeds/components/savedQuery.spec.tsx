@@ -41,10 +41,7 @@ describe('saved query embed', () => {
     async field => {
       const visualizes = [
         {yAxes: ['p95(span.duration)']},
-        {
-          yAxes: ['p95(span.duration)'],
-          transformations: ['fill(locf)', 'smooth(sma,3)'],
-        },
+        {yAxes: ['p95(span.duration)'], transformations: ['fill(locf)', 'smooth(sma,3)']},
       ];
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/explore/saved/312/',

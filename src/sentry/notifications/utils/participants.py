@@ -127,13 +127,21 @@ def get_providers_from_which_to_remove_user(
     return set()
 
 
-def get_participants_for_group(group: Group, user_id: int | None = None) -> ParticipantMap:
+def get_participants_for_group(
+    group: Group, user_id: int | None = None, exclude_user_ids: Iterable[int] = ()
+) -> ParticipantMap:
     participants_by_provider: ParticipantMap = GroupSubscription.objects.get_participants(group)
     if user_id:
         # Optionally remove the actor that created the activity from the recipients list.
         providers = get_providers_from_which_to_remove_user(user_id, participants_by_provider)
         for provider in providers:
             participants_by_provider.delete_participant_by_id(provider, ActorType.USER, user_id)
+
+    for excluded_user_id in exclude_user_ids:
+        for provider, _ in list(participants_by_provider.get_participant_sets()):
+            participants_by_provider.delete_participant_by_id(
+                provider, ActorType.USER, excluded_user_id
+            )
 
     return participants_by_provider
 
@@ -312,7 +320,7 @@ def determine_eligible_recipients(
         # We're adding the current assignee to the list of suggested assignees because
         # a new issue could have multiple codeowners and one of them got auto-assigned.
         group_assignee = (
-            GroupAssignee.objects.filter(group_id=event.group_id).first()
+            GroupAssignee.objects.get_or_none(group_id=event.group_id)
             if event.group_id is not None
             else None
         )
@@ -432,7 +440,7 @@ def get_user_from_identifier(
     team_ids = [t.id for t in project.teams.all()]
     omt = OrganizationMemberTeam.objects.filter(
         organizationmember_id=organization_member_team.id, team_id__in=team_ids
-    ).first()
+    ).first()  # noqa: S035
     if omt is None:
         return None
     return user_service.get_user(ident)

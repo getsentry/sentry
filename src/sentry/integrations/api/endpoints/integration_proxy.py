@@ -4,7 +4,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Generator, Mapping
 from enum import StrEnum
-from typing import Any, MutableMapping, TypedDict, cast
+from typing import Any, MutableMapping, TypedDict
 from urllib.parse import urljoin
 
 from django.conf import settings
@@ -38,11 +38,13 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.silo.util import (
     PROXY_BASE_URL_HEADER,
+    PROXY_ERROR_HEADER,
     PROXY_KEYID_HEADER,
     PROXY_OI_HEADER,
     PROXY_PATH,
     PROXY_SIGNATURE_HEADER,
     PROXY_TIMEOUT_HEADER,
+    ProxyErrorType,
     clean_outbound_headers,
     decode_proxy_timeout,
     trim_leading_slashes,
@@ -232,7 +234,7 @@ class IntegrationProxyRequestValidator:
                 status=ObjectStatus.ACTIVE,
             )
             .select_related("integration")
-            .first()
+            .get_or_none()
         )
         if org_integration is None:
             raise IntegrationProxyRequestValidationException(
@@ -300,6 +302,10 @@ class IntegrationProxyRequestValidator:
                     **self._get_integration_context(),
                 },
             )
+
+        # The cell that sent this request owns the retries. Retrying here too would multiply
+        # the calls to the provider and outlast the cell's timeout.
+        self.client.disable_proxy_retries = True
 
 
 @internal_control_silo_endpoint
@@ -373,17 +379,14 @@ class InternalIntegrationProxyEndpoint(Endpoint):
         # default timeout when the header is absent or unparseable.
         timeout = decode_proxy_timeout(request.headers.get(PROXY_TIMEOUT_HEADER))
 
-        resp = cast(
-            "Response",
-            self.client.request(
-                request.method,
-                self.proxy_path,
-                allow_text=True,
-                prepared_request=prepared_request,
-                raw_response=True,
-                stream=True,
-                timeout=timeout,
-            ),
+        resp = self.client.request(
+            request.method,
+            self.proxy_path,
+            allow_text=True,
+            prepared_request=prepared_request,
+            raw_response=True,
+            stream=True,
+            timeout=timeout,
         )
 
         def iter_response(response: Response) -> Generator[bytes]:
@@ -505,11 +508,17 @@ class InternalIntegrationProxyEndpoint(Endpoint):
                 "hybrid_cloud.integration_proxy.host_unreachable_error", extra=self.log_extra
             )
             self._add_failure_metric(IntegrationProxyFailureMetricType.HOST_UNREACHABLE_ERROR)
-            return self.respond(status=exc.code)
+            # 502 rather than the error's 503: the cell retries a 503, which would only make
+            # this proxy try the unreachable provider again.
+            return self.respond(
+                status=502, headers={PROXY_ERROR_HEADER: ProxyErrorType.HOST_UNREACHABLE}
+            )
         elif isinstance(exc, ApiTimeoutError):
             logger.info("hybrid_cloud.integration_proxy.host_timeout_error", extra=self.log_extra)
             self._add_failure_metric(IntegrationProxyFailureMetricType.HOST_TIMEOUT_ERROR)
-            return self.respond(status=exc.code)
+            return self.respond(
+                status=exc.code, headers={PROXY_ERROR_HEADER: ProxyErrorType.HOST_TIMEOUT}
+            )
         elif isinstance(exc, ApiInvalidRequestError):
             logger.info(
                 "hybrid_cloud.integration_proxy.api_invalid_request_error", extra=self.log_extra

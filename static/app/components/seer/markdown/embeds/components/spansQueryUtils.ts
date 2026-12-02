@@ -133,11 +133,7 @@ export function getSpansQueryHref(
             ...(aggregateYAxes ?? []),
           ])
         : undefined,
-    aggregateField: toAggregateFields({
-      groupBy,
-      yAxes: aggregateYAxes,
-      transformations,
-    }),
+    aggregateField: toAggregateFields({groupBy, yAxes: aggregateYAxes, transformations}),
   });
 }
 

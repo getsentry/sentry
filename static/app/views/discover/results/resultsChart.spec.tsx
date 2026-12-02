@@ -7,26 +7,20 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {EventView} from 'sentry/utils/discover/eventView';
-import {
-  DiscoverDatasets,
-  DISPLAY_MODE_OPTIONS,
-  DisplayModes,
-} from 'sentry/utils/discover/types';
+import {DiscoverDatasets, DisplayModes} from 'sentry/utils/discover/types';
 
 import {ResultsChartContainer} from './resultsChart';
 
 describe('Discover > ResultsChart', () => {
   const features = ['discover-basic'];
-  const location = LocationFixture({
-    query: {query: 'tag:value'},
-    pathname: '/',
-  });
+  const location = LocationFixture({query: {query: 'tag:value'}, pathname: '/'});
 
   const organization = OrganizationFixture({features});
 
   const eventView = EventView.fromSavedQueryOrLocation(undefined, location);
 
   beforeEach(() => {
+    PageFiltersStore.reset();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/releases/stats/',
       body: [],
@@ -38,12 +32,16 @@ describe('Discover > ResultsChart', () => {
     });
   });
 
-  it('only allows default, daily, previous period, and bar display modes when multiple y axis are selected', async () => {
+  it('allows only Total Period, Previous Period, Total Daily and Bar Chart when more than one y-axis is charted', async () => {
+    const groupedLocation = LocationFixture({
+      pathname: '/',
+      query: {query: 'tag:value', field: ['transaction', 'count()', 'failure_count()']},
+    });
     render(
       <ResultsChartContainer
-        organization={organization}
-        eventView={eventView}
-        location={location}
+        organization={OrganizationFixture({features: [...features, 'discover-query']})}
+        eventView={EventView.fromSavedQueryOrLocation(undefined, groupedLocation)}
+        location={groupedLocation}
         onAxisChange={() => {}}
         onIntervalChange={() => {}}
         onDisplayChange={() => {}}
@@ -56,18 +54,18 @@ describe('Discover > ResultsChart', () => {
 
     await userEvent.click(screen.getByText(/Display/));
 
-    DISPLAY_MODE_OPTIONS.forEach(({value, label}) => {
-      if (
-        [
-          DisplayModes.DEFAULT,
-          DisplayModes.DAILY,
-          DisplayModes.PREVIOUS,
-          DisplayModes.BAR,
-        ].includes(value)
-      ) {
-        expect(screen.getByRole('option', {name: String(label)})).toBeEnabled();
-      }
-    });
+    for (const label of ['Total Period', 'Previous Period', 'Total Daily', 'Bar Chart']) {
+      expect(screen.getByRole('option', {name: label})).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    }
+    for (const label of ['Top Period', 'Top Daily']) {
+      expect(screen.getByRole('option', {name: label})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    }
   });
 
   it('does not display a chart if no y axis is selected', async () => {
@@ -133,11 +131,7 @@ describe('Discover > ResultsChart', () => {
   it('uses a low-fidelity interval for bar charts without a selected interval', async () => {
     const barLocation = LocationFixture({
       pathname: '/',
-      query: {
-        display: DisplayModes.BAR,
-        statsPeriod: '30d',
-        yAxis: 'count()',
-      },
+      query: {display: DisplayModes.BAR, statsPeriod: '30d', yAxis: 'count()'},
     });
     const barEventView = EventView.fromSavedQueryOrLocation(undefined, barLocation);
     const dailyRequest = MockApiClient.addMockResponse({
@@ -171,10 +165,6 @@ describe('Discover > ResultsChart', () => {
 
     beforeEach(() => {
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
-    });
-
-    afterEach(() => {
-      PageFiltersStore.reset();
     });
 
     function mockDroppedData({

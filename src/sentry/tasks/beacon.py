@@ -12,7 +12,7 @@ from django.conf import settings
 from django.utils import timezone
 
 import sentry
-from sentry import tsdb
+from sentry import options, tsdb
 from sentry.debug.utils.packages import get_all_package_versions
 from sentry.http import safe_urlopen, safe_urlread
 from sentry.locks import locks
@@ -34,8 +34,6 @@ logger = logging.getLogger(__name__)
 
 
 def get_install_id() -> str:
-    from sentry import options
-
     install_id = options.get("sentry:install-id")
     if not install_id:
         install_id = sha1(uuid4().bytes).hexdigest()
@@ -113,6 +111,9 @@ def send_beacon() -> None:
 
     See the documentation for more details.
     """
+    if not settings.SENTRY_SELF_HOSTED:
+        return
+
     from sentry import options
     from sentry.models.broadcast import Broadcast
     from sentry.models.organization import Organization
@@ -212,6 +213,9 @@ def send_beacon() -> None:
     namespace=selfhosted_tasks,
 )
 def send_beacon_metric(metrics: list[dict[str, Any]], **kwargs: Any) -> None:
+    if not settings.SENTRY_SELF_HOSTED:
+        return
+
     install_id = get_install_id()
 
     if should_skip_beacon(install_id):

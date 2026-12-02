@@ -130,6 +130,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     permission_classes = (OrganizationProjectsPermission,)
     owner = ApiOwner.FOUNDATIONS
@@ -143,6 +144,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
             CursorQueryParam,
             VisibilityParams.PER_PAGE,
             OrganizationParams.PROJECT_QUERY,
+            OrganizationParams.PROJECT_COLLAPSE,
         ],
         request=None,
         responses={

@@ -26,8 +26,35 @@ def test_translate_org_read_adds_granular_scopes() -> None:
     assert translate_deprecated_scopes(["org:read"]) == {"org:read"} | ORG_READ_GRANULAR_SCOPES
 
 
-def test_translate_member_read_adds_user_preference_scopes() -> None:
-    assert translate_deprecated_scopes(["member:read"]) == {"member:read"} | USER_PREFERENCE_SCOPES
+def test_translate_member_read_adds_granular_scopes() -> None:
+    assert translate_deprecated_scopes(["member:read"]) == {"member:read", "membership:read"}
+
+
+@pytest.mark.parametrize(
+    ("member_scope", "membership_scopes"),
+    [
+        ("member:invite", {"membership:invite"}),
+        ("member:write", {"membership:read", "membership:invite", "membership:write"}),
+        (
+            "member:admin",
+            {"membership:read", "membership:invite", "membership:write", "membership:admin"},
+        ),
+    ],
+)
+def test_translate_member_scope_adds_membership_scopes(
+    member_scope: str, membership_scopes: set[str]
+) -> None:
+    # Membership scopes don't imply each other, so a member scope gets the membership scope
+    # of every method it's accepted on.
+    translated = translate_deprecated_scopes([member_scope])
+    assert member_scope in translated
+    assert {scope for scope in translated if scope.startswith("membership:")} == membership_scopes
+
+
+@pytest.mark.parametrize("deprecated_scope", sorted(settings.DEPRECATED_SCOPE_TRANSLATIONS))
+def test_no_deprecated_scope_translates_to_user_preference(deprecated_scope: str) -> None:
+    # Roles grant user_preference directly, and its endpoints don't accept deprecated scopes.
+    assert not USER_PREFERENCE_SCOPES & translate_deprecated_scopes([deprecated_scope])
 
 
 def test_translate_org_read_keeps_org_read() -> None:

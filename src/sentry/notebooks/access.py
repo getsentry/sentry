@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from sentry import features
 from sentry.models.organization import Organization
 
 if TYPE_CHECKING:
-    from sentry.auth.access import Access
+    from sentry.auth.access import Access, ServiceAccountAccess
     from sentry.auth.principal import RequestPrincipal
+    from sentry.notebooks.models import Notebook
 
 NOTEBOOKS_FEATURE = "organizations:investigations"
 ISSUE_LINKS_FEATURE = "organizations:investigations-issue-links"
@@ -23,6 +25,20 @@ def has_notebooks_access(organization: Organization, actor: RequestPrincipal | N
     return features.has(NOTEBOOKS_FEATURE, organization, actor=actor) and bool(
         organization.flags.allow_joinleave
     )
+
+
+def service_account_reaches(access: ServiceAccountAccess, project_ids: Collection[int]) -> bool:
+    """Whether a service account can work on these projects. No projects means every project."""
+    if project_ids:
+        return set(project_ids).issubset(access.accessible_project_ids)
+    return access.has_all_projects
+
+
+def service_account_reaches_notebook(access: ServiceAccountAccess, notebook: Notebook) -> bool:
+    if not service_account_reaches(access, list(notebook.projects.values_list("id", flat=True))):
+        return False
+    evidence = notebook.workflow_evidence_project_ids()
+    return evidence is None or service_account_reaches(access, evidence)
 
 
 def issue_links_enabled(organization: Organization, actor: RequestPrincipal | None = None) -> bool:

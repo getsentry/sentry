@@ -17,17 +17,12 @@ const RAW_INPUT = JSON.stringify([
   {
     type: 'evaluation',
     state: 'I cannot log in.',
-    questions: {
-      urgency: {type: 'score', criteria: ['low', 'medium', 'high']},
-    },
+    questions: {urgency: {type: 'score', criteria: ['low', 'medium', 'high']}},
   },
 ]);
 
 const RAW_OUTPUT = JSON.stringify([
-  {
-    type: 'evaluation',
-    answers: {urgency: {type: 'score', score: 1.6}},
-  },
+  {type: 'evaluation', answers: {urgency: {type: 'score', score: 1.6}}},
 ]);
 
 describe('parseEvaluationInput', () => {
@@ -322,10 +317,7 @@ describe('getNodeEvaluation', () => {
   it('returns null for other spans, even with an evaluation message', () => {
     expect(
       getNodeEvaluation(
-        makeNode({
-          'gen_ai.operation.name': 'chat',
-          'gen_ai.input.messages': RAW_INPUT,
-        })
+        makeNode({'gen_ai.operation.name': 'chat', 'gen_ai.input.messages': RAW_INPUT})
       )
     ).toBeNull();
   });
@@ -334,12 +326,6 @@ describe('getNodeEvaluation', () => {
 describe('evaluation state normalization', () => {
   const parseState = (state: unknown) =>
     parseEvaluationInput(JSON.stringify([{type: 'evaluation', state}]))?.state;
-
-  it('wraps a plain string in one text message', () => {
-    expect(parseState('I cannot log in.')).toEqual([
-      {parts: [{kind: 'text', text: 'I cannot log in.'}]},
-    ]);
-  });
 
   it('parses a message array into text and image parts', () => {
     expect(

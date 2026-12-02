@@ -9,6 +9,7 @@ import {projectCanLinkToReplay} from 'sentry/utils/replays/projectSupportsReplay
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {getAutofixRunExists, isIssueQuickFixable} from './events/autofix/utils';
 import {ShortId} from './group/inboxBadges/shortId';
@@ -20,10 +21,7 @@ import ProjectBadge from './idBadge/projectBadge';
 import {extractSelectionParameters} from './pageFilters/parse';
 import {Placeholder} from './placeholder';
 
-type Props = {
-  data: Group;
-  showLifetime?: boolean;
-};
+type Props = {data: Group; showLifetime?: boolean};
 
 function Lifetime({
   firstSeen,
@@ -96,8 +94,8 @@ export function GroupMetaRow({data, showLifetime = true}: Props) {
       {numComments > 0 ? (
         <CommentsLink
           to={{
-            pathname: `${issuesPath}${id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `${issuesPath}${id}/`,
+            query: {drawer: IssueDrawer.ACTIVITY, filter: 'comments'},
           }}
         >
           <IconChat
