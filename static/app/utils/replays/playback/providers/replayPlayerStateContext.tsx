@@ -146,10 +146,10 @@ function stateReducer(state: State, replayerAction: ReplayerAction): State {
       return state;
     case 'didSpeedStateChange':
       return {...state, currentSpeed: replayerAction.speedState.context.timer.speed};
-    default: {
-      const {type}: {type: string} = replayerAction satisfies never;
-      throw new Error('Unknown action: ' + type);
-    }
+    default:
+      throw new Error(
+        'Unknown action: ' + (replayerAction satisfies never as {type: string}).type
+      );
   }
 }
 
