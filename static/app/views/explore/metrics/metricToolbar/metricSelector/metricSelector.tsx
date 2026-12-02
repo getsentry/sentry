@@ -92,8 +92,8 @@ const METRIC_EXISTS_LOOKBACK: PageFilterDatetime = {
 };
 
 // a missing unit or '-' is sent as `none`, and `none` matches metrics without a unit.
-function toQueryUnit(unit: unknown): string {
-  return unit && typeof unit === 'string' && unit !== '-' ? unit : NONE_UNIT;
+function toQueryUnit(unit: string | null | undefined): string {
+  return unit && unit !== '-' ? unit : NONE_UNIT;
 }
 
 function maybePortal(element: React.ReactElement, portal?: boolean) {
