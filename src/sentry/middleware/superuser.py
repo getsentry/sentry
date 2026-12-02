@@ -47,7 +47,7 @@ class SuperuserMiddleware(MiddlewareMixin):
                     logger.info(
                         "superuser.superuser_access",
                         extra={
-                            "superuser_token_id": su.token,
+                            "superuser_token_id": su.token_hash,
                             "user_id": acting_user_id(request.user),
                             "user_email": self._extract_email(request),
                             "su_org_accessed": org_slug,

@@ -42,6 +42,7 @@ from sentry.testutils.silo import control_silo_test
 from sentry.users.models.user import User
 from sentry.utils import json
 from sentry.utils.auth import mark_sso_complete
+from sentry.utils.hashlib import sha256_text
 
 UNSET = object()
 
@@ -220,13 +221,15 @@ class SuperuserTestCase(TestCase):
         logger.info.assert_any_call(
             "superuser.superuser_access",
             extra={
-                "superuser_token_id": superuser.token,
+                "superuser_token_id": superuser.token_hash,
                 "user_id": self.superuser.id,
                 "user_email": self.superuser.email,
                 "su_access_category": "for_unit_test",
                 "reason_for_su": "Edit organization settings",
             },
         )
+        assert superuser.token is not None
+        assert superuser.token not in str(logger.mock_calls)
 
     @override_settings(SENTRY_SELF_HOSTED=False, VALIDATE_SUPERUSER_ACCESS_CATEGORY_AND_REASON=True)
     def test_su_access_no_request(self) -> None:
@@ -271,7 +274,7 @@ class SuperuserTestCase(TestCase):
         assert superuser.is_active is False
         logger.warning.assert_any_call(
             "superuser.privileged_org_access_expired",
-            extra={"superuser_token": "abcdefghjiklmnog"},
+            extra={"superuser_token": sha256_text("abcdefghjiklmnog").hexdigest()[:16]},
         )
 
     @override_settings(SENTRY_SELF_HOSTED=False, VALIDATE_SUPERUSER_ACCESS_CATEGORY_AND_REASON=True)
