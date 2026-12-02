@@ -497,7 +497,7 @@ describe('TraceTree', () => {
       );
     });
 
-    it('keeps the span web vital over the trace metric', () => {
+    it('ignores span web vitals when trace metrics are provided', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
           makeEAPSpan({
@@ -519,8 +519,30 @@ describe('TraceTree', () => {
 
       const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
       expect(tree.vitals.get(span1!)).toEqual([
-        expect.objectContaining({key: 'lcp', measurement: {value: 500}}),
+        expect.objectContaining({key: 'lcp', measurement: {value: 200}}),
       ]);
+    });
+
+    it('keeps mobile vitals from spans when trace metrics are provided', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            measurements: {'measurements.lcp': 500, 'measurements.app_start_cold': 100},
+            children: [],
+          }),
+        ]),
+        {...traceOptions, webVitalMetrics: []}
+      );
+
+      const span1 = tree.root.findChild(n => n.id === 'eap-span-1');
+      expect(tree.vitals.get(span1!)).toEqual([
+        expect.objectContaining({key: 'app_start_cold', measurement: {value: 100}}),
+      ]);
+      expect(tree.vital_types).toEqual(new Set(['mobile']));
     });
 
     it('falls back to browser web vital values for zero measurements', () => {

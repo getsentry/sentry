@@ -25,6 +25,8 @@ export function webVitalScoreRatioField(vital: WebVitals) {
   return `tags[score.ratio.${vital},number]`;
 }
 
+const NO_ROWS: WebVitalMetricRow[] = [];
+
 const FIELDS = [
   TraceMetricKnownFieldKey.SPAN_ID,
   TraceMetricKnownFieldKey.OLD_SPAN_ID,
@@ -74,7 +76,7 @@ export function useTraceWebVitalMetrics({
   );
 
   return {
-    data: enabled ? result.data?.data : undefined,
+    data: enabled ? (result.data?.data ?? NO_ROWS) : undefined,
     isPending: enabled && result.isPending,
   };
 }

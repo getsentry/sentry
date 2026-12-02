@@ -50,6 +50,7 @@ import {
   collectTraceMeasurements,
   collectWebVitalMetrics,
   type RENDERABLE_MEASUREMENTS,
+  withoutWebVitals,
 } from './traceTree.measurements';
 import {TraceTreeEventDispatcher} from './traceTreeEventDispatcher';
 import {
@@ -492,7 +493,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
             tree,
             c,
             traceNode.traceOrigin || c.space[0],
-            c.measurements,
+            // With trace metrics, the web vitals come from them instead.
+            options.webVitalMetrics ? withoutWebVitals(c.measurements) : c.measurements,
             tree.vitals,
             tree.vital_types
           )

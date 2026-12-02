@@ -184,8 +184,23 @@ export function collectTraceMeasurements(
 }
 
 /**
+ * Span measurements without the web vitals, for when the trace view reads
+ * those from trace metrics instead.
+ */
+export function withoutWebVitals(
+  measurements: Record<string, Measurement> | undefined
+): Record<string, Measurement> | undefined {
+  return (
+    measurements &&
+    Object.fromEntries(
+      Object.entries(measurements).filter(([key]) => !WEB_VITALS_LOOKUP.has(key))
+    )
+  );
+}
+
+/**
  * Adds the web vitals read from trace metrics to the nodes they were measured
- * on. A node that already has a vital from its span keeps the span's value.
+ * on. The first row per node and vital wins.
  */
 export function collectWebVitalMetrics(
   tree: TraceTree,
