@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {Fragment, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 import debounce from 'lodash/debounce';
 
@@ -13,7 +13,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {FormContext} from 'sentry/components/forms/formContext';
 import {DEFAULT_DEBOUNCE_DURATION} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {usePrevious} from 'sentry/utils/usePrevious';
@@ -35,6 +34,7 @@ import {
 
 import {
   METRIC_DETECTOR_FORM_FIELDS,
+  useMetricDetectorForm,
   useMetricDetectorFormField,
 } from './metricFormFields';
 
@@ -51,7 +51,7 @@ interface MetricSelectOption extends SelectOption<string> {
  * string in the format expected by the backend (e.g. "sum(value,metric_name,counter,-)")
  */
 export function MetricsVisualize() {
-  const formContext = useContext(FormContext);
+  const form = useMetricDetectorForm();
   const aggregateFunction = useMetricDetectorFormField(
     METRIC_DETECTOR_FORM_FIELDS.aggregateFunction
   );
@@ -142,12 +142,9 @@ export function MetricsVisualize() {
 
   const updateFormAggregate = useCallback(
     (newAggregate: string) => {
-      formContext.form?.setValue(
-        METRIC_DETECTOR_FORM_FIELDS.aggregateFunction,
-        newAggregate
-      );
+      form.setFieldValue(METRIC_DETECTOR_FORM_FIELDS.aggregateFunction, newAggregate);
     },
-    [formContext.form]
+    [form]
   );
 
   const handleOperationChange = useCallback(

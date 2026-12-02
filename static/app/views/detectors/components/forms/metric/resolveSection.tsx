@@ -1,11 +1,9 @@
-import styled from '@emotion/styled';
+import {VisuallyHidden} from '@react-aria/visually-hidden';
+import {z} from 'zod';
 
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import type {RadioOption} from 'sentry/components/forms/controls/radioGroup';
-import {NumberField} from 'sentry/components/forms/fields/numberField';
-import {RadioField} from 'sentry/components/forms/fields/radioField';
 import {t} from 'sentry/locale';
 import {DataConditionType} from 'sentry/types/workflowEngine/dataConditions';
 import {getResolutionDescription} from 'sentry/views/detectors/utils/getDetectorResolutionDescription';
@@ -14,207 +12,146 @@ import {
   getStaticDetectorThresholdSuffix,
 } from 'sentry/views/detectors/utils/metricDetectorSuffix';
 
-import type {MetricDetectorFormData} from './metricFormFields';
 import {
-  METRIC_DETECTOR_FORM_FIELDS,
+  useMetricDetectorForm,
   useMetricDetectorFormField,
+  type MetricDetectorFormData,
 } from './metricFormFields';
 
-function validateThresholdOrder(
-  value: number,
-  reference: number,
-  conditionType: DataConditionType,
-  isGreaterExpected: boolean
-): boolean {
-  if (conditionType === DataConditionType.GREATER) {
-    return isGreaterExpected ? value > reference : value < reference;
-  }
-  // For LESS condition type, logic is inverted
-  return isGreaterExpected ? value < reference : value > reference;
-}
-
-function validateResolutionThreshold({
-  form,
-}: {
-  form: MetricDetectorFormData;
-  id: string;
-}): Array<[string, string]> {
-  const {
-    conditionType,
-    highThreshold,
-    mediumThreshold,
-    detectionType,
-    resolutionStrategy,
-  } = form;
-  if (
-    !conditionType ||
-    (detectionType !== 'static' && detectionType !== 'percent') ||
-    resolutionStrategy !== 'custom'
-  ) {
-    return [];
+function validateResolutionThreshold(
+  value: string | undefined,
+  {conditionType, highThreshold, mediumThreshold}: MetricDetectorFormData
+) {
+  const condition = mediumThreshold || highThreshold;
+  if (!conditionType || !value || !condition) {
+    return;
   }
 
-  const resolutionNum = Number(form.resolutionValue);
-  const conditionNum = Number(mediumThreshold || highThreshold);
+  const resolution = Number(value);
+  const threshold = Number(condition);
+  const isAbove = conditionType === DataConditionType.GREATER;
 
   if (
-    Number.isFinite(resolutionNum) &&
-    Number.isFinite(conditionNum) &&
-    !validateThresholdOrder(resolutionNum, conditionNum, conditionType, false)
+    Number.isFinite(resolution) &&
+    Number.isFinite(threshold) &&
+    (isAbove ? resolution >= threshold : resolution <= threshold)
   ) {
-    const message = t(
-      'Resolution threshold must be %s than alert threshold (%s)',
-      conditionType === DataConditionType.GREATER ? t('lower') : t('higher'),
-      String(conditionNum)
-    );
-    return [[METRIC_DETECTOR_FORM_FIELDS.resolutionValue, message]];
+    return {
+      message: t(
+        'Resolution threshold must be %s than alert threshold (%s)',
+        isAbove ? t('lower') : t('higher'),
+        String(threshold)
+      ),
+    };
   }
 
-  return [];
+  return;
 }
 
 export function ResolveSection() {
-  const detectionType = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.detectionType
-  );
-  const highThreshold = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.highThreshold
-  );
-  const mediumThreshold = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.mediumThreshold
-  );
-  const conditionType = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.conditionType
-  );
-  const conditionComparisonAgo = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.conditionComparisonAgo
-  );
-  const resolutionStrategy = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.resolutionStrategy
-  );
-  const aggregate = useMetricDetectorFormField(
-    METRIC_DETECTOR_FORM_FIELDS.aggregateFunction
-  );
+  const form = useMetricDetectorForm();
+  const detectionType = useMetricDetectorFormField('detectionType');
+  const highThreshold = useMetricDetectorFormField('highThreshold');
+  const mediumThreshold = useMetricDetectorFormField('mediumThreshold');
+  const conditionType = useMetricDetectorFormField('conditionType');
+  const conditionComparisonAgo = useMetricDetectorFormField('conditionComparisonAgo');
+  const resolutionStrategy = useMetricDetectorFormField('resolutionStrategy');
+  const aggregate = useMetricDetectorFormField('aggregateFunction');
 
   if (detectionType === 'dynamic') {
     return null;
   }
 
   const thresholdSuffix = getStaticDetectorThresholdSuffix(aggregate);
-  const thresholdPlaceholder =
-    detectionType === 'percent' ? '0' : getStaticDetectorThresholdPlaceholder(aggregate);
-
-  // Compute the automatic resolution threshold: medium if present, otherwise high
-  const resolutionThreshold =
-    mediumThreshold && mediumThreshold !== '' ? mediumThreshold : highThreshold || 0;
-
-  const descriptionContent = getResolutionDescription(
-    detectionType === 'percent'
+  const isPercent = detectionType === 'percent';
+  const thresholdPlaceholder = isPercent
+    ? '0'
+    : getStaticDetectorThresholdPlaceholder(aggregate);
+  const resolutionThreshold = mediumThreshold || highThreshold || 0;
+  const resolutionDescription = getResolutionDescription(
+    isPercent
       ? {
           detectionType: 'percent',
           conditionType,
           highThreshold: highThreshold || 0,
           resolutionThreshold,
-          comparisonDelta: conditionComparisonAgo ?? 3600, // Default to 1 hour if not set
+          comparisonDelta: conditionComparisonAgo ?? 3600,
           thresholdSuffix,
         }
-      : detectionType === 'static'
-        ? {
-            detectionType: 'static',
-            conditionType,
-            highThreshold: highThreshold || 0,
-            resolutionThreshold,
-            thresholdSuffix,
-          }
-        : {detectionType: 'dynamic', thresholdSuffix}
+      : {
+          detectionType: 'static',
+          conditionType,
+          highThreshold: highThreshold || 0,
+          resolutionThreshold,
+          thresholdSuffix,
+        }
   );
 
-  const resolutionStrategyChoices: RadioOption[] = [
-    [
-      'default' satisfies MetricDetectorFormData['resolutionStrategy'],
-      t('Default'),
-      <div key="automatic">
-        <Text size="sm" variant="muted" style={{marginTop: '4px'}}>
-          {descriptionContent}
-        </Text>
-      </div>,
-    ],
-    [
-      'custom' satisfies MetricDetectorFormData['resolutionStrategy'],
-      t('Custom'),
-      <div key="manual">
-        <Text size="sm" variant="muted" style={{marginTop: '4px'}}>
-          {t('Issue will be resolved when the query result is\u2026')}
-        </Text>
-      </div>,
-    ],
-  ];
-
   return (
-    <div>
-      <Stack>
-        <StyledRadioField
-          name={METRIC_DETECTOR_FORM_FIELDS.resolutionStrategy}
-          aria-label={t('Resolution method')}
-          choices={resolutionStrategyChoices}
-          defaultValue="automatic"
-          preserveOnUnmount
-        />
-      </Stack>
+    <Stack gap="sm">
+      <form.AppField name="resolutionStrategy">
+        {field => (
+          <field.RadioGroup
+            value={field.state.value ?? 'default'}
+            onChange={field.handleChange}
+          >
+            {({Item}) => (
+              <Stack gap="sm">
+                <VisuallyHidden>
+                  <field.Meta.Label>{t('Resolution method')}</field.Meta.Label>
+                </VisuallyHidden>
+                <Item value="default" description={resolutionDescription}>
+                  {t('Default')}
+                </Item>
+                <Item
+                  value="custom"
+                  description={t('Issue will be resolved when the query result is\u2026')}
+                >
+                  {t('Custom')}
+                </Item>
+              </Stack>
+            )}
+          </field.RadioGroup>
+        )}
+      </form.AppField>
       {resolutionStrategy === 'custom' && (
-        <DescriptionContainer onClick={e => e.preventDefault()}>
+        <Flex align="center" gap="sm" marginLeft="xl" minHeight="36px">
           <Text>
             {conditionType === DataConditionType.GREATER
               ? t('Below or equal to')
               : t('Above or equal to')}
           </Text>
-          <ThresholdField
-            hideLabel
-            aria-label={t('Resolution threshold')}
-            name={METRIC_DETECTOR_FORM_FIELDS.resolutionValue}
-            inline={false}
-            flexibleControlStateSize
-            placeholder={thresholdPlaceholder}
-            suffix={detectionType === 'percent' ? '%' : thresholdSuffix}
-            validate={validateResolutionThreshold}
-            required
-            preserveOnUnmount
-            size="xs"
-          />
-        </DescriptionContainer>
+          <Container width="18ch">
+            <form.AppField
+              name="resolutionValue"
+              validators={{
+                onDynamic: z.string().min(1, t('Enter a resolution threshold')),
+                onChangeListenTo: ['highThreshold', 'mediumThreshold', 'conditionType'],
+                onChange: ({value, fieldApi}) =>
+                  validateResolutionThreshold(value, fieldApi.form.state.values),
+              }}
+            >
+              {field => (
+                <field.Input
+                  type="number"
+                  size="xs"
+                  aria-label={t('Resolution threshold')}
+                  placeholder={thresholdPlaceholder}
+                  required
+                  step="any"
+                  value={field.state.value ?? ''}
+                  onChange={field.handleChange}
+                  trailingItems={
+                    <Text variant="muted" size="sm">
+                      {isPercent ? '%' : thresholdSuffix}
+                    </Text>
+                  }
+                />
+              )}
+            </form.AppField>
+          </Container>
+        </Flex>
       )}
-    </div>
+    </Stack>
   );
 }
-
-const StyledRadioField = styled(RadioField)`
-  flex: 1;
-  padding: 0;
-
-  & > label {
-    height: 33px;
-  }
-
-  & > div {
-    padding: 0;
-  }
-`;
-
-const DescriptionContainer = styled('div')`
-  display: flex;
-  align-items: center;
-  min-height: 36px;
-  gap: ${p => p.theme.space.sm};
-  margin-left: 30px;
-`;
-
-const ThresholdField = styled(NumberField)`
-  padding: 0;
-  margin: 0;
-  border: none;
-
-  > div {
-    padding: 0;
-    width: 18ch;
-  }
-`;

@@ -1385,21 +1385,11 @@
   "views/detectors/components/forms/common/schedulePreview.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/detectors/components/forms/metric/metric.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 5}
-  },
   "views/detectors/components/forms/metric/metricDetectorChart.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/detectors/components/forms/metric/metricsVisualize.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "views/detectors/components/forms/metric/queryFilterBuilder.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/detectors/components/forms/metric/resolveSection.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 3},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/detectors/components/forms/metric/visualize.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2}
