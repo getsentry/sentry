@@ -195,7 +195,7 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     assert not evaluator.advance(rows=rows, shapes={}, start=start, end=duration_look)
     (routine,) = evaluator.state.admission.routine.values()
     # Only the peer's four backdated minutes qualify; the past episodes lasted three.
-    evaluator.novelty.cfg.comparable = 15.0
+    evaluator.novelty.cfg = replace(evaluator.novelty.cfg, comparable=15.0)
     prior = evaluator.novelty.judge_duration(routine, 60, duration_look)
     assert prior.unusual
 

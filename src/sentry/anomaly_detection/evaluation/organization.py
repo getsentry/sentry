@@ -35,7 +35,7 @@ from sentry.anomaly_detection.correlation.shared_dependencies import SharedDeps
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, DeviationTrackerState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
-from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftState, RateShiftTracker
+from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftSeriesState, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import Series, build
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
@@ -99,7 +99,7 @@ class EvaluatorState:
 
     next_minute: datetime | None = None
     deviations: DeviationTrackerState = field(default_factory=DeviationTrackerState)
-    rate_shifts: dict[SeriesKey, RateShiftState] = field(default_factory=dict)
+    rate_shifts: dict[SeriesKey, RateShiftSeriesState] = field(default_factory=dict)
     novelty: NoveltyState = field(default_factory=NoveltyState)
     correlation: CorrelationState = field(default_factory=CorrelationState)
     admission: AdmissionState = field(default_factory=AdmissionState)
