@@ -65,7 +65,7 @@ class InboxItemEventSerializer(Serializer[InboxItemEventResponse]):
             "type": obj.type,
             "actor": actor,
             "data": data.serialize(),
-            "summary": event_type.summary(data, actor_name),
+            "summary": event_type.get_summary(data=data, actor_name=actor_name),
             "isUnread": last_read_at is None or obj.date_added > last_read_at,
             "dateAdded": obj.date_added,
         }

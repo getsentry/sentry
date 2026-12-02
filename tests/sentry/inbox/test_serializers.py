@@ -315,7 +315,7 @@ class TestNotebookEvents:
         assert item.subject_type == "notebook"
         assert item.subject_id == str(notebook.id)
         assert result["type"] == event_type
-        assert result["summary"] == event_type_definition.summary(data, None)
+        assert result["summary"] == event_type_definition.get_summary(data=data, actor_name=None)
         assert dict(result["data"]) == expected_data
         expected_url = default_organization.absolute_url(
             f"/organizations/{default_organization.slug}/inbox/notebook/{notebook.id}/"
