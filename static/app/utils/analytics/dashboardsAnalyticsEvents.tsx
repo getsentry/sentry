@@ -33,6 +33,7 @@ type DashboardsEventParametersWidgetBuilder = {
   'dashboards_views.widget_builder.save': {
     builder_version: WidgetBuilderVersion;
     data_set: string;
+    equation_count: number;
     new_widget: boolean;
   };
   'dashboards_views.widget_builder.templates.add_to_dashboard': {
