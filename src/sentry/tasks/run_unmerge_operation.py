@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 from functools import partial
 from typing import Any
@@ -14,6 +15,7 @@ from sentry.issues.models.issuemergeoperation import (
     OperationStatus,
     OperationStep,
     StaleOperationBatch,
+    UnmergePhase,
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
@@ -37,17 +39,23 @@ from sentry.unmerge import PrimaryHashUnmergeReplacement
 from sentry.utils.query import TaskBulkQueryState
 from sentry.utils.snuba import raw_query
 
+logger = logging.getLogger(__name__)
+
 LEASE = timedelta(minutes=10)
 MAX_EVENTS = 100
+
+
+class UnmergeHashesUnavailable(Exception):
+    """The operation could not lock its full selection on the source issue."""
 
 
 def read_batch(
     operation: IssueUnmergeOperation,
     source: Group,
     position: TaskBulkQueryState | None,
+    *,
+    limit: int,
 ) -> tuple[list[GroupEvent], TaskBulkQueryState | None]:
-    # Only the first event is needed to create the destination. No event-owned records
-    # may move until that destination ID has committed on the operation row.
     conditions: list[list[Any] | tuple[str, str, Any]] = [
         ["primary_hash", "IN", operation.group_hashes]
     ]
@@ -64,7 +72,7 @@ def read_batch(
         selected_columns=["timestamp", "event_id", "platform", "tags.key", "tags.value"],
         orderby=["-timestamp", "-event_id"],
         conditions=conditions,
-        limit=1 if operation.destination_group_id is None else MAX_EVENTS,
+        limit=limit,
         referrer="unmerge",
         tenant_ids={"organization_id": source.project.organization_id},
     )["data"]
@@ -103,7 +111,7 @@ def run_unmerge_operation(
         step=OperationStep.MOVE,
         status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
     )
-    if operation is None or operation.batch_cursor.get("phase") == "end":
+    if operation is None or operation.batch_cursor.get("phase") == UnmergePhase.SENDING_END_UNMERGE:
         return
     paused = killswitch_matches_context("unmerge.killswitch-projects", {"project_id": project_id})
     if worker_token is None:
@@ -114,7 +122,10 @@ def run_unmerge_operation(
             return
         # The previous owner may have committed a batch between our read and the claim.
         operation.refresh_from_db()
-        if operation.step != OperationStep.MOVE or operation.batch_cursor.get("phase") == "end":
+        if (
+            operation.step != OperationStep.MOVE
+            or operation.batch_cursor.get("phase") == UnmergePhase.SENDING_END_UNMERGE
+        ):
             return
     else:
         token = UUID(worker_token)
@@ -129,8 +140,7 @@ def run_unmerge_operation(
             more = apply_unmerge_batch(operation, token)
         except StaleOperationBatch:
             return
-        except Group.DoesNotExist:
-            # A deleted issue cannot be restored by replaying this batch. Keep its cursor for repair.
+        except (Group.DoesNotExist, UnmergeHashesUnavailable):
             release_unmerge_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return
     if more:
@@ -160,10 +170,10 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     project_id = operation.project_id
     hashes = operation.group_hashes
     if not cursor:
-        with advance(next_cursor={"phase": "scan"}) as locked:
+        with advance(next_cursor={"phase": UnmergePhase.CREATE_DESTINATION}):
             if not lock_hashes(project_id, operation.source_group_id, hashes, require_all=True):
-                locked.update(status=OperationStatus.NEEDS_ATTENTION)
-                return False
+                # Roll back the batch so a requeued operation must acquire the locks again.
+                raise UnmergeHashesUnavailable
         return True
 
     source = Group.objects.select_related("project").get(
@@ -173,13 +183,14 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     destination_groups = Group.objects.filter(
         project_id=project_id, id=operation.destination_group_id
     )
-    if cursor["phase"] == "start":
+    phase = UnmergePhase(cursor["phase"])
+    if phase == UnmergePhase.MOVE_HASHES:
         destination = destination_groups.get()
         replacement = PrimaryHashUnmergeReplacement(hashes)
         # Snuba ignores start_unmerge. A retry here can send another start, but only the
         # state committed with the hash move is used to send the historical end_unmerge.
         state = replacement.start_snuba_replacement(project, source.id, destination.id)
-        with advance(next_cursor={"phase": "scan", "eventstream_state": state}):
+        with advance(next_cursor={"phase": UnmergePhase.COPY_EVENTS, "eventstream_state": state}):
             move_hashes_and_record_activity(
                 project,
                 source.id,
@@ -190,14 +201,29 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             )
         return True
 
-    events, position = read_batch(operation, source, cursor.get("position"))
+    creating_destination = phase == UnmergePhase.CREATE_DESTINATION
+    # One event supplies the destination's initial fields. Copying starts from the
+    # beginning once the destination and its hashes have committed.
+    events, position = read_batch(
+        operation, source, cursor.get("position"), limit=1 if creating_destination else MAX_EVENTS
+    )
     caches = get_caches()
-    if events and operation.destination_group_id is None:
+    if events and creating_destination:
+        if not events[0].data:
+            logger.warning(
+                "unmerge.destination_event_payload_missing",
+                extra={
+                    "project_id": project_id,
+                    "source_group_id": source.id,
+                    "operation_id": operation.id,
+                    "event_id": events[0].event_id,
+                },
+            )
         fields = get_group_creation_attributes(caches, source, events)
         # The first batch will count this event after the destination commits.
         fields["times_seen"] = 0
         short_id = project.next_short_id()
-        with advance(next_cursor={"phase": "start"}) as locked:
+        with advance(next_cursor={"phase": UnmergePhase.MOVE_HASHES}) as locked:
             destination = Group.objects.create(project=project, short_id=short_id, **fields)
             locked.update(destination_group_id=destination.id)
         return True
@@ -218,7 +244,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         return True
 
     state = cursor.get("eventstream_state")
-    with advance(next_cursor={**cursor, "phase": "end"}) as locked:
+    with advance(next_cursor={**cursor, "phase": UnmergePhase.SENDING_END_UNMERGE}) as locked:
         if operation.destination_group_id is not None:
             destination_id = (
                 destination_groups.select_for_update().values_list("id", flat=True).get()

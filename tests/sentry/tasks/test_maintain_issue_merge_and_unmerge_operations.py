@@ -82,7 +82,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             ]
 
     def test_interrupted_end_send_needs_attention_only_after_lease_expiry(self) -> None:
-        cursor = {"phase": "end", "eventstream_state": {"destination": 2}}
+        cursor = {"phase": "sending_end_unmerge", "eventstream_state": {"destination": 2}}
         operation = self.create_issue_unmerge_operation(
             1,
             ["a" * 32],

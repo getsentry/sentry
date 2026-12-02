@@ -89,7 +89,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             group_hash.refresh_from_db()
-            assert operation.batch_cursor == {"phase": "scan"}
+            assert operation.batch_cursor == {"phase": "create_destination"}
             assert group_hash.state == GroupHash.State.LOCKED_IN_MIGRATION
             old_token = str(operation.worker_token)
 
@@ -98,6 +98,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             operation.refresh_from_db()
             destination_id = operation.destination_group_id
             assert destination_id is not None
+            assert operation.batch_cursor == {"phase": "move_hashes"}
             destination = Group.objects.get(id=destination_id)
             assert destination.times_seen == 0
             # Lose the worker after its start message, before the hash move commits.
@@ -115,6 +116,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             assert GroupHash.objects.get(id=group_hash.id).group_id == destination_id
+            assert operation.batch_cursor["phase"] == "copy_events"
             committed_state = operation.batch_cursor["eventstream_state"]
             token = str(operation.worker_token)
             run_unmerge_operation(self.project.id, operation.id, old_token)
@@ -203,34 +205,59 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         )
         assert Group.objects.get(id=first.destination_group_id).times_seen == 1
         assert Group.objects.get(id=second.destination_group_id).times_seen == 1
-        with (
-            patch.object(refresh_unmerge_source, "delay") as refresh,
-            self.capture_on_commit_callbacks(execute=True),
-        ):
+        with patch.object(refresh_unmerge_source, "delay") as refresh:
             poll_issue_merge_operation("unmerge", first.id, self.project.id)
             poll_issue_merge_operation("unmerge", first.id, self.project.id)
         refresh.assert_called_once_with(self.project.id, source.id)
         with (
             patch.object(refresh_unmerge_source, "delay", side_effect=RuntimeError),
             pytest.raises(RuntimeError),
-            self.capture_on_commit_callbacks(execute=True),
         ):
             poll_issue_merge_operation("unmerge", second.id, self.project.id)
         second.refresh_from_db()
         assert second.status == OperationStatus.COMPLETE
 
-    def test_partial_selection_leaves_available_hash_unlocked(self) -> None:
+    def test_requeued_unmerge_must_lock_every_selected_hash(self) -> None:
         event = self.store_group_event({"message": "selected"})
         group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        other = self.store_group_event({"message": "other fingerprint"})
+        other_hash = GroupHash.objects.get(project=self.project, group_id=other.group_id)
+        other_hash.update(group_id=event.group_id, state=GroupHash.State.LOCKED_IN_MIGRATION)
         operation = self.create_issue_unmerge_operation(
-            event.group_id, [group_hash.hash, "a" * 32], is_resumable=True
+            event.group_id, [group_hash.hash, other_hash.hash], is_resumable=True
         )
-        with self.tasks():
+        with patch.object(run_unmerge_operation, "delay") as dispatch:
             run_unmerge_operation(self.project.id, operation.id)
+            operation.refresh_from_db()
+            assert operation.status == OperationStatus.NEEDS_ATTENTION
+            assert operation.batch_cursor == {}
+            assert operation.worker_token is None
+            assert operation.lease_expires_at is None
+
+            operation.update(status=OperationStatus.QUEUED)
+            run_unmerge_operation(self.project.id, operation.id)
+            operation.refresh_from_db()
+            group_hash.refresh_from_db()
+            assert operation.status == OperationStatus.NEEDS_ATTENTION
+            assert operation.batch_cursor == {}
+            assert operation.destination_group_id is None
+            assert group_hash.state != GroupHash.State.LOCKED_IN_MIGRATION
+            dispatch.assert_not_called()
+
+            other_hash.update(state=GroupHash.State.UNLOCKED)
+            operation.update(status=OperationStatus.QUEUED)
+            run_unmerge_operation(self.project.id, operation.id)
+            dispatch.assert_called_once()
         operation.refresh_from_db()
-        group_hash.refresh_from_db()
-        assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert group_hash.state != GroupHash.State.LOCKED_IN_MIGRATION
+        assert operation.batch_cursor == {"phase": "create_destination"}
+        assert (
+            GroupHash.objects.filter(
+                project=self.project,
+                group_id=event.group_id,
+                state=GroupHash.State.LOCKED_IN_MIGRATION,
+            ).count()
+            == 2
+        )
 
     def test_missing_source_stops_without_retrying(self) -> None:
         event = self.store_group_event({"message": "selected"})
@@ -248,7 +275,34 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
         assert operation.worker_token is None
-        assert operation.batch_cursor == {"phase": "scan"}
+        assert operation.batch_cursor == {"phase": "create_destination"}
+
+    def test_missing_destination_event_payload_logs_identifiers(self) -> None:
+        event = self.store_group_event({"message": "selected"})
+        operation = self.create_issue_unmerge_operation(
+            event.group_id, [event.get_primary_hash()], is_resumable=True
+        )
+        with patch.object(run_unmerge_operation, "delay") as dispatch:
+            run_unmerge_operation(self.project.id, operation.id)
+            with (
+                patch.object(nodestore.backend, "get", return_value=None),
+                patch("sentry.tasks.run_unmerge_operation.logger") as logger,
+                pytest.raises(KeyError),
+            ):
+                run_unmerge_operation(*dispatch.call_args.args)
+
+        logger.warning.assert_called_once_with(
+            "unmerge.destination_event_payload_missing",
+            extra={
+                "project_id": self.project.id,
+                "source_group_id": event.group_id,
+                "operation_id": operation.id,
+                "event_id": event.event_id,
+            },
+        )
+        operation.refresh_from_db()
+        assert operation.batch_cursor == {"phase": "create_destination"}
+        assert operation.destination_group_id is None
 
     def test_killswitch_pauses_and_resumes_into_the_same_destination(self) -> None:
         event = self.store_group_event({"message": "selected"})
@@ -339,7 +393,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
                 run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             assert operation.status == OperationStatus.NEEDS_ATTENTION
-            assert operation.batch_cursor["phase"] == "end"
+            assert operation.batch_cursor["phase"] == "sending_end_unmerge"
             run_unmerge_operation(self.project.id, operation.id)
             send.assert_called_once()
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
+from enum import StrEnum
 from typing import Any, NamedTuple, Self
 from uuid import UUID, uuid4
 
@@ -27,6 +28,16 @@ class OperationStatus(models.TextChoices):
 class OperationStep(models.TextChoices):
     MOVE = "move"
     WAIT_FOR_SNUBA = "wait_for_snuba"
+
+
+class UnmergePhase(StrEnum):
+    """Saved in batch_cursor after the hashes have been locked."""
+
+    CREATE_DESTINATION = "create_destination"
+    MOVE_HASHES = "move_hashes"
+    COPY_EVENTS = "copy_events"
+    # Committed before sending. A retry cannot tell whether Snuba received the command.
+    SENDING_END_UNMERGE = "sending_end_unmerge"
 
 
 UNFINISHED_STATUSES = (
