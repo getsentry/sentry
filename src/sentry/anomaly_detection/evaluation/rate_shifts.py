@@ -32,50 +32,88 @@ RATE_FLOOR = 1e-6
 RATES = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE})
 
 
-class _Observation(NamedTuple):
+class Observation(NamedTuple):
+    """One usable minute of a watched rate series, with what the gates need to judge it."""
+
     minute: datetime
+    # Numerator: errors, or for failed-request rates the failures scaled to sampled requests.
     events: float
+    # Denominator: requests, or for failed-request rates the sampled requests behind the rate.
     requests: float
+    # Seasonal shape of the minute's hour; dividing by it removes the usual daily pattern.
     shape: float
+    # Total requests in the minute, used for the `min_requests` volume gate.
     traffic: float
 
     def log_rate(self, floor: float) -> float:
         return math.log((self.events / self.requests + floor) / self.shape)
 
 
-@dataclass
-class ChangePointConfig:
+@dataclass(frozen=True)
+class RateShiftConfig:
+    """Window sizes and thresholds for opening and closing change-point episodes."""
+
+    # Length of the recent window, in minutes, that is tested for a shift.
     after_min: int = 30
+    # Length of the historical window, in minutes, immediately before the recent window.
     before_min: int = 120
+    # Check only on minutes of the hour divisible by this; the windows barely move per minute.
     every: int = 5
+    # Consecutive qualifying checks needed to open, so a single noisy check cannot.
     persist: int = 3
+    # Minimum recent/historical rate ratio, for both the median log shift and the pooled ratio.
+    # An episode recovers once the median log shift falls below half of log(min_shift).
     min_shift: float = 1.3
+    # Minimum z-score of the median log shift against the spread of the historical window.
     min_z: float = 4.0
+    # Minimum extra events per minute attributable to the shift, so a large ratio on a
+    # handful of events does not open an episode.
     min_excess: float = 2.0
+    # Minimum median requests per minute across both windows for the series to be measurable.
     min_requests: float = 200.0
+    # Minutes an episode stays open without observed recovery before it expires.
     hold: int = 150
+    # How far back from the detection minute, in minutes, to search for the onset.
     split_min: int = 45
+    # Events per minute added to both windows of the pooled ratio, so a step up from zero
+    # events has a finite ratio.
     pseudo_events: float = 1.0
 
 
 @dataclass
 class RateShiftState:
+    """Detection progress for one watched series; mutated on every check."""
+
+    # Consecutive checks that cleared every gate; any failing or unmeasurable check resets it.
     hits: int = 0
+    # The open change-point episode, if any. At most one is open per series.
     open: Episode | None = None
+    # Median seasonally adjusted log rate of the historical window when the episode opened.
+    # Recovery is measured against this frozen level, not the moving historical window.
     level_before: float = 0.0
+    # While an episode is open, the minute it expires without observed recovery. After a
+    # recovery close, the end of the cooldown before detection resumes.
     hold_until: datetime | None = None
     # Minutes covered by open spikes on this series, excluded from its windows.
     spike_minutes: set[datetime] = field(default_factory=set)
+    # Last minute a spike episode was open on this series. Checks on that minute are skipped,
+    # since the spike detector already reports the change.
     spike_seen: datetime | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class RateShiftTracker:
-    """Track sustained rate shifts for the anomaly handler, not issue state."""
+    """Track sustained rate shifts for the anomaly handler, not issue state.
 
+    Frozen so `series` and `baseline` cannot be rebound away from the objects the evaluator
+    shares with the other detectors; per-series progress lives in the mutable `state` values.
+    """
+
+    # Minute series by key, shared with the evaluator. Rates are rebuilt from their count parts.
     series: dict[SeriesKey, Series]
+    # Hourly seasonal shapes used to remove the daily pattern before comparing windows.
     baseline: Baseline
-    cfg: ChangePointConfig = field(default_factory=ChangePointConfig)
+    cfg: RateShiftConfig = field(default_factory=RateShiftConfig)
     # Watched series in scoring order.
     state: dict[SeriesKey, RateShiftState] = field(default_factory=dict)
 
@@ -164,10 +202,17 @@ class RateShiftTracker:
                 pooled_ratio = self._pooled_ratio(historical_points, recent_points)
                 episode.peak_ratio = max(episode.peak_ratio, min(math.exp(log_shift), pooled_ratio))
                 recovered = log_shift < min_log_shift / 2
-            if recovered or (state.hold_until is not None and minute >= state.hold_until):
+            if recovered:
+                # Wait until the recent window holds only post-recovery minutes, then resume
+                # detection so a new regression opens its own episode.
                 episode.ended_at = minute
                 state.open = None
+                state.hold_until = minute + config.after_min * MINUTE
                 return "close", episode
+            if state.hold_until is not None and minute >= state.hold_until:
+                episode.ended_at = minute
+                state.open = None
+                return "expire", episode
             return None
         if (
             not measurable
@@ -224,7 +269,10 @@ class RateShiftTracker:
             change_type=ChangeType.CHANGE_POINT,
             start=onset,
             actual=_rate([point for point in observations if point.minute >= onset]),
-            expected=_rate(historical_points),
+            # Minutes from the onset on are part of the shift, even inside the historical window.
+            expected=_rate(
+                [point for point in historical_points if point.minute < onset] or historical_points
+            ),
             confidence=round(min(0.99, 0.5 + 0.05 * z_score), 2),
             detected_at=minute,
             peak_ratio=pooled_ratio,
@@ -236,7 +284,7 @@ class RateShiftTracker:
         state.hold_until = minute + config.hold * MINUTE
         return "open", episode
 
-    def _observations(self, key: SeriesKey, start: datetime, end: datetime) -> list[_Observation]:
+    def _observations(self, key: SeriesKey, start: datetime, end: datetime) -> list[Observation]:
         parts = rate_parts(key)
         assert parts is not None
         numerator, denominator, samples = (self.series.get(part, {}) for part in parts)
@@ -258,7 +306,7 @@ class RateShiftTracker:
                     continue
                 events, requests = events / requests * trials, trials
             observations.append(
-                _Observation(
+                Observation(
                     minute,
                     events,
                     requests,
@@ -268,18 +316,18 @@ class RateShiftTracker:
             )
         return observations
 
-    def _pooled_ratio(self, before: list[_Observation], after: list[_Observation]) -> float:
+    def _pooled_ratio(self, before: list[Observation], after: list[Observation]) -> float:
         # Add the event prior before normalizing so it has the same units as the observations.
         prior = self.cfg.pseudo_events
         return _seasonal_rate(after, prior) / _seasonal_rate(before, prior)
 
 
-def _rate(points: list[_Observation]) -> float:
+def _rate(points: list[Observation]) -> float:
     requests = sum(point.requests for point in points)
     return sum(point.events for point in points) / requests if requests else 0.0
 
 
-def _seasonal_rate(points: list[_Observation], prior: float) -> float:
+def _seasonal_rate(points: list[Observation], prior: float) -> float:
     return (sum(point.events for point in points) + prior * len(points)) / sum(
         point.requests * point.shape for point in points
     )

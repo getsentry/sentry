@@ -5,7 +5,7 @@ import pytest
 
 from sentry.anomaly_detection.contracts import ChangeType, Episode, Metric, SeriesKey, Signal
 from sentry.anomaly_detection.evaluation.baseline import Baseline
-from sentry.anomaly_detection.evaluation.rate_shifts import ChangePointConfig, RateShiftTracker
+from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftConfig, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import Series
 from sentry.anomaly_detection.inputs.shapes import compute, day_of
 
@@ -52,7 +52,7 @@ def test_uncovered_change_point_tick_resets_persistence() -> None:
         ERRORS: points(0, 170, 20.0) | points(170, 220, 40.0),
         ERROR_RATE: points(0, 220, None),
     }
-    detector = RateShiftTracker(series, Baseline({}), ChangePointConfig(persist=2))
+    detector = RateShiftTracker(series, Baseline({}), RateShiftConfig(persist=2))
     assert detector.step(minute(185)) == []
     assert detector.state[ERROR_RATE].hits == 1
     counts = series[ERRORS]
@@ -63,7 +63,7 @@ def test_uncovered_change_point_tick_resets_persistence() -> None:
     assert detector.state[ERROR_RATE].hits == 1
 
 
-def test_change_point_hold_closes_while_traffic_is_too_low_to_measure() -> None:
+def test_change_point_expires_at_hold_while_traffic_is_too_low_to_measure() -> None:
     series = {
         REQUESTS: points(0, 200, 1000.0) | points(200, 400, 100.0),
         ERRORS: points(0, 170, 20.0) | points(170, 200, 40.0) | points(200, 400, 4.0),
@@ -76,7 +76,7 @@ def test_change_point_hold_closes_while_traffic_is_too_low_to_measure() -> None:
     assert hold_until is not None
     # The whole window at hold expiry is below min_requests, so recovery cannot be measured.
     assert [action for i in range(200, 400) for action in detector.step(minute(i))] == [
-        ("close", episode)
+        ("expire", episode)
     ]
     assert episode.ended_at == hold_until
 
@@ -141,8 +141,63 @@ def test_sustained_step_opens_then_closes_on_recovery() -> None:
     assert closed is opened
     assert opened.change_type == ChangeType.CHANGE_POINT
     assert opened.start == T0 + 170 * MINUTE
+    # Raised minutes after the onset are left out of the pre-change rate.
+    assert opened.expected == pytest.approx(0.0022, rel=0.01)
     assert 1.4 < opened.open_ratio < 1.7
     assert closed.ended_at == T0 + 255 * MINUTE
+
+
+def test_regression_after_recovery_opens_a_new_change_point() -> None:
+    series = rates(
+        lambda i: 20 + i % 5 + (12 if 170 <= i < 240 else 0) + (30 if i >= 260 else 0),
+        minutes=400,
+    )
+    detector = RateShiftTracker(series, Baseline({}))
+
+    actions = [action for t in series[ERROR_RATE] for action in detector.step(t)]
+
+    assert [kind for kind, _ in actions] == ["open", "close", "open"]
+    (_, first), _, (_, second) = actions
+    assert second is not first
+    assert second.start == T0 + 260 * MINUTE
+
+
+def test_expire_resets_detection_but_keeps_spike_exclusions() -> None:
+    series = rates(lambda i: 20 + i % 5 + (12 if i >= 170 else 0), minutes=220)
+    detector = RateShiftTracker(series, Baseline({}))
+    [(_, episode)] = [action for t in series[ERROR_RATE] for action in detector.step(t)]
+    at = T0 + 219 * MINUTE
+    spike = Episode(ERROR_RATE, ChangeType.SPIKE, T0 + 210 * MINUTE, 0.004, 0.002, 0.9)
+    detector.note_spike(spike, at)
+
+    assert detector.expire(ERROR_RATE, at) is episode
+    assert episode.ended_at == at
+    state = detector.state[ERROR_RATE]
+    assert (state.open, state.hold_until, state.hits) == (None, None, 0)
+    assert len(state.spike_minutes) == 10
+    assert state.spike_seen == at
+    assert detector.expire(ERROR_RATE, at) is None
+
+
+def test_tracking_is_scoped_by_project() -> None:
+    series = rates(lambda i: 20 + i % 5 + (12 if i >= 170 else 0), minutes=220)
+    detector = RateShiftTracker(series, Baseline({}))
+    other_project = ERROR_RATE._replace(project_id=2)
+    series.update({key._replace(project_id=2): values for key, values in list(series.items())})
+
+    assert detector.refresh(project_id=1) == 0
+    assert detector.refresh(project_id=2) == 1
+    opened = [
+        episode.key
+        for t in series[ERROR_RATE]
+        for action, episode in detector.step(t, project_id=2)
+        if action == "open"
+    ]
+    assert opened == [other_project]
+    assert detector.open_keys() == {other_project}
+
+    detector.drop_projects({1})
+    assert list(detector.state) == [ERROR_RATE]
 
 
 def test_error_rate_step_from_zero_uses_an_event_count_floor() -> None:
