@@ -1,12 +1,12 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
-import {shadcnRegistry} from './shadcnRegistry';
+import {generateShadcnRegistry} from '.';
 
-const registry = shadcnRegistry();
+const registry = generateShadcnRegistry();
 const [item] = registry.items;
 
-describe('shadcnRegistry', () => {
+describe('generateShadcnRegistry', () => {
   it('matches the committed registry.json', () => {
     const committed = JSON.parse(
       readFileSync(path.join(__dirname, '../../registry.json'), 'utf8')
@@ -17,7 +17,7 @@ describe('shadcnRegistry', () => {
   });
 
   it('only references variables that theme.css declares', () => {
-    const css = readFileSync(path.join(__dirname, 'variables.css'), 'utf8');
+    const css = readFileSync(path.join(__dirname, '../theme/variables.css'), 'utf8');
     const values = [
       ...Object.values(item!.cssVars.theme),
       ...Object.values(item!.cssVars.light),

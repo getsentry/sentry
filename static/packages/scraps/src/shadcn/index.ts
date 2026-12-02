@@ -1,5 +1,4 @@
-import {baseTheme} from './base';
-import {themeVariables} from './variables';
+import {baseTheme, themeVariables} from '@sentry/scraps/theme';
 
 /**
  * Maps the variables that stock shadcn/ui components read, plus the Scraps
@@ -56,7 +55,7 @@ function colors() {
  * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
  * colors for shadcn and Scraps components alike.
  */
-export function shadcnRegistry() {
+export function generateShadcnRegistry() {
   const shadcnColors = colors();
   const radii = Object.keys(baseTheme.radius).filter(
     name => name !== '0' && name !== 'full'
