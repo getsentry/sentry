@@ -3,7 +3,12 @@ import omitBy from 'lodash/omitBy';
 import orderBy from 'lodash/orderBy';
 import {useQueryStates} from 'nuqs';
 
-import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {
+  defaultFormOptions,
+  setFieldErrors,
+  useScrapsForm,
+  type FieldErrors,
+} from '@sentry/scraps/form';
 import {toast} from '@sentry/scraps/toast';
 
 import {getWorkflowEngineResponseErrorMessage} from 'sentry/components/workflowEngine/getWorkflowEngineResponseErrorMessage';
@@ -46,6 +51,26 @@ interface DetectorFormOptions<T> {
   ) => RequestError['responseJSON'];
 }
 
+function getMappedFieldErrors<T extends DetectorBaseValues>(
+  response: NonNullable<RequestError['responseJSON']>,
+  formValues: T
+): FieldErrors<T> {
+  const fieldErrors: Record<string, {message: string}> = {};
+
+  for (const [key, value] of Object.entries(response)) {
+    if (!(key in formValues)) {
+      continue;
+    }
+
+    const message = Array.isArray(value) && value.length > 0 ? String(value[0]) : value;
+    if (typeof message === 'string') {
+      fieldErrors[key] = {message};
+    }
+  }
+
+  return fieldErrors;
+}
+
 function useDetectorForm<T extends DetectorBaseValues>({
   defaultValues,
   mapFormErrors,
@@ -73,12 +98,13 @@ function useDetectorForm<T extends DetectorBaseValues>({
         let message: string | undefined;
         if (error instanceof RequestError) {
           const {responseJSON} = error;
-          const mappedResponse = mapFormErrors
-            ? mapFormErrors(responseJSON, value)
-            : responseJSON;
+          const mappedResponse = mapFormErrors?.(responseJSON, value);
+          const formValues = formApi.state.values;
           setFieldErrors(
             formApi,
-            requestErrorToFieldErrors(error, formApi.state.values, mappedResponse)
+            mappedResponse
+              ? getMappedFieldErrors(mappedResponse, formValues)
+              : requestErrorToFieldErrors(error, formValues)
           );
           message =
             getWorkflowEngineResponseErrorMessage(responseJSON) ??
