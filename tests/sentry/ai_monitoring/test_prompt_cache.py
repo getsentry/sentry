@@ -87,8 +87,10 @@ def test_expired_rewrite_is_waste_that_warming_recovers() -> None:
     # Two pings keep a 5 minute entry alive across a 10 minute gap.
     assert group.warming_cost == pytest.approx(2 * 100_000 * 3e-7)
     assert group.warming_savings == pytest.approx(group.wasted - group.warming_cost)
-    # One hour writes would cost more than the one rewrite they avoid.
-    assert group.extended_ttl_savings == 0
+    # A one hour entry would have been read instead, at a higher price for the first write.
+    assert group.extended_ttl_savings == pytest.approx(
+        100_000 * (3.75e-6 - 3e-7) - 100_000 * (6e-6 - 3.75e-6)
+    )
     assert group.wasted_by_conversation == {("conversation-a", 1): pytest.approx(group.wasted)}
 
 
@@ -97,7 +99,8 @@ def test_extended_ttl_pays_off_with_many_rewrites() -> None:
     group = analyze(calls, CONFIG).groups[CLAUDE_KEY]
 
     benefit = 5 * 100_000 * (3.75e-6 - 3e-7)
-    cost = 6 * 100_000 * (6e-6 - 3.75e-6)
+    # Only the first write remains with a one hour lifetime.
+    cost = 100_000 * (6e-6 - 3.75e-6)
     assert group.extended_ttl_savings == pytest.approx(benefit - cost)
 
 
@@ -136,6 +139,8 @@ def test_gap_past_horizon_is_waste_without_warming() -> None:
     assert group.wasted > 0
     assert group.warming_cost == 0
     assert group.warming_savings == 0
+    # A one hour entry would also have expired, so its higher write price buys nothing.
+    assert group.extended_ttl_savings == 0
 
 
 def test_read_after_long_gap_infers_extended_ttl() -> None:

@@ -239,33 +239,18 @@ def _analyze_sequence(
             return prices.input * policy.extended_write_multiplier
         return prices.cache_write
 
-    for index, call in enumerate(calls):
-        group = analysis.group(call.key)
-        group.calls += 1
-        group.input_tokens += call.input_tokens
-        group.conversations.add(call.conversation_id)
-        prices = prices_for[call.key.model]
-        if prices is None:
-            continue
-
-        if not extended and policy.extended_write_multiplier:
-            group.extended_ttl_cost += call.cache_write_tokens * (
-                prices.input * policy.extended_write_multiplier - prices.cache_write
-            )
-
-        if index == 0:
-            continue
-        prev = calls[index - 1]
+    def score(prev: Call, call: Call, prices: Prices, group: GroupTotals) -> float:
+        """Totals the cost of this call's rewrite and returns the writes a longer lifetime avoids."""
         prefix = _prefix_tokens(prev, policy)
         gap = call.start - prev.start
         written, uncached = _rewrite(prev, call, policy)
         if prefix < MIN_PREFIX_TOKENS or written + uncached < MIN_REWRITE_SHARE * prefix:
-            continue
+            return 0.0
         cost = written * (write_price(prices) - prices.cache_read) + uncached * (
             prices.input - prices.cache_read
         )
         if cost <= 0:
-            continue
+            return 0.0
 
         if gap <= ttl_seconds:
             if (
@@ -275,18 +260,35 @@ def _analyze_sequence(
                 group.prefix_changes += 1
                 group.prefix_change_cost += cost
                 group.add_waste(call, cost)
-            continue
+            return 0.0
 
         group.expired_rewrites += 1
         group.expired_rewrite_cost += cost
         group.add_waste(call, cost)
-        if not extended and gap <= extended_ttl_seconds:
-            group.extended_ttl_benefit += cost
         if gap <= horizon:
             pings = math.ceil((gap - ttl_seconds) / warm_interval)
             warming_cost = pings * prefix * prices.cache_read
             group.warming_cost += warming_cost
             group.warming_savings += max(cost - warming_cost, 0.0)
+        if extended or gap > extended_ttl_seconds:
+            return 0.0
+        group.extended_ttl_benefit += cost
+        return written
+
+    for index, call in enumerate(calls):
+        group = analysis.group(call.key)
+        group.calls += 1
+        group.input_tokens += call.input_tokens
+        group.conversations.add(call.conversation_id)
+        prices = prices_for[call.key.model]
+        if prices is None:
+            continue
+        avoided_writes = score(calls[index - 1], call, prices, group) if index else 0.0
+        if not extended and policy.extended_write_multiplier:
+            # Writes that remain under a longer lifetime pay its higher price.
+            group.extended_ttl_cost += (call.cache_write_tokens - avoided_writes) * (
+                prices.input * policy.extended_write_multiplier - prices.cache_write
+            )
 
 
 def analyze(calls: Iterable[Call], config: AIModelMetadataConfig | None) -> Analysis:
