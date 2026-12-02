@@ -62,7 +62,7 @@ export function translateSentryRoute(tree: SentryRouteObject): RouteObject {
       index: tree.index,
       path,
       element: <Redirect to={redirectTo} replace />,
-      handle: {registeredPath: path},
+      handle: {...tree.handle, registeredPath: path},
     };
   }
 

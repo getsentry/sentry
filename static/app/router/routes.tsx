@@ -1620,12 +1620,27 @@ function buildRoutes(): RouteObject[] {
 
   const legacySettingsRedirects: SentryRouteObject = {
     children: [
-      {path: ':projectId/', redirectTo: 'projects/:projectId/'},
-      {path: ':projectId/alerts/', redirectTo: 'projects/:projectId/alerts/'},
-      {path: ':projectId/alerts/rules/', redirectTo: 'projects/:projectId/alerts/rules/'},
+      {
+        path: ':projectId/',
+        redirectTo: '/settings/:orgId/projects/:projectId/',
+        handle: {customerDomainRedirectTo: '/settings/projects/:projectId/'},
+      },
+      {
+        path: ':projectId/alerts/',
+        redirectTo: '/settings/:orgId/projects/:projectId/alerts/',
+        handle: {customerDomainRedirectTo: '/settings/projects/:projectId/alerts/'},
+      },
+      {
+        path: ':projectId/alerts/rules/',
+        redirectTo: '/settings/:orgId/projects/:projectId/alerts/rules/',
+        handle: {customerDomainRedirectTo: '/settings/projects/:projectId/alerts/rules/'},
+      },
       {
         path: ':projectId/alerts/rules/:ruleId/',
-        redirectTo: 'projects/:projectId/alerts/rules/:ruleId/',
+        redirectTo: '/settings/:orgId/projects/:projectId/alerts/rules/:ruleId/',
+        handle: {
+          customerDomainRedirectTo: '/settings/projects/:projectId/alerts/rules/:ruleId/',
+        },
       },
     ],
   };

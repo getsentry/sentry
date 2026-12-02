@@ -12,6 +12,7 @@ import {useOrganization} from './useOrganization';
 /**
  * On a customer domain, redirects organization-prefixed routes to their shorter
  * form, such as `/organizations/:orgId/issues/` to `/issues/`.
+ * Legacy aliases can specify a customer-domain destination on the route handle.
  * Same-domain redirects replace the history entry.
  * When the current organization and subdomain are both known, a slug mismatch
  * or disabled multi-region support triggers a full reload through the main
@@ -23,7 +24,7 @@ export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
     const {customerDomain, links, features} = ConfigStore.getState();
     const {sentryUrl} = links;
     const currentOrganization = useOrganization({allowNull: true});
-    const {pattern, params} = useMatchedRoute();
+    const {pattern, params, handle} = useMatchedRoute();
     const {search, hash} = useLocation();
 
     if (!customerDomain) {
@@ -42,7 +43,13 @@ export function withDomainRedirect(WrappedComponent: React.ComponentType<any>) {
       return null;
     }
 
-    const orglessPattern = normalizeUrl(pattern, {forceCustomerDomain: true});
+    const orglessPattern =
+      handle &&
+      typeof handle === 'object' &&
+      'customerDomainRedirectTo' in handle &&
+      typeof handle.customerDomainRedirectTo === 'string'
+        ? handle.customerDomainRedirectTo
+        : normalizeUrl(pattern, {forceCustomerDomain: true});
     if (orglessPattern === pattern) {
       return <WrappedComponent {...props} />;
     }

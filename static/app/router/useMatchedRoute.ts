@@ -5,9 +5,11 @@ import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 
 export function useMatchedRoute() {
   const matches = useMatches();
+  const leaf = matches.at(-1);
   return {
     pattern: getRouteStringFromRoutes({matches, useRegisteredPath: true}),
-    params: matches.at(-1)?.params ?? {},
+    params: leaf?.params ?? {},
+    handle: leaf?.handle,
   };
 }
 
