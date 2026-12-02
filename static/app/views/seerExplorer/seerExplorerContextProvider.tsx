@@ -25,6 +25,7 @@ import {
 } from './components/drawer/useSeerExplorerDrawer';
 import {SeerExplorerContent} from './components/seerExplorerContent';
 import {SeerExplorerErrorBoundary} from './components/seerExplorerErrorBoundary';
+import {setSeerExplorerAutoOpenDismissed} from './hooks/useAutoOpenSeerExplorer';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
 import {serializeChatPromptContext} from './chatPrompt';
 import {
@@ -108,6 +109,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
 
   const openSidebar = useCallback(() => {
     setIsSidebarOpen(true);
+    setSeerExplorerAutoOpenDismissed(false);
     trackAnalytics('seer.explorer.global_panel.opened', {
       referrer: getPageReferrer(),
       organization,
@@ -258,6 +260,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
     }
     if (isSidebarMode) {
       setIsSidebarOpen(false);
+      setSeerExplorerAutoOpenDismissed(true);
       // Tie the forwarded query to a single open lifecycle so a remount on
       // reopen (toggle / re-dock) doesn't auto-submit it again.
       setSidebarInitialQuery(undefined);
@@ -288,6 +291,7 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
         setSidebarInitialQuery(undefined);
         setSidebarAppendInitialQuery(false);
         setIsSidebarOpen(false);
+        setSeerExplorerAutoOpenDismissed(true);
       } else {
         openSidebar();
       }

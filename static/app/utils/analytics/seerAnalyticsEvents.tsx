@@ -195,6 +195,7 @@ export type SeerAnalyticsEventsParameters = {
     run_id: SeerExplorerRunId | undefined;
     type: 'positive' | 'negative';
   };
+  'seer.explorer.global_panel.auto_opened': Record<string, unknown>;
   'seer.explorer.global_panel.opened': {referrer: string; isDrawer?: boolean};
   'seer.explorer.global_panel.tool_link_navigation': {
     referrer: string;
@@ -281,6 +282,7 @@ export const seerAnalyticsEventsMap: Record<SeerAnalyticsEventKey, string | null
   'seer.config_reminder.rendered': 'Seer: Config Reminder Rendered',
   'seer.explorer.block_copied': 'Seer Explorer: Block Content Copied',
   'seer.explorer.feedback_submitted': 'Seer Explorer: Feedback Submitted',
+  'seer.explorer.global_panel.auto_opened': 'Seer Explorer: Global Panel Auto Opened',
   'seer.explorer.global_panel.opened': 'Seer Explorer: Global Panel Opened',
   'seer.explorer.global_panel.tool_link_navigation': 'Seer Explorer: Tool Link Visited',
   'seer.explorer.message_sent': 'Seer Explorer: Message Sent',

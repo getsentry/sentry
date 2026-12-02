@@ -16,6 +16,7 @@ import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
 import {canUseMetricsUI} from 'sentry/views/explore/metrics/metricsFlags';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {useTrace} from './traceApi/useTrace';
 import {useTraceMeta} from './traceApi/useTraceMeta';
@@ -63,6 +64,7 @@ const TRACE_VIEW_PREFERENCES_KEY = 'trace-waterfall-preferences';
 
 export default function TraceView() {
   const params = useParams<{traceSlug?: string}>();
+  useAutoOpenSeerExplorer();
   const traceSlug = useMemo(() => decodeTraceSlug(params.traceSlug), [params.traceSlug]);
 
   const preferences = useMemo(
