@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useResolvedPath} from 'react-router';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
@@ -14,11 +14,9 @@ import {PanelItem} from 'sentry/components/panels/panelItem';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import {projectKeysApiOptions} from 'sentry/utils/projectKeys';
-import {recreateRoute} from 'sentry/utils/recreateRoute';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {useRoutes} from 'sentry/utils/useRoutes';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
@@ -26,9 +24,8 @@ import {ReportUri} from './reportUri';
 
 function ProjectSecurityHeaders() {
   const organization = useOrganization();
-  const routes = useRoutes();
-  const params = useParams();
   const {projectId} = useParams<{projectId: string}>();
+  const cspTo = useResolvedPath('csp/');
 
   const {
     data: keyList,
@@ -36,16 +33,6 @@ function ProjectSecurityHeaders() {
     isError,
     refetch,
   } = useQuery(projectKeysApiOptions({orgSlug: organization.slug, projSlug: projectId}));
-
-  const reports = useMemo(
-    () => [
-      {
-        name: 'Content Security Policy (CSP)',
-        url: recreateRoute('csp/', {routes, params}),
-      },
-    ],
-    [routes, params]
-  );
 
   if (isPending) {
     return <LoadingIndicator />;
@@ -89,14 +76,12 @@ function ProjectSecurityHeaders() {
       <Panel>
         <PanelHeader>{t('Supported Formats')}</PanelHeader>
         <PanelBody>
-          {reports.map(({name, url}) => (
-            <ReportItem key={url}>
-              <HeaderName>{name}</HeaderName>
-              <LinkButton to={url} variant="primary">
-                {t('Instructions')}
-              </LinkButton>
-            </ReportItem>
-          ))}
+          <ReportItem>
+            <HeaderName>Content Security Policy (CSP)</HeaderName>
+            <LinkButton to={cspTo} variant="primary">
+              {t('Instructions')}
+            </LinkButton>
+          </ReportItem>
         </PanelBody>
       </Panel>
     </div>
