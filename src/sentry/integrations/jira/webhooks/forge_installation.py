@@ -9,11 +9,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.integrations.jira.forge.invocation_token import (
-    ForgeInvocationTokenError,
-    jira_cloud_id,
-    verify_forge_request,
-)
+from sentry.integrations.jira.forge.invocation_token import authenticate_forge_request
 from sentry.integrations.jira.tasks import (
     FORGE_SYSTEM_TOKEN_MIN_TTL,
     record_forge_uninstall,
@@ -21,14 +17,14 @@ from sentry.integrations.jira.tasks import (
 )
 from sentry.utils.security.encrypted_field_key_store import FernetKeyStore
 
-from .base import JiraWebhookBase
+from .base import JiraForgeWebhookBase
 
 # The manifest's `preUninstall` module, which Forge calls as the app is uninstalled.
 FORGE_PRE_UNINSTALL_MODULE_KEY = "pre-uninstall"
 
 
 @control_silo_endpoint
-class JiraForgeInstallationWebhook(JiraWebhookBase):
+class JiraForgeInstallationWebhook(JiraForgeWebhookBase):
     owner = ApiOwner.PROJECT_MANAGEMENT_INTEGRATIONS
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
@@ -42,16 +38,9 @@ class JiraForgeInstallationWebhook(JiraWebhookBase):
     """
 
     def post(self, request: Request, *args: object, **kwargs: object) -> Response:
-        try:
-            invocation = verify_forge_request(request)
-        except ForgeInvocationTokenError:
-            return self.respond({"detail": "Invalid Forge invocation token"}, status=401)
-
-        # The system token is sent to apiBaseUrl, so it must be Atlassian's API for a
-        # single Jira site.
-        cloud_id = jira_cloud_id(invocation)
-        if cloud_id is None:
-            return self.respond({"detail": "Invalid Forge installation context"}, status=400)
+        # The system token is sent to apiBaseUrl, which this checks is Atlassian's API for
+        # a single Jira site.
+        invocation, cloud_id = authenticate_forge_request(request)
 
         if invocation.module_key == FORGE_PRE_UNINSTALL_MODULE_KEY:
             record_forge_uninstall(cloud_id=cloud_id, installation_id=invocation.installation_id)
