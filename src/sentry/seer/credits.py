@@ -77,25 +77,30 @@ SEER_OPERATION_ESTIMATES: dict[SeerOperation, Callable[[], int]] = {
 
 
 def _check_seer_credits(
-    organization: Organization, feature: int, operation: SeerOperation
+    organization: Organization, feature: int, operation: SeerOperation, take_lease: bool
 ) -> CheckSeerCreditsResponse:
     return seer_credit.backend.check_seer_credits(
         CheckSeerCreditsRequest(
             organization_id=organization.id,
             feature_id=billing_feature_label(feature),
             predicted_credit_usage=SEER_OPERATION_ESTIMATES[operation](),
-            take_lease=False,
+            take_lease=take_lease,
         )
     )
 
 
 def check_seer_operation(
-    organization: Organization, feature: int, operation: SeerOperation
+    organization: Organization, feature: int, operation: SeerOperation, take_lease: bool = False
 ) -> CheckSeerCreditsResponse:
-    """Checks whether the organization is token-billed and has enough Seer credits to run the operation."""
+    """Checks whether the organization is token-billed and has enough Seer credits to run the operation.
+
+    With take_lease, a passing check holds the predicted credits until the lease
+    in the response is relinquished or expires. Organizations that aren't
+    token-billed get no lease.
+    """
     if not features.has("organizations:token-billed-seer-enabled", organization):
         return CheckSeerCreditsResponse(has_enough_credits=True)
-    return _check_seer_credits(organization, feature, operation)
+    return _check_seer_credits(organization, feature, operation, take_lease)
 
 
 def get_denial_reason(response: CheckSeerCreditsResponse) -> SeerCreditDenialReason | None:

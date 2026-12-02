@@ -20,7 +20,7 @@ from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 
-class SeerCreditCheckSerializer(serializers.Serializer[dict[str, str]]):
+class SeerCreditCheckSerializer(serializers.Serializer[dict[str, str | bool]]):
     operation = serializers.ChoiceField(choices=[operation.value for operation in SeerOperation])
     billing_feature = serializers.ChoiceField(
         choices=[
@@ -30,6 +30,7 @@ class SeerCreditCheckSerializer(serializers.Serializer[dict[str, str]]):
         ],
         required=False,
     )
+    take_lease = serializers.BooleanField(required=False, default=False)
 
 
 @cell_silo_endpoint
@@ -68,10 +69,14 @@ class OrganizationSeerCreditCheckEndpoint(OrganizationEndpoint):
         else:
             feature = SEER_BILLING_FEATURE_AUTOFIX_WEB
 
-        credits = check_seer_operation(organization, feature, operation)
+        credits = check_seer_operation(
+            organization, feature, operation, take_lease=serializer.validated_data["take_lease"]
+        )
         return Response(
             {
                 "hasEnoughCredits": credits.has_enough_credits,
                 "denialReason": get_denial_reason(credits),
+                # The LLM proxy sends it back with the call's usage report, which releases the lease.
+                "leaseId": credits.lease_id if credits.HasField("lease_id") else None,
             }
         )
