@@ -167,14 +167,12 @@ export function ReleaseAdoption({
       trigger: 'axis' as const,
       truncate: 80,
       valueFormatter: (value, label, seriesParams: any) => {
-        const {
-          axisIndex,
-          dataIndex,
-        }: {axisIndex?: keyof typeof axisIndexToSessionsField; dataIndex?: number} =
-          seriesParams || {};
+        const {axisIndex, dataIndex} = seriesParams || {};
         const absoluteCount = getCountAtIndex(
           releaseSessions?.groups,
-          axisIndexToSessionsField[axisIndex ?? 0],
+          axisIndexToSessionsField[
+            (axisIndex ?? 0) as keyof typeof axisIndexToSessionsField
+          ],
           dataIndex ?? 0
         );
 

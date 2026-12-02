@@ -63,9 +63,9 @@ type Props = {
   monitor?: Monitor;
 };
 
-type TransformedData = Partial<Omit<Monitor, 'config'>> & {
+interface TransformedData extends Partial<Omit<Monitor, 'config'>> {
   config?: Partial<Monitor['config']>;
-};
+}
 
 /**
  * Transform sub-fields for what the API expects
@@ -103,13 +103,11 @@ function transformMonitorFormData(_data: Record<string, any>, model: FormModel) 
     }
 
     if (k.startsWith('config.')) {
-      const config: Record<string, unknown> = data.config;
-      config[k.substring(7)] = v;
+      (data.config as Record<string, unknown>)[k.substring(7)] = v;
       return data;
     }
 
-    const fields: Record<string, unknown> = data;
-    fields[k] = v;
+    (data as Record<string, unknown>)[k] = v;
     return data;
   }, {});
 

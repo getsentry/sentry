@@ -57,8 +57,7 @@ describe('useIsInView', () => {
   });
 
   it('renders immediately when IntersectionObserver is unavailable', () => {
-    const testWindow: {IntersectionObserver?: typeof IntersectionObserver} = window;
-    delete testWindow.IntersectionObserver;
+    delete (window as Partial<typeof window>).IntersectionObserver;
 
     render(<Harness />);
 
