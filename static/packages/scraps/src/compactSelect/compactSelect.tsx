@@ -4,6 +4,7 @@ import {Item, Section} from '@react-stately/collections';
 import type {DistributedOmit} from 'type-fest';
 
 import {useTranslation} from '@sentry/scraps/translation';
+import {DEFAULT_VIRTUALIZE_THRESHOLD} from '@sentry/scraps/useVirtualCollection';
 
 import {useDiagnostics} from '../diagnostics/context';
 
@@ -225,7 +226,7 @@ export function CompactSelect<Value extends SelectKey>({
 
 function shouldVirtualize<Value extends SelectKey>(
   items: Array<SelectOptionOrSection<Value>>,
-  virtualizeThreshold = 150
+  virtualizeThreshold = DEFAULT_VIRTUALIZE_THRESHOLD
 ) {
   const optionCount = items.reduce(
     (count, item) => count + ('options' in item ? item.options.length : 1),
