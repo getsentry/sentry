@@ -85,6 +85,28 @@ theme. Scheme values live in `@layer colorScheme` and theme overrides in
 literal values from the Emotion theme, so loading this file does not change
 how they render yet.
 
+## shadcn/ui theme
+
+The repository root `registry.json` makes getsentry/sentry a shadcn GitHub
+registry. Its `scraps` item maps Scraps tokens to the CSS variables that stock
+shadcn/ui components read, plus `success`, `warning`, and `promotion` colors,
+Scraps radii, and the Rubik and Roboto Mono font stacks.
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps
+```
+
+The CLI merges the tokens into your stylesheet: light values into `:root` and
+dark values into `.dark`. It installs no components and no fonts; load
+`@sentry/scraps/fonts.css` or host the fonts yourself.
+
+[registry.json](./registry.json) is generated from the light and dark themes,
+and a test fails when it is stale. Regenerate it after token changes:
+
+```sh
+pnpm --dir static/packages/scraps build:registry
+```
+
 ## Date and duration formatting
 
 Components and plain formatters share the same presentation options:
