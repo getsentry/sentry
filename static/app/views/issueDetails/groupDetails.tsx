@@ -121,6 +121,7 @@ type FetchGroupDetailsState = {
   errorType: Error;
   event: Event | null;
   group: Group | null;
+  loadingEvent: boolean;
   loadingGroup: boolean;
   refetchData: () => void;
   refetchGroup: () => void;
@@ -130,6 +131,7 @@ interface GroupDetailsContentProps {
   children: React.ReactNode;
   event: Event | null;
   group: Group;
+  isContextLoading: boolean;
   project: Project;
 }
 
@@ -452,6 +454,7 @@ export function useFetchGroupDetails(): FetchGroupDetailsState {
   }, []);
 
   return {
+    loadingEvent,
     loadingGroup,
     group,
     // Only retain an event while loading another event from the same issue.
@@ -628,6 +631,7 @@ function GroupDetailsContentInner({
   group,
   project,
   event,
+  isContextLoading,
 }: GroupDetailsContentProps) {
   const organization = useOrganization();
   const includeFlagDistributions = featureFlagDrawerPlatforms.includes(
@@ -731,26 +735,29 @@ function GroupDetailsContentInner({
     issueView = 'autofix';
   }
 
-  useLLMContext({
-    contextHint: getIssueDetailContextHint(issueView),
-    shortId: group.shortId,
-    title: group.title,
-    level: group.level,
-    status: group.status,
-    substatus: group.substatus,
-    priority: group.priority,
-    issueType: group.issueType,
-    subtitle: group.metadata?.value,
-    culprit: group.culprit,
-    count: group.count,
-    userCount: group.userCount,
-    firstSeen: group.firstSeen,
-    lastSeen: group.lastSeen,
-    projectSlug: project.slug,
-    eventId: event?.id,
-    currentTab,
-    ...(distributionsTagKey ? {tagKey: distributionsTagKey} : {}),
-  });
+  useLLMContext(
+    {
+      contextHint: getIssueDetailContextHint(issueView),
+      shortId: group.shortId,
+      title: group.title,
+      level: group.level,
+      status: group.status,
+      substatus: group.substatus,
+      priority: group.priority,
+      issueType: group.issueType,
+      subtitle: group.metadata?.value,
+      culprit: group.culprit,
+      count: group.count,
+      userCount: group.userCount,
+      firstSeen: group.firstSeen,
+      lastSeen: group.lastSeen,
+      projectSlug: project.slug,
+      eventId: event?.id,
+      currentTab,
+      ...(distributionsTagKey ? {tagKey: distributionsTagKey} : {}),
+    },
+    {isLoading: isContextLoading}
+  );
 
   const isDisplayingEventDetails = currentTab === Tab.DETAILS;
 
@@ -865,6 +872,7 @@ function GroupDetailsPageContent(props: GroupDetailsPageContentProps) {
           project={projectWithFallback}
           group={props.group}
           event={props.event}
+          isContextLoading={props.loadingGroup || props.loadingEvent}
         >
           {props.children}
         </GroupDetailsContent>

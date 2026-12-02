@@ -7,8 +7,10 @@ import {
   useMemo,
   useRef,
 } from 'react';
-import {useMatches} from 'react-router';
+import {createPath, useLocation, useMatches, type Path} from 'react-router';
+import {hashKey} from '@tanstack/react-query';
 
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 import {useParams} from 'sentry/utils/useParams';
 
@@ -17,6 +19,7 @@ import type {
   LLMContextLocation,
   LLMContextNode,
   LLMContextNodeSnapshot,
+  LLMContextNodeType,
   LLMContextOverlayNode,
   LLMContextSnapshot,
   LLMContextState,
@@ -31,6 +34,18 @@ interface RouteIdentity {
   params: Record<string, string>;
 }
 
+export function useLLMContextPageScope(): string {
+  const {key, pathname, search} = useLocation();
+  const {selection} = usePageFilters();
+  return hashKey([key, pathname, search, selection]);
+}
+
+interface PagePublication {
+  location: LLMContextLocation | undefined;
+  route: RouteIdentity;
+  scope: string;
+}
+
 interface LLMContextReader {
   getLLMContext: (componentOnly?: boolean) => LLMContextSnapshot;
 }
@@ -40,9 +55,9 @@ interface LLMContextReader {
 const LLMInternalContext = createContext<LLMContextInternalValue | undefined>(undefined);
 
 /**
- * Hook for internal use by registerLLMContext, useLLMContext, and usePageContextReady
+ * Hook for internal use by the context publishers and snapshot readers
  * to access the registry operations (registerNode, unregisterNode, updateNodeData,
- * getSnapshot, subscribe, isNodeReady).
+ * getSnapshot, subscribe, getPageSnapshot).
  * Throws if called outside an LLMContextProvider.
  */
 export function useLLMContextRegistry(): LLMContextInternalValue {
@@ -97,18 +112,23 @@ function buildTree(
   nodes: LLMContextState['nodes'],
   nodeData: Map<string, unknown>,
   excludedNodeIds: ReadonlySet<string>,
-  parentId: string | undefined
+  parentId: string | undefined,
+  publishedNodeIds?: ReadonlySet<string>
 ): LLMContextNodeSnapshot[] {
   const children: LLMContextNodeSnapshot[] = [];
   for (const [id, node] of nodes) {
-    if (node.parentId === parentId && !excludedNodeIds.has(id)) {
+    if (
+      node.parentId === parentId &&
+      !excludedNodeIds.has(id) &&
+      (!publishedNodeIds || publishedNodeIds.has(id))
+    ) {
       const raw = nodeData.has(id) ? nodeData.get(id) : {};
       const {priority, data} = extractPriorityAndData(raw);
       children.push({
         nodeType: node.nodeType,
         priority,
         data,
-        children: buildTree(nodes, nodeData, excludedNodeIds, id),
+        children: buildTree(nodes, nodeData, excludedNodeIds, id, publishedNodeIds),
       });
     }
   }
@@ -123,48 +143,45 @@ function buildTree(
  * app — it currently never re-renders after mount and should stay that way. This
  * renders null, so its own re-renders cost nothing.
  *
- * Only the route *pattern* and params need router hooks. The URL and query string
- * are read straight off `window.location` at snapshot time, which is why they are
- * absent here.
+ * Suggestions use the committed router location. Imperative readers still get
+ * the live browser URL when they capture context.
  */
 function LocationWatcher({
   onChange,
 }: {
-  onChange: (location: RouteIdentity) => void;
+  onChange: (publication: PagePublication) => void;
 }): null {
   const params = useParams();
   const matches = useMatches();
+  const {pathname, search, hash} = useLocation();
   const name = getRouteStringFromRoutes({matches});
+  const scope = useLLMContextPageScope();
 
   useEffect(() => {
-    onChange({name, params});
-  }, [name, params, onChange]);
+    const route = {name, params};
+    onChange({route, scope, location: readLocation(route, {pathname, search, hash})});
+  }, [name, params, scope, pathname, search, hash, onChange]);
 
   return null;
 }
 
-/**
- * Assembles the location at snapshot time. The URL and query string come from
- * `window.location` rather than a subscription, so they cannot go stale; the
- * route pattern and params come from the watcher's last report.
- */
-function readLocation(route: RouteIdentity | null): LLMContextLocation | undefined {
+function readLocation(
+  route: RouteIdentity | null,
+  path?: Path
+): LLMContextLocation | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
 
+  const url = path ? new URL(createPath(path), window.location.href) : window.location;
+  const search = new URLSearchParams(url.search);
   const query: Record<string, string | string[]> = {};
-  for (const key of new Set(new URLSearchParams(window.location.search).keys())) {
-    const all = new URLSearchParams(window.location.search).getAll(key);
+  for (const key of new Set(search.keys())) {
+    const all = search.getAll(key);
     query[key] = all.length > 1 ? all : (all[0] ?? '');
   }
 
-  return {
-    url: window.location.href,
-    name: route?.name ?? '',
-    params: route?.params ?? {},
-    query,
-  };
+  return {url: url.href, name: route?.name ?? '', params: route?.params ?? {}, query};
 }
 
 function serializeState(
@@ -215,10 +232,19 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
   // the latest data imperatively via getSnapshot(), or subscribe() to changes.
   const stateRef = useRef(INITIAL_STATE);
   const nodeDataRef = useRef(new Map<string, unknown>());
-  const routeRef = useRef<RouteIdentity | null>(null);
+  const pageRef = useRef<PagePublication | null>(null);
   const listenersRef = useRef(new Set<() => void>());
   const loadingNodeIdsRef = useRef(new Set<string>());
   const excludedNodeIdsRef = useRef(new Set<string>());
+  const nodeScopesRef = useRef(new Map<string, string>());
+  const pageSnapshotCacheRef = useRef({
+    page: null as PagePublication | null,
+    version: -1,
+    snapshots: new Map<
+      readonly LLMContextNodeType[] | undefined,
+      LLMContextSnapshot | null
+    >(),
+  });
 
   const notifyListeners = useCallback(() => {
     for (const listener of listenersRef.current) {
@@ -227,16 +253,20 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
   }, []);
 
   // Stable so LocationWatcher's effect doesn't refire on every provider render.
-  const handleRouteChange = useCallback((route: RouteIdentity) => {
-    routeRef.current = route;
-  }, []);
+  const handleRouteChange = useCallback(
+    (publication: PagePublication) => {
+      pageRef.current = publication;
+      notifyListeners();
+    },
+    [notifyListeners]
+  );
 
   const getSnapshot = useCallback((fromNodeId?: string): LLMContextSnapshot => {
     return serializeState(
       stateRef.current,
       nodeDataRef.current,
       excludedNodeIdsRef.current,
-      routeRef.current,
+      pageRef.current?.route ?? null,
       fromNodeId
     );
   }, []);
@@ -263,6 +293,7 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
       for (const id of toRemove) {
         newNodes.delete(id);
         nodeDataRef.current.delete(id);
+        nodeScopesRef.current.delete(id);
         loadingNodeIdsRef.current.delete(id);
         excludedNodeIdsRef.current.delete(id);
       }
@@ -273,8 +304,9 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
   );
 
   const updateNodeData = useCallback(
-    (nodeId: string, data: unknown, isLoading = false) => {
+    (nodeId: string, data: unknown, scope: string, isLoading = false) => {
       nodeDataRef.current.set(nodeId, data);
+      nodeScopesRef.current.set(nodeId, scope);
       if (isLoading) {
         loadingNodeIdsRef.current.add(nodeId);
       } else {
@@ -315,16 +347,58 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
     return () => listenersRef.current.delete(listener);
   }, []);
 
-  // Reads the flat maps rather than building a snapshot: this runs as a
-  // useSyncExternalStore getSnapshot, so on every write and every render.
-  const isNodeReady = useCallback((nodeType: string): boolean => {
-    for (const [nodeId, node] of stateRef.current.nodes) {
-      if (node.nodeType === nodeType && !loadingNodeIdsRef.current.has(nodeId)) {
-        return true;
+  const getPageSnapshot = useCallback<LLMContextInternalValue['getPageSnapshot']>(
+    (scope, requiredNodeTypes) => {
+      const page = pageRef.current;
+      if (page?.scope !== scope) {
+        return null;
       }
-    }
-    return false;
-  }, []);
+
+      const {nodes, version} = stateRef.current;
+      const cache = pageSnapshotCacheRef.current;
+      const {snapshots} = cache;
+      if (page !== cache.page || version !== cache.version) {
+        snapshots.clear();
+        cache.page = page;
+        cache.version = version;
+      }
+      const cached = snapshots.get(requiredNodeTypes);
+      if (cached !== undefined) {
+        return cached;
+      }
+
+      const publishedNodeIds = new Set<string>();
+      let isReady = requiredNodeTypes === undefined;
+      for (const [id, node] of nodes) {
+        if (nodeScopesRef.current.get(id) !== scope) {
+          continue;
+        }
+        publishedNodeIds.add(id);
+        if (
+          !loadingNodeIdsRef.current.has(id) &&
+          requiredNodeTypes?.some(type => type === node.nodeType)
+        ) {
+          isReady = true;
+        }
+      }
+      const snapshot = isReady
+        ? {
+            version,
+            location: page.location,
+            nodes: buildTree(
+              nodes,
+              nodeDataRef.current,
+              excludedNodeIdsRef.current,
+              undefined,
+              publishedNodeIds
+            ),
+          }
+        : null;
+      snapshots.set(requiredNodeTypes, snapshot);
+      return snapshot;
+    },
+    []
+  );
 
   // Flat (id-keyed) view of the registry, for consumers that need to pair a
   // node's data with its DOM anchor (e.g. Seer XRay Mode) rather than the
@@ -343,9 +417,9 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
   const value = useMemo<LLMContextInternalValue>(
     () => ({
       getOverlayNodes,
+      getPageSnapshot,
       getSnapshot,
       isNodeExcluded,
-      isNodeReady,
       registerNode,
       setNodeExcluded,
       subscribe,
@@ -354,9 +428,9 @@ export function LLMContextProvider({children}: LLMContextProviderProps) {
     }),
     [
       getOverlayNodes,
+      getPageSnapshot,
       getSnapshot,
       isNodeExcluded,
-      isNodeReady,
       registerNode,
       setNodeExcluded,
       subscribe,
@@ -394,7 +468,7 @@ export const LLM_CONTEXT_MAX_ROWS = 15;
  *   useLLMContext(someComputedValue);
  *
  * Pass `isLoading` while the data is still being fetched, so the page isn't
- * reported as ready (see isNodeReady) until the node is complete. Only affects
+ * reported as ready until the node is complete. Only affects
  * routes listed in PAGE_CONTEXT_READY_NODES.
  *
  *   useLLMContext({ rows }, { isLoading: isPending });
@@ -411,7 +485,9 @@ export function useLLMContext(
 ): LLMContextReader {
   const ctx = useLLMContextRegistry();
   const nodeId = useContext(LLMNodeContext);
+  const scope = useLLMContextPageScope();
   const prevDataRef = useRef('');
+  const prevScopeRef = useRef<string | null>(null);
   const prevIsLoadingRef = useRef(false);
   const isLoading = options?.isLoading ?? false;
 
@@ -435,13 +511,15 @@ export function useLLMContext(
     if (
       serialized === null ||
       serialized !== prevDataRef.current ||
+      scope !== prevScopeRef.current ||
       isLoading !== prevIsLoadingRef.current
     ) {
       if (serialized !== null) {
         prevDataRef.current = serialized;
       }
       prevIsLoadingRef.current = isLoading;
-      ctx.updateNodeData(nodeId, safeData, isLoading);
+      prevScopeRef.current = scope;
+      ctx.updateNodeData(nodeId, safeData, scope, isLoading);
     }
   });
 
