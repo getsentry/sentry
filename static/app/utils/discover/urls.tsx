@@ -9,6 +9,7 @@ import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeade
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 import type {TraceLayoutTabKeys} from 'sentry/views/performance/traceDetails/useTraceLayoutTabs';
 
+import type {TableDataRow} from './discoverQuery';
 import type {EventData} from './eventView';
 import {EventView} from './eventView';
 
@@ -57,7 +58,7 @@ export function generateLinkToEventInTraceView({
 }: {
   location: Location;
   organization: Organization;
-  timestamp: string | number;
+  timestamp: TableDataRow[string];
   traceSlug: string;
   eventId?: string;
   eventView?: EventView;
