@@ -295,7 +295,8 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
 
         dataset = self.get_dataset(request, organization)
         # Older dashboard clients use these labels to request dataset splitting.
-        legacy_metrics_request = request.GET.get("dataset") in LEGACY_METRICS_DATASET_LABELS
+        requested_dataset = request.GET.get("dataset", "")
+        legacy_metrics_request = requested_dataset in LEGACY_METRICS_DATASET_LABELS
         allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
 
         # Force the referrer to "api.auth-token.events" for events requests authorized through a bearer token
@@ -331,7 +332,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
                     "org_slug": organization.slug,
                     "is_blocked": is_blocked,
                     "effective_dataset": DATASET_LABELS.get(dataset, ""),
-                    "requested_dataset": request.GET.get("dataset", ""),
+                    "requested_dataset": requested_dataset,
                     "endpoint_name": "organization-events",
                 },
             )
