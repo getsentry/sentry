@@ -529,7 +529,11 @@ SHOULD_DEOBFUSCATE = frozenset(["android"])
 
 def _should_symbolicate(profile: Profile) -> bool:
     platform: str = profile["platform"]
-    return platform in SHOULD_SYMBOLICATE and not profile.get("processed_by_symbolicator", False)
+    if profile.get("processed_by_symbolicator", False):
+        return False
+    if platform == "android":
+        return profile.get("version") == "2" and not is_android_trace_format(profile)
+    return platform in SHOULD_SYMBOLICATE
 
 
 def _should_deobfuscate(profile: Profile) -> bool:
@@ -538,6 +542,8 @@ def _should_deobfuscate(profile: Profile) -> bool:
 
 
 def get_profile_platforms(profile: Profile) -> list[str]:
+    if profile["platform"] == "android":
+        return ["native"]
     platforms = [profile["platform"]]
 
     if "version" in profile and profile["platform"] in SHOULD_SYMBOLICATE_JS:
@@ -584,6 +590,8 @@ def _symbolicate_profile(profile: Profile, project: Project) -> bool:
                 raw_modules, raw_stacktraces, frames_sent = _prepare_frames_from_profile(
                     profile, platform
                 )
+                if platform == "native" and (not frames_sent or not raw_modules):
+                    continue
                 span.set_attribute(
                     f"profile.frames.sent.{platform}",
                     len(frames_sent),
@@ -709,6 +717,14 @@ def _prepare_frames_from_profile(
 
         if platform is None:
             platform = profile["platform"]
+
+        if platform == "native":
+            # Perfetto's unwinder already adjusts caller PCs to the call site.
+            for index, frame in enumerate(profile["profile"]["frames"]):
+                if frame.get("platform") == "native" and frame.get("instruction_addr") is not None:
+                    frames_sent.add(index)
+                    frames.append({**frame, "adjust_instruction_addr": False})
+            return modules, [{"frames": frames}], frames_sent
 
         # NOTE: the usage of `adjust_instruction_addr` assumes that all
         # the profilers on all the platforms are walking stacks right from a
@@ -960,6 +976,35 @@ def _process_symbolicator_results_for_sample(
 
     symbolicated_frames = stacktraces[0]["frames"]
     symbolicated_frames_dict = get_frame_index_map(symbolicated_frames)
+
+    if platform == "native":
+        # original_index identifies a position in the filtered request, while
+        # stacks reference the complete frame table (including Java frames).
+        # Keep the original slot for the first result. Append any inlinees and
+        # expand every occurrence of their shared frame in the stacks.
+        frames = profile["profile"]["frames"]
+        expansions: dict[int, list[int]] = {}
+        for sent_index, frame_index in enumerate(sorted(frames_sent)):
+            raw = frames[frame_index]
+            resolved = [
+                {**raw, **symbolicated_frames[i], "platform": "native"}
+                for i in symbolicated_frames_dict.get(sent_index, ())
+                if symbolicated_frames[i].get("status") == "symbolicated"
+            ]
+            if resolved:
+                frames[frame_index] = resolved[0]
+                if len(resolved) > 1:
+                    expansions[frame_index] = [
+                        frame_index,
+                        *range(len(frames), len(frames) + len(resolved) - 1),
+                    ]
+                    frames.extend(resolved[1:])
+        if expansions:
+            profile["profile"]["stacks"] = [
+                [i for frame_index in stack for i in expansions.get(frame_index, [frame_index])]
+                for stack in profile["profile"]["stacks"]
+            ]
+        return
 
     if len(frames_sent) > 0:
         raw_frames = profile["profile"]["frames"]
