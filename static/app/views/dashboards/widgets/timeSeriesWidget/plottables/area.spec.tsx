@@ -187,6 +187,18 @@ describe('Area', () => {
       );
     });
 
+    it('disables hover emphasis, which would lift the fill over the stripes', () => {
+      const series = lineSeries(new Area(lowTimeSeries), {
+        color: '#7553ff',
+        unit: lowTimeSeries.meta.valueUnit,
+        yAxisPosition: 'left',
+        lowConfidenceStripes: true,
+      });
+
+      expect(series.length).toBeGreaterThan(0);
+      expect(series.every(s => s.emphasis?.disabled)).toBe(true);
+    });
+
     it('draws no stripes without the option', () => {
       const series = new Area(lowTimeSeries).toSeries({
         color: '#7553ff',

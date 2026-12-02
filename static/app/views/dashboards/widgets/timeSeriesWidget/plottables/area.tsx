@@ -65,6 +65,9 @@ export class Area extends ContinuousTimeSeries implements Plottable {
       color,
       animation: false,
       yAxisIndex: plottingOptions.yAxisPosition === 'left' ? 0 : 1,
+      // Emphasis looks the same as normal, but it lifts the area's fill over the
+      // low confidence stripes, which then disappear on hover
+      emphasis: {disabled: true},
     };
 
     // ECharts groups stacks by name, even when series use different Y axes.
