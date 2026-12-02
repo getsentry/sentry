@@ -22,8 +22,8 @@ describe('Bars', () => {
   it.each([
     {segmentBy: [], opacities: [1, 1, 1]},
     {segmentBy: ['completeness'], opacities: [1, 1, 0.5]},
-    {segmentBy: ['confidence'], opacities: [1, 0.45, 1]},
-    {segmentBy: ['completeness', 'confidence'], opacities: [1, 0.45, 0.5]},
+    {segmentBy: ['confidence'], opacities: [1, 0.3, 1]},
+    {segmentBy: ['completeness', 'confidence'], opacities: [1, 0.3, 0.5]},
   ] as const)('segments by $segmentBy', ({segmentBy, opacities}) => {
     const [series] = new Bars(timeSeries).toSeries({...plottingOptions, segmentBy});
     const getColor = series!.itemStyle!.color as (params: {dataIndex: number}) => string;

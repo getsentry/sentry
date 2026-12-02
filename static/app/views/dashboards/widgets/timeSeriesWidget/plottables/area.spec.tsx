@@ -76,7 +76,7 @@ describe('Area', () => {
       segmentBy: ['confidence'],
       lineStyles: [
         [undefined, undefined],
-        [undefined, 0.45],
+        [undefined, 0.3],
         [undefined, undefined],
       ],
     },
@@ -84,7 +84,7 @@ describe('Area', () => {
       segmentBy: ['completeness', 'confidence'],
       lineStyles: [
         [undefined, undefined],
-        [undefined, 0.45],
+        [undefined, 0.3],
         ['dotted', undefined],
       ],
     },
