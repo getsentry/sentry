@@ -9,6 +9,7 @@ import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
+import {useSeerSupportedProviderIds} from 'sentry/components/events/autofix/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ScmProviderPills} from 'sentry/components/onboarding/scm/scmProviderPills';
 import {
@@ -27,8 +28,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
 import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
-
-const SEER_SCM_PROVIDERS = new Set(['github', 'github_enterprise', 'gitlab']);
 
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
@@ -145,8 +144,10 @@ function ConnectScmModal({
   const {data, isPending, isLoadingError} = useQuery(
     organizationConfigIntegrationsQueryOptions({organization})
   );
+  // The providers Seer can use for this org, the same list as the rest of Seer.
+  const supportedProviderIds = useSeerSupportedProviderIds();
   const providers = (data?.providers ?? []).filter(provider =>
-    SEER_SCM_PROVIDERS.has(provider.key)
+    supportedProviderIds.includes(provider.key)
   );
   const [installPipeline, setInstallPipeline] =
     useState<OpenPipelineModalOptions<'integration'>>();
