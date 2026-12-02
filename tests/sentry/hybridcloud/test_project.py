@@ -5,6 +5,7 @@ import pytest
 from sentry.constants import PROJECT_SLUG_MAX_LENGTH
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
+from sentry.projects.limits import ProjectLimitExceeded
 from sentry.projects.services.project.service import project_service
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.options import override_options
@@ -39,6 +40,23 @@ def test_get_or_create_project() -> None:
         add_org_default_team=True,
     )
     assert Project.objects.all().count() == 1
+
+
+@django_db_all(transaction=True)
+@override_options({"projects.max_per_org.default": 1})
+def test_create_project_respects_project_limit() -> None:
+    org = Factories.create_organization()
+    user = Factories.create_user(email="test@sentry.io")
+    Factories.create_project(organization=org)
+
+    with pytest.raises(ProjectLimitExceeded):
+        project_service.create_project_for_organization(
+            organization_id=org.id,
+            project_name="test-project",
+            platform="java",
+            user_id=user.id,
+        )
+    assert not Project.objects.filter(name="test-project").exists()
 
 
 @django_db_all(transaction=True)

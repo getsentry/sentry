@@ -10,8 +10,10 @@ from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.hybridcloud.rpc import OptionValue
 from sentry.hybridcloud.rpc.filter_query import OpaqueSerializedResponse
 from sentry.models.options.project_option import ProjectOption
+from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.team import Team, TeamStatus
+from sentry.projects.limits import ProjectLimitExceeded, get_project_limit_error
 from sentry.projects.services.project import (
     ProjectFilterArgs,
     ProjectService,
@@ -112,6 +114,12 @@ class DatabaseBackedProjectService(ProjectService):
         add_org_default_team: bool | None = False,
         external_id: str | None = None,
     ) -> RpcProject:
+        project_limit_error = get_project_limit_error(
+            Organization.objects.get_from_cache(id=organization_id)
+        )
+        if project_limit_error:
+            raise ProjectLimitExceeded(project_limit_error)
+
         with transaction.atomic(router.db_for_write(Project)):
             project = Project.objects.create(
                 name=project_name,

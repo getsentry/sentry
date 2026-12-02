@@ -10,6 +10,10 @@ from sentry.models.project import Project
 logger = logging.getLogger(__name__)
 
 
+class ProjectLimitExceeded(Exception):
+    pass
+
+
 def get_max_projects(organization: Organization) -> int:
     """The most active projects the organization may have, or 0 for no limit."""
     if features.has("organizations:projects-limit-xlarge", organization):
