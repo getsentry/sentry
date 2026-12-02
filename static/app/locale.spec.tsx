@@ -7,6 +7,7 @@ import {getRelativeDate, useRelativeTimeFormatter} from '@sentry/scraps/relative
 
 import {formatChartDateTime} from './components/charts/formatChartDateTime';
 import {getAbsoluteSummary} from './components/timeRangeSelector/utils';
+import type {Catalog} from './utils/gettext';
 import {DEFAULT_LOCALE_DATA, getLocaleSnapshot, setLocale, t, tct, tn} from './locale';
 
 describe('locale.gettextComponentTemplate', () => {
@@ -87,6 +88,19 @@ describe('locale.gettextComponentTemplate', () => {
   });
 });
 
+// Entries as the PO loader compiles them from
+// src/sentry/locale/ru/LC_MESSAGES/django.po.
+const RUSSIAN: Catalog = {
+  '': {
+    lang: 'ru',
+    plural_forms:
+      'nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);',
+  },
+  Members: ['Участники проекта'],
+  m: ['млн'],
+  minute: ['минута', 'минуты', 'минут', 'минуты'],
+};
+
 describe('locale snapshot contextual translations', () => {
   afterEach(() => {
     setLocale(DEFAULT_LOCALE_DATA);
@@ -109,6 +123,20 @@ describe('locale snapshot contextual translations', () => {
     const result = getLocaleSnapshot().messages.pgettext('abbreviated minutes', 'm');
 
     expect(result).toBe('m');
+  });
+
+  it('should keep the current locale when a catalog has a malformed plural rule', () => {
+    setLocale(RUSSIAN);
+    const snapshot = getLocaleSnapshot();
+
+    expect(() =>
+      setLocale({
+        ...RUSSIAN,
+        '': {lang: 'ru', plural_forms: 'nplurals=2; plural=n !== 1;'},
+      })
+    ).toThrow(SyntaxError);
+    expect(t('Members')).toBe('Участники проекта');
+    expect(getLocaleSnapshot()).toBe(snapshot);
   });
 });
 
@@ -167,6 +195,22 @@ describe('shared formatter translations', () => {
     );
     setLocale(DEFAULT_LOCALE_DATA);
     expect(getDuration(2)).toBe('2 seconds');
+  });
+
+  it('uses the Russian plural rule for counts and durations', () => {
+    setLocale(RUSSIAN);
+
+    expect([60, 120, 300, 1260].map(seconds => getDuration(seconds))).toEqual([
+      '1 минута',
+      '2 минуты',
+      '5 минут',
+      '21 минута',
+    ]);
+    expect(getDuration(90, {precision: 1})).toBe('1.5 минуты');
+    // The catalog has no "abbreviated minutes" context, so this must not read "5млн".
+    expect(getDuration(300, {style: 'narrow'})).toBe('5m');
+    // Untranslated plurals fall back to the English rule.
+    expect(tn('%s event', '%s events', 21)).toBe('21 events');
   });
 
   it('updates a mounted relative time with a complete phrase from the new catalog', () => {
