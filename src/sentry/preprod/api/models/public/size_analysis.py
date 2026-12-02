@@ -39,6 +39,8 @@ ComparisonStateName = Literal["PENDING", "PROCESSING", "SUCCESS", "FAILED"]
 # Names of PreprodArtifactSizeMetrics.SizeAnalysisState
 SizeAnalysisStateName = Literal["PENDING", "PROCESSING", "COMPLETED", "FAILED", "NOT_RAN"]
 
+SizeStatusName = Literal["in_progress", "success", "failure", "action_required"]
+
 
 class AppComponentResponseDict(TypedDict):
     componentType: Annotated[MetricsArtifactTypeName, ApiDescription("Type of the component")]
@@ -372,9 +374,9 @@ class SizeAnalysisResponseDict(_SizeAnalysisBaseResponseDict):
         ),
     ]
     status: Annotated[
-        str | None,
+        SizeStatusName | None,
         ApiDescription(
-            'Size status of the build: "in_progress", "success", "failure", or "action_required". Null when the build wasn\'t checked'
+            "This build's size rule result, using the project's current rules and the commit's default base (baseArtifactId doesn't change it). Null when status checks are off, or the build has no size results, was skipped, or had no quota"
         ),
     ]
 

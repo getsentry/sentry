@@ -30,6 +30,7 @@ from sentry.preprod.api.models.public.size_analysis import (
     AppleInsightsResponseDict,
     SizeAnalysisResponseDict,
     SizeAnalysisStateName,
+    SizeStatusName,
     build_comparison_data,
 )
 from sentry.preprod.models import (
@@ -46,7 +47,6 @@ logger = logging.getLogger(__name__)
 def _base_response(
     head_artifact: PreprodArtifact,
 ) -> SizeAnalysisResponseDict:
-    status = get_size_status(head_artifact)
     return {
         "buildId": str(head_artifact.id),
         "state": "PENDING",
@@ -63,7 +63,7 @@ def _base_response(
         "baseBuildId": None,
         "baseAppInfo": None,
         "comparisons": None,
-        "status": status.value if status else None,
+        "status": None,
     }
 
 
@@ -125,8 +125,9 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         - `FAILED` / `NOT_RAN`: Analysis did not complete; `errorCode` and `errorMessage` are included.
         - `COMPLETED`: Analysis finished successfully with full size data.
 
-        The response `status` field is the build's size status check result: `in_progress`,
-        `success`, `failure`, or `action_required`. It's null when the build wasn't checked.
+        The response `status` field is this build's size rule result, using the project's current
+        rules and the commit's default base (`baseArtifactId` doesn't change it). It's null when
+        status checks are off, or the build has no size results, was skipped, or had no quota.
         """
 
         try:
@@ -139,10 +140,12 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         if not request.access.has_project_access(head_artifact.project):
             return Response({"detail": "The requested preprod artifact does not exist"}, status=404)
 
+        response_data = _base_response(head_artifact)
+
         size_metrics = list(head_artifact.get_size_metrics())
 
         if not size_metrics:
-            return Response(_base_response(head_artifact))
+            return Response(response_data)
 
         main_metric = next(
             (
@@ -165,8 +168,9 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
                 {"detail": "There was an error retrieving size analysis results"}, status=500
             )
 
-        response_data = _base_response(head_artifact)
         response_data["state"] = cast(SizeAnalysisStateName, state_enum.name)
+        size_status = get_size_status(head_artifact)
+        response_data["status"] = cast(SizeStatusName, size_status.value) if size_status else None
 
         match state_enum:
             case (
