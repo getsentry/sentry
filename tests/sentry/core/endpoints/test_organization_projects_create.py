@@ -18,6 +18,7 @@ from sentry.models.team import Team
 from sentry.signals import project_created
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.workflow_engine.defaults.workflows import DEFAULT_WORKFLOW_LABEL
 from sentry.workflow_engine.models import Workflow
 
@@ -44,6 +45,15 @@ class OrganizationProjectsCreateTest(APITestCase):
         self.login_as(user=user)
 
         self.get_error_response(self.organization.slug, status_code=403)
+
+    @override_options({"projects.max_per_org.default": 1})
+    def test_project_limit(self) -> None:
+        self.create_project(organization=self.organization)
+
+        response = self.get_error_response(self.organization.slug, name=self.p1, status_code=403)
+
+        assert response.data["detail"] == "You may not exceed 1 projects per organization."
+        assert not Project.objects.filter(organization=self.organization, name=self.p1).exists()
 
     @with_feature({"organizations:team-roles": False})
     def test_org_member_can_create_project_when_team_roles_disabled(self) -> None:
