@@ -1,24 +1,24 @@
 import {useCallback} from 'react';
+import {parseAsString, useQueryStates} from 'nuqs';
 
 import {useDrawer} from '@sentry/scraps/drawer';
 
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
+import {
+  issueDrawerQueryParsers,
+  shouldCloseIssueDrawer,
+} from 'sentry/views/issueDetails/issueDrawer';
 import {ActivityDrawer} from 'sentry/views/issueDetails/sidebar/activityDrawer';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
-interface UseIssueActivityDrawerProps {
-  group: Group;
-}
+// Cleared with the drawer when it closes.
+const activityDrawerQueryParsers = {...issueDrawerQueryParsers, filter: parseAsString};
 
-export function useIssueActivityDrawer({group}: UseIssueActivityDrawerProps) {
+export function useIssueActivityDrawer({group}: {group: Group}) {
   const {openDrawer} = useDrawer();
-  const {baseUrl} = useGroupDetailsRoute();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const [, setDrawerQuery] = useQueryStates(activityDrawerQueryParsers);
 
   const openIssueActivityDrawer = useCallback(() => {
     openDrawer(
@@ -31,23 +31,13 @@ export function useIssueActivityDrawer({group}: UseIssueActivityDrawerProps) {
         ariaLabel: t('Issue Activity'),
         drawerKey: 'issue-activity-drawer',
         onClose: () => {
-          navigate(
-            {
-              pathname: baseUrl,
-              query: {
-                ...location.query,
-                filter: undefined,
-              },
-            },
-            {replace: true, preventScrollReset: true}
-          );
+          void setDrawerQuery(null, {history: 'replace'});
         },
-        shouldCloseOnLocationChange: newLocation => {
-          return !newLocation.pathname.includes('/activity');
-        },
+        shouldCloseOnLocationChange: nextLocation =>
+          shouldCloseIssueDrawer({drawer: IssueDrawer.ACTIVITY, nextLocation}),
       }
     );
-  }, [openDrawer, baseUrl, navigate, location.query, group.id]);
+  }, [openDrawer, setDrawerQuery, group.id]);
 
   return {openIssueActivityDrawer};
 }

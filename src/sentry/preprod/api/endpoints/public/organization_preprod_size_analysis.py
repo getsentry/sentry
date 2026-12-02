@@ -25,7 +25,9 @@ from sentry.preprod.api.bases.preprod_artifact_endpoint import (
 )
 from sentry.preprod.api.models.public.shared import create_app_info_dict, create_git_info_dict
 from sentry.preprod.api.models.public.size_analysis import (
+    AndroidInsightsResponseDict,
     AppComponentResponseDict,
+    AppleInsightsResponseDict,
     SizeAnalysisResponseDict,
     SizeAnalysisStateName,
     build_comparison_data,
@@ -153,7 +155,7 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
             sentry_sdk.capture_message(
                 "preprod.public_api.size_analysis.invalid_state",
                 level="warning",
-                extra={"preprod_artifact_id": head_artifact.id, "state": main_metric.state},
+                extras={"preprod_artifact_id": head_artifact.id, "state": main_metric.state},
             )
             return Response(
                 {"detail": "There was an error retrieving size analysis results"}, status=500
@@ -205,7 +207,7 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
             sentry_sdk.capture_message(
                 "preprod.public_api.size_analysis.no_file_id",
                 level="warning",
-                extra={"preprod_artifact_id": head_artifact.id, "size_metric_id": main_metric.id},
+                extras={"preprod_artifact_id": head_artifact.id, "size_metric_id": main_metric.id},
             )
             return Response(
                 {"detail": "There was an error retrieving size analysis results"}, status=500
@@ -217,7 +219,7 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
             sentry_sdk.capture_message(
                 "preprod.public_api.size_analysis.file_not_found",
                 level="warning",
-                extra={
+                extras={
                     "preprod_artifact_id": head_artifact.id,
                     "analysis_file_id": analysis_file_id,
                 },
@@ -246,7 +248,10 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         response_data["analysisDuration"] = analysis_results.analysis_duration
         response_data["analysisVersion"] = analysis_results.analysis_version
         response_data["insights"] = (
-            convert_dict_key_case(analysis_results.insights.dict(), snake_to_camel_case)
+            cast(
+                AndroidInsightsResponseDict | AppleInsightsResponseDict,
+                convert_dict_key_case(analysis_results.insights.dict(), snake_to_camel_case),
+            )
             if analysis_results.insights
             else None
         )

@@ -38,8 +38,8 @@ import {t, tct} from 'sentry/locale';
 import {
   OnboardingDrawerKey,
   OnboardingDrawerStore,
+  useIsOnboardingDrawerOpen,
 } from 'sentry/stores/onboardingDrawerStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -50,8 +50,7 @@ import {FeedbackOnboardingLayout} from './feedbackOnboardingLayout';
 
 export function useFeedbackOnboardingDrawer() {
   const organization = useOrganization();
-  const currentPanel = useLegacyStore(OnboardingDrawerStore);
-  const isActive = currentPanel === OnboardingDrawerKey.FEEDBACK_ONBOARDING;
+  const isActive = useIsOnboardingDrawerOpen(OnboardingDrawerKey.FEEDBACK_ONBOARDING);
   const hasProjectAccess = organization.access.includes('project:read');
 
   const {openDrawer} = useDrawer();
@@ -59,7 +58,7 @@ export function useFeedbackOnboardingDrawer() {
   useEffect(() => {
     if (isActive && hasProjectAccess) {
       openDrawer(() => <DrawerContent />, {
-        ariaLabel: t('Getting Started with User Feedback'),
+        ariaLabel: t('Getting Started with Feedback'),
         // Prevent the drawer from closing when the query params change
         shouldCloseOnLocationChange: location =>
           location.pathname !== window.location.pathname,
@@ -119,12 +118,7 @@ function SidebarContent() {
         };
       });
 
-    return [
-      {
-        label: t('Supported'),
-        options: supportedProjectItems,
-      },
-    ];
+    return [{label: t('Supported'), options: supportedProjectItems}];
   }, [allProjects]);
 
   if (!currentProject) {
@@ -135,7 +129,7 @@ function SidebarContent() {
     <Fragment>
       <TopRightBackgroundImage src={HighlightTopRightPattern} />
       <TaskList>
-        <Heading>{t('Getting Started with User Feedback')}</Heading>
+        <Heading>{t('Getting Started with Feedback')}</Heading>
         <Flex justify="between" gap="2xl">
           <div
             onClick={e => {
@@ -257,7 +251,7 @@ function OnboardingContent({currentProject}: {currentProject: Project}) {
     return <FeedbackOnboardingWebApiBanner />;
   }
 
-  const excludedPlatformOptions = ['react-native', 'flutter'];
+  const excludedPlatformOptions = ['react-native', 'expo', 'flutter'];
   const isExcluded = excludedPlatformOptions.includes(currentPlatform.id);
 
   const radioButtons = (

@@ -10,7 +10,6 @@ import sentry_sdk
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import prefetch_related_objects
 
-from sentry import features
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.discover.arithmetic import get_equation_alias_index, is_equation, is_equation_alias
@@ -19,7 +18,6 @@ from sentry.models.dashboard import (
     DashboardFavoriteUser,
     DashboardLastVisited,
     DashboardRevision,
-    QueryPriorities,
 )
 from sentry.models.dashboard_permissions import DashboardPermissions
 from sentry.models.dashboard_widget import (
@@ -32,8 +30,10 @@ from sentry.models.dashboard_widget import (
     DatasetSourcesTypes,
 )
 from sentry.organizations.absolute_url import has_customer_domain, organization_absolute_url
+from sentry.search.eap.constants import QueryPriorities
 from sentry.search.events.fields import is_function, parse_arguments
 from sentry.snuba.metrics.extraction import OnDemandMetricSpecVersioning
+from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user.service import user_service
@@ -580,7 +580,9 @@ class DashboardListResponse(TypedDict):
     id: Annotated[str, ApiDescription("ID of the dashboard")]
     title: Annotated[str, ApiDescription("Title of the dashboard")]
     dateCreated: Annotated[datetime, ApiDescription("When the dashboard was created (ISO 8601)")]
-    createdBy: Annotated[dict[str, object] | None, ApiDescription("User who created the dashboard")]
+    createdBy: Annotated[
+        UserSerializerResponse | None, ApiDescription("User who created the dashboard")
+    ]
     environment: Annotated[list[str], ApiDescription("Saved environment filter for the dashboard")]
     filters: Annotated[
         DashboardFilters, ApiDescription("Saved release and global filters for the dashboard")
@@ -617,7 +619,7 @@ class _WidgetPreview(TypedDict):
 class _Widget(TypedDict):
     widget_display: list[str | None]
     widget_preview: list[_WidgetPreview]
-    created_by: dict[str, object] | None
+    created_by: UserSerializerResponse | None
     permissions: NotRequired[dict[str, object]]
     is_favorited: NotRequired[bool]
     projects: list[int]
@@ -646,7 +648,8 @@ class DashboardFiltersMixin:
         dashboard_filters = obj.get_filters()
         page_filters: PageFilters = {
             "projects": dashboard_filters.get("projects", []),
-            "environment": dashboard_filters.get("environment", []),
+            # Saved filters can hold an explicit null environment.
+            "environment": dashboard_filters.get("environment") or [],
             "expired": dashboard_filters.get("expired", False),
         }
         start, end, period = (
@@ -681,20 +684,13 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
         item_dict = {i.id: i for i in item_list}
         prefetch_related_objects(item_list, "projects__organization")
 
-        context = cast("Mapping[str, Any]", kwargs.get("context") or {})
-        organization = context.get("organization")
-        use_user_last_visited = organization is not None and features.has(
-            "organizations:dashboards-user-last-visited", organization, actor=user
-        )
-        user_last_visited_map: dict[int, datetime] = {}
-        if use_user_last_visited:
-            user_last_visited_map = {
-                dlv.dashboard_id: dlv.last_visited
-                for dlv in DashboardLastVisited.objects.filter(
-                    user_id=cast("str | int", user.id),
-                    dashboard_id__in=item_dict.keys(),
-                )
-            }
+        user_last_visited_map: dict[int, datetime] = {
+            dlv.dashboard_id: dlv.last_visited
+            for dlv in DashboardLastVisited.objects.filter(
+                user_id=cast("str | int", user.id),
+                dashboard_id__in=item_dict.keys(),
+            )
+        }
 
         widgets = DashboardWidget.objects.filter(dashboard_id__in=item_dict.keys()).order_by("id")
 
@@ -715,7 +711,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
             lambda: {
                 "widget_display": [],
                 "widget_preview": [],
-                "created_by": {},
+                "created_by": None,
                 "projects": [],
                 "environment": [],
                 "filters": {},
@@ -759,12 +755,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
             result[dashboard]["permissions"] = serialize(permission)
 
         for dashboard in item_dict.values():
-            # TODO: Only keep the last_visited per user logic once `dashboards-user-last-visited` is fully rolled out
-            if use_user_last_visited:
-                result[dashboard]["last_visited"] = user_last_visited_map.get(dashboard.id)
-            else:
-                result[dashboard]["last_visited"] = dashboard.last_visited
-
+            result[dashboard]["last_visited"] = user_last_visited_map.get(dashboard.id)
             result[dashboard]["created_by"] = serialized_users.get(str(dashboard.created_by_id))
             result[dashboard]["is_favorited"] = dashboard.id in favorited_dashboard_ids
 
@@ -799,11 +790,39 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
         }
 
 
+# Mirrors the GlobalFilter type in static/app/views/dashboards/types.tsx, which
+# is the only writer of these filters.
+class DashboardGlobalFilterTag(TypedDict):
+    key: Annotated[str, ApiDescription("Key of the tag or attribute the filter applies to")]
+    name: Annotated[str, ApiDescription("Display name of the tag or attribute")]
+    kind: NotRequired[
+        Annotated[str, ApiDescription("Kind of the field, such as tag, measurement or field")]
+    ]
+
+
+class DashboardGlobalFilter(TypedDict):
+    dataset: Annotated[
+        str,
+        ApiDescription(
+            "Widget dataset the filter applies to, such as error-events, transaction-like, spans or logs"
+        ),
+    ]
+    tag: Annotated[DashboardGlobalFilterTag, ApiDescription("Tag or attribute being filtered")]
+    value: Annotated[
+        str, ApiDescription("Filter condition in search syntax, such as browser.name:[Chrome]")
+    ]
+    isTemporary: NotRequired[
+        Annotated[
+            bool, ApiDescription("Whether the filter comes from a link and isn't saved by the user")
+        ]
+    ]
+
+
 class DashboardFilters(TypedDict, total=False):
     release: Annotated[list[str], ApiDescription("Saved release filter")]
     releaseId: Annotated[list[str], ApiDescription("Saved release ID filter")]
     globalFilter: Annotated[
-        list[dict[str, object]], ApiDescription("Saved global filters applied to every widget")
+        list[DashboardGlobalFilter], ApiDescription("Saved global filters applied to every widget")
     ]
 
 
@@ -825,7 +844,9 @@ class DashboardDetailsResponse(DashboardDetailsResponseOptional):
     id: Annotated[str, ApiDescription("ID of the dashboard")]
     title: Annotated[str, ApiDescription("Title of the dashboard")]
     dateCreated: Annotated[datetime, ApiDescription("When the dashboard was created (ISO 8601)")]
-    createdBy: Annotated[dict[str, object] | None, ApiDescription("User who created the dashboard")]
+    createdBy: Annotated[
+        UserSerializerResponse | None, ApiDescription("User who created the dashboard")
+    ]
     widgets: Annotated[list[DashboardWidgetResponse], ApiDescription("Widgets on the dashboard")]
     projects: Annotated[
         list[int], ApiDescription("Saved project filter for the dashboard. [-1] means all projects")
@@ -857,25 +878,20 @@ class DashboardDetailsModelSerializer(Serializer, DashboardFiltersMixin):
     ) -> dict[Dashboard, dict[str, object]]:
         result: dict[Dashboard, dict[str, object]] = {}
 
-        widgets = cast(
-            "list[DashboardWidgetResponse]",
-            serialize(
-                list(
-                    DashboardWidget.objects.filter(
-                        dashboard_id__in=[i.id for i in item_list]
-                    ).order_by("id")
-                ),
-                user=user,
+        widgets = serialize(
+            list(
+                DashboardWidget.objects.filter(dashboard_id__in=[i.id for i in item_list]).order_by(
+                    "id"
+                )
             ),
+            user=user,
         )
 
         creator_ids = [d.created_by_id for d in item_list if d.created_by_id is not None]
         serialized_creators = (
             user_service.serialize_many(filter={"user_ids": creator_ids}) if creator_ids else []
         )
-        serialized_users = {
-            u["id"]: u for u in cast("list[dict[str, object]]", serialized_creators)
-        }
+        serialized_users = {u["id"]: u for u in serialized_creators}
 
         for dashboard in item_list:
             dashboard_widgets = [w for w in widgets if w and w["dashboardId"] == str(dashboard.id)]
@@ -919,12 +935,34 @@ class DashboardDetailsModelSerializer(Serializer, DashboardFiltersMixin):
         return data
 
 
+class DashboardRevisionCreatedByResponse(TypedDict):
+    id: Annotated[str, ApiDescription("ID of the user")]
+    name: Annotated[str, ApiDescription("Display name of the user")]
+    email: Annotated[str, ApiDescription("Primary email address of the user")]
+    avatarType: Annotated[
+        str | None, ApiDescription("Avatar type, such as letter_avatar, upload or gravatar")
+    ]
+    avatarUrl: Annotated[
+        str | None, ApiDescription("URL of the avatar image, or null if none is set")
+    ]
+
+
 class DashboardRevisionResponse(TypedDict):
-    id: str
-    title: str
-    dateCreated: datetime
-    createdBy: dict[str, object] | None
-    source: str
+    id: Annotated[str, ApiDescription("ID of the revision")]
+    title: Annotated[str, ApiDescription("Title of the dashboard in this revision")]
+    dateCreated: Annotated[datetime, ApiDescription("When the revision was recorded (ISO 8601)")]
+    createdBy: Annotated[
+        DashboardRevisionCreatedByResponse | None,
+        ApiDescription(
+            "User whose change recorded the revision, or null if there is no such user or it was deleted"
+        ),
+    ]
+    source: Annotated[
+        str,
+        ApiDescription(
+            "Change that recorded the revision, which holds the dashboard as it was just before that change: edit (a dashboard edit), edit-with-agent (an edit the client marked as made by an AI agent) or pre-restore (a restore of another revision)"
+        ),
+    ]
 
 
 @register(DashboardRevision)
@@ -937,11 +975,7 @@ class DashboardRevisionSerializer(Serializer[DashboardRevisionResponse]):
     ) -> dict[DashboardRevision, dict[str, object]]:
         user_ids = [r.created_by_id for r in item_list if r.created_by_id is not None]
         users_by_id = {
-            u["id"]: u
-            for u in cast(
-                "list[dict[str, object]]",
-                user_service.serialize_many(filter={"user_ids": user_ids}),
-            )
+            u["id"]: u for u in user_service.serialize_many(filter={"user_ids": user_ids})
         }
         result: dict[DashboardRevision, dict[str, object]] = {
             revision: {"created_by": users_by_id.get(str(revision.created_by_id))}

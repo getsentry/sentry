@@ -10,7 +10,7 @@ import responses
 import sentry
 from sentry.constants import ObjectStatus
 from sentry.digests.backends.redis import RedisBackend
-from sentry.digests.notifications import event_to_record, get_rules_from_workflows
+from sentry.digests.notifications import event_to_record
 from sentry.integrations.models.external_actor import ExternalActor
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.slack.message_builder.issues import get_tags
@@ -43,7 +43,6 @@ from sentry.testutils.helpers.notifications import (
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.users.models.identity import Identity, IdentityStatus
-from sentry.workflow_engine.models import Workflow
 
 pytestmark = [requires_snuba]
 
@@ -451,28 +450,6 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         )
 
         self._assert_issue_owners_env_block(origin, environment)
-
-    def test_issue_alert_uses_environment_from_workflow_rule(self) -> None:
-        development = self.create_environment(self.project, name="development")
-        production = self.create_environment(self.project, name="production")
-        ProjectOwnership.objects.create(project_id=self.project.id)
-        action_data = {
-            "id": "sentry.mail.actions.NotifyEmailAction",
-            "targetType": "IssueOwners",
-            "targetIdentifier": "",
-        }
-        legacy_rule = self.create_project_rule(
-            project=self.project,
-            action_data=[action_data],
-            name="ja rule",
-            environment_id=development.id,
-        )
-        workflow_id = self.create_workflow_origin(legacy_rule).workflow_id
-        assert workflow_id is not None
-        Workflow.objects.filter(id=workflow_id).update(environment_id=production.id)
-        workflow_rule = get_rules_from_workflows(self.project, {workflow_id})[workflow_id]
-
-        self._assert_issue_owners_env_block(workflow_rule, production)
 
     @responses.activate
     def test_issue_alert_team_issue_owners_block(self) -> None:

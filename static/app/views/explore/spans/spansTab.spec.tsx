@@ -7,6 +7,7 @@ import {
   act,
   render,
   renderGlobalModal,
+  renderHookWithProviders,
   screen,
   userEvent,
   waitFor,
@@ -30,6 +31,8 @@ import {
 } from 'sentry/views/explore/queryParams/context';
 import type {EventValidationData} from 'sentry/views/explore/utils/validateEventParamsOptions';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
+import type {LLMContextSnapshot} from 'sentry/views/seerExplorer/contexts/llmContextTypes';
+import {usePageContextCapture} from 'sentry/views/seerExplorer/hooks/usePageContextCapture';
 
 import {SpansQueryParamsProvider} from './spansQueryParamsProvider';
 import {SpansTabContent} from './spansTab';
@@ -39,6 +42,15 @@ function Wrapper({children}: {children: ReactNode}) {
     <AiQueryProvider strategy="Traces">
       <SpansQueryParamsProvider>{children}</SpansQueryParamsProvider>
     </AiQueryProvider>
+  );
+}
+
+function PageContextWrapper({children}: {children: ReactNode}) {
+  return (
+    <Wrapper>
+      <SpansTabContent datePageFilterProps={datePageFilterProps} />
+      {children}
+    </Wrapper>
   );
 }
 
@@ -59,12 +71,7 @@ const invalidAttributeValidationBody: EventValidationData = {
   dataset: [],
   environment: [],
   field: [
-    {
-      attrType: null,
-      error: 'unknown attribute',
-      name: 'invalid.attribute',
-      valid: false,
-    },
+    {attrType: null, error: 'unknown attribute', name: 'invalid.attribute', valid: false},
   ],
   orderby: [],
   projects: [],
@@ -152,9 +159,7 @@ describe('SpansTabContent', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events-timeseries/`,
       method: 'GET',
-      body: {
-        timeSeries: [],
-      },
+      body: {timeSeries: []},
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/traces/`,
@@ -174,13 +179,7 @@ describe('SpansTabContent', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/trace-items/attributes/`,
       method: 'GET',
-      body: [
-        {
-          key: 'project',
-          name: 'project',
-          attributeSource: {source_type: 'sentry'},
-        },
-      ],
+      body: [{key: 'project', name: 'project', attributeSource: {source_type: 'sentry'}}],
       match: [MockApiClient.matchQuery({attributeType: 'string'})],
     });
   });
@@ -245,10 +244,14 @@ describe('SpansTabContent', () => {
     );
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', {name: 'Save as'}));
-    expect(screen.getByRole('menuitemradio', {name: 'New Query'})).toBeEnabled();
-    expect(
-      screen.getByRole('menuitemradio', {name: 'Dashboard widget'})
-    ).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitemradio', {name: 'New Query'})).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByRole('menuitem', {name: 'Dashboard widget'})).not.toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
     expect(screen.getByRole('menuitemradio', {name: 'Monitor for'})).toHaveAttribute(
       'aria-disabled',
       'true'
@@ -298,10 +301,7 @@ describe('SpansTabContent', () => {
   it('should fire analytics once per change', async () => {
     const {router} = render(
       <SpansTabContent datePageFilterProps={datePageFilterProps} />,
-      {
-        organization,
-        additionalWrapper: Wrapper,
-      }
+      {organization, additionalWrapper: Wrapper}
     );
 
     await screen.findByText(/No spans found/);
@@ -377,6 +377,51 @@ describe('SpansTabContent', () => {
     );
   });
 
+  it('captures per-axis transformations and the selected chart interval', async () => {
+    const visualizes = [
+      {yAxes: ['avg(span.duration)'], transformations: ['fill(zero)', 'smooth(sma,5)']},
+      {yAxes: ['avg(span.duration)'], transformations: ['fill(locf)']},
+      {yAxes: ['avg(span.duration)']},
+    ];
+    const {result} = renderHookWithProviders(usePageContextCapture, {
+      organization,
+      additionalWrapper: PageContextWrapper,
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/explore/traces/',
+          query: {
+            query: 'span.op:http.client',
+            aggregateField: [
+              JSON.stringify({groupBy: 'span.op'}),
+              ...visualizes.map(visualize => JSON.stringify(visualize)),
+            ],
+            interval: '3h',
+          },
+        },
+      },
+    });
+
+    await waitFor(() => {
+      const captured = result.current({route: '/explore/traces/', allowStructured: true});
+      expect(captured.isStructured).toBe(true);
+      const snapshot: LLMContextSnapshot = JSON.parse(captured.screenshot!);
+      expect(
+        snapshot.nodes.find(node => node.nodeType === 'traces-explorer')?.data
+      ).toEqual(
+        expect.objectContaining({
+          visualizes,
+          interval: '3h',
+          searchQuery: 'span.op:http.client',
+          groupBys: ['span.op'],
+          projectIds: [project.id],
+          projectSlugs: [project.slug],
+          projectSelectionMode: 'explicit',
+          currentSelectedDateRange: {period: '7d', start: null, end: null, utc: null},
+        })
+      );
+    });
+  });
+
   it('publishes the aggregate sort to the LLM context in aggregate mode', async () => {
     let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
     function Component() {
@@ -418,10 +463,7 @@ describe('SpansTabContent', () => {
         initialRouterConfig: {
           location: {
             pathname: '/organizations/org-slug/explore/traces/',
-            query: {
-              field: ['span.name', 'invalid.attribute'],
-              sort: 'invalid.attribute',
-            },
+            query: {field: ['span.name', 'invalid.attribute'], sort: 'invalid.attribute'},
           },
         },
       }
@@ -470,15 +512,8 @@ describe('SpansTabContent', () => {
     });
 
     await waitFor(() => {
-      expect(aggregateFields).not.toContainEqual({
-        groupBy: 'invalid.attribute',
-      });
-      expect(aggregateSortBys).toEqual([
-        {
-          field: 'count(span.duration)',
-          kind: 'desc',
-        },
-      ]);
+      expect(aggregateFields).not.toContainEqual({groupBy: 'invalid.attribute'});
+      expect(aggregateSortBys).toEqual([{field: 'count(span.duration)', kind: 'desc'}]);
     });
   });
 
@@ -588,9 +623,7 @@ describe('SpansTabContent', () => {
         {organization, additionalWrapper: Wrapper}
       );
 
-      const caseSensitivityToggle = screen.getByRole('button', {
-        name: 'Ignore case',
-      });
+      const caseSensitivityToggle = screen.getByRole('button', {name: 'Ignore case'});
       expect(caseSensitivityToggle).toBeInTheDocument();
       await userEvent.click(caseSensitivityToggle);
 
@@ -607,9 +640,7 @@ describe('SpansTabContent', () => {
       const eventsTimeSeriesMock = MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events-timeseries/`,
         method: 'GET',
-        body: {
-          timeSeries: [],
-        },
+        body: {timeSeries: []},
       });
 
       render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
@@ -617,9 +648,7 @@ describe('SpansTabContent', () => {
         additionalWrapper: Wrapper,
       });
 
-      const caseSensitivityToggle = screen.getByRole('button', {
-        name: 'Ignore case',
-      });
+      const caseSensitivityToggle = screen.getByRole('button', {name: 'Ignore case'});
       expect(caseSensitivityToggle).toBeInTheDocument();
       await userEvent.click(caseSensitivityToggle);
 
@@ -635,11 +664,137 @@ describe('SpansTabContent', () => {
       await waitFor(() =>
         expect(eventsTimeSeriesMock).toHaveBeenCalledWith(
           `/organizations/${organization.slug}/events-timeseries/`,
-          expect.objectContaining({
-            query: expect.objectContaining({caseInsensitive: 1}),
-          })
+          expect.objectContaining({query: expect.objectContaining({caseInsensitive: 1})})
         )
       );
+    });
+  });
+
+  describe('search key intersection', () => {
+    const initialRouterConfig = {
+      location: {
+        pathname: `/organizations/${organization.slug}/explore/traces/`,
+        query: {query: 'span.op:db'},
+      },
+    };
+    const intersectionOrganization = {
+      ...organization,
+      features: [...organization.features, 'explore-search-attribute-intersection'],
+    };
+
+    function getSpansSearchInput() {
+      return screen
+        .getAllByTestId('query-builder-input')
+        .find(input => !input.closest('[data-test-id="explore-span-toolbar"]'))!;
+    }
+
+    function mockAttributes() {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/trace-items/attributes/',
+        body: [
+          {
+            attributeType: 'string',
+            key: 'http.method',
+            name: 'http.method',
+            attributeSource: {source_type: 'user'},
+          },
+        ],
+      });
+      return MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/trace-items/attributes/',
+        match: [MockApiClient.matchQuery({query: 'span.op:db'})],
+        body: [
+          {
+            attributeType: 'string',
+            key: 'db.system',
+            name: 'db.system',
+            attributeSource: {source_type: 'user'},
+          },
+        ],
+      });
+    }
+
+    it('only suggests keys on spans matching the search query', async () => {
+      mockAttributes();
+
+      render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
+        organization: intersectionOrganization,
+        additionalWrapper: Wrapper,
+        initialRouterConfig,
+      });
+
+      await userEvent.click(getSpansSearchInput());
+
+      expect(await screen.findByRole('option', {name: 'db.system'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'http.method'})).not.toBeInTheDocument();
+    });
+
+    it('suggests every key when the search query is invalid', async () => {
+      mockAttributes();
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events/validate/',
+        body: {
+          dataset: [],
+          environment: [],
+          field: [],
+          orderby: [],
+          projects: [],
+          query: {error: 'Invalid query', fields: [], valid: false},
+          valid: false,
+        },
+      });
+
+      render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
+        organization: intersectionOrganization,
+        additionalWrapper: Wrapper,
+        initialRouterConfig,
+      });
+
+      await userEvent.click(getSpansSearchInput());
+
+      expect(
+        await screen.findByRole('option', {name: 'http.method'})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'db.system'})).not.toBeInTheDocument();
+    });
+
+    it('suggests every key without the feature flag', async () => {
+      const matchingAttributesMock = mockAttributes();
+
+      render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
+        organization,
+        additionalWrapper: Wrapper,
+        initialRouterConfig,
+      });
+
+      await userEvent.click(getSpansSearchInput());
+
+      expect(
+        await screen.findByRole('option', {name: 'http.method'})
+      ).toBeInTheDocument();
+      expect(matchingAttributesMock).not.toHaveBeenCalled();
+    });
+
+    it('suggests every key while the search query is validating', async () => {
+      const matchingAttributesMock = mockAttributes();
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events/validate/',
+        body: {},
+        asyncDelay: new Promise(() => {}),
+      });
+
+      render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
+        organization: intersectionOrganization,
+        additionalWrapper: Wrapper,
+        initialRouterConfig,
+      });
+
+      await userEvent.click(getSpansSearchInput());
+
+      expect(
+        await screen.findByRole('option', {name: 'http.method'})
+      ).toBeInTheDocument();
+      expect(matchingAttributesMock).not.toHaveBeenCalled();
     });
   });
 
@@ -1253,10 +1408,7 @@ describe('SpansTabContent', () => {
       setProjects([logsProject]);
 
       render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
-        organization: {
-          ...organization,
-          features: [...organization.features],
-        },
+        organization: {...organization, features: [...organization.features]},
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {
@@ -1277,10 +1429,7 @@ describe('SpansTabContent', () => {
       setProjects([logsProject]);
 
       render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
-        organization: {
-          ...organization,
-          features: [...organization.features],
-        },
+        organization: {...organization, features: [...organization.features]},
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {
@@ -1314,10 +1463,7 @@ describe('SpansTabContent', () => {
 
     it('switches from Attribute Breakdowns to Span tab when cross event is added', async () => {
       render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
-        organization: {
-          ...organization,
-          features: [...organization.features],
-        },
+        organization: {...organization, features: [...organization.features]},
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {
@@ -1350,10 +1496,7 @@ describe('SpansTabContent', () => {
 
     it('switches from Trace Samples to Span tab when cross event is added', async () => {
       render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
-        organization: {
-          ...organization,
-          features: [...organization.features],
-        },
+        organization: {...organization, features: [...organization.features]},
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {

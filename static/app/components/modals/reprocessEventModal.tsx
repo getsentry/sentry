@@ -143,31 +143,31 @@ export function ReprocessingEventModal({
             )}
           </form.AppField>
 
-          <Separator orientation="horizontal" border="secondary" />
+          <Separator orientation="horizontal" borderColor="secondary" />
 
           <form.Subscribe selector={state => state.values.maxEvents === null}>
             {isDisabled => (
               <form.AppField name="remainingEvents">
                 {field => (
-                  <field.Radio.Group
+                  <field.RadioGroup
                     value={field.state.value}
-                    onChange={value => {
-                      if (value === 'keep' || value === 'delete') {
-                        field.handleChange(value);
-                      }
-                    }}
+                    onChange={field.handleChange}
                     disabled={isDisabled}
                   >
-                    <field.Layout.Row
-                      label={t('Remaining events')}
-                      hintText={t('What to do with the events that are not reprocessed.')}
-                    >
-                      <Flex gap="2xl">
-                        <field.Radio.Item value="keep">{t('Keep')}</field.Radio.Item>
-                        <field.Radio.Item value="delete">{t('Delete')}</field.Radio.Item>
-                      </Flex>
-                    </field.Layout.Row>
-                  </field.Radio.Group>
+                    {({Item}) => (
+                      <field.Layout.Row
+                        label={t('Remaining events')}
+                        hintText={t(
+                          'What to do with the events that are not reprocessed.'
+                        )}
+                      >
+                        <Flex gap="2xl">
+                          <Item value="keep">{t('Keep')}</Item>
+                          <Item value="delete">{t('Delete')}</Item>
+                        </Flex>
+                      </field.Layout.Row>
+                    )}
+                  </field.RadioGroup>
                 )}
               </form.AppField>
             )}

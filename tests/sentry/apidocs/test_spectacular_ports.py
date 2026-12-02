@@ -3,15 +3,17 @@ from typing import Annotated, NotRequired, ReadOnly, TypedDict
 
 import pytest
 
-from sentry.apidocs.descriptions import ApiDescription
+from sentry.apidocs.descriptions import ApiDescription, ApiSchema
 from sentry.apidocs.formats import (
     GIT_REF_MAX_LENGTH,
     GIT_REF_PATTERN_OPTIONAL_EMPTY,
     ApiFormat,
     GitRef,
     IsoDateTime,
+    JsonValue,
     Url,
 )
+from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 
 
@@ -71,6 +73,26 @@ def test_annotated_field_descriptions() -> None:
     )
 
 
+@sentry_schema_serializer(deprecate={"old": "Use new instead."})
+class DeprecatingBase(TypedDict):
+    old: Annotated[str, ApiDescription("Deprecated, use new")]
+    new: str
+
+
+class DeprecatingResponse(DeprecatingBase):
+    extra: int
+
+
+def test_a_deprecated_field_is_marked_on_subclasses() -> None:
+    schema = resolve_type_hint(DeprecatingResponse)
+
+    assert schema["properties"] == {
+        "old": {"type": "string", "description": "Deprecated, use new", "deprecated": True},
+        "new": {"type": "string"},
+        "extra": {"type": "integer"},
+    }
+
+
 def test_annotated_field_without_description_matches_plain_type() -> None:
     class Plain(TypedDict):
         a: int
@@ -86,6 +108,18 @@ def test_annotated_field_without_description_matches_plain_type() -> None:
 def test_functional_typed_dict_field_description() -> None:
     assert resolve_type_hint(FunctionalResponse)["properties"] == {
         "event.type": {"type": "string", "description": "A key that isn't an identifier"},
+    }
+
+
+class EmptyResponse(TypedDict):
+    """Always an empty object."""
+
+
+def test_typed_dict_without_fields_is_an_empty_object() -> None:
+    assert resolve_type_hint(EmptyResponse) == {
+        "type": "object",
+        "description": "Always an empty object.",
+        "maxProperties": 0,
     }
 
 
@@ -113,6 +147,44 @@ def test_annotated_field_formats() -> None:
         },
         "custom": {"type": "string", "format": "email", "maxLength": 10},
         "optional": {"type": "string", "format": "uri", "description": "An optional link"},
+    }
+
+
+JSON_VALUE_SCHEMA = {
+    "description": "Any JSON value",
+    "anyOf": [
+        {"type": "object", "additionalProperties": True, "nullable": True},
+        {"type": "array", "items": {}},
+        {"type": "string"},
+        {"type": "number"},
+        {"type": "boolean"},
+    ],
+}
+
+
+class JsonValueResponse(TypedDict):
+    data: Annotated[JsonValue, ApiDescription("Data an SDK sent")]
+    by_key: dict[str, JsonValue]
+    optional: NotRequired[JsonValue]
+
+
+def test_json_value() -> None:
+    assert resolve_type_hint(JsonValueResponse)["properties"] == {
+        "data": {**JSON_VALUE_SCHEMA, "description": "Data an SDK sent"},
+        "by_key": {"type": "object", "additionalProperties": JSON_VALUE_SCHEMA},
+        "optional": JSON_VALUE_SCHEMA,
+    }
+
+
+class SchemaResponse(TypedDict):
+    built: Annotated[
+        object, ApiDescription("Built elsewhere"), ApiSchema(lambda: {"type": "integer"})
+    ]
+
+
+def test_annotated_field_schema_replaces_the_generated_one() -> None:
+    assert resolve_type_hint(SchemaResponse)["properties"] == {
+        "built": {"type": "integer", "description": "Built elsewhere"},
     }
 
 

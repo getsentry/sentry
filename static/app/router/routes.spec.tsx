@@ -4,6 +4,10 @@ import * as constants from 'sentry/constants';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {AuthenticatedApiErrorHandler} from 'sentry/views/app/authenticatedApiErrorHandler';
+import {
+  LegacyActivityDrawerRedirect,
+  LegacyDistributionsDrawerRedirect,
+} from 'sentry/views/issueDetails/legacyIssueDrawerRedirect';
 import type {SettingsBreadcrumb} from 'sentry/views/settings/components/settingsBreadcrumb/types';
 
 import {buildRoutes} from './routes';
@@ -22,10 +26,7 @@ jest.mock('sentry/constants', () => {
   };
 });
 
-type RouteMetadata = {
-  leadingPath: string;
-  route: RouteObject;
-};
+type RouteMetadata = {leadingPath: string; route: RouteObject};
 
 function extractRoutes(rootRoute: RouteObject[]): Set<string> {
   const routes = new Set<string>();
@@ -42,10 +43,7 @@ function extractRoutes(rootRoute: RouteObject[]): Set<string> {
     const currentPath = `${leading}${current.route.path ?? ''}`.replace('//', '/');
     if (current.route.children) {
       for (const childRoute of current.route.children ?? []) {
-        visitQueue.push({
-          leadingPath: currentPath,
-          route: childRoute,
-        });
+        visitQueue.push({leadingPath: currentPath, route: childRoute});
       }
     }
 
@@ -95,6 +93,20 @@ function getRedirectTarget(routes: RouteObject[], url: string): string | undefin
 
 describe('buildRoutes()', () => {
   it.each([false, true])(
+    'matches wizard sessions outside organization context (customer domain: %s)',
+    customerDomain => {
+      jest
+        .spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get')
+        .mockReturnValue(customerDomain);
+
+      expect(
+        getMatchedPaths(buildRoutes(), '/account/settings/wizard/session-hash/').filter(
+          path => path !== '(layout)'
+        )
+      ).toEqual(['/', '/account/settings/wizard/:wizardHash/']);
+    }
+  );
+  it.each([false, true])(
     'composes settings breadcrumbs from matched routes (customer domain: %s)',
     customerDomain => {
       jest
@@ -114,10 +126,7 @@ describe('buildRoutes()', () => {
           'projects/javascript/keys/key-1/',
           [
             {type: 'link', label: 'Settings', to: '/settings/'},
-            {
-              type: 'project',
-              to: '/settings/:orgId/projects/:projectId/',
-            },
+            {type: 'project', to: '/settings/:orgId/projects/:projectId/'},
             {
               type: 'link',
               label: 'Client Keys',
@@ -166,10 +175,7 @@ describe('buildRoutes()', () => {
         const parents = matches?.flatMap(
           match => match.route.handle?.settingsBreadcrumb ?? []
         );
-        expect({path, parents}).toEqual({
-          path,
-          parents: expected,
-        });
+        expect({path, parents}).toEqual({path, parents: expected});
       }
     }
   );
@@ -315,6 +321,24 @@ describe('buildRoutes()', () => {
     expect(getRedirectTarget(buildRoutes(), '/test-org/test-project/group/123/')).toBe(
       '/organizations/test-org/issues/123/'
     );
+  });
+
+  it.each([
+    ['/organizations/test-org/issues/123/activity/', LegacyActivityDrawerRedirect],
+    [
+      '/organizations/test-org/issues/123/events/abc/distributions/browser/',
+      LegacyDistributionsDrawerRedirect,
+    ],
+    [
+      '/organizations/test-org/issues/123/tags/browser/',
+      LegacyDistributionsDrawerRedirect,
+    ],
+  ])('redirects the legacy issue drawer route %s', (url, redirect) => {
+    const element = matchRoutes(buildRoutes(), url)?.at(-1)?.route.element as
+      | React.ReactElement
+      | undefined;
+
+    expect(element?.type).toBe(redirect);
   });
 
   it('matches legacy project event redirects under the organization layout', () => {
