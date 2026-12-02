@@ -146,7 +146,11 @@ describe('useMaxPickableDays', () => {
         SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}))
       );
 
-      expect(result.current).toEqual({maxPickableDays: 30, maxUpgradableDays: 90});
+      expect(result.current).toEqual({
+        isLoading: false,
+        maxPickableDays: 30,
+        maxUpgradableDays: 90,
+      });
     });
 
     it('stops loading when the subscription request fails', async () => {
@@ -164,7 +168,11 @@ describe('useMaxPickableDays', () => {
 
       expect(result.current.isLoading).toBe(true);
       await waitFor(() =>
-        expect(result.current).toEqual({maxPickableDays: 90, maxUpgradableDays: 90})
+        expect(result.current).toEqual({
+          isLoading: false,
+          maxPickableDays: 90,
+          maxUpgradableDays: 90,
+        })
       );
     });
   });
@@ -191,7 +199,11 @@ describe('useMaxPickableDays', () => {
         {organization}
       );
 
-      expect(result.current).toEqual({maxPickableDays: 30, maxUpgradableDays: 90});
+      expect(result.current).toEqual({
+        isLoading: false,
+        maxPickableDays: 30,
+        maxUpgradableDays: 90,
+      });
     });
 
     it('returns 30/90 for replays', () => {
@@ -200,7 +212,11 @@ describe('useMaxPickableDays', () => {
         {organization}
       );
 
-      expect(result.current).toEqual({maxPickableDays: 30, maxUpgradableDays: 90});
+      expect(result.current).toEqual({
+        isLoading: false,
+        maxPickableDays: 30,
+        maxUpgradableDays: 90,
+      });
     });
 
     it('returns 121/121 for spans on 2025/12/31', () => {
@@ -211,6 +227,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 121,
         maxUpgradableDays: 121,
         upsellFooter: expect.any(Object),
@@ -225,6 +242,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 396,
         maxUpgradableDays: 396,
         upsellFooter: expect.any(Object),
@@ -238,6 +256,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         defaultPeriod: '24h',
         maxPickableDays: 30,
         maxUpgradableDays: 30,
@@ -254,6 +273,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         defaultPeriod: '24h',
         maxPickableDays: 30,
         maxUpgradableDays: 30,
@@ -277,6 +297,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 396,
         maxUpgradableDays: 396,
         upsellFooter: expect.any(Object),
@@ -298,6 +319,7 @@ describe('useMaxPickableDays', () => {
       );
 
       expect(result.current).toEqual({
+        isLoading: false,
         maxPickableDays: 30,
         maxUpgradableDays: 30,
         defaultPeriod: '24h',

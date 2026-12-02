@@ -59,8 +59,7 @@ export function useMaxPickableDays({
       return getMaxPickableDays(dataCategory, organization);
     }
 
-    const maxPickableDays = getBestMaxPickableDays(dataCategories, getMaxPickableDaysFor);
-    return isLoading ? {...maxPickableDays, isLoading} : maxPickableDays;
+    return {...getBestMaxPickableDays(dataCategories, getMaxPickableDaysFor), isLoading};
   }, [dataCategories, isLoading, organization, subscription]);
 }
 
