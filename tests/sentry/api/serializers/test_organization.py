@@ -82,6 +82,8 @@ non_default_owner_scopes = [
     "profile",
     "project:distribution",
     *ungranted_scopes,
+    # Roles grant the scopes in a bundle, not the bundle itself.
+    *settings.SENTRY_SCOPE_BUNDLES,
 ]
 default_owner_scopes = frozenset(
     filter(lambda scope: scope not in non_default_owner_scopes, settings.SENTRY_SCOPES)
