@@ -20,7 +20,11 @@ const EXAMPLE_EXTERNAL_TEAM: ExternalTeam = {
   provider: 'slack',
   teamId: '1',
 };
-const EXAMPLE_INTEGRATION = {id: '1', provider: {key: 'slack'}};
+const EXAMPLE_INTEGRATION = {
+  id: '1',
+  name: 'Example Workspace',
+  provider: {key: 'slack'},
+};
 
 describe('TeamNotificationSettings', () => {
   const teamWithExternalTeam = TeamFixture({externalTeams: [EXAMPLE_EXTERNAL_TEAM]});
@@ -85,12 +89,10 @@ describe('TeamNotificationSettings', () => {
 
     render(<TeamNotificationSettings />, {organization, initialRouterConfig});
 
-    const input = await screen.findByRole('textbox', {
-      name: 'Unlink this channel in slack with `/slack unlink team`',
-    });
-
-    expect(input).toBeDisabled();
-    expect(input).toHaveValue(EXTERNAL_NAME);
+    expect(await screen.findByRole('term')).toHaveTextContent(
+      `Slack:${EXAMPLE_INTEGRATION.name}`
+    );
+    expect(screen.getByRole('definition')).toHaveTextContent(EXTERNAL_NAME);
     expect(screen.getByRole('button', {name: 'Unlink'})).toBeInTheDocument();
   });
 
