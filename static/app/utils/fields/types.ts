@@ -89,6 +89,11 @@ export interface FieldDefinition {
    */
   comparisonOperatorsFirst?: boolean;
   /**
+   * The operator a new filter on this field starts with. Without one, the
+   * value type decides.
+   */
+  defaultOperator?: TermOperator;
+  /**
    * Default value for the field
    */
   defaultValue?: string;

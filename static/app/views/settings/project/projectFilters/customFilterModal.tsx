@@ -170,6 +170,9 @@ type ConditionSpec = {
   // The data type whose field this condition reads. Absent for the conditions
   // every data type carries, so they stay on offer whatever the filter targets.
   dataType?: FilterDataType;
+  // The operator a new condition starts with, where the query builder's own
+  // choice is not the common one.
+  defaultOperator?: TermOperator;
   // Values are addresses and ranges, not text: the field "matches" them or "does
   // not match" them, and the query builder offers no wildcard.
   exact?: boolean;
@@ -218,6 +221,8 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
   },
   release: {
     comparable: true,
+    // Most release filters drop the versions before a fixed one.
+    defaultOperator: TermOperator.LESS_THAN,
     label: t('Release'),
     placeholder: t('Glob pattern, e.g. 2.41.*'),
     description: {
@@ -387,6 +392,7 @@ function getFieldDefinitionGetter(dataType: FilterDataType): FieldDefinitionGett
         desc: getMatchDescription(key, dataType),
         allowComparisonOperators: spec.comparable,
         comparisonOperatorsFirst: spec.comparable,
+        defaultOperator: spec.defaultOperator,
         allowWildcard: !spec.exact,
         disallowWildcardOperators: spec.exact,
         disallowedOperators: spec.exact ? undefined : TEXT_DISALLOWED_OPERATORS,

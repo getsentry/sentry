@@ -1,4 +1,5 @@
 import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fields';
 
 import {getInitialFilterText} from './utils';
@@ -35,6 +36,20 @@ describe('getInitialFilterText', () => {
     };
 
     expect(getInitialFilterText('message', fieldDefinition)).toBe('message:""');
+  });
+
+  it('starts on the default operator of the field', () => {
+    const fieldDefinition: FieldDefinition = {
+      kind: FieldKind.FIELD,
+      valueType: FieldValueType.STRING,
+      allowComparisonOperators: true,
+      defaultOperator: TermOperator.LESS_THAN,
+    };
+
+    expect(getInitialFilterText('release', fieldDefinition)).toBe('release:<""');
+    expect(getInitialFilterText('release', fieldDefinition, TermOperator.DEFAULT)).toBe(
+      `release:${WildcardOperators.CONTAINS}""`
+    );
   });
 
   it('builds array membership filters with the [*] suffix and no wildcard', () => {

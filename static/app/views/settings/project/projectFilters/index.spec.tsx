@@ -1228,6 +1228,27 @@ describe('ProjectFilters', () => {
     expect(await screen.findByText('A version, e.g. 1.2.0')).toBeInTheDocument();
   });
 
+  it('starts a release condition on the less than operator', async () => {
+    renderInboundFilters([]);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(
+      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
+    );
+    await userEvent.click(await screen.findByRole('option', {name: 'release'}));
+
+    // The value menu opens at once and hides the rest of the dialog from the
+    // accessibility tree.
+    expect(
+      await within(dialog).findByRole('button', {
+        name: 'Edit operator for filter: release',
+        hidden: true,
+      })
+    ).toHaveTextContent('<');
+  });
+
   it('keeps a gated data type selectable when editing', async () => {
     renderInboundFilters([
       CustomInboundFilterFixture({

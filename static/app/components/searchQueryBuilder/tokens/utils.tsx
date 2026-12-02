@@ -246,7 +246,7 @@ function getInitialValueType(fieldDefinition: FieldDefinition | null) {
 export function getInitialFilterText(
   key: string,
   fieldDefinition: FieldDefinition | null,
-  operator: TermOperator = TermOperator.GREATER_THAN
+  operator?: TermOperator
 ) {
   const defaultValue = getDefaultFilterValue({fieldDefinition});
 
@@ -260,6 +260,10 @@ export function getInitialFilterText(
     return `${addArrayMembershipOperator(keyText)}:${defaultValue}`;
   }
 
+  if (operator === undefined && fieldDefinition?.defaultOperator !== undefined) {
+    return `${keyText}:${fieldDefinition.defaultOperator}${defaultValue}`;
+  }
+
   switch (valueType) {
     case FieldValueType.INTEGER:
     case FieldValueType.NUMBER:
@@ -267,7 +271,7 @@ export function getInitialFilterText(
     case FieldValueType.DURATION:
     case FieldValueType.SIZE:
     case FieldValueType.PERCENTAGE:
-      return `${keyText}:${operator}${defaultValue}`;
+      return `${keyText}:${operator ?? TermOperator.GREATER_THAN}${defaultValue}`;
     case FieldValueType.STRING: {
       return areWildcardOperatorsAllowed(fieldDefinition, valueType)
         ? `${keyText}:${WildcardOperators.CONTAINS}${defaultValue}`
