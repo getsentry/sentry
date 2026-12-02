@@ -13,6 +13,7 @@ from sentry.preprod.models import (
 from sentry.preprod.size_analysis.webhooks import (
     build_status_changed_payload,
     build_webhook_payload,
+    get_status_changed_trigger,
     send_size_analysis_webhook,
 )
 from sentry.testutils.cases import TestCase
@@ -743,7 +744,9 @@ class BuildStatusChangedPayloadTest(TestCase):
             build_number=42,
         )
 
-        payload = build_status_changed_payload(artifact, "size_analysis_completed")
+        payload = build_status_changed_payload(
+            artifact, get_status_changed_trigger("compare_completion")
+        )
 
         assert set(payload) == {
             "buildId",
@@ -757,16 +760,21 @@ class BuildStatusChangedPayloadTest(TestCase):
         }
         assert payload["buildId"] == str(artifact.id)
         assert payload["featureType"] == "size"
-        assert payload["trigger"] == "size_analysis_completed"
+        assert payload["trigger"] == "comparison_completed"
         assert payload["organizationSlug"] == self.organization.slug
         assert payload["projectSlug"] == self.project.slug
         assert payload["platform"] == "ANDROID"
-        app_info = payload["appInfo"]
-        assert isinstance(app_info, dict)
-        assert app_info["appId"] == "com.example.app"
-        assert app_info["name"] == "My App"
-        assert app_info["artifactType"] == "APK"
-        git_info = payload["gitInfo"]
-        assert isinstance(git_info, dict)
-        assert git_info["headSha"] == "a" * 40
-        assert git_info["prNumber"] == 123
+        assert payload["appInfo"]["appId"] == "com.example.app"
+        assert payload["appInfo"]["name"] == "My App"
+        assert payload["appInfo"]["artifactType"] == "APK"
+        assert payload["gitInfo"] is not None
+        assert payload["gitInfo"]["headSha"] == "a" * 40
+        assert payload["gitInfo"]["prNumber"] == 123
+
+    def test_trigger_mapping(self) -> None:
+        assert get_status_changed_trigger("approval_endpoint") == "approval_changed"
+        assert get_status_changed_trigger("github_approve_webhook") == "approval_changed"
+        assert get_status_changed_trigger("compare_completion") == "comparison_completed"
+        assert get_status_changed_trigger("compare_build_config_mismatch") == "comparison_completed"
+        assert get_status_changed_trigger("rerun_endpoint") == "build_updated"
+        assert get_status_changed_trigger(None) == "build_updated"
