@@ -1,8 +1,6 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
-import {darkTheme} from './dark';
-import {lightTheme} from './light';
 import {shadcnRegistry} from './shadcnRegistry';
 
 const registry = shadcnRegistry();
@@ -18,28 +16,26 @@ describe('shadcnRegistry', () => {
     expect(committed).toEqual(registry);
   });
 
-  it('maps the same shadcn variables in light and dark', () => {
-    const {radius, ...light} = item!.cssVars.light;
+  it('only references variables that theme.css declares', () => {
+    const css = readFileSync(path.join(__dirname, 'variables.css'), 'utf8');
+    const values = [
+      ...Object.values(item!.cssVars.theme),
+      ...Object.values(item!.cssVars.light),
+    ];
 
-    expect(radius).toBe(lightTheme.radius.lg);
-    expect(Object.keys(item!.cssVars.dark)).toEqual(Object.keys(light));
-  });
+    for (const value of values) {
+      const [, name] = value.match(/^var\((--scraps-[a-z0-9-]+)\)$/) ?? [];
 
-  it('uses literal Scraps colors', () => {
-    const {radius: _radius, ...light} = item!.cssVars.light;
-
-    for (const value of [...Object.values(light), ...Object.values(item!.cssVars.dark)]) {
-      expect(value).toMatch(/^#[0-9A-F]{6}$/i);
+      expect(name).toBeDefined();
+      expect(css).toContain(`${name}:`);
     }
-    expect(light.primary).toBe(
-      lightTheme.tokens.interactive.chonky.embossed.accent.background
-    );
-    expect(item!.cssVars.dark.background).toBe(darkTheme.tokens.background.primary);
   });
 
-  it('exposes every color as a Tailwind theme color', () => {
-    for (const name of Object.keys(item!.cssVars.dark)) {
-      expect(item!.cssVars.theme).toHaveProperty(`color-${name}`, `var(--${name})`);
+  it('points Tailwind colors at the same variables as the shadcn aliases', () => {
+    const {radius: _radius, ...colors} = item!.cssVars.light;
+
+    for (const [name, value] of Object.entries(colors)) {
+      expect(item!.cssVars.theme).toHaveProperty(`color-${name}`, value);
     }
   });
 });

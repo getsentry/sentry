@@ -1,15 +1,13 @@
-import {darkTheme} from './dark';
-import {lightTheme} from './light';
-
-type LiteralTheme = typeof lightTheme | typeof darkTheme;
+import {baseTheme} from './base';
+import {themeVariables} from './variables';
 
 /**
- * Maps Scraps tokens to the CSS variables that stock shadcn/ui components read,
- * plus the Scraps status colors that shadcn has no name for.
+ * Maps the variables that stock shadcn/ui components read, plus the Scraps
+ * status colors that shadcn has no name for, to `--scraps-*` variables.
  */
-function colors({tokens}: LiteralTheme) {
-  const {background, border, content, dataviz, focus} = tokens;
-  const button = tokens.interactive.chonky.embossed;
+function colors() {
+  const {background, border, content, dataviz, focus} = themeVariables.tokens;
+  const button = themeVariables.tokens.interactive.chonky.embossed;
 
   return {
     background: background.primary,
@@ -53,36 +51,43 @@ function colors({tokens}: LiteralTheme) {
 
 /**
  * Builds the shadcn registry in `static/packages/scraps/registry.json`, which
- * the repository's root `registry.json` includes. Its `scraps` item is a
- * `registry:theme`, so `shadcn add getsentry/sentry/scraps` merges the tokens
- * into the consumer's stylesheet: light values into `:root` and dark values
- * into `.dark`.
+ * the repository's root `registry.json` includes. Its `scraps` item installs
+ * `@sentry/scraps`, imports `theme.css`, and points shadcn's variables at the
+ * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
+ * colors for shadcn and Scraps components alike.
  */
 export function shadcnRegistry() {
-  const light = colors(lightTheme);
-  const {radius, font} = lightTheme;
+  const shadcnColors = colors();
+  const radii = Object.keys(baseTheme.radius).filter(
+    name => name !== '0' && name !== 'full'
+  );
+  // shadcn writes `light` to `:root` and `dark` to `.dark`. Both get the same
+  // references, so the `.dark` block from `shadcn init` doesn't override them.
+  const cssVars = {radius: 'var(--scraps-radius-lg)', ...shadcnColors};
 
   const item = {
     name: 'scraps',
     type: 'registry:theme',
     title: 'Scraps',
     description:
-      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts, in light and dark.",
+      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
+    dependencies: ['@sentry/scraps'],
+    css: {'@import "@sentry/scraps/theme.css"': {}},
     cssVars: {
       theme: {
-        'font-sans': font.family.sans,
-        'font-mono': font.family.mono,
+        'font-sans': 'var(--scraps-font-family-sans)',
+        'font-mono': 'var(--scraps-font-family-mono)',
         ...Object.fromEntries(
-          Object.entries(radius)
-            .filter(([name]) => name !== '0' && name !== 'full')
-            .map(([name, value]) => [`radius-${name}`, value])
+          radii.map(name => [`radius-${name}`, `var(--scraps-radius-${name})`])
         ),
+        // Utilities read the Scraps variables directly, so a nested
+        // `data-color-scheme` switches them too.
         ...Object.fromEntries(
-          Object.keys(light).map(name => [`color-${name}`, `var(--${name})`])
+          Object.entries(shadcnColors).map(([name, value]) => [`color-${name}`, value])
         ),
       },
-      light: {radius: radius.lg, ...light},
-      dark: colors(darkTheme),
+      light: cssVars,
+      dark: cssVars,
     },
   };
 

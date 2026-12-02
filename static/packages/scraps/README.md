@@ -88,20 +88,30 @@ how they render yet.
 ## shadcn/ui theme
 
 The repository root `registry.json` makes getsentry/sentry a shadcn GitHub
-registry. Its `scraps` item maps Scraps tokens to the CSS variables that stock
-shadcn/ui components read, plus `success`, `warning`, and `promotion` colors,
-Scraps radii, and the Rubik and Roboto Mono font stacks.
+registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css`, and
+points the CSS variables that stock shadcn/ui components read at `--scraps-*`
+variables. It also adds `success`, `warning`, and `promotion` colors, Scraps
+radii, and the Rubik and Roboto Mono font stacks.
 
 ```sh
 pnpm dlx shadcn@latest add getsentry/sentry/scraps
 ```
 
-The CLI merges the tokens into your stylesheet: light values into `:root` and
-dark values into `.dark`. It installs no components and no fonts; load
-`@sentry/scraps/fonts.css` or host the fonts yourself.
+Like Scraps components, shadcn components then follow `data-color-scheme` and
+`data-theme-dark` (see [Theme CSS variables](#theme-css-variables)), not the
+`.dark` class. Set the attributes on `<html>`. To make Tailwind's `dark:`
+variant match, replace the `@custom-variant dark` rule from `shadcn init`:
 
-[registry.json](./registry.json) is generated from the light and dark themes,
-and a test fails when it is stale. Regenerate it after token changes:
+```css
+@custom-variant dark (&:where([data-color-scheme='dark'], [data-color-scheme='dark'] *));
+```
+
+The item installs no components and no fonts; load `@sentry/scraps/fonts.css`
+or host the fonts yourself.
+
+[registry.json](./registry.json) is generated from `themeVariables`, and a test
+fails when it is stale or names a variable that theme.css doesn't declare.
+Regenerate it after token changes:
 
 ```sh
 pnpm --dir static/packages/scraps build:registry
