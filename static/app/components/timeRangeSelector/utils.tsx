@@ -111,8 +111,9 @@ export function parseStatsPeriod(
 }
 
 export function getDefaultRelativePeriodLabel(period: string): string | undefined {
-  const labels: Record<string, string> = DEFAULT_RELATIVE_PERIODS;
-  return Object.hasOwn(labels, period) ? labels[period] : undefined;
+  return Object.hasOwn(DEFAULT_RELATIVE_PERIODS, period)
+    ? DEFAULT_RELATIVE_PERIODS[period as keyof typeof DEFAULT_RELATIVE_PERIODS]
+    : undefined;
 }
 
 /**
