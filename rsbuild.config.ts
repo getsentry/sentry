@@ -490,7 +490,7 @@ const appConfig: Configuration = {
     alias: {
       'sentry-images': path.join(staticPrefix, 'images'),
       'sentry-logos': path.join(sentryDjangoAppPath, 'images', 'logos'),
-      // Mirrors the package's `./variables.css` export, which has no file of that name in src.
+      // The package's `variables.css` imports the built copy in dist/, which the app doesn't build.
       '@sentry/scraps/variables.css$': path.join(
         staticPrefix,
         'packages',

@@ -71,7 +71,9 @@ also override it, so with Tailwind import `theme.css` before `tailwindcss`:
 @import 'tailwindcss';
 ```
 
-To load only the variables, import `@sentry/scraps/variables.css` instead.
+Each part also has its own export: `@sentry/scraps/fonts.css`,
+`@sentry/scraps/variables.css`, and `@sentry/scraps/reset.css`. The reset reads
+the variables, so load `variables.css` with it.
 
 ## Theme CSS variables
 

@@ -6,43 +6,5 @@
 @layer scraps.reset, scraps.tokens;
 
 @import './fonts.css';
-@import './dist/theme/variables.css';
-
-@layer scraps.reset {
-  *,
-  ::before,
-  ::after {
-    box-sizing: border-box;
-  }
-
-  html {
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
-
-  body {
-    margin: 0;
-    font-family: var(--scraps-font-family-sans);
-    font-size: var(--scraps-font-size-md);
-    line-height: var(--scraps-font-line-height-comfortable);
-    color: var(--scraps-content-primary);
-    background: var(--scraps-background-primary);
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-
-  code,
-  kbd,
-  pre,
-  samp {
-    font-family: var(--scraps-font-family-mono);
-  }
-
-  button,
-  input,
-  select,
-  textarea {
-    font: inherit;
-    color: inherit;
-  }
-}
+@import './variables.css';
+@import './reset.css';

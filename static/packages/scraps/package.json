@@ -11,7 +11,9 @@
     "fonts.css",
     "fonts/*.woff2",
     "fonts/OFL.txt",
-    "theme.css"
+    "reset.css",
+    "theme.css",
+    "variables.css"
   ],
   "type": "module",
   "sideEffects": [
@@ -32,8 +34,9 @@
       "types": "./dist/theme/index.d.ts",
       "import": "./dist/theme/index.js"
     },
+    "./reset.css": "./reset.css",
     "./theme.css": "./theme.css",
-    "./variables.css": "./dist/theme/variables.css",
+    "./variables.css": "./variables.css",
     "./form": {
       "types": "./dist/form/index.d.ts",
       "import": "./dist/form/index.js"
