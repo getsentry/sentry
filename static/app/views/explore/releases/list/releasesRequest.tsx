@@ -315,6 +315,7 @@ class ReleasesRequestBase extends Component<Props, State> {
     // TODO(sessions): investigate if this needs to be optimized to lower O(n) complexity
     return {
       getCrashCount: this.getCrashCount,
+      getSessionCount: this.getSessionCount,
       getCrashFreeRate: this.getCrashFreeRate,
       get24hCountByRelease: this.get24hCountByRelease,
       get24hCountByProject: this.get24hCountByProject,
@@ -333,6 +334,17 @@ class ReleasesRequestBase extends Component<Props, State> {
         by.project === project &&
         by['session.status'] === 'crashed'
     )?.totals[field];
+  };
+
+  getSessionCount = (version: string, project: number) => {
+    const {statusCountByReleaseInPeriod} = this.state;
+
+    return statusCountByReleaseInPeriod?.groups
+      .filter(({by}) => by.release === version && by.project === project)
+      ?.reduce(
+        (acc, group) => acc + group.totals[SessionFieldWithOperation.SESSIONS]!,
+        0
+      );
   };
 
   getCrashFreeRate = (
