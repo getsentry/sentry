@@ -73,9 +73,11 @@ describe('StorySearch', () => {
     expect(input).toHaveAccessibleDescription('Selected: Badge › FeatureBadge');
 
     await userEvent.click(input);
+    expect(await screen.findByRole('option', {name: 'Badge'})).toBeInTheDocument();
     expect(
-      screen.queryByRole('option', {name: 'Badge › FeatureBadge'})
-    ).not.toBeInTheDocument();
+      screen.getByRole('option', {name: 'Badge › FeatureBadge', selected: true})
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: /Accessibility/})).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole('option', {name: 'Tag'}));
     expect(input).toHaveAccessibleDescription('Selected: Tag');
 

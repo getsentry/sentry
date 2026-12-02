@@ -77,10 +77,14 @@ function getStoryItems(nodes: StoryTreeNode[], orgSlug: string): SearchItem[] {
   });
 }
 
-function searchItems(items: SearchItem[], query: string): SearchItem[] {
+function searchItems(
+  items: SearchItem[],
+  query: string,
+  currentKey: string | undefined
+): SearchItem[] {
   const term = query.trim().toLowerCase();
   if (!term) {
-    return items.filter(item => !item.hash);
+    return items.filter(item => !item.hash || item.key === currentKey);
   }
   return items
     .map(item => {
@@ -204,7 +208,10 @@ export function StorySearch() {
   }, [sections, pathname, hash]);
 
   const results = sections
-    .map(section => ({...section, options: searchItems(section.options, inputValue)}))
+    .map(section => ({
+      ...section,
+      options: searchItems(section.options, inputValue, current?.key),
+    }))
     .filter(section => section.options.length > 0);
   if (inputValue.trim()) {
     // Put the section with the best match first.
