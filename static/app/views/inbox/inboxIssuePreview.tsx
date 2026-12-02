@@ -1,6 +1,5 @@
 import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {useParams} from 'react-router';
-import {useTheme} from '@emotion/react';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
@@ -477,14 +476,12 @@ function SidebarField({label, actions, leadingItems, children}: SidebarFieldProp
 }
 
 function InboxIssueTelemetry({group, project, event}: InboxIssueSectionProps) {
-  const theme = useTheme();
-
   return (
     <IssueDetailsContextProvider scrollContext="pane">
       <Stack
         flex={1}
         background="secondary"
-        style={{'--issue-details-inset': theme.space.xl} as React.CSSProperties}
+        css={theme => ({'--issue-details-inset': theme.space.xl})}
       >
         <EventDetailsHeader
           group={group}
