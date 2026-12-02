@@ -72,7 +72,9 @@ export function generateShadcnRegistry() {
       "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
     // 0.7.0 is the first release that exports `./theme.css`.
     dependencies: ['@sentry/scraps@>=0.7.0'],
-    css: {'@import "@sentry/scraps/theme.css"': {}},
+    // shadcn writes this after `@import "tailwindcss"`, so without `layer(base)`
+    // the `scraps` layers would sort above Tailwind's utilities and beat them.
+    css: {'@import "@sentry/scraps/theme.css" layer(base)': {}},
     cssVars: {
       theme: {
         'font-sans': 'var(--scraps-font-family-sans)',

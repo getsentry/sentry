@@ -88,8 +88,8 @@ how they render yet.
 ## shadcn/ui theme
 
 The repository root `registry.json` makes getsentry/sentry a shadcn GitHub
-registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css`, and
-points the CSS variables that stock shadcn/ui components read at `--scraps-*`
+registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css` into
+Tailwind's `base` layer so utilities still override it, and points the CSS variables that stock shadcn/ui components read at `--scraps-*`
 variables. It also adds `success`, `warning`, and `promotion` colors, Scraps
 radii, and the Rubik and Roboto Mono font stacks.
 

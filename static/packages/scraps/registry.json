@@ -7,7 +7,7 @@
       "title": "Scraps",
       "description": "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
       "dependencies": ["@sentry/scraps@>=0.7.0"],
-      "css": {"@import \"@sentry/scraps/theme.css\"": {}},
+      "css": {"@import \"@sentry/scraps/theme.css\" layer(base)": {}},
       "cssVars": {
         "theme": {
           "font-sans": "var(--scraps-font-family-sans)",
