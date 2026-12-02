@@ -1192,6 +1192,10 @@ describe('ActivitySection', () => {
     expect(screen.getByRole('button', {name: 'View all activity'})).toHaveTextContent(
       'Expand'
     );
+    expect(screen.getByRole('button', {name: 'View all activity'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/issues/1338/?drawer=activity'
+    );
     expect(screen.queryByText(/View \d+ more/)).not.toBeInTheDocument();
   });
 
@@ -1245,8 +1249,8 @@ describe('ActivitySection', () => {
       {
         initialRouterConfig: {
           location: {
-            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/`,
+            query: {drawer: 'activity', filter: 'comments'},
           },
         },
       }
@@ -1325,8 +1329,8 @@ describe('ActivitySection', () => {
       {
         initialRouterConfig: {
           location: {
-            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/activity/`,
-            query: {filter: 'comments'},
+            pathname: `/organizations/org-slug/issues/${updatedActivityGroup.id}/`,
+            query: {drawer: 'activity', filter: 'comments'},
           },
         },
       }

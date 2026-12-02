@@ -8,7 +8,6 @@ while the execution flag is off.
 
 from __future__ import annotations
 
-import functools
 import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -17,11 +16,10 @@ from typing import Any, ClassVar, Literal, assert_never
 from uuid import uuid4
 
 from django.db.models import QuerySet
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, root_validator, validator
 
 from sentry import features
 from sentry.cadence.api import (
-    CronSchedule,
     Schedule,
     ScheduledTriggerType,
     TriggerFiring,
@@ -44,7 +42,6 @@ from sentry.seer.models.workflow import (
     SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunSource,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
@@ -77,17 +74,35 @@ logger = logging.getLogger(__name__)
 SCHEDULED_EXECUTION_FEATURE = "organizations:seer-scheduled-automations"
 
 
-class ScheduleSettings(BaseModel):
-    # Cron expression in UTC. Unset runs on the config's ``schedule``.
-    cron: str | None = None
+class CronScheduleSettings(BaseModel):
+    # Five-field cron expression, evaluated in ``timezone``.
+    crontab: str
+    # IANA timezone name, like ``America/New_York``.
+    timezone: str = "UTC"
 
     class Config:
         extra = "forbid"
 
-    @validator("cron")
-    def cron_is_valid(cls, value: str | None) -> str | None:
-        if value is not None:
-            cron(value)
+    @root_validator(skip_on_failure=True)
+    def crontab_is_valid_in_timezone(cls, settings: dict[str, Any]) -> dict[str, Any]:
+        cron(settings["crontab"], settings["timezone"])
+        return settings
+
+
+class ScheduleSettings(BaseModel):
+    # Unset for backwards compatibility.
+    # TODO(aliu): Only the first schedule is used for now. The rest are stored and ignored.
+    cron_schedules: list[CronScheduleSettings] | None = None
+
+    class Config:
+        extra = "forbid"
+
+    @validator("cron_schedules")
+    def cron_schedules_are_not_empty(
+        cls, value: list[CronScheduleSettings] | None
+    ) -> list[CronScheduleSettings] | None:
+        if value is not None and not value:
+            raise ValueError("Set at least one cron schedule")
         return value
 
 
@@ -105,27 +120,18 @@ class ManualRunInputs(BaseModel):
     user_id: int | None = None
 
 
-@functools.cache
-def _daily() -> CronSchedule:
-    # Matches the legacy night shift's morning run. Firings are spread over the following
-    # hour by the trigger type's spread window.
-    return cron("0 10 * * *")
-
-
 def schedule_for(config: SeerWorkflowConfig) -> Schedule | None:
-    """The schedule a scheduled `config` should run on, or None while it is disabled."""
+    """
+    The schedule a scheduled `config` should run on, or None while it is disabled or has no
+    cron schedules.
+    """
     if not AutomationDefinition.is_enabled(config):
         return None
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     settings = ScheduleSettings.parse_obj(extras.trigger_settings or {})
-    if settings.cron is not None:
-        return cron(settings.cron)
-    schedule = SeerWorkflowSchedule(config.schedule)
-    match schedule:
-        case SeerWorkflowSchedule.DAILY:
-            return _daily()
-        case _:
-            assert_never(schedule)
+    if settings.cron_schedules is None:
+        return None
+    return cron(settings.cron_schedules[0].crontab, settings.cron_schedules[0].timezone)
 
 
 def sync_schedule(config: SeerWorkflowConfig) -> None:

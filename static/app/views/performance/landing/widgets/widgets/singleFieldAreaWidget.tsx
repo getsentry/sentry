@@ -59,6 +59,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
       component: provided => (
         <EventsRequest
           {...pick(provided, eventsRequestQueryProps)}
+          // oxlint-disable-next-line react/memo-dependencies
           api={api}
           includeAllArgs={false}
           limit={1}
@@ -86,6 +87,7 @@ export function SingleFieldAreaWidget(props: PerformanceWidgetProps) {
 
   const overallQuery = useMemo<QueryDefinition<DataType, WidgetDataResult>>(
     () => ({
+      // oxlint-disable-next-line react/memo-dependencies
       fields: field!,
       component: provided => {
         const eventView = provided.eventView.clone();

@@ -1,7 +1,9 @@
 import hashlib
 import hmac
 import logging
-from collections.abc import Mapping
+import traceback
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote, urlencode, urlparse
@@ -155,7 +157,24 @@ def _resolve_viewer_context(
     return replace(vc, organization_id=org_id, actor=actor)
 
 
+@contextmanager
+def _clear_locals_on_error() -> Generator[None]:
+    try:
+        yield
+    except BaseException as error:
+        seen: set[int] = set()
+        pending: list[BaseException | None] = [error]
+        while pending:
+            exc = pending.pop()
+            if exc is not None and id(exc) not in seen:
+                seen.add(id(exc))
+                traceback.clear_frames(exc.__traceback__)
+                pending += [exc.__cause__, exc.__context__]
+        raise
+
+
 @traces.trace
+@_clear_locals_on_error()
 def make_signed_seer_api_request(
     connection_pool: HTTPConnectionPool,
     path: str,
@@ -442,6 +461,11 @@ class SupergroupsGetByGroupIdsRequest(TypedDict):
     group_ids: list[int]
 
 
+class SupergroupsDeleteByGroupIdsRequest(TypedDict):
+    project_id: int
+    group_ids: Sequence[int]
+
+
 class SupergroupDetailData(TypedDict):
     id: int
     title: str
@@ -563,6 +587,16 @@ def make_supergroups_get_by_group_ids_request(
         body=orjson.dumps(body),
         timeout=timeout,
         viewer_context=viewer_context,
+    )
+
+
+def make_supergroups_delete_by_group_ids_request(
+    body: SupergroupsDeleteByGroupIdsRequest,
+) -> BaseHTTPResponse:
+    return make_signed_seer_api_request(
+        seer_autofix_default_connection_pool,
+        "/v0/issues/supergroups/delete-by-group-ids",
+        body=orjson.dumps(body),
     )
 
 

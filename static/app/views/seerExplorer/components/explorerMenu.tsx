@@ -15,7 +15,6 @@ interface SlashCommandHandlers {
   onNew: () => void;
   /** `/investigate` runs when sent, since it takes a question, so the menu only completes it. */
   canInvestigate?: boolean;
-  onBashMode?: (value: boolean) => void;
   onConversations?: () => void;
   onMaxSize?: () => void;
   onMedSize?: () => void;
@@ -268,7 +267,6 @@ export function useExplorerMenu({
 }
 
 function useSlashCommands({
-  onBashMode,
   onMaxSize,
   onMedSize,
   onNew,
@@ -321,22 +319,6 @@ function useSlashCommands({
             },
           ]
         : []),
-      ...(isSentryEmployee && onBashMode
-        ? [
-            {
-              title: '/bash-mode-off',
-              key: '/bash-mode-off',
-              description: 'Disable bash mode tools',
-              handler: () => onBashMode(false),
-            },
-            {
-              title: '/bash-mode-on',
-              key: '/bash-mode-on',
-              description: 'Enable bash mode tools',
-              handler: () => onBashMode(true),
-            },
-          ]
-        : []),
       ...(isSentryEmployee && onConversations
         ? [
             {
@@ -353,7 +335,6 @@ function useSlashCommands({
       onMaxSize,
       onMedSize,
       onFeedback,
-      onBashMode,
       onConversations,
       canInvestigate,
       isSentryEmployee,

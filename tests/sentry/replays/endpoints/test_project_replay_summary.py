@@ -38,7 +38,6 @@ class ProjectReplaySummaryTestCase(
         )
         self.features = {
             "organizations:session-replay": True,
-            "organizations:replay-ai-summaries": True,
         }
         self.mock_has_seer_access_patcher = patch(
             "sentry.replays.endpoints.project_replay_summary.has_seer_access",
@@ -63,27 +62,12 @@ class ProjectReplaySummaryTestCase(
         assert response.status_code == 200
 
     def test_feature_flag_disabled(self) -> None:
-        features = [
-            (False, True),
-            (True, False),
-            (False, False),
-        ]
-
-        for replay, replay_ai in features:
-            with self.feature(
-                {
-                    "organizations:session-replay": replay,
-                    "organizations:replay-ai-summaries": replay_ai,
-                }
-            ):
-                for method in ["GET", "POST"]:
-                    response = (
-                        self.client.get(self.url) if method == "GET" else self.client.post(self.url)
-                    )
-                    # When session-replay is disabled, endpoint returns 404
-                    # When session-replay is enabled but replay-ai-summaries is disabled, returns 403
-                    expected_status = 404 if not replay else 403
-                    assert response.status_code == expected_status, (replay, replay_ai, method)
+        with self.feature({"organizations:session-replay": False}):
+            for method in ["GET", "POST"]:
+                response = (
+                    self.client.get(self.url) if method == "GET" else self.client.post(self.url)
+                )
+                assert response.status_code == 404, method
 
     def test_no_seer_access(self) -> None:
         self.mock_has_seer_access.return_value = False

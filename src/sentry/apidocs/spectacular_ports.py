@@ -79,9 +79,9 @@ from sentry.apidocs.utils import reload_module_with_type_checking_enabled
 #   replacing the schema with Annotated[T, ApiSchema(...)]
 #   support for TypedDict required fields
 #   support for excluded fields via @extend_schema_serializer
+#   support for deprecated fields via @sentry_schema_serializer(deprecate=...)
 
 # TODO:
-#   support deprecated fields via extension
 #   map TypedDicts in schema registry
 
 
@@ -167,12 +167,14 @@ def _declaring_typed_dict(typed_dict: Any, field: str) -> Any:
 
 
 def _field_schema(schema: Any, typed_dict: Any, field: str, description: str | None) -> Any:
-    extra: dict[str, str] = {}
+    extra: dict[str, str | bool] = {}
     if description is not None:
         extra["description"] = description
+    owner = _declaring_typed_dict(typed_dict, field)
+    if field in (get_override(owner, "deprecate_fields", []) or []):
+        extra["deprecated"] = True
     if os.environ.get("OPENAPIGENERATE"):
         # Read by the response coverage check; the deref step strips it.
-        owner = _declaring_typed_dict(typed_dict, field)
         extra[FIELD_SOURCE] = f"{owner.__module__}.{owner.__qualname__}.{field}"
     return {**schema, **extra} if extra else schema
 

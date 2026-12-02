@@ -19,7 +19,7 @@ import type {EntityHeaderStatProps} from './items/entityHeaderStat';
 import {EntityHeaderStat} from './items/entityHeaderStat';
 import type {EntityHeaderTitleProps} from './items/entityHeaderTitle';
 import {EntityHeaderTitle} from './items/entityHeaderTitle';
-import {METADATA_ROW_HEIGHT, METADATA_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
+import {CONTEXT_ROW_HEIGHT, CONTEXT_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
 
 export interface EntityHeaderProps {
   /**
@@ -81,15 +81,15 @@ function getGridTemplate({
   }
 
   return {
-    columns: {zero: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, max-content)'},
+    columns: {zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) minmax(0, max-content)'},
     areas: hasContext
       ? {
           zero: `"title" "context" "stats"`,
           // One source order cannot match both templates, so it follows the
           // stacked one, where reading order and visual order agree.
-          lg: `"title stats" "context context"`,
+          xl: `"title stats" "context context"`,
         }
-      : {zero: `"title" "stats"`, lg: `"title stats"`},
+      : {zero: `"title" "stats"`, xl: `"title stats"`},
   } as const;
 }
 
@@ -163,7 +163,7 @@ export function EntityHeader({
       as="header"
       padding="md xl"
       background="primary"
-      borderBottom="primary"
+      borderBottomColor="primary"
       flexShrink={0}
       // Otherwise the band is simply empty until the data lands, and then
       // silently is not.
@@ -177,9 +177,9 @@ export function EntityHeader({
         {hasContext && (
           <Stack area="context" minWidth={0}>
             {hasSubtitle && (
-              <Flex align="center" minWidth={0} minHeight={METADATA_TEXT_HEIGHT}>
+              <Flex align="center" minWidth={0} minHeight={CONTEXT_ROW_HEIGHT}>
                 {isLoading ? (
-                  <Placeholder width="320px" height={METADATA_TEXT_HEIGHT} />
+                  <Placeholder width="320px" height={CONTEXT_TEXT_HEIGHT} />
                 ) : (
                   <Text size="md" density="comfortable" ellipsis>
                     {subtitle}
@@ -196,7 +196,6 @@ export function EntityHeader({
                 gap="md"
                 wrap="wrap"
                 minWidth={0}
-                minHeight={METADATA_ROW_HEIGHT}
               >
                 {metadataSlots.map(({item, index, hasGraphic}, position) => {
                   const isLast = position === metadataSlots.length - 1;
@@ -222,7 +221,7 @@ export function EntityHeader({
             gap="xl"
             wrap="wrap"
             minHeight={ROW_HEIGHT}
-            justifySelf={{zero: 'start', lg: 'end'}}
+            justifySelf={{zero: 'start', xl: 'end'}}
           >
             {hasPeople && people && (
               <EntityHeaderPeople {...people} isLoading={peopleLoading} />

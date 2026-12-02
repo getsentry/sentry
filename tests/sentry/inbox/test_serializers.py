@@ -315,7 +315,7 @@ class TestNotebookEvents:
         assert item.subject_type == "notebook"
         assert item.subject_id == str(notebook.id)
         assert result["type"] == event_type
-        assert result["summary"] == event_type_definition.summary
+        assert result["summary"] == event_type_definition.get_summary(data=data, actor_name=None)
         assert dict(result["data"]) == expected_data
         expected_url = default_organization.absolute_url(
             f"/organizations/{default_organization.slug}/inbox/notebook/{notebook.id}/"
@@ -347,6 +347,32 @@ class InboxItemEventSerializerTest(TestCase):
 
             assert result["summary"] == "Mentioned you in a comment"
             assert dict(result["data"]) == {"commentId": "123"}
+
+    def test_assignment_summary_names_the_acting_user(self) -> None:
+        item = self.create_inbox_item(subject_id=str(self.group.id))
+        actor = self.create_user(name="Example User")
+        self.create_inbox_item_event(
+            inbox_item=item, actor=actor, data={"assignment_source": None, "activity_id": 1}
+        )
+
+        result = serialize(item, self.user, InboxItemSerializer())
+
+        assert result is not None
+        assert result["subtitle"] == "Assigned to you by Example User"
+        assert result["latestEvent"]["summary"] == "Assigned to you by Example User"
+
+    def test_assignment_summary_for_former_member(self) -> None:
+        actor = self.create_user()
+        event = self.create_inbox_item_event(
+            inbox_item=self.create_inbox_item(),
+            actor=actor,
+            data={"assignment_source": None, "activity_id": 1},
+        )
+
+        with patch.object(user_service, "serialize_many", return_value=[]):
+            result = serialize(event, self.user, InboxItemEventSerializer())
+
+        assert result["summary"] == "Assigned to you by A former member"
 
     def test_bulk_parent_loading(self) -> None:
         read_at = before_now(minutes=1)
@@ -432,6 +458,79 @@ class InboxItemEventSerializerTest(TestCase):
             "name": "A former member",
             "avatar": None,
         }
+
+
+@pytest.mark.parametrize(
+    "event_type,assignment_source,has_actor,expected_summary",
+    [
+        ("issue.user_assigned", None, False, "Assigned to you"),
+        ("issue.team_assigned", None, False, "Assigned to your team"),
+        ("issue.user_assigned", None, True, "Assigned to you by Example User"),
+        ("issue.team_assigned", None, True, "Assigned to your team by Example User"),
+        (
+            "issue.user_assigned",
+            "codeowners",
+            False,
+            "Assigned to you via Codeowners",
+        ),
+        (
+            "issue.team_assigned",
+            "codeowners",
+            False,
+            "Assigned to your team via Codeowners",
+        ),
+        (
+            "issue.user_assigned",
+            "projectOwnership",
+            False,
+            "Assigned to you via ownership rules",
+        ),
+        (
+            "issue.user_assigned",
+            "suspectCommitter",
+            False,
+            "Assigned to you via suspect commit",
+        ),
+        (
+            "issue.user_assigned",
+            "seerSuggested",
+            False,
+            "Assigned to you via Seer",
+        ),
+        ("issue.user_assigned", "slack", True, "Assigned to you by Example User"),
+        ("issue.team_assigned", "msteams", True, "Assigned to your team by Example User"),
+        ("issue.user_assigned", "discord", True, "Assigned to you by Example User"),
+        ("issue.user_assigned", "slack", False, "Assigned to you"),
+        ("issue.user_assigned", "removedSource", False, "Assigned to you"),
+        (
+            "issue.user_assigned",
+            "removedSource",
+            True,
+            "Assigned to you by Example User",
+        ),
+    ],
+)
+@django_db_all
+def test_assignment_summary(
+    default_user: User,
+    default_organization: Organization,
+    event_type: str,
+    assignment_source: str | None,
+    has_actor: bool,
+    expected_summary: str,
+) -> None:
+    item = Factories.create_inbox_item(organization=default_organization, user=default_user)
+    actor = Factories.create_user(name="Example User") if has_actor else None
+    event = Factories.create_inbox_item_event(
+        inbox_item=item,
+        type=event_type,
+        actor=actor,
+        data={"activity_id": 1, "assignment_source": assignment_source},
+    )
+
+    result = serialize(event, default_user, InboxItemEventSerializer())
+
+    assert result["summary"] == expected_summary
 
 
 @pytest.mark.parametrize(

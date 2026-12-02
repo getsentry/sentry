@@ -156,6 +156,7 @@ export function useTrace(options: UseTraceOptions): TraceQueryResult {
   const hasValidTrace = Boolean(options.traceSlug && organization.slug);
 
   const queryParams = useMemo(() => {
+    // oxlint-disable-next-line react/memo-dependencies
     return getTraceQueryParams(query, filters.selection, {
       limit: options.limit,
       timestamp: options.timestamp,
