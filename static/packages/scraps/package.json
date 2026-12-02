@@ -354,6 +354,7 @@
   },
   "scripts": {
     "build": "rslib build",
+    "build:registry": "rslib build && node scripts/buildRegistry.mjs",
     "test": "NODE_ENV=test jest --config jest.config.mjs",
     "typecheck": "tsrs --build tsconfig.test.json",
     "prepack": "pnpm run build",
