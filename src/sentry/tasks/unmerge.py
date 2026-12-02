@@ -18,7 +18,11 @@ from sentry.culprit import generate_culprit
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
 from sentry.issues.action_log.backfill import BackfillEntry, backfill_actions
 from sentry.issues.action_log.types import FirstSeenAction, first_seen_idempotency_key
-from sentry.issues.merge_tracking import operation_kwargs, record_end_send, record_progress
+from sentry.issues.merge_tracking import (
+    operation_kwargs,
+    record_local_move_completion,
+    record_progress,
+)
 from sentry.issues.models.issuemergeoperation import IssueUnmergeOperation, OperationStatus
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.activity import Activity
@@ -619,7 +623,9 @@ def unmerge(*posargs: Any, operation_id: int | None = None, **kwargs: Any) -> No
                 )
                 if eventstream_state:
                     cutoff = args.replacement.stop_snuba_replacement(eventstream_state)
-            record_end_send(IssueUnmergeOperation, args.project_id, operation_id, cutoff)
+            record_local_move_completion(
+                IssueUnmergeOperation, args.project_id, operation_id, cutoff
+            )
             logger.info(
                 "unmerge.batch_complete",
                 extra={

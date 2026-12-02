@@ -8,7 +8,7 @@ from django.db.models.functions import Now
 
 from sentry import eventstream
 from sentry.issues.action_log import ActionSource, action_context_scope
-from sentry.issues.merge_tracking import record_end_send
+from sentry.issues.merge_tracking import record_local_move_completion
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
@@ -234,7 +234,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     try:
         cutoff = eventstream.backend.end_unmerge(state)
     finally:
-        record_end_send(
+        record_local_move_completion(
             IssueUnmergeOperation,
             project_id,
             operation.id,

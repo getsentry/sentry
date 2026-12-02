@@ -14,8 +14,8 @@ from sentry.db.models.base import Model
 from sentry.issues.derived.processing import invalidate_group_derived_data
 from sentry.issues.merge_tracking import (
     operation_kwargs,
-    record_end_send,
-    record_merge_samples,
+    record_local_move_completion,
+    record_merge_sample_events,
     record_progress,
 )
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
@@ -79,7 +79,7 @@ def start_merge_groups(
     metrics.incr("merge.started")
 
     if operation_id is not None and eventstream_state:
-        record_merge_samples(operation_id)
+        record_merge_sample_events(operation_id)
 
     merge_groups.delay(
         from_object_ids=from_object_ids,
@@ -167,6 +167,7 @@ def merge_groups(
             project_id = IssueMergeOperation.objects.values_list(
                 "project_id", flat=True
             ).get_or_none(id=operation_id)
+            # Every operation has a project, so None means there is no matching operation.
             if project_id is not None:
                 record_progress(
                     IssueMergeOperation,
@@ -297,7 +298,9 @@ def merge_groups(
         if eventstream_state:
             # All `from_object_ids` have been merged!
             cutoff = eventstream.backend.end_merge(eventstream_state)
-        record_end_send(IssueMergeOperation, new_group.project_id, operation_id, cutoff)
+        record_local_move_completion(
+            IssueMergeOperation, new_group.project_id, operation_id, cutoff
+        )
 
     return True
 

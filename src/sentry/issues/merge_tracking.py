@@ -92,13 +92,18 @@ def record_progress(
     ).update(status=status, date_updated=Now(), **fields)
 
 
-def record_end_send(
+def record_local_move_completion(
     model: type[IssueMergeOperation] | type[IssueUnmergeOperation],
     project_id: int,
     operation_id: int | None,
     cutoff: datetime | None,
     **completed_fields: Any,
 ) -> None:
+    """Record that the worker finished its Postgres batches.
+
+    With the eventstream cutoff, the operation can start waiting for Snuba.
+    Without it, the operation needs attention.
+    """
     if cutoff is None:
         record_progress(model, project_id, operation_id, status=OperationStatus.NEEDS_ATTENTION)
     else:
@@ -112,7 +117,12 @@ def record_end_send(
         )
 
 
-def record_merge_samples(operation_id: int) -> None:
+def record_merge_sample_events(operation_id: int) -> None:
+    """Save one event ID per source issue before the merge deletes those issues.
+
+    Save each event's UTC day so the completion check can limit its search in
+    the destination to the days containing the sampled events.
+    """
     unsampled = IssueMergeOperation.objects.filter(
         id=operation_id,
         step=OperationStep.MOVE,
@@ -122,12 +132,15 @@ def record_merge_samples(operation_id: int) -> None:
     operation = unsampled.values_list("project_id", "source_group_ids").get_or_none()
     if operation is None:
         return
-    project_id, source_ids = operation
-    sources = list(
-        Group.objects.filter(project_id=project_id, id__in=source_ids).select_related("project")
+
+    project_id, source_group_ids = operation
+    source_groups = list(
+        Group.objects.filter(project_id=project_id, id__in=source_group_ids).select_related(
+            "project"
+        )
     )
     try:
-        samples = bulk_get_latest_event_samples(sources)
+        samples = bulk_get_latest_event_samples(source_groups)
     except Exception:
         logger.exception(
             "merge.tracking.sample_failed",
@@ -135,9 +148,11 @@ def record_merge_samples(operation_id: int) -> None:
         )
         return
 
-    # Null means Snuba found no event. Omit sources that no longer exist in Postgres
-    # because we could not sample them.
+    # A null sample means Snuba found no event to wait for. A missing source ID
+    # means its Postgres row was already gone, so we cannot verify its move.
     unsampled.update(
-        sample_event_ids_by_source={str(group.id): samples.get(group.id) for group in sources},
+        sample_event_ids_by_source={
+            str(group.id): samples.get(group.id) for group in source_groups
+        },
         date_updated=Now(),
     )
