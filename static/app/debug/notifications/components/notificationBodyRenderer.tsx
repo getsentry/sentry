@@ -1,13 +1,16 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 
+import {MarkedText} from 'sentry/utils/marked/markedText';
+
 // Match the Python types from notifications/platform/types.py
-enum NotificationBodyFormattingBlockType {
+export enum NotificationBodyFormattingBlockType {
   PARAGRAPH = 'paragraph',
   CODE_BLOCK = 'code_block',
+  MARKDOWN = 'markdown',
 }
 
-enum NotificationBodyTextBlockType {
+export enum NotificationBodyTextBlockType {
   PLAIN_TEXT = 'plain_text',
   BOLD_TEXT = 'bold_text',
   CODE = 'code',
@@ -68,6 +71,15 @@ function renderFormattingBlock(
           {block.blocks.map((textBlock, i) => renderTextBlock(textBlock, i))}
         </StyledCodeBlock>
       </div>
+    );
+  }
+  if (block.type === NotificationBodyFormattingBlockType.MARKDOWN) {
+    return (
+      <MarkedText
+        key={index}
+        text={block.blocks.map(textBlock => textBlock.text).join('\n')}
+        style={{marginBottom: '8px'}}
+      />
     );
   }
   return null;
