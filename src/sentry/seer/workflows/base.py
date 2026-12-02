@@ -5,7 +5,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
+from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol, assert_never
 
 from django.db import router, transaction
 from django.db.models import QuerySet
@@ -18,6 +18,7 @@ from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowConfigExtras,
+    SeerWorkflowConfigProject,
     SeerWorkflowFilters,
     SeerWorkflowRun,
     SeerWorkflowRunExtras,
@@ -330,6 +331,58 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             )
             return AdmittedRun(lifecycle=lifecycle, created=True, rejection=admission.reason)
         return AdmittedRun(lifecycle=lifecycle, created=True)
+
+
+class ProjectScopedDefinition:
+    """Scope for automations that select projects: all of them, or the config's project links."""
+
+    def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
+        projects = Project.objects.filter(
+            organization_id=config.organization_id, status=ObjectStatus.ACTIVE
+        )
+        if not SeerWorkflowFilters.parse_obj(config.filters).all_projects:
+            projects = projects.filter(
+                id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
+            )
+        return projects
+
+    def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
+        match selection:
+            case AllProjects():
+                all_projects = True
+                project_ids: set[int] = set()
+            case SelectedProjects(project_ids=selected):
+                all_projects = False
+                project_ids = set(selected)
+            case SelectedMonitors():
+                raise WorkflowUpdateError(
+                    "This automation type does not support monitor selection."
+                )
+            case _:
+                assert_never(selection)
+
+        config = update.config
+        validate_project_ids(config.organization_id, project_ids)
+
+        links = SeerWorkflowConfigProject.objects.filter(config=config)
+        existing = set(links.values_list("project_id", flat=True))
+        removed = existing - project_ids
+        added = project_ids - existing
+        if removed or added:
+            links.filter(project_id__in=removed).delete()
+            SeerWorkflowConfigProject.objects.bulk_create(
+                [
+                    SeerWorkflowConfigProject(config=config, project_id=project_id)
+                    for project_id in sorted(added)
+                ]
+            )
+            update.mark_related_changed()
+
+        filters = SeerWorkflowFilters.parse_obj(config.filters)
+        if filters.all_projects != all_projects:
+            filters.all_projects = all_projects
+            config.filters = config.filters | filters.dict()
+            update.mark("filters")
 
 
 @dataclass
