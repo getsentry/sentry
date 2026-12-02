@@ -11,6 +11,7 @@ from sentry_conventions.attributes import ATTRIBUTE_NAMES
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry import features, options
+from sentry.ai_monitoring.project_flags import record_ai_project_flags
 from sentry.ai_monitoring.tasks import spawn_conversation_title_generation
 from sentry.constants import MAX_TAG_VALUE_LENGTH, DataCategory
 from sentry.dynamic_sampling.rules.helpers.latest_releases import record_latest_release
@@ -752,6 +753,7 @@ def _record_signals(
             first_insight_span_received,
             module=module,
         )
+    record_ai_project_flags(project, (span.get("attributes") or {} for span in spans))
 
 
 @metrics.wraps("spans.consumers.process_segments.record_outcomes")
