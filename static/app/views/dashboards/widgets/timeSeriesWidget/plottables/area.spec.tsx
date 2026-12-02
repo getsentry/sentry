@@ -140,7 +140,7 @@ describe('Area', () => {
         color: '#7553ff',
         unit: lowTimeSeries.meta.valueUnit,
         yAxisPosition: 'right',
-        lowConfidenceStripes: {background: '#ffffff'},
+        lowConfidenceStripes: true,
         stackedOn: new Map([
           [0, 5],
           [100, 5],
@@ -181,7 +181,7 @@ describe('Area', () => {
           },
           style: expect.objectContaining({
             fill: 'transparent',
-            decal: expect.objectContaining({color: '#B7A6FF', dashArrayY: [5, 1]}),
+            decal: expect.objectContaining({color: '#320086', dashArrayY: [1, 5]}),
           }),
         })
       );

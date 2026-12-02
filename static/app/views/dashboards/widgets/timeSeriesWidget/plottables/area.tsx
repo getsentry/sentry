@@ -6,8 +6,8 @@ import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
 import {
-  markStripeColor,
-  markStripesDecal,
+  hatchLinesDecal,
+  markLineColor,
 } from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
 import {LOW_CONFIDENCE_OPACITY} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 
@@ -117,10 +117,7 @@ export class Area extends ContinuousTimeSeries implements Plottable {
     const {lowConfidenceStripes} = plottingOptions;
     if (lowConfidenceStripes && color) {
       plottableSeries.push(
-        this.lowConfidenceStripesSeries(
-          plottingOptions,
-          markStripeColor(color, lowConfidenceStripes.background)
-        )
+        this.lowConfidenceStripesSeries(plottingOptions, markLineColor(color))
       );
     }
 
@@ -190,7 +187,7 @@ export class Area extends ContinuousTimeSeries implements Plottable {
         style: {
           // A decal only draws over a fill
           fill: 'transparent',
-          decal: markStripesDecal(stripeColor),
+          decal: hatchLinesDecal(stripeColor),
         },
       };
     };

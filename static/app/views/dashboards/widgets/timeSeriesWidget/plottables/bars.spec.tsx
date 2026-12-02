@@ -36,13 +36,13 @@ describe('Bars', () => {
   it('stripes low confidence bars, but not incomplete ones', () => {
     const [series] = new Bars(timeSeries).toSeries({
       ...plottingOptions,
-      lowConfidenceStripes: {background: '#ffffff'},
+      lowConfidenceStripes: true,
     });
     const data = series!.data as Array<{itemStyle?: {decal?: unknown}}>;
 
     expect(data.map(datum => datum.itemStyle?.decal)).toEqual([
       undefined,
-      expect.objectContaining({color: '#B7A6FF', dashArrayY: [5, 1]}),
+      expect.objectContaining({color: '#320086', dashArrayY: [1, 5]}),
       undefined,
     ]);
   });

@@ -4,8 +4,8 @@ import type {BarSeriesOption, LineSeriesOption} from 'echarts';
 
 import {createBarSeries} from 'sentry/components/charts/series/barSeries';
 import {
-  markStripeColor,
-  markStripesDecal,
+  hatchLinesDecal,
+  markLineColor,
 } from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
 import {
   INCOMPLETE_BAR_OPACITY,
@@ -42,7 +42,7 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
     const {lowConfidenceStripes} = plottingOptions;
     const stripesDecal =
       lowConfidenceStripes && colorValue
-        ? markStripesDecal(markStripeColor(colorValue, lowConfidenceStripes.background))
+        ? hatchLinesDecal(markLineColor(colorValue))
         : null;
 
     return [

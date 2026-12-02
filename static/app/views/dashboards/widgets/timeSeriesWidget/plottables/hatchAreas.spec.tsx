@@ -65,7 +65,7 @@ describe('HatchAreas', () => {
         shape: {x: 100, y: 10, width: 200, height: 200},
         style: expect.objectContaining({
           fill: 'transparent',
-          decal: expect.objectContaining({color: '#dad9de', dashArrayY: [0, 5, 1, 0]}),
+          decal: expect.objectContaining({color: '#dad9de', dashArrayY: [1, 5]}),
         }),
       })
     );

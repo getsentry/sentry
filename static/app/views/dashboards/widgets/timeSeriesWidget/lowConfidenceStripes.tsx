@@ -2,72 +2,152 @@
 import color from 'color';
 
 /**
- * Low confidence data is hatched with diagonal stripes in two layers. The
- * stripes on the marks themselves pull the marks toward the background,
- * between thin lines of their full color, and faint lines in the gaps between
- * those stripes mark empty space. Both layers share one geometry, and canvas patterns are
- * anchored to the chart's origin, so the lines run unbroken from marks into
- * empty space.
+ * Low confidence data is hatched with thin diagonal lines in two layers. Lines
+ * on the marks themselves are a contrasting shade of the mark's color, and
+ * muted lines under the data mark empty space. Both layers share one geometry,
+ * and canvas patterns are anchored to the chart's origin, so the lines run
+ * unbroken from marks into empty space.
  */
-const STRIPE_WIDTH = 5;
-const STRIPE_GAP = 1;
-const STRIPE_ROTATION = Math.PI / 4;
+const LINE_WIDTH = 1;
+const LINE_GAP = 5;
+const LINE_ROTATION = Math.PI / 4;
 
 /**
- * How strongly a stripe pulls its mark's color toward the background
+ * WCAG contrast between a mark and its lines. Enough to read as a hatch, but
+ * the tooltip also flags low confidence, so the hatch isn't the only signal
  */
-const STRIPE_STRENGTH = 0.48;
+const LINE_CONTRAST = 3;
 
 /**
- * Stripes for a low confidence mark, drawn over its fill
+ * Chroma boost for the line color, so the lines read as the same color as the
+ * mark rather than a gray
  */
-export function markStripesDecal(stripeColor: string) {
-  return stripesDecal(stripeColor, [STRIPE_WIDTH, STRIPE_GAP]);
-}
+const LINE_CHROMA_BOOST = 1.15;
 
 /**
- * Lines in the gaps between mark stripes, for empty space. The zero-length
- * first dash shifts the lines into those gaps
+ * Hatch lines for a low confidence mark, drawn over its fill, or for empty
+ * space, drawn under the data
  */
-export function gapLinesDecal(lineColor: string) {
-  return stripesDecal(lineColor, [0, STRIPE_WIDTH, STRIPE_GAP, 0]);
-}
-
-function stripesDecal(decalColor: string, dashArrayY: number[]) {
+export function hatchLinesDecal(lineColor: string) {
   return {
     symbol: 'rect' as const,
     symbolSize: 1,
     dashArrayX: [1, 0],
-    dashArrayY,
-    rotation: STRIPE_ROTATION,
-    color: decalColor,
+    dashArrayY: [LINE_WIDTH, LINE_GAP],
+    rotation: LINE_ROTATION,
+    color: lineColor,
   };
 }
 
 /**
- * The color of the stripes on a mark. It's the background color hard-light
- * blended over the mark at partial strength, computed up front rather than
- * left to a canvas blend mode, because the mark's color under the stripe is
- * known. On a light background that lightens the mark. On a dark one it
- * darkens the mark and keeps its hue
+ * The color of the hatch lines on a mark: the mark's hue in OKLCH, with the
+ * lightness solved for `LINE_CONTRAST` against the mark. Darker when that
+ * contrast is reachable, lighter only when the mark is too dark. OKLCH rather
+ * than HSL, because HSL visibly shifts some hues as lightness changes
  */
-export function markStripeColor(markColor: string, background: string): string {
-  const [markRed = 0, markGreen = 0, markBlue = 0] = color(markColor).rgb().array();
-  const [backRed = 0, backGreen = 0, backBlue = 0] = color(background).rgb().array();
+export function markLineColor(markColor: string): string {
+  const [red = 0, green = 0, blue = 0] = color(markColor).rgb().array();
+  const mark: RGB = [red / 255, green / 255, blue / 255];
+  const [markLightness, markChroma, hue] = rgbToOklch(mark);
+  const chroma = markChroma * LINE_CHROMA_BOOST;
 
-  return color
-    .rgb(
-      blendChannel(markRed, backRed),
-      blendChannel(markGreen, backGreen),
-      blendChannel(markBlue, backBlue)
-    )
-    .hex();
+  const meetsContrast = (lightness: number) =>
+    contrast(mark, oklchToRgb(lightness, chroma, hue)) >= LINE_CONTRAST;
+
+  const darker = oklchToRgb(bisect(0, markLightness, meetsContrast, 'low'), chroma, hue);
+  const line =
+    contrast(mark, darker) >= LINE_CONTRAST - 0.01
+      ? darker
+      : oklchToRgb(bisect(markLightness, 1, meetsContrast, 'high'), chroma, hue);
+
+  return color.rgb(line.map(channel => Math.round(channel * 255))).hex();
 }
 
-function blendChannel(markChannel: number, backdropChannel: number): number {
-  const base = markChannel / 255;
-  const top = backdropChannel / 255;
-  const blended = top <= 0.5 ? 2 * base * top : 1 - 2 * (1 - base) * (1 - top);
+type RGB = [red: number, green: number, blue: number];
 
-  return Math.round(255 * (base + (blended - base) * STRIPE_STRENGTH));
+/**
+ * Bisects for the edge of the range where `meets` holds. `side` says whether
+ * `meets` holds at the `low` or the `high` end of the range
+ */
+function bisect(
+  low: number,
+  high: number,
+  meets: (value: number) => boolean,
+  side: 'low' | 'high'
+): number {
+  for (let step = 0; step < 30; step++) {
+    const middle = (low + high) / 2;
+    if (meets(middle) === (side === 'low')) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+
+  return side === 'low' ? low : high;
+}
+
+function toLinear(channel: number): number {
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function toGamma(channel: number): number {
+  return channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055;
+}
+
+function luminance([red, green, blue]: RGB): number {
+  return 0.2126 * toLinear(red) + 0.7152 * toLinear(green) + 0.0722 * toLinear(blue);
+}
+
+function contrast(first: RGB, second: RGB): number {
+  const [lighter, darker] = [luminance(first), luminance(second)].sort(
+    (a, b) => b - a
+  ) as [number, number];
+
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function rgbToOklch([red, green, blue]: RGB): [number, number, number] {
+  const [r, g, b] = [toLinear(red), toLinear(green), toLinear(blue)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363618607 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const bAxis = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    Math.hypot(a, bAxis),
+    Math.atan2(bAxis, a),
+  ];
+}
+
+function oklchToLinearRgb(lightness: number, chroma: number, hue: number): RGB {
+  const a = chroma * Math.cos(hue);
+  const b = chroma * Math.sin(hue);
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+
+/**
+ * Converts to sRGB, reducing chroma until the color fits in sRGB
+ */
+function oklchToRgb(lightness: number, chroma: number, hue: number): RGB {
+  const fits = (candidate: number) =>
+    oklchToLinearRgb(lightness, candidate, hue).every(
+      channel => channel >= -1e-4 && channel <= 1 + 1e-4
+    );
+  const fittedChroma = fits(chroma) ? chroma : bisect(0, chroma, fits, 'low');
+
+  return oklchToLinearRgb(lightness, fittedChroma, hue).map(channel =>
+    toGamma(Math.min(1, Math.max(0, channel)))
+  ) as RGB;
 }

@@ -3,7 +3,7 @@ import type {CustomSeriesOption, CustomSeriesRenderItem} from 'echarts';
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import {gapLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
+import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/lowConfidenceStripes';
 
 import type {
   Plottable,
@@ -42,9 +42,8 @@ type HatchAreasPlottingOptions = {
  * Hatched areas that span the full height of the plot over stretches of time,
  * drawn under the data. They mark empty space in those stretches, such as
  * zero-value buckets or the space around a line, with thin diagonal lines.
- * The lines fall in the gaps between the stripes that bars and areas draw on
- * their own low confidence marks, so the hatch runs unbroken across marks and
- * empty space.
+ * The lines line up with the ones that bars and areas draw on their own low
+ * confidence marks, so the hatch runs unbroken across marks and empty space.
  *
  * Unlike time series plottables, it has no data of its own, so it never takes
  * up a Y axis, a legend item, or a tooltip row.
@@ -141,7 +140,7 @@ export class HatchAreas implements Plottable {
       style: {
         // A decal only draws over a fill
         fill: 'transparent',
-        decal: gapLinesDecal(this.config.color),
+        decal: hatchLinesDecal(this.config.color),
       },
     };
   };

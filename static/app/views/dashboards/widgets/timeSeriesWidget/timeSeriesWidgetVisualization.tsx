@@ -741,9 +741,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? {start: earliestTimeStamp, end: latestTimeStamp}
       : undefined;
 
-  const lowConfidenceStripes = props.showConfidence
-    ? {background: theme.tokens.background.primary}
-    : undefined;
+  const lowConfidenceStripes = props.showConfidence;
 
   // Where lines cross, fading their low confidence stretches shows which line
   // is less certain

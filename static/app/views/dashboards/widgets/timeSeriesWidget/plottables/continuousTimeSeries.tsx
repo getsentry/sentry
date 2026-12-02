@@ -58,10 +58,10 @@ export type ContinuousTimeSeriesPlottingOptions = {
    */
   yAxisPosition: 'left' | 'right';
   /**
-   * Stripes the plottable's low confidence marks. Pass the chart's background
-   * color, which the stripe color is computed against
+   * Hatches the plottable's low confidence marks with lines in a contrasting
+   * shade of the plottable's color
    */
-  lowConfidenceStripes?: {background: string};
+  lowConfidenceStripes?: boolean;
   /**
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
