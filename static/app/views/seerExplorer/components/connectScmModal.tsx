@@ -3,7 +3,8 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Stack} from '@sentry/scraps/layout';
+import {LinkButton} from '@sentry/scraps/button';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
@@ -210,6 +211,18 @@ function ReposStep({
     </LoadingIndicator>
   ) : access?.status === 'repo_ambiguous' ? (
     <Alert variant="danger">{t("Seer couldn't open this repository.")}</Alert>
+  ) : access?.syncFailure ? (
+    // The import failed, not the provider's access: say so, as the chat's popup does.
+    <Stack gap="md">
+      <Alert variant="warning">
+        {t("Sentry couldn't finish importing repositories.")}
+      </Alert>
+      <Flex>
+        <LinkButton to={`/settings/${organization.slug}/repos/`} openInNewTab size="sm">
+          {t('Go to repositories')}
+        </LinkButton>
+      </Flex>
+    </Stack>
   ) : (
     <Alert variant="warning">
       {tct(

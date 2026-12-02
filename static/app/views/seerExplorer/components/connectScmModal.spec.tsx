@@ -103,6 +103,27 @@ describe('ConnectScmModal after the install', () => {
     expect(screen.queryByText(/check that Sentry has access/)).not.toBeInTheDocument();
   });
 
+  it('says the import failed instead of suggesting a permissions change', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/repo-access/`,
+      body: {status: 'repo_not_in_sentry', connectedAccounts: [], syncFailure: 'failed'},
+      match: [MockApiClient.matchQuery({repoName: 'acme/app'})],
+    });
+    renderGlobalModal({organization});
+    act(() => openConnectScmModal({repoName: 'acme/app'}));
+
+    await finishInstall();
+
+    expect(
+      await screen.findByText("Sentry couldn't finish importing repositories.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Go to repositories'})).toHaveAttribute(
+      'href',
+      `/settings/${organization.slug}/repos/`
+    );
+    expect(screen.queryByText(/check that Sentry has access/)).not.toBeInTheDocument();
+  });
+
   it("says when Seer still can't access the repo, and closes once it can", async () => {
     mockRepoAccess('repo_not_in_sentry');
     renderGlobalModal({organization});
