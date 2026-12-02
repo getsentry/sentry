@@ -55,6 +55,10 @@ import {LowValueSpanTroubleshootingSection} from 'sentry/views/issueDetails/conf
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 import {useCopyIssueDetails} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
+import {
+  MetricKitHangFlamegraphBanner,
+  shouldShowMetricKitHangFlamegraphBanner,
+} from 'sentry/views/issueDetails/metricKitHangFlamegraphBanner';
 import {ProfilePreviewSection} from 'sentry/views/issueDetails/profilePreviewSection';
 import {DEFAULT_TRACE_VIEW_PREFERENCES} from 'sentry/views/performance/traceDetails/traceState/tracePreferences';
 import {TraceStateProvider} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
@@ -220,6 +224,11 @@ export function EventDetailsContent({
             event={event}
             loadingFallback={null}
           />
+        </ErrorBoundary>
+      )}
+      {shouldShowMetricKitHangFlamegraphBanner(event, organization) && (
+        <ErrorBoundary mini>
+          <MetricKitHangFlamegraphBanner projectId={project.id} />
         </ErrorBoundary>
       )}
       <EventStackTrace event={event} group={group} projectSlug={projectSlug} />
