@@ -1,7 +1,5 @@
 from urllib.parse import urlencode
 
-from sentry.notifications.platform.email.provider import EmailRenderer
-from sentry.notifications.platform.slack.provider import SlackRenderer
 from sentry.notifications.platform.target import GenericNotificationTarget
 from sentry.notifications.platform.templates.activity.assigned import get_assigned_subject
 from sentry.notifications.platform.templates.activity.base import (
@@ -29,14 +27,9 @@ from sentry.notifications.platform.templates.activity.status_change.base import 
     get_status_change_subject,
 )
 from sentry.notifications.platform.types import (
-    BlockQuoteSection,
-    BoldTextBlock,
-    CodeSection,
-    CodeTextBlock,
-    ItalicTextBlock,
     LinkTextBlock,
+    MarkdownSection,
     NotificationProviderKey,
-    NotificationSection,
     NotificationSource,
     NotificationTargetResourceType,
     NotificationTextBlockType,
@@ -406,71 +399,8 @@ class ActivityAssignedAlertBaseTest(TestCase):
 
 
 class NoteActivityTemplateTest(TestCase):
-    def _render_comment(self, text: str) -> list[NotificationSection]:
+    def test_comment_is_markdown(self) -> None:
+        text = "**@Jane Doe** take a look"
         data = create_activity_notification_example(ActivityType.NOTE, activity_data={"text": text})
-        return get_note_body(data)
 
-    def test_mentions_render_as_bold(self) -> None:
-        [section] = self._render_comment("Hi **@Jane Doe** and **#example-team** take a look")
-
-        assert section == BlockQuoteSection(
-            blocks=[
-                PlainTextBlock(text="Hi"),
-                BoldTextBlock(text="@Jane Doe"),
-                PlainTextBlock(text="and"),
-                BoldTextBlock(text="#example-team"),
-                PlainTextBlock(text="take a look"),
-            ]
-        )
-        assert EmailRenderer.render_text_blocks_to_html_string(section.blocks) == (
-            "Hi <strong>@Jane Doe</strong> and <strong>#example-team</strong> take a look"
-        )
-        assert SlackRenderer._render_text_blocks(section.blocks) == (
-            "Hi *@Jane Doe* and *#example-team* take a look"
-        )
-
-    def test_inline_markdown(self) -> None:
-        [section] = self._render_comment(
-            "See `**not bold**`, _this_ and [the docs](https://docs.sentry.io)"
-        )
-
-        assert section.blocks == [
-            PlainTextBlock(text="See"),
-            CodeTextBlock(text="**not bold**"),
-            PlainTextBlock(text=","),
-            ItalicTextBlock(text="this"),
-            PlainTextBlock(text="and"),
-            LinkTextBlock(text="the docs", url="https://docs.sentry.io"),
-        ]
-
-    def test_unsafe_link_renders_as_text(self) -> None:
-        [section] = self._render_comment("[click](javascript:alert(1))")
-
-        assert section.blocks == [PlainTextBlock(text="click")]
-
-    def test_paragraphs_lists_and_code_blocks(self) -> None:
-        sections = self._render_comment(
-            "First paragraph\n\n**@Jane Doe**\n\n- one\n- two\n\n```\nprint(1)\n```"
-        )
-
-        assert sections == [
-            BlockQuoteSection(blocks=[PlainTextBlock(text="First paragraph")]),
-            BlockQuoteSection(blocks=[BoldTextBlock(text="@Jane Doe")]),
-            BlockQuoteSection(blocks=[PlainTextBlock(text="•"), PlainTextBlock(text="one")]),
-            BlockQuoteSection(blocks=[PlainTextBlock(text="•"), PlainTextBlock(text="two")]),
-            CodeSection(blocks=[PlainTextBlock(text="print(1)")]),
-        ]
-
-    def test_line_breaks_within_a_paragraph(self) -> None:
-        [section] = self._render_comment("line one\nline two")
-
-        assert section.blocks == [
-            PlainTextBlock(text="line one"),
-            PlainTextBlock(text="\n"),
-            PlainTextBlock(text="line two"),
-        ]
-
-    def test_text_without_markdown_is_unchanged(self) -> None:
-        assert self._render_comment("No mentions, 2 * 3 = 6") == [
-            BlockQuoteSection(blocks=[PlainTextBlock(text="No mentions, 2 * 3 = 6")])
-        ]
+        assert get_note_body(data) == [MarkdownSection(blocks=[PlainTextBlock(text=text)])]

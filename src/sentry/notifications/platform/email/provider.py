@@ -1,3 +1,4 @@
+import mistune
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.core.mail.message import make_msgid
@@ -17,6 +18,7 @@ from sentry.notifications.platform.threading import ThreadContext
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
     LinkTextBlock,
+    MarkdownSection,
     NotificationData,
     NotificationProviderKey,
     NotificationRenderedTemplate,
@@ -36,6 +38,15 @@ from sentry.web.helpers import render_to_string
 
 DEFAULT_EMAIL_HTML_PATH = "sentry/emails/platform/default.html"
 DEFAULT_EMAIL_TEXT_PATH = "sentry/emails/platform/default.txt"
+
+_markdown_to_html = mistune.create_markdown(escape=True)
+
+
+def render_markdown_to_html(text: str) -> str:
+    html = _markdown_to_html(text)
+    assert isinstance(html, str)
+    return html
+
 
 type EmailRenderable = EmailMultiAlternatives
 
@@ -117,6 +128,9 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 safe_content = cls.render_text_blocks_to_html_string(block.blocks)
                 body_blocks.append(f"<blockquote>{safe_content}</blockquote>")
+            elif isinstance(block, MarkdownSection):
+                # Escapes raw HTML and drops unsafe link schemes, such as javascript:.
+                body_blocks.append(render_markdown_to_html(block.markdown))
 
         return mark_safe("".join(body_blocks))
 
@@ -151,6 +165,8 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
                 body_blocks.append(f"\n```{cls.render_text_blocks_to_txt_string(block.blocks)}```")
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 body_blocks.append(f"\n> {cls.render_text_blocks_to_txt_string(block.blocks)}")
+            elif isinstance(block, MarkdownSection):
+                body_blocks.append(f"\n{block.markdown}")
         return " ".join(body_blocks)
 
     @classmethod
