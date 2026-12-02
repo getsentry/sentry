@@ -1,18 +1,18 @@
-import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {List} from 'sentry/components/list';
+import {ListItem} from 'sentry/components/list/listItem';
+import {TextCopyInput} from 'sentry/components/textCopyInput';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
@@ -53,27 +53,6 @@ function getSubmitErrorMessage(error: Error) {
     firstMessage(errorJson?.sourceUrl) ??
     firstMessage(errorJson?.nonFieldErrors) ??
     t('Unable to save configuration')
-  );
-}
-
-function WrappingFilePath({path}: {path: string}) {
-  const separatorIndex = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
-  const directory = path.slice(0, separatorIndex + 1);
-  const basename = path.slice(separatorIndex + 1);
-
-  return (
-    <Text
-      as="span"
-      monospace
-      wrap="pre-wrap"
-      wordBreak="break-word"
-      data-test-id="file-path"
-    >
-      {directory}
-      <Text as="span" bold monospace variant="inherit">
-        {basename}
-      </Text>
-    </Text>
   );
 }
 
@@ -253,7 +232,7 @@ export function StacktraceLinkModal({
       </Header>
       <Body>
         <Stack gap="xl">
-          <Text as="p" trim={false}>
+          <Text as="p">
             {hasOneSourceCodeIntegration
               ? tct(
                   'We couldn’t find the source file automatically. Paste its [provider] URL so we can link to the source and identify suspect commits.',
@@ -263,16 +242,10 @@ export function StacktraceLinkModal({
                   'We couldn’t find the source file automatically. Paste its URL so we can link to the source and identify suspect commits.'
                 )}
           </Text>
-          <StyledList symbol="colored-numeric">
-            <li>
-              <Stack
-                flex="1"
-                minWidth="0"
-                marginTop="2xs"
-                gap="md"
-                maxWidth="calc(100% - 25px - 8px)"
-              >
-                <Text as="div" trim={false}>
+          <List symbol="colored-numeric" gap="xl">
+            <ListItem>
+              <Stack marginTop="2xs" gap="md">
+                <Text as="div">
                   {hasOneSourceCodeIntegration ? (
                     <ExternalLink href={sourceUrl}>
                       <Flex as="span" align="center" gap="xs">
@@ -289,67 +262,27 @@ export function StacktraceLinkModal({
                   )}
                 </Text>
               </Stack>
-            </li>
-            <li>
-              <Stack
-                flex="1"
-                minWidth="0"
-                marginTop="2xs"
-                gap="md"
-                maxWidth="calc(100% - 25px - 8px)"
-              >
-                <Text as="div" trim={false}>
-                  {t('Find the repository containing this file')}
-                </Text>
-                <Grid
-                  columns="minmax(0, 1fr) auto"
-                  align="start"
-                  gap="sm"
-                  padding="md"
-                  background="secondary"
-                  borderColor="primary"
-                  radius="md"
-                >
-                  <WrappingFilePath path={filename} />
-                  <CopyToClipboardButton
-                    text={filename}
-                    size="xs"
-                    variant="transparent"
-                    aria-label={t('Copy file path')}
-                  />
-                </Grid>
+            </ListItem>
+            <ListItem>
+              <Stack marginTop="2xs" gap="md">
+                <Text as="div">{t('Find the repository containing this file')}</Text>
+                <TextCopyInput aria-label={t('File path')}>{filename}</TextCopyInput>
               </Stack>
-            </li>
-            <li>
-              <Stack
-                flex="1"
-                minWidth="0"
-                marginTop="2xs"
-                gap="md"
-                maxWidth="calc(100% - 25px - 8px)"
-              >
-                <Text as="div" trim={false}>
+            </ListItem>
+            <ListItem>
+              <Stack marginTop="2xs" gap="md">
+                <Text as="div">
                   {suggestions.length
                     ? t('Copy a suggested URL or paste the file URL')
                     : t('Paste the file URL')}
                 </Text>
                 {suggestions.length ? (
-                  <Stack background="secondary" radius="md" padding="md md md xl">
-                    {suggestions.map((suggestion, i) => {
-                      return (
-                        <Flex key={i} align="center">
-                          <Text ellipsis dir="rtl" trim={false}>
-                            {suggestion}
-                          </Text>
-                          <CopyToClipboardButton
-                            variant="transparent"
-                            text={suggestion}
-                            size="xs"
-                            aria-label={t('Copy suggestion to clipboard')}
-                          />
-                        </Flex>
-                      );
-                    })}
+                  <Stack gap="sm">
+                    {suggestions.map(suggestion => (
+                      <TextCopyInput key={suggestion} aria-label={t('Suggested URL')}>
+                        {suggestion}
+                      </TextCopyInput>
+                    ))}
                   </Stack>
                 ) : null}
 
@@ -364,31 +297,16 @@ export function StacktraceLinkModal({
                   )}
                 </form.AppField>
               </Stack>
-            </li>
-          </StyledList>
+            </ListItem>
+          </List>
         </Stack>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
+        <Flex gap="md" justify="end">
           <Button onClick={closeModal}>{t('Cancel')}</Button>
           <form.SubmitButton>{t('Save mapping')}</form.SubmitButton>
-        </Grid>
+        </Flex>
       </Footer>
     </form.AppForm>
   );
 }
-
-const StyledList = styled(List)`
-  gap: ${p => p.theme.space.xl};
-
-  & > li {
-    display: flex;
-    padding-left: 0;
-    gap: ${p => p.theme.space.md};
-  }
-
-  & > li:before {
-    position: relative;
-    min-width: 25px;
-  }
-`;

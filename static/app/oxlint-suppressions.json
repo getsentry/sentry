@@ -251,9 +251,6 @@
   "components/events/interfaces/frame/stacktraceLink.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
-  "components/events/interfaces/frame/stacktraceLinkModal.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 2}
-  },
   "components/events/interfaces/nativeFrame.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },

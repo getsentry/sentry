@@ -95,7 +95,7 @@ describe('StacktraceLinkModal', () => {
     expect(screen.getByText('Paste the file URL')).toBeInTheDocument();
   });
 
-  it('shows and copies a long filename from a wrapping code block', () => {
+  it('shows a copyable long filename', () => {
     const longFilename = String.raw`C:\home\site\repository\backend\src\Fulfillment.Tresis\code\Services\BalanceCheckService.cs`;
 
     renderGlobalModal();
@@ -113,8 +113,8 @@ describe('StacktraceLinkModal', () => {
       ))
     );
 
-    expect(screen.getByTestId('file-path')).toHaveTextContent(longFilename);
-    expect(screen.getByRole('button', {name: 'Copy file path'})).toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'File path'})).toHaveValue(longFilename);
+    expect(screen.getByRole('button', {name: 'Copy to clipboard'})).toBeInTheDocument();
     expect(screen.getByRole('textbox', {name: 'File URL'})).not.toHaveAttribute(
       'placeholder',
       expect.stringContaining(longFilename)
@@ -276,7 +276,7 @@ describe('StacktraceLinkModal', () => {
     ).toBeInTheDocument();
     const suggestion =
       'https://github.com/getsentry/codemap/blob/master/stack/root/file.py';
-    expect(screen.getByText(suggestion)).toBeInTheDocument();
+    expect(screen.getByDisplayValue(suggestion)).toBeInTheDocument();
 
     // Paste and save suggestion
     await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), suggestion);

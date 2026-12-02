@@ -1,6 +1,8 @@
 import {Children, cloneElement, isValidElement} from 'react';
 import styled from '@emotion/styled';
 
+import type {SpaceSize} from '@sentry/scraps/theme';
+
 import type {ListItemProps} from './listItem';
 import {getListSymbolStyle, listSymbol} from './utils';
 
@@ -10,38 +12,41 @@ type Props = {
   children: ListItemChild | ListItemChild[];
   className?: string;
   'data-test-id'?: string;
+  gap?: SpaceSize;
   symbol?: keyof typeof listSymbol | React.ReactElement;
 };
 
-export const List = styled(({children, className, symbol, ...props}: Props) => {
-  const getWrapperComponent = () => {
-    switch (symbol) {
-      case 'numeric':
-      case 'colored-numeric':
-        return 'ol';
-      default:
-        return 'ul';
-    }
-  };
+export const List = styled(
+  ({children, className, symbol, gap: _gap, ...props}: Props) => {
+    const getWrapperComponent = () => {
+      switch (symbol) {
+        case 'numeric':
+        case 'colored-numeric':
+          return 'ol';
+        default:
+          return 'ul';
+      }
+    };
 
-  const Wrapper = getWrapperComponent();
+    const Wrapper = getWrapperComponent();
 
-  return (
-    <Wrapper className={className} {...props}>
-      {!symbol || typeof symbol === 'string'
-        ? children
-        : Children.map(children, child =>
-            isValidElement(child) ? cloneElement(child, {symbol}) : child
-          )}
-    </Wrapper>
-  );
-})`
+    return (
+      <Wrapper className={className} {...props}>
+        {!symbol || typeof symbol === 'string'
+          ? children
+          : Children.map(children, child =>
+              isValidElement(child) ? cloneElement(child, {symbol}) : child
+            )}
+      </Wrapper>
+    );
+  }
+)`
   margin: 0;
   padding: 0;
   list-style: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: ${p => p.theme.space.xs};
+  gap: ${p => p.theme.space[p.gap ?? 'xs']};
   ${p =>
     typeof p.symbol === 'string' &&
     listSymbol[p.symbol] &&
