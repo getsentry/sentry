@@ -50,7 +50,7 @@ export function getTimeStampFromTableDateField(
   const timestamp = new Date(date).getTime();
 
   if (isNaN(timestamp)) {
-    throw new Error('Invalid timestamp: NaN');
+    return undefined;
   }
 
   return timestamp / 1000;

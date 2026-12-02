@@ -2,9 +2,21 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {setDateToTime, shouldUse24Hours} from './dates';
+import {getTimeStampFromTableDateField, setDateToTime, shouldUse24Hours} from './dates';
 
 describe('utils.dates', () => {
+  describe('getTimeStampFromTableDateField', () => {
+    it('returns seconds when given an ISO date string', () => {
+      expect(getTimeStampFromTableDateField('2024-04-01T20:15:18+00:00')).toBe(
+        1712002518
+      );
+    });
+
+    it('returns undefined when given an unparseable date string', () => {
+      expect(getTimeStampFromTableDateField('not a date')).toBeUndefined();
+    });
+  });
+
   describe('setDateToTime', () => {
     it('can set new time for current date', () => {
       const date = new Date();
