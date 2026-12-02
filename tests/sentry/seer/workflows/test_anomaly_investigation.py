@@ -277,3 +277,24 @@ def test_workflow_input_falls_back_when_the_start_is_missing() -> None:
     )
     assert value["openPeriod"]["start"] == "2024-03-01T03:05:00+00:00"
     assert value["monitor"]["direction"] == "below"
+
+
+def test_workflow_input_queries_the_series_adv2_fired_on() -> None:
+    series = {
+        "dataset": "spans",
+        "aggregate": "failure_rate()",
+        "query": 'is_transaction:true transaction:"POST /api/pay"',
+    }
+    value = build_workflow_input(
+        detector_id=1,
+        project_id=2,
+        project_slug="checkout",
+        title="More requests failed",
+        subtitle="",
+        evidence={**EVIDENCE, "series": series},
+        evidence_lines=[],
+        detected_at=DETECTED_AT,
+        environment=None,
+    )
+    assert {key: value["monitor"][key] for key in series} == series
+    assert value["metricQuery"] == series["query"]

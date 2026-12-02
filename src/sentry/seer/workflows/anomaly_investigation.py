@@ -73,9 +73,8 @@ AUTOMATION_NAME = "Anomaly investigations"
 # What the automation's investigations can read, as the automations UI grants by default.
 AUTOMATION_SCOPES = ("event:read", "member:read", "org:read", "project:read", "team:read")
 
-# What each ADv2 signal measures, as the monitor query the investigation reads it with:
-# (dataset, aggregate, query). Span queries come from ADv2's own collection, so the
-# investigation reads the same population the detector measured.
+# Fallback for evidence without ADv2's own `series` query: what each signal measures, as
+# (dataset, aggregate, query). Remove once every detector sends `series`.
 SIGNAL_QUERIES: Mapping[str, tuple[str, str, str]] = {
     Signal.ERRORS: ("events", "count()", "event.type:error"),
     Signal.ERRORS_BY_RELEASE: ("events", "count()", "event.type:error"),
@@ -137,6 +136,16 @@ def _parse_time(value: object) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _series_query(evidence: Mapping[str, Any]) -> tuple[str, str, str]:
+    """The query for the series ADv2 fired on, from its evidence when it sends one."""
+    series = evidence.get("series")
+    if isinstance(series, Mapping):
+        dataset, aggregate, query = (series.get(key) for key in ("dataset", "aggregate", "query"))
+        if isinstance(dataset, str) and isinstance(aggregate, str) and isinstance(query, str):
+            return dataset, aggregate, query
+    return SIGNAL_QUERIES.get(str(evidence.get("signal")), _DEFAULT_QUERY)
+
+
 def build_workflow_input(
     *,
     detector_id: int,
@@ -154,7 +163,7 @@ def build_workflow_input(
     The incident window runs from the anomaly's start to a minute after detection, and the
     baseline is the hour before it. All of the detector's evidence goes along in the seed.
     """
-    dataset, aggregate, query = SIGNAL_QUERIES.get(str(evidence.get("signal")), _DEFAULT_QUERY)
+    dataset, aggregate, query = _series_query(evidence)
     detected = detected_at.astimezone(UTC)
     started = _parse_time(evidence.get("started_at")) or detected - timedelta(minutes=5)
     started = min(started, detected - timedelta(minutes=1))
