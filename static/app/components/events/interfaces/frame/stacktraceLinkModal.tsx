@@ -3,7 +3,6 @@ import {IconOpen} from '@sentry/icons/open';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
-import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
@@ -56,24 +55,6 @@ function isRepoNotFoundError(error: Error) {
   }
   const sourceUrlErrors = error.responseJSON?.sourceUrl;
   return Array.isArray(sourceUrlErrors) && sourceUrlErrors[0] === REPO_NOT_FOUND_ERROR;
-}
-
-/**
- * Message for errors that are not shown on the URL field itself.
- */
-function getSubmitErrorMessage(error: Error): string | null {
-  if (!(error instanceof RequestError)) {
-    return t('Unable to save configuration');
-  }
-  const responseJSON = error.responseJSON;
-  if (responseJSON?.sourceUrl) {
-    return null;
-  }
-  const nonFieldErrors = responseJSON?.nonFieldErrors;
-  if (Array.isArray(nonFieldErrors) && typeof nonFieldErrors[0] === 'string') {
-    return nonFieldErrors[0];
-  }
-  return getRequestErrorUserMessage(error, t('Unable to save configuration'));
 }
 
 function WrappingFilePath({path}: {path: string}) {
@@ -232,10 +213,29 @@ export function StacktraceLinkModal({
       onSubmit();
     },
     onError: error => {
-      // The repository error is shown in an alert with a link to add the repo.
-      if (error instanceof RequestError && !isRepoNotFoundError(error)) {
-        setFieldErrors(form, requestErrorToFieldErrors(error, form.state.values));
+      if (isRepoNotFoundError(error)) {
+        toast.error(
+          tct(
+            'We can’t access this repository. [link:Add it] or use a URL from a connected repository.',
+            {
+              link: (
+                <Link
+                  onClick={onManualSetup}
+                  to={`/settings/${organization.slug}/repos/`}
+                />
+              ),
+            }
+          )
+        );
+        return;
       }
+      if (
+        error instanceof RequestError &&
+        setFieldErrors(form, requestErrorToFieldErrors(error, form.state.values))
+      ) {
+        return;
+      }
+      toast.error(getRequestErrorUserMessage(error, t('Unable to save configuration')));
     },
   });
 
@@ -254,9 +254,6 @@ export function StacktraceLinkModal({
     },
   });
 
-  const submitError = mutation.error;
-  const submitErrorMessage = submitError ? getSubmitErrorMessage(submitError) : null;
-
   return (
     <form.AppForm form={form}>
       <Header closeButton>
@@ -264,23 +261,6 @@ export function StacktraceLinkModal({
       </Header>
       <Body>
         <Stack gap="xl">
-          {submitError && isRepoNotFoundError(submitError) ? (
-            <Alert variant="danger">
-              {tct(
-                'We can’t access this repository. [link:Add it] or use a URL from a connected repository.',
-                {
-                  link: (
-                    <Link
-                      onClick={onManualSetup}
-                      to={`/settings/${organization.slug}/repos/`}
-                    />
-                  ),
-                }
-              )}
-            </Alert>
-          ) : submitErrorMessage ? (
-            <Alert variant="danger">{submitErrorMessage}</Alert>
-          ) : null}
           <Text>
             {hasOneSourceCodeIntegration
               ? tct(
@@ -392,10 +372,10 @@ export function StacktraceLinkModal({
         </Stack>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
+        <Flex gap="md" justify="end">
           <Button onClick={closeModal}>{t('Cancel')}</Button>
           <form.SubmitButton>{t('Save mapping')}</form.SubmitButton>
-        </Grid>
+        </Flex>
       </Footer>
     </form.AppForm>
   );

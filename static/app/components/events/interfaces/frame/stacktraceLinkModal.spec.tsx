@@ -14,6 +14,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {openModal} from '@sentry/scraps/modal';
+import {toast} from '@sentry/scraps/toast';
 
 import * as analytics from 'sentry/utils/analytics';
 
@@ -207,6 +208,7 @@ describe('StacktraceLinkModal', () => {
   });
 
   it('shows URL errors from the server on the field', async () => {
+    const errorToast = jest.spyOn(toast, 'error');
     MockApiClient.addMockResponse({
       url: `/projects/${org.slug}/${project.slug}/repo-path-parsing/`,
       method: 'POST',
@@ -220,11 +222,12 @@ describe('StacktraceLinkModal', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
 
     expect(await screen.findByText('Could not find integration')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(errorToast).not.toHaveBeenCalled();
     expect(closeModal).not.toHaveBeenCalled();
   });
 
-  it('shows request errors without a field in an alert', async () => {
+  it('shows request errors without a field in a toast', async () => {
+    const errorToast = jest.spyOn(toast, 'error');
     MockApiClient.addMockResponse({
       url: `/projects/${org.slug}/${project.slug}/repo-path-parsing/`,
       method: 'POST',
@@ -237,9 +240,11 @@ describe('StacktraceLinkModal', () => {
     await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), sourceUrl);
     await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
 
-    expect(
-      await screen.findByText('Could not determine code mapping from provided paths')
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(errorToast).toHaveBeenCalledWith(
+        'Could not determine code mapping from provided paths'
+      );
+    });
     expect(closeModal).not.toHaveBeenCalled();
   });
 
