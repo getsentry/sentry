@@ -95,8 +95,7 @@ export function getHiddenFrameIndices({
   const repeatedIndeces = getRepeatedFrameIndices(data);
   let hiddenFrameIndices: number[] = [];
   Object.keys(toggleFrameMap)
-    // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-    .filter(frameIndex => toggleFrameMap[frameIndex] === true)
+    .filter(frameIndex => toggleFrameMap[Number(frameIndex)] === true)
     .forEach(indexString => {
       const index = parseInt(indexString, 10);
       const indicesToBeAdded: number[] = [];

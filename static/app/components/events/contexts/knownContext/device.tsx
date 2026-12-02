@@ -6,7 +6,7 @@ import {
 import {FileSize} from 'sentry/components/fileSize';
 import {t} from 'sentry/locale';
 import {DeviceContextKey, type DeviceContext, type Event} from 'sentry/types/event';
-import type {KeyValueListData} from 'sentry/types/group';
+import type {KeyValueListData, KeyValueListDataItem} from 'sentry/types/group';
 import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
 import {defined} from 'sentry/utils/defined';
 
@@ -59,7 +59,7 @@ function formatStorage(
   return storage;
 }
 
-const commonDisplayResolutions = {
+const commonDisplayResolutions: Record<string, string> = {
   '640x360': 'nHD',
   '800x600': 'SVGA',
   '1024x768': 'XGA',
@@ -87,7 +87,6 @@ function getInferredData(data: DeviceContext) {
   const screenHeight = data[DeviceContextKey.SCREEN_HEIGHT_PIXELS];
 
   if (screenResolution) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     const displayResolutionDescription = commonDisplayResolutions[screenResolution];
 
     const commonData = {
@@ -114,7 +113,6 @@ function getInferredData(data: DeviceContext) {
 
   if (defined(screenWidth) && defined(screenHeight)) {
     const displayResolution = `${screenWidth}x${screenHeight}`;
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     const displayResolutionDescription = commonDisplayResolutions[displayResolution];
 
     return {
@@ -135,8 +133,10 @@ export function getDeviceContextData({
 }: {
   data: DeviceContext;
   event?: Event;
-  meta?: Record<keyof DeviceContext, any>;
+  meta?: Record<string, Record<string, unknown> | undefined>;
 }): KeyValueListData {
+  const values: Record<string, KeyValueListDataItem['value']> = {...data};
+
   return getContextKeys({data: getInferredData(data)}).map(ctxKey => {
     switch (ctxKey) {
       case DeviceContextKey.NAME:
@@ -367,9 +367,7 @@ export function getDeviceContextData({
         return {
           key: ctxKey,
           subject: ctxKey,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          value: data[ctxKey],
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+          value: values[ctxKey],
           meta: meta?.[ctxKey]?.[''],
         };
     }

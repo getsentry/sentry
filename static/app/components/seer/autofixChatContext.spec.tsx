@@ -201,8 +201,8 @@ describe('AutofixChatProvider', () => {
     });
 
     afterEach(() => {
-      // @ts-expect-error - cleaning up the PiP stub
-      delete window.documentPictureInPicture;
+      const pipWindow: {documentPictureInPicture?: unknown} = window;
+      delete pipWindow.documentPictureInPicture;
     });
 
     it('disables entry points rather than dropping their message', async () => {

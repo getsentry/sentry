@@ -1,9 +1,11 @@
 import {getContextKeys} from 'sentry/components/events/contexts/dataUtils';
 import {t} from 'sentry/locale';
 import {UnityContextKey, type UnityContext} from 'sentry/types/event';
-import type {KeyValueListData} from 'sentry/types/group';
+import type {KeyValueListData, KeyValueListDataItem} from 'sentry/types/group';
 
 export function getUnityContextData({data}: {data: UnityContext}): KeyValueListData {
+  const values: Record<string, KeyValueListDataItem['value']> = {...data};
+
   return getContextKeys({data}).map(ctxKey => {
     switch (ctxKey) {
       case UnityContextKey.ACTIVE_SCENE_NAME:
@@ -37,12 +39,7 @@ export function getUnityContextData({data}: {data: UnityContext}): KeyValueListD
           value: data.target_frame_rate,
         };
       default:
-        return {
-          key: ctxKey,
-          subject: ctxKey,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          value: data[ctxKey],
-        };
+        return {key: ctxKey, subject: ctxKey, value: values[ctxKey]};
     }
   });
 }

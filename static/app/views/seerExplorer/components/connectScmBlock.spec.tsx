@@ -132,8 +132,8 @@ describe('ConnectScmBlock', () => {
 
   describe('while the chat is popped out', () => {
     afterEach(() => {
-      // @ts-expect-error - cleaning up the PiP stub
-      delete window.documentPictureInPicture;
+      const pipWindow: {documentPictureInPicture?: unknown} = window;
+      delete pipWindow.documentPictureInPicture;
     });
 
     it('asks to move the chat back to the main window', async () => {

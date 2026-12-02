@@ -2,7 +2,7 @@ import {getContextKeys} from 'sentry/components/events/contexts/dataUtils';
 import {t} from 'sentry/locale';
 import type {Event, EventTransaction, ProfileContext} from 'sentry/types/event';
 import {EventOrGroupType, ProfileContextKey} from 'sentry/types/event';
-import type {KeyValueListData} from 'sentry/types/group';
+import type {KeyValueListData, KeyValueListDataItem} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {getDateFromTimestamp} from 'sentry/utils/dates';
@@ -22,9 +22,11 @@ export function getProfileContextData({
   data: ProfileContext;
   organization: Organization;
   event?: Event;
-  meta?: Record<keyof ProfileContext, any>;
+  meta?: Record<string, Record<string, unknown> | undefined>;
   project?: Project;
 }): KeyValueListData {
+  const values: Record<string, KeyValueListDataItem['value']> = {...data};
+
   return getContextKeys({data})
     .map(ctxKey => {
       switch (ctxKey) {
@@ -36,9 +38,7 @@ export function getProfileContextData({
           return {
             key: ctxKey,
             subject: ctxKey,
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            value: data[ctxKey],
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+            value: values[ctxKey],
             meta: meta?.[ctxKey]?.[''],
           };
       }

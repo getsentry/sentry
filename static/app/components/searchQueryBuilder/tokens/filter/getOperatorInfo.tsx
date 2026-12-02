@@ -89,7 +89,6 @@ export function getOperatorInfo({
 } {
   if (isDateToken(filterToken)) {
     const operator = getOperatorFromDateToken(filterToken);
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     const opLabel = DATE_OP_LABELS[operator] ?? operator;
 
     return {

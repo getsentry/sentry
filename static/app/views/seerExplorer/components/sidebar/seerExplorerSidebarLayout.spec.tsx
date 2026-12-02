@@ -171,8 +171,8 @@ describe('SeerExplorerSidebarLayout', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
-    // @ts-expect-error - cleaning up the PiP stub
-    delete window.documentPictureInPicture;
+    const pipWindow: {documentPictureInPicture?: unknown} = window;
+    delete pipWindow.documentPictureInPicture;
   });
 
   it('renders content untouched (no split panel) when Seer Explorer is disabled', async () => {
