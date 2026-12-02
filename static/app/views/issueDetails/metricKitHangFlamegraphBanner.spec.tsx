@@ -17,7 +17,7 @@ function makeHangEvent({
   mechanism = 'mx_hang_diagnostic',
 }: {mechanism?: string; sdkName?: string} = {}): Event {
   return EventFixture({
-    sdk: {name: sdkName, version: '9.32.0'},
+    sdk: {name: sdkName, version: '9.35.0'},
     tags: [{key: 'mechanism', value: mechanism}],
     entries: [
       {
@@ -56,7 +56,7 @@ describe('shouldShowMetricKitHangFlamegraphBanner', () => {
     expect(
       shouldShowMetricKitHangFlamegraphBanner(
         EventFixture({
-          sdk: {name: 'sentry.cocoa', version: '9.32.0'},
+          sdk: {name: 'sentry.cocoa', version: '9.35.0'},
           tags: [{key: 'mechanism', value: 'mx_hang_diagnostic'}],
           entries: [],
         }),

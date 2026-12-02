@@ -27,7 +27,7 @@ const CODE_TABS = [
     label: 'Swift',
     value: 'swift',
     language: 'swift',
-    code: `// Requires sentry-cocoa 9.32.0+
+    code: `// Requires sentry-cocoa 9.35.0+
 SentrySDK.start { options in
     options.experimental.metrickit.hangReportingMode = .flamegraphAttachment
 }`,
@@ -36,7 +36,7 @@ SentrySDK.start { options in
     label: 'Objective-C',
     value: 'objc',
     language: 'objc',
-    code: `// Requires sentry-cocoa 9.32.0+
+    code: `// Requires sentry-cocoa 9.35.0+
 [SentryObjCSDK startWithConfigureOptions:^(SentryObjCOptions *options) {
     options.experimental.metrickit.hangReportingMode =
         SentryObjCMetricKitHangReportingModeFlamegraphAttachment;
