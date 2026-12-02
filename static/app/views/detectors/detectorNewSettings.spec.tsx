@@ -20,6 +20,7 @@ import {selectEvent} from 'sentry-test/selectEvent';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {DetectorPriorityLevel} from 'sentry/types/workflowEngine/dataConditions';
 import type {DetectorType} from 'sentry/types/workflowEngine/detectors';
 
 import {getDatasetConfig} from './datasetConfig/getDatasetConfig';
@@ -1480,7 +1481,56 @@ describe('DetectorEdit', () => {
     }, 10000);
   });
 
-  describe('Mobile Build Detector URL draft', () => {
+  describe('Mobile Build Detector', () => {
+    it('requires a threshold and accepts a zero low-priority threshold', async () => {
+      const createDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: PreprodDetectorFixture(),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization: OrganizationFixture({
+          ...organization,
+          features: [...organization.features, 'preprod-size-monitors-frontend'],
+        }),
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          location: {
+            ...initialRouterConfig.location,
+            query: {detectorType: 'preprod_size_analysis'},
+          },
+        },
+      });
+
+      const create = screen.getByRole('button', {name: 'Create Monitor'});
+      await userEvent.click(create);
+
+      expect(await screen.findByText('At least one threshold is required')).toBeVisible();
+      expect(createDetector).not.toHaveBeenCalled();
+
+      await userEvent.type(screen.getByRole('spinbutton', {name: 'Low priority'}), '0');
+      await userEvent.click(create);
+
+      await waitFor(() => {
+        expect(createDetector).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            data: expect.objectContaining({
+              conditionGroup: expect.objectContaining({
+                conditions: [
+                  expect.objectContaining({
+                    comparison: 0,
+                    conditionResult: DetectorPriorityLevel.LOW,
+                  }),
+                ],
+              }),
+            }),
+          })
+        );
+      });
+    });
+
     it('restores a mobile build draft from the URL', async () => {
       render(<DetectorNewSettings />, {
         organization: OrganizationFixture({

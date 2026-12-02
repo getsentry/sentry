@@ -15,6 +15,7 @@ import {
 } from 'sentry/types/workflowEngine/detectors';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -131,30 +132,36 @@ export function invalidateDetectorQueries(
   });
 }
 
-export function useCreateDetector<T extends Detector = Detector>() {
+export function useCreateDetector({
+  showErrorToast = true,
+}: {showErrorToast?: boolean} = {}) {
   const org = useOrganization();
-  const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
 
-  return useMutation<T, void, BaseDetectorUpdatePayload>({
-    mutationFn: data =>
-      api.requestPromise(
-        getApiUrl(
+  return useMutation({
+    mutationFn: (data: BaseDetectorUpdatePayload) =>
+      fetchMutation<Detector>({
+        url: getApiUrl(
           '/organizations/$organizationIdOrSlug/projects/$projectIdOrSlug/detectors/',
           {path: {organizationIdOrSlug: org.slug, projectIdOrSlug: data.projectId}}
         ),
-        {method: 'POST', data}
-      ),
-    onSuccess: _ => {
+        method: 'POST',
+        data: {...data},
+      }),
+    onSuccess: () => {
       invalidateDetectorQueries(queryClient, org);
     },
-    onError: _ => {
-      toast.error(t('Unable to create monitor'));
+    onError: () => {
+      if (showErrorToast) {
+        toast.error(t('Unable to create monitor'));
+      }
     },
   });
 }
 
-export function useUpdateDetector<T extends Detector = Detector>() {
+export function useUpdateDetector<T extends Detector = Detector>({
+  showErrorToast = true,
+}: {showErrorToast?: boolean} = {}) {
   const org = useOrganization();
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
@@ -179,11 +186,13 @@ export function useUpdateDetector<T extends Detector = Detector>() {
       });
     },
     onError: error => {
-      toast.error(
-        (error instanceof RequestError
-          ? getWorkflowEngineResponseErrorMessage(error.responseJSON)
-          : undefined) ?? t('Unable to update monitor')
-      );
+      if (showErrorToast) {
+        toast.error(
+          (error instanceof RequestError
+            ? getWorkflowEngineResponseErrorMessage(error.responseJSON)
+            : undefined) ?? t('Unable to update monitor')
+        );
+      }
     },
   });
 }
