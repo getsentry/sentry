@@ -233,6 +233,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
 
   const {
     isOpen,
+    isPositioned: isOverlayPositioned,
     state: overlayState,
     overlayRef,
     overlayProps: {ref: setOverlayElement, style: overlayStyle},
@@ -503,8 +504,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     state.collection,
   ]);
 
-  const isMenuPositioned =
-    menuStyle.position === 'initial' || overlayStyle?.maxHeight != null;
+  const isMenuPositioned = menuStyle.position === 'initial' || isOverlayPositioned;
   const {scrollToKey} = virtual;
   const scrollKey =
     !isMenuPositioned || query || selectedOptionKey == null
