@@ -361,8 +361,8 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
     // and can be optimized later.
     const [maybeEntity, ...rest] = key.split('.');
     if (maybeEntity === 'span') {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return this.value[rest.join('.')];
+      const value: Record<string, unknown> = this.value;
+      return value[rest.join('.')];
     }
 
     return null;

@@ -112,7 +112,7 @@ export function searchInTraceTreeTokens(
 
   let bool: TokenResult<Token.LOGIC_BOOLEAN> | null = null;
   let leftToken: ProcessedTokenResult | Map<BaseNode, number> | null = null;
-  let rightToken: ProcessedTokenResult | null = null;
+  let rightToken: ProcessedTokenResult | Map<BaseNode, number> | null = null;
 
   const left = new Map<BaseNode, number>();
   const right = new Map<BaseNode, number>();
@@ -135,7 +135,6 @@ export function searchInTraceTreeTokens(
             cb([[], resultLookup, null]);
             return;
           }
-          // @ts-expect-error TS(2322): Type 'Map<TraceTreeNode<NodeValue>, number> | Proc... Remove this comment to see the full error message
           rightToken = stack.pop()!;
           leftToken = stack.pop()!;
           break;
@@ -439,11 +438,16 @@ function evaluateValueNumber<T extends Token.VALUE_DURATION | Token.VALUE_NUMBER
   }
 }
 
+// Unlike the shared isRecord(), this must accept arrays: an EAPTrace value is an array.
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 // Pulls the value from the node based on the key in the token
 function resolveValueFromKey(node: BaseNode, token: ProcessedTokenResult): any | null {
-  const value = node.value;
+  const value: unknown = node.value;
 
-  if (!value) {
+  if (!isObject(value)) {
     return null;
   }
 
@@ -501,14 +505,11 @@ function resolveValueFromKey(node: BaseNode, token: ProcessedTokenResult): any |
       }
 
       // Check for direct key access.
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       if (value[key] !== undefined) {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
         return value[key];
       }
     }
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
     return key ? (value[key] ?? null) : null;
   }
 

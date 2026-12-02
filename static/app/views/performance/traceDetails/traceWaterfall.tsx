@@ -232,8 +232,9 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         searchingRaf.current = null;
       }
 
-      // @ts-expect-error TS(7031): Binding element 'matches' implicitly has an 'any' ... Remove this comment to see the full error message
-      function done([matches, lookup, activeNodeSearchResult]) {
+      function done([matches, lookup, activeNodeSearchResult]: Parameters<
+        Parameters<typeof searchInTraceTreeTokens>[3]
+      >[0]) {
         // If the previous node is still in the results set, we want to keep it
         if (activeNodeSearchResult) {
           traceDispatch({
@@ -263,7 +264,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
         const resultIndex: number | undefined = matches?.[0]?.index;
         const resultIteratorIndex: number | undefined = matches?.[0] ? 0 : undefined;
-        const node: BaseNode | null = matches?.[0]?.value;
+        const node: BaseNode | null = matches?.[0]?.value ?? null;
 
         traceDispatch({
           type: 'set results',

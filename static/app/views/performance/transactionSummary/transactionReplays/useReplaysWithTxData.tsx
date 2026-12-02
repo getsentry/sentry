@@ -10,15 +10,13 @@ type Return = undefined | ReplayListRecordWithTx[];
 
 export function useReplaysWithTxData({events, replays}: Opts): Return {
   const replaysWithTx = replays?.map<ReplayListRecordWithTx>(replay => {
-    const slowestEvent = events.reduce((slowest, event) => {
+    const slowestEvent = events.reduce<Partial<EventSpanData>>((slowest, event) => {
       if (event.replayId !== replay.id) {
         return slowest;
       }
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       if (!slowest['transaction.duration']) {
         return event;
       }
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
       return event['transaction.duration'] > slowest['transaction.duration']
         ? event
         : slowest;

@@ -23,6 +23,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {makeEAPError, makeEAPSpan, makeEAPTrace} from './traceModels/traceTreeTestUtils';
 import TraceView from './index';
 
+const originalResizeObserver = globalThis.ResizeObserver;
+
 class MockResizeObserver {
   callback: ResizeObserverCallback;
   constructor(callback: ResizeObserverCallback) {
@@ -39,8 +41,10 @@ class MockResizeObserver {
         [
           {
             target: element,
-            // @ts-expect-error partial mock
-            contentRect: {width: 1000, height: 24 * 20 - 1},
+            contentRect: new DOMRect(0, 0, 1000, 24 * 20 - 1),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
           },
         ],
         this
@@ -223,8 +227,7 @@ describe('trace view', () => {
   });
   afterEach(() => {
     mockQueryString('');
-    // @ts-expect-error clear mock
-    globalThis.ResizeObserver = undefined;
+    globalThis.ResizeObserver = originalResizeObserver;
   });
 
   describe('attribute pinning', () => {
