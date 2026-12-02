@@ -675,6 +675,19 @@ class StatusCheckFiltersTest(TestCase):
 
         assert _evaluate_rule_threshold(rule, head_metrics, base_metrics) is False
 
+    def test_evaluate_relative_diff_threshold_exactly_at_limit(self) -> None:
+        completed = PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED
+        base_metrics = PreprodArtifactSizeMetrics(state=completed, max_install_size=100 * 1024**2)
+        head_metrics = PreprodArtifactSizeMetrics(state=completed, max_install_size=107 * 1024**2)
+        rule = StatusCheckRule(
+            id="rule1", metric="install_size", measurement="relative_diff", value=7.0
+        )
+
+        assert _evaluate_rule_threshold(rule, head_metrics, base_metrics) is False
+
+        head_metrics.max_install_size += 1
+        assert _evaluate_rule_threshold(rule, head_metrics, base_metrics) is True
+
     def test_evaluate_rule_with_no_base_metrics_returns_false(self) -> None:
         artifact = self.create_preprod_artifact(
             project=self.project,

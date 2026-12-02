@@ -633,8 +633,7 @@ def _evaluate_rule_threshold(
             return False
 
         diff = current_value - base_value
-        percent_diff = (diff / base_value) * 100
-        return percent_diff > rule.value
+        return diff * 100 > rule.value * base_value
 
     return False
 
