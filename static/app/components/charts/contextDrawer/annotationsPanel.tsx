@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import {IconSort} from '@sentry/icons/sort';
 
@@ -11,15 +11,17 @@ import {Text} from '@sentry/scraps/text';
 
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {getAnnotationCategoryColors} from './annotationCategoryColors';
-import {AnnotationsChart} from './annotationsChart';
+import {AnnotationsChart, getAnnotationBucket} from './annotationsChart';
 import {AnnotationsList} from './annotationsList';
 import {
   useAnnotationListRows,
@@ -42,6 +44,11 @@ export function AnnotationsPanel({
 }: AnnotationsPanelProps) {
   const theme = useTheme();
   const organization = useOrganization();
+  const {since, until} = usePageFilterDates();
+  const timeRange = {start: since.getTime(), end: until.getTime()};
+  const [hoveredBucket, setHoveredBucket] = useState<number | null>(null);
+  const bucketOf = (item: AnnotationItem) =>
+    getAnnotationBucket(item.start, intervalToMilliseconds(interval), timeRange);
   const {
     filteredItems,
     rows,
@@ -97,6 +104,8 @@ export function AnnotationsPanel({
           items={filteredItems}
           colors={categoryColors}
           interval={interval}
+          timeRange={timeRange}
+          hoveredBucket={hoveredBucket}
         />
       </Container>
       <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
@@ -167,6 +176,7 @@ export function AnnotationsPanel({
             page={page}
             pageCount={pageCount}
             onPageChange={setPage}
+            onRowHover={item => setHoveredBucket(item ? bucketOf(item) : null)}
           />
         )}
       </Stack>

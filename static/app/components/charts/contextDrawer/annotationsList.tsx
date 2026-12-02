@@ -1,3 +1,4 @@
+import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
 
@@ -31,6 +32,7 @@ const COLUMNS: TableColumnConfig[] = [
 interface AnnotationsListProps {
   colors: AnnotationCategoryColors;
   onPageChange: (page: number) => void;
+  onRowHover: (item: AnnotationItem | null) => void;
   page: number;
   pageCount: number;
   rows: readonly AnnotationItem[];
@@ -42,6 +44,7 @@ export function AnnotationsList({
   page,
   pageCount,
   onPageChange,
+  onRowHover,
 }: AnnotationsListProps) {
   const {selection} = usePageFilters();
   const userTimezone = useTimezone();
@@ -53,9 +56,16 @@ export function AnnotationsList({
       <SimpleTable aria-label={t('Annotations')} columns={COLUMNS}>
         {rows.map(item => {
           const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
-          const Row = item.pinned ? PinnedRow : SimpleTable.Row;
           return (
-            <Row key={item.id}>
+            <AnnotationRow
+              key={item.id}
+              pinned={item.pinned ?? false}
+              tabIndex={0}
+              onMouseEnter={() => onRowHover(item)}
+              onMouseLeave={() => onRowHover(null)}
+              onFocus={() => onRowHover(item)}
+              onBlur={() => onRowHover(null)}
+            >
               <SimpleTable.RowCell>
                 <Tooltip title={label} skipWrapper>
                   <CategoryIcon
@@ -79,7 +89,7 @@ export function AnnotationsList({
                   <IconPin isSolid size="xs" variant="accent" aria-label={t('Pinned')} />
                 ) : null}
               </SimpleTable.RowCell>
-            </Row>
+            </AnnotationRow>
           );
         })}
       </SimpleTable>
@@ -116,7 +126,18 @@ function AnnotationDescription({
   }
 }
 
-// Placeholder treatment for pinned rows until the design settles.
-const PinnedRow = styled(SimpleTable.Row)`
-  background: ${p => p.theme.tokens.background.transparent.accent.muted};
+const AnnotationRow = styled(SimpleTable.Row, {
+  shouldForwardProp: prop => prop !== 'pinned',
+})<{pinned: boolean}>`
+  /* Placeholder treatment for pinned rows until the design settles */
+  ${p =>
+    p.pinned &&
+    css`
+      background: ${p.theme.tokens.background.transparent.accent.muted};
+    `}
+
+  &:hover,
+  &:focus-visible {
+    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
+  }
 `;
