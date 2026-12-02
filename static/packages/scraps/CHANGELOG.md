@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0
+
+### New Features ✨
+
+#### Scraps
+
+- Host the shadcn registry at scraps.sentry.dev by @natemoo-re with @sentry-junior in [#133298](https://github.com/getsentry/sentry/pull/133298)
+- Add ScrapsProvider and ThemeScope by @natemoo-re with @sentry-junior in [#133297](https://github.com/getsentry/sentry/pull/133297)
+- Ship theme.css with fonts, variables, and a reset by @natemoo-re with @sentry-junior in [#133293](https://github.com/getsentry/sentry/pull/133293)
+- Add a shadcn registry for Scraps theme tokens by @natemoo-re with @sentry-junior in [#133288](https://github.com/getsentry/sentry/pull/133288)
+- Invert light themes to the user's dark variant by @natemoo-re with @sentry-junior in [#133285](https://github.com/getsentry/sentry/pull/133285)
+- Add darkAshTheme and darkMidnightTheme by @natemoo-re with @sentry-junior in [#133137](https://github.com/getsentry/sentry/pull/133137)
+
+#### Other
+
+- (theme) Pass var() theme tokens to Emotion for theme variants by @natemoo-re with @sentry-junior in [#133139](https://github.com/getsentry/sentry/pull/133139)
+
 ## 0.7.0
 
 ### New Features ✨
