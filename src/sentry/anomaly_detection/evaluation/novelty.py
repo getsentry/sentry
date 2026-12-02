@@ -52,7 +52,8 @@ class NoveltyConfig:
 
     An episode is routine when similar episodes happen often on its series: at least once every
     max_days_between_similar days, with at least routine_confidence certainty. Otherwise it is
-    unusual. Similar means at least as big (or as long) as the episode divided by comparable.
+    unusual. Similar means moving in the same direction (up or down) and at least as big (or as
+    long) as the episode divided by comparable.
 
     How often similar episodes happen is estimated from two sources:
     - The series' own history: its similar episodes in the last lookback_days, divided by the
@@ -80,9 +81,9 @@ class NoveltyConfig:
     # max_days_between_similar apart before it calls an episode routine. Higher means fewer
     # episodes are called routine.
     routine_confidence: float = 0.8
-    # Which past episodes count as similar: those at least this episode's size (or duration)
-    # divided by this ratio. Bigger ones count too. At 1.5, past episodes of 2x and up count as
-    # similar to a 3x episode.
+    # Which past episodes count as similar: those in the same direction and at least this
+    # episode's size (or duration) divided by this ratio. Bigger ones count too. At 1.5, past
+    # episodes of 2x and up count as similar to a 3x episode, but 2x drops do not.
     comparable: float = 1.5
     # Assumed similar episodes per day before any peer has data. It counts as one extra day of
     # peer data in the pooled rate, so it fades as peers are observed. Big or long episodes are
@@ -179,8 +180,14 @@ class Novelty:
         default_rate = cfg.default_episodes_per_day
         if cutoff > 0:
             default_rate *= min(1.0, cfg.base_size / cutoff)
+        is_up = episode.peak_ratio >= 1
         return self._judge(
-            episode, t, lambda record: size_of(record.peak_ratio) >= cutoff, default_rate, size
+            episode,
+            t,
+            lambda record: (record.peak_ratio >= 1) == is_up
+            and size_of(record.peak_ratio) >= cutoff,
+            default_rate,
+            size,
         )
 
     def judge_duration(self, episode: Episode, minutes: float, t: datetime) -> Verdict:
@@ -190,10 +197,12 @@ class Novelty:
         default_rate = cfg.default_episodes_per_day
         if cutoff > 0:
             default_rate *= min(1.0, cfg.base_minutes / cutoff)
+        is_up = episode.peak_ratio >= 1
         return self._judge(
             episode,
             t,
-            lambda record: self.observed_duration(record, t) >= cutoff,
+            lambda record: (record.peak_ratio >= 1) == is_up
+            and self.observed_duration(record, t) >= cutoff,
             default_rate,
             size_of(episode.peak_ratio),
             lasting_minutes=minutes,

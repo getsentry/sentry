@@ -220,3 +220,28 @@ def test_gaps_do_not_count_as_quiet_history_or_episode_duration() -> None:
 
     assert verdict.observed_days == pytest.approx(5 / 1440)
     assert verdict.similar == 0
+
+
+def test_episodes_in_the_other_direction_are_not_similar() -> None:
+    novelty = Novelty()
+    observe_window(novelty, FLAPPY, T0, T0 + timedelta(days=4))
+    for i in range(30):
+        start = T0 + timedelta(minutes=144 * i)
+        drop = _episode(FLAPPY, start, 1 / 9)
+        drop.ended_at = start + 60 * MINUTE
+        novelty.record(drop)
+    t = T0 + timedelta(days=3)
+
+    routine_drop = novelty.judge(_episode(FLAPPY, t, 1 / 9), 9.0, t)
+    assert not routine_drop.unusual
+    assert routine_drop.similar == 30
+
+    # Daily 9x drops say nothing about how often the series spikes 9x.
+    spike = _episode(FLAPPY, t, 9.0)
+    by_size = novelty.judge(spike, 9.0, t)
+    assert by_size.unusual
+    assert by_size.similar == 0
+
+    by_duration = novelty.judge_duration(spike, 60, t + 60 * MINUTE)
+    assert by_duration.unusual
+    assert by_duration.similar == 0
