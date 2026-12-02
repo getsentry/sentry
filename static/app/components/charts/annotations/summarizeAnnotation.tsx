@@ -10,10 +10,8 @@ import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 
-import {
-  TIMESERIES_ANNOTATION_TYPE_LABELS,
-  type TimeseriesAnnotation,
-} from './timeseriesAnnotation';
+import {ANNOTATION_CATEGORIES} from './kinds';
+import type {TimeseriesAnnotation} from './timeseriesAnnotation';
 import type {AnnotationItem} from './types';
 
 const SEVERITY_TAGS: Record<
@@ -50,15 +48,16 @@ export function summarizeAnnotation(item: AnnotationItem): AnnotationSummary {
     case 'timeseriesAnnotation': {
       const severity = item.severity ? SEVERITY_TAGS[item.severity] : undefined;
       return {
-        heading: item.annotationType
-          ? TIMESERIES_ANNOTATION_TYPE_LABELS[item.annotationType]
-          : t('Change'),
+        heading: ANNOTATION_CATEGORIES[item.category].label,
         description: item.title,
         tag: severity ? <Tag variant={severity.variant}>{severity.label}</Tag> : null,
       };
     }
     case 'release':
-      return {heading: t('Release'), description: item.title};
+      return {
+        heading: ANNOTATION_CATEGORIES[item.category].label,
+        description: item.title,
+      };
     case 'flag':
       return {
         heading: item.title,

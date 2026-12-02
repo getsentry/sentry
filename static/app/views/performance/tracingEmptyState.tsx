@@ -1,4 +1,4 @@
-import {type ReactNode, useEffect} from 'react';
+import {type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {createSerializer, parseAsInteger, parseAsString} from 'nuqs';
 import {useStore} from 'zustand';
@@ -21,10 +21,7 @@ import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingSt
 import {useLoadGettingStarted} from 'sentry/components/onboarding/gettingStartedDoc/utils/useLoadGettingStarted';
 import {ManualSetupSteps} from 'sentry/components/productEmptyState/manualSetupSteps';
 import {ProductEmptyState} from 'sentry/components/productEmptyState/productEmptyState';
-import {
-  withoutPerformanceSupport,
-  withPerformanceOnboarding,
-} from 'sentry/data/platformCategories';
+import {withoutPerformanceSupport} from 'sentry/data/platformCategories';
 import {otherPlatform, allPlatforms as platforms} from 'sentry/data/platforms';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -37,6 +34,7 @@ import {Tab} from 'sentry/views/explore/hooks/useTab';
 
 import {traceAnalytics} from './traceDetails/traceAnalytics';
 import {useFirstTrace} from './useFirstTrace';
+import {useTrackTracingOnboardingViewed} from './useTrackTracingOnboardingViewed';
 
 const TRACING_BENEFITS = [
   t('See related errors, logs, replays, and metrics alongside each trace'),
@@ -154,7 +152,11 @@ function TracingManualSetup({
       <DocsFallback
         href={TRACE_EXPLORER_DOCS_URL}
         onClick={() =>
-          traceAnalytics.trackPerformanceSetupDocsViewed(organization, platformId)
+          traceAnalytics.trackPerformanceSetupDocsViewed(organization, {
+            platform: platformId,
+            project_id: project.id,
+            variant: 'agent_handoff',
+          })
         }
       >
         {tct('Read the docs to instrument tracing in your [platform] project', {
@@ -220,17 +222,14 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
     productType: 'performance',
   });
 
-  useEffect(() => {
-    if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
-      return;
-    }
-    traceAnalytics.trackTracingOnboarding(
-      organization,
-      currentPlatform.id,
-      !noPerformanceSupport,
-      withPerformanceOnboarding.has(currentPlatform.id)
-    );
-  }, [currentPlatform, isLoading, dsn, projectKeyId, organization, noPerformanceSupport]);
+  useTrackTracingOnboardingViewed({
+    currentPlatform,
+    isReady: !isLoading && !!dsn && !!projectKeyId,
+    organization,
+    project,
+    supportsPerformance: !noPerformanceSupport,
+    variant: 'agent_handoff',
+  });
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -239,10 +238,16 @@ export function TracingEmptyState({organization, project, onFirstTraceReady}: Pr
   if (noPerformanceSupport) {
     const {platformName, platformId} = getPlatformLabels(project, currentPlatform);
     return (
-      <Container column="1 / -1" border="primary" radius="xl" padding="2xl">
+      <Container column="1 / -1" borderColor="primary" radius="xl" padding="2xl">
         <DocsFallback
           href={PLATFORM_DOCS_URL}
-          onClick={() => traceAnalytics.trackPlatformDocsViewed(organization, platformId)}
+          onClick={() =>
+            traceAnalytics.trackPlatformDocsViewed(organization, {
+              platform: platformId,
+              project_id: project.id,
+              variant: 'agent_handoff',
+            })
+          }
         >
           {tct(
             'Fiddlesticks. Performance isn\u2019t available for your [platform] project yet but we\u2019re definitely still working on it. Stay tuned.',

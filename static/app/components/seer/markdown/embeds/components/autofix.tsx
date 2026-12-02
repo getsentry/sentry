@@ -23,11 +23,13 @@ import {
   getAutofixArtifactFromSection,
   getOrderedAutofixSections,
   getOutOfCreditsStep,
+  getSingleRunStop,
   isCodeChangesArtifact,
   isPullRequestsArtifact,
   isPullRequestsSection,
   isCodeChangesSection,
   isRootCauseArtifact,
+  isRootCauseSection,
   isSingleRunAutofix,
   isSolutionArtifact,
   useExplorerAutofix,
@@ -37,6 +39,7 @@ import {
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {useRefreshAutofixProgressQueries} from 'sentry/components/events/autofix/useRefreshAutofixProgressQueries';
 import {ArtifactDetails} from 'sentry/components/events/autofix/v3/artifactDetails';
+import {SingleRunStopNotice} from 'sentry/components/events/autofix/v3/singleRunStopNotice';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   useAutofixChat,
@@ -44,8 +47,8 @@ import {
 } from 'sentry/components/seer/autofixChatContext';
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
 import {
+  getRefusedRetryTooltip,
   getStoppedPRsMessage,
-  OUT_OF_CREDITS_RETRY_TOOLTIP,
   getStoppedStepMessage,
 } from 'sentry/components/seer/outOfCredits/messages';
 import {SeerOutOfCreditsCta} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
@@ -356,7 +359,9 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
     !!codeChangesSection &&
     getOutOfCreditsStep(codeChangesSection) === 'pr_iteration';
 
-  return (
+  const stop = section && isRootCauseSection(section) ? getSingleRunStop(section) : null;
+
+  const block = (
     <AutofixBlock id={id} shortId={shortId} step={step}>
       <Stack gap="lg">
         <AutofixRefBody
@@ -397,7 +402,7 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
                 tooltipProps={{
                   title:
                     prFailedForCredits && !creditCheck.hasEnoughCredits
-                      ? OUT_OF_CREDITS_RETRY_TOOLTIP
+                      ? getRefusedRetryTooltip(creditCheck.denialReason)
                       : undefined,
                 }}
               >
@@ -418,6 +423,17 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
         )}
       </Stack>
     </AutofixBlock>
+  );
+
+  if (!stop || !section) {
+    return block;
+  }
+
+  return (
+    <Stack gap="md">
+      {defined(getAutofixArtifactFromSection(section)) && block}
+      <SingleRunStopNotice stop={stop} />
+    </Stack>
   );
 }
 

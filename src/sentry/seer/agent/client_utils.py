@@ -93,6 +93,8 @@ class AgentChatRequest(TypedDict):
     query: str
     run_id: int | None
     insert_index: int | None
+    retry_block_id: NotRequired[str]
+    retry_input_revision: NotRequired[int]
     on_page_context: str | None
     external_idempotency_key: NotRequired[str]
     page_name: NotRequired[str | None]
@@ -135,9 +137,7 @@ class AgentRunOptions(TypedDict):
     enable_assisted_query_code_mode: NotRequired[bool]
     enable_frontend_code_search: NotRequired[bool | None]
     is_context_engine_enabled: NotRequired[bool]
-    enable_bash_mode: NotRequired[bool]
     enable_coding: NotRequired[bool]
-    enable_pr_context_tools: NotRequired[bool]
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]

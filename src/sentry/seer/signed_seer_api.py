@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote, urlencode, urlparse
@@ -442,6 +442,11 @@ class SupergroupsGetByGroupIdsRequest(TypedDict):
     group_ids: list[int]
 
 
+class SupergroupsDeleteByGroupIdsRequest(TypedDict):
+    project_id: int
+    group_ids: Sequence[int]
+
+
 class SupergroupDetailData(TypedDict):
     id: int
     title: str
@@ -566,6 +571,16 @@ def make_supergroups_get_by_group_ids_request(
     )
 
 
+def make_supergroups_delete_by_group_ids_request(
+    body: SupergroupsDeleteByGroupIdsRequest,
+) -> BaseHTTPResponse:
+    return make_signed_seer_api_request(
+        seer_autofix_default_connection_pool,
+        "/v0/issues/supergroups/delete-by-group-ids",
+        body=orjson.dumps(body),
+    )
+
+
 def make_service_map_update_request(
     body: ServiceMapUpdateRequest,
     timeout: int | float | None = None,
@@ -662,7 +677,7 @@ def make_agent_conversations_request(
     agent: str,
     conversation_id: str | None = None,
     *,
-    messages: bool = False,
+    suffix: Literal["messages", "cancel"] | None = None,
     query: dict[str, str] | None = None,
     body: dict[str, Any] | None = None,
     timeout: int | float | None = None,
@@ -674,9 +689,9 @@ def make_agent_conversations_request(
     if conversation_id is not None:
         path += f"{quote(conversation_id, safe='')}/"
         metrics_endpoint += ":conversation_id/"
-    if messages:
-        path += "messages/"
-        metrics_endpoint += "messages/"
+    if suffix is not None:
+        path += f"{suffix}/"
+        metrics_endpoint += f"{suffix}/"
     if query:
         path += f"?{urlencode(query)}"
     return make_signed_seer_api_request(

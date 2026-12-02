@@ -3,23 +3,26 @@ from unittest.mock import MagicMock, patch
 
 from django.utils import timezone
 
+from sentry.issues.action_log.types import GroupActionType, ImpactAssessmentAction
 from sentry.models.activity import Activity, ActivityIntegration
 from sentry.models.group import Group
 from sentry.models.groupassignee import GroupAssignee
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunType
 from sentry.seer.smart_assignment.models import SEER_FEATURE_ID, SmartAssignmentScore
 from sentry.seer.smart_assignment.scoring import record_prediction
-from sentry.seer.smart_assignment.trigger import trigger_smart_assignment
+from sentry.seer.smart_assignment.trigger import (
+    trigger_smart_assignment,
+    trigger_smart_assignment_for_impact,
+)
 from sentry.testutils.cases import TestCase
 from sentry.types.activity import ActivityType
 
 CLIENT_PATH = "sentry.seer.smart_assignment.trigger.SeerAgentClient"
 SCORING_METRICS_PATH = "sentry.seer.smart_assignment.scoring.metrics"
 
-RUN_FLAG = "organizations:seer-smart-assignment-run"
 SEER_ADDED = "organizations:seer-added"
 SEAT_BASED_SEER = "organizations:seat-based-seer-enabled"
-RUN_FEATURES = [RUN_FLAG, SEER_ADDED]
+RUN_FEATURES = [SEER_ADDED]
 
 SEER_START_ACTIVITY_TYPES = (
     ActivityType.SEER_RCA_STARTED,
@@ -82,6 +85,14 @@ class TriggerSmartAssignmentTest(TestCase):
             group=self.group, type=activity_type.value, user_id=user_id, data=data or {}
         )
 
+    def _impact(self, score: float | None) -> ImpactAssessmentAction:
+        return ImpactAssessmentAction(
+            score=score,
+            description="Users cannot check out.",
+            citations=[],
+            source_event_id="a" * 32,
+        )
+
     def _seer_started(self) -> Activity:
         return self._activity(ActivityType.SEER_RCA_STARTED)
 
@@ -134,28 +145,16 @@ class TriggerSmartAssignmentTest(TestCase):
         assert "actual_assignee_user_id" not in mirrors[0].extras
 
     @patch(CLIENT_PATH)
-    def test_flag_disabled_is_noop(self, mock_client_cls: MagicMock) -> None:
-        with self.feature(SEER_ADDED):
-            trigger_smart_assignment(
-                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
-            )
-        assert self._mirrors() == []
-        mock_client_cls.return_value.start_feature_run.assert_not_called()
-
-    @patch(CLIENT_PATH)
     def test_no_seer_customer_flag_is_noop(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
-        with self.feature(RUN_FLAG):
-            trigger_smart_assignment(
-                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
-            )
+        trigger_smart_assignment(self.group, ActivityType.SEER_RCA_STARTED, self._seer_started())
         assert self._mirrors() == []
         mock_client_cls.return_value.start_feature_run.assert_not_called()
 
     @patch(CLIENT_PATH)
     def test_dispatches_with_seat_based_seer(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
-        with self.feature([RUN_FLAG, SEAT_BASED_SEER]):
+        with self.feature(SEAT_BASED_SEER):
             trigger_smart_assignment(
                 self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
             )
@@ -626,4 +625,49 @@ class TriggerSmartAssignmentTest(TestCase):
             )
 
         assert self._mirrors() == []
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact(self, mock_client_cls: MagicMock) -> None:
+        self._wire_client(mock_client_cls)
+        other_group = self.create_group()
+        with (
+            self.feature(RUN_FEATURES),
+            self.options({"seer.smart_assignment.min_impact_score": 80.0}),
+        ):
+            trigger_smart_assignment_for_impact(self.group, self._impact(79))
+            mock_client_cls.return_value.start_feature_run.assert_not_called()
+            trigger_smart_assignment_for_impact(self.group, self._impact(80))
+            trigger_smart_assignment_for_impact(other_group, self._impact(85.0))
+
+        mirrors = self._mirrors() + self._mirrors(other_group)
+        assert len(mirrors) == 2
+        for mirror in mirrors:
+            assert mirror.extras["trigger"] == GroupActionType.IMPACT_ASSESSMENT.name
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact_requires_seer(self, mock_client_cls: MagicMock) -> None:
+        with self.feature({SEER_ADDED: False, SEAT_BASED_SEER: False}):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact_checks_existing(self, mock_client_cls: MagicMock) -> None:
+        self._mirror(trigger=ActivityType.SEER_RCA_STARTED.name)
+        with self.feature(RUN_FEATURES):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_smart_assignment_for_impact_checks_rate_limits(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        with (
+            self.feature(RUN_FEATURES),
+            self.options({"seer.smart_assignment.max_dispatches_per_org_per_day": 0}),
+        ):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
         mock_client_cls.return_value.start_feature_run.assert_not_called()
