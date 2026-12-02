@@ -172,6 +172,7 @@ export function StacktraceLinkModal({
       const message =
         firstMessage(errorJson?.sourceUrl) ??
         firstMessage(errorJson?.nonFieldErrors) ??
+        (typeof errorJson?.detail === 'string' ? errorJson.detail : undefined) ??
         t('Unable to save configuration');
       toast.error(
         message === 'Could not find repo'

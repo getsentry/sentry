@@ -230,6 +230,37 @@ describe('StacktraceLinkModal', () => {
     );
   });
 
+  it('shows the detail message when the mapping cannot be derived', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${org.slug}/${project.slug}/repo-path-parsing/`,
+      method: 'POST',
+      body: {detail: 'Could not determine code mapping from provided paths'},
+      statusCode: 400,
+    });
+
+    renderGlobalModal();
+    act(() =>
+      openModal(modalProps => (
+        <StacktraceLinkModal
+          {...modalProps}
+          filename={filename}
+          closeModal={closeModal}
+          integrations={[integration]}
+          organization={org}
+          project={project}
+          onSubmit={onSubmit}
+        />
+      ))
+    );
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'File URL'}), sourceUrl);
+    await userEvent.click(screen.getByRole('button', {name: 'Save mapping'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not determine code mapping from provided paths'
+    );
+    expect(closeModal).not.toHaveBeenCalled();
+  });
+
   it('displays suggestions from code mappings', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${org.slug}/derive-code-mappings/`,
