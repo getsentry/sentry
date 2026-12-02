@@ -125,10 +125,6 @@ New features should be gated behind a flag: register in `src/sentry/features/tem
 
 **Never include customer information in pull requests, commits, or code.** This covers organization slugs, user emails, account names, internal IDs tied to specific customers, support ticket details, and any other data that identifies a Sentry customer. Use anonymized or synthetic examples (`org-slug`, `user@example.com`) in PR descriptions, commit messages, code comments, tests, and fixtures. If a real identifier is needed for debugging, keep it in internal tooling (Slack, tickets, private notes)—not in the public git history.
 
-## ViewerContext Actors and Billing
-
-Use the actor that initiated the work and preserve it across tasks and service calls. **Currently all system scoped work is never billed to a customer**, even when its ViewerContext includes an organization or project. Customer-initiated work must retain its originating actor when it runs in the background. See [Viewer/Organization Context](src/AGENTS.md#viewerorganization-context) for all actor definitions and usage.
-
 ## Pull Requests
 
 Frontend (`static/`) and backend (`src/`, `tests/`) are **not atomically deployed**. A CI check enforces this.
