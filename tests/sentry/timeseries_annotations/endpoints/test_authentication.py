@@ -1,6 +1,9 @@
+from typing import cast
+
 import pytest
 from django.test import RequestFactory, override_settings
 from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.request import Request
 
 from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
@@ -19,7 +22,7 @@ class FiretowerRpcSignatureAuthenticationTest(TestCase):
         super().setUp()
         self.auth = FiretowerRpcSignatureAuthentication()
 
-    def _request(self, body: bytes = b'{"ok": true}'):
+    def _request(self, body: bytes = b'{"ok": true}') -> Request:
         return drf_request_from_request(
             RequestFactory().post("/test", data=body, content_type="application/json")
         )
@@ -31,7 +34,9 @@ class FiretowerRpcSignatureAuthenticationTest(TestCase):
         )
         request.META["HTTP_AUTHORIZATION"] = f"rpcsignature {signature}"
 
-        user, token = self.auth.authenticate(request)
+        result = self.auth.authenticate(request)
+        assert result is not None
+        user, token = result
         assert user.is_anonymous
         assert token == signature
 
@@ -47,6 +52,8 @@ class FiretowerRpcSignatureAuthenticationTest(TestCase):
 
 
 class _FakeRequest:
+    """Stand-in carrying only the two attributes the permission reads."""
+
     def __init__(self, auth: object, authenticator: object) -> None:
         self.auth = auth
         self.successful_authenticator = authenticator
@@ -57,6 +64,11 @@ class FiretowerRpcPermissionTest(TestCase):
         permission = FiretowerRpcPermission()
         firetower = FiretowerRpcSignatureAuthentication()
 
-        assert permission.has_permission(_FakeRequest(None, firetower), object()) is False
-        assert permission.has_permission(_FakeRequest("token", firetower), object()) is True
-        assert permission.has_permission(_FakeRequest("token", object()), object()) is False
+        def check(auth: object, authenticator: object) -> bool:
+            return permission.has_permission(
+                cast(Request, _FakeRequest(auth, authenticator)), object()
+            )
+
+        assert check(None, firetower) is False
+        assert check("token", firetower) is True
+        assert check("token", object()) is False
