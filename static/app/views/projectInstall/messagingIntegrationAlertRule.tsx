@@ -1,10 +1,13 @@
 import {useMemo} from 'react';
 import styled from '@emotion/styled';
+import {IconWarning} from '@sentry/icons/warning';
 
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Select, type SelectValue} from '@sentry/scraps/select';
+import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {FormField} from 'sentry/components/forms/formField';
 import {t} from 'sentry/locale';
+import {pulse} from 'sentry/styles/animations';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -140,8 +143,6 @@ type ChannelSelectProps = {
  * The creatable channel picker, shared by both layouts. The Slack API returns
  * at most 1000 channels, so it stays creatable to let users enter one that is
  * not in the results.
- *
- * @public Consumed by the SCM layout in a downstream PR.
  */
 export function ChannelSelect({
   autoFocus,
@@ -209,7 +210,14 @@ export function MessagingIntegrationAlertRule(props: IssueAlertNotificationProps
   }
 
   return (
-    <Rule>
+    <Flex
+      wrap="wrap"
+      align="center"
+      gap="md"
+      padding="md"
+      background="secondary"
+      radius="md"
+    >
       {providerDetails[provider as keyof typeof providerDetails]?.makeSentence({
         providerName: (
           <InlineSelectControl
@@ -230,34 +238,49 @@ export function MessagingIntegrationAlertRule(props: IssueAlertNotificationProps
           />
         ),
         target: (
-          <ChannelField name="channel" error={channelError} inline={false}>
-            {() => (
-              <InlineChannelSelect
-                provider={provider}
-                options={channelOptions}
-                value={channel}
-                isLoading={isChannelLoading}
-                disabled={!integration}
-                onChange={onChannelChange}
-                onCreateOption={onCreateChannel}
-              />
-            )}
+          <ChannelField error={channelError}>
+            <InlineChannelSelect
+              provider={provider}
+              options={channelOptions}
+              value={channel}
+              isLoading={isChannelLoading}
+              disabled={!integration}
+              onChange={onChannelChange}
+              onCreateOption={onCreateChannel}
+            />
           </ChannelField>
         ),
       })}
-    </Rule>
+    </Flex>
   );
 }
 
-const Rule = styled('div')`
-  padding: ${p => p.theme.space.md};
-  background-color: ${p => p.theme.tokens.background.secondary};
-  border-radius: ${p => p.theme.radius.md};
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: ${p => p.theme.space.md};
-`;
+/**
+ * Shows the channel select with its validation error the way Scraps form
+ * fields do: a warning icon beside the control, with the message in a tooltip.
+ * The channel lives in hook state rather than a form, so nothing registers as
+ * a form field.
+ */
+export function ChannelField({
+  children,
+  error,
+}: {
+  children: React.ReactNode;
+  error: string | undefined;
+}) {
+  return (
+    <Flex align="center" gap="sm">
+      <Container flex={1} minWidth={0}>
+        {children}
+      </Container>
+      {error ? (
+        <Tooltip position="bottom" title={error} forceVisible skipWrapper>
+          <PulsingIconWarning variant="danger" size="sm" />
+        </Tooltip>
+      ) : null}
+    </Flex>
+  );
+}
 
 const InlineSelectControl = styled(Select)`
   width: 180px;
@@ -268,7 +291,6 @@ const InlineChannelSelect = styled(ChannelSelect)`
   min-width: 220px;
 `;
 
-/** @public Consumed by the SCM layout in a downstream PR. */
-export const ChannelField = styled(FormField)`
-  padding: 0;
+const PulsingIconWarning = styled(IconWarning)`
+  animation: ${pulse(1.15)} 1s ease infinite;
 `;

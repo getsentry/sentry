@@ -78,26 +78,16 @@ export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Prop
           />
         ),
         target: (
-          // flexibleControlStateSize collapses the (empty) control-state column
-          // that otherwise reserves a fixed 24px, so the full-width select can
-          // fill the row.
-          <ChannelField
-            name="channel"
-            error={channelError}
-            inline={false}
-            flexibleControlStateSize
-          >
-            {() => (
-              <FullWidthChannelSelect
-                provider={provider}
-                options={channelOptions}
-                value={channel}
-                isLoading={isChannelLoading}
-                disabled={!integration}
-                onChange={onChannelChange}
-                onCreateOption={onCreateChannel}
-              />
-            )}
+          <ChannelField error={channelError}>
+            <FullWidthChannelSelect
+              provider={provider}
+              options={channelOptions}
+              value={channel}
+              isLoading={isChannelLoading}
+              disabled={!integration}
+              onChange={onChannelChange}
+              onCreateOption={onCreateChannel}
+            />
           </ChannelField>
         ),
       })}
