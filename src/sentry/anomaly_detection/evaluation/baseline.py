@@ -39,31 +39,54 @@ def offset_for(key: SeriesKey) -> float:
 
 @dataclass
 class BaselineConfig:
-    """Tuning for a minute's expected value and band.
+    """Tuning for a minute's expected value and the band of values treated as normal.
 
-    The expected value is the hour's seasonal shape times the series' recent level: the
-    median of value / shape over the window before the minute. The band is
-    expected * e^(+-k * sigma) in log space, where sigma is the robust spread of the
-    window's log residuals around the level.
+    Expected value: the series' recent level, adjusted for time of day. Each minute in the
+    window before t is divided by its hour's seasonal shape (how busy that hour usually is,
+    see inputs.shapes), which puts busy and quiet hours on the same footing. The median of
+    those adjusted values is the level, and the level times t's own shape is the expected
+    value. Example: the level is 100 and t's hour is usually 1.5x busier, so 150 is expected.
+
+    Band: how far a value may stray from expected before it counts as a deviation. Distance
+    is measured as a ratio rather than a difference (that is, in log space): doubling means
+    the same on a series at 10/min as on one at 10,000/min, and a band of 2x spans
+    expected / 2 to expected * 2.
+
+    sigma: the series' normal minute-to-minute noise, as a ratio. 0.1 means a typical minute
+    strays about 10% from the level. It is measured over the same window, from each minute's
+    distance to the level, using the median distance (scaled by MAD_TO_SIGMA to be comparable
+    to a standard deviation) so a few outliers do not inflate it. Mostly-zero rates measure
+    it differently, see _estimate_band.
+
+    The band spans k sigmas each way: expected * e^(-k * sigma) to expected * e^(k * sigma).
+    A value's z-score (ExpectedValue.zscore) is how many sigmas it sits from expected, so a
+    value on the band's edge scores +-k.
     """
 
-    # Minutes before the evaluated minute that fit the level and sigma.
+    # How many minutes before t to learn the level and sigma from.
     window_min: int = 60
-    # Fewest usable minutes that produce an expected value. With fewer, expected() returns
-    # None, so a new or sparse series is not judged against a level fitted to a few points.
+    # Fewest usable minutes needed for an expected value. With fewer, expected() returns
+    # None, so a new or sparse series is not judged against a guess from a handful of points.
     min_points: int = 10
-    # Points at which the band stops widening for a short history. Below it, sigma is
-    # scaled by sqrt(full_points / points).
+    # Minutes of history at which the band reaches its normal width. A shorter history is a
+    # less certain estimate, so sigma is widened by sqrt(full_points / points): 1.7x at 10
+    # points, 1x from 30 on.
     full_points: int = 30
-    # Smallest sigma, in natural-log units: e^0.1 is about a 10% change. Keeps a very steady
-    # series from flagging routine jitter. Stored shapes step by 4.4%, inside this floor.
+    # Smallest allowed sigma. Without it a very steady series gets a band so tight that
+    # routine jitter is flagged. At 0.1 and k = 4, the narrowest band is roughly expected / 1.5
+    # to expected * 1.5. Stored shapes are rounded to 4.4% steps, well inside this floor, so
+    # shape rounding alone does not look like a deviation.
     sigma_floor: float = 0.1
-    # Band half-width in sigmas. A value on the band's edge has a z-score of +-k.
+    # Band width, in sigmas each way from expected. Larger k means a wider band and fewer
+    # flags. A value exactly on the band's edge has a z-score of +-k.
     k: float = 4.0
-    # How far before the window, in minutes, to look for minutes that replace excluded
-    # (flagged) ones, so an ongoing change does not pull the level toward itself.
-    # Replacements never precede the stored shapes' first hour. Once a change outlasts this
-    # reach, the window runs short of points and there is no expected value.
+    # Minutes already flagged as anomalous (excluded_minutes) are left out of the window, so
+    # an ongoing incident does not drag the level toward itself and hide its own
+    # continuation. Each one is replaced by the nearest unflagged minute before the window,
+    # searching at most this far back (25 hours). When the series has stored shapes, the
+    # search also stops at their first hour, since earlier minutes have no shape to adjust
+    # them by. Once an incident outlasts this reach, too few minutes remain and there is no
+    # expected value.
     reach_back_min: int = 25 * 60
 
 
