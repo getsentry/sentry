@@ -73,6 +73,8 @@ interface ChatModelPicks {
   last_model_selection: ChatModelSelection | null;
 }
 
+const PICK_MUTATION_KEY = ['seer-chat-model-pick'];
+
 const CHAT_MODEL_SELECTION_URL =
   '/organizations/$organizationIdOrSlug/seer/chat-model-selection/';
 
@@ -94,8 +96,10 @@ interface ChatModelSelectionState {
    * mid-chat would bill most of the cached conversation again.
    */
   readOnly: boolean;
-  /** What the picker shows, and what a new chat's first message sends. */
+  /** What the picker shows. Undefined for a new chat until the user's picks load. */
   selection: ChatModelSelection | undefined;
+  /** What the next message sends: a new chat's pick. A started chat keeps its model. */
+  sentSelection: ChatModelSelection | undefined;
   /**
    * Stores a hand pick as the user's last pick, which new chats start on. Null picks the
    * default and clears the last pick.
@@ -116,12 +120,12 @@ export function useChatModelSelection({
   runSelection,
   isSending,
 }: {
-  /** Whether a message is on its way. A new chat's first message locks its model. */
+  /** Whether a new chat's first message is on its way, which locks its model. */
   isSending: boolean;
   runId: SeerExplorerRunId | null;
   /** Whether the open run is a chat. Undefined until it loads. */
   runIsChat: boolean | undefined;
-  /** The open chat's model and effort, from its run state. Undefined until it loads. */
+  /** The open chat's model and effort. Undefined until we know them. */
   runSelection: ChatModelSelection | null | undefined;
 }): ChatModelSelectionState | null {
   const organization = useOrganization({allowNull: true});
@@ -129,7 +133,12 @@ export function useChatModelSelection({
   const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
+  // An earlier pick's response would overwrite a later pick, which a new chat's first
+  // message may be about to send.
+  const isLatestPick = () =>
+    queryClient.isMutating({mutationKey: PICK_MUTATION_KEY}) === 1;
   const {mutate: storePick} = useMutation({
+    mutationKey: PICK_MUTATION_KEY,
     // One at a time, so the last pick is the one stored.
     scope: {id: 'seer-chat-model-pick'},
     mutationFn: (params: {orgSlug: string; selection: ChatModelSelection | null}) =>
@@ -140,14 +149,28 @@ export function useChatModelSelection({
         }),
         data: {model_selection: params.selection},
       }),
-    onSuccess: picks =>
-      queryClient.setQueryData(options.queryKey, previous => ({
-        json: picks,
-        headers: previous?.headers ?? {},
-      })),
+    onMutate: async ({selection}) => {
+      // A refetch that lands after the pick would undo it.
+      await queryClient.cancelQueries({queryKey: options.queryKey});
+      queryClient.setQueryData(options.queryKey, previous =>
+        previous
+          ? {...previous, json: {...previous.json, last_model_selection: selection}}
+          : previous
+      );
+    },
+    onSuccess: picks => {
+      if (isLatestPick()) {
+        queryClient.setQueryData(options.queryKey, previous => ({
+          json: picks,
+          headers: previous?.headers ?? {},
+        }));
+      }
+    },
     onError: () => {
       toast.error(t('Failed to save your model pick'));
-      queryClient.invalidateQueries({queryKey: options.queryKey});
+      if (isLatestPick()) {
+        queryClient.invalidateQueries({queryKey: options.queryKey});
+      }
     },
   });
 
@@ -157,21 +180,16 @@ export function useChatModelSelection({
   ) {
     return null;
   }
+  const selection =
+    runId === null
+      ? data && (data.last_model_selection ?? data.default_model_selection)
+      : (runSelection ?? undefined);
   return {
-    // A chat this panel just created shows what its first message sent until its state loads.
-    selection:
-      (runId === null ? undefined : runSelection) ??
-      (data && (data.last_model_selection ?? data.default_model_selection)),
+    selection,
+    sentSelection: runId === null ? selection : undefined,
     defaultSelection: data?.default_model_selection,
     followsDefault: runId === null && data?.last_model_selection === null,
     readOnly: runId !== null || isSending,
-    setSelection: selection => {
-      queryClient.setQueryData(options.queryKey, previous =>
-        previous
-          ? {...previous, json: {...previous.json, last_model_selection: selection}}
-          : previous
-      );
-      storePick({orgSlug: organization.slug, selection});
-    },
+    setSelection: picked => storePick({orgSlug: organization.slug, selection: picked}),
   };
 }

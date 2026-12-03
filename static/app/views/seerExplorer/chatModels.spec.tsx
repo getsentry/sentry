@@ -9,6 +9,12 @@ import {useChatModelSelection} from './chatModels';
 const SONNET_MEDIUM = {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const;
 const OPUS_HIGH = {model: 'opus-5.5', reasoning_effort: 'high'} as const;
 const HAIKU_LOW = {model: 'haiku-5.5', reasoning_effort: 'low'} as const;
+const NEW_CHAT = {
+  runId: null,
+  runIsChat: undefined,
+  runSelection: undefined,
+  isSending: false,
+} as const;
 
 describe('useChatModelSelection', () => {
   const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
@@ -24,18 +30,12 @@ describe('useChatModelSelection', () => {
       body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
     });
 
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: null,
-          runIsChat: undefined,
-          runSelection: undefined,
-          isSending: false,
-        }),
-      {organization}
-    );
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
 
     await waitFor(() => expect(result.current?.selection).toEqual(SONNET_MEDIUM));
+    expect(result.current?.sentSelection).toEqual(SONNET_MEDIUM);
     expect(result.current?.followsDefault).toBe(true);
     expect(result.current?.defaultSelection).toEqual(SONNET_MEDIUM);
     expect(result.current?.readOnly).toBe(false);
@@ -60,6 +60,7 @@ describe('useChatModelSelection', () => {
 
     await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
     expect(result.current?.selection).toEqual(OPUS_HIGH);
+    expect(result.current?.sentSelection).toBeUndefined();
     expect(result.current?.followsDefault).toBe(false);
     expect(result.current?.readOnly).toBe(true);
   });
@@ -75,16 +76,9 @@ describe('useChatModelSelection', () => {
       body: {last_model_selection: OPUS_HIGH, default_model_selection: SONNET_MEDIUM},
     });
 
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: null,
-          runIsChat: undefined,
-          runSelection: undefined,
-          isSending: false,
-        }),
-      {organization}
-    );
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
     await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
 
     act(() => result.current?.setSelection(OPUS_HIGH));
@@ -110,16 +104,9 @@ describe('useChatModelSelection', () => {
       body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
     });
 
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: null,
-          runIsChat: undefined,
-          runSelection: undefined,
-          isSending: false,
-        }),
-      {organization}
-    );
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
     await waitFor(() => expect(result.current?.selection).toEqual(HAIKU_LOW));
 
     act(() => result.current?.setSelection(null));
@@ -142,16 +129,9 @@ describe('useChatModelSelection', () => {
     });
     MockApiClient.addMockResponse({url, method: 'PUT', statusCode: 500});
 
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: null,
-          runIsChat: undefined,
-          runSelection: undefined,
-          isSending: false,
-        }),
-      {organization}
-    );
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
     await waitFor(() => expect(result.current?.selection).toEqual(HAIKU_LOW));
 
     act(() => result.current?.setSelection(OPUS_HIGH));
@@ -162,6 +142,44 @@ describe('useChatModelSelection', () => {
     await waitFor(() => expect(result.current?.selection).toEqual(HAIKU_LOW));
   });
 
+  it("keeps the latest pick while an earlier pick's store finishes", async () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+    });
+    MockApiClient.addMockResponse({
+      url,
+      method: 'PUT',
+      match: [MockApiClient.matchData({model_selection: OPUS_HIGH})],
+      body: {last_model_selection: OPUS_HIGH, default_model_selection: SONNET_MEDIUM},
+    });
+    let storeHaiku!: () => void;
+    const haikuStore = MockApiClient.addMockResponse({
+      url,
+      method: 'PUT',
+      match: [MockApiClient.matchData({model_selection: HAIKU_LOW})],
+      body: {last_model_selection: HAIKU_LOW, default_model_selection: SONNET_MEDIUM},
+      asyncDelay: new Promise<void>(resolve => {
+        storeHaiku = resolve;
+      }),
+    });
+
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization,
+    });
+    await waitFor(() => expect(result.current?.selection).toEqual(SONNET_MEDIUM));
+
+    act(() => {
+      result.current?.setSelection(OPUS_HIGH);
+      result.current?.setSelection(HAIKU_LOW);
+    });
+
+    await waitFor(() => expect(haikuStore).toHaveBeenCalled());
+    expect(result.current?.sentSelection).toEqual(HAIKU_LOW);
+    act(() => storeHaiku());
+    await waitFor(() => expect(result.current?.sentSelection).toEqual(HAIKU_LOW));
+  });
+
   it("locks a new chat's model once its first message is on its way", async () => {
     MockApiClient.addMockResponse({
       url,
@@ -169,34 +187,7 @@ describe('useChatModelSelection', () => {
     });
 
     const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: null,
-          runIsChat: undefined,
-          runSelection: undefined,
-          isSending: true,
-        }),
-      {organization}
-    );
-
-    await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
-    expect(result.current?.readOnly).toBe(true);
-  });
-
-  it('shows what a chat it just created started on until its state loads', async () => {
-    MockApiClient.addMockResponse({
-      url,
-      body: {last_model_selection: OPUS_HIGH, default_model_selection: SONNET_MEDIUM},
-    });
-
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: 'run-9',
-          runIsChat: true,
-          runSelection: undefined,
-          isSending: false,
-        }),
+      () => useChatModelSelection({...NEW_CHAT, isSending: true}),
       {organization}
     );
 
@@ -265,16 +256,9 @@ describe('useChatModelSelection', () => {
   });
 
   it('is null without token-billed Seer', () => {
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: null,
-          runIsChat: undefined,
-          runSelection: undefined,
-          isSending: false,
-        }),
-      {organization: OrganizationFixture()}
-    );
+    const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
+      organization: OrganizationFixture(),
+    });
 
     expect(result.current).toBeNull();
   });
