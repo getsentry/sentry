@@ -346,6 +346,7 @@ class OrganizationInboxIndexTest(APITestCase):
         response = self.get_success_response(self.organization.slug, exclude_subject_type="issue")
         assert response.data == []
 
+    @with_feature("organizations:investigations")
     def test_recipient_filter(self) -> None:
         items_by_recipient: dict[str, list[str]] = {"team": [], "user": []}
         pr_ready_data = IssuePRReadyForReviewData(
@@ -481,6 +482,21 @@ class OrganizationInboxIndexTest(APITestCase):
         assert [entry["id"] for entry in response.data] == [str(item.id)]
         assert response.data[0]["subject"]["title"] == self.group.title
         assert response.data[0]["latestEvent"]["actor"]["id"] == str(self.user.id)
+
+    def test_omits_issues_in_inaccessible_projects(self) -> None:
+        organization = self.create_organization(flags=0)
+        project = self.create_project(organization=organization)
+        group = self.create_group(project=project)
+        member = self.create_user()
+        self.create_member(organization=organization, user=member, role="member", teams=[])
+        item = self.create_inbox_item(
+            organization=organization, user=member, subject_id=str(group.id)
+        )
+        self.create_inbox_item_event(item, data={"assignment_source": None, "activity_id": 1})
+        self.login_as(member)
+
+        response = self.get_success_response(organization.slug)
+        assert response.data == []
 
     def test_read_requires_inbox_read(self) -> None:
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -668,7 +684,7 @@ class OrganizationInboxUpdateTest(APITestCase):
 
     @freeze_time()
     def test_mark_all_read_in_one_update(self) -> None:
-        items = [self.create_inbox_item(subject_id=str(index)) for index in range(3)]
+        items = [self.create_inbox_item(subject_id=str(self.create_group().id)) for _ in range(3)]
         for _ in range(2):
             self.create_inbox_item_event(
                 inbox_item=items[0], data={"assignment_source": None, "activity_id": 1}
