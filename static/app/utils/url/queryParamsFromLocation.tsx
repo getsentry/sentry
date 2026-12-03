@@ -8,7 +8,7 @@ export type QueryParamsValues<Parsers extends ParserMap> = inferParserType<Parse
 /**
  * Changes to apply to a page's query params.
  *  - `undefined` leaves a key as is
- *  - `null` removes it the key
+ *  - `null` removes the key
  *  - any other value overrides the key
  */
 export type QueryParamsUpdates<Parsers extends ParserMap> = {

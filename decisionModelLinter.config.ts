@@ -369,7 +369,6 @@ const frontend = {
         '**/__stories__/**',
         'static/app/utils/url/**',
         'static/app/utils/queryString.tsx',
-        'static/app/views/explore/queryParams/parsers.ts',
         'static/app/components/pageFilters/**',
         'static/app/router/legacy/**',
       ],
