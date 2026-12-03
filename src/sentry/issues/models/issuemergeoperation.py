@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
+from enum import Enum, auto
 from typing import Any, NamedTuple, Self
 from uuid import UUID, uuid4
 
@@ -15,6 +16,7 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
+from sentry.models.grouphash import GroupHash
 
 
 class OperationStatus(models.TextChoices):
@@ -22,6 +24,14 @@ class OperationStatus(models.TextChoices):
     RUNNING = "running"
     COMPLETE = "complete"
     NEEDS_ATTENTION = "needs_attention"
+
+
+class SnubaCompletion(Enum):
+    """What we learned about the historical event move from one check."""
+
+    PENDING = auto()
+    CONFIRMED = auto()
+    UNVERIFIABLE = auto()
 
 
 class OperationStep(models.TextChoices):
@@ -98,6 +108,20 @@ class BaseIssueOperation(DefaultFieldsModel):
         )
         return token if claimed else None
 
+    def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
+        """Only the first poll to advance this row should act on the result."""
+        return (
+            type(self)
+            .objects.filter(
+                project_id=self.project_id,
+                id=self.id,
+                status=OperationStatus.RUNNING,
+                step=OperationStep.WAIT_FOR_SNUBA,
+            )
+            .update(worker_token=None, lease_expires_at=None, date_updated=Now(), **fields)
+            == 1
+        )
+
     @contextmanager
     def apply_batch(
         self,
@@ -146,6 +170,26 @@ class IssueMergeOperation(BaseIssueOperation):
         app_label = "sentry"
         db_table = "sentry_issuemergeoperation"
 
+    def check_for_snuba_completion(self) -> SnubaCompletion:
+        from sentry.issues.merge_completion import merge_samples_on_destination
+
+        samples = self.sample_event_ids_by_source
+        # A null sample means the source had no retained events. A missing source
+        # means sampling never returned a result, so we cannot verify its move.
+        if not self.source_group_ids or samples.keys() != {
+            str(source_id) for source_id in self.source_group_ids
+        }:
+            return SnubaCompletion.UNVERIFIABLE
+        retained = [sample for sample in samples.values() if sample is not None]
+        if not retained or merge_samples_on_destination(
+            self.project, self.destination_group_id, retained
+        ):
+            return SnubaCompletion.CONFIRMED
+        return SnubaCompletion.PENDING
+
+    def on_snuba_completion(self) -> bool:
+        return self.update_if_waiting_for_snuba(status=OperationStatus.COMPLETE)
+
 
 @cell_silo_model
 class IssueUnmergeOperation(BaseIssueOperation):
@@ -157,6 +201,30 @@ class IssueUnmergeOperation(BaseIssueOperation):
     class Meta(BaseIssueOperation.Meta):
         app_label = "sentry"
         db_table = "sentry_issueunmergeoperation"
+
+    def check_for_snuba_completion(self) -> SnubaCompletion:
+        from sentry.issues.merge_completion import unmerge_source_has_events
+
+        hashes = sorted(set(self.group_hashes))
+        if not hashes or self.destination_group_id is None or self.historical_cutoff is None:
+            return SnubaCompletion.PENDING
+        owned = GroupHash.objects.filter(
+            project_id=self.project_id, group_id=self.destination_group_id, hash__in=hashes
+        ).count()
+        # The hashes can already point at the destination while Snuba is still moving events.
+        if owned != len(hashes) or unmerge_source_has_events(
+            self.project, self.source_group_id, hashes, self.historical_cutoff
+        ):
+            return SnubaCompletion.PENDING
+        return SnubaCompletion.CONFIRMED
+
+    def on_snuba_completion(self) -> bool:
+        from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
+
+        if not self.update_if_waiting_for_snuba(step=OperationStep.REFRESH_SOURCE):
+            return False
+        refresh_unmerge_source_group_records.delay(self.project_id, self.id)
+        return True
 
 
 class UnfinishedIssueOperations(NamedTuple):
