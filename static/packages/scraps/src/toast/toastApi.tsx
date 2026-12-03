@@ -70,6 +70,10 @@ function show(variant: ToastVariant, message: ReactNode, options: ToastOptions =
   return toastId;
 }
 
+const showVariant =
+  (variant: ToastVariant) => (message: ReactNode, options?: ToastOptions) =>
+    show(variant, message, options);
+
 /**
  * Shows a toast. Call it directly for a default toast, as in `toast('Saved')`,
  * or use a method for a specific variant.
@@ -79,12 +83,9 @@ export function toast(message: ReactNode, options?: ToastOptions) {
 }
 
 toast.message = toast;
-toast.success = (message: ReactNode, options?: ToastOptions) =>
-  show('success', message, options);
-toast.error = (message: ReactNode, options?: ToastOptions) =>
-  show('error', message, options);
-toast.loading = (message: ReactNode, options?: ToastOptions) =>
-  show('loading', message, options);
+toast.success = showVariant('success');
+toast.error = showVariant('error');
+toast.loading = showVariant('loading');
 /** Dismisses every toast. */
 toast.dismiss = () => {
   activeToastIds.clear();
