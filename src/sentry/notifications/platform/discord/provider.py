@@ -112,8 +112,8 @@ class DiscordRenderer(NotificationRenderer[DiscordRenderable]):
                 description.append(f"\n```{cls.render_text_blocks(block.blocks)}```")
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 description.append(f"\n>>> {cls.render_text_blocks(block.blocks)}")
-            elif isinstance(block, MarkdownSection):
-                description.append(f"\n{block.markdown}")
+            elif block.type == NotificationSectionType.MARKDOWN:
+                description.append(f"\n{MarkdownSection.render_blocks(block.blocks)}")
         return "".join(description)
 
     @classmethod

@@ -491,9 +491,9 @@ class MarkdownSection(NotificationSection):
     blocks: list[NotificationTextBlock]
     type: Literal[NotificationSectionType.MARKDOWN] = NotificationSectionType.MARKDOWN
 
-    @property
-    def markdown(self) -> str:
-        return "\n".join(block.text for block in self.blocks)
+    @classmethod
+    def render_blocks(cls, blocks: list[NotificationTextBlock]) -> str:
+        return "\n".join(block.text for block in blocks)
 
 
 @dataclass

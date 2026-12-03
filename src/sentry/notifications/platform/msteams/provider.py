@@ -137,9 +137,14 @@ class MSTeamsRenderer(NotificationRenderer[MSTeamsRenderable]):
                         "wrap": True,
                     }
                 )
-            elif isinstance(block, MarkdownSection):
+            elif block.type == NotificationSectionType.MARKDOWN:
                 body_blocks.append(
-                    {"type": "TextBlock", "text": block.markdown, "size": size, "wrap": True}
+                    {
+                        "type": "TextBlock",
+                        "text": MarkdownSection.render_blocks(block.blocks),
+                        "size": size,
+                        "wrap": True,
+                    }
                 )
         return body_blocks
 

@@ -119,9 +119,9 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 safe_content = cls.render_text_blocks_to_html_string(block.blocks)
                 body_blocks.append(f"<blockquote>{safe_content}</blockquote>")
-            elif isinstance(block, MarkdownSection):
+            elif block.type == NotificationSectionType.MARKDOWN:
                 # Escapes raw HTML and drops unsafe link schemes, such as javascript:.
-                html = mistune.markdown(block.markdown, escape=True)
+                html = mistune.markdown(MarkdownSection.render_blocks(block.blocks), escape=True)
                 assert isinstance(html, str)
                 body_blocks.append(html)
 
@@ -158,8 +158,8 @@ class EmailRenderer(NotificationRenderer[EmailRenderable]):
                 body_blocks.append(f"\n```{cls.render_text_blocks_to_txt_string(block.blocks)}```")
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 body_blocks.append(f"\n> {cls.render_text_blocks_to_txt_string(block.blocks)}")
-            elif isinstance(block, MarkdownSection):
-                body_blocks.append(f"\n{block.markdown}")
+            elif block.type == NotificationSectionType.MARKDOWN:
+                body_blocks.append(f"\n{MarkdownSection.render_blocks(block.blocks)}")
         return " ".join(body_blocks)
 
     @classmethod

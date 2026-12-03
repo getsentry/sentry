@@ -138,8 +138,10 @@ class SlackRenderer(NotificationRenderer[SlackRenderable]):
                 blocks.append(cls._render_section(text, wrapper="```"))
             elif block.type == NotificationSectionType.BLOCK_QUOTE:
                 blocks.append(cls._render_section(text, prefix=">"))
-            elif isinstance(block, MarkdownSection):
-                markdown = truncatechars(block.markdown, MarkdownBlock.text_max_length)
+            elif block.type == NotificationSectionType.MARKDOWN:
+                markdown = truncatechars(
+                    MarkdownSection.render_blocks(block.blocks), MarkdownBlock.text_max_length
+                )
                 blocks.append(MarkdownBlock(text=markdown))
         return blocks
 
