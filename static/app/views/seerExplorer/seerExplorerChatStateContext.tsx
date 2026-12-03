@@ -12,7 +12,6 @@ import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
 
 import {useRefreshPageOnSeerWrite} from './hooks/useRefreshPageOnSeerWrite';
 import {useSeerExplorerPolling} from './hooks/useSeerExplorerPolling';
-import type {ChatModelChoice} from './chatModels';
 import type {ChatPrompt} from './chatPrompt';
 import type {SeerExplorerRunId} from './types';
 import {SeerExplorerDeepLinkParamProvider} from './utils';
@@ -31,8 +30,6 @@ type SeerExplorerChatState = {
   /** An "Ask Seer" question waiting for the user's reply. Never persisted. */
   chatPrompt: ChatPrompt | null;
   chatStates: Record<SeerExplorerRunId, ChatState>;
-  /** A model the user picked in the chat on screen, which its next message sends. */
-  modelChoice: ChatModelChoice | null;
   pendingRestart: PendingRestart | null;
   runId: SeerExplorerRunId | null;
 };
@@ -45,10 +42,7 @@ type ChatStateAction =
   | {payload: ChatPrompt | null; type: 'set chat prompt'}
   | {payload: PendingRestart | null; type: 'set pending restart'}
   /** Puts back a prompt whose send failed, unless a newer one has taken its place. */
-  | {payload: ChatPrompt; type: 'restore chat prompt'}
-  | {payload: ChatModelChoice | null; type: 'set model choice'}
-  /** Puts back a model pick whose send failed, unless a newer one has taken its place. */
-  | {payload: ChatModelChoice; type: 'restore model choice'};
+  | {payload: ChatPrompt; type: 'restore chat prompt'};
 
 const RUN_ID_STORAGE_KEY = 'seer-explorer-run-id';
 
@@ -70,7 +64,6 @@ function initState(): SeerExplorerChatState {
     runId: readRunIdFromStorage(),
     chatPrompt: null,
     chatStates: {},
-    modelChoice: null,
     pendingRestart: null,
   };
 }
@@ -96,14 +89,8 @@ function chatStateReducer(
       if (state.runId === action.payload) {
         return state;
       }
-      // A pending question or model pick belongs to the conversation it was made in.
-      return {
-        ...state,
-        runId: action.payload,
-        chatPrompt: null,
-        modelChoice: null,
-        pendingRestart: null,
-      };
+      // A pending question belongs to the conversation it was asked in.
+      return {...state, runId: action.payload, chatPrompt: null, pendingRestart: null};
     }
     case 'set created run id': {
       if (state.runId === action.payload) {
@@ -115,7 +102,6 @@ function chatStateReducer(
         ...state,
         runId: action.payload,
         chatPrompt: state.runId === null ? state.chatPrompt : null,
-        modelChoice: state.runId === null ? state.modelChoice : null,
       };
     }
     case 'set chat prompt': {
@@ -126,18 +112,6 @@ function chatStateReducer(
     }
     case 'set pending restart': {
       return {...state, pendingRestart: action.payload};
-    }
-    case 'set model choice': {
-      if (state.modelChoice === action.payload) {
-        return state;
-      }
-      return {...state, modelChoice: action.payload};
-    }
-    case 'restore model choice': {
-      if (state.modelChoice !== null) {
-        return state;
-      }
-      return {...state, modelChoice: action.payload};
     }
     case 'restore chat prompt': {
       if (state.chatPrompt !== null) {
@@ -155,7 +129,6 @@ export const SeerExplorerChatStateContext = createContext<SeerExplorerChatState>
   runId: null,
   chatPrompt: null,
   chatStates: {},
-  modelChoice: null,
   pendingRestart: null,
 });
 export const SeerExplorerChatDispatchContext = createContext<Dispatch<ChatStateAction>>(

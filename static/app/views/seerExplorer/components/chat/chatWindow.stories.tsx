@@ -156,7 +156,6 @@ function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindo
               runId: session ? RUN_ID : null,
               chatPrompt: null,
               chatStates: {},
-              modelChoice: null,
               pendingRestart: null,
             }}
           >

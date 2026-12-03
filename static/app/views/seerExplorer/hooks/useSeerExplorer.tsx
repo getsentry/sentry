@@ -18,7 +18,6 @@ import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck'
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useChatModelSelection,
-  type ChatModelChoice,
   type ChatModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 import {
@@ -128,12 +127,7 @@ export const useSeerExplorer = () => {
   const {getPageReferrer} = usePageReferrer();
   const timezone = useTimezone();
 
-  const {
-    runId,
-    chatStates,
-    chatPrompt: pendingChatPrompt,
-    modelChoice,
-  } = useSeerExplorerChatState();
+  const {runId, chatStates, chatPrompt: pendingChatPrompt} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
   const [lastSentMessage, setLastSentMessage] = useState<{
     /** The "Ask Seer" question this message answers, if any. */
@@ -147,6 +141,8 @@ export const useSeerExplorer = () => {
     sentAt: string;
   } | null>(null);
   const [hasSentInterrupt, setHasSentInterrupt] = useState(false);
+  // The chat this panel created last, which we know is a chat before its state loads.
+  const [createdChatId, setCreatedChatId] = useState<SeerExplorerRunId | null>(null);
   // Set when the last chat message or user-input response failed, so the UI can show an
   // alert until a later request succeeds. `query` is the failed chat message, if any,
   // so the draft can be restored, and `chatPrompt` the question it answered.
@@ -189,14 +185,10 @@ export const useSeerExplorer = () => {
   /**
    * Optimistically marks the session as processing (prevents isPolling flicker on a new
    * message) and returns the previous and optimistic data so a failed request can roll it
-   * back. A model the message picks shows as the chat's model until the refetch lands.
+   * back.
    */
   const markSessionProcessing = useCallback(
-    (
-      orgSlugParam: string,
-      runIdParam: SeerExplorerRunId | null,
-      modelSelection?: ChatModelSelection
-    ) => {
+    (orgSlugParam: string, runIdParam: SeerExplorerRunId | null) => {
       if (runIdParam === null) {
         // API data is disabled for null runId (new runs).
         return {previousData: undefined, optimisticData: undefined};
@@ -214,7 +206,6 @@ export const useSeerExplorer = () => {
                   failure_reason: null,
                   status: 'processing' as const,
                   updated_at: new Date().toISOString(),
-                  ...(modelSelection ? {model_selection: modelSelection} : {}),
                 },
               },
             }
@@ -260,8 +251,8 @@ export const useSeerExplorer = () => {
     {
       chatPrompt: ChatPrompt | null;
       insertIndex: number | undefined;
-      /** The model pick this send took from chat state, put back if it fails. */
-      modelChoice: ChatModelChoice | null;
+      /** The model and effort a new chat starts on. */
+      modelSelection: ChatModelSelection | undefined;
       orgSlug: string;
       pageLocation: LLMContextLocation | undefined;
       pageName: string;
@@ -280,14 +271,7 @@ export const useSeerExplorer = () => {
     onMutate: params => {
       setHasSentInterrupt(false);
       latestRequestIdByRunRef.current.set(params.runId, params.requestId);
-      if (params.modelChoice) {
-        dispatch({type: 'set model choice', payload: null});
-      }
-      return markSessionProcessing(
-        params.orgSlug,
-        params.runId,
-        params.modelChoice?.selection
-      );
+      return markSessionProcessing(params.orgSlug, params.runId);
     },
     mutationFn: async params => {
       const {url} = parseQueryKey(makeSeerExplorerQueryKey(params.orgSlug, params.runId));
@@ -305,8 +289,8 @@ export const useSeerExplorer = () => {
           sent_at: params.sentAt,
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
-          // Only a model the user changed in this chat, since Seer keeps the chat's model.
-          model_selection: params.modelChoice?.selection,
+          // A chat keeps its model once it starts.
+          model_selection: params.modelSelection,
         },
       });
     },
@@ -316,10 +300,9 @@ export const useSeerExplorer = () => {
       }
       if (params.runId === null) {
         // Prefer the UUID; fall back to the numeric run_id for legacy runs.
-        dispatch({
-          type: 'set created run id',
-          payload: response.sentry_run_id ?? response.run_id,
-        });
+        const createdRunId = response.sentry_run_id ?? response.run_id;
+        setCreatedChatId(createdRunId);
+        dispatch({type: 'set created run id', payload: createdRunId});
       } else {
         // Stay pending until the refetch lands. A poll that ran before the server saved the
         // message may have stored a finished session; ending the send before fresh data
@@ -338,9 +321,6 @@ export const useSeerExplorer = () => {
       // Keep the existing conversation: roll back the optimistic status and drop the
       // optimistic user/loading blocks. The UI surfaces the failure and restores the draft.
       restoreSessionData(params.orgSlug, params.runId, context);
-      if (params.modelChoice && isCurrentRun(params.runId)) {
-        dispatch({type: 'restore model choice', payload: params.modelChoice});
-      }
       if (error.status === 409) {
         queryClient.invalidateQueries({
           queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
@@ -497,9 +477,13 @@ export const useSeerExplorer = () => {
   const errorStatusCode = apiError instanceof RequestError ? apiError.status : undefined;
   const chatModelSelection = useChatModelSelection({
     runId,
-    runIsChat: apiData?.is_chat,
+    runIsChat: apiData?.is_chat ?? (runId === createdChatId ? true : undefined),
     runSelection: apiData?.session?.model_selection,
+    isSending: isSendingMessage,
   });
+  // Only a new chat's first message carries a model, since a chat keeps its model.
+  const newChatModelSelection =
+    runId === null ? chatModelSelection?.selection : undefined;
 
   /** Switches to a different run and fetches its latest state. */
   const switchToRun = useCallback(
@@ -605,7 +589,7 @@ export const useSeerExplorer = () => {
         retryBlockId: retry?.blockId,
         retryInputRevision: retry?.inputRevision,
         runId: effectiveRunId,
-        modelChoice,
+        modelSelection: effectiveRunId === null ? newChatModelSelection : undefined,
         orgSlug,
         pageName,
         pageLocation: snapshot?.location,
@@ -629,7 +613,7 @@ export const useSeerExplorer = () => {
       runId,
       apiData,
       capturePageContext,
-      modelChoice,
+      newChatModelSelection,
       dispatch,
       getPageReferrer,
       organization,
