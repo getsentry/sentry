@@ -48,11 +48,11 @@ import type {
 } from './types';
 import {isRenderable} from './utils';
 
-export interface BaseSelectProps<
+export type BaseSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
   TSelected extends SelectValue<TValue | string> = TOption,
-> {
+> = {
   // Include TValue here so options infer the value type without a selected value.
   options: ReadonlyArray<
     | (TOption & SelectValue<TValue>)
@@ -109,10 +109,8 @@ export interface BaseSelectProps<
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
   onOpenChange?: (isOpen: boolean) => void;
   openMenuOnClick?: boolean;
-  openMenuOnFocus?: boolean;
   placeholder?: React.ReactNode;
   ref?: React.Ref<SelectHandle>;
-  searchable?: boolean;
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   size?: FormSize;
@@ -122,7 +120,14 @@ export interface BaseSelectProps<
   trailingItems?: React.ReactNode;
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
-}
+} & (
+  | {openMenuOnFocus?: never; searchable?: boolean}
+  | {
+      searchable: true;
+      /** Open the menu when the search input gets focus. */
+      openMenuOnFocus?: boolean;
+    }
+);
 
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
@@ -671,7 +676,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   });
   const {Value, MultiValueLabel, OptionLabel} = components ?? {};
   const showClearButton = clearable && selected.length > 0 && !disabled;
-  const openReadOnlyOnFocus = !searchable && openMenuOnFocus && openMenuOnClick;
   const first = selected[0];
   const activeChip = focusedChip === null ? undefined : selected[focusedChip];
 
@@ -715,7 +719,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         })}
         onMouseDown={event => {
           if (
-            (event.target !== inputRef.current || openReadOnlyOnFocus) &&
+            event.target !== inputRef.current &&
             !(event.target instanceof Element && event.target.closest('button'))
           ) {
             event.preventDefault();
@@ -729,17 +733,10 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
             return;
           }
           event.preventDefault();
-          const input = inputRef.current;
-          const willOpenOnFocus =
-            openReadOnlyOnFocus &&
-            !isOpen &&
-            input &&
-            input.ownerDocument.activeElement !== input;
-          input?.focus();
+          inputRef.current?.focus();
           if (
             openMenuOnClick &&
-            !willOpenOnFocus &&
-            (!isOpen || event.target !== input || !searchable)
+            (!isOpen || event.target !== inputRef.current || !searchable)
           ) {
             overlayState.toggle();
           }
