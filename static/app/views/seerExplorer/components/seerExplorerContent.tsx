@@ -992,6 +992,7 @@ export function SeerExplorerContent({
                     selection={chatModelSelection.selection}
                     defaultSelection={chatModelSelection.defaultSelection}
                     followsDefault={chatModelSelection.followsDefault}
+                    models={chatModelSelection.models}
                     onChange={chatModelSelection.setSelection}
                     readOnly={chatModelSelection.readOnly}
                   />

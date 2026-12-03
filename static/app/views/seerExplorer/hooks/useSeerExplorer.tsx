@@ -259,7 +259,7 @@ export const useSeerExplorer = () => {
     {
       chatPrompt: ChatPrompt | null;
       insertIndex: number | undefined;
-      /** The model and effort a new chat starts on. */
+      /** The model and effort a new chat starts on, or that replace a chat's retired ones. */
       modelSelection: ChatModelSelection | undefined;
       orgSlug: string;
       pageLocation: LLMContextLocation | undefined;
@@ -489,6 +489,7 @@ export const useSeerExplorer = () => {
     runIsChat: apiData?.is_chat ?? (isCreatedChat ? true : undefined),
     runSelection:
       runSelection === undefined && isCreatedChat ? createdChat.selection : runSelection,
+    runSelectionReplaced: apiData?.model_selection_replaced,
     // Another chat's message on its way doesn't lock a new chat's model.
     isSending: isSendingMessage && sendingMessage?.runId === null,
   });

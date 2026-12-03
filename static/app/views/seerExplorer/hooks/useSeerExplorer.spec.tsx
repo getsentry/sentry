@@ -1,6 +1,7 @@
 import {useQueryClient, type QueryClient} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 
 import {
   act,
@@ -2270,6 +2271,13 @@ describe('useSeerExplorer', () => {
     const pickUrl = `/organizations/${tokenBilledOrg.slug}/seer/chat-model-selection/`;
     const chatUrl = `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/`;
 
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/chat-models/`,
+        body: SeerChatModelsFixture(),
+      });
+    });
+
     it("sends the picked model with a new chat's first message", async () => {
       MockApiClient.addMockResponse({
         url: pickUrl,
@@ -2430,6 +2438,59 @@ describe('useSeerExplorer', () => {
         expect(postMock).toHaveBeenCalledTimes(1);
       });
       expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
+    });
+
+    it("shows and sends the model that replaced a chat's retired one", async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: null,
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            ...sessionBody.session,
+            model_selection: {model: 'opus-6', reasoning_effort: 'high'},
+          },
+          is_chat: true,
+          model_selection_replaced: true,
+        },
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'opus-6',
+          reasoning_effort: 'high',
+        });
+      });
+      expect(result.current.chatModelSelection?.readOnly).toBe(true);
+
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toEqual({
+        model: 'opus-6',
+        reasoning_effort: 'high',
+      });
     });
 
     it("keeps a new chat's pick open when its first message fails", async () => {
