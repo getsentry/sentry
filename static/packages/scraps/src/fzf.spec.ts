@@ -32,8 +32,8 @@ describe('getSearchScore', () => {
     ['Café', 'cafe'],
     ['Cafe', 'CAFÉ'],
     ['Cafe\u0301', 'cafe'],
+    ['istanbul', 'İstanbul'],
     ['Łukasz', 'Łuk'],
-    ['Łukasz', 'luk'],
     ['Москва', 'моск'],
   ])('matches %s when searching for %s', (text, search) => {
     expect(getSearchScore(text, search)).toBeGreaterThan(0);

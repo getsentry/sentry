@@ -36,7 +36,6 @@ function normalizeSearchText(text: string): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
-    .replace(/ł/g, 'l')
     .normalize('NFC');
 }
 
