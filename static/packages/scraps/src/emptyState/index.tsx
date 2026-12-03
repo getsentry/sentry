@@ -1,1 +1,1 @@
-export {EmptyState} from './emptyState';
+export {EmptyState, type EmptyStateProps} from './emptyState';

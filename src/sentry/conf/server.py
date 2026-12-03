@@ -831,6 +831,11 @@ LAUNCHPAD_RPC_SHARED_SECRET: list[str] | None = None
 if (val := os.environ.get("LAUNCHPAD_RPC_SHARED_SECRET")) is not None:
     LAUNCHPAD_RPC_SHARED_SECRET = [s.strip() for s in val.split(",") if s.strip()]
 
+# Shared secret used to sign requests from Firetower that create outage annotations.
+FIRETOWER_RPC_SHARED_SECRET: list[str] | None = None
+if (val := os.environ.get("FIRETOWER_RPC_SHARED_SECRET")) is not None:
+    FIRETOWER_RPC_SHARED_SECRET = [s.strip() for s in val.split(",") if s.strip()]
+
 # The protocol, host and port for control silo
 # Usecases include sending requests to the Integration Proxy Endpoint and RPC requests.
 SENTRY_CONTROL_ADDRESS: str | None = os.environ.get("SENTRY_CONTROL_ADDRESS", None)
@@ -2005,6 +2010,7 @@ SENTRY_SCOPES = {
     "service_account:write",
     "user_preference:read",
     "user_preference:write",
+    "bundle:read_only",
     # openid, profile, and email aren't prefixed to maintain compliance with the OIDC spec.
     # https://auth0.com/docs/get-started/apis/scopes/openid-connect-scopes.
     "openid",
@@ -2025,6 +2031,7 @@ SENTRY_READONLY_SCOPES = {
     "seer:read",
     "service_account:read",
     "user_preference:read",
+    "bundle:read_only",
 }
 
 SENTRY_SCOPE_HIERARCHY_MAPPING = {
@@ -2068,6 +2075,7 @@ SENTRY_SCOPE_HIERARCHY_MAPPING = {
     "service_account:write": {"service_account:write"},
     "user_preference:read": {"user_preference:read"},
     "user_preference:write": {"user_preference:write"},
+    "bundle:read_only": {"bundle:read_only"},
     "openid": {"openid"},
     "profile": {"profile"},
     "email": {"email"},
@@ -2151,6 +2159,27 @@ DEPRECATED_SCOPE_TRANSLATIONS: dict[str, frozenset[str]] = {
 
 # API attribution tags whether a caller still holds one (see sentry.api.caller_scopes).
 DEPRECATED_SCOPES = frozenset(DEPRECATED_SCOPE_TRANSLATIONS)
+
+# Scopes Sentry manages as bundles of other scopes. A token holding a bundle gets every scope
+# in it at request time (see sentry.auth.scope_bundles), so a scope added here reaches tokens
+# that already hold the bundle. Stored token scopes are never rewritten.
+SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
+    # Add a scope here only if it reliably means read-only: every endpoint method that accepts
+    # it reads and changes nothing. A `:read` name alone isn't enough, since many read scopes
+    # also allow writes (membership:read can remove a member). The only exceptions are the
+    # /visit/ endpoints, which record a visit in visit metadata, and dashboard generation, a
+    # POST that saves nothing. tests/sentry/auth/test_scope_bundles.py checks every endpoint.
+    "bundle:read_only": frozenset(
+        [
+            "alerts:read",
+            "dashboard:read",
+            "saved_query:read",
+            "seer:read",
+            "team:read",
+            "user_preference:read",
+        ]
+    ),
+}
 
 SENTRY_SCOPE_SETS = (
     (
@@ -2240,6 +2269,14 @@ SENTRY_SCOPE_SETS = (
         (
             "user_preference:read",
             "Read access to your own stars, recent searches, and dismissed prompts.",
+        ),
+    ),
+    (
+        (
+            "bundle:read_only",
+            "Read access to alerts, dashboards, saved queries, Seer automations, teams, and your "
+            "own stars, recent searches, and dismissed prompts. Sentry may add more read-only "
+            "access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -3832,6 +3869,7 @@ if ngrok_host:
 
 if SILO_DEVSERVER or IS_DEV:
     LAUNCHPAD_RPC_SHARED_SECRET = ["launchpad-also-very-long-value-haha"]
+    FIRETOWER_RPC_SHARED_SECRET = ["firetower-also-very-long-value-haha"]
     # Dev only: verifies the grants a local Seer signs. Its private half is committed to Seer's
     # .envrc, in a public repository, so anyone can sign grants this key accepts.
     SCM_GIT_GRANT_PUBLIC_KEYS = [
