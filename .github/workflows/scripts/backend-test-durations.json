@@ -459,6 +459,7 @@
     "tests/sentry/deletions/test_workflow.py": 2.8,
     "tests/sentry/demo_mode/test_tasks.py": 14.5,
     "tests/sentry/demo_mode/test_utils.py": 0.6,
+    "tests/sentry/digests/backends/test_migrating.py": 3.4,
     "tests/sentry/digests/backends/test_redis.py": 20.2,
     "tests/sentry/digests/test_notifications.py": 5.7,
     "tests/sentry/digests/test_types.py": 0.1,
