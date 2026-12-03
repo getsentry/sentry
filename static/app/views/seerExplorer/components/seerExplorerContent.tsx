@@ -25,7 +25,6 @@ import {
   useAutofixOutOfCreditsEmbeds,
   type SendMessageOptions,
 } from 'sentry/components/seer/autofixChatContext';
-import {SeerCreditUsageMeter} from 'sentry/components/seer/outOfCredits/seerCreditUsageMeter';
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
@@ -984,11 +983,6 @@ export function SeerExplorerContent({
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}
-          toolbarItems={
-            <SeerCreditUsageMeter
-              hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
-            />
-          }
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}
