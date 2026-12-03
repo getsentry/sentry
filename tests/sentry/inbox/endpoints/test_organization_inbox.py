@@ -90,6 +90,9 @@ def test_api_schema(route: str, endpoint: type[OrganizationInboxEndpoint]) -> No
     assert set(operations) == {method.lower() for method in endpoint.publish_status}
     assert all(operation["x-sentry-experimental"] for operation in operations.values())
     assert all("x-sentry-idempotent" not in operation for operation in operations.values())
+    for method, operation in operations.items():
+        scope = "inbox:read" if method == "get" else "inbox:write"
+        assert {"auth_token": [scope]} in operation["security"]
 
 
 def test_delete_api_schema() -> None:
@@ -415,14 +418,14 @@ class OrganizationInboxIndexTest(APITestCase):
                 )
                 assert "detail" in response.data
 
-    def test_member_with_read_scope_and_no_project_membership(self) -> None:
+    def test_member_with_inbox_read_scope_and_no_project_membership(self) -> None:
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member", teams=[])
         item = self.create_inbox_item(user=member, subject_id=str(self.group.id))
         self.create_inbox_item_event(
             inbox_item=item, actor=self.user, data={"assignment_source": None, "activity_id": 1}
         )
-        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        token = self.create_user_auth_token(user=member, scope_list=["inbox:read"])
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.client.logout()
 
@@ -433,6 +436,18 @@ class OrganizationInboxIndexTest(APITestCase):
         assert [entry["id"] for entry in response.data] == [str(item.id)]
         assert response.data[0]["subject"]["title"] == self.group.title
         assert response.data[0]["latestEvent"]["actor"]["id"] == str(self.user.id)
+
+    def test_read_requires_inbox_read(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+        for scope in ("org:read", "user_preference:read", "inbox:write"):
+            with self.subTest(scope=scope):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+                self.get_error_response(
+                    self.organization.slug,
+                    extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+                    status_code=403,
+                )
 
     def test_org_token_is_rejected(self) -> None:
         token = generate_token(self.organization.slug, "")
@@ -794,11 +809,11 @@ class OrganizationInboxUpdateTest(APITestCase):
         item.refresh_from_db()
         assert item.last_read_at is None
 
-    def test_member_with_read_scope_and_no_project_membership(self) -> None:
+    def test_member_with_inbox_write_scope_and_no_project_membership(self) -> None:
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member", teams=[])
         item = self.create_inbox_item(user=member)
-        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        token = self.create_user_auth_token(user=member, scope_list=["inbox:write"])
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.client.logout()
 
@@ -811,6 +826,19 @@ class OrganizationInboxUpdateTest(APITestCase):
         assert response.data == {"updatedCount": 1}
         item.refresh_from_db()
         assert item.last_read_at is not None
+
+    def test_update_requires_inbox_write(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+        for scope in ("org:read", "user_preference:write", "inbox:read"):
+            with self.subTest(scope=scope):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+                self.get_error_response(
+                    self.organization.slug,
+                    isRead=True,
+                    extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+                    status_code=403,
+                )
 
     def test_org_token_is_rejected(self) -> None:
         token = generate_token(self.organization.slug, "")
@@ -1068,11 +1096,11 @@ class OrganizationInboxDeleteTest(APITestCase):
         assert item.status == ObjectStatus.ACTIVE
         assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
 
-    def test_member_with_read_scope_and_no_project_membership(self) -> None:
+    def test_member_with_inbox_write_scope_and_no_project_membership(self) -> None:
         member = self.create_user()
         self.create_member(organization=self.organization, user=member, role="member", teams=[])
         item = self.create_inbox_item(user=member)
-        token = self.create_user_auth_token(user=member, scope_list=["org:read"])
+        token = self.create_user_auth_token(user=member, scope_list=["inbox:write"])
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.client.logout()
 
@@ -1083,6 +1111,18 @@ class OrganizationInboxDeleteTest(APITestCase):
 
         item.refresh_from_db()
         assert item.status == ObjectStatus.PENDING_DELETION
+
+    def test_remove_requires_inbox_write(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+        for scope in ("org:read", "user_preference:write", "inbox:read"):
+            with self.subTest(scope=scope):
+                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+                self.get_error_response(
+                    self.organization.slug,
+                    extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+                    status_code=403,
+                )
 
     def test_org_token_is_rejected(self) -> None:
         token = generate_token(self.organization.slug, "")
