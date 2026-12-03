@@ -1153,6 +1153,9 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
                     sample_rate=1.0,
                 )
 
+        job["event"].data["nodestore_insert"] = inserted_time
+        job["event"].data.save(subkeys=subkeys)
+
         if app_feature:
             event_size = 0
             event_metrics = job.get("event_metrics")
@@ -1164,8 +1167,6 @@ def _nodestore_save_many(jobs: Sequence[Job], app_feature: str) -> None:
                 amount=event_size,
                 usage_type=UsageUnit.BYTES,
             )
-        job["event"].data["nodestore_insert"] = inserted_time
-        job["event"].data.save(subkeys=subkeys)
 
 
 def _eventstream_insert_many(jobs: Sequence[Job]) -> None:
