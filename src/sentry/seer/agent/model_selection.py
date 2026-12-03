@@ -46,6 +46,11 @@ DEFAULT_CHAT_MODEL_SELECTION: ModelSelection = {
 # on when nobody picked one.
 ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION = "sentry:seer_default_chat_model_selection"
 
+# The SeerAgentRun.source of the runs that are chats: Seer chat in Sentry, which starts runs
+# without a category, and Slack threads. Only chats run on a picked model. Other runs, including
+# the ones a chat spawns, keep the model their feature chooses.
+CHAT_RUN_SOURCES = frozenset({"", "slack_thread"})
+
 # A UserOption scoped to the organization, holding the user's last ModelSelection there.
 LAST_CHAT_MODEL_SELECTION_KEY = "seer_chat_model_selection"
 

@@ -18,6 +18,8 @@ from sentry.seer.agent.model_selection import (
     set_last_chat_model_selection,
 )
 
+_CANT_PICK_MODEL_DETAIL = "This organization can't pick the Seer chat model."
+
 
 class ChatModelSelectionPermission(OrganizationPermission):
     # Members store their own pick, so they don't need org:write.
@@ -63,9 +65,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
         organization, and the organization's default that their new chats start on without a pick.
         """
         if not self._can_pick_model(request, organization):
-            return Response(
-                {"detail": "This organization can't pick the Seer chat model."}, status=404
-            )
+            return Response({"detail": _CANT_PICK_MODEL_DETAIL}, status=404)
         return self._response(organization, require_user(request).id)
 
     def put(self, request: Request, organization: Organization) -> Response:
@@ -74,9 +74,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
         Null clears it, so their new chats start on the default again.
         """
         if not self._can_pick_model(request, organization):
-            return Response(
-                {"detail": "This organization can't pick the Seer chat model."}, status=404
-            )
+            return Response({"detail": _CANT_PICK_MODEL_DETAIL}, status=404)
         user = require_user(request)
         serializer = ChatModelSelectionPutSerializer(data=request.data)
         if not serializer.is_valid():
