@@ -65,15 +65,25 @@ class ValidationResponse(TypedDict):
     valid: Annotated[bool, ApiDescription("Whether every part of the query is valid")]
     dataset: Annotated[
         list[NamedValidation],
-        ApiDescription("The dataset, when it is invalid or not supported by this endpoint"),
+        ApiDescription(
+            "Problems with the requested dataset. Empty unless the dataset is invalid or this "
+            "endpoint can't validate queries against it"
+        ),
     ]
     environment: Annotated[
-        list[Validation], ApiDescription("The environments, when one does not exist")
+        list[Validation],
+        ApiDescription(
+            "Problems with the requested environments. Empty unless one of them does not exist"
+        ),
     ]
     field: Annotated[list[AttributeValidation], ApiDescription("Each selected field")]
     orderby: Annotated[list[AttributeValidation], ApiDescription("Each sort field")]
     projects: Annotated[
-        list[Validation], ApiDescription("The projects, when they cannot be queried")
+        list[Validation],
+        ApiDescription(
+            "Problems with the requested projects. Empty unless no project can be queried or "
+            "the requesting user can't access one of them"
+        ),
     ]
     query: Annotated[QueryValidation, ApiDescription("The search query")]
 
