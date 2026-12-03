@@ -2760,6 +2760,10 @@ class OrganizationReleaseListEnvironmentsTest(APITestCase):
         )
         self.assert_releases(response, [self.release4, self.release5])
 
+    def test_stats_period(self) -> None:
+        response = self.get_success_response(self.org.slug, statsPeriod="1d")
+        self.assert_releases(response, [self.release4, self.release5])
+
     def test_invalid_date_range(self) -> None:
         self.get_error_response(self.org.slug, start="null", end="null", status_code=400)
 

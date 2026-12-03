@@ -334,6 +334,20 @@ class ReleaseParams:
         type=str,
         description="The project ID to filter by.",
     )
+    START = OpenApiParameter(
+        name="start",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return releases created at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`. Must be sent together with `end`.",
+    )
+    END = OpenApiParameter(
+        name="end",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return releases created at or before this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`. Must be sent together with `start`.",
+    )
     HEALTH = OpenApiParameter(
         name="health",
         location="query",
