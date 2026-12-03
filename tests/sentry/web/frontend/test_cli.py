@@ -56,6 +56,47 @@ class GetCliDownloadUrlTestCase(TestCase):
             download = self._first_download(version)
             assert "https://cli.sentry.dev/install" in download, version
 
+    def _installer_sentry_version(self, env: dict[str, str]) -> str:
+        """Run the get-cli script with a fake v4 installer and return the SENTRY_VERSION it got."""
+        script = self.client.get(reverse("get_cli_script")).content
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "get-cli.sh").write_bytes(script)
+            log = tmp_path / "version.log"
+            installer = tmp_path / "installer"
+            installer.write_text(f'printf "%s" "${{SENTRY_VERSION-unset}}" > "{log}"\n')
+            # The fake curl copies the fake installer to its `-o` path.
+            curl = tmp_path / "curl"
+            curl.write_text(
+                '#!/bin/sh\nwhile [ "$#" -gt 0 ]; do\n'
+                f'  if [ "$1" = "-o" ]; then cp "{installer}" "$2"; fi\n'
+                "  shift\ndone\n"
+            )
+            curl.chmod(0o755)
+            subprocess.run(
+                ["sh", str(tmp_path / "get-cli.sh")],
+                env={
+                    "PATH": f"{tmp}:{os.environ['PATH']}",
+                    "HOME": tmp,
+                    "TMPDIR": tmp,
+                    "INSTALL_DIR": str(tmp_path / "bin"),
+                    **env,
+                },
+                capture_output=True,
+                check=True,
+            )
+            return log.read_text()
+
+    def test_cli_v4_ignores_ambient_sentry_version(self) -> None:
+        # Sentry's Docker images set SENTRY_VERSION to the Sentry release.
+        assert self._installer_sentry_version({"SENTRY_VERSION": "25.11.0"}) == "unset"
+        assert (
+            self._installer_sentry_version(
+                {"SENTRY_VERSION": "25.11.0", "SENTRY_CLI_VERSION": "4.0.0"}
+            )
+            == "4.0.0"
+        )
+
     def test_valid_platform_arch(self) -> None:
         resp = self.client.get(
             reverse("get_cli_download_url", args=("Linux", "x86_64")), HTTP_ACCEPT="text/markdown"

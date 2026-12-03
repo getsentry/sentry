@@ -6,17 +6,22 @@ from sentry.web.frontend.base import control_silo_view
 
 RELEASE_REGISTRY_URL = "https://release-registry.services.sentry.io/apps"
 
-# Sentry CLI v4 builds, by (platform, arch) as the release registry names them.
-V4_BUILDS = frozenset(
-    {
+# Download URLs of the Sentry CLI v4 builds, by (platform, arch) as the release
+# registry names them.
+V4_DOWNLOAD_URLS = {
+    (
+        platform,
+        arch,
+    ): f"{RELEASE_REGISTRY_URL}/sentry/latest?response=download&arch={arch}&platform={platform}&package=sentry"
+    for platform, arch in (
         ("darwin", "arm64"),
         ("darwin", "x64"),
         ("linux", "arm64"),
         ("linux", "x64"),
         ("windows", "arm64"),
         ("windows", "x64"),
-    }
-)
+    )
+}
 
 # v3 (`uname -m`) and v4 arch names, mapped to v4 names.
 V4_ARCHS = {"x86_64": "x64", "amd64": "x64", "x64": "x64", "aarch64": "arm64", "arm64": "arm64"}
@@ -48,7 +53,8 @@ SCRIPT = r"""#!/bin/sh
 # v3 did, when that directory is writable or the script runs as root.
 # Otherwise it uses the v4 installer's default.
 #
-# v4 also reads the variables that https://cli.sentry.dev/install documents.
+# v4 also reads the variables that https://cli.sentry.dev/install documents,
+# except SENTRY_VERSION: use SENTRY_CLI_VERSION instead.
 set -eu
 
 V4_INSTALLER_URL="https://cli.sentry.dev/install"
@@ -76,7 +82,11 @@ install_v4() {
     exit 1
   fi
 
-  if [ "$1" != "latest" ]; then
+  # The v4 installer reads its version from SENTRY_VERSION, which Sentry's own
+  # Docker images set to the Sentry release, so pass only the requested version.
+  if [ "$1" = "latest" ]; then
+    unset SENTRY_VERSION
+  else
     SENTRY_VERSION=$1
     export SENTRY_VERSION
   fi
@@ -246,12 +256,11 @@ def get_cli_download_url(request: HttpRequest, platform: str, arch: str) -> Http
     v4_platform = platform.lower()
     if v4_platform == "darwin" and arch.lower() == "universal":
         # v3 shipped one universal macOS binary; v4 has one per arch.
-        v4_arch: str | None = "arm64"
+        v4_arch = "arm64"
     else:
-        v4_arch = V4_ARCHS.get(arch.lower())
-    if (v4_platform, v4_arch) not in V4_BUILDS:
+        v4_arch = V4_ARCHS.get(arch.lower(), "")
+    url = V4_DOWNLOAD_URLS.get((v4_platform, v4_arch))
+    if url is None:
         # Such as 32-bit x86 and armv7, which v4 has no build for.
         return HttpResponseNotFound(UNSUPPORTED_PLATFORM_MESSAGE, content_type="text/plain")
-    return HttpResponseRedirect(
-        f"{RELEASE_REGISTRY_URL}/sentry/latest?response=download&arch={v4_arch}&platform={v4_platform}&package=sentry"
-    )
+    return HttpResponseRedirect(url)
