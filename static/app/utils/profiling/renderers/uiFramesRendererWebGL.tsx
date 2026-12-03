@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react';
 import {mat3} from 'gl-matrix';
 
 import type {FlamegraphTheme} from 'sentry/utils/profiling/flamegraph/flamegraphTheme';
@@ -11,7 +10,7 @@ import {
   makeProjectionMatrix,
   pointToAndEnableVertexAttribute,
   resizeCanvasToDisplaySize,
-  safeGetContext,
+  safeGetWebGLContext,
 } from 'sentry/utils/profiling/gl/utils';
 import {Rect} from 'sentry/utils/profiling/speedscope';
 import type {UIFrames} from 'sentry/utils/profiling/uiFrames';
@@ -51,7 +50,6 @@ export class UIFramesRendererWebGL extends UIFramesRenderer {
 
     const initialized = this.initCanvasContext();
     if (!initialized) {
-      Sentry.logger.info('WebGL not supported');
       return;
     }
 
@@ -126,7 +124,7 @@ export class UIFramesRendererWebGL extends UIFramesRenderer {
       throw new Error('Cannot initialize context from null canvas');
     }
 
-    this.ctx = safeGetContext(this.canvas, 'webgl');
+    this.ctx = safeGetWebGLContext(this.canvas, 'ui_frames');
     if (!this.ctx) {
       return false;
     }
