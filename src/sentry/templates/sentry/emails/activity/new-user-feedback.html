@@ -20,7 +20,7 @@
           {% email_avatar report.name report.email 48 %}
         </td>
         <td class="notch-column">
-          <img width="7" height="48" src="{% absolute_asset_url 'sentry' 'images/email/avatar-notch.png' %}">
+          <img width="7" height="48" src="{% absolute_stable_image_url 'sentry' 'images/email/avatar-notch.png' %}">
         </td>
         <td>
           <div class="note-body">{{ report.comments|urlize|linebreaks }}</div>

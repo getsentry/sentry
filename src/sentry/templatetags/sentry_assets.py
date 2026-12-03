@@ -9,7 +9,7 @@ from django.template import Context
 from django.template.base import NodeList, Parser, Token, token_kwargs
 
 from sentry import options
-from sentry.utils.assets import get_asset_url, get_frontend_app_asset_url
+from sentry.utils.assets import get_asset_url, get_frontend_app_asset_url, get_stable_image_url
 from sentry.utils.http import absolute_uri
 
 register = template.Library()
@@ -45,6 +45,19 @@ def absolute_asset_url(module: str, path: str) -> str:
       =>  "http://sentry.example.com/_static/74d127b78dc7daf2c51f/sentry/images/email/foo.png"
     """
     return absolute_uri(get_asset_url(module, path))
+
+
+@register.simple_tag
+def absolute_stable_image_url(module: str, path: str) -> str:
+    """
+    Returns an absolute image URL that stays valid after later deploys. Use it
+    for images in emails, which people open long after they were sent.
+
+    Example:
+      {% absolute_stable_image_url 'sentry' 'images/email/foo.png' %}
+      =>  "https://static.example.com/_stable/sentry/images/email/foo.png"
+    """
+    return absolute_uri(get_stable_image_url(module, path))
 
 
 @register.simple_tag
