@@ -225,6 +225,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             "not_enough_credits"
         )
 
+    @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_includes_model_selection(self, mock_client_class: MagicMock) -> None:
         mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
@@ -245,6 +246,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             "reasoning_effort": "high",
         }
 
+    @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_marks_a_chat_run(self, mock_client_class: MagicMock) -> None:
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
@@ -258,6 +260,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert response.data["is_chat"] is True
 
+    @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_marks_an_investigation_as_not_a_chat(self, mock_client_class: MagicMock) -> None:
         run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
@@ -270,6 +273,29 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert response.data["is_chat"] is False
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_get_omits_model_fields_without_token_billing(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        self.create_seer_agent_run(run=run, source="")
+        mock_client_class.return_value.get_run.return_value = SeerRunState.parse_obj(
+            {
+                "run_id": 123,
+                "blocks": [],
+                "status": "completed",
+                "updated_at": "2024-01-01T00:00:00Z",
+                "model_selection": {"model": "opus-5.5", "reasoning_effort": "high"},
+            }
+        )
+
+        response = self.client.get(f"{self.url}123/")
+
+        assert response.status_code == 200
+        assert "is_chat" not in response.data
+        assert "model_selection" not in response.data["session"]
+        assert response.data["session"]["status"] == "completed"
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_excludes_private_fields(self, mock_client_class: MagicMock) -> None:
@@ -1592,6 +1618,17 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
             seer_run_state_id=456, uuid=uuid.uuid4()
         )
         return self.client.post(self.url, data, format="json")
+
+    def test_ignores_pick_of_model_chat_does_not_offer_without_token_billing(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        response = self._start(
+            mock_client_class,
+            {"query": "q", "model_selection": {"model": "gpt-6", "reasoning_effort": "low"}},
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
 
     def test_ignores_pick_without_token_billing(self, mock_client_class: MagicMock) -> None:
         response = self._start(
