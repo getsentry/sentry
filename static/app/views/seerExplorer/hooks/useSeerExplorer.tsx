@@ -497,6 +497,7 @@ export const useSeerExplorer = () => {
   const errorStatusCode = apiError instanceof RequestError ? apiError.status : undefined;
   const chatModelSelection = useChatModelSelection({
     runId,
+    runIsChat: apiData?.is_chat,
     runSelection: apiData?.session?.model_selection,
   });
 

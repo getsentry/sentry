@@ -19,7 +19,6 @@ import {
 
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
-import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {registerOverride} from 'sentry/overrideRegistry';
@@ -1166,31 +1165,6 @@ describe('SeerExplorerContent', () => {
     });
 
     it('hides the picker for organizations that cannot pick a model', async () => {
-      render(
-        <PictureInPictureProvider>
-          <SeerExplorerSessionsProvider>
-            <SeerExplorerContent
-              getPageReferrer={mockGetPageReferrer}
-              onClose={() => {}}
-            />
-          </SeerExplorerSessionsProvider>
-        </PictureInPictureProvider>,
-        {organization}
-      );
-
-      await getSeerExplorerInput();
-      expect(screen.queryByRole('button', {name: /^Model:/})).not.toBeInTheDocument();
-    });
-
-    it('hides the picker when replying to an Autofix run', async () => {
-      jest
-        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({
-          ...defaultHookReturn,
-          chatModelSelection,
-          featureId: SINGLE_RUN_FEATURE_ID,
-        });
-
       render(
         <PictureInPictureProvider>
           <SeerExplorerSessionsProvider>

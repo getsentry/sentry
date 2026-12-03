@@ -129,15 +129,18 @@ interface ChatModelSelectionState {
 
 /**
  * The model and effort of the chat on screen, for organizations on token billing. An
- * open chat shows its own, and a new chat the user's last pick, else the
- * organization's default. Null for
- * other organizations, which keep Seer's default model.
+ * open chat shows its own, and a new chat the user's last pick, else the organization's
+ * default. Null for other organizations, which keep Seer's default model, and for runs that
+ * aren't chats, which keep their feature's model.
  */
 export function useChatModelSelection({
   runId,
+  runIsChat,
   runSelection,
 }: {
   runId: SeerExplorerRunId | null;
+  /** Whether the open run is a chat. Undefined until it loads. */
+  runIsChat: boolean | undefined;
   /** The open chat's model and effort, from its run state. */
   runSelection: ChatModelSelection | null | undefined;
 }): ChatModelSelectionState | null {
@@ -171,7 +174,7 @@ export function useChatModelSelection({
     },
   });
 
-  if (!canPickModel) {
+  if (!canPickModel || (runId !== null && runIsChat === false)) {
     return null;
   }
   const startingSelection =

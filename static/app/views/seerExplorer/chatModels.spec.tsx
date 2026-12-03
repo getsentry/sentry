@@ -31,7 +31,12 @@ describe('useChatModelSelection', () => {
     });
 
     const {result} = renderHookWithProviders(
-      () => useChatModelSelection({runId: null, runSelection: undefined}),
+      () =>
+        useChatModelSelection({
+          runId: null,
+          runIsChat: undefined,
+          runSelection: undefined,
+        }),
       {organization, additionalWrapper: SeerExplorerChatStateProvider}
     );
 
@@ -47,7 +52,8 @@ describe('useChatModelSelection', () => {
     });
 
     const {result} = renderHookWithProviders(
-      () => useChatModelSelection({runId: 'run-1', runSelection: OPUS_HIGH}),
+      () =>
+        useChatModelSelection({runId: 'run-1', runIsChat: true, runSelection: OPUS_HIGH}),
       {organization, additionalWrapper: SeerExplorerChatStateProvider}
     );
 
@@ -68,7 +74,8 @@ describe('useChatModelSelection', () => {
     });
 
     const {result} = renderHookWithProviders(
-      () => useChatModelSelection({runId: 'run-1', runSelection: HAIKU_LOW}),
+      () =>
+        useChatModelSelection({runId: 'run-1', runIsChat: true, runSelection: HAIKU_LOW}),
       {organization, additionalWrapper: SeerExplorerChatStateProvider}
     );
     await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
@@ -97,7 +104,8 @@ describe('useChatModelSelection', () => {
     });
 
     const {result} = renderHookWithProviders(
-      () => useChatModelSelection({runId: 'run-1', runSelection: OPUS_HIGH}),
+      () =>
+        useChatModelSelection({runId: 'run-1', runIsChat: true, runSelection: OPUS_HIGH}),
       {organization, additionalWrapper: SeerExplorerChatStateProvider}
     );
     await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
@@ -119,7 +127,8 @@ describe('useChatModelSelection', () => {
     MockApiClient.addMockResponse({url, method: 'PUT', statusCode: 500});
 
     const {result} = renderHookWithProviders(
-      () => useChatModelSelection({runId: 'run-1', runSelection: HAIKU_LOW}),
+      () =>
+        useChatModelSelection({runId: 'run-1', runIsChat: true, runSelection: HAIKU_LOW}),
       {organization, additionalWrapper: SeerExplorerChatStateProvider}
     );
 
@@ -137,7 +146,8 @@ describe('useChatModelSelection', () => {
     MockApiClient.addMockResponse({url, method: 'PUT', statusCode: 500});
 
     const {result} = renderHookWithProviders(
-      () => useChatModelSelection({runId: 'run-1', runSelection: HAIKU_LOW}),
+      () =>
+        useChatModelSelection({runId: 'run-1', runIsChat: true, runSelection: HAIKU_LOW}),
       {organization, additionalWrapper: SeerExplorerChatStateProvider}
     );
     await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
@@ -160,7 +170,11 @@ describe('useChatModelSelection', () => {
 
     function useSelectionAndDispatch({runId, runSelection}: ChatOnScreen) {
       return {
-        selection: useChatModelSelection({runId, runSelection}),
+        selection: useChatModelSelection({
+          runId,
+          runIsChat: runId === null ? undefined : true,
+          runSelection,
+        }),
         dispatch: useSeerExplorerChatDispatch(),
       };
     }
@@ -218,9 +232,33 @@ describe('useChatModelSelection', () => {
     });
   });
 
+  it('is null for an open run that is not a chat', () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+    });
+
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatModelSelection({
+          runId: 'run-1',
+          runIsChat: false,
+          runSelection: OPUS_HIGH,
+        }),
+      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+    );
+
+    expect(result.current).toBeNull();
+  });
+
   it('is null without token-billed Seer', () => {
     const {result} = renderHookWithProviders(
-      () => useChatModelSelection({runId: null, runSelection: undefined}),
+      () =>
+        useChatModelSelection({
+          runId: null,
+          runIsChat: undefined,
+          runSelection: undefined,
+        }),
       {
         organization: OrganizationFixture(),
         additionalWrapper: SeerExplorerChatStateProvider,
