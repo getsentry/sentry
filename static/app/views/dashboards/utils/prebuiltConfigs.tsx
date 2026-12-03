@@ -29,10 +29,8 @@ import {MOBILE_VITALS_APP_STARTS_PREBUILT_CONFIG} from './prebuiltConfigs/mobile
 import {MOBILE_VITALS_PREBUILT_CONFIG} from './prebuiltConfigs/mobileVitals/mobileVitals';
 import {MOBILE_VITALS_SCREEN_LOADS_PREBUILT_CONFIG} from './prebuiltConfigs/mobileVitals/screenLoads';
 import {MOBILE_VITALS_SCREEN_RENDERING_PREBUILT_CONFIG} from './prebuiltConfigs/mobileVitals/screenRendering';
-import {
-  NEXTJS_FRONTEND_OVERVIEW_PREBUILT_CONFIG,
-  NEXTJS_FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG,
-} from './prebuiltConfigs/nextJsOverview/nextJsOverview';
+import {NEXTJS_FRONTEND_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/nextJsOverview/nextJsOverview';
+import {NEXTJS_FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/nextJsOverview/traceMetrics/nextJsOverview';
 import {NODE_RUNTIME_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/nodeRuntimeMetrics/nodeRuntimeMetrics';
 import {QUERIES_PREBUILT_CONFIG} from './prebuiltConfigs/queries/queries';
 import {QUERIES_DETAILS_PREBUILT_CONFIG} from './prebuiltConfigs/queries/queryDetails';
