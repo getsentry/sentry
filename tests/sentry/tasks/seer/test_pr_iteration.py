@@ -98,6 +98,20 @@ PAUSE_PATH = "sentry.seer.autofix.pr_iteration.pause"
 PR_STATE_PATH = "sentry.seer.autofix.pr_iteration.pr_state"
 
 
+def _unpushed_block() -> MemoryBlock:
+    return MemoryBlock(
+        id="iter0",
+        message=Message(role="assistant"),
+        timestamp="2024-01-01T00:00:00Z",
+        merged_file_patches=[
+            AgentFilePatch(
+                repo_name="owner/repo",
+                patch=FilePatch(path="src/sentry/foo.py", type="M", added=1, removed=0),
+            )
+        ],
+    )
+
+
 class _CommentScmStub:
     """Spec for the SCM mock so the ``runtime_checkable`` protocol ``isinstance``
     guards in the task pass (a bare ``MagicMock`` fails them)."""
@@ -972,19 +986,6 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
     def _call(self) -> None:
         consume_queued_autofix_feedback(run_id=67890, organization_id=self.organization.id)
 
-    def _unpushed_block(self) -> MemoryBlock:
-        return MemoryBlock(
-            id="iter0",
-            message=Message(role="assistant"),
-            timestamp="2024-01-01T00:00:00Z",
-            merged_file_patches=[
-                AgentFilePatch(
-                    repo_name="owner/repo",
-                    patch=FilePatch(path="src/sentry/foo.py", type="M", added=1, removed=0),
-                )
-            ],
-        )
-
     def _strand(self, action: StrandedAction) -> None:
         self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
         mark_out_of_credits(
@@ -1226,7 +1227,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         mock_pop: MagicMock,
         mock_trigger: MagicMock,
     ) -> None:
-        mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+        mock_fetch.return_value = self._state(blocks=[_unpushed_block()])
 
         self._call()
 
@@ -1246,7 +1247,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
         mark_out_of_credits(run_id=67890, organization_id=self.organization.id)
         mock_fetch.return_value = self._state(
-            status="error", failure_reason="out_of_credits", blocks=[self._unpushed_block()]
+            status="error", failure_reason="out_of_credits", blocks=[_unpushed_block()]
         )
         mock_pop.return_value = [self._ui_queued()]
 
@@ -1267,7 +1268,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         mock_redo: MagicMock,
     ) -> None:
         self._strand(StrandedAction.PUSH)
-        mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+        mock_fetch.return_value = self._state(blocks=[_unpushed_block()])
 
         self._call()
 
@@ -1317,7 +1318,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
     ) -> None:
         # Work resumed, so the next credit stop comments again.
         seer_run = self._strand_with_comment(StrandedAction.BRANCH_MOVED_RETRY)
-        mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+        mock_fetch.return_value = self._state(blocks=[_unpushed_block()])
 
         self._call()
 
@@ -1347,7 +1348,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
     ) -> None:
         # Still the same credit stop, so its comment stands.
         seer_run = self._strand_with_comment(StrandedAction.PUSH)
-        mock_fetch.return_value = self._state(blocks=[self._unpushed_block()])
+        mock_fetch.return_value = self._state(blocks=[_unpushed_block()])
         mock_redo.side_effect = lambda *args: mark_out_of_credits(
             run_id=67890, organization_id=self.organization.id, stranded_action=StrandedAction.PUSH
         )
@@ -1898,7 +1899,7 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
         mark_out_of_credits(run_id=67890, organization_id=self.organization.id)
         mock_fetch.return_value = self._state(
-            status="error", failure_reason="out_of_credits", blocks=[self._unpushed_block()]
+            status="error", failure_reason="out_of_credits", blocks=[_unpushed_block()]
         )
         mock_trigger.side_effect = [SeerPermissionError("denied"), None]
 
@@ -2922,10 +2923,10 @@ class TriggerConsumePrIterationFeedbackTest(TestCase):
             )
         )
 
-    def _state(self) -> SeerRunState:
+    def _state(self, blocks: list[MemoryBlock] | None = None) -> SeerRunState:
         return SeerRunState(
             run_id=67890,
-            blocks=[],
+            blocks=blocks or [],
             status="completed",
             updated_at="2024-01-01T00:00:00Z",
         )
@@ -2937,6 +2938,7 @@ class TriggerConsumePrIterationFeedbackTest(TestCase):
         delay: int | None = None,
         source: str = ConsumeTriggerSource.FEEDBACK,
         feedback: Feedback | None = None,
+        blocks: list[MemoryBlock] | None = None,
     ) -> TriggerDecision:
         feedback = feedback or self._feedback()
         ctx: AbstractContextManager[Any] = (
@@ -2950,7 +2952,7 @@ class TriggerConsumePrIterationFeedbackTest(TestCase):
                 run_id=67890,
                 organization_id=self.organization.id,
                 feedback=feedback,
-                run_state=self._state(),
+                run_state=self._state(blocks),
                 delay=delay,
                 source=source,
             )
@@ -3138,6 +3140,47 @@ class TriggerConsumePrIterationFeedbackTest(TestCase):
         mock_should_trigger.assert_not_called()
         mock_apply.assert_not_called()
         assert decision == TriggerDecision(task=None, reason="project_disabled")
+
+    @patch(
+        f"{TASK_PATH}.automated_iteration_allowed",
+        return_value=Decision(ok=False, reason="hard_cap_reached"),
+    )
+    @patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async")
+    def test_a_stranded_push_is_redone_past_the_run_gate(
+        self, mock_apply: MagicMock, _mock_run_gate: MagicMock
+    ) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
+        mark_out_of_credits(
+            run_id=67890, organization_id=self.organization.id, stranded_action=StrandedAction.PUSH
+        )
+
+        decision = self._trigger(feedback=self._bot_feedback(), blocks=[_unpushed_block()])
+
+        assert decision == TriggerDecision(task=None, reason="hard_cap_reached")
+        mock_apply.assert_called_once()
+        assert mock_apply.call_args.kwargs["countdown"] is None
+        task_kwargs = mock_apply.call_args.kwargs["kwargs"]
+        assert task_kwargs["run_id"] == 67890
+        assert task_kwargs["trigger_source"] == ConsumeTriggerSource.FEEDBACK
+        assert task_kwargs["trigger_id"]
+
+    @patch(
+        f"{TASK_PATH}.automated_iteration_allowed",
+        return_value=Decision(ok=False, reason="hard_cap_reached"),
+    )
+    @patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async")
+    def test_a_stranded_push_that_already_landed_is_not_redone(
+        self, mock_apply: MagicMock, _mock_run_gate: MagicMock
+    ) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
+        mark_out_of_credits(
+            run_id=67890, organization_id=self.organization.id, stranded_action=StrandedAction.PUSH
+        )
+
+        decision = self._trigger(feedback=self._bot_feedback())
+
+        assert decision == TriggerDecision(task=None, reason="hard_cap_reached")
+        mock_apply.assert_not_called()
 
     @patch(f"{TASK_PATH}.consume_queued_autofix_feedback.apply_async")
     def test_triggers_when_should_trigger_true(self, mock_apply: MagicMock) -> None:
