@@ -1,9 +1,12 @@
 import {Fragment, useEffect, useMemo} from 'react';
 import type {ReactNode} from 'react';
 import * as Sentry from '@sentry/react';
+import {useQuery} from '@tanstack/react-query';
+import {useStore} from 'zustand';
 
 import {Stack} from '@sentry/scraps/layout';
 
+import {getBootstrapOrganizationQueryOptions} from 'sentry/bootstrap/bootstrapRequests';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -13,9 +16,11 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TourContextProvider} from 'sentry/components/tours/components';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
 import {t} from 'sentry/locale';
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {DataCategory} from 'sentry/types/core';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
+import {FeatureFlagOverrides} from 'sentry/utils/featureFlagOverrides';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {
   useMaxPickableDays,
@@ -29,7 +34,6 @@ import {
   MAX_PERIOD_FOR_CROSS_EVENTS,
 } from 'sentry/views/explore/constants';
 import {useGetSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
-import {useIsOrganizationFeatureLoading} from 'sentry/views/explore/hooks/useIsOrganizationFeatureLoading';
 import {
   useQueryParamsCrossEvents,
   useQueryParamsId,
@@ -75,13 +79,33 @@ function ExploreContentInner() {
   });
 
   const organization = useOrganization();
-  const rangeFeatureLoading = useIsOrganizationFeatureLoading(
+  const organizationLoading = useStore(OrganizationStore, state => state.loading);
+  const {data: bootstrapOrganization, isPending: isBootstrapOrganizationPending} =
+    useQuery(getBootstrapOrganizationQueryOptions(organization.slug));
+
+  // The bootstrap query returns raw API org data, while useOrganization reads
+  // the OrganizationStore value after FeatureFlagOverrides.loadOrg mutates it.
+  // Apply stored feature flag overrides before comparing these two sources.
+  const bootstrappedOrganizationHasHighRange = bootstrapOrganization
+    ? FeatureFlagOverrides.singleton()
+        .getEnabledFeatureFlagList(bootstrapOrganization)
+        .includes('visibility-explore-range-high')
+    : undefined;
+  const organizationHasHighRange = organization.features.includes(
     'visibility-explore-range-high'
   );
 
-  // PageFiltersContainer normalizes URL date params on mount, so wait until the
-  // range feature and the max pickable days (e.g. the subscription) are final.
-  const rangeLimitsLoading = rangeFeatureLoading || dataCategoryMaxPickableDays.isLoading;
+  // PageFiltersContainer normalizes URL date params on mount. Wait until the
+  // bootstrapped org and OrganizationContext agree on the spans range feature,
+  // and until the max pickable days are final (e.g. the subscription has loaded).
+  // Compare effective bootstrap flags so stored feature flag overrides do not keep
+  // the bootstrapped org and OrganizationContext permanently out of sync.
+  const rangeLimitsLoading =
+    organizationLoading ||
+    isBootstrapOrganizationPending ||
+    (defined(bootstrappedOrganizationHasHighRange) &&
+      bootstrappedOrganizationHasHighRange !== organizationHasHighRange) ||
+    dataCategoryMaxPickableDays.isLoading;
 
   const CROSS_EVENTS_DATE_OVERRIDE: MaxPickableDaysOptions = {
     defaultPeriod: MAX_PERIOD_FOR_CROSS_EVENTS,

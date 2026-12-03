@@ -284,10 +284,6 @@ describe('useMaxPickableDays', () => {
       const flaggedOrganization = OrganizationFixture({
         features: ['tracemetrics-90-day-range'],
       });
-      SubscriptionStore.set(
-        flaggedOrganization.slug,
-        SubscriptionFixture({...subscription, organization: flaggedOrganization})
-      );
 
       const {result} = renderHookWithProviders(
         () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
