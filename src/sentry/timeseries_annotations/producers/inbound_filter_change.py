@@ -113,7 +113,7 @@ def record_builtin_filter_change_as_annotation(
         project,
         scope,
         title=f"{filter_id} updated",
-        description=f"Built-in filter for {dataset}",
+        description=f"Built-in filter '{filter_id}' for {dataset} updated",
         tags={"filter": filter_id},
         principal=principal,
     )
@@ -137,7 +137,9 @@ def record_custom_filter_change_as_annotation(
         project,
         scope,
         title=f"{filter_name} {action}",
-        description=f"{data_type.value} filter for {dataset} with {condition_count} {conditions}",
+        description=(
+            f"{data_type.value} filter {action} for {dataset} with {condition_count} {conditions}"
+        ),
         tags={"filter_id": str(filter_id), "data_type": data_type.value},
         principal=principal,
     )

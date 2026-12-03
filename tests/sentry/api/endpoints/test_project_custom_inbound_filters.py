@@ -1501,7 +1501,7 @@ class CustomInboundFilterAnnotationTest(APITestCase):
         assert annotation.annotation_type == AnnotationType.INBOUND_FILTER_CHANGE
         assert annotation.scope == AnnotationScope.ERRORS
         assert annotation.title == "No TypeErrors created"
-        assert annotation.description == "error filter for errors with 1 condition"
+        assert annotation.description == "error filter created for errors with 1 condition"
         assert annotation.tags == {"filter_id": response.data["id"], "data_type": "error"}
         assert annotation.created_by_id == self.user.id
 
@@ -1521,7 +1521,7 @@ class CustomInboundFilterAnnotationTest(APITestCase):
         annotation = TimeseriesAnnotation.objects.get(project_id=self.project.id)
         assert annotation.scope == AnnotationScope.ERRORS
         assert annotation.title == "Mute flaky errors updated"
-        assert annotation.description == "error filter for errors with 1 condition"
+        assert annotation.description == "error filter updated for errors with 1 condition"
 
     def test_name_only_update_records_no_annotation(self) -> None:
         custom_filter = self.create_project_custom_inbound_filter(
@@ -1551,7 +1551,7 @@ class CustomInboundFilterAnnotationTest(APITestCase):
         annotation = TimeseriesAnnotation.objects.get(project_id=self.project.id)
         assert annotation.scope == AnnotationScope.SPANS
         assert annotation.title == "Drop old releases deleted"
-        assert annotation.description == "span filter for spans with 1 condition"
+        assert annotation.description == "span filter deleted for spans with 1 condition"
 
     def test_no_annotation_without_usecase_feature(self) -> None:
         # Framework flag on, use-case flag off: the producer stays silent.

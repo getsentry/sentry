@@ -114,7 +114,7 @@ class ProjectFilterDetailsAnnotationTest(APITestCase):
         assert annotation.annotation_type == AnnotationType.INBOUND_FILTER_CHANGE
         assert annotation.scope == AnnotationScope.ERRORS
         assert annotation.title == "browser-extensions updated"
-        assert annotation.description == "Built-in filter for errors"
+        assert annotation.description == "Built-in filter 'browser-extensions' for errors updated"
         assert annotation.tags == {"filter": "browser-extensions"}
         assert annotation.pinned is True
         assert annotation.created_by_id == self.user.id
