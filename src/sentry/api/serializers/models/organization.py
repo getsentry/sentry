@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, TypedDict, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
 from rest_framework import serializers
@@ -74,7 +74,11 @@ from sentry.models.team import Team, TeamStatus
 from sentry.organizations.absolute_url import generate_organization_url
 from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.replays.models import OrganizationMemberReplayAccess
-from sentry.seer.autofix.utils import get_valid_automated_run_stopping_points
+from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
+    get_agentic_triage_cohort,
+    get_valid_automated_run_stopping_points,
+)
 from sentry.types.cell import get_locality_name_for_cell
 from sentry.users.api.serializers.user import AvatarTypeName, SerializedAvatarFields
 from sentry.users.models.user import User
@@ -673,6 +677,7 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     enabledConsolePlatforms: list[str]
     consoleSdkInviteQuota: int
     dashboardsAsyncQueueParallelLimit: int
+    storedAgenticTriageCohort: str | None
 
 
 @sentry_schema_serializer(
@@ -842,6 +847,12 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
     ]
     defaultAutomatedRunStoppingPoint: Annotated[
         str, ApiDescription("Step where automated Autofix runs on new projects stop by default")
+    ]
+    agenticTriageCohort: Annotated[
+        Literal["legacy", "seat", "free"] | None,
+        ApiDescription(
+            "Agentic triage cohort the organization keeps after moving to token billing, or null"
+        ),
     ]
     autoEnableCodeReview: Annotated[
         bool,
@@ -1027,6 +1038,9 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "defaultAutomatedRunStoppingPoint": self._get_default_automated_run_stopping_point(
                     obj
                 ),
+                "agenticTriageCohort": (
+                    cohort.value if (cohort := get_agentic_triage_cohort(obj)) else None
+                ),
                 "autoOpenPrs": bool(
                     obj.get_option(
                         "sentry:auto_open_prs",
@@ -1078,6 +1092,8 @@ class OrganizationSerializer(OrganizationSummarySerializer):
             DASHBOARDS_ASYNC_QUEUE_PARALLEL_LIMIT_DEFAULT,
         )
 
+        context["storedAgenticTriageCohort"] = obj.get_option(AGENTIC_TRIAGE_COHORT_OPTION)
+
         if access.role is not None:
             context["role"] = access.role  # Deprecated
             context["orgRole"] = access.role
@@ -1099,6 +1115,7 @@ class OrganizationSerializer(OrganizationSummarySerializer):
         "enabledConsolePlatforms": "Internal console-platform allowlist.",
         "consoleSdkInviteQuota": "Internal console SDK invite quota.",
         "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
+        "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
         "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
         "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
     }

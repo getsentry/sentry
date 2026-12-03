@@ -1,3 +1,4 @@
+import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {IconMail} from '@sentry/icons/mail';
 
@@ -13,6 +14,9 @@ import type {
 } from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {t, tct} from 'sentry/locale';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
+import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 /**
  * What the viewer can do about running out of credits:
@@ -112,7 +116,7 @@ const DAILY_LIMIT_MESSAGE: Record<
  * When the daily usage limit resets. Billing counts a day's spend by its UTC
  * date, so it resets at the next midnight UTC.
  */
-function getDailyLimitResetsAt(): Date {
+export function getDailyLimitResetsAt(): Date {
   const now = new Date();
   return new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
@@ -193,6 +197,16 @@ export function SeerOutOfCreditsNotice({
   // The chat has room for a full-size button; Autofix's spots are tighter.
   const buttonSize = size ?? (reason === 'agent-chat' ? 'md' : 'sm');
   const isDailyLimitReached = denialReason === 'daily_cap_exceeded';
+  const organization = useOrganization();
+
+  useEffect(() => {
+    trackGetsentryAnalytics('seer_credits.notice_viewed', {
+      organization,
+      reason,
+      escalation,
+      denial_reason: denialReason ?? null,
+    });
+  }, [organization, reason, escalation, denialReason]);
 
   return (
     <NoticeAlert variant={variant} data-test-id="seer-out-of-credits">
@@ -214,15 +228,19 @@ export function SeerOutOfCreditsNotice({
         )}
         <SeerOutOfCreditsAction
           escalation={escalation}
-          // The designs only ask billing members to turn auto-reload on from
-          // the chat when it's off; otherwise they configure it, which is also
-          // where the daily usage limit is set.
+          // The modal that sets auto-reload also sets the daily usage limit, so
+          // the label names whichever one stopped the viewer. The designs only
+          // ask billing members to turn auto-reload on from the chat when it's
+          // off.
           configureLabel={
-            reason === 'agent-chat' && !isDailyLimitReached && !autoReloadEnabled
-              ? t('Turn on auto-reload')
-              : t('Configure auto-reload')
+            isDailyLimitReached
+              ? t('Configure daily usage limit')
+              : reason === 'agent-chat' && !autoReloadEnabled
+                ? t('Turn on auto-reload')
+                : t('Configure auto-reload')
           }
           size={buttonSize}
+          analyticsParams={{reason, escalation, denial_reason: denialReason ?? null}}
           {...actionProps}
         />
       </Stack>
@@ -249,11 +267,16 @@ function SeerOutOfCreditsAction({
   escalation,
   configureLabel,
   size,
+  analyticsParams,
   onConfigureAutoReload,
   onRequestCredits,
   isRequestingCredits,
   hasRequestedCredits,
-}: {configureLabel: string; size: ButtonProps['size']} & Pick<
+}: {
+  analyticsParams: ButtonProps['analyticsParams'];
+  configureLabel: string;
+  size: ButtonProps['size'];
+} & Pick<
   SeerOutOfCreditsNoticeProps,
   | 'escalation'
   | 'onConfigureAutoReload'
@@ -263,32 +286,67 @@ function SeerOutOfCreditsAction({
 >) {
   if (escalation === 'configure' && onConfigureAutoReload) {
     return (
-      <Button size={size} onClick={onConfigureAutoReload}>
+      <Button
+        size={size}
+        onClick={onConfigureAutoReload}
+        analyticsEventKey="seer_credits.notice_button_clicked"
+        analyticsEventName="Seer Credits: Notice Button Clicked"
+        analyticsParams={{...analyticsParams, action: 'configure'}}
+      >
         {configureLabel}
-      </Button>
-    );
-  }
-
-  if (escalation === 'request' && hasRequestedCredits) {
-    return (
-      <Button size={size} icon={<IconMail />} disabled>
-        {t('Admins emailed')}
       </Button>
     );
   }
 
   if (escalation === 'request' && onRequestCredits) {
     return (
-      <Button
+      <SeerContactAdminButton
         size={size}
-        icon={<IconMail />}
-        busy={isRequestingCredits}
-        onClick={onRequestCredits}
-      >
-        {t('Contact Admin')}
-      </Button>
+        analyticsEventKey="seer_credits.notice_button_clicked"
+        analyticsEventName="Seer Credits: Notice Button Clicked"
+        analyticsParams={{...analyticsParams, action: 'request'}}
+        onRequestCredits={onRequestCredits}
+        isRequestingCredits={isRequestingCredits}
+        hasRequestedCredits={hasRequestedCredits}
+      />
     );
   }
 
   return null;
+}
+
+/**
+ * "Contact Admin" emails the org's admins to ask for Seer credits, and shows
+ * "Admins emailed" once the viewer has.
+ */
+export function SeerContactAdminButton({
+  onRequestCredits,
+  isRequestingCredits,
+  hasRequestedCredits,
+  ...buttonProps
+}: Pick<
+  ButtonProps,
+  'size' | 'variant' | 'analyticsEventKey' | 'analyticsEventName' | 'analyticsParams'
+> &
+  Pick<SeerOutOfCreditsNoticeProps, 'isRequestingCredits' | 'hasRequestedCredits'> & {
+    onRequestCredits: () => void;
+  }) {
+  if (hasRequestedCredits) {
+    return (
+      <Button {...buttonProps} icon={<IconMail />} disabled>
+        {t('Admins emailed')}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      {...buttonProps}
+      icon={<IconMail />}
+      busy={isRequestingCredits}
+      onClick={onRequestCredits}
+    >
+      {t('Contact Admin')}
+    </Button>
+  );
 }

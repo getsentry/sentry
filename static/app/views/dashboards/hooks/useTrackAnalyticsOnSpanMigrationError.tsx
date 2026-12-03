@@ -21,13 +21,11 @@ export function useTrackAnalyticsOnSpanMigrationError({
 }: UseTrackAnalyticsOnErrorProps) {
   const organization = useOrganization();
   useEffect(() => {
-    if (
-      !(
-        (widget.datasetSource === DatasetSource.SPAN_MIGRATION ||
-          widget.datasetSource === DatasetSource.SPAN_MIGRATION_V2) &&
-        widget.widgetType === WidgetType.SPANS
-      )
-    ) {
+    if (!(
+      (widget.datasetSource === DatasetSource.SPAN_MIGRATION ||
+        widget.datasetSource === DatasetSource.SPAN_MIGRATION_V2) &&
+      widget.widgetType === WidgetType.SPANS
+    )) {
       return;
     }
 

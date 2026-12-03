@@ -59,7 +59,7 @@ from sentry.preprod.models import (
     PreprodSnapshotMetrics,
 )
 from sentry.replays.models import ReplayDeletionJobModel
-from sentry.service_accounts.models import ServiceAccount
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountToken
 from sentry.services.eventstore.models import Event
 from sentry.silo.base import SiloMode
 from sentry.telemetry_classifiers.models import TelemetryClassifier
@@ -119,6 +119,7 @@ if TYPE_CHECKING:
         InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
     )
+    from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
     from sentry.models.apidevicecode import ApiDeviceCode
     from sentry.models.apikey import ApiKey
@@ -602,6 +603,34 @@ class Fixtures:
             project = self.project
         return Factories.create_group(project, *args, **kwargs)
 
+    def create_issue_merge_operation(
+        self,
+        source_group_ids: list[int],
+        destination_group_id: int,
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueMergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_merge_operation(
+            project, source_group_ids, destination_group_id, **kwargs
+        )
+
+    def create_issue_unmerge_operation(
+        self,
+        source_group_id: int,
+        group_hashes: list[str],
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueUnmergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_unmerge_operation(
+            project, source_group_id, group_hashes, **kwargs
+        )
+
     def create_group_activity(
         self, group: Group | None = None, *args: Any, **kwargs: Any
     ) -> Activity:
@@ -937,6 +966,9 @@ class Fixtures:
 
     def create_service_account(self, *args: Any, **kwargs: Any) -> ServiceAccount:
         return Factories.create_service_account(*args, **kwargs)
+
+    def create_service_account_token(self, *args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return Factories.create_service_account_token(*args, **kwargs)
 
     def create_organization_contributor(
         self,

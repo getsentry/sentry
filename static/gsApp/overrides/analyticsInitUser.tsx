@@ -7,7 +7,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import type {User} from 'sentry/types/user';
 import {toArray} from 'sentry/utils/array/toArray';
 import {sessionStorageWrapper} from 'sentry/utils/sessionStorage';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 
 import {trackMarketingEvent} from 'getsentry/utils/trackMarketingEvent';
 

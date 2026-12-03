@@ -196,8 +196,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -215,8 +217,10 @@ function AuditNote({
                 {entry.data.slug}
               </Link>
             ),
-            // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-            biasLabel: retentionPrioritiesLabels[entry.data.name],
+            biasLabel:
+              retentionPrioritiesLabels[
+                entry.data.name as keyof typeof retentionPrioritiesLabels
+              ],
           }
         )}
       </Note>
@@ -247,7 +251,7 @@ type Props = {
   isLoading: boolean;
   onCursor: CursorHandler;
   onDateSelect: (data: ChangeData) => void;
-  onEventSelect: (value: string) => void;
+  onEventSelect: (value: string | null) => void;
   pageLinks: string | null;
   statsPeriod: string | null;
   end?: DateString;
@@ -331,8 +335,8 @@ export function AuditLogList({
         value={eventType ?? null}
         placeholder={t('Select Action: ')}
         options={getEventOptions(eventTypes) ?? []}
-        onChange={(options: any) => {
-          onEventSelect(options?.value);
+        onChange={(option: {value: string} | null) => {
+          onEventSelect(option?.value ?? null);
         }}
       />
     </Grid>

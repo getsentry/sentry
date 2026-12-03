@@ -45,6 +45,7 @@ from sentry.preprod.analytics import (
 from sentry.preprod.api.models.project_preprod_build_details_models import (
     BuildDetailsVcsInfo,
 )
+from sentry.preprod.api.models.public.size_analysis import SizeStatusName
 from sentry.preprod.api.models.public.snapshots import (
     SnapshotApproverResponseDict,
     SnapshotCreateResponseDict,
@@ -60,8 +61,10 @@ from sentry.preprod.api.models.snapshots.snapshot_status import (
     derive_snapshot_status,
 )
 from sentry.preprod.api.schemas import VCS_ERROR_MESSAGES, VCS_SCHEMA_PROPERTIES
+from sentry.preprod.approvals import approval_matches, snapshot_approval_result
 from sentry.preprod.helpers.deletion import delete_artifacts_and_eap_data
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
+from sentry.preprod.retention import get_snapshot_expiry
 from sentry.preprod.snapshots.comparison_categorizer import (
     CategorizedComparison,
     categorize_comparison_images,
@@ -82,6 +85,7 @@ from sentry.preprod.snapshots.precompute import (
     load_precomputed_head_images,
     refresh_manifest_expiration,
 )
+from sentry.preprod.snapshots.status import get_snapshot_status
 from sentry.preprod.snapshots.storage import get_snapshot_storage
 from sentry.preprod.snapshots.tasks import compare_snapshots
 from sentry.preprod.snapshots.utils import (
@@ -657,12 +661,16 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
         else:
             comparison_type = "solo"
 
-        all_approvals = list(
-            PreprodComparisonApproval.objects.filter(
+        approval_result = snapshot_approval_result(latest_comparison)
+        all_approvals = [
+            a
+            for a in PreprodComparisonApproval.objects.filter(
                 preprod_artifact=artifact,
                 preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
             )
-        )
+            if a.approval_status != PreprodComparisonApproval.ApprovalStatus.APPROVED
+            or approval_matches(a, approval_result)
+        ]
         approved = [
             a
             for a in all_approvals
@@ -729,6 +737,8 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
             )
         )
 
+        snapshot_status = get_snapshot_status(artifact)
+
         with traces.start_span(
             name="serialize_response_body",
             attributes={
@@ -764,6 +774,7 @@ class OrganizationPreprodSnapshotEndpoint(OrganizationEndpoint):
                 "diff_threshold": head_diff_threshold,
                 "comparison_state": derived_status.comparison_state,
                 "approval_status": derived_status.approval_status,
+                "status": cast(SizeStatusName, snapshot_status.value) if snapshot_status else None,
                 "comparison_error_message": derived_status.comparison_error_message,
                 "approvers": (
                     [cast(SnapshotApproverResponseDict, a.dict()) for a in approver_list]
@@ -917,14 +928,14 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 "preprod.snapshot.transaction_duration",
                 sample_rate=1.0,
                 tags={
-                    "has_vcs": bool(head_sha and provider and head_repo_name and head_ref),
+                    "has_vcs": bool(head_sha and provider and head_repo_name),
                     "organization_id_value": project.organization_id,
                 },
             ),
             transaction.atomic(router.db_for_write(PreprodArtifact)),
         ):
             commit_comparison = None
-            if head_sha and provider and head_repo_name and head_ref:
+            if head_sha and provider and head_repo_name:
                 commit_comparison, _ = CommitComparison.objects.get_or_create(
                     organization_id=project.organization_id,
                     head_repo_name=head_repo_name,
@@ -944,6 +955,7 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 state=PreprodArtifact.ArtifactState.UPLOADED,
                 app_id=app_id,
                 commit_comparison=commit_comparison,
+                date_expires=get_snapshot_expiry(project.organization, timezone.now()),
             )
 
             manifest_key = f"{project.organization_id}/{project.id}/{artifact.id}/manifest.json"
@@ -1060,12 +1072,13 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 logger.exception("Failed to record bundles_per_commit metric")
 
         comparison_starting = False
-        if base_sha and base_repo_name:
+        lookup_base_repo_name = base_repo_name or head_repo_name
+        if base_sha and lookup_base_repo_name:
             try:
                 base_artifact = find_base_snapshot_artifact(
                     organization_id=project.organization_id,
                     base_sha=base_sha,
-                    base_repo_name=base_repo_name,
+                    base_repo_name=lookup_base_repo_name,
                     project_id=project.id,
                     app_id=artifact.app_id,
                     artifact_type=artifact.artifact_type,

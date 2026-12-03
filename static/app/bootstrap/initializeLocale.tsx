@@ -1,9 +1,10 @@
 import * as Sentry from '@sentry/react';
 import * as moment from 'moment-timezone';
+import {createLoader, parseAsString} from 'nuqs';
 
 import {DEFAULT_LOCALE_DATA, setLocale} from 'sentry/locale';
 import type {Config} from 'sentry/types/system';
-import * as qs from 'sentry/utils/url/qs';
+import type {Catalog} from 'sentry/utils/gettext';
 
 // zh-cn => zh_CN
 function convertToDjangoLocaleFormat(language: string) {
@@ -11,7 +12,7 @@ function convertToDjangoLocaleFormat(language: string) {
   return left + (right ? '_' + right.toUpperCase() : '');
 }
 
-async function getTranslations(language: string) {
+async function getTranslations(language: string): Promise<Catalog> {
   language = convertToDjangoLocaleFormat(language);
 
   // No need to load the english locale
@@ -48,20 +49,9 @@ async function getTranslations(language: string) {
  * - "en" as default
  */
 export async function initializeLocale(config: Config) {
-  let queryString: qs.ParsedQuery = {};
-
-  // Parse query string for `lang`
-  try {
-    queryString = qs.parse(window.location.search) || {};
-  } catch {
-    // ignore if this fails to parse
-    // this can happen if we have an invalid query string
-    // e.g. unencoded "%"
-  }
-
-  const queryStringLang = Array.isArray(queryString.lang)
-    ? queryString.lang[0]
-    : queryString.lang;
+  const {lang: queryStringLang} = createLoader({lang: parseAsString})(
+    window.location.search
+  );
   const languageCode =
     queryStringLang || config.user?.options?.language || config.languageCode || 'en';
 

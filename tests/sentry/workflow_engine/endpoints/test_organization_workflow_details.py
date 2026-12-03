@@ -33,7 +33,12 @@ from sentry.workflow_engine.models import (
 )
 from sentry.workflow_engine.models.detector_workflow import DetectorWorkflow
 from sentry.workflow_engine.registry import condition_handler_registry
+from sentry.workflow_engine.types import WorkflowEngineAPIOperation, WorkflowSettings, WorkflowType
 from sentry.workflow_engine.typings.notification_action import ActionTarget, ActionType
+from tests.sentry.workflow_engine.endpoints.test_helpers import (
+    GET_AND_PUT_ONLY_AVAILABILITY,
+    override_workflow_api_availability,
+)
 from tests.sentry.workflow_engine.test_base import (
     BaseWorkflowTest,
     MockActionValidatorTranslator,
@@ -67,12 +72,26 @@ class OrganizationWorkflowIndexGetTest(OrganizationWorkflowDetailsBaseTest):
         workflow.save()
         self.get_error_response(self.organization.slug, workflow.id, status_code=404)
 
-    def test_hidden_workflow_is_not_found(self) -> None:
-        hidden_workflow = self.create_workflow(
-            organization_id=self.organization.id, type=Workflow.Type.INBOX
+    def test_type_closed_for_get_is_not_found(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
         )
 
-        self.get_error_response(self.organization.slug, hidden_workflow.id, status_code=404)
+        with override_workflow_api_availability(
+            WorkflowType.INBOX,
+            {**WorkflowSettings.DEFAULT_API_AVAILABILITY, WorkflowEngineAPIOperation.GET: False},
+        ):
+            self.get_error_response(self.organization.slug, inbox_workflow.id, status_code=404)
+
+    def test_type_open_for_get_is_returned(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
+        )
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            response = self.get_success_response(self.organization.slug, inbox_workflow.id)
+
+        assert response.data == serialize(inbox_workflow)
 
     def test_all_projects_workflow(self) -> None:
         workflow = self.create_workflow(organization_id=self.organization.id)
@@ -247,6 +266,70 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
             {"name": "teamId", "value": "1"},
             {"name": "assigneeId", "value": "3"},
         ]
+
+    def test_type_open_for_put_is_updated(self) -> None:
+        self.workflow.update(type=WorkflowType.INBOX)
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            self.get_success_response(
+                self.organization.slug,
+                self.workflow.id,
+                raw_data={**self.valid_workflow, "name": "Updated Workflow"},
+            )
+
+        self.workflow.refresh_from_db()
+
+        assert self.workflow.name == "Updated Workflow"
+
+        assert self.workflow.type == WorkflowType.INBOX
+
+    def test_type_closed_for_put_is_not_found(self) -> None:
+        with override_workflow_api_availability(
+            WorkflowType.ALERT,
+            {**WorkflowSettings.DEFAULT_API_AVAILABILITY, WorkflowEngineAPIOperation.PUT: False},
+        ):
+            self.get_error_response(
+                self.organization.slug,
+                self.workflow.id,
+                raw_data={**self.valid_workflow, "name": "Updated Workflow"},
+                status_code=404,
+            )
+
+        self.workflow.refresh_from_db()
+
+        assert self.workflow.name == "Test Workflow"
+
+    def test_update_accepts_matching_type(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            self.workflow.id,
+            raw_data={**self.valid_workflow, "name": "Updated Workflow", "type": "alert"},
+        )
+
+        assert response.data["type"] == "alert"
+
+        self.workflow.refresh_from_db()
+
+        assert self.workflow.name == "Updated Workflow"
+
+    def test_type_open_for_put_rejects_a_different_type(self) -> None:
+        self.workflow.update(type=WorkflowType.INBOX)
+
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.workflow.id,
+                raw_data={**self.valid_workflow, "name": "Updated Workflow", "type": "alert"},
+                status_code=400,
+            )
+
+        assert response.data == {"type": ["Workflow type cannot be changed"]}
+
+        self.workflow.refresh_from_db()
+
+        assert self.workflow.name == "Test Workflow"
+
+        assert self.workflow.type == WorkflowType.INBOX
 
     def test_team_admin_can_update_project_scoped_workflow(self) -> None:
         detector = self.create_detector(project=self.project)
@@ -630,6 +713,36 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
         assert response.status_code == 200
         assert response.data["environment"] == test_environment.name
         assert updated_workflow.environment_id == test_environment.id
+
+    def test_update_rejects_object_condition_result_on_existing_condition(self) -> None:
+        condition = self.create_data_condition(
+            condition_group=self.workflow.when_condition_group,
+            type=Condition.EVERY_EVENT,
+            comparison=True,
+            condition_result=True,
+        )
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {
+                    "id": condition.id,
+                    "type": Condition.EVERY_EVENT.value,
+                    "comparison": True,
+                    "conditionResult": {},
+                }
+            ],
+        }
+
+        response = self.get_error_response(
+            self.organization.slug,
+            self.workflow.id,
+            raw_data=self.valid_workflow,
+            status_code=400,
+        )
+
+        assert "must be a boolean" in str(response.data)
+        condition.refresh_from_db()
+        assert condition.condition_result is True
 
     def test_update_rejects_operator_condition_in_triggers(self) -> None:
         self.valid_workflow["triggers"] = {
@@ -1791,16 +1904,17 @@ class OrganizationDeleteWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
         super().setUp()
         self.workflow = self.create_workflow(organization_id=self.organization.id)
 
-    def test_hidden_workflow_not_found(self) -> None:
-        hidden_workflow = self.create_workflow(
-            organization_id=self.organization.id, type=Workflow.Type.INBOX
+    def test_readable_type_closed_for_delete_is_not_found(self) -> None:
+        inbox_workflow = self.create_workflow(
+            organization_id=self.organization.id, type=WorkflowType.INBOX
         )
 
-        self.get_error_response(self.organization.slug, hidden_workflow.id, status_code=404)
+        with override_workflow_api_availability(WorkflowType.INBOX, GET_AND_PUT_ONLY_AVAILABILITY):
+            self.get_error_response(self.organization.slug, inbox_workflow.id, status_code=404)
 
-        hidden_workflow.refresh_from_db()
+        inbox_workflow.refresh_from_db()
 
-        assert hidden_workflow.status == ObjectStatus.ACTIVE
+        assert inbox_workflow.status == ObjectStatus.ACTIVE
 
     def test_team_admin_can_delete_project_scoped_workflow(self) -> None:
         detector = self.create_detector(project=self.project)
