@@ -74,6 +74,10 @@ from sentry.models.team import Team, TeamStatus
 from sentry.organizations.absolute_url import generate_organization_url
 from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.replays.models import OrganizationMemberReplayAccess
+from sentry.seer.agent.model_selection import (
+    ModelSelection,
+    get_org_default_chat_model_selection,
+)
 from sentry.seer.autofix.utils import (
     AGENTIC_TRIAGE_COHORT_OPTION,
     get_agentic_triage_cohort,
@@ -848,6 +852,12 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
     defaultAutomatedRunStoppingPoint: Annotated[
         str, ApiDescription("Step where automated Autofix runs on new projects stop by default")
     ]
+    defaultSeerChatModelSelection: Annotated[
+        ModelSelection,
+        ApiDescription(
+            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one; applies to token-billed Seer"
+        ),
+    ]
     agenticTriageCohort: Annotated[
         Literal["legacy", "seat", "free"] | None,
         ApiDescription(
@@ -1038,6 +1048,7 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "defaultAutomatedRunStoppingPoint": self._get_default_automated_run_stopping_point(
                     obj
                 ),
+                "defaultSeerChatModelSelection": get_org_default_chat_model_selection(obj),
                 "agenticTriageCohort": (
                     cohort.value if (cohort := get_agentic_triage_cohort(obj)) else None
                 ),

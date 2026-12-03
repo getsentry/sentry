@@ -35,10 +35,10 @@ from sentry.seer.agent.client_utils import (
     snapshot_to_markdown,
 )
 from sentry.seer.agent.model_selection import (
-    DEFAULT_CHAT_MODEL_SELECTION,
     ModelSelection,
     ModelSelectionSerializer,
     get_last_chat_model_selection,
+    get_org_default_chat_model_selection,
     set_last_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
@@ -542,8 +542,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 )
 
         # Token-billed organizations pay for the model they pick, so only they pick one. A
-        # message without a pick runs on the user's last pick, else the default. Other
-        # organizations, and the unbilled dashboard generation, keep Seer's default model.
+        # message without a pick runs on the user's last pick, else the organization's default.
+        # Other organizations, and the unbilled dashboard generation, keep Seer's default model.
         user_id = acting_user_id(request.user)
         model_selection: ModelSelection | None = None
         new_last_model_selection: ModelSelection | None = None
@@ -556,7 +556,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 else None
             )
             model_selection = (
-                requested_model_selection or last_model_selection or DEFAULT_CHAT_MODEL_SELECTION
+                requested_model_selection
+                or last_model_selection
+                or get_org_default_chat_model_selection(organization)
             )
             if (
                 user_id is not None

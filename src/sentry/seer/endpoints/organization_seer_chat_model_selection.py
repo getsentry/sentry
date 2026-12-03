@@ -24,7 +24,7 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
     def get(self, request: Request, organization: Organization) -> Response:
         """
         The model and reasoning effort the requesting user's next Seer chat starts on: their
-        last pick in this organization, else the default.
+        last pick in this organization, else the organization's default.
         """
         if not features.has(
             "organizations:token-billed-seer-enabled", organization, actor=request.user
@@ -34,4 +34,4 @@ class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
             )
 
         user = require_user(request)
-        return Response({"model_selection": get_chat_model_selection(organization.id, user.id)})
+        return Response({"model_selection": get_chat_model_selection(organization, user.id)})

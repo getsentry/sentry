@@ -1,4 +1,7 @@
-from sentry.seer.agent.model_selection import set_last_chat_model_selection
+from sentry.seer.agent.model_selection import (
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    set_last_chat_model_selection,
+)
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import cell_silo_test
@@ -21,6 +24,19 @@ class OrganizationSeerChatModelSelectionTest(APITestCase):
 
         assert response.data == {
             "model_selection": {"model": "sonnet-5.5", "reasoning_effort": "medium"}
+        }
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_returns_org_default_without_last_pick(self) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "haiku-5.5", "reasoning_effort": "high"},
+        )
+
+        response = self.get_success_response(self.organization.slug)
+
+        assert response.data == {
+            "model_selection": {"model": "haiku-5.5", "reasoning_effort": "high"}
         }
 
     @with_feature("organizations:token-billed-seer-enabled")
