@@ -68,9 +68,6 @@ class SharedDependencyConfig:
     # compared, so the more pairs there are, the more evidence each one needs. Lower
     # means fewer pairs are called shared.
     max_chance_probability: float = 1e-4
-    # Pairs to treat as shared whatever their history, for dependencies known to be the
-    # same. The two slices don't need the same name.
-    always_shared: list[tuple[DependencySlice, DependencySlice]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -83,9 +80,6 @@ class SharedDependencyEvidence:
     # How many coinciding onsets chance alone would produce, given how often each slice
     # has onsets at each minute of the hour.
     expected_by_chance: float
-    # True for a pair from `SharedDependencyConfig.always_shared`. Nothing was counted
-    # for it, so both numbers above are zero.
-    configured: bool = False
 
 
 @dataclass
@@ -205,10 +199,6 @@ def learn_shared_dependencies(
                 <= max_pair_chance_probability
             ):
                 pairs[frozenset((first, second))] = evidence
-    for first, second in config.always_shared:
-        pairs[frozenset((first, second))] = SharedDependencyEvidence(
-            coinciding_onsets=0, expected_by_chance=0.0, configured=True
-        )
     return SharedDependencies(pairs)
 
 
