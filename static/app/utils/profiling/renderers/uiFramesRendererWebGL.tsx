@@ -57,7 +57,7 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
 
     const initialized = this.initCanvasContext();
     if (!initialized) {
-      Sentry.captureMessage('WebGL not supported');
+      Sentry.logger.info('WebGL not supported');
       return;
     }
 

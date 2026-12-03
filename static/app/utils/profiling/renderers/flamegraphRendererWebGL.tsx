@@ -91,7 +91,7 @@ export class FlamegraphRendererWebGL extends FlamegraphRenderer {
 
     const initialized = this.initCanvasContext();
     if (!initialized) {
-      Sentry.captureMessage('WebGL not supported');
+      Sentry.logger.info('WebGL not supported');
       return;
     }
 
