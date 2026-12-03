@@ -24,7 +24,7 @@ import type {EntityHeaderTitleProps} from './items/entityHeaderTitle';
 import {EntityHeaderTitle} from './items/entityHeaderTitle';
 import {CONTEXT_ROW_HEIGHT, CONTEXT_TEXT_HEIGHT, ROW_HEIGHT} from './constants';
 
-type EntityHeaderMaxWidth = Exclude<ContainerBreakpointSize, 'zero'> | 'none';
+type EntityHeaderMaxWidth = Exclude<ContainerBreakpointSize, 'zero'>;
 
 export interface EntityHeaderProps {
   /**
@@ -40,10 +40,8 @@ export interface EntityHeaderProps {
    * header lines up with a body column of the same width. The band's
    * background and border still span the page.
    *
-   * Takes a container-scale token from `'3xs'` (320px) to `'5xl'` (1280px), or
-   * `'none'`.
-   *
-   * @default 'none'
+   * Takes a container-scale token from `'3xs'` (320px) to `'5xl'` (1280px).
+   * Leave it out to keep the content full width.
    */
   maxWidth?: EntityHeaderMaxWidth;
   /**
@@ -121,7 +119,7 @@ function getGridTemplate({
  */
 export function EntityHeader({
   isLoading,
-  maxWidth = 'none',
+  maxWidth,
   metadata,
   stats,
   people,
@@ -186,9 +184,7 @@ export function EntityHeader({
       // Otherwise the band is simply empty until the data lands, and then
       // silently is not.
       aria-busy={isAnyLoading}
-      columns={
-        maxWidth === 'none' ? 'minmax(0, 1fr)' : `minmax(0, ${theme.container[maxWidth]})`
-      }
+      columns={maxWidth ? `minmax(0, ${theme.container[maxWidth]})` : 'minmax(0, 1fr)'}
       justify="center"
     >
       <Grid columns={columns} areas={areas} gap="sm" align="start">

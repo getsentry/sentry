@@ -48,7 +48,9 @@ const props: EntityHeaderProps = {
 const maxWidths = {
   token: '2xl',
   // @ts-expect-error The cap is a single size, not a responsive object.
-  responsive: {zero: 'none', xl: '2xl'},
+  responsive: {zero: '2xl', xl: '3xl'},
+  // @ts-expect-error Leave the prop out to keep the content full width.
+  none: 'none',
   // @ts-expect-error Free CSS values are not on the container scale.
   cssValue: '960px',
   // @ts-expect-error A 0px cap is meaningless.

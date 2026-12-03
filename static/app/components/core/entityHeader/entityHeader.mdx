@@ -1175,7 +1175,7 @@ export const tools = [
 
 ## Max width
 
-Pass `maxWidth` when the page body below the header is capped, so the header's content lines up with it. It takes a size on the `theme.container` scale, from `3xs` (320px) to `5xl` (1280px). Free CSS values such as `'960px'` don't type-check, so the header can only be capped to a width a body column can share. The content is centered, while the band's background and bottom border still span the page and line up with the TopBar. The default, `'none'`, leaves the content at full width.
+Pass `maxWidth` when the page body below the header is capped, so the header's content lines up with it. It takes a size on the `theme.container` scale, from `3xs` (320px) to `5xl` (1280px). Free CSS values such as `'960px'` don't type-check, so the header can only be capped to a width a body column can share. The content is centered, while the band's background and bottom border still span the page and line up with the TopBar. Leave it out to keep the content at full width.
 
 <Storybook.Demo resizable direction="column" align="stretch">
   <EntityHeader
