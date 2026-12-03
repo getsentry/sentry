@@ -1,7 +1,9 @@
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.db import connections, router
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 from sentry.issues.escalating.escalating_group_forecast import (
     ONE_EVENT_FORECAST,
@@ -16,6 +18,7 @@ from sentry.issues.ignored import (
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupsnooze import GroupSnooze
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.skips import requires_snuba
 from sentry.types.group import GroupSubStatus
 from sentry.users.models.user import User
@@ -56,6 +59,17 @@ class HandleIgnoredTest(TestCase):
         assert status_details is not None
         snooze = GroupSnooze.objects.filter(group=self.group).get()
         assert snooze.count == status_details.get("ignoreCount")
+
+    def test_ignore_duration_starts_at_the_write(self) -> None:
+        with freeze_time() as frozen_time:
+            prepared = prepare_ignored(self.group_list, {"ignoreDuration": 30}, self.user)
+            frozen_time.shift(timedelta(minutes=10))
+            status_details = handle_ignored(prepared)
+            expected_until = timezone.now() + timedelta(minutes=30)
+
+        snooze = GroupSnooze.objects.get(group=self.group)
+        assert snooze.until == expected_until
+        assert status_details.get("ignoreUntil") == expected_until
 
     def test_empty_ignore_duration_falls_back_to_snooze_duration(self) -> None:
         status_details = self.archive(self.group_list, {"ignoreDuration": 0, "snoozeDuration": 30})

@@ -61,6 +61,7 @@ class PreparedIgnore:
     """An archive's unsaved snoozes and its response details."""
 
     group_ids: list[int]
+    ignore_duration: int | None
     has_condition: bool
     snoozes: list[GroupSnooze]
     status_details: IgnoredStatusDetails
@@ -128,13 +129,13 @@ def prepare_ignored(
     ignore_user_window = _pop_condition(status_details, "ignoreUserWindow")
     if not (ignore_duration or ignore_count or ignore_user_count):
         return PreparedIgnore(
-            group_ids=group_ids, has_condition=False, snoozes=[], status_details={}
+            group_ids=group_ids,
+            ignore_duration=None,
+            has_condition=False,
+            snoozes=[],
+            status_details={},
         )
 
-    if ignore_duration:
-        ignore_until = timezone.now() + timedelta(minutes=ignore_duration)
-    else:
-        ignore_until = None
     if acting_user:
         actor_id = acting_user.id
     else:
@@ -151,7 +152,6 @@ def prepare_ignored(
             )
         snooze = GroupSnooze(
             group=group,
-            until=ignore_until,
             count=ignore_count,
             window=ignore_window,
             user_count=ignore_user_count,
@@ -173,7 +173,6 @@ def prepare_ignored(
         actor = None
     new_status_details = IgnoredStatusDetails(
         ignoreCount=ignore_count,
-        ignoreUntil=ignore_until,
         ignoreUserCount=ignore_user_count,
         ignoreUserWindow=ignore_user_window,
         ignoreWindow=ignore_window,
@@ -181,6 +180,7 @@ def prepare_ignored(
     )
     return PreparedIgnore(
         group_ids=group_ids,
+        ignore_duration=ignore_duration,
         has_condition=True,
         snoozes=snoozes,
         status_details=new_status_details,
@@ -193,8 +193,14 @@ def handle_ignored(prepared: PreparedIgnore) -> IgnoredStatusDetails:
         GroupSnooze.objects.filter(group_id__in=prepared.group_ids).delete()
         return prepared.status_details
 
+    if prepared.ignore_duration:
+        ignore_until = timezone.now() + timedelta(minutes=prepared.ignore_duration)
+    else:
+        ignore_until = None
     # Same row order in every request, so concurrent archives of the same issues can't deadlock.
     snoozes = sorted(prepared.snoozes, key=attrgetter("group_id"))
+    for snooze in snoozes:
+        snooze.until = ignore_until
     GroupSnooze.objects.bulk_create(
         snoozes,
         update_conflicts=True,
@@ -216,4 +222,6 @@ def handle_ignored(prepared: PreparedIgnore) -> IgnoredStatusDetails:
     Group.objects.filter(id__in=prepared.group_ids, status=GroupStatus.UNRESOLVED).update(
         substatus=GroupSubStatus.UNTIL_CONDITION_MET, status=GroupStatus.IGNORED
     )
-    return prepared.status_details
+    status_details = prepared.status_details.copy()
+    status_details["ignoreUntil"] = ignore_until
+    return status_details
