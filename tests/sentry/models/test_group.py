@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timedelta
+from typing import Any
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
@@ -19,7 +20,12 @@ from sentry.models.groupsnooze import GroupSnooze
 from sentry.models.project import Project
 from sentry.models.release import Release, _get_cache_key
 from sentry.replays.testutils import mock_replay
-from sentry.testutils.cases import ReplaysSnubaTestCase, SnubaTestCase, TestCase
+from sentry.testutils.cases import (
+    ReplaysSnubaTestCase,
+    SnubaTestCase,
+    TestCase,
+    TransactionTestCase,
+)
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.skips import requires_snuba
@@ -697,3 +703,37 @@ class UpdateGroupStatusSnapshotTest(TestCase):
             )
 
         produce_snapshot.assert_called_once()
+
+
+class UpdateGroupStatusDeletedGroupTest(TransactionTestCase):
+    def test_skips_group_deleted_before_its_activity_is_created(self) -> None:
+        kept = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.NEW)
+        deleted = self.create_group(status=GroupStatus.UNRESOLVED, substatus=GroupSubStatus.NEW)
+        create_group_activity = Activity.objects.create_group_activity
+
+        def delete_then_create(group: Group, *args: Any, **kwargs: Any) -> Activity:
+            if group.id == deleted.id:
+                Group.objects.filter(id=deleted.id).delete()
+            return create_group_activity(group, *args, **kwargs)
+
+        with (
+            patch.object(Activity.objects, "create_group_activity", side_effect=delete_then_create),
+            patch("sentry.models.group.metrics.incr") as incr,
+        ):
+            Group.objects.update_group_status(
+                groups=[kept, deleted],
+                status=GroupStatus.UNRESOLVED,
+                substatus=GroupSubStatus.ONGOING,
+                activity_type=ActivityType.AUTO_SET_ONGOING,
+            )
+
+        kept.refresh_from_db()
+        assert kept.substatus == GroupSubStatus.ONGOING
+        assert Activity.objects.filter(
+            group=kept, type=ActivityType.AUTO_SET_ONGOING.value
+        ).exists()
+        assert not Group.objects.filter(id=deleted.id).exists()
+        incr.assert_any_call(
+            "group.update_group_status.group_deleted",
+            tags={"activity_type": "AUTO_SET_ONGOING"},
+        )

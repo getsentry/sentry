@@ -12,7 +12,7 @@ from operator import or_
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.cache import cache
-from django.db import models
+from django.db import IntegrityError, models, router, transaction
 from django.db.models import Q, QuerySet
 from django.db.models.base import ModelBase
 from django.db.models.signals import pre_save
@@ -785,14 +785,28 @@ class GroupManager(BaseManager["Group"]):
         )
 
         for group in modified_groups_list:
-            activity = Activity.objects.create_group_activity(
-                group,
-                activity_type,
-                data=activity_data,
-                send_notification=send_activity_notification,
-                datetime=update_date,
-                detector_id=detector_id,
-            )
+            try:
+                activity = Activity.objects.create_group_activity(
+                    group,
+                    activity_type,
+                    data=activity_data,
+                    send_notification=send_activity_notification,
+                    datetime=update_date,
+                    detector_id=detector_id,
+                )
+            except IntegrityError:
+                # A concurrent deletion can remove the group after it was selected above. Inside
+                # an atomic block the transaction is now aborted, so the error has to propagate.
+                if (
+                    transaction.get_connection(router.db_for_write(Activity)).in_atomic_block
+                    or Group.objects.filter(id=group.id).exists()
+                ):
+                    raise
+                metrics.incr(
+                    "group.update_group_status.group_deleted",
+                    tags={"activity_type": activity_type.name},
+                )
+                continue
             record_group_history_from_activity_type(group, activity_type.value)
 
             if group.id in updated_priority:
