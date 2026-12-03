@@ -689,15 +689,20 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     "endpoint_name": "organization-events-timeseries",
                 },
             )
-        incremental_loading = not transformations and features.has(
+        if transformations:
+            cache_disabled_reason: str | None = "transformations"
+        elif not features.has(
             "organizations:explore-incremental-timeseries",
             organization,
             actor=request.user,
-        )
-        # skipCache only applies while incremental caching is enabled.
-        skip_cache = incremental_loading and request.GET.get("skipCache") == "1"
+        ):
+            cache_disabled_reason = "flag_off"
+        elif request.GET.get("skipCache") == "1":
+            cache_disabled_reason = "skip_cache"
+        else:
+            cache_disabled_reason = None
         loaded_cache = read_timeseries_cache(
-            enabled=incremental_loading and not skip_cache,
+            disabled_reason=cache_disabled_reason,
             request=request,
             dataset=dataset,
             rollup=rollup,
@@ -722,7 +727,12 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 sampling_mode=snuba_params.sampling_mode,
                 additional_queries=additional_queries,
             )
-            loaded_cache.candidate = loaded_cache.candidate and not externally_scoped
+            if externally_scoped:
+                loaded_cache.candidate = False
+                # read_timeseries_cache already recorded a hit or miss for the shared cache.
+                sentry_sdk.set_attribute("query.cache.hit", "false")
+                sentry_sdk.set_attribute("query.cache.invalid_reason", "externally_scoped")
+                sentry_sdk.set_attribute("query.cache.truncated", "None")
 
         if top_events > 0:
             return self.get_top_events_series(
