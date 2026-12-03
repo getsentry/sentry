@@ -5,7 +5,9 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+const ALL_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+export type ReasoningEffort = (typeof ALL_EFFORTS)[number];
 
 /** The model and reasoning effort a chat message runs on, as the chat endpoint takes it. */
 export interface ChatModelSelection {
@@ -20,8 +22,6 @@ interface ChatModel {
   efforts: readonly ReasoningEffort[];
   label: string;
 }
-
-const ALL_EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /**
  * The models Seer chat offers. The backend validates picks against the same aliases and
@@ -72,14 +72,15 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
 const CHAT_MODEL_SELECTION_URL =
   '/organizations/$organizationIdOrSlug/seer/chat-model-selection/';
 
-const chatModelSelectionApiOptions = (orgSlug: string | null) =>
-  apiOptions.as<{model_selection: ChatModelSelection}>()(
+function chatModelSelectionApiOptions(orgSlug: string | null) {
+  return apiOptions.as<{model_selection: ChatModelSelection}>()(
     CHAT_MODEL_SELECTION_URL,
     // A pick goes into this cache and the server stores it with the next message. The two
-    // differ only after another tab picks, or after the organization changes its default
-    // in another tab, because saving the default here invalidates this query.
+    // differ only after another tab picks or changes the organization's default, because
+    // saving the default in this tab invalidates this query.
     {path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken, staleTime: Infinity}
   );
+}
 
 /** Matches the query for the selection a new chat starts on. */
 export function chatModelSelectionQueryFilter(orgSlug: string) {
@@ -89,7 +90,11 @@ export function chatModelSelectionQueryFilter(orgSlug: string) {
 }
 
 interface ChatModelSelectionState {
-  /** Undefined until the user's last pick loads. */
+  /**
+   * Undefined until the user's last pick loads. Messages sent before then carry none, so
+   * a new chat starts on the last pick, else the organization's default, and an open chat
+   * keeps its model.
+   */
   selection: ChatModelSelection | undefined;
   setSelection: (selection: ChatModelSelection) => void;
 }
@@ -111,7 +116,6 @@ export function useChatModelSelection(): ChatModelSelectionState | null {
   if (!canPickModel) {
     return null;
   }
-  // Until the last pick loads, messages go without one and the server applies it.
   return {
     selection: data?.model_selection,
     setSelection: selection =>
