@@ -1,3 +1,7 @@
+import {
+  MetricDetectorFixture,
+  SnubaQueryDataSourceFixture,
+} from 'sentry-fixture/detectors';
 import {EventFixture} from 'sentry-fixture/event';
 import {EventsStatsFixture} from 'sentry-fixture/events';
 import {GroupFixture} from 'sentry-fixture/group';
@@ -14,7 +18,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {GroupStatus, ProgressState} from 'sentry/types/group';
+import {GroupStatus, IssueCategory, IssueType, ProgressState} from 'sentry/types/group';
 
 import {InboxIssuePreview} from './inboxIssuePreview';
 
@@ -25,6 +29,12 @@ describe('InboxIssuePreview', () => {
     project,
     firstSeen: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
     lastSeen: new Date(Date.now() - 60 * 1000).toISOString(),
+  });
+  const metricGroup = GroupFixture({
+    id: group.id,
+    project,
+    issueCategory: IssueCategory.METRIC,
+    issueType: IssueType.METRIC_ISSUE,
   });
   const event = EventFixture({id: 'event-id', projectID: project.id});
 
@@ -116,6 +126,9 @@ describe('InboxIssuePreview', () => {
     );
     expect(screen.getByRole('heading', {name: 'Issue timeline'})).toBeInTheDocument();
     expect(screen.getByRole('combobox', {name: 'Add a comment'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', {name: 'Metric history'})
+    ).not.toBeInTheDocument();
 
     const sidebar = screen.getByRole('complementary', {name: 'Issue overview'});
     expect(
@@ -362,6 +375,70 @@ describe('InboxIssuePreview', () => {
         data: expect.objectContaining({status: GroupStatus.RESOLVED}),
       })
     );
+  });
+
+  describe('metric issues', () => {
+    const detector = MetricDetectorFixture({projectId: project.id});
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/issues/${group.id}/`,
+        body: metricGroup,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+        body: EventFixture({
+          id: event.id,
+          projectID: project.id,
+          occurrence: {
+            type: 8001,
+            evidenceData: {
+              detectorId: detector.id,
+              dataSources: [SnubaQueryDataSourceFixture()],
+            },
+          },
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/${detector.id}/`,
+        body: detector,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events-stats/`,
+        body: EventsStatsFixture(),
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/open-periods/`,
+        body: [],
+      });
+    });
+
+    it('shows the breach chart in the overview', async () => {
+      render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+      expect(
+        await screen.findByRole('region', {name: 'Metric history'})
+      ).toBeInTheDocument();
+      expect(await screen.findByTestId('area-chart')).toBeInTheDocument();
+    });
+
+    it('hides the chart when the event has no metric monitor', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
+        body: event,
+      });
+
+      render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+      expect(
+        await screen.findByRole('heading', {name: 'Issue timeline'})
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('region', {name: 'Metric history'})
+        ).not.toBeInTheDocument()
+      );
+    });
   });
 
   function mockTelemetryResponses() {
