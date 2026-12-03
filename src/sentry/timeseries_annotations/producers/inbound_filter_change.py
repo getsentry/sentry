@@ -9,7 +9,11 @@ from sentry.auth.principal import RequestPrincipal, acting_user, acting_user_id
 from sentry.ingest.inbound_filters import FilterStatKeys
 from sentry.models.custominboundfilter import DataType
 from sentry.models.project import Project
-from sentry.timeseries_annotations.models import AnnotationScope, AnnotationType
+from sentry.timeseries_annotations.models import (
+    TITLE_MAX_LENGTH,
+    AnnotationScope,
+    AnnotationType,
+)
 from sentry.timeseries_annotations.service import (
     TimeseriesAnnotationData,
     create_timeseries_annotation,
@@ -91,7 +95,7 @@ def _create_filter_change_annotation(
                 project_id=project.id,
                 annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
                 scope=scope,
-                title=title,
+                title=title[:TITLE_MAX_LENGTH],
                 description=description,
                 start_timestamp=timezone.now(),
                 pinned=True,
