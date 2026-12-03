@@ -22,8 +22,8 @@ export function StatusCheckRules() {
           rulesField: 'preprodSizeStatusChecksRules',
           rulesOptionKey: 'sentry:preprod_size_status_checks_rules',
           toasts: {
-            enabled: t('Approval requirement enabled.'),
-            disabled: t('Approval requirement disabled.'),
+            enabled: t('Status checks and approval enabled.'),
+            disabled: t('Status checks and approval disabled.'),
             created: t('Status check rule created.'),
             saved: t('Status check rule saved.'),
             deleted: t('Status check rule deleted.'),
@@ -42,11 +42,11 @@ export function StatusCheckRules() {
             ),
             docsUrl: 'https://docs.sentry.io/product/size-analysis/#status-checks',
           },
-          enabledLabel: t('Require Approval'),
+          enabledLabel: t('Status Checks & Approval'),
           enabledDescription: t(
             'Builds that break a rule below fail until someone approves them. Applies to GitHub checks, the API and webhooks.'
           ),
-          toggleAriaLabel: t('Toggle approval requirement'),
+          toggleAriaLabel: t('Toggle status checks and approval'),
           disabledTooltip: tct(
             "Builds aren't checked against these rules. Rules are still accessible via the [link:API]",
             {

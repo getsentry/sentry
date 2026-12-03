@@ -29,7 +29,7 @@ describe('SnapshotStatusChecks', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Require Snapshot Approval'})
+      await screen.findByRole('checkbox', {name: 'Snapshot Status Checks & Approval'})
     ).toBeChecked();
     expect(
       screen.getByRole('checkbox', {name: 'Fail on Added Snapshots'})
@@ -163,12 +163,12 @@ describe('SnapshotStatusChecks', () => {
     });
 
     await userEvent.click(
-      await screen.findByRole('checkbox', {name: 'Require Snapshot Approval'})
+      await screen.findByRole('checkbox', {name: 'Snapshot Status Checks & Approval'})
     );
 
     expect(
       await screen.findByText(
-        'Turn on Require Snapshot Approval to configure failure conditions'
+        'Turn on Snapshot Status Checks & Approval to configure failure conditions'
       )
     ).toBeInTheDocument();
     expect(
@@ -202,7 +202,7 @@ describe('SnapshotStatusChecks', () => {
 
     expect(
       await screen.findByText(
-        'Turn on Require Snapshot Approval to configure failure conditions'
+        'Turn on Snapshot Status Checks & Approval to configure failure conditions'
       )
     ).toBeInTheDocument();
     expect(
@@ -218,7 +218,7 @@ describe('SnapshotStatusChecks', () => {
       screen.queryByRole('checkbox', {name: 'Fail on Renamed Snapshots'})
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('checkbox', {name: 'Require Snapshot Approval'})
+      screen.getByRole('checkbox', {name: 'Snapshot Status Checks & Approval'})
     ).toBeEnabled();
   });
 });

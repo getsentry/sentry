@@ -30,7 +30,7 @@ describe('StatusCheckRules', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Toggle approval requirement'})
+      await screen.findByRole('checkbox', {name: 'Toggle status checks and approval'})
     ).toBeChecked();
     expect(
       screen.getByText('No status check rules configured. Create one to get started.')
@@ -57,7 +57,7 @@ describe('StatusCheckRules', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Toggle approval requirement'})
+      await screen.findByRole('checkbox', {name: 'Toggle status checks and approval'})
     ).toBeChecked();
     expect(screen.queryByText('Disabled')).not.toBeInTheDocument();
   });
@@ -78,7 +78,7 @@ describe('StatusCheckRules', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Toggle approval requirement'})
+      await screen.findByRole('checkbox', {name: 'Toggle status checks and approval'})
     ).not.toBeChecked();
     expect(screen.getByText('Disabled')).toBeInTheDocument();
   });
