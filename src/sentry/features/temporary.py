@@ -544,7 +544,7 @@ def register_temporary_features(manager: FeatureManager) -> None:
     # Return IDs of conversations sharing traces with a conversation, e.g. sub-agents, in conversation details
     manager.add("organizations:gen-ai-related-conversations", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Return per-trace summaries in conversation details and pin a header per trace in the transcript
-    manager.add("organizations:gen-ai-conversation-trace-navigation", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    manager.add("organizations:gen-ai-conversation-trace-navigation", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enables Conduit demo endpoint and UI
     manager.add("organizations:conduit-demo", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
 
