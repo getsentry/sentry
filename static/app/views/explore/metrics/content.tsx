@@ -5,6 +5,7 @@ import {Stack} from '@sentry/scraps/layout';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {DocumentationHint} from 'sentry/components/documentationHint';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
@@ -15,6 +16,7 @@ import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {ExploreSavedQueryBreadcrumbs} from 'sentry/views/explore/components/exploreSavedQueryBreadcrumbs';
 import {useGetSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
+import {useIsOrganizationFeatureLoading} from 'sentry/views/explore/hooks/useIsOrganizationFeatureLoading';
 import {useVisitQuery} from 'sentry/views/explore/hooks/useVisitQuery';
 import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {ID_KEY, TITLE_KEY} from 'sentry/views/explore/queryParams/savedQuery';
@@ -33,7 +35,23 @@ export default function MetricsContent() {
   const maxPickableDays = useMaxPickableDays({
     dataCategories: [DataCategory.TRACE_METRICS],
   });
+  const rangeFeatureLoading = useIsOrganizationFeatureLoading(
+    'tracemetrics-90-day-range'
+  );
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
+
+  // PageFiltersContainer clamps the URL's date range on mount and never raises it,
+  // so wait until the limits are final (e.g. the subscription has loaded).
+  if (rangeFeatureLoading || maxPickableDays.isLoading) {
+    return (
+      <SentryDocumentTitle title={METRICS_TITLE} orgSlug={organization?.slug}>
+        <Stack flex={1} padding="2xl 3xl">
+          <LoadingIndicator />
+        </Stack>
+      </SentryDocumentTitle>
+    );
+  }
+
   return (
     <SentryDocumentTitle title={METRICS_TITLE} orgSlug={organization?.slug}>
       <PageFiltersContainer

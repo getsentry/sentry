@@ -76,6 +76,20 @@ describe('useMaxPickableDays', () => {
       });
     });
 
+    it('returns 90/90 for tracemetrics with the 90-day range flag', () => {
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization: OrganizationFixture({features: ['tracemetrics-90-day-range']})}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: true,
+        defaultPeriod: '24h',
+        maxPickableDays: 90,
+        maxUpgradableDays: 90,
+      });
+    });
+
     it('returns 30/30 days for logs', () => {
       const {result} = renderHookWithProviders(() =>
         useMaxPickableDays({
@@ -266,6 +280,28 @@ describe('useMaxPickableDays', () => {
       });
     });
 
+    it('returns 396/396 for tracemetrics with the 90-day range flag', () => {
+      const flaggedOrganization = OrganizationFixture({
+        features: ['tracemetrics-90-day-range'],
+      });
+      SubscriptionStore.set(
+        flaggedOrganization.slug,
+        SubscriptionFixture({...subscription, organization: flaggedOrganization})
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization: flaggedOrganization}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        defaultPeriod: '24h',
+        maxPickableDays: 396,
+        maxUpgradableDays: 396,
+      });
+    });
+
     it('returns 30/30 days for logs', () => {
       const {result} = renderHookWithProviders(
         () =>
@@ -304,6 +340,31 @@ describe('useMaxPickableDays', () => {
         maxPickableDays: 396,
         maxUpgradableDays: 396,
         upsellFooter: expect.any(Object),
+      });
+    });
+
+    it('returns 90/90 for tracemetrics with the 90-day range flag and shorter retention', () => {
+      const flaggedOrganization = OrganizationFixture({
+        features: ['tracemetrics-90-day-range'],
+      });
+      SubscriptionStore.set(
+        flaggedOrganization.slug,
+        SubscriptionFixture({
+          organization: flaggedOrganization,
+          effectiveRetentions: {traceMetric: {standard: 30, downsampled: 30}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization: flaggedOrganization}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        defaultPeriod: '24h',
+        maxPickableDays: 90,
+        maxUpgradableDays: 90,
       });
     });
 
