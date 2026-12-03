@@ -31,7 +31,9 @@ from sentry.apidocs.parameters import (
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.deploy import Deploy
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.models.releases.release_project import ReleaseProject
+from sentry.organizations.services.organization import RpcOrganization
 
 
 class DeployPaginator(DateTimePaginator):
@@ -48,6 +50,27 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+
+    def get_projects(
+        self,
+        request: Request,
+        organization: Organization | RpcOrganization,
+        *,
+        force_global_perms: bool = False,
+        include_all_accessible: bool = True,
+        project_ids: set[int] | None = None,
+        project_slugs: set[str] | None = None,
+    ) -> list[Project]:
+        # Without `project`, cover every project the caller can access. With it, the base
+        # class checks each requested project and raises a 403 if one is missing or off limits.
+        has_explicit_projects = bool(project_ids or project_slugs or request.GET.getlist("project"))
+        return super().get_projects(
+            request,
+            organization,
+            project_ids=project_ids,
+            project_slugs=project_slugs,
+            include_all_accessible=not has_explicit_projects,
+        )
 
     @extend_schema(
         operation_id="listOrganizationDeploys",
@@ -86,8 +109,8 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
         deploy was created for only some of its release's projects. A `project` that does not
-        exist, or that the requesting user cannot access, matches no deploys. An `environment`
-        that does not exist returns a 404.
+        exist, or that the requesting user cannot access, returns a 403. An `environment` that
+        does not exist returns a 404.
         """
         try:
             filter_params = self.get_filter_params(request, organization)

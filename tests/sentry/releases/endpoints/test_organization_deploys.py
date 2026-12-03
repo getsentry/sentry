@@ -190,17 +190,14 @@ class OrganizationDeploysTest(APITestCase):
             {"id": str(self.frontend.id), "slug": "frontend"},
         ]
 
-    def test_unknown_project_matches_nothing(self) -> None:
+    def test_unknown_project_is_forbidden(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
-        deploy = self.create_deploy(release, self.production, before_now(hours=1))
+        self.create_deploy(release, self.production, before_now(hours=1))
 
-        response = self.get_success_response(self.organization.slug, project="no-such-project")
-        assert response.data == []
-
-        response = self.get_success_response(
-            self.organization.slug, project=["no-such-project", self.backend.slug]
+        self.get_error_response(self.organization.slug, project="no-such-project", status_code=403)
+        self.get_error_response(
+            self.organization.slug, project=["no-such-project", self.backend.slug], status_code=403
         )
-        assert [d["id"] for d in response.data] == [str(deploy.id)]
 
     def test_deleted_environment(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
@@ -273,13 +270,11 @@ class OrganizationDeploysTest(APITestCase):
         assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(visible_deploy.id)]
         assert response.data[0]["projects"] == [{"id": str(visible_project.id), "slug": "visible"}]
 
-        response = self.get_success_response(self.organization.slug, project=self.backend.id)
-        assert response.data == []
-
-        response = self.get_success_response(
-            self.organization.slug, project=[self.backend.id, visible_project.id]
+        # Asking for a project the member cannot access is refused, not silently dropped.
+        self.get_error_response(self.organization.slug, project=self.backend.id, status_code=403)
+        self.get_error_response(
+            self.organization.slug, project=[self.backend.id, visible_project.id], status_code=403
         )
-        assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(visible_deploy.id)]
 
         # A token of that member without release scopes is limited the same way.
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -290,6 +285,27 @@ class OrganizationDeploysTest(APITestCase):
         )
         assert response.status_code == 200
         assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(visible_deploy.id)]
+
+    def test_open_membership_covers_projects_of_other_teams(self) -> None:
+        member = self.create_user(is_superuser=False)
+        team = self.create_team(organization=self.organization)
+        self.create_member(user=member, organization=self.organization, role="member", teams=[team])
+        own_project = self.create_project(teams=[team], slug="own")
+        own_deploy = self.create_deploy(
+            self.create_release_for("own@1.0.0", own_project), self.production, before_now(hours=2)
+        )
+        other_deploy = self.create_deploy(
+            self.create_release_for("backend@1.0.0", self.backend),
+            self.production,
+            before_now(hours=1),
+        )
+        self.login_as(user=member)
+
+        response = self.get_success_response(self.organization.slug)
+        assert [d["id"] for d in response.data] == [str(other_deploy.id), str(own_deploy.id)]
+
+        response = self.get_success_response(self.organization.slug, project=self.backend.slug)
+        assert [d["id"] for d in response.data] == [str(other_deploy.id)]
 
     def test_requires_authentication_and_scope(self) -> None:
         client = self.client_class()
