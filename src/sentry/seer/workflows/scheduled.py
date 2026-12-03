@@ -1,8 +1,8 @@
 """
 The scheduled automation: its trigger and action, and the sentry.cadence task that runs it.
 
-Each firing records one run per scheduled time. Until the investigation platform runs
-custom prompts, a run's single execution succeeds immediately. No run history is created
+Each firing records one run per scheduled time. The run's single execution starts the Autofix
+investigation workflow and completes when that workflow finishes. No run history is created
 while the execution flag is off.
 """
 
@@ -12,13 +12,16 @@ import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, ClassVar, Literal, assert_never
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from django.db import router, transaction
 from django.db.models import QuerySet
 from pydantic import BaseModel, root_validator, validator
 
 from sentry import features
+from sentry.api.client import client
 from sentry.cadence.api import (
     Schedule,
     ScheduledTriggerType,
@@ -41,8 +44,10 @@ from sentry.seer.models.workflow import (
     SeerWorkflowExecutionExtras,
     SeerWorkflowFilters,
     SeerWorkflowRun,
+    SeerWorkflowRunExecution,
     SeerWorkflowRunSource,
     SeerWorkflowStrategy,
+    WorkflowRunError,
 )
 from sentry.seer.workflows.base import (
     AllProjects,
@@ -269,12 +274,55 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def dispatch(self, run: SeerWorkflowRunLifecycle) -> None:
-        # TODO(telkins): Start an investigation with the config's prompt or skill once the
-        # investigation platform runs custom prompts. Until then the run has one execution
-        # that succeeds immediately.
-        (execution,) = run.create_executions([SeerWorkflowExecutionExtras()])
-        run.start_execution(execution.id)
-        run.complete_execution(execution.id)
+        """Start an Autofix investigation workflow (issue input TBD) and leave the execution running.
+
+        The workflow run's terminal checkpoint completes the execution, and
+        `expire_running_executions` fails it if that never arrives.
+        """
+        # The finished workflow run finds its execution by this request ID.
+        request_id = uuid4()
+        (execution,) = run.create_executions(
+            [SeerWorkflowExecutionExtras(workflow_request_id=str(request_id))]
+        )
+        execution = run.start_execution(execution.id)
+        # The caller holds the config's lock in a transaction. Starting the workflow after it
+        # commits means the finished workflow run can always see its execution.
+        transaction.on_commit(
+            partial(_start_autofix_workflow, run, execution.id, request_id),
+            using=router.db_for_write(SeerWorkflowRunExecution),
+            robust=True,
+        )
+
+
+def _start_autofix_workflow(
+    run: SeerWorkflowRunLifecycle, execution_id: int, request_id: UUID
+) -> None:
+    """Ask Seer to start the workflow, failing the execution if the request is refused."""
+    log_extra = {
+        "organization_id": run.organization_id,
+        "run_id": run.run_id,
+        "execution_id": execution_id,
+        "request_id": str(request_id),
+    }
+    try:
+        # TODO: Send the workflow's input and act as the automation's service account.
+        response = client.post(
+            path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
+            data={"workflow": "autofix", "requestId": str(request_id)},
+        )
+    except client.ApiError:
+        logger.exception("seer.workflow.autofix_failed", extra=log_extra)
+        run.complete_execution(
+            execution_id,
+            error=WorkflowRunError(
+                code="dispatch_failed", message="Could not start the investigation workflow."
+            ),
+        )
+        return
+    logger.info(
+        "seer.workflow.autofix_started",
+        extra={**log_extra, "workflow_run_id": response.data["id"]},
+    )
 
 
 def trigger_key_for(scheduled_for: datetime) -> str:

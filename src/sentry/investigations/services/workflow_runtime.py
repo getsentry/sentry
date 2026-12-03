@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -21,8 +22,10 @@ from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
 from sentry.notebooks.services.workflow import open_workflow_notebook
+from sentry.seer_workflow_outputs.executions import finish_executions_for_workflow_run
 from sentry.viewer_context import ActorId, ActorType
 
+TERMINAL_RUN_STATUSES = ("succeeded", "failed", "cancelled")
 PAUSED_RECOVERY_INTERVAL = timedelta(hours=1)
 RECOVERY_CLAIM_TTL = timedelta(minutes=1)
 # The Seer recovery endpoint accepts at most 100 UUIDs per request.
@@ -292,6 +295,7 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
                 clock["since"] = None
         run.checkpoint.update(status="cancelled", finished_at=now.isoformat(), next_check_at=None)
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
+        _finish_automation_executions(run)
 
 
 def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
@@ -368,6 +372,30 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
+
+        if (
+            previous["status"] not in TERMINAL_RUN_STATUSES
+            and run.checkpoint["status"] in TERMINAL_RUN_STATUSES
+        ):
+            _finish_automation_executions(run)
+
+
+def _finish_automation_executions(run: WorkflowRun) -> None:
+    """Once the run's terminal checkpoint commits, complete the automation executions that
+    started it. A failure here is logged and leaves the checkpoint saved.
+    """
+    transaction.on_commit(
+        partial(
+            finish_executions_for_workflow_run,
+            organization_id=run.organization_id,
+            request_id=run.request_id,
+            started_at=run.date_added,
+            status=run.checkpoint["status"],
+            notebook_id=run.checkpoint.get("notebook_id"),
+        ),
+        using=router.db_for_write(WorkflowRun),
+        robust=True,
+    )
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:
