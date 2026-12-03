@@ -98,9 +98,7 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
         if not filters.is_valid():
             raise ParseError({"detail": filters.errors})
         user = request.user
-        items: QuerySet[InboxItem] = InboxItem.objects.filter(
-            organization=organization, user_id=user.id, status=ObjectStatus.ACTIVE
-        )
+        items = self.get_visible_items(request, organization)
         items = filter_inbox_items(items, filters.validated_data).select_related("organization")
         return self.paginate(
             request,
@@ -110,8 +108,7 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
             cursor_cls=StringCursor,
             default_per_page=25,
             max_per_page=100,
-            # Subject deletion removes its inbox items, so a missing subject is rare and
-            # short-lived. Drop it rather than filter every query.
+            # A subject can disappear after pagination and before serialization.
             on_results=lambda page: [
                 item for item in serialize(page, user, InboxItemSerializer()) if item is not None
             ],

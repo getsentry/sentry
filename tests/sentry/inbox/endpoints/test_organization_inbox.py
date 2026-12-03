@@ -333,6 +333,7 @@ class OrganizationInboxIndexTest(APITestCase):
         response = self.get_success_response(self.organization.slug, exclude_subject_type="issue")
         assert response.data == []
 
+    @with_feature("organizations:investigations")
     def test_recipient_filter(self) -> None:
         items_by_recipient: dict[str, list[str]] = {"team": [], "user": []}
         for recipient, event_type, data in (
@@ -624,7 +625,7 @@ class OrganizationInboxUpdateTest(APITestCase):
 
     @freeze_time()
     def test_mark_all_read_in_one_update(self) -> None:
-        items = [self.create_inbox_item(subject_id=str(index)) for index in range(3)]
+        items = [self.create_inbox_item(subject_id=str(self.create_group().id)) for _ in range(3)]
         for _ in range(2):
             self.create_inbox_item_event(
                 inbox_item=items[0], data={"assignment_source": None, "activity_id": 1}
