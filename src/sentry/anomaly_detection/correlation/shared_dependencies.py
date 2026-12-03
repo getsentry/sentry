@@ -22,6 +22,7 @@ Terms:
         compared over its joint coverage, the minutes both slices were observed.
 """
 
+import math
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -62,9 +63,10 @@ class SharedDependencyConfig:
     # How many times a pair's onsets must coincide before it is considered at all. A
     # slice with fewer episodes than this is skipped.
     min_coinciding_onsets: int = 3
-    # A pair is shared when the probability of chance alone making its onsets coincide
-    # at least as often as they did is no more than this. Lower means fewer pairs are
-    # called shared.
+    # The most likely it may be that chance alone gets any pair called shared in one
+    # run. Every pair is held to this divided by the number of same-named pairs
+    # compared, so the more pairs there are, the more evidence each one needs. Lower
+    # means fewer pairs are called shared.
     max_chance_probability: float = 1e-4
     # Pairs to treat as shared whatever their history, for dependencies known to be the
     # same. The two slices don't need the same name.
@@ -181,6 +183,12 @@ def learn_shared_dependencies(
         if len(episodes_by_slice[dependency]) >= config.min_coinciding_onsets:
             slices_by_name[dependency.signal, dependency.dim_value].append(dependency)
 
+    # Each pair compared is one more chance for a coincidence to look like a shared
+    # dependency, so the threshold is split evenly between them (a Bonferroni
+    # correction).
+    compared_pairs = sum(math.comb(len(slices), 2) for slices in slices_by_name.values())
+    max_pair_chance_probability = config.max_chance_probability / max(compared_pairs, 1)
+
     tolerance = timedelta(minutes=config.onset_tolerance_minutes)
     pairs: dict[frozenset[DependencySlice], SharedDependencyEvidence] = {}
     for same_named_slices in slices_by_name.values():
@@ -196,7 +204,7 @@ def learn_shared_dependencies(
             if (
                 evidence is not None
                 and poisson_sf(evidence.coinciding_onsets, evidence.expected_by_chance)
-                <= config.max_chance_probability
+                <= max_pair_chance_probability
             ):
                 pairs[frozenset((first, second))] = evidence
     for first, second in config.always_shared:

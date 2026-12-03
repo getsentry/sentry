@@ -16,9 +16,11 @@ from sentry.anomaly_detection.correlation.footprint import (
     CallEdge,
 )
 from sentry.anomaly_detection.correlation.shared_dependencies import (
+    SharedDependencyConfig,
     SharedDependencyEvidence,
     learn_shared_dependencies,
 )
+from sentry.anomaly_detection.evaluation.distributions import poisson_sf
 from sentry.anomaly_detection.evaluation.novelty import Novelty
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
@@ -188,6 +190,38 @@ def test_shared_learning_ignores_coverage_before_capped_history() -> None:
     # Counting the dropped onsets' hours as quiet opportunities would make 64 scheduled
     # coinciding onsets look far beyond chance.
     assert shared.evidence_for(job, other_job) is None
+
+
+def test_shared_learning_needs_more_evidence_when_more_pairs_are_compared() -> None:
+    replica = ORDERS._replace(project_id=3)
+    until = START + timedelta(days=14)
+    observed = {START + timedelta(hours=hour): (1 << 60) - 1 for hour in range(336)}
+    incidents = [START + timedelta(hours=9 * i, minutes=7 * i) for i in range(1, 4)]
+    history = {key: [_episode(key, onset) for onset in incidents] for key in (ORDERS, replica)}
+
+    def learned_evidence(
+        config: SharedDependencyConfig | None = None,
+    ) -> SharedDependencyEvidence | None:
+        return learn_shared_dependencies(
+            history, until, coverage=dict.fromkeys(history, observed), config=config
+        ).evidence_for(ORDERS, replica)
+
+    evidence = learned_evidence()
+    assert evidence is not None
+    # A threshold the pair passes with room to spare while it is the only pair compared.
+    chance = poisson_sf(evidence.coinciding_onsets, evidence.expected_by_chance)
+    config = SharedDependencyConfig(max_chance_probability=2 * chance)
+    assert learned_evidence(config) is not None
+
+    # Two more services have a database of the same name, with episodes at unrelated
+    # times. Six pairs are compared instead of one, and each is held to a sixth of the
+    # threshold.
+    for project_id in (4, 5):
+        namesake = ORDERS._replace(project_id=project_id)
+        history[namesake] = [
+            _episode(namesake, START + timedelta(days=project_id, hours=hour)) for hour in range(3)
+        ]
+    assert learned_evidence(config) is None
 
 
 def _service(project_id: int) -> Service:
