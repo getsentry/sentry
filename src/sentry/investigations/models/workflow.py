@@ -49,3 +49,29 @@ class WorkflowNodeRun(DefaultFieldsModel):
 
     class Meta:
         app_label = "investigations"
+
+
+@cell_silo_model
+class WorkflowRunEvent(DefaultFieldsModel):
+    """A notification about an applied checkpoint change, not a source of workflow state."""
+
+    class Kind(models.TextChoices):
+        NODE_UPDATED = "node_updated"
+        RUN_UPDATED = "run_updated"
+
+    __relocation_scope__ = RelocationScope.Excluded
+    run = FlexibleForeignKey(WorkflowRun, related_name="events")
+    version = models.PositiveBigIntegerField()
+    kind = models.CharField(max_length=32, choices=Kind.choices)
+    payload = models.JSONField()
+    handled_at = models.DateTimeField(null=True)
+
+    class Meta:
+        app_label = "investigations"
+        indexes = [
+            models.Index(
+                fields=("run", "version", "id"),
+                condition=Q(handled_at__isnull=True),
+                name="inv_workflow_event_pending",
+            ),
+        ]

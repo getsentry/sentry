@@ -1,13 +1,16 @@
 from typing import Any
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
+from django.db import router, transaction
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework.response import Response
 
-from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.workflow_report import notebook_report
 from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
+from sentry.investigations.tasks import handle_workflow_run_events
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
 from sentry.service_accounts.services.service_account import service_account_service
@@ -196,6 +199,98 @@ class WorkflowStorageTest(APITestCase):
         assert final["elapsedSeconds"] == 557
         # Signing in as a member cannot grant access to the worker API.
         assert self.client.get(self.url).status_code in (401, 403)
+
+    def test_checkpoint_events_are_written_before_the_post_commit_wakeup(self) -> None:
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        assert not run.events.exists()
+        metadata = {**self.leaf, "id": str(uuid4()), "node_id": "notebook/metadata"}
+        update = {
+            "version": 1,
+            "run": {"status": "succeeded"},
+            "nodes": [
+                {**self.leaf, "status": "succeeded", "state": {"output": "not in the event"}},
+                {**metadata, "status": "succeeded"},
+            ],
+        }
+        with patch.object(handle_workflow_run_events, "delay") as enqueue:
+            with transaction.atomic(using=router.db_for_write(WorkflowRun)):
+                assert (
+                    self.client.put(self.url, update, format="json", **self.system).status_code
+                    == 204
+                )
+                events = list(run.events.order_by("version", "id"))
+                assert [(event.version, event.kind) for event in events] == [
+                    (2, WorkflowRunEvent.Kind.NODE_UPDATED),
+                    (2, WorkflowRunEvent.Kind.NODE_UPDATED),
+                    (2, WorkflowRunEvent.Kind.RUN_UPDATED),
+                ]
+                assert events[0].payload == {
+                    "id": self.node,
+                    "node_id": "scan",
+                    "status": "succeeded",
+                    "attempt": 1,
+                    "explorer_run_id": 100,
+                    "item_index": None,
+                }
+                assert events[1].payload["node_id"] == "notebook/metadata"
+                assert events[2].payload == {"status": "succeeded", "report_ready": True}
+                assert not run.events.filter(handled_at__isnull=False).exists()
+                enqueue.assert_not_called()
+            enqueue.assert_called_once_with(run.id)
+            enqueue.reset_mock()
+
+            assert (
+                self.client.put(self.url, update, format="json", **self.system).status_code == 409
+            )
+            heartbeat = {
+                **update,
+                "version": 2,
+                "nodes": [{**update["nodes"][0], "lease_token": str(uuid4())}],
+            }
+            assert (
+                self.client.put(self.url, heartbeat, format="json", **self.system).status_code
+                == 204
+            )
+            enqueue.assert_not_called()
+        run.refresh_from_db()
+        assert run.version == 3
+        assert run.events.count() == 3
+
+        handle_workflow_run_events(run.id)
+        handled = list(run.events.order_by("id").values_list("handled_at", flat=True))
+        assert len(handled) == 3 and all(handled)
+        handle_workflow_run_events(run.id)
+        assert list(run.events.order_by("id").values_list("handled_at", flat=True)) == handled
+
+    def test_rollback_discards_checkpoint_events_and_wakeup(self) -> None:
+        assert (
+            self.client.post(self.url, self.payload, format="json", **self.system).status_code
+            == 200
+        )
+        run = WorkflowRun.objects.get(uuid=self.run_id)
+        update = {
+            "version": 1,
+            "run": {"status": "succeeded"},
+            "nodes": [{**self.leaf, "status": "succeeded"}],
+        }
+        using = router.db_for_write(WorkflowRun)
+        with patch.object(handle_workflow_run_events, "delay") as enqueue:
+            with transaction.atomic(using=using):
+                assert (
+                    self.client.put(self.url, update, format="json", **self.system).status_code
+                    == 204
+                )
+                assert run.events.count() == 2
+                transaction.set_rollback(True, using=using)
+            enqueue.assert_not_called()
+        assert not run.events.exists()
+        assert run.nodes.get().checkpoint["status"] == "running"
+        run.refresh_from_db()
+        assert run.version == 1
 
     def test_archive_stops_the_run_and_fences_inflight_worker_updates(self) -> None:
         response = self.client.post(self.url, self.payload, format="json", **self.system)
