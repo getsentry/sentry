@@ -1,10 +1,10 @@
 import {IconSeer} from '@sentry/icons/seer';
 
 import {Container} from '@sentry/scraps/layout';
+import {Markdown} from '@sentry/scraps/markdown';
 import {Text} from '@sentry/scraps/text';
 
 import type {SingleRunStop} from 'sentry/components/events/autofix/useExplorerAutofix';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {t} from 'sentry/locale';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 
@@ -34,11 +34,11 @@ export function SingleRunStopNotice({stop}: SingleRunStopNoticeProps) {
         }
       >
         <ArtifactDetails>
-          <SeerMarkdown raw={suggestion} />
+          <Markdown raw={suggestion} />
         </ArtifactDetails>
         <ArtifactDetails>
           <Text bold>{reasonLabel}</Text>
-          <SeerMarkdown raw={reason} />
+          <Markdown raw={reason} />
         </ArtifactDetails>
       </ArtifactCard>
     </Container>
