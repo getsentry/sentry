@@ -1,7 +1,6 @@
 import {skipToken, useQuery, type UseQueryOptions} from '@tanstack/react-query';
 
 import type {Client} from 'sentry/api';
-import {MAX_AUTOCOMPLETE_RECENT_SEARCHES} from 'sentry/constants';
 import type {RecentSearch, SavedSearch, SavedSearchType} from 'sentry/types/group';
 import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -116,9 +115,9 @@ type RecentSearchesQueryOptions = Omit<
 export function useFetchRecentSearches(
   {
     savedSearchType,
-    limit = MAX_AUTOCOMPLETE_RECENT_SEARCHES,
+    limit,
     namespace,
-  }: {savedSearchType: SavedSearchType | null; limit?: number; namespace?: string},
+  }: {limit: number; savedSearchType: SavedSearchType | null; namespace?: string},
   options: RecentSearchesQueryOptions = {}
 ) {
   const organization = useOrganization();

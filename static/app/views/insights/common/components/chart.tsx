@@ -1,6 +1,5 @@
 import type {RefObject} from 'react';
-import {createContext, useContext, useEffect, useMemo, useReducer, useRef} from 'react';
-import {useTheme} from '@emotion/react';
+import {createContext, useEffect, useMemo, useReducer, useRef} from 'react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import * as echarts from 'echarts/core';
@@ -16,13 +15,11 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import {BarChart} from 'sentry/components/charts/barChart';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import ChartZoom, {type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
 import type {FormatterOptions} from 'sentry/components/charts/components/tooltip';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
 import {ErrorPanel} from 'sentry/components/charts/errorPanel';
-import {useReleaseSeries} from 'sentry/components/charts/releaseSeries';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
@@ -60,36 +57,27 @@ export const ChartRenderingContext = createContext<ChartRenderingProps | null>(n
 type Props = {
   data: Series[];
   loading: boolean;
-  type: ChartType;
+  type: ChartType.LINE | ChartType.AREA;
   aggregateOutputFormat?: AggregationOutputType;
   chartColors?: string[] | readonly string[];
   dataMax?: number;
-  disableXAxis?: boolean;
   error?: Error | null;
   grid?: AreaChartProps['grid'];
   height?: number;
   hideYAxisSplitLine?: boolean;
-  ref?: RefObject<ReactEchartsRef>;
-  showLegend?: boolean;
   stacked?: boolean;
   tooltipFormatterOptions?: FormatterOptions;
 };
 
 function ChartWithSeries({
-  aggregateOutputFormat,
   areaChartProps,
   chartRef,
   colors,
-  data,
-  dataMax,
   grid,
   height,
   incompleteSeries,
-  legend,
-  releaseSeries,
   series,
   stacked,
-  theme,
   type,
   xAxis,
   zoomRenderProps,
@@ -97,19 +85,13 @@ function ChartWithSeries({
   areaChartProps: Omit<AreaChartProps, 'series'>;
   chartRef: RefObject<ReactEchartsRef | null>;
   colors: string[] | readonly string[];
-  data: Series[];
   incompleteSeries: Series[];
   series: Series[];
-  theme: ReturnType<typeof useTheme>;
-  type: ChartType;
+  type: ChartType.LINE | ChartType.AREA;
   xAxis: XAXisOption;
   zoomRenderProps: ZoomRenderProps;
-  aggregateOutputFormat?: AggregationOutputType;
-  dataMax?: number;
   grid?: AreaChartProps['grid'];
   height?: number;
-  legend?: AreaChartProps['legend'];
-  releaseSeries?: Series[];
   stacked?: boolean;
 }) {
   if (type === ChartType.LINE) {
@@ -123,7 +105,6 @@ function ChartWithSeries({
         tooltip={areaChartProps.tooltip}
         colors={colors}
         grid={grid}
-        legend={legend}
         series={[
           ...series.map(({seriesName, data: seriesData, ...options}) =>
             createLineSeries({
@@ -145,55 +126,7 @@ function ChartWithSeries({
               animationDuration: 0,
             })
           ),
-          ...(releaseSeries ?? []).map(({seriesName, data: seriesData, ...options}) =>
-            createLineSeries({
-              ...options,
-              name: seriesName,
-              data: seriesData?.map(({value, name}) => [name, value]),
-              animation: false,
-              animationThreshold: 1,
-              animationDuration: 0,
-            })
-          ),
         ]}
-      />
-    );
-  }
-
-  if (type === ChartType.BAR) {
-    return (
-      <BarChart
-        {...zoomRenderProps}
-        height={height}
-        series={series}
-        xAxis={xAxis}
-        yAxis={{
-          minInterval: getDurationUnit(data),
-          max: dataMax,
-          axisLabel: {
-            color: theme.tokens.content.secondary,
-            formatter(value: number) {
-              return axisLabelFormatter(
-                value,
-                aggregateOutputFormat ?? aggregateOutputType(data[0]!.seriesName),
-                true,
-                getDurationUnit(data)
-              );
-            },
-          },
-        }}
-        tooltip={{
-          valueFormatter: (value, seriesName) => {
-            return tooltipFormatter(
-              value,
-              aggregateOutputFormat ??
-                aggregateOutputType(data?.length ? data[0]!.seriesName : seriesName)
-            );
-          },
-        }}
-        colors={colors}
-        grid={grid}
-        legend={legend}
       />
     );
   }
@@ -203,7 +136,7 @@ function ChartWithSeries({
       ref={chartRef}
       height={height}
       {...zoomRenderProps}
-      series={[...series, ...incompleteSeries, ...(releaseSeries ?? [])]}
+      series={[...series, ...incompleteSeries]}
       xAxis={xAxis}
       stacked={stacked}
       colors={colors}
@@ -216,42 +149,21 @@ export function Chart({
   data,
   dataMax,
   loading,
-  height: chartHeight,
+  height,
   grid,
-  disableXAxis,
   chartColors,
   type,
   stacked,
   hideYAxisSplitLine,
-  showLegend,
   aggregateOutputFormat,
-  ref,
   tooltipFormatterOptions = {},
   error,
 }: Props) {
   const theme = useResolvedTheme();
   const pageFilters = usePageFilters();
   const {start, end, period, utc} = pageFilters.selection.datetime;
-  const {projects, environments} = pageFilters.selection;
 
-  const renderingContext = useContext(ChartRenderingContext);
-
-  const height = renderingContext?.height ?? chartHeight;
-  const isLegendVisible = renderingContext?.isFullscreen ?? showLegend;
-
-  const {releaseSeries} = useReleaseSeries({
-    start,
-    end,
-    queryExtra: undefined,
-    period,
-    utc,
-    projects,
-    environments,
-    enabled: renderingContext?.isFullscreen ?? false,
-  });
-
-  const defaultRef = useRef<ReactEchartsRef>(null);
-  const chartRef = ref || defaultRef;
+  const chartRef = useRef<ReactEchartsRef>(null);
 
   // oxlint-disable-next-line react/refs
   const echartsInstance = chartRef?.current?.getEchartsInstance?.();
@@ -302,35 +214,32 @@ export function Chart({
     return getIngestionDelayBucketCount(bucketSize, lastBucketTimestamp);
   }, [bucketSize, lastBucketTimestamp]);
 
-  // TODO: Support bar charts
-  if (type === ChartType.LINE || type === ChartType.AREA) {
-    const seriesToShow = series.map(serie => {
-      const ingestionSeries = createIngestionSeries(serie, ingestionBuckets, type);
-      // this helper causes all the incomplete series to stack, here we remove the stacking
-      if (!stacked) {
-        for (const s of ingestionSeries) {
-          delete s.stack;
-        }
+  const seriesToShow = series.map(serie => {
+    const ingestionSeries = createIngestionSeries(serie, ingestionBuckets, type);
+    // this helper causes all the incomplete series to stack, here we remove the stacking
+    if (!stacked) {
+      for (const s of ingestionSeries) {
+        delete s.stack;
       }
-      return ingestionSeries;
-    });
+    }
+    return ingestionSeries;
+  });
 
-    [series, incompleteSeries] = seriesToShow.reduce<PairOfSeries>(
-      (acc: PairOfSeries, serie: Series[], index: number) => {
-        const [trimmed, incomplete] = acc;
-        const {markLine: _, ...incompleteSerie} = serie[1] ?? {};
+  [series, incompleteSeries] = seriesToShow.reduce<PairOfSeries>(
+    (acc: PairOfSeries, serie: Series[], index: number) => {
+      const [trimmed, incomplete] = acc;
+      const {markLine: _, ...incompleteSerie} = serie[1] ?? {};
 
-        return [
-          [...trimmed, {...serie[0]!, color: colors[index]!}],
-          [
-            ...incomplete,
-            ...(Object.keys(incompleteSerie).length > 0 ? [incompleteSerie] : []),
-          ],
-        ] as PairOfSeries;
-      },
-      [[], []]
-    );
-  }
+      return [
+        [...trimmed, {...serie[0]!, color: colors[index]!}],
+        [
+          ...incomplete,
+          ...(Object.keys(incompleteSerie).length > 0 ? [incompleteSerie] : []),
+        ],
+      ] as PairOfSeries;
+    },
+    [[], []]
+  );
 
   const yAxes = [
     {
@@ -352,9 +261,11 @@ export function Chart({
     },
   ];
 
-  const xAxis: XAXisOption = disableXAxis
-    ? {show: false, axisLabel: {show: true, margin: 0}, axisLine: {show: false}}
-    : {};
+  const xAxis: XAXisOption = {
+    show: false,
+    axisLabel: {show: true, margin: 0},
+    axisLine: {show: false},
+  };
 
   const formatter: TooltipFormatterCallback<TopLevelFormatterParams> = (
     params,
@@ -400,14 +311,11 @@ export function Chart({
     })(deDupedParams, asyncTicket);
   };
 
-  const legend = isLegendVisible ? {top: 0, right: 10, truncate: true} : undefined;
-
   const areaChartProps = {
     seriesOptions: {showSymbol: false},
     grid,
     yAxes,
     utc,
-    legend,
     isGroupedByDate: true,
     showTimeInTooltip: true,
     tooltip: {
@@ -427,48 +335,27 @@ export function Chart({
     },
   } as Omit<AreaChartProps, 'series'>;
 
-  // add top-padding to the chart in full screen so that the legend
-  // and graph do not overlap
-  if (renderingContext?.isFullscreen) {
-    grid = {...grid, top: '20px'};
-  }
-
-  const chartWithSeriesProps = {
-    aggregateOutputFormat,
-    areaChartProps,
-    chartRef,
-    colors,
-    data,
-    dataMax,
-    grid,
-    height,
-    incompleteSeries,
-    legend,
-    series,
-    stacked,
-    theme,
-    type,
-    xAxis,
-  };
-
-  // Overlay additional series data such as releases and issues on top of the original insights chart.
   const chart = error ? (
     <ErrorPanel height={`${height}px`} data-test-id="chart-error-panel">
       <IconWarning variant="muted" size="lg" />
     </ErrorPanel>
   ) : (
     <ChartZoom saveOnZoom period={period} start={start} end={end} utc={utc}>
-      {zoomRenderProps =>
-        renderingContext?.isFullscreen ? (
-          <ChartWithSeries
-            {...chartWithSeriesProps}
-            releaseSeries={releaseSeries}
-            zoomRenderProps={zoomRenderProps}
-          />
-        ) : (
-          <ChartWithSeries {...chartWithSeriesProps} zoomRenderProps={zoomRenderProps} />
-        )
-      }
+      {zoomRenderProps => (
+        <ChartWithSeries
+          areaChartProps={areaChartProps}
+          chartRef={chartRef}
+          colors={colors}
+          grid={grid}
+          height={height}
+          incompleteSeries={incompleteSeries}
+          series={series}
+          stacked={stacked}
+          type={type}
+          xAxis={xAxis}
+          zoomRenderProps={zoomRenderProps}
+        />
+      )}
     </ChartZoom>
   );
 

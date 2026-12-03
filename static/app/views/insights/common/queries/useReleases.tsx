@@ -14,16 +14,12 @@ import {escapeFilterValue} from 'sentry/utils/tokenizeSearch';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-function useReleases(
-  searchTerm: string | undefined,
-  sortBy: ReleasesSortOption | undefined
-) {
+function useReleases() {
   const organization = useOrganization();
   const location = useLocation();
   const {selection, isReady} = usePageFilters();
   const {environments, projects} = selection;
 
-  const activeSort = sortBy ?? ReleasesSortOption.DATE;
   const releaseResults = useQuery({
     ...apiOptions.as<Release[]>()('/organizations/$organizationIdOrSlug/releases/', {
       path: {organizationIdOrSlug: organization.slug},
@@ -31,11 +27,8 @@ function useReleases(
         project: projects,
         per_page: 50,
         environment: environments,
-        query: searchTerm,
-        sort: activeSort,
-        // Depending on the selected sortBy option, 'flatten' is needed or we get an error from the backend.
-        // A similar logic can be found in https://github.com/getsentry/sentry/blob/6209d6fbf55839bb7a2f93ef65decbf495a64974/static/app/views/releases/list/index.tsx#L106
-        flatten: activeSort === ReleasesSortOption.DATE ? 0 : 1,
+        sort: ReleasesSortOption.DATE,
+        flatten: 0,
       },
       staleTime: Infinity,
     }),
@@ -75,32 +68,7 @@ function useReleases(
 
   const metricsFetched = releaseMetrics.every(result => result.isFetched);
 
-  const metricsStats: Record<string, {count: number}> = {};
-  if (metricsFetched) {
-    releaseMetrics.forEach(c =>
-      c.data?.data?.forEach(release => {
-        metricsStats[String(release.release)] = {count: release['count()'] as number};
-      })
-    );
-  }
-
-  const releaseStats: Array<{dateCreated: string; version: string; count?: number}> =
-    releaseResults.data?.length && metricsFetched
-      ? releaseResults.data.flatMap(release => {
-          const releaseVersion = release.version;
-          const dateCreated = release.dateCreated;
-          if (metricsStats[releaseVersion]?.count) {
-            return {
-              dateCreated,
-              version: releaseVersion,
-              count: metricsStats[releaseVersion]?.count,
-            };
-          }
-          return [];
-        })
-      : [];
-
-  return {data: releaseStats, isLoading: !metricsFetched || releaseResults.isPending};
+  return {isLoading: !metricsFetched || releaseResults.isPending};
 }
 
 export function useReleaseSelection(): {
@@ -109,7 +77,7 @@ export function useReleaseSelection(): {
 } {
   const location = useLocation();
 
-  const {isLoading} = useReleases(undefined, undefined);
+  const {isLoading} = useReleases();
 
   const primaryReleaseFromQuery = decodeScalar(location.query.primaryRelease);
 

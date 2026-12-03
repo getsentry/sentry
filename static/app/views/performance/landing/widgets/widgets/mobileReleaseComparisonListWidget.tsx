@@ -283,8 +283,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
           }}
           // @ts-expect-error TS(2339): Property 'error' does not exist on type 'WidgetDat... Remove this comment to see the full error message
           error={provided.widgetData.chart.error}
-          disableXAxis
-          showLegend={false}
         />
       ),
     }));

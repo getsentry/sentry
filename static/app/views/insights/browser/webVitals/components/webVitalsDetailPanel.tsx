@@ -12,7 +12,6 @@ import {
   DataGrid,
   type GridColumnHeader,
   type GridColumnOrder,
-  type GridColumnSortBy,
 } from 'sentry/components/tables/dataGrid';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -32,7 +31,6 @@ import {useProjectWebVitalsScoresQuery} from 'sentry/views/insights/browser/webV
 import {useTransactionWebVitalsScoresQuery} from 'sentry/views/insights/browser/webVitals/queries/storedScoreQueries/useTransactionWebVitalsScoresQuery';
 import {MODULE_DOC_LINK} from 'sentry/views/insights/browser/webVitals/settings';
 import type {
-  Row,
   RowWithScoreAndOpportunity,
   WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
@@ -59,8 +57,6 @@ const columnOrder: GridColumnOrder[] = [
   {key: 'score', width: COL_WIDTH_UNDEFINED, name: 'Score'},
   {key: 'opportunity', width: COL_WIDTH_UNDEFINED, name: 'Opportunity'},
 ];
-
-const sort: GridColumnSortBy<keyof Row> = {key: 'count()', order: 'desc'};
 
 const MAX_ROWS = 10;
 
@@ -324,13 +320,7 @@ export function WebVitalsDetailPanel({
               data={dataByOpportunity}
               isLoading={isPending}
               columnOrder={columnOrder}
-              grid={{
-                getColumnSort: column => ({
-                  direction: column.key === sort.key ? sort.order : undefined,
-                }),
-                renderHeadCell,
-                renderBodyCell,
-              }}
+              grid={{renderHeadCell, renderBodyCell}}
             />
           </TableContainer>
           <PageAlert />
