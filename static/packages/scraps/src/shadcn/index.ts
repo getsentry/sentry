@@ -129,8 +129,24 @@ export function generateShadcnRegistry() {
     ],
   };
 
+  const link = {
+    name: 'scraps/link',
+    type: 'registry:ui',
+    title: 'Scraps Link',
+    description:
+      "The Link from Sentry's Scraps design system. Render it inside ScrapsProvider from @sentry/scraps/provider. It renders a plain <a href> until LinkBehaviorContextProvider routes it through your router's link.",
+    dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: 'src/shadcn/ui/link.tsx',
+        type: 'registry:ui',
+        target: 'components/ui/scraps/link.tsx',
+      },
+    ],
+  };
+
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button, themeProvider] as const,
+    items: [item, button, link, themeProvider] as const,
   };
 }
