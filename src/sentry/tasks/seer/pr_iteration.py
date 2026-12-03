@@ -115,6 +115,7 @@ from sentry.seer.autofix.pr_iteration.nudge import (
 )
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
     get_out_of_credits,
+    has_unpushed_stranded_action,
     mark_out_of_credits,
     take_out_of_credits,
 )
@@ -313,6 +314,19 @@ def trigger_consume_pr_iteration_feedback(
     run_decision = automated_iteration_allowed(run_state) if feedback.source.is_automated else None
     if run_decision is not None and not run_decision.ok:
         decision = TriggerDecision(task=None, reason=run_decision.reason)
+        # The gate only holds back new iterations, so still redo a stranded push.
+        if has_unpushed_stranded_action(run_state, organization_id=organization_id):
+            redo_trigger_id = schedule_consume(
+                run_id=run_id, organization_id=organization_id, trigger_source=source
+            )
+            log_ctx.info(
+                "autofix.pr_iteration.feedback.trigger",
+                outcome="triggered",
+                reason="redo_stranded_action",
+                countdown=None,
+                trigger_id=redo_trigger_id,
+                trigger_source=source,
+            )
     elif bypass:
         decision = TriggerDecision(task=ConsumeTask.Now, reason="bypass")
     else:
@@ -325,17 +339,10 @@ def trigger_consume_pr_iteration_feedback(
 
     if decision.task is not None:
         countdown = delay if delay is not None else decision.task.countdown()
-        trigger_id = uuid4().hex
-        set_pr_iteration_attributes(
-            trigger_id=trigger_id,
-        )
-        consume_queued_autofix_feedback.apply_async(
-            kwargs={
-                "run_id": run_id,
-                "organization_id": organization_id,
-                "trigger_id": trigger_id,
-                "trigger_source": source,
-            },
+        trigger_id = schedule_consume(
+            run_id=run_id,
+            organization_id=organization_id,
+            trigger_source=source,
             countdown=countdown,
         )
 
@@ -503,6 +510,24 @@ def comment_on_out_of_credits(
         pr_numbers_by_repo=pr_numbers_by_repo,
         denial_reason=denial_reason,
     )
+
+
+def schedule_consume(
+    *, run_id: int, organization_id: int, trigger_source: str, countdown: int | None = None
+) -> str:
+    """Schedule a drain of the run's queue. Returns its trigger id."""
+    trigger_id = uuid4().hex
+    set_pr_iteration_attributes(trigger_id=trigger_id)
+    consume_queued_autofix_feedback.apply_async(
+        kwargs={
+            "run_id": run_id,
+            "organization_id": organization_id,
+            "trigger_id": trigger_id,
+            "trigger_source": trigger_source,
+        },
+        countdown=countdown,
+    )
+    return trigger_id
 
 
 @instrumented_task(
