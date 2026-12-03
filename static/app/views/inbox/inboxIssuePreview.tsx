@@ -1,8 +1,9 @@
-import {Fragment, useMemo, useState, type ReactNode} from 'react';
+import {Fragment, useMemo, type ReactNode} from 'react';
 import {useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
+import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -59,7 +60,9 @@ import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 
 import {InboxIssueSeen} from './inboxIssueSeen';
 
-type InboxIssueTab = 'overview' | 'telemetry';
+const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'] as const)
+  .withDefault('overview')
+  .withOptions({history: 'push'});
 
 interface InboxIssuePreviewProps {
   groupId: string;
@@ -73,7 +76,7 @@ export default function InboxIssuePreviewRoute() {
 export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
-  const [tab, setTab] = useState<InboxIssueTab>('overview');
+  const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
   const {
     data: group,
     isPending,
@@ -104,7 +107,11 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
     <GroupDataContextProvider group={group} project={project}>
       <Stack flex={1} containerType="inline-size">
         <InboxIssuePreviewHeader group={group} project={project} event={event} />
-        <Tabs aria-label={t('Issue preview')} value={tab} onChange={setTab}>
+        <Tabs
+          aria-label={t('Issue preview')}
+          value={tab}
+          onChange={key => void setTab(key)}
+        >
           {({TabList, TabPanels}) => (
             <Fragment>
               <Container borderBottomColor="primary">

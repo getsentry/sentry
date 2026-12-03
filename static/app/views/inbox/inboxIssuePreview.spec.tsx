@@ -5,7 +5,13 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {GroupStatus, ProgressState} from 'sentry/types/group';
@@ -393,18 +399,39 @@ describe('InboxIssuePreview', () => {
     });
   }
 
-  it('shows the event filters, graph, and details in the telemetry tab', async () => {
+  it('shows event filters, graph, and details when opening a telemetry link', async () => {
     mockTelemetryResponses();
 
-    render(<InboxIssuePreview groupId={group.id} />, {organization});
-
-    await userEvent.click(await screen.findByRole('tab', {name: 'Telemetry'}));
+    render(<InboxIssuePreview groupId={group.id} />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/inbox/issue/${group.id}/`,
+          query: {preview: 'telemetry'},
+        },
+      },
+    });
 
     expect(await screen.findByRole('button', {name: 'All Envs'})).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Filter events\u2026')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Close sidebar'})).not.toBeInTheDocument();
     expect(
       await screen.findByRole('button', {name: 'Copy Event ID'})
+    ).toBeInTheDocument();
+  });
+
+  it('returns to the overview when going back from the telemetry tab', async () => {
+    mockTelemetryResponses();
+
+    const {router} = render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+    await userEvent.click(await screen.findByRole('tab', {name: 'Telemetry'}));
+    await waitFor(() => expect(router.location.query.preview).toBe('telemetry'));
+
+    router.navigate(-1);
+
+    expect(
+      await screen.findByRole('heading', {name: 'Issue timeline'})
     ).toBeInTheDocument();
   });
 });
