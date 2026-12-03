@@ -403,10 +403,13 @@ class DatabaseBackedRepositoryService(RepositoryService):
                 ).values_list("id", flat=True)
             )
             if repo_ids:
-                # Disassociate repos from the organization integration being deleted, and
-                # disable them like an uninstall does so they stop counting as active.
-                Repository.objects.filter(id__in=repo_ids).update(
-                    integration_id=None, status=ObjectStatus.DISABLED
+                # Disassociate repos from the organization integration being deleted.
+                Repository.objects.filter(id__in=repo_ids).update(integration_id=None)
+                # Disable the active ones like an uninstall does, so they stop counting as
+                # active. Leave other statuses alone: a repo pending deletion must keep that
+                # status, or its scheduled deletion would skip it.
+                Repository.objects.filter(id__in=repo_ids, status=ObjectStatus.ACTIVE).update(
+                    status=ObjectStatus.DISABLED
                 )
 
                 # Delete Seer preferences for this repository

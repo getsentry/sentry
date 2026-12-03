@@ -349,6 +349,26 @@ class DisassociateOrganizationIntegrationTest(TestCase):
         assert repo.integration_id is None
         assert repo.status == ObjectStatus.DISABLED
 
+    def test_keeps_pending_deletion_status(self) -> None:
+        repo = Repository.objects.create(
+            organization_id=self.organization.id,
+            name="getsentry/sentry",
+            external_id="100",
+            provider=self.provider,
+            integration_id=self.integration.id,
+            status=ObjectStatus.PENDING_DELETION,
+        )
+
+        repository_service.disassociate_organization_integration(
+            organization_id=self.organization.id,
+            organization_integration_id=self.org_integration.id,
+            integration_id=self.integration.id,
+        )
+
+        repo.refresh_from_db()
+        assert repo.integration_id is None
+        assert repo.status == ObjectStatus.PENDING_DELETION
+
 
 @cell_silo_test
 class TransferRepositoryToIntegrationTest(TestCase):
