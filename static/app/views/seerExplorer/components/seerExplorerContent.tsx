@@ -136,7 +136,9 @@ export function SeerExplorerContent({
   getPageReferrer,
   initialQuery,
   appendInitialQuery,
+  autoFocusComposer = true,
   onClose,
+  onPopOut,
   renderHeader,
   sidebarPosition,
   onSidebarPositionChange,
@@ -146,7 +148,14 @@ export function SeerExplorerContent({
   onClose: () => void;
   /** Submit `initialQuery` into the open run rather than only an empty one. */
   appendInitialQuery?: boolean;
+  /** Focus the composer on mount. Off when Seer opened without a user action. */
+  autoFocusComposer?: boolean;
   initialQuery?: string;
+  /**
+   * Hides the current surface once its content moves to the popped-out window.
+   * Defaults to `onClose`.
+   */
+  onPopOut?: () => void;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
   renderHeader?: RenderHeader;
@@ -191,7 +200,7 @@ export function SeerExplorerContent({
       // happened to be left last time.
       preferInitialWindowPlacement: true,
     })
-      .then(() => onClose())
+      .then(() => (onPopOut ?? onClose)())
       .catch(() => {
         // Failed to open the PiP window — keep the current surface open.
       });
@@ -734,13 +743,17 @@ export function SeerExplorerContent({
 
   // - Scroll effects ---------------------------------------------------------
 
+  // Only the value at mount matters: it describes how this surface was opened.
+  const autoFocusOnMountRef = useRef(autoFocusComposer);
   useEffect(() => {
     // Scroll to bottom and focus input when drawer opens
     setTimeout(() => {
       if (scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
-      composerRef.current?.focus();
+      if (autoFocusOnMountRef.current) {
+        composerRef.current?.focus();
+      }
     }, 100);
   }, []);
 

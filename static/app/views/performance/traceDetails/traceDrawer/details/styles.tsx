@@ -681,6 +681,7 @@ function MultilineText({
       <Container position="absolute" top={theme.space.xs} right={theme.space.xs}>
         {isHovered && !mode && (
           <SegmentedControl
+            aria-label={t('Data format')}
             size="xs"
             value={showRaw ? 'raw' : 'formatted'}
             onChange={value => setShowRaw(value === 'raw')}
@@ -787,6 +788,7 @@ function MultilineJSON({
           }}
         >
           <SegmentedControl
+            aria-label={t('Data format')}
             size="xs"
             value={showRaw ? 'raw' : 'formatted'}
             onChange={v => setShowRaw(v === 'raw')}
