@@ -1,7 +1,7 @@
 import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {Client} from 'sentry/api';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
@@ -52,7 +52,7 @@ export function ReleaseEventsChart({
   const organization = useOrganization();
   const location = useLocation();
   const api = useApi();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   function getColors() {
     const colors = theme.chart.getColorPalette(14);

@@ -44,7 +44,7 @@ from sentry.models.custominboundfilter import (
 )
 from sentry.models.project import Project
 from sentry.tasks.relay import schedule_invalidate_project_config
-from sentry.timeseries_annotations.producers.inbound_filters import (
+from sentry.timeseries_annotations.producers.inbound_filter_change import (
     record_custom_filter_change_as_annotation,
 )
 
@@ -640,6 +640,8 @@ class CustomInboundFiltersEndpoint(ProjectCustomInboundFilterEndpoint):
                 custom_filter.id,
                 DataType(custom_filter.data_type),
                 "created",
+                custom_filter.name,
+                len(custom_filter.conditions),
                 request.user,
             )
 
@@ -784,6 +786,8 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                     custom_filter.id,
                     DataType(custom_filter.data_type),
                     "updated",
+                    custom_filter.name,
+                    len(custom_filter.conditions),
                     request.user,
                 )
 
@@ -823,6 +827,8 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                 custom_filter.id,
                 DataType(custom_filter.data_type),
                 "deleted",
+                custom_filter.name,
+                len(custom_filter.conditions),
                 request.user,
             )
 

@@ -15,10 +15,11 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationReleasePermission,
 )
-from sentry.auth.principal import acting_user_id, is_owned_by_acting_user
+from sentry.auth.principal import acting_user_id
 from sentry.auth.staff import is_active_staff
 from sentry.models.organization import Organization
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
+from sentry.preprod.approvals import can_approve, get_approval_result, has_matching_approval
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.vcs.status_checks.size.tasks import create_preprod_status_check_task
 from sentry.preprod.vcs.tasks import update_preprod_snapshot_vcs
@@ -73,18 +74,13 @@ class OrganizationPreprodArtifactApproveEndpoint(OrganizationEndpoint):
         if not request.access.has_project_access(artifact.project) and not is_active_staff(request):
             return Response({"detail": "Artifact not found"}, status=404)
 
-        # exists()+create() instead of get_or_create — no unique constraint on this model
-        # (see snapshots/tasks.py for rationale)
-        already_approved = PreprodComparisonApproval.objects.filter(
-            is_owned_by_acting_user(request.user, "approved_by_id"),
-            preprod_artifact=artifact,
-            preprod_feature_type=feature_type,
-            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-        ).exists()
-
-        if already_approved:
+        # No unique constraint on this model, so check then create (see snapshots/tasks.py)
+        if has_matching_approval(artifact, feature_type):
             _sync_vcs(feature_type, artifact)
             return Response({"detail": "Already approved"}, status=200)
+
+        if not can_approve(artifact, feature_type):
+            return Response({"detail": "This build doesn't need approval"}, status=400)
 
         PreprodComparisonApproval.objects.create(
             preprod_artifact=artifact,
@@ -92,6 +88,7 @@ class OrganizationPreprodArtifactApproveEndpoint(OrganizationEndpoint):
             approved_by_id=acting_user_id(request.user),
             approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
             approved_at=datetime.now(timezone.utc),
+            extras={"result": get_approval_result(artifact, feature_type)},
         )
 
         analytics.record(

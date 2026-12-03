@@ -381,6 +381,14 @@ function DataWidgetViewerModal(props: Props) {
     interval: widgetInterval,
     enabled: canUseTimeseriesVisualization,
   });
+  const hasUserQuery =
+    widget.queries.some(query => query.conditions) ||
+    dashboardFiltersToString(dashboardFilters, widget.widgetType).trim() !== '';
+  const {environments} = modalSelection;
+  const droppedDataFilterNote =
+    chartLayers.droppedData.filterNote && (hasUserQuery || environments.length > 0)
+      ? {...chartLayers.droppedData.filterNote, environments, hasUserQuery}
+      : undefined;
 
   // Create Table widget
   const tableWidget = {
@@ -641,7 +649,9 @@ function DataWidgetViewerModal(props: Props) {
               }
               widgetInterval={widgetInterval}
               showReleases={chartLayers.showReleases}
+              showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
+              droppedDataFilterNote={droppedDataFilterNote}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
               layerControl={chartLayers.layerControl}
             />
@@ -683,7 +693,8 @@ function DataWidgetViewerModal(props: Props) {
           <Select
             value={selectedQueryIndex}
             options={queryOptions}
-            onChange={(option: SelectValue<number>) => {
+            dropdownIndicator={widget.queries.length < 2 ? null : undefined}
+            onChange={option => {
               navigate(
                 {
                   pathname: location.pathname,
@@ -703,16 +714,11 @@ function DataWidgetViewerModal(props: Props) {
                 display_type: widget.displayType,
               });
             }}
-            components={{
-              Value: QueryValue,
-              OptionLabel: QueryOptionLabel,
-              ...(widget.queries.length < 2 && {Indicators: null}),
-            }}
+            components={{Value: QueryValue, OptionLabel: QueryOptionLabel}}
             styles={{
-              singleValue: () => ({
+              singleValue: base => ({
+                ...base,
                 wordBreak: 'break-word',
-                flex: 1,
-                display: 'flex',
                 padding: `0 ${theme.space.xs}`,
               }),
             }}

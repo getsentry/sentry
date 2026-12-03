@@ -208,6 +208,31 @@ class OrganizationTraceItemStatsEndpointTest(
         assert "device" not in attribute_distribution
         assert "sentry.device" not in attribute_distribution
 
+    def test_high_cardinality_attributes_excluded(self) -> None:
+        for i in range(2):
+            self._store_span(
+                tags={
+                    "gen_ai.request.model": "gpt-4o",
+                    "gen_ai.input.messages": f"message {i}",
+                    "gen_ai.response.id": f"response-{i}",
+                    "gen_ai.prompt": f"prompt {i}",
+                }
+            )
+
+        response = self.do_request(
+            query={
+                "statsType": ["attributeDistributions"],
+                "itemType": "spans",
+            }
+        )
+
+        assert response.status_code == 200, response.data
+        attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
+        assert "gen_ai.request.model" in attribute_distribution
+        assert "gen_ai.input.messages" not in attribute_distribution
+        assert "gen_ai.response.id" not in attribute_distribution
+        assert "gen_ai.prompt" not in attribute_distribution
+
     def test_internal_convention_attributes_without_elevated_mode(self) -> None:
         self._store_span(
             sentry_tags={"dsc.environment": "production"},

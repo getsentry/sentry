@@ -1,6 +1,8 @@
 import type {FocusTrap} from 'focus-trap';
 import {createStore} from 'zustand/vanilla';
 
+import {checkOverlayHostMounted} from '../overlayHosts';
+
 import type {ModalOptions, ModalRenderer} from './types';
 
 interface ModalState {
@@ -36,6 +38,7 @@ export function subscribeToModalOpen(listener: (isOpen: boolean) => void): () =>
 }
 
 export function openModal(renderer: ModalRenderer, options: ModalOptions = {}) {
+  checkOverlayHostMounted('GlobalModal', 'openModal()');
   const triggerElement =
     typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement

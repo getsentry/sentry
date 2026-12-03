@@ -14,11 +14,6 @@ from django.utils import timezone
 
 from sentry.issues.escalating.forecasts import generate_and_save_forecasts
 from sentry.models.group import Group, GroupStatus
-from sentry.models.groupinbox import (
-    GroupInboxRemoveAction,
-    bulk_remove_groups_from_inbox,
-    remove_group_from_inbox,
-)
 from sentry.models.groupsnooze import GroupSnooze
 from sentry.models.project import Project
 from sentry.signals import issue_archived
@@ -83,8 +78,6 @@ def handle_archived_until_escalating(
     in the statusDetail are treated as `archived_until_escalating`.
     """
     metrics.incr("group.archived_until_escalating", skip_internal=True)
-    for group in group_list:
-        remove_group_from_inbox(group, action=GroupInboxRemoveAction.IGNORED, user=acting_user)
     generate_and_save_forecasts(group_list)
     logger.info(
         "archived_until_escalating.forecast_created",
@@ -194,7 +187,6 @@ def handle_ignored(
     metrics.incr("group.ignored", skip_internal=True)
     group_ids = [group.id for group in group_list]
     groups = Group.objects.filter(id__in=group_ids)
-    bulk_remove_groups_from_inbox(groups, action=GroupInboxRemoveAction.IGNORED, user=acting_user)
 
     if not prepared.has_condition:
         GroupSnooze.objects.filter(group__in=group_list).delete()

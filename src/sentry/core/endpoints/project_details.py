@@ -271,6 +271,12 @@ E.g. `{'user': ['id', 'email']}`""",
         help_text="""A list of strings with tag keys to highlight on this project's issues.
 E.g. `['release', 'environment']`""",
     )
+    impactAssessmentProjectContext = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=4_000,
+        help_text="Customer-provided guidance about the project's user-facing purpose.",
+    )
     digestsMinDelay = serializers.IntegerField(
         required=False,
         min_value=60,
@@ -602,11 +608,53 @@ E.g. `['release', 'environment']`""",
     def validate_safeFields(self, value: list[str]) -> list[str]:
         return validate_pii_selectors(value)
 
+    def validate_options(self, value: dict[str, object]) -> dict[str, object]:
+        # The legacy options writer stores these keys as-is and they end up in the Relay
+        # project config, so they need the same checks as relayPiiConfig, sensitiveFields
+        # and safeFields.
+        if "sentry:relay_pii_config" in value:
+            pii_config = value["sentry:relay_pii_config"]
+            if not isinstance(pii_config, str):
+                raise serializers.ValidationError(
+                    {"sentry:relay_pii_config": "Expected a JSON string."}
+                )
+            try:
+                self.validate_relayPiiConfig(pii_config.strip())
+            except serializers.ValidationError as e:
+                raise serializers.ValidationError({"sentry:relay_pii_config": e.detail})
+
+        for key, validator in (
+            ("sentry:sensitive_fields", self.validate_sensitiveFields),
+            ("sentry:safe_fields", self.validate_safeFields),
+        ):
+            if key not in value:
+                continue
+            fields = value[key]
+            if not isinstance(fields, list) or not all(isinstance(f, str) for f in fields):
+                raise serializers.ValidationError({key: "Expected a list of strings."})
+            normalized = [f.strip().lower() for f in fields]
+            if not all(normalized):
+                raise serializers.ValidationError({key: "Empty values are not allowed."})
+            try:
+                validator(normalized)
+            except serializers.ValidationError as e:
+                raise serializers.ValidationError({key: e.detail})
+
+        return value
+
     def validate_tempestFetchScreenshots(self, value: bool) -> bool:
         organization = self.context["project"].organization
         if not has_tempest_access(organization):
             raise serializers.ValidationError(
                 "Organization does not have the tempest feature enabled."
+            )
+        return value
+
+    def validate_impactAssessmentProjectContext(self, value: str) -> str:
+        organization = self.context["project"].organization
+        if not features.has("organizations:seer-impact-assessment", organization):
+            raise serializers.ValidationError(
+                "Organization does not have the impact assessment feature enabled."
             )
         return value
 
@@ -882,6 +930,16 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
         if result.get("highlightTags") is not None:
             if project.update_option("sentry:highlight_tags", result["highlightTags"]):
                 changed_proj_settings["sentry:highlight_tags"] = result["highlightTags"]
+        if "impactAssessmentProjectContext" in result:
+            context = result["impactAssessmentProjectContext"] or None
+            old_context = project.get_option("sentry:impact_assessment_project_context") or None
+            if old_context != context:
+                if context:
+                    project.update_option("sentry:impact_assessment_project_context", context)
+                else:
+                    project.delete_option("sentry:impact_assessment_project_context")
+                changed_proj_settings["old_impact_assessment_project_context"] = old_context
+                changed_proj_settings["new_impact_assessment_project_context"] = context
         if "storeCrashReports" in result:
             if project.get_option("sentry:store_crash_reports") != result["storeCrashReports"]:
                 changed_proj_settings["sentry:store_crash_reports"] = result["storeCrashReports"]

@@ -1,4 +1,5 @@
 from collections import defaultdict
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -26,7 +27,12 @@ from sentry.workflow_engine.models import (
 )
 from sentry.workflow_engine.registry import action_handler_registry
 from sentry.workflow_engine.tasks.actions import build_trigger_action_task_params, trigger_action
-from sentry.workflow_engine.types import ActionId, WorkflowEventData, WorkflowId
+from sentry.workflow_engine.types import (
+    ActionId,
+    UnsupportedActionEvent,
+    WorkflowEventData,
+    WorkflowId,
+)
 from sentry.workflow_engine.utils import log_context, scopedstats
 
 logger = log_context.get_logger(__name__)
@@ -209,38 +215,49 @@ def update_workflow_action_group_statuses(
     )
 
 
+def get_supported_actions(
+    actions: Iterable[Action], event_data: WorkflowEventData
+) -> Iterator[Action]:
+    # Check organization ownership even when every handler rejects the event.
+    event_data.get_organization()
+    for action in actions:
+        try:
+            action.get_handler().validate_event_data(event_data)
+        except UnsupportedActionEvent:
+            metrics.incr(
+                "workflow_engine.action.unsupported_event", tags={"action_type": action.type}
+            )
+        else:
+            yield action
+
+
 def get_unique_active_actions(
     actions_queryset: BaseQuerySet[Action],
-    group: Group,
+    event_data: WorkflowEventData,
 ) -> BaseQuerySet[Action]:
-    """
-    Returns a queryset of unique active actions based on their handler's dedup_key method.
-    Group is used for logging only.
-    """
+    """Return one active, supported action per handler deduplication key."""
     dedup_key_to_action_id: dict[str, int] = {}
 
     dropped = defaultdict[str, set[int]](set)
 
-    for action in actions_queryset:
-        # We only want to fire active actions
-        if action.status != ObjectStatus.ACTIVE:
-            continue
-
+    active_actions = (action for action in actions_queryset if action.status == ObjectStatus.ACTIVE)
+    for action in get_supported_actions(active_actions, event_data):
         dedup_key = action.get_dedup_key()
         previous_action_id = dedup_key_to_action_id.get(dedup_key)
         if previous_action_id is not None:
             dropped[dedup_key].add(previous_action_id)
         dedup_key_to_action_id[dedup_key] = action.id
 
+    group = event_data.group
     for dedup_key, action_ids in dropped.items():
-        group_type = group.issue_type.slug
+        group_type = group.issue_type.slug if group is not None else "none"
         logger.info(
             "workflow_engine.action.dedup.dropped",
             extra={
                 "dedup_key": dedup_key,
                 "dropped_action_ids": sorted(action_ids),
                 "replacement_action_id": dedup_key_to_action_id[dedup_key],
-                "group_id": group.id,
+                "group_id": group.id if group is not None else None,
                 "group_type": group_type,
             },
         )
@@ -258,7 +275,7 @@ def fire_actions(
     workflow_uuid_map: dict[WorkflowId, str],
     action_to_workflow_id: dict[ActionId, WorkflowId],
 ) -> None:
-    deduped_actions = get_unique_active_actions(actions, event_data.require_group())
+    deduped_actions = get_unique_active_actions(actions, event_data)
 
     for action in deduped_actions:
         workflow_id = action_to_workflow_id[action.id]

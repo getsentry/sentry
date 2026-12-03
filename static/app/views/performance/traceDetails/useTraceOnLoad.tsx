@@ -17,12 +17,10 @@ function maybeAutoExpandTrace(tree: TraceTree): TraceTree {
     return tree;
   }
 
-  if (
-    !(
-      tree.collapsed_nodes < AUTO_EXPAND_TRANSACTIONS_THRESHOLD ||
-      tree.eap_spans_count < AUTO_EXPAND_SPANS_THRESHOLD
-    )
-  ) {
+  if (!(
+    tree.collapsed_nodes < AUTO_EXPAND_TRANSACTIONS_THRESHOLD ||
+    tree.eap_spans_count < AUTO_EXPAND_SPANS_THRESHOLD
+  )) {
     return tree;
   }
 
