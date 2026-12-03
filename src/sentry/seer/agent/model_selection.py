@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+import logging
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Annotated, Any, TypedDict
 
 from rest_framework import serializers
 
+from sentry import options
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.models.organization import Organization
 from sentry.users.services.user_option import user_option_service
+
+logger = logging.getLogger(__name__)
 
 
 class ModelSelection(TypedDict):
@@ -25,22 +30,140 @@ class ModelSelection(TypedDict):
 
 REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
-# The models Seer chat offers, each with the efforts it supports. The frontend keeps the same
-# models with their labels and default efforts in static/app/views/seerExplorer/chatModels.tsx.
-# Seer rejects aliases it doesn't know, so a model goes here only after Seer accepts it. We
-# reject picks that aren't listed here, so add a model here before the frontend offers it, and
-# remove it here only after the frontend stops offering it.
-CHAT_MODEL_EFFORTS: dict[str, tuple[str, ...]] = {
-    "opus-5.5": REASONING_EFFORTS,
-    "sonnet-5.5": REASONING_EFFORTS,
-    "haiku-5.5": REASONING_EFFORTS,
-}
+CHAT_MODELS_OPTION = "seer.chat.models"
+DEFAULT_CHAT_MODEL_SELECTION_OPTION = "seer.chat.default-selection"
 
-# What chats and Slack conversations run on until the organization sets its own default.
-DEFAULT_CHAT_MODEL_SELECTION: ModelSelection = {
-    "model": "sonnet-5.5",
-    "reasoning_effort": "medium",
-}
+
+@dataclass(frozen=True)
+class ChatModel:
+    alias: str
+    label: str
+    efforts: tuple[str, ...]
+    default_effort: str
+    # Retired aliases this model took over. Selections stored with one of them run on it.
+    replaces: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ChatModels:
+    """The models Seer chat offers, from the seer.chat.models option."""
+
+    models: tuple[ChatModel, ...]
+    successors: Mapping[str, ChatModel]
+
+    def get(self, alias: object) -> ChatModel | None:
+        return next((model for model in self.models if model.alias == alias), None)
+
+    def resolve(self, selection: object) -> ModelSelection | None:
+        """What a stored selection runs on now: its model while chat offers it, else the model
+        that replaced its alias. The effort stays when that model accepts it, else it's the
+        model's default effort.
+
+        None when chat neither offers nor replaced the alias.
+        """
+        if not isinstance(selection, Mapping):
+            return None
+        alias = selection.get("model")
+        effort = selection.get("reasoning_effort")
+        model = self.get(alias)
+        if model is None and isinstance(alias, str):
+            model = self.successors.get(alias)
+        if model is None:
+            return None
+        return {
+            "model": model.alias,
+            "reasoning_effort": effort if effort in model.efforts else model.default_effort,
+        }
+
+    def replacement(self, selection: object) -> ModelSelection | None:
+        """What a stored selection runs on from now when chat retired its model or effort, else
+        None."""
+        current = self.resolve(selection)
+        return current if current != selection else None
+
+
+def _parse_chat_model(entry: object) -> ChatModel | None:
+    if not isinstance(entry, Mapping):
+        return None
+    alias = entry.get("alias")
+    label = entry.get("label")
+    efforts = entry.get("efforts")
+    default_effort = entry.get("default_effort")
+    replaces = entry.get("replaces", [])
+    if (
+        not isinstance(alias, str)
+        or not isinstance(label, str)
+        or not isinstance(efforts, Sequence)
+        or isinstance(efforts, str)
+        or not efforts
+        or any(effort not in REASONING_EFFORTS for effort in efforts)
+        or not isinstance(default_effort, str)
+        or default_effort not in efforts
+        or not isinstance(replaces, Sequence)
+        or isinstance(replaces, str)
+        or not all(isinstance(retired, str) for retired in replaces)
+    ):
+        return None
+    return ChatModel(
+        alias=alias,
+        label=label,
+        efforts=tuple(efforts),
+        default_effort=default_effort,
+        replaces=tuple(replaces),
+    )
+
+
+def _parse_chat_models(entries: object) -> ChatModels:
+    models: list[ChatModel] = []
+    successors: dict[str, ChatModel] = {}
+    for entry in entries if isinstance(entries, Sequence) else ():
+        model = _parse_chat_model(entry)
+        if model is None or any(offered.alias == model.alias for offered in models):
+            # Chat keeps offering the valid models, so one bad entry doesn't take it down.
+            logger.error(
+                "seer.chat_models.invalid_entry",
+                extra={"entry": entry, "option": CHAT_MODELS_OPTION},
+            )
+            continue
+        models.append(model)
+        for retired in model.replaces:
+            successors.setdefault(retired, model)
+    offered = {model.alias for model in models}
+    return ChatModels(
+        models=tuple(models),
+        successors={
+            retired: model for retired, model in successors.items() if retired not in offered
+        },
+    )
+
+
+def get_chat_models() -> ChatModels:
+    """The models Seer chat offers. Seer rejects aliases it doesn't know, so the option lists a
+    model only after Seer accepts it."""
+    chat_models = _parse_chat_models(options.get(CHAT_MODELS_OPTION))
+    if not chat_models.models:
+        logger.error("seer.chat_models.none_valid", extra={"option": CHAT_MODELS_OPTION})
+        chat_models = _parse_chat_models(options.lookup_key(CHAT_MODELS_OPTION).default())
+    return chat_models
+
+
+def get_default_chat_model_selection(chat_models: ChatModels | None = None) -> ModelSelection:
+    """What chats and Slack conversations run on until the organization sets its own default.
+
+    The first offered model at its default effort when the option names a model chat doesn't
+    offer.
+    """
+    chat_models = chat_models or get_chat_models()
+    selection = chat_models.resolve(options.get(DEFAULT_CHAT_MODEL_SELECTION_OPTION))
+    if selection is not None:
+        return selection
+    logger.error(
+        "seer.chat_models.default_not_offered",
+        extra={"option": DEFAULT_CHAT_MODEL_SELECTION_OPTION},
+    )
+    first = chat_models.models[0]
+    return {"model": first.alias, "reasoning_effort": first.default_effort}
+
 
 # An organization option holding the ModelSelection that its chats and Slack conversations run
 # on when nobody picked one.
@@ -62,54 +185,43 @@ class ModelSelectionSerializer(serializers.Serializer):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         model = attrs["model"]
         effort = attrs["reasoning_effort"]
-        supported_efforts = CHAT_MODEL_EFFORTS.get(model)
-        if supported_efforts is None:
+        chat_model = get_chat_models().get(model)
+        if chat_model is None:
             raise serializers.ValidationError({"model": f"Seer chat doesn't offer '{model}'."})
-        if effort not in supported_efforts:
+        if effort not in chat_model.efforts:
             raise serializers.ValidationError(
                 {"reasoning_effort": f"'{model}' doesn't support {effort} effort."}
             )
         return attrs
 
 
-def is_offered_chat_model_selection(selection: Mapping[str, object]) -> bool:
-    model = selection.get("model")
-    if not isinstance(model, str):
-        return False
-    return selection.get("reasoning_effort") in CHAT_MODEL_EFFORTS.get(model, ())
-
-
-def _offered_or_none(value: object) -> ModelSelection | None:
-    if not isinstance(value, dict) or not is_offered_chat_model_selection(value):
-        return None
-    return {"model": value["model"], "reasoning_effort": value["reasoning_effort"]}
-
-
 def get_org_default_chat_model_selection(organization: Organization) -> ModelSelection:
     """The model and effort the organization runs chats and Slack conversations on by default.
 
-    DEFAULT_CHAT_MODEL_SELECTION when the organization hasn't set one, or when chat no longer
-    offers it.
+    The default from get_default_chat_model_selection when the organization hasn't set one, or
+    when chat neither offers nor replaced its model.
     """
+    chat_models = get_chat_models()
     stored = organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION)
-    return _offered_or_none(stored) or DEFAULT_CHAT_MODEL_SELECTION
+    return chat_models.resolve(stored) or get_default_chat_model_selection(chat_models)
 
 
 def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection | None:
-    """The model and effort the user last chatted with in the organization.
+    """The model and effort the user last picked in the organization, moved to the model that
+    replaced it if chat retired it.
 
-    None when there is no last pick, or when chat no longer offers it.
+    None when there is no last pick, or when chat neither offers nor replaced its model.
     """
-    options = user_option_service.get_many(
+    stored = user_option_service.get_many(
         filter={
             "user_ids": [user_id],
             "organization_id": organization_id,
             "keys": [LAST_CHAT_MODEL_SELECTION_KEY],
         }
     )
-    if not options:
+    if not stored:
         return None
-    return _offered_or_none(options[0].value)
+    return get_chat_models().resolve(stored[0].value)
 
 
 def set_last_chat_model_selection(
@@ -125,15 +237,15 @@ def set_last_chat_model_selection(
             value=selection,
         )
         return
-    options = user_option_service.get_many(
+    stored = user_option_service.get_many(
         filter={
             "user_ids": [user_id],
             "organization_id": organization_id,
             "keys": [LAST_CHAT_MODEL_SELECTION_KEY],
         }
     )
-    if options:
-        user_option_service.delete_options(option_ids=[option.id for option in options])
+    if stored:
+        user_option_service.delete_options(option_ids=[option.id for option in stored])
 
 
 def get_chat_model_selection(organization: Organization, user_id: int) -> ModelSelection:

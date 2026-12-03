@@ -99,7 +99,6 @@ from sentry.organizations.services.organization.model import (
 from sentry.relay.datascrubbing import validate_pii_config_update, validate_pii_selectors
 from sentry.replays.models import OrganizationMemberReplayAccess
 from sentry.seer.agent.model_selection import (
-    DEFAULT_CHAT_MODEL_SELECTION,
     ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
     ModelSelection,
     ModelSelectionSerializer,
@@ -249,7 +248,8 @@ ORG_OPTIONS = (
         "defaultSeerChatModelSelection",
         ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
         dict,
-        DEFAULT_CHAT_MODEL_SELECTION,
+        # The default comes from an option, so the audit log records every first value.
+        None,
     ),
     (
         "autoEnableCodeReview",

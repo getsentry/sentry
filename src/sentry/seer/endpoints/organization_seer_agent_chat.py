@@ -28,7 +28,7 @@ from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_org, is_demo_us
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client import SeerAgentClient
-from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.agent.client_models import RunModelSelection, SeerRunState
 from sentry.seer.agent.client_utils import (
     chat_prompt_to_markdown,
     has_seer_agent_access_with_detail,
@@ -39,6 +39,7 @@ from sentry.seer.agent.model_selection import (
     ModelSelection,
     ModelSelectionSerializer,
     get_chat_model_selection,
+    get_chat_models,
     get_org_default_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
@@ -92,6 +93,9 @@ class SeerAgentChatStateResponse(BaseModel):
     # Whether the run is a chat, the only kind of run a user picks the model for.
     is_chat: bool
     feature_id: str | None = None
+    # Whether session.model_selection shows the model that took over the chat's retired one.
+    # Seer runs the chat on the retired model until a message carries the new selection.
+    model_selection_replaced: bool = False
 
 
 class CodeModeField(serializers.Field[str | None, str | None, str | None, object]):
@@ -283,7 +287,11 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
 
 
 # The state response's fields about picking the model, which only token-billed organizations do.
-_MODEL_PICK_FIELDS: dict[int | str, Any] = {"is_chat": True, "session": {"model_selection": True}}
+_MODEL_PICK_FIELDS: dict[int | str, Any] = {
+    "is_chat": True,
+    "model_selection_replaced": True,
+    "session": {"model_selection": True},
+}
 
 
 def _can_pick_model(request: Request, organization: Organization) -> bool:
@@ -292,6 +300,17 @@ def _can_pick_model(request: Request, organization: Organization) -> bool:
 
 def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
     return resolved.source in CHAT_RUN_SOURCES
+
+
+def _with_current_chat_model(session: SeerRunState) -> tuple[SeerRunState, bool]:
+    """The chat with the model and effort it runs on from its next message, and whether those
+    replaced the stored ones because chat retired its model or effort."""
+    if session.model_selection is None:
+        return session, False
+    current = get_chat_models().replacement(session.model_selection.dict())
+    if current is None:
+        return session, False
+    return session.copy(update={"model_selection": RunModelSelection(**current)}), True
 
 
 def _get_starting_model_selection(
@@ -428,18 +447,20 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 can_install_integrations=request.access.has_scope("org:integrations"),
             )
             session = state if has_elevated_mode(request) else redact_autofix_prompts(state)
+            can_pick_model = _can_pick_model(request, organization)
+            is_chat = _is_chat_run(resolved)
+            model_selection_replaced = False
+            if can_pick_model and is_chat:
+                session, model_selection_replaced = _with_current_chat_model(session)
             response = SeerAgentChatStateResponse(
                 session=session,
                 sentry_run_id=resolved.uuid,
                 owner_only=resolved.owner_only,
-                is_chat=_is_chat_run(resolved),
+                is_chat=is_chat,
                 feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
+                model_selection_replaced=model_selection_replaced,
             )
-            return Response(
-                response.dict(
-                    exclude=None if _can_pick_model(request, organization) else _MODEL_PICK_FIELDS
-                )
-            )
+            return Response(response.dict(exclude=None if can_pick_model else _MODEL_PICK_FIELDS))
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:

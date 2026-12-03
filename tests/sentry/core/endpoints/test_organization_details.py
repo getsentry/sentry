@@ -45,8 +45,6 @@ from sentry.models.organizationmapping import OrganizationMapping
 from sentry.models.organizationslugreservation import OrganizationSlugReservation
 from sentry.replays.models import OrganizationMemberReplayAccess
 from sentry.seer.agent.model_selection import (
-    CHAT_MODEL_EFFORTS,
-    DEFAULT_CHAT_MODEL_SELECTION,
     ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
 )
 from sentry.signals import project_created
@@ -411,7 +409,10 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
     @with_feature("organizations:token-billed-seer-enabled")
     def test_default_seer_chat_model_selection_default(self) -> None:
         response = self.get_success_response(self.organization.slug)
-        assert response.data["defaultSeerChatModelSelection"] == DEFAULT_CHAT_MODEL_SELECTION
+        assert response.data["defaultSeerChatModelSelection"] == {
+            "model": "sonnet-5.5",
+            "reasoning_effort": "medium",
+        }
 
     def test_default_seer_chat_model_selection_hidden_without_token_billing(self) -> None:
         response = self.get_success_response(self.organization.slug)
@@ -424,7 +425,10 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             {"model": "sonnet-4.6", "reasoning_effort": "medium"},
         )
         response = self.get_success_response(self.organization.slug)
-        assert response.data["defaultSeerChatModelSelection"] == DEFAULT_CHAT_MODEL_SELECTION
+        assert response.data["defaultSeerChatModelSelection"] == {
+            "model": "sonnet-5.5",
+            "reasoning_effort": "medium",
+        }
 
     def test_invalid_stored_stopping_point_falls_back_to_default(self) -> None:
         self.organization.update_option("sentry:default_automated_run_stopping_point", "foo-bar")
@@ -1495,7 +1499,13 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert self.organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION) is None
 
     @with_feature("organizations:token-billed-seer-enabled")
-    @patch.dict(CHAT_MODEL_EFFORTS, {"tiny-1": ("low",)})
+    @override_options(
+        {
+            "seer.chat.models": [
+                {"alias": "tiny-1", "label": "Tiny 1", "efforts": ["low"], "default_effort": "low"}
+            ]
+        }
+    )
     def test_default_seer_chat_model_selection_rejects_effort_model_lacks(self) -> None:
         response = self.get_error_response(
             self.organization.slug,

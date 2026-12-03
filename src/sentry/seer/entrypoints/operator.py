@@ -33,6 +33,8 @@ from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
 from sentry.seer.agent.client_utils import fetch_run_status
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
+    ModelSelection,
+    get_chat_models,
     get_org_default_chat_model_selection,
 )
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
@@ -113,6 +115,25 @@ ITERATION_REFERRER_TO_ACTION_SOURCE: dict[AutofixReferrer, ActionSource] = {
 }
 
 logger = logging.getLogger(__name__)
+
+
+def _get_replaced_thread_model(client: SeerAgentClient, run_id: int) -> ModelSelection | None:
+    """The model and effort that replaced the conversation's retired model, else None."""
+    chat_models = get_chat_models()
+    if not chat_models.successors:
+        # We read the run from Seer only while some model was retired, to spare every reply that
+        # request. A thread on an effort its model dropped keeps that effort until then.
+        return None
+    try:
+        stored = client.get_run(run_id).model_selection
+    except Exception:
+        # The model only matters once retired, so we still send the message without it.
+        logger.exception(
+            "seer.operator.read_thread_model_failed",
+            extra={"organization_id": client.organization.id, "run_id": run_id},
+        )
+        return None
+    return chat_models.replacement(stored.dict() if stored is not None else None)
 
 
 # The cache here will not stop entrypoints from triggering autofixupdates, it only affects the
@@ -619,13 +640,8 @@ class SeerAgentOperator[CachePayloadT]:
             # Token-billed organizations pay for the model, so their new conversations run on the
             # model they set as default. Other organizations, and runs that aren't chats, keep the
             # model Seer or their feature chooses.
-            model_selection = (
-                get_org_default_chat_model_selection(organization)
-                if category_key in CHAT_RUN_SOURCES
-                and features.has(
-                    "organizations:token-billed-seer-enabled", organization, actor=user
-                )
-                else None
+            can_pick_model = category_key in CHAT_RUN_SOURCES and features.has(
+                "organizations:token-billed-seer-enabled", organization, actor=user
             )
 
             try:
@@ -660,13 +676,19 @@ class SeerAgentOperator[CachePayloadT]:
                 # Discovery uses the local run mirror; continue/start stays remote.
                 existing_run = client.latest_run(only_current_user=False)
 
-                # A continued conversation sends no model, so Seer keeps the one it started on
-                # even after the organization changes its default.
+                # Seer keeps a continued conversation on the model it runs on, even after the
+                # organization changes its default, so we send one only to replace a retired one.
                 if existing_run is not None and existing_run.run.seer_run_state_id is not None:
+                    thread_run_id = existing_run.run.seer_run_state_id
                     run_id = client.continue_run(
-                        run_id=existing_run.run.seer_run_state_id,
+                        run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        model_selection=(
+                            _get_replaced_thread_model(client, thread_run_id)
+                            if can_pick_model
+                            else None
+                        ),
                     ).seer_run_state_id
                     lifecycle.add_extra("continued", "true")
                 else:
@@ -678,7 +700,11 @@ class SeerAgentOperator[CachePayloadT]:
                             if self.entrypoint.key == SeerEntrypointKey.SLACK
                             else None
                         ),
-                        model_selection=model_selection,
+                        model_selection=(
+                            get_org_default_chat_model_selection(organization)
+                            if can_pick_model
+                            else None
+                        ),
                     ).seer_run_state_id
                     lifecycle.add_extra("continued", "false")
             except Exception as e:
