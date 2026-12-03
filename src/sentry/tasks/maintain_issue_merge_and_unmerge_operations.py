@@ -1,4 +1,3 @@
-from collections import Counter
 from datetime import timedelta
 
 from django.core.cache import cache
@@ -11,7 +10,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
@@ -24,8 +22,7 @@ OPERATION_MODELS: dict[str, type[IssueMergeOperation] | type[IssueUnmergeOperati
     "unmerge": IssueUnmergeOperation,
 }
 WAITING_FOR_SNUBA = Q(
-    status=OperationStatus.RUNNING,
-    step=OperationStep.WAIT_FOR_SNUBA,
+    status=OperationStatus.WAITING_FOR_SNUBA,
     historical_cutoff__isnull=False,
 )
 
@@ -33,21 +30,22 @@ WAITING_FOR_SNUBA = Q(
 def record_operation_counts(
     model: type[IssueMergeOperation] | type[IssueUnmergeOperation], kind: str, cell: str
 ) -> None:
-    totals: Counter[str] = Counter()
-    waiting = 0
-    for status, step, count in model.objects.values_list("status", "step").annotate(
-        total=Count("*")
-    ):
-        totals[status] += count
-        if status == OperationStatus.RUNNING and step == OperationStep.WAIT_FOR_SNUBA:
-            waiting = count
+    counts = dict(model.objects.values_list("status").annotate(total=Count("*")))
+    waiting = counts.get(OperationStatus.WAITING_FOR_SNUBA, 0)
+    # Preserve the dashboard’s running total across all active stages.
+    totals = {
+        "queued": counts.get(OperationStatus.QUEUED, 0),
+        "running": counts.get(OperationStatus.MOVING, 0) + waiting,
+        "complete": counts.get(OperationStatus.COMPLETE, 0),
+        "needs_attention": counts.get(OperationStatus.NEEDS_ATTENTION, 0),
+    }
 
     # Emit zero when the last operation leaves a status so the graph drops back to zero.
     tags = {"kind": kind, "cell": cell}
-    for status in OperationStatus:
+    for status, count in totals.items():
         metrics.gauge(
             "issue_merge.operations",
-            totals[status],
+            count,
             tags={**tags, "status": status},
             sample_rate=1.0,
         )
