@@ -455,5 +455,19 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@emotion/react": {
+      "optional": true
+    },
+    "@tanstack/react-form": {
+      "optional": true
+    },
+    "@tanstack/react-query": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
   }
 }
