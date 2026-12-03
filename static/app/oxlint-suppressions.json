@@ -138,9 +138,6 @@
   "components/events/autofix/v3/autofixPreviews.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/events/autofix/v3/codeChangesCard.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
-  },
   "components/events/breadcrumbs/breadcrumbsDataSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -289,9 +286,7 @@
   "components/events/meta/annotatedText/annotatedTextErrors.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/events/metrics/metricsSection.tsx": {"@sentry/prefer-nuqs": {"count": 2}},
   "components/events/ourlogs/ourlogsSection.tsx": {
-    "@sentry/prefer-nuqs": {"count": 2},
     "@sentry/scraps/no-manual-table": {"count": 1}
   },
   "components/events/rrwebReplayer/baseRRWebReplayer.tsx": {
@@ -352,9 +347,6 @@
   },
   "components/feedback/list/feedbackListItem.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "components/feedback/summaryCategories/feedbackCategories.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
   },
   "components/feedback/summaryCategories/feedbackSummary.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -572,9 +564,6 @@
   },
   "components/onboarding/gettingStartedDoc/step.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/onboarding/platformOptionDropdown.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
   },
   "components/onboarding/scm/scmCollapsibleSection.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
@@ -983,9 +972,6 @@
   "components/stream/groupColumns.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/tables/dataGrid/useQueryBasedColumnResize.tsx": {
-    "@sentry/prefer-nuqs": {"count": 1}
-  },
   "components/tables/keyValueTable/keyValueTable.stories.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 3}
   },
@@ -1027,7 +1013,6 @@
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/updatedEmptyState.tsx": {"@sentry/prefer-nuqs": {"count": 1}},
   "components/version.spec.tsx": {"@sentry/require-fake-timer-cleanup": {"count": 1}},
   "components/versionHoverCard.tsx": {"@sentry/scraps/prefer-primitives": {"count": 7}},
   "components/workflowEngine/form/automationBuilderRowLine.tsx": {
