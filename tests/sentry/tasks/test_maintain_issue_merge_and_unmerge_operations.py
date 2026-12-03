@@ -84,10 +84,12 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         self.create_merge_for_polling()
         self.create_issue_merge_operation([3], 4, status=OperationStatus.MOVING)
         self.create_issue_unmerge_operation(5, ["a" * 32], status=OperationStatus.NEEDS_ATTENTION)
+        self.create_issue_unmerge_operation(6, ["b" * 32], status=OperationStatus.REFRESHING_SOURCE)
         cell = get_local_cell().name
         with (
             self.options({"issues.merge-completion.poll-batch-size": 1}),
             patch.object(poll_issue_merge_operation, "delay"),
+            patch("sentry.tasks.refresh_unmerge_source.refresh_unmerge_source_group_records.delay"),
             patch(
                 "sentry.tasks.maintain_issue_merge_and_unmerge_operations.metrics.gauge"
             ) as gauge,
@@ -97,8 +99,14 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             [
                 call(
                     "issue_merge.operations",
-                    3,
-                    tags={"kind": "merge", "cell": cell, "status": "running"},
+                    1,
+                    tags={"kind": "merge", "cell": cell, "status": "moving"},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations",
+                    2,
+                    tags={"kind": "merge", "cell": cell, "status": "waiting_for_snuba"},
                     sample_rate=1.0,
                 ),
                 call(
@@ -111,6 +119,12 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
                     "issue_merge.operations",
                     1,
                     tags={"kind": "unmerge", "cell": cell, "status": "needs_attention"},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations",
+                    1,
+                    tags={"kind": "unmerge", "cell": cell, "status": "refreshing_source"},
                     sample_rate=1.0,
                 ),
                 call(
