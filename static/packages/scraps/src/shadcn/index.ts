@@ -54,8 +54,11 @@ function colors() {
  * `@sentry/scraps`, imports `theme.css`, and points shadcn's variables at the
  * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
  * colors for shadcn and Scraps components alike.
+ *
+ * Every other file in `src/shadcn/ui/`, passed in as `uiFiles`, becomes a
+ * component item.
  */
-export function generateShadcnRegistry() {
+export function generateShadcnRegistry(uiFiles: UiFile[]) {
   const shadcnColors = colors();
   const radii = Object.keys(baseTheme.radius).filter(
     name => name !== '0' && name !== 'full'
@@ -114,146 +117,58 @@ export function generateShadcnRegistry() {
 
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, ...COMPONENTS.map(uiItem), themeProvider] as const,
+    items: [
+      item,
+      ...uiFiles.filter(isComponentFile).map(componentItem),
+      themeProvider,
+    ] as const,
   };
 }
 
-// Run `pnpm build:registry` after changing this list.
-const COMPONENTS = [
-  {
-    component: 'Backdrop',
-    from: '@sentry/scraps/backdrop',
-    summary: 'an animated scrim behind drawers and modals',
-  },
-  {
-    component: 'Badge',
-    from: '@sentry/scraps/badge',
-    summary: 'a status label with a required color variant',
-  },
-  {
-    component: 'Button',
-    from: '@sentry/scraps/button',
-    summary: 'a button with priorities, sizes, an icon, and a busy state',
-  },
-  {
-    component: 'Chip',
-    from: '@sentry/scraps/chip',
-    summary: 'a property, operator, and value pill with an optional dismiss button',
-  },
-  {
-    component: 'Container',
-    from: '@sentry/scraps/layout',
-    summary: 'a box with token-based padding, background, border, and radius',
-  },
-  {
-    component: 'DescriptionList',
-    from: '@sentry/scraps/descriptionList',
-    summary: 'term and details pairs on a grid',
-  },
-  {
-    component: 'EmptyState',
-    from: '@sentry/scraps/emptyState',
-    summary: 'a title, description, illustration, and action for empty views',
-  },
-  {
-    component: 'Flex',
-    from: '@sentry/scraps/layout',
-    summary: 'a flexbox layout with token-based gaps and responsive props',
-  },
-  {
-    component: 'Grid',
-    from: '@sentry/scraps/layout',
-    summary: 'a CSS grid layout with token-based gaps and responsive props',
-  },
-  {
-    component: 'Hotkey',
-    from: '@sentry/scraps/hotkey',
-    summary: 'platform-aware keyboard shortcut labels',
-  },
-  {
-    component: 'Image',
-    from: '@sentry/scraps/image',
-    summary: 'an img with aspect ratio, fit, and token-based radius',
-  },
-  {
-    component: 'IndeterminateLoader',
-    from: '@sentry/scraps/loader',
-    summary: 'a labeled progress bar for work of unknown length',
-  },
-  {
-    component: 'InlineCode',
-    from: '@sentry/scraps/code/inlineCode',
-    summary: 'an inline code fragment',
-  },
-  {component: 'Kbd', from: '@sentry/scraps/hotkey/kbd', summary: 'a single key cap'},
-  {
-    component: 'Prose',
-    from: '@sentry/scraps/text',
-    summary: 'typography and spacing for rich text',
-  },
-  {
-    component: 'Quote',
-    from: '@sentry/scraps/quote',
-    summary: 'a blockquote with an optional attribution',
-  },
-  {
-    component: 'Separator',
-    from: '@sentry/scraps/separator',
-    summary: 'a horizontal or vertical rule',
-  },
-  {
-    component: 'Spinner',
-    from: '@sentry/scraps/spinner',
-    summary: 'a circular loading indicator',
-  },
-  {
-    component: 'Stack',
-    from: '@sentry/scraps/layout',
-    summary: 'a vertical or horizontal stack with optional separators',
-  },
-  {
-    component: 'StatusIndicator',
-    from: '@sentry/scraps/statusIndicator',
-    summary: 'a pulsing status dot',
-  },
-  {
-    component: 'Surface',
-    from: '@sentry/scraps/layout',
-    summary: 'layered backgrounds and overlay elevation',
-  },
-] as const;
-
-type Component = (typeof COMPONENTS)[number];
-
-function uiFilePath({component}: Component) {
-  return `src/shadcn/ui/${component.charAt(0).toLowerCase()}${component.slice(1)}.tsx`;
+interface UiFile {
+  /** The file name in `src/shadcn/ui/`. */
+  name: string;
+  source: string;
 }
 
-function uiItem(entry: Component) {
-  const {component, summary} = entry;
-  const name = component.replace(/(?<=.)[A-Z]/g, letter => `-${letter}`).toLowerCase();
+const HAND_WRITTEN = ['themeProvider.tsx', 'themeProvider.spec.tsx'];
+
+function isComponentFile({name}: UiFile) {
+  return !HAND_WRITTEN.includes(name);
+}
+
+/**
+ * A summary comment, then one export of the component and its props type. The
+ * whitespace allows for oxfmt wrapping a long export.
+ */
+const COMPONENT_FILE =
+  /^\/\/ (?<summary>.+)\nexport \{\s*(?<component>\w+),\s*type \k<component>Props,?\s*\} from '@sentry\/scraps\/[\w/]+';\n$/;
+
+function componentItem({name, source}: UiFile) {
+  const {summary, component} = source.match(COMPONENT_FILE)?.groups ?? {};
+  if (!summary || !component) {
+    throw new Error(
+      `src/shadcn/ui/${name} must be a summary comment and an export of a Scraps component and its props type.`
+    );
+  }
+  const itemName = component
+    .replace(/(?<=.)[A-Z]/g, letter => `-${letter}`)
+    .toLowerCase();
 
   return {
-    name: `scraps/${name}`,
+    name: `scraps/${itemName}`,
     type: 'registry:ui',
     title: `Scraps ${component}`,
-    description: `The ${component} component from Sentry's Scraps design system: ${summary}. Render it inside ScrapsProvider from @sentry/scraps/provider.`,
+    description: `The ${component} component from Sentry's Scraps design system. ${summary} Render it inside ScrapsProvider from @sentry/scraps/provider.`,
     // 0.9.0 is the first release that exports every component's props type.
     dependencies: ['@sentry/scraps@>=0.9.0', '@emotion/react@^11.14.0'],
     files: [
       {
-        path: uiFilePath(entry),
+        path: `src/shadcn/ui/${name}`,
         type: 'registry:ui',
         // Under `scraps/`, so it doesn't overwrite shadcn's own `ui/<name>.tsx`.
-        target: `components/ui/scraps/${name}.tsx`,
+        target: `components/ui/scraps/${itemName}.tsx`,
       },
     ],
   };
-}
-
-export function shadcnUiFiles() {
-  return COMPONENTS.map(entry => ({
-    path: uiFilePath(entry),
-    content: `export {${entry.component}, type ${entry.component}Props} from '${entry.from}';\n`,
-  }));
 }

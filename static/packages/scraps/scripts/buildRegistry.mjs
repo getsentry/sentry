@@ -1,19 +1,17 @@
-// Regenerates registry.json and the files its items install from the package
-// build. The spec next to src/shadcn/index.ts fails when either is stale.
+// Regenerates registry.json from the package build and the files in
+// src/shadcn/ui. The spec next to src/shadcn/index.ts fails when it is stale.
 import {execFileSync} from 'node:child_process';
-import {writeFile} from 'node:fs/promises';
+import {readdir, readFile, writeFile} from 'node:fs/promises';
 
-import {generateShadcnRegistry, shadcnUiFiles} from '../dist/shadcn/index.js';
+import {generateShadcnRegistry} from '../dist/shadcn/index.js';
 
-const files = [
-  {path: 'registry.json', content: JSON.stringify(generateShadcnRegistry())},
-  ...shadcnUiFiles(),
-].map(({path, content}) => ({
-  path: new URL(path, new URL('../', import.meta.url)).pathname,
-  content,
-}));
+const uiDir = new URL('../src/shadcn/ui/', import.meta.url);
+const uiFiles = await Promise.all(
+  (await readdir(uiDir))
+    .sort()
+    .map(async name => ({name, source: await readFile(new URL(name, uiDir), 'utf8')}))
+);
+const registry = new URL('../registry.json', import.meta.url);
 
-await Promise.all(files.map(({path, content}) => writeFile(path, content)));
-execFileSync('pnpm', ['exec', 'oxfmt', ...files.map(({path}) => path)], {
-  stdio: 'inherit',
-});
+await writeFile(registry, JSON.stringify(generateShadcnRegistry(uiFiles)));
+execFileSync('pnpm', ['exec', 'oxfmt', registry.pathname], {stdio: 'inherit'});

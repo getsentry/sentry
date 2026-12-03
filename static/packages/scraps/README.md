@@ -130,11 +130,17 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/theme-provider
 The theme loads the bundled Rubik and Roboto Mono fonts through `theme.css`.
 
 [registry.json](./registry.json) is generated from `themeVariables` and the
-`COMPONENTS` list in [src/shadcn/index.ts](./src/shadcn/index.ts), which also
-generates each component's re-export in `src/shadcn/ui/`. To publish a
-component, add it to the list and export its props type as `<Component>Props`.
-A test fails when the generated files are stale or the theme names a variable
-that theme.css doesn't declare. Regenerate them after token or list changes:
+files in [src/shadcn/ui](./src/shadcn/ui), and a test fails when it is stale or
+names a variable that theme.css doesn't declare. To publish a component, export
+its props type as `<Component>Props` and add a file there with a summary
+comment and one export, which the registry installs as is:
+
+```ts
+// An animated scrim behind drawers and modals.
+export {Backdrop, type BackdropProps} from '@sentry/scraps/backdrop';
+```
+
+Regenerate the registry after token or component changes:
 
 ```sh
 pnpm --dir static/packages/scraps build:registry

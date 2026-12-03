@@ -1,9 +1,13 @@
 import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 
-import {generateShadcnRegistry, shadcnUiFiles} from '.';
+import {generateShadcnRegistry} from '.';
 
-const registry = generateShadcnRegistry();
+const uiDir = path.join(__dirname, 'ui');
+const uiFiles = readdirSync(uiDir)
+  .sort()
+  .map(name => ({name, source: readFileSync(path.join(uiDir, name), 'utf8')}));
+const registry = generateShadcnRegistry(uiFiles);
 const [item] = registry.items;
 
 describe('generateShadcnRegistry', () => {
@@ -31,18 +35,14 @@ describe('generateShadcnRegistry', () => {
     }
   });
 
-  it('matches the committed component files', () => {
-    const files = shadcnUiFiles();
-    const handWritten = ['themeProvider.tsx', 'themeProvider.spec.tsx'];
+  it('rejects a component file that is not one export with its props type', () => {
+    const flex = {
+      name: 'flex.tsx',
+      source: "export {Flex} from '@sentry/scraps/layout';\n",
+    };
 
-    // Run `pnpm --dir static/packages/scraps build:registry` to update them.
-    for (const file of files) {
-      const committed = readFileSync(path.join(__dirname, '../..', file.path), 'utf8');
-
-      expect(withoutFormatting(committed)).toBe(withoutFormatting(file.content));
-    }
-    expect(readdirSync(path.join(__dirname, 'ui')).sort()).toEqual(
-      [...files.map(file => path.basename(file.path)), ...handWritten].sort()
+    expect(() => generateShadcnRegistry([flex])).toThrow(
+      'src/shadcn/ui/flex.tsx must be a summary comment'
     );
   });
 
@@ -62,8 +62,3 @@ describe('generateShadcnRegistry', () => {
     }
   });
 });
-
-/** Ignores how oxfmt wraps an export that doesn't fit on one line. */
-function withoutFormatting(source: string) {
-  return source.replace(/,(?=\s*\})|\s+/g, '');
-}
