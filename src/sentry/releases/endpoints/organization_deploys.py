@@ -48,7 +48,7 @@ class DeployPaginator(DateTimePaginator):
 class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
     owner = ApiOwner.CODING_WORKFLOWS
     publish_status = {
-        "GET": ApiPublishStatus.PUBLIC,
+        "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
 
     def get_projects(
