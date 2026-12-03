@@ -3,7 +3,7 @@ import {useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
-import {parseAsStringLiteral, useQueryState} from 'nuqs';
+import {parseAsString, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -34,6 +34,10 @@ import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {
+  buildDetectorZoomQuery,
+  type ZoomRangeMs,
+} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {GroupActions} from 'sentry/views/issueDetails/actions/index';
 import {ActivitySection} from 'sentry/views/issueDetails/activitySection';
@@ -59,11 +63,18 @@ import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 import {useIssueDrawersFromUrl} from 'sentry/views/issueDetails/useIssueDrawersFromUrl';
 
+import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
 
 const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'] as const)
   .withDefault('overview')
   .withOptions({history: 'push'});
+
+const timeRangeParsers = {
+  start: parseAsString,
+  end: parseAsString,
+  statsPeriod: parseAsString,
+};
 
 interface InboxIssuePreviewProps {
   groupId: string;
@@ -91,7 +102,10 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
     }),
     retry: false,
   });
-  const {data: event} = useGroupEvent({groupId, eventId: undefined});
+  const {data: event, isPending: isEventPending} = useGroupEvent({
+    groupId,
+    eventId: undefined,
+  });
 
   if (isPending) {
     return <LoadingIndicator />;
@@ -110,6 +124,7 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
       group={group}
       project={project}
       event={event}
+      isEventPending={isEventPending}
     />
   );
 }
@@ -120,9 +135,26 @@ interface InboxIssueSectionProps {
   project: Project;
 }
 
-function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProps) {
+function InboxIssuePreviewContent({
+  group,
+  project,
+  event,
+  isEventPending,
+}: InboxIssueSectionProps & {isEventPending: boolean}) {
   const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
+  const [, setTimeRange] = useQueryStates(timeRangeParsers);
   useIssueDrawersFromUrl({group, project});
+
+  function showTelemetry(zoomRange: ZoomRangeMs) {
+    const {start, end, statsPeriod} = buildDetectorZoomQuery({}, zoomRange);
+    // nuqs batches both updates into one history entry, so Back returns to the Overview
+    setTimeRange({
+      start: start ?? null,
+      end: end ?? null,
+      statsPeriod: statsPeriod ?? null,
+    });
+    setTab('telemetry');
+  }
 
   return (
     <GroupDataContextProvider group={group} project={project}>
@@ -145,7 +177,13 @@ function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProp
                 {layoutProps => (
                   <TabPanels {...layoutProps}>
                     <TabPanels.Item key="overview">
-                      <InboxIssueOverview group={group} project={project} event={event} />
+                      <InboxIssueOverview
+                        group={group}
+                        project={project}
+                        event={event}
+                        isEventPending={isEventPending}
+                        onZoom={showTelemetry}
+                      />
                     </TabPanels.Item>
                     <TabPanels.Item key="telemetry">
                       <PageFiltersContainer
@@ -209,24 +247,44 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
   );
 }
 
-function InboxIssueOverview({group, project, event}: InboxIssueSectionProps) {
+function InboxIssueOverview({
+  group,
+  project,
+  event,
+  isEventPending,
+  onZoom,
+}: InboxIssueSectionProps & {
+  isEventPending: boolean;
+  onZoom: (zoomRange: ZoomRangeMs) => void;
+}) {
   const {hash} = useLocation();
   const highlightedActivityId = hash.match(/^#activity[-=](.+)$/)?.[1];
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
       <Grid flex={1} columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}>
-        <Stack gap="lg" padding="lg xl" minWidth={0}>
-          <Heading as="h3" size="md">
-            {t('Issue timeline')}
-          </Heading>
-          <ActivitySection
-            group={group}
-            highlightedActivityId={highlightedActivityId}
-            minHeight={40}
-            variant="standalone"
-            placeholder={t('Add a comment. Tag users with @, or teams with #')}
-          />
+        <Stack gap="xl" padding="lg xl" minWidth={0}>
+          <ErrorBoundary mini>
+            <InboxIssueKeyTelemetry
+              group={group}
+              project={project}
+              event={event}
+              isEventPending={isEventPending}
+              onZoom={onZoom}
+            />
+          </ErrorBoundary>
+          <Stack gap="lg">
+            <Heading as="h3" size="md">
+              {t('Issue timeline')}
+            </Heading>
+            <ActivitySection
+              group={group}
+              highlightedActivityId={highlightedActivityId}
+              minHeight={40}
+              variant="standalone"
+              placeholder={t('Add a comment. Tag users with @, or teams with #')}
+            />
+          </Stack>
         </Stack>
         <Container
           as="aside"

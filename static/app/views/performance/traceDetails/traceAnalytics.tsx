@@ -4,7 +4,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 
 import type {TraceDrawerActionKind} from './traceDrawer/details/utils';
 import type {TraceShape, TraceTree} from './traceModels/traceTree';
