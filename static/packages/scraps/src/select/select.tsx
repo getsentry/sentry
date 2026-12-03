@@ -29,7 +29,6 @@ import {
   flattenSections,
   getWidestMenuItemKey,
   useVirtualCollection,
-  useVirtualMenuWidth,
 } from '@sentry/scraps/useVirtualCollection';
 
 import {SelectChips} from './chips';
@@ -207,14 +206,12 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const blurFrame = useRef<number | null>(null);
   const selectRef = useRef<HTMLDivElement>(null);
   const controlRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const scrolledLists = useRef<WeakSet<HTMLUListElement> | null>(null);
   const [localQuery, setLocalQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [focusedChip, setFocusedChip] = useState<number | null>(null);
-  const [lockedMenuWidth, setLockedMenuWidth] = useState<number>();
   const query = inputValue ?? localQuery;
 
   const cancelSelectionBlur = useCallback(() => {
@@ -254,9 +251,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     isKeyboardDismissDisabled: true,
     isDismissable: false,
   });
-  if (!isOpen && lockedMenuWidth !== undefined) {
-    setLockedMenuWidth(undefined);
-  }
   useInteractOutside({
     ref: selectRef,
     isDisabled: !isOpen,
@@ -424,13 +418,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     listPadding: 4,
     size,
     widestKey,
-  });
-  useVirtualMenuWidth({
-    enabled: shouldLockMenuWidth,
-    isWidthCandidateMounted: virtual.rows.some(row => row.node.key === widestKey),
-    isWidthLocked: lockedMenuWidth !== undefined,
-    menuRef,
-    onLockWidth: setLockedMenuWidth,
   });
   const {collection: listCollection, disabledKeys: listDisabledKeys} = state;
   const delegate = useMemo(
@@ -869,11 +856,9 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
           listBoxProps={listBoxProps}
           listRef={setListElement}
           loadingMessage={props.loadingMessage}
-          lockedMenuWidth={shouldLockMenuWidth ? lockedMenuWidth : undefined}
           maxMenuHeight={maxMenuHeight}
           menuFooter={props.menuFooter}
           menuPortalTarget={menuPortalTarget}
-          menuRef={menuRef}
           menuStyle={menuStyle}
           minMenuHeight={minMenuHeight}
           multiple={multiple}
@@ -892,6 +877,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
           styles={styles}
           virtual={virtual}
           virtualized={virtualized}
+          widestKey={widestKey}
         />
       )}
     </div>
