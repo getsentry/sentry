@@ -526,7 +526,14 @@ function shouldMemoizeWidgetCardChart(
     return false;
   }
 
-  return isEqual(omit(prevProps, ['windowWidth']), omit(props, ['windowWidth']));
+  // Widget title changes should not update the WidgetCardChart component tree
+  const currentProps = {
+    ...omit(prevProps, ['windowWidth']),
+    widget: {...prevProps.widget, title: ''},
+  };
+
+  props = {...omit(props, ['windowWidth']), widget: {...props.widget, title: ''}};
+  return isEqual(currentProps, props);
 }
 
 export default React.memo(WidgetCardChart, shouldMemoizeWidgetCardChart);
