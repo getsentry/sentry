@@ -109,6 +109,30 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
         project = Project.objects.get(id=response.data["id"])
         assert project.platform == "expo"
 
+    def test_laravel_go_platform(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            self.team.slug,
+            name="laravel go app",
+            platform="go-laravel",
+            status_code=201,
+        )
+
+        project = Project.objects.get(id=response.data["id"])
+        assert project.platform == "go-laravel"
+
+    def test_laravel_rust_platform(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            self.team.slug,
+            name="laravel rust app",
+            platform="rust-laravel",
+            status_code=201,
+        )
+
+        project = Project.objects.get(id=response.data["id"])
+        assert project.platform == "rust-laravel"
+
     def test_invalid_platform(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
