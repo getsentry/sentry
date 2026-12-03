@@ -97,6 +97,16 @@ type DropdownMenuTriggerProps =
       trigger?: never;
     }
   | {
+      /**
+       * Replaces the default trigger button. Return `OverlayTrigger.Button` or
+       * `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger` and
+       * spread `props` onto it; other components fail type-checking.
+       *
+       * @example
+       * trigger={props => (
+       *   <OverlayTrigger.Button {...props}>Actions</OverlayTrigger.Button>
+       * )}
+       */
       trigger: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
       triggerLabel?: never;
     };
