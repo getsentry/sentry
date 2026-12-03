@@ -404,6 +404,68 @@ import {Kbd} from '@/components/ui/scraps/kbd';
 </p>;
 ```
 
+### NumberDragInput
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/number-drag-input
+```
+
+A number input that also changes its value when you drag across it, along
+`axis` (`x` or `y`). Hold Shift to step by `shiftKeyMultiplier`. You can still
+type a value. It takes the props of a native `input`, so give it a `label`.
+
+```tsx
+import {NumberDragInput} from '@/components/ui/scraps/number-drag-input';
+
+<label>
+  Threshold
+  <NumberDragInput
+    value={threshold}
+    onChange={event => setThreshold(Number(event.target.value))}
+    min={0}
+    max={100}
+  />
+</label>;
+```
+
+### NumberInput
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/number-input
+```
+
+A number field with increment and decrement buttons, built on React Aria. Arrow
+keys step the value and `min` and `max` clamp it. `onChange` receives the number.
+
+```tsx
+import {NumberInput} from '@/components/ui/scraps/number-input';
+
+<NumberInput
+  aria-label="Retention days"
+  value={days}
+  onChange={setDays}
+  min={1}
+  max={90}
+/>;
+```
+
+### OTPInput
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/otp-input
+```
+
+One-time code entry. `format` sets the slots, with `0` for a digit, `A` for a
+letter or digit, and `-` for a visual separator. Typos in `format` are type
+errors. Pasting a whole code fills every slot, and `onComplete` gets the code
+once every slot is filled.
+
+```tsx
+import {OTPInput} from '@/components/ui/scraps/otp-input';
+
+<OTPInput aria-label="Verification code" format="000-000" onComplete={verify} />;
+```
+
 ### Prose
 
 ```sh
@@ -442,6 +504,50 @@ import {Quote} from '@/components/ui/scraps/quote';
 <Quote source={{author: 'Ada Lovelace', label: 'Notes on the Analytical Engine'}}>
   The Analytical Engine weaves algebraic patterns.
 </Quote>;
+```
+
+### Radio
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/radio
+```
+
+A native `input type="radio"`. Give each radio in a group the same `name`, so
+arrow keys move the selection, and wrap them in a `fieldset` with a `legend`.
+`size` is `xs`, `sm`, or `md`.
+
+```tsx
+import {Radio} from '@/components/ui/scraps/radio';
+
+<fieldset>
+  <legend>Environment</legend>
+  <label>
+    <Radio name="env" value="production" defaultChecked /> Production
+  </label>
+  <label>
+    <Radio name="env" value="staging" /> Staging
+  </label>
+</fieldset>;
+```
+
+### SegmentedControl
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/segmented-control
+```
+
+A radio group drawn as connected buttons, built on React Aria. It's
+controlled: `value` is the selected item's `key`, and `onChange` receives the
+new key. Arrow keys move the selection. Name it with `aria-label`.
+
+```tsx
+import {SegmentedControl} from '@/components/ui/scraps/segmented-control';
+
+<SegmentedControl aria-label="Time range" value={range} onChange={setRange}>
+  <SegmentedControl.Item key="24h">24h</SegmentedControl.Item>
+  <SegmentedControl.Item key="7d">7d</SegmentedControl.Item>
+  <SegmentedControl.Item key="30d">30d</SegmentedControl.Item>
+</SegmentedControl>;
 ```
 
 ### Separator
@@ -537,6 +643,68 @@ import {Surface} from '@/components/ui/scraps/surface';
     Popover content
   </Surface>
 </Surface>;
+```
+
+### Switch
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/switch
+```
+
+A native checkbox drawn as a toggle, so Space toggles it and forms submit it.
+It has no label of its own. `size` is `sm` or `lg`.
+
+```tsx
+import {Switch} from '@/components/ui/scraps/switch';
+
+<label>
+  <Switch checked={enabled} onChange={event => setEnabled(event.target.checked)} /> Email
+  alerts
+</label>;
+```
+
+### TextArea
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/textarea
+```
+
+A native `textarea` with Scraps input styles. `autosize` grows it with its
+content, from `rows` up to `maxRows`.
+
+```tsx
+import {TextArea} from '@/components/ui/scraps/textarea';
+
+<label>
+  Description
+  <TextArea autosize rows={3} maxRows={8} name="description" />
+</label>;
+```
+
+### ToggleCard
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/toggle-card
+```
+
+A card that acts as a radio, checkbox, or button, depending on `variant`.
+`ToggleCard.Indicator` draws the check mark. Selection variants are controlled
+with `checked` and `onChange`, and use a native input, so keyboard input and
+forms work as they do for one.
+
+```tsx
+import {ToggleCard} from '@/components/ui/scraps/toggle-card';
+
+<ToggleCard
+  variant="radio"
+  name="plan"
+  value="team"
+  checked={plan === 'team'}
+  onChange={event => setPlan(event.currentTarget.value)}
+>
+  <ToggleCard.Indicator />
+  Team plan
+</ToggleCard>;
 ```
 
 ## Date and duration formatting

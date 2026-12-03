@@ -173,13 +173,29 @@ const COMPONENTS = [
   ],
   ['InlineCode', 'inlineCode', 'an inline code fragment'],
   ['Kbd', 'kbd', 'a single key cap'],
+  [
+    'NumberDragInput',
+    'numberDragInput',
+    'a number input that changes its value when you drag across it',
+  ],
+  ['NumberInput', 'numberInput', 'a number field with stepper buttons, min, and max'],
+  ['OTPInput', 'otpInput', 'one-time code entry with a typed format and paste support'],
   ['Prose', 'prose', 'typography and spacing for rich text'],
   ['Quote', 'quote', 'a blockquote with an optional attribution'],
+  ['Radio', 'radio', 'a native radio input'],
+  ['SegmentedControl', 'segmentedControl', 'a radio group drawn as connected buttons'],
   ['Separator', 'separator', 'a horizontal or vertical rule'],
   ['Spinner', 'spinner', 'a circular loading indicator'],
   ['Stack', 'stack', 'a vertical or horizontal stack with optional separators'],
   ['StatusIndicator', 'statusIndicator', 'a pulsing status dot'],
   ['Surface', 'surface', 'layered backgrounds and overlay elevation'],
+  ['Switch', 'switch', 'a native checkbox drawn as a toggle'],
+  ['TextArea', 'textarea', 'a multiline field that can grow with its content'],
+  [
+    'ToggleCard',
+    'toggleCard',
+    'a selectable card with a radio, checkbox, or button behavior',
+  ],
 ] as const;
 
 function uiItem([component, file, summary]: (typeof COMPONENTS)[number]) {
