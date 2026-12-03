@@ -15,6 +15,8 @@ import * as Sentry from '@sentry/react';
 import {Button} from '@sentry/scraps/button';
 import {MessageRow} from '@sentry/scraps/chat';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Link} from '@sentry/scraps/link';
+import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
 import {CollapsibleChatRow} from 'sentry/components/ai/chat/collapsibleContent';
@@ -28,10 +30,13 @@ import {
   TurnMetaValue,
 } from 'sentry/components/ai/chat/turnMeta';
 import {Count} from 'sentry/components/count';
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t, tn} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
+import {getShortEventId} from 'sentry/utils/events';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {ConversationTraceSummary} from 'sentry/views/explore/conversations/hooks/useConversation';
@@ -46,6 +51,7 @@ import {
   NOT_REPORTED,
   someMessageDeep,
 } from 'sentry/views/explore/conversations/utils/conversationMessages';
+import {getConversationTraceUrl} from 'sentry/views/explore/conversations/utils/conversationTraceUrl';
 import {LLMCosts} from 'sentry/views/insights/pages/agents/components/llmCosts';
 import {ScrubbedText} from 'sentry/views/insights/pages/agents/components/scrubbedText';
 import {EMPTY_TEXT_CONTENT} from 'sentry/views/insights/pages/agents/utils/aiMessageNormalizer';
@@ -82,8 +88,9 @@ interface MessagesPanelProps {
    */
   messages?: ConversationMessage[];
   /**
-   * The trace of each node, by node id. With `traceNavigation` for a
-   * conversation of several traces, each trace gets its own section.
+   * The trace of each node, by node id. When the conversation spans several
+   * traces, each trace gets its own section. Without `traceNavigation`, a
+   * divider marks where each loaded trace starts and links to it.
    */
   nodeTraceMap?: Map<string, string>;
   /**
@@ -212,14 +219,26 @@ function TranscriptMessages({
   }, [messages]);
 
   // A single trace needs no navigation: the header's Traces link goes to it.
-  const showTraces = (traceNavigation?.traces.length ?? 0) > 1;
+  // Without trace navigation, only the loaded traces are known.
+  const showTraces = useMemo(
+    () =>
+      traceNavigation
+        ? traceNavigation.traces.length > 1
+        : new Set(
+            messages.map(message => nodeTraceMap?.get(message.nodeId)).filter(Boolean)
+          ).size > 1,
+    [messages, nodeTraceMap, traceNavigation]
+  );
   const {sections, hasInterleavedTraces} = useMemo(
     () => groupEventRuns(messages, showTraces ? nodeTraceMap : undefined),
     [messages, nodeTraceMap, showTraces]
   );
   const traceTitles = useMemo(
-    () => (showTraces && nodeTraceMap ? getTraceTitles(messages, nodeTraceMap) : null),
-    [messages, nodeTraceMap, showTraces]
+    () =>
+      showTraces && traceNavigation && nodeTraceMap
+        ? getTraceTitles(messages, nodeTraceMap)
+        : null,
+    [messages, nodeTraceMap, showTraces, traceNavigation]
   );
   const jumpToTrace = useJumpToTrace(sections, traceNavigation?.loadRemainingPages);
 
@@ -391,7 +410,16 @@ function TranscriptMessages({
             {section.blocks.map(renderBlock)}
           </TraceSection>
         ) : (
-          <Fragment key={section.key}>{section.blocks.map(renderBlock)}</Fragment>
+          <Fragment key={section.key}>
+            {section.trace && (
+              <TraceBoundary
+                traceId={section.trace.traceId}
+                spanId={section.trace.nodeId}
+                timestamp={nodeMap.get(section.trace.nodeId)?.startTimestamp}
+              />
+            )}
+            {section.blocks.map(renderBlock)}
+          </Fragment>
         )
       )}
     </List>
@@ -593,6 +621,64 @@ function groupEventRuns(
     sections: sections.filter(({trace, blocks}) => trace || blocks.length > 0),
     hasInterleavedTraces,
   };
+}
+
+/**
+ * Marks where the transcript moves into another trace, with a link to the
+ * trace view focused on the trace's first span in the transcript. Used
+ * without trace navigation, such as when its feature flag is off.
+ */
+function TraceBoundary({
+  traceId,
+  spanId,
+  timestamp,
+}: {
+  spanId: string;
+  traceId: string;
+  timestamp?: number;
+}) {
+  const organization = useOrganization();
+  const {selection} = usePageFilters();
+  const traceUrl = getConversationTraceUrl(
+    organization.slug,
+    {traceId, spanId, timestamp},
+    normalizeDateTimeParams(selection.datetime)
+  );
+
+  return (
+    <MessageRow from="assistant" density="compact">
+      <Flex align="center" gap="md" width="100%">
+        <Container flex="1">
+          <Separator orientation="horizontal" />
+        </Container>
+        <Flex align="center" gap="xs">
+          {props => (
+            <Link
+              {...props}
+              to={traceUrl}
+              aria-label={t('Trace %s', traceId)}
+              onClick={() =>
+                trackAnalytics('conversations.detail.click-trace-link', {
+                  organization,
+                  source: 'transcript',
+                })
+              }
+            >
+              <Text size="sm" variant="accent" bold>
+                {t('Trace')}
+              </Text>
+              <Text size="sm" variant="accent" bold monospace>
+                {getShortEventId(traceId)}
+              </Text>
+            </Link>
+          )}
+        </Flex>
+        <Container flex="1">
+          <Separator orientation="horizontal" />
+        </Container>
+      </Flex>
+    </MessageRow>
+  );
 }
 
 function itemContainsNode({message, part}: TranscriptItem, nodeId: string): boolean {

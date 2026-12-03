@@ -734,6 +734,31 @@ describe('MessagesPanel', () => {
       );
     });
 
+    it('marks where each loaded trace starts without trace navigation', () => {
+      const first = createNodesWithToolCalls(['search']);
+      const second = turn('span-3', 5000, {text: 'Follow-up answer'});
+
+      render(
+        <MessagesPanel
+          nodes={[...first, second] as any}
+          nodeTraceMap={traceMap([
+            [traceA, first],
+            [traceB, [second]],
+          ])}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.queryByTestId('trace-section-header')).not.toBeInTheDocument();
+      const links = screen.getAllByRole('link', {name: /^Trace /});
+      expect(links).toHaveLength(2);
+      expect(links[1]).toHaveAttribute(
+        'href',
+        expect.stringContaining(`/trace/${traceB}/?node=span-span-3&timestamp=5000`)
+      );
+    });
+
     it('numbers traces from the full list before they load', () => {
       const first = turn('span-1', 1000, {text: 'First'});
 
