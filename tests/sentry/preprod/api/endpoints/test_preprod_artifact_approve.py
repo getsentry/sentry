@@ -400,6 +400,51 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
 
             assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
 
+    @freeze_time()
+    def test_size_approval_of_failed_base_needs_new_approval_after_base_rerun(self) -> None:
+        artifact = self._size_build(GROWTH_RULES)
+        assert artifact.commit_comparison is not None
+        base = self.create_preprod_artifact(
+            project=self.project_b,
+            commit_comparison=self.create_commit_comparison(
+                organization=self.org, head_sha=artifact.commit_comparison.base_sha
+            ),
+        )
+        self.create_preprod_artifact_size_metrics(
+            base,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.PROCESSING_ERROR,
+            error_message="failed",
+        )
+        with freeze_time(timezone.now() + timedelta(minutes=11)):
+            assert self._post(artifact, "size") == 201
+            assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+
+            PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=base).delete()
+            self.create_preprod_artifact_size_metrics(base, min_install_size=1, max_install_size=1)
+
+            assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
+
+    def test_size_approval_of_no_quota_build_needs_new_approval_once_analyzed(self) -> None:
+        artifact = self._size_build(
+            LOW_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA,
+        )
+        assert self._post(artifact, "size") == 201
+        assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+
+        PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=artifact).update(
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
+            error_code=None,
+            min_install_size=10,
+            max_install_size=10,
+            min_download_size=10,
+            max_download_size=10,
+        )
+
+        assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
+
     def test_size_approval_needs_new_approval_after_rerun(self) -> None:
         artifact = self._size_build(LOW_LIMIT_RULES)
         assert self._post(artifact, "size") == 201
