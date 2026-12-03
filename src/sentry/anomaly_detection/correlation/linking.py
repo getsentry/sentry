@@ -30,6 +30,20 @@ if TYPE_CHECKING:
 _CAUSE_LEAD = timedelta(minutes=20)
 _ROUTINE_SLOW_RATIO = 3.0
 
+_MINUTE = timedelta(minutes=1)
+# Co-movement compares the changes between consecutive 10-minute bins, each the median of
+# its minutes.
+_COMOVEMENT_BIN = timedelta(minutes=10)
+# Evaluate the same window after checkpoint restoration as in a continuous run.
+_COMOVEMENT_LOOKBACK = timedelta(hours=26)
+# Bin-to-bin moves needed: all but this many from the minimum window, and never fewer
+# than `_MIN_COMOVEMENT_MOVES`.
+_MISSING_COMOVEMENT_MOVES = 3
+_MIN_COMOVEMENT_MOVES = 3
+# Offsets keep the log of a zero value finite. Failure shares are fractions, so theirs is small.
+_FAILURE_SHARE_LOG_OFFSET = 1e-4
+_LOG_OFFSET = 1.0
+
 # Why two episodes belong together: "series", "alias" and "part" are one piece of
 # evidence measured several ways; "shared" is a learned common dependency; "cause"
 # and "effect" orient the incoming episode along a call path; "sibling" is weaker.
@@ -282,10 +296,8 @@ def ties(episode: Episode, a: Link, b: Link, co_onset: timedelta) -> bool:
     onsets = [onset(change) for change in (episode, a.member.episode, b.member.episode)]
     concurrent = a.trace and b.trace and max(onsets) - min(onsets) <= co_onset
     # A common effect doesn't make two otherwise independent causes the same problem.
-    return (
-        b.kind == "cause"
-        and a.kind in ("cause", "effect")
-        or (concurrent and not (a.kind == b.kind == "effect"))
+    return (b.kind == "cause" and a.kind in ("cause", "effect")) or (
+        concurrent and not (a.kind == b.kind == "effect")
     )
 
 
@@ -332,8 +344,7 @@ def _comovement(
     failure_family: bool,
 ) -> float | None:
     incoming, existing = incoming_member.episode, existing_member.episode
-    # Evaluate the same window after checkpoint restoration as in a continuous run.
-    overlap_start = max(incoming.start, existing.start, observation_minute - timedelta(hours=26))
+    overlap_start = max(incoming.start, existing.start, observation_minute - _COMOVEMENT_LOOKBACK)
     overlap_end = (
         min(observation_minute, existing.ended_at or observation_minute)
         if existing_member.closed_at is not None
@@ -358,7 +369,9 @@ def _comovement(
         and next_incoming is not None
         and next_existing is not None
     ]
-    if len(moves) < max(3, comove_min / timedelta(minutes=10) - 3):
+    if len(moves) < max(
+        _MIN_COMOVEMENT_MOVES, comove_min / _COMOVEMENT_BIN - _MISSING_COMOVEMENT_MOVES
+    ):
         return None
     incoming_moves, existing_moves = zip(*moves)
     try:
@@ -424,14 +437,13 @@ def _log_bins(
     end: datetime,
     failure_family: bool,
 ) -> Iterable[float | None]:
-    step = timedelta(minutes=10)
-    offset = 1e-4 if failure_family else 1.0
+    offset = _FAILURE_SHARE_LOG_OFFSET if failure_family else _LOG_OFFSET
     bin_start = start
-    while bin_start + step <= end:
+    while bin_start + _COMOVEMENT_BIN <= end:
         values = sorted(
             math.log(value + offset)
-            for i in range(10)
-            if (value := series.get(bin_start + timedelta(minutes=i))) is not None and value >= 0
+            for i in range(_COMOVEMENT_BIN // _MINUTE)
+            if (value := series.get(bin_start + i * _MINUTE)) is not None and value >= 0
         )
         yield values[len(values) // 2] if values else None
-        bin_start += step
+        bin_start += _COMOVEMENT_BIN

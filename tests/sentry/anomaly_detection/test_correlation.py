@@ -15,7 +15,12 @@ from sentry.anomaly_detection.contracts import (
     Urgency,
 )
 from sentry.anomaly_detection.correlation.call_graph import CallDirection, CallGraph
-from sentry.anomaly_detection.correlation.correlator import AnomalyAction, Correlator, episode_key
+from sentry.anomaly_detection.correlation.correlator import (
+    AnomalyAction,
+    AnomalyActionKind,
+    Correlator,
+    episode_key,
+)
 from sentry.anomaly_detection.correlation.footprint import (
     FOOTPRINT_DEFERRED,
     CallEdge,
@@ -63,10 +68,8 @@ def _two_weeks_of_coverage(mask: int) -> HourlyCoverage:
 class _Traces:
     def __init__(self, footprints: Mapping[SeriesKey, FootprintResult]) -> None:
         self.footprints = footprints
-        self.calls: list[tuple[SeriesKey, datetime]] = []
 
     def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
-        self.calls.append((episode.key, observation_end))
         return self.footprints.get(episode.key)
 
 
@@ -79,11 +82,18 @@ def _checkout_footprint(target: SeriesKey = ORDERS, share: float = 0.8) -> Trace
     )
 
 
-# Indices into [routine, open] for the order two actions arrive in.
 ARRIVAL_ORDERS = [
-    pytest.param((0, 1), id="routine-first"),
-    pytest.param((1, 0), id="open-first"),
+    pytest.param(True, id="routine-first"),
+    pytest.param(False, id="open-first"),
 ]
+
+
+def _in_arrival_order(
+    routine: Episode, unusual: Episode, *, routine_first: bool
+) -> tuple[EpisodeAction, EpisodeAction]:
+    routine_action: EpisodeAction = ("routine", routine)
+    open_action: EpisodeAction = ("open", unusual)
+    return (routine_action, open_action) if routine_first else (open_action, routine_action)
 
 
 @pytest.mark.parametrize(
@@ -188,15 +198,15 @@ def test_service_total_without_footprint_links_its_slice_by_timing(
     assert actions[0].independent_count == 2
 
 
-@pytest.mark.parametrize("order", ARRIVAL_ORDERS)
+@pytest.mark.parametrize("routine_first", ARRIVAL_ORDERS)
 def test_routine_downstream_change_supports_localization_without_independent_evidence(
-    order: tuple[int, int],
+    routine_first: bool,
 ) -> None:
     correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
     checkout, orders = _episode(CHECKOUT), _episode(ORDERS)
-    arrivals: list[EpisodeAction] = [("routine", orders), ("open", checkout)]
-    correlator.step(START, [arrivals[order[0]]])
-    actions = correlator.step(START + MINUTE, [arrivals[order[1]]])
+    first, second = _in_arrival_order(orders, checkout, routine_first=routine_first)
+    correlator.step(START, [first])
+    actions = correlator.step(START + MINUTE, [second])
 
     assert len(correlator.anomalies) == 1
     assert actions[0].root is orders
@@ -208,17 +218,17 @@ def test_routine_downstream_change_supports_localization_without_independent_evi
     assert all(action.independent_count == 2 for action in promoted)
 
 
-@pytest.mark.parametrize("order", ARRIVAL_ORDERS)
+@pytest.mark.parametrize("routine_first", ARRIVAL_ORDERS)
 def test_routine_downstream_change_supports_source_promoted_on_escalation(
-    order: tuple[int, int],
+    routine_first: bool,
 ) -> None:
     correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
     escalated_at = START + 40 * MINUTE
     checkout, orders = _episode(CHECKOUT), _episode(ORDERS, escalated_at)
     checkout.unusual_since = escalated_at
-    arrivals: list[EpisodeAction] = [("routine", orders), ("open", checkout)]
-    correlator.step(escalated_at, [arrivals[order[0]]])
-    actions = correlator.step(escalated_at + MINUTE, [arrivals[order[1]]])
+    first, second = _in_arrival_order(orders, checkout, routine_first=routine_first)
+    correlator.step(escalated_at, [first])
+    actions = correlator.step(escalated_at + MINUTE, [second])
 
     assert len(correlator.anomalies) == 1
     assert actions[0].root is orders
@@ -233,7 +243,9 @@ def test_routine_downstream_change_supports_source_promoted_on_escalation(
     ],
 )
 def test_new_failure_mode_requires_nearby_change_in_its_own_service(
-    orders_escalations: list[tuple[datetime, float]], expected_action: str, anomaly_count: int
+    orders_escalations: list[tuple[datetime, float]],
+    expected_action: AnomalyActionKind,
+    anomaly_count: int,
 ) -> None:
     correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
     orders = _episode(ORDERS)
@@ -356,7 +368,7 @@ def test_merge_carries_sustained_urgency_after_recovery() -> None:
     [(123, "join", 1), (456, "open", 2)],
 )
 def test_same_issue_matches_structured_issue_ids(
-    second_issue_id: int, expected_action: str, anomaly_count: int
+    second_issue_id: int, expected_action: AnomalyActionKind, anomaly_count: int
 ) -> None:
     first = _episode(CHECKOUT)
     second = _episode(CHECKOUT._replace(env="staging"), START + MINUTE)
@@ -373,32 +385,38 @@ def test_same_issue_matches_structured_issue_ids(
 
 
 def test_shared_dependency_learning_links_repeated_coinciding_onsets_without_traces() -> None:
-    replica = SeriesKey(3, "production", Signal.OUTBOUND_DB, LATENCY, "orders")
     varied_onsets = [START + timedelta(hours=i * 9, minutes=i * 7) for i in range(6)]
     history = {
         ORDERS: [_episode(ORDERS, onset) for onset in varied_onsets],
-        replica: [_episode(replica, onset + MINUTE) for onset in varied_onsets],
+        REPLICA: [_episode(REPLICA, onset + MINUTE) for onset in varied_onsets],
     }
     now = START + timedelta(days=3)
-    observed_hours = {START + timedelta(hours=i): (1 << 60) - 1 for i in range(72)}
+    observed_hours = {START + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
     coverage = {key: observed_hours for key in history}
     correlator = Correlator()
     correlator.shared = learn_shared_dependencies(history, now, coverage=coverage)
     actions = correlator.step(
-        now, [("open", _episode(ORDERS, now)), ("open", _episode(replica, now))]
+        now, [("open", _episode(ORDERS, now)), ("open", _episode(REPLICA, now))]
     )
 
     assert len(correlator.anomalies) == 1
     assert all(action.independent_count == 1 for action in actions)
-    localization = actions[-1].anomaly.localization
-    assert localization is not None and "shared with" in localization
+    assert "shared with" in actions[-1].anomaly.localization
+
+
+def test_shared_dependency_learning_ignores_onsets_explained_by_hourly_activity() -> None:
     # Coinciding onsets that each slice's minute-of-hour activity explains, such as an
     # hourly job, are not a shared dependency, however often they coincide.
+    now = START + timedelta(days=3)
     hourly = {
-        key: [_episode(key, START + timedelta(hours=hour)) for hour in range(72)] for key in history
+        key: [_episode(key, START + timedelta(hours=hour)) for hour in range(72)]
+        for key in (ORDERS, REPLICA)
     }
-    shared = learn_shared_dependencies(hourly, now, coverage=coverage)
-    assert shared.evidence_for(ORDERS, replica) is None
+    observed_hours = {START + timedelta(hours=i): EVERY_MINUTE for i in range(72)}
+
+    shared = learn_shared_dependencies(hourly, now, coverage=dict.fromkeys(hourly, observed_hours))
+
+    assert shared.evidence_for(ORDERS, REPLICA) is None
 
 
 def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() -> None:
@@ -581,7 +599,6 @@ class _SharedRoutine:
     project's database has the same name. ORDERS and the namesake are already open."""
 
     def __init__(self) -> None:
-        replica = ORDERS._replace(project_id=3)
         support_key = ORDERS._replace(project_id=4)
         support_slice = DependencySlice(
             service_of(support_key), support_key.signal, support_key.dim_value
@@ -591,11 +608,11 @@ class _SharedRoutine:
                 frozenset(
                     (support_slice, DependencySlice(service_of(key), key.signal, key.dim_value))
                 ): SharedDependencyEvidence(coinciding_onsets=3, expected_by_chance=0.01)
-                for key in (ORDERS, replica)
+                for key in (ORDERS, REPLICA)
             }
         )
         self.correlator = Correlator()
-        self.first, self.second = _episode(ORDERS), _episode(replica)
+        self.first, self.second = _episode(ORDERS), _episode(REPLICA)
         self.support = _episode(support_key)
         namesake = _episode(ORDERS._replace(project_id=5))
         self.correlator.step(START, [("open", namesake), ("open", self.first)])
@@ -700,14 +717,14 @@ def test_series_ending_and_restarting_in_one_minute_continues_its_anomaly() -> N
     assert actions[0].independent_count == 1
 
 
-@pytest.mark.parametrize("order", ARRIVAL_ORDERS)
-def test_same_series_routine_change_supports_an_open_change(order: tuple[int, int]) -> None:
+@pytest.mark.parametrize("routine_first", ARRIVAL_ORDERS)
+def test_same_series_routine_change_supports_an_open_change(routine_first: bool) -> None:
     unusual = _episode(CHECKOUT)
     routine = _episode(CHECKOUT, START + MINUTE, ChangeType.SPIKE)
-    arrivals: list[EpisodeAction] = [("routine", routine), ("open", unusual)]
+    first, second = _in_arrival_order(routine, unusual, routine_first=routine_first)
     correlator = Correlator()
-    correlator.step(START, [arrivals[order[0]]])
-    correlator.step(START + MINUTE, [arrivals[order[1]]])
+    correlator.step(START, [first])
+    correlator.step(START + MINUTE, [second])
 
     (anomaly,) = correlator.anomalies
     assert anomaly.episodes == [unusual, routine]
