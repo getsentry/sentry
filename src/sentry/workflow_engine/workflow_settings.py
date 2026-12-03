@@ -11,7 +11,7 @@ class AlertWorkflowSettings(WorkflowSettings):
     """
     Prior to the `type` field being supported, all workflows were implicitly `alert` workflows
 
-    Because of this, the default availability of alerts must not be changed or it will break
+    Because of this, the `api_availability` of alert workflows must not be changed or it will break
     existing callers
     """
 
