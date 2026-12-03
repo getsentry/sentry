@@ -340,6 +340,48 @@
       ]
     },
     {
+      "name": "scraps/number-drag-input",
+      "type": "registry:ui",
+      "title": "Scraps NumberDragInput",
+      "description": "The NumberDragInput component from Sentry's Scraps design system: a number input that changes its value when you drag across it. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/numberDragInput.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/number-drag-input.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/number-input",
+      "type": "registry:ui",
+      "title": "Scraps NumberInput",
+      "description": "The NumberInput component from Sentry's Scraps design system: a number field with stepper buttons, min, and max. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/numberInput.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/number-input.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/otp-input",
+      "type": "registry:ui",
+      "title": "Scraps OTPInput",
+      "description": "The OTPInput component from Sentry's Scraps design system: one-time code entry with a typed format and paste support. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/otpInput.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/otp-input.tsx"
+        }
+      ]
+    },
+    {
       "name": "scraps/prose",
       "type": "registry:ui",
       "title": "Scraps Prose",
@@ -364,6 +406,34 @@
           "path": "src/shadcn/ui/quote.tsx",
           "type": "registry:ui",
           "target": "components/ui/scraps/quote.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/radio",
+      "type": "registry:ui",
+      "title": "Scraps Radio",
+      "description": "The Radio component from Sentry's Scraps design system: a native radio input. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/radio.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/radio.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/segmented-control",
+      "type": "registry:ui",
+      "title": "Scraps SegmentedControl",
+      "description": "The SegmentedControl component from Sentry's Scraps design system: a radio group drawn as connected buttons. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/segmentedControl.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/segmented-control.tsx"
         }
       ]
     },
@@ -434,6 +504,48 @@
           "path": "src/shadcn/ui/surface.tsx",
           "type": "registry:ui",
           "target": "components/ui/scraps/surface.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/switch",
+      "type": "registry:ui",
+      "title": "Scraps Switch",
+      "description": "The Switch component from Sentry's Scraps design system: a native checkbox drawn as a toggle. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/switch.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/switch.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/textarea",
+      "type": "registry:ui",
+      "title": "Scraps TextArea",
+      "description": "The TextArea component from Sentry's Scraps design system: a multiline field that can grow with its content. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/textarea.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/textarea.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/toggle-card",
+      "type": "registry:ui",
+      "title": "Scraps ToggleCard",
+      "description": "The ToggleCard component from Sentry's Scraps design system: a selectable card with a radio, checkbox, or button behavior. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/toggleCard.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/toggle-card.tsx"
         }
       ]
     },
