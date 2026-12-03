@@ -1,5 +1,5 @@
 import {InfoText} from '@sentry/scraps/info';
-import {Link, type LinkProps} from '@sentry/scraps/link';
+import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -35,13 +35,13 @@ export interface AttributeDetailsTooltipProps {
    * attribute more precisely than its storage does, so it is never overridden.
    */
   defaultValueType?: FieldValueType;
+  href?: string;
   isScrubbed?: boolean;
   /**
    * What the attribute is called, when that reads better than its canonical key,
    * e.g. with a `sentry.` prefix or a `tags[…]` wrapper taken off.
    */
   name?: string;
-  to?: LinkProps['to'];
 }
 
 /**
@@ -53,9 +53,9 @@ export function AttributeDetailsTooltip({
   defaultValueType,
   fieldDefinitionType,
   children,
+  href,
   isScrubbed,
   name,
-  to,
 }: AttributeDetailsTooltipProps) {
   const user = useUser();
   // A typed tag key (e.g. `tags[message,string]`) is never looked up by its
@@ -83,15 +83,15 @@ export function AttributeDetailsTooltip({
   );
   const label = children ?? attributeName;
 
-  if (to) {
+  if (href) {
     // Not InfoText, which would put a second tab stop inside the link.
     return (
       <Text monospace variant="muted">
         {styleProps => (
           <Tooltip title={title} skipWrapper showUnderline underlineColor="muted">
-            <Link to={to} aria-label={attributeName} {...styleProps}>
+            <ExternalLink href={href} aria-label={attributeName} {...styleProps}>
               {label}
-            </Link>
+            </ExternalLink>
           </Tooltip>
         )}
       </Text>

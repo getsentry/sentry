@@ -27,6 +27,8 @@ import {
   isTypedTagKey,
   prettifyTagKey,
 } from 'sentry/utils/fields';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {stringifyUrl} from 'sentry/utils/url/qs';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ATTRIBUTE_VALUE_TYPES, hasScrubbedValue} from 'sentry/views/explore/utils';
@@ -187,12 +189,12 @@ function AttributesTreeRow<RendererExtra extends RenderFunctionBaggage>({
   }
 
   const attributeDetailsType = config?.attributeDetailsType;
-  const attributeDetailsTarget =
+  const attributeDetailsHref =
     attributeDetailsType &&
     ATTRIBUTE_DETAILS_PAGE_TYPES.has(attributeDetailsType) &&
     rendererExtra.projectSlug &&
     rendererExtra.organization.features.includes('attribute-management')
-      ? getAttributeDetailsTargetForAttribute(
+      ? getAttributeDetailsHref(
           originalAttribute,
           rendererExtra.organization.slug,
           rendererExtra.projectSlug
@@ -225,7 +227,7 @@ function AttributesTreeRow<RendererExtra extends RenderFunctionBaggage>({
               name={originalAttribute.attribute_key}
               fieldDefinitionType={attributeDetailsType}
               defaultValueType={ATTRIBUTE_VALUE_TYPES[originalAttribute.type]}
-              to={attributeDetailsTarget}
+              href={attributeDetailsHref}
               isScrubbed={hasScrubbedValue(
                 rendererExtra.traceItemMeta,
                 originalAttribute.original_attribute_key
@@ -327,13 +329,13 @@ const TRACE_ITEM_ATTRIBUTE_TYPES: Record<
   TraceItemAttributeType
 > = {array: 'array', bool: 'boolean', float: 'number', int: 'number', str: 'string'};
 
-function getAttributeDetailsTargetForAttribute(
+function getAttributeDetailsHref(
   attribute: Attribute,
   organizationSlug: string,
   projectSlug: string
 ) {
   const key = attribute.original_attribute_key;
-  return getAttributeDetailsTarget({
+  const {pathname, query} = getAttributeDetailsTarget({
     attributeName: prettifyTagKey(key),
     // A string key only comes back typed when a user attribute collides with a Sentry alias.
     attributeSource: attribute.type === 'str' && isTypedTagKey(key) ? 'user' : undefined,
@@ -341,4 +343,5 @@ function getAttributeDetailsTargetForAttribute(
     organizationSlug,
     projectSlug,
   });
+  return normalizeUrl(stringifyUrl({url: pathname, query}));
 }

@@ -373,7 +373,7 @@ describe('attributesTree', () => {
       '/settings/org-slug/projects/project-slug/attributes/string/message/?source=user',
     ],
   ] satisfies Array<[string, TraceItemResponseAttribute, string, string]>)(
-    'links the key to its details page when it is %s',
+    'links the key to its details page in a new tab when it is %s',
     (_, attribute, testId, href) => {
       render(
         <AttributesTree
@@ -389,9 +389,9 @@ describe('attributesTree', () => {
         />
       );
 
-      expect(
-        within(screen.getByTestId(`tree-key-${testId}`)).getByRole('link')
-      ).toHaveAttribute('href', href);
+      const link = within(screen.getByTestId(`tree-key-${testId}`)).getByRole('link');
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('target', '_blank');
     }
   );
 
