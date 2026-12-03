@@ -1,6 +1,5 @@
-import {Fragment, type ReactNode} from 'react';
+import {Fragment, useState, type ReactNode} from 'react';
 import {ThemeProvider} from '@emotion/react';
-import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
 import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expectTypeOf} from 'expect-type';
@@ -15,12 +14,12 @@ function Wrapper({children}: {children: ReactNode}) {
 }
 
 function SheetTrigger() {
-  const state = useOverlayTriggerState({});
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
     <Fragment>
-      <button onClick={state.open}>Open sheet</button>
-      <BottomSheet state={state} aria-label="Sheet">
+      <button onClick={() => setIsOpen(true)}>Open sheet</button>
+      <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Sheet">
         <button>Sheet action</button>
       </BottomSheet>
     </Fragment>
@@ -76,16 +75,23 @@ function Example({
   children?: ReactNode;
   onOpenChange?: (isOpen: boolean) => void;
 }) {
-  const state = useOverlayTriggerState({onOpenChange});
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
     <Fragment>
-      <button onClick={state.open}>Open details</button>
+      <button onClick={() => setIsOpen(true)}>Open details</button>
       <button>Outside action</button>
-      <BottomSheet state={state} aria-label="Details">
+      <BottomSheet
+        isOpen={isOpen}
+        onOpenChange={open => {
+          onOpenChange?.(open);
+          setIsOpen(open);
+        }}
+        aria-label="Details"
+      >
         {children}
         <button>First action</button>
-        <button onClick={state.close}>Close details</button>
+        <button onClick={() => setIsOpen(false)}>Close details</button>
       </BottomSheet>
     </Fragment>
   );
@@ -93,7 +99,11 @@ function Example({
 
 describe('BottomSheet', () => {
   it('requires exactly one of aria-label or aria-labelledby', () => {
-    type Base = {children: ReactNode; state: OverlayTriggerState};
+    type Base = {
+      children: ReactNode;
+      isOpen: boolean;
+      onOpenChange: (isOpen: boolean) => void;
+    };
 
     expectTypeOf<Base>().not.toExtend<BottomSheetProps>();
     expectTypeOf<Base & {'aria-label': string}>().toExtend<BottomSheetProps>();
@@ -107,7 +117,7 @@ describe('BottomSheet', () => {
     render(<Example />, {wrapper: Wrapper});
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('bottom-sheet-backdrop')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bottom-sheet-underlay')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
 
     expect(screen.getByRole('dialog', {name: 'Details'})).toHaveAttribute(
@@ -118,9 +128,8 @@ describe('BottomSheet', () => {
 
   it('uses the referenced heading as the dialog name', () => {
     function NamedSheet() {
-      const state = useOverlayTriggerState({defaultOpen: true});
       return (
-        <BottomSheet state={state} aria-labelledby="details-heading">
+        <BottomSheet isOpen onOpenChange={() => {}} aria-labelledby="details-heading">
           <h2 id="details-heading">Project details</h2>
         </BottomSheet>
       );
@@ -138,7 +147,7 @@ describe('BottomSheet', () => {
     await userEvent.click(trigger);
     await userEvent.keyboard('{Escape}');
 
-    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -148,9 +157,9 @@ describe('BottomSheet', () => {
     render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});
 
     await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
-    await userEvent.click(screen.getByTestId('bottom-sheet-backdrop'));
+    await userEvent.click(screen.getByTestId('bottom-sheet-underlay'));
 
-    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
@@ -203,7 +212,7 @@ describe('BottomSheet', () => {
     expect(within(dialog).getAllByRole('button', {name: 'Dismiss'})).toHaveLength(2);
     await userEvent.click(within(dialog).getAllByRole('button', {name: 'Dismiss'})[0]!);
 
-    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+    expect(onOpenChange.mock.calls).toEqual([[false]]);
   });
 
   it('hides the page from assistive technology while the sheet is open', async () => {
@@ -268,7 +277,7 @@ describe('BottomSheet inside a GlobalModal', () => {
 
   it('closes only the sheet on a backdrop press', async () => {
     await openSheetInModal();
-    await userEvent.click(screen.getByTestId('bottom-sheet-backdrop'));
+    await userEvent.click(screen.getByTestId('bottom-sheet-underlay'));
 
     await waitFor(() =>
       expect(screen.queryByRole('dialog', {name: 'Sheet'})).not.toBeInTheDocument()
@@ -318,7 +327,7 @@ describe('BottomSheet inside a GlobalDrawer', () => {
 
   it('closes only the sheet on a backdrop press', async () => {
     await openSheetInDrawer();
-    await userEvent.click(screen.getByTestId('bottom-sheet-backdrop'));
+    await userEvent.click(screen.getByTestId('bottom-sheet-underlay'));
 
     await waitFor(() =>
       expect(screen.queryByRole('dialog', {name: 'Sheet'})).not.toBeInTheDocument()
@@ -328,7 +337,7 @@ describe('BottomSheet inside a GlobalDrawer', () => {
 
   it('keeps the drawer open on a touch on the sheet backdrop', async () => {
     await openSheetInDrawer();
-    fireEvent.touchStart(screen.getByTestId('bottom-sheet-backdrop'));
+    fireEvent.touchStart(screen.getByTestId('bottom-sheet-underlay'));
 
     expect(screen.getByText('drawer open')).toBeInTheDocument();
     expect(screen.getByRole('dialog', {name: 'Sheet'})).toBeInTheDocument();

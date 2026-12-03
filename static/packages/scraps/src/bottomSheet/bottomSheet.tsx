@@ -7,7 +7,7 @@ import {
   type ModalOverlayAria,
 } from '@react-aria/overlays';
 import {focusWithoutScrolling, useViewportSize} from '@react-aria/utils';
-import type {OverlayTriggerState} from '@react-stately/overlays';
+import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useDragControls, useIsPresent} from 'framer-motion';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
@@ -16,8 +16,9 @@ import {useStableMergeRef} from '@sentry/scraps/useStableMergeRef';
 
 export type BottomSheetProps = {
   children: ReactNode;
-  /** Open state owned by the trigger. */
-  state: OverlayTriggerState;
+  isOpen: boolean;
+  /** Called when the sheet asks to close, for example on Escape or a drag down. */
+  onOpenChange: (isOpen: boolean) => void;
 } & (
   | {'aria-label': string; 'aria-labelledby'?: never}
   | {'aria-labelledby': string; 'aria-label'?: never}
@@ -86,13 +87,21 @@ const MotionSheet = motion.create(
   )
 );
 
-export function BottomSheet(props: BottomSheetProps) {
+type SheetContentProps = Omit<BottomSheetProps, 'isOpen' | 'onOpenChange'> & {
+  state: OverlayTriggerState;
+};
+
+export function BottomSheet({isOpen, onOpenChange, ...props}: BottomSheetProps) {
+  const state = useOverlayTriggerState({isOpen, onOpenChange});
+
   return (
-    <AnimatePresence>{props.state.isOpen && <SheetOverlay {...props} />}</AnimatePresence>
+    <AnimatePresence>
+      {state.isOpen && <SheetOverlay {...props} state={state} />}
+    </AnimatePresence>
   );
 }
 
-function SheetOverlay(props: BottomSheetProps) {
+function SheetOverlay(props: SheetContentProps) {
   const isPresent = useIsPresent();
 
   return (
@@ -102,7 +111,7 @@ function SheetOverlay(props: BottomSheetProps) {
   );
 }
 
-function SheetContent({children, state, ...label}: BottomSheetProps) {
+function SheetContent({children, state, ...label}: SheetContentProps) {
   const ref = useRef<HTMLDivElement>(null);
   const mergeRef = useStableMergeRef(focusSheet);
   const theme = useTheme();
@@ -123,7 +132,7 @@ function SheetContent({children, state, ...label}: BottomSheetProps) {
     <Container
       {...underlayProps}
       data-overlay
-      data-test-id="bottom-sheet-backdrop"
+      data-test-id="bottom-sheet-underlay"
       position="fixed"
       inset="0"
       css={css`

@@ -1,5 +1,4 @@
-import {Fragment} from 'react';
-import {useOverlayTriggerState} from '@react-stately/overlays';
+import {Fragment, useState} from 'react';
 
 import {BottomSheet} from '@sentry/scraps/bottomSheet';
 import {Button} from '@sentry/scraps/button';
@@ -9,17 +8,17 @@ import {useModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
 export function BasicDemo() {
-  const state = useOverlayTriggerState({});
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
     <Fragment>
-      <Button aria-haspopup="dialog" onClick={state.open}>
+      <Button aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
         Open details
       </Button>
-      <BottomSheet state={state} aria-label="Project details">
+      <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Project details">
         <Stack gap="lg" padding="xl" align="start">
           <Text>View the details for this project.</Text>
-          <Button onClick={state.close}>Close</Button>
+          <Button onClick={() => setIsOpen(false)}>Close</Button>
         </Stack>
       </BottomSheet>
     </Fragment>
@@ -29,17 +28,17 @@ export function BasicDemo() {
 const projects = Array.from({length: 50}, (_, index) => `Project ${index + 1}`);
 
 export function ScrollingDemo() {
-  const state = useOverlayTriggerState({});
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
     <Fragment>
-      <Button aria-haspopup="dialog" onClick={state.open}>
+      <Button aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
         View projects
       </Button>
-      <BottomSheet state={state} aria-label="Projects">
+      <BottomSheet isOpen={isOpen} onOpenChange={setIsOpen} aria-label="Projects">
         <Stack gap="md" padding="xl" align="start">
           {projects.map(project => (
-            <Button key={project} onClick={state.close}>
+            <Button key={project} onClick={() => setIsOpen(false)}>
               {project}
             </Button>
           ))}
