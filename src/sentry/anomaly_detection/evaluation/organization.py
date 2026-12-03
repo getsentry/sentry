@@ -21,7 +21,6 @@ from sentry.anomaly_detection.contracts import (
     Signal,
     Urgency,
 )
-from sentry.anomaly_detection.correlation import shared_dependencies
 from sentry.anomaly_detection.correlation.correlator import (
     ERROR_SIGNALS,
     AnomalyAction,
@@ -31,7 +30,10 @@ from sentry.anomaly_detection.correlation.correlator import (
     episode_key,
 )
 from sentry.anomaly_detection.correlation.footprint import service_of
-from sentry.anomaly_detection.correlation.shared_dependencies import SharedDeps
+from sentry.anomaly_detection.correlation.shared_dependencies import (
+    SharedDependencies,
+    learn_shared_dependencies,
+)
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, DeviationTrackerState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
@@ -516,14 +518,14 @@ class OrgEvaluator:
             self._prune_context(minute)
             if minute.hour == 0:
                 if self.config.shared_dependencies:
-                    self.corr.shared = shared_dependencies.learn(
+                    self.corr.shared = learn_shared_dependencies(
                         state.novelty.history,
                         minute,
                         coverage=state.novelty.coverage,
                         complete_since=state.novelty.complete_since,
                     )
                 else:
-                    self.corr.shared = SharedDeps()
+                    self.corr.shared = SharedDependencies()
 
         proposed = self._evaluate_measurements(minute, rows)
         opened = [episode for kind, episode in proposed if kind == "open"]

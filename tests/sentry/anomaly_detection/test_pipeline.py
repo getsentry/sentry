@@ -469,4 +469,4 @@ def test_shared_dependency_config_gates_midnight_learning(
 
     evaluator.advance(rows=[], shapes={}, start=midnight - MINUTE, end=midnight + MINUTE)
 
-    assert (evaluator.corr.shared.get(primary, replica) is not None) is learned
+    assert (evaluator.corr.shared.evidence_for(primary, replica) is not None) is learned
