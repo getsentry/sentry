@@ -4,7 +4,6 @@ import ast
 import html
 import logging
 import re
-from datetime import datetime
 from enum import StrEnum
 from functools import partial
 from typing import Any
@@ -27,7 +26,6 @@ from sentry.notebooks.models import (
     NotebookBlockKind,
     NotebookStatus,
 )
-from sentry.notebooks.services.auto_run import schedule_eligible_auto_run_blocks
 from sentry.notebooks.services.executions import freeze_query_links, mark_block_execution_dispatched
 from sentry.notebooks.services.notebooks import has_default_notebook_title
 from sentry.notebooks.telemetry import (
@@ -175,13 +173,9 @@ def build_agent_prompt(execution: NotebookBlockExecution) -> str:
 def start_execution_run(
     execution: NotebookBlockExecution,
     organization: Organization,
-    user: Any,
-    client: SeerAgentClient | None = None,
-    dispatch_claimed_at: datetime | None = None,
+    client: SeerAgentClient,
 ) -> None:
     is_query = execution.block.kind == NotebookBlockKind.QUERY
-    if client is None:
-        client = SeerAgentClient(organization, user)
     client.on_completion_hook = InvestigationAgentCompletionHook
     client.category_key = SEER_CATEGORY_KEY
     client.category_value = str(execution.block.notebook_id)
@@ -195,9 +189,7 @@ def start_execution_run(
 
     def mark_dispatched(run: Any) -> None:
         nonlocal dispatch_won
-        dispatch_won = mark_block_execution_dispatched(
-            execution, seer_run_id=run.id, dispatch_claimed_at=dispatch_claimed_at
-        )
+        dispatch_won = mark_block_execution_dispatched(execution, seer_run_id=run.id)
 
     run = client.start_run(
         build_agent_prompt(execution),
@@ -964,15 +956,6 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
             block.stale_at = None
             block.version += 1
             block.save()
-        if execution.triggered_by_id is not None:
-            transaction.on_commit(
-                partial(
-                    schedule_eligible_auto_run_blocks,
-                    notebook_id=block.notebook_id,
-                    user_id=execution.triggered_by_id,
-                ),
-                using=database,
-            )
 
 
 def synchronize_title(notebook: Notebook, state: SeerRunState) -> None:

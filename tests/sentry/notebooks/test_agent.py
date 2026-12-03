@@ -236,6 +236,36 @@ class NotebookAgentTest(TestCase):
         assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
         assert list(self.execution.data_projects.all()) == [self.project]
 
+    def test_completion_does_not_start_other_blocks(self) -> None:
+        self.create_notebook_project(notebook=self.notebook, project=self.project)
+        other = self.create_notebook_block(
+            notebook=self.notebook,
+            position=1,
+            kind="query",
+            prompt="Count releases",
+            config={"autoRun": True},
+        )
+        self.block.update(kind="text")
+        self.execution.update(triggered_by_id=self.user.id)
+
+        synchronize_execution(
+            self.execution,
+            state(
+                blocks=[
+                    MemoryBlock(
+                        id="result",
+                        timestamp="2026-08-03T00:00:00Z",
+                        message=Message(role="assistant", content="Checkout errors increased."),
+                    )
+                ]
+            ),
+        )
+
+        self.execution.refresh_from_db()
+        other.refresh_from_db()
+        assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
+        assert other.current_execution is None
+
     def test_completed_query_keeps_reused_result_projects(self) -> None:
         original_links = [
             {
@@ -288,7 +318,7 @@ class NotebookAgentTest(TestCase):
             }
         }
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         options = client.start_run.call_args.kwargs
@@ -333,7 +363,7 @@ class NotebookAgentTest(TestCase):
         self.execution.save(update_fields=["input_snapshot"])
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -353,7 +383,7 @@ class NotebookAgentTest(TestCase):
     def test_start_run_categorizes_the_run_as_an_notebook(self) -> None:
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         assert client.category_key == "investigation"
         assert client.category_value == str(self.notebook.id)
@@ -375,7 +405,7 @@ class NotebookAgentTest(TestCase):
         )
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -402,7 +432,7 @@ class NotebookAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         record_started.assert_called_once_with(pending_execution)
 
@@ -427,7 +457,7 @@ class NotebookAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         pending_execution.refresh_from_db()
         assert pending_execution.status == NotebookBlockExecutionStatus.CANCELLED
