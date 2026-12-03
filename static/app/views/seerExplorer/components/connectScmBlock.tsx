@@ -151,6 +151,8 @@ function RequestInstallButton({
           providerSlug: SCM_CATEGORY,
           message: requestMessage,
           repoName: repoName ?? undefined,
+          // Links the request to the popup in analytics.
+          seerInputId: pauseId,
         },
       }),
     onSuccess: () => {
@@ -429,7 +431,7 @@ export function ConnectScmBlock({
   const {pipWindow, closePipWindow} = usePictureInPicture();
 
   function openConnectModal() {
-    openConnectScmModal({inputId: pendingInput.id, repoName});
+    openConnectScmModal({organization, inputId: pendingInput.id, repoName});
   }
 
   if (canAccess && resumeStatus !== 'failed') {

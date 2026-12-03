@@ -10,6 +10,8 @@ import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 import {DropdownMenuContent} from './content';
 import {DropdownMenuContext} from './context';
 import type {MenuItemProps} from './item';
@@ -200,7 +202,10 @@ function DropdownMenu({
     );
 
     return usePortal
-      ? createPortal(menu, portalContainerRef?.current ?? document.body)
+      ? createPortal(
+          <ThemeScopePortalContents>{menu}</ThemeScopePortalContents>,
+          portalContainerRef?.current ?? document.body
+        )
       : menu;
   }
 

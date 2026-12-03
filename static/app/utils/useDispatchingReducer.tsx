@@ -11,14 +11,16 @@ import type {ReducerAction} from 'sentry/types/reducerAction';
  * @param initialState The initial state of the reducer.
  */
 
-export interface DispatchingReducerMiddleware<R extends React.Reducer<any, any>> {
-  ['before action']: (S: Readonly<ReducerState<R>>, A: ReducerAction<R>) => void;
-  ['before next state']: (
-    P: Readonly<React.ReducerState<R>>,
-    S: Readonly<React.ReducerState<R>>,
-    A: ReducerAction<R>
-  ) => void;
+interface MiddlewareArgs<State, Action> {
+  ['before action']: [S: Readonly<State>, A: Action];
+  ['before next state']: [P: Readonly<State>, S: Readonly<State>, A: Action];
 }
+
+export type DispatchingReducerMiddleware<R extends React.Reducer<any, any>> = {
+  [K in keyof MiddlewareArgs<ReducerState<R>, ReducerAction<R>>]: (
+    ...args: MiddlewareArgs<ReducerState<R>, ReducerAction<R>>[K]
+  ) => void;
+};
 
 type MiddlewaresEvent<R extends React.Reducer<any, any>> = {
   [K in keyof DispatchingReducerMiddleware<R>]: Set<DispatchingReducerMiddleware<R>[K]>;
@@ -30,42 +32,39 @@ export class DispatchingReducerEmitter<R extends React.Reducer<any, any>> {
     'before next state': new Set<DispatchingReducerMiddleware<R>['before next state']>(),
   };
 
-  on(
-    key: keyof DispatchingReducerMiddleware<R>,
-    fn: DispatchingReducerMiddleware<R>[keyof DispatchingReducerMiddleware<R>]
+  on<K extends keyof DispatchingReducerMiddleware<R>>(
+    key: K,
+    fn: DispatchingReducerMiddleware<R>[K]
   ) {
     const store = this.listeners[key];
     if (!store) {
       throw new Error(`Unsupported reducer middleware: ${key}`);
     }
 
-    // @ts-expect-error TS(2345): Argument of type '((S: Readonly<ReducerState<R>>, ... Remove this comment to see the full error message
     store.add(fn);
   }
 
-  off(
-    key: keyof DispatchingReducerMiddleware<R>,
-    listener: DispatchingReducerMiddleware<R>[keyof DispatchingReducerMiddleware<R>]
+  off<K extends keyof DispatchingReducerMiddleware<R>>(
+    key: K,
+    listener: DispatchingReducerMiddleware<R>[K]
   ) {
     const store = this.listeners[key];
     if (!store) {
       throw new Error(`Unsupported reducer middleware: ${key}`);
     }
 
-    // @ts-expect-error TS(2345): Argument of type '((S: Readonly<ReducerState<R>>, ... Remove this comment to see the full error message
     store.delete(listener);
   }
 
-  emit(
-    key: keyof DispatchingReducerMiddleware<R>,
-    ...args: Parameters<DispatchingReducerMiddleware<R>[typeof key]>
+  emit<K extends keyof DispatchingReducerMiddleware<R>>(
+    key: K,
+    ...args: MiddlewareArgs<ReducerState<R>, ReducerAction<R>>[K]
   ) {
     const store = this.listeners[key];
     if (!store) {
       throw new Error(`Unsupported reducer middleware: ${key}`);
     }
 
-    // @ts-expect-error TS(2556): A spread argument must either have a tuple type or... Remove this comment to see the full error message
     store.forEach(fn => fn(...args));
   }
 }
