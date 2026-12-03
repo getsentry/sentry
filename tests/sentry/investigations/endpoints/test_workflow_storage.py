@@ -200,14 +200,15 @@ class WorkflowStorageTest(APITestCase):
         # Signing in as a member cannot grant access to the worker API.
         assert self.client.get(self.url).status_code in (401, 403)
 
-    def test_checkpoint_events_are_written_before_the_post_commit_wakeup(self) -> None:
+    def test_node_start_and_stop_events_are_written_before_the_post_commit_wakeup(self) -> None:
+        next_node = {**self.leaf, "id": str(uuid4()), "node_id": "next", "status": "ready"}
+        self.payload["nodes"].append(next_node)
         assert (
             self.client.post(self.url, self.payload, format="json", **self.system).status_code
             == 200
         )
         run = WorkflowRun.objects.get(uuid=self.run_id)
         assert not run.events.exists()
-        metadata = {**self.leaf, "id": str(uuid4()), "node_id": "notebook/metadata"}
         timing = {
             "created_at": "2020-01-01T00:00:00Z",
             "attempt_started_at": "2020-01-01T00:01:00Z",
@@ -216,7 +217,7 @@ class WorkflowStorageTest(APITestCase):
         }
         update = {
             "version": 1,
-            "run": {"status": "succeeded"},
+            "run": {"status": "running"},
             "nodes": [
                 {
                     **self.leaf,
@@ -226,7 +227,8 @@ class WorkflowStorageTest(APITestCase):
                     "lease_token": str(uuid4()),
                     "lease_expires_at": "2020-01-01T00:04:00Z",
                 },
-                {**metadata, "status": "succeeded"},
+                {**next_node, "status": "running"},
+                {**next_node, "id": str(uuid4()), "node_id": "pending", "status": "pending"},
             ],
         }
         with patch.object(handle_workflow_run_events, "delay") as enqueue:
@@ -237,9 +239,8 @@ class WorkflowStorageTest(APITestCase):
                 )
                 events = list(run.events.order_by("version", "id"))
                 assert [(event.version, event.kind) for event in events] == [
-                    (2, WorkflowRunEvent.Kind.NODE_UPDATED),
-                    (2, WorkflowRunEvent.Kind.NODE_UPDATED),
-                    (2, WorkflowRunEvent.Kind.RUN_UPDATED),
+                    (2, WorkflowRunEvent.Kind.NODE_STOPPED),
+                    (2, WorkflowRunEvent.Kind.NODE_STARTED),
                 ]
                 assert events[0].payload == {
                     "id": self.node,
@@ -253,8 +254,8 @@ class WorkflowStorageTest(APITestCase):
                     "workflow_run_id": self.run_id,
                     **timing,
                 }
-                assert events[1].payload["node_id"] == "notebook/metadata"
-                assert events[2].payload == {"status": "succeeded", "report_ready": True}
+                assert events[1].payload["id"] == next_node["id"]
+                assert events[1].payload["status"] == "running"
                 assert not run.events.filter(handled_at__isnull=False).exists()
                 enqueue.assert_not_called()
             enqueue.assert_called_once_with(run.id)
@@ -268,7 +269,9 @@ class WorkflowStorageTest(APITestCase):
                 "version": 2,
                 "nodes": [
                     {
-                        **update["nodes"][0],
+                        **update["nodes"][1],
+                        "state": {"phase": "next"},
+                        "explorer_run_id": 101,
                         "updated_at": "2020-01-01T00:03:00Z",
                         "next_check_at": "2020-01-01T00:04:00Z",
                         "lease_token": str(uuid4()),
@@ -283,11 +286,11 @@ class WorkflowStorageTest(APITestCase):
             enqueue.assert_not_called()
         run.refresh_from_db()
         assert run.version == 3
-        assert run.events.count() == 3
+        assert run.events.count() == 2
 
         handle_workflow_run_events(run.id)
         handled = list(run.events.order_by("id").values_list("handled_at", flat=True))
-        assert len(handled) == 3 and all(handled)
+        assert len(handled) == 2 and all(handled)
         handle_workflow_run_events(run.id)
         assert list(run.events.order_by("id").values_list("handled_at", flat=True)) == handled
 
@@ -309,7 +312,7 @@ class WorkflowStorageTest(APITestCase):
                     self.client.put(self.url, update, format="json", **self.system).status_code
                     == 204
                 )
-                assert run.events.count() == 2
+                assert run.events.count() == 1
                 transaction.set_rollback(True, using=using)
             enqueue.assert_not_called()
         assert not run.events.exists()

@@ -77,12 +77,35 @@ class NodeCheckpoint(serializers.Serializer):
     next_check_at = serializers.DateTimeField(allow_null=True)
 
 
-_NODE_EVENT_CHANGE_FIELDS = ("node_id", "item_index", "status", "attempt", "explorer_run_id")
-_NODE_EVENT_TIMING_FIELDS = ("created_at", "updated_at", "next_check_at", "attempt_started_at")
+_NODE_EVENT_FIELDS = (
+    "node_id",
+    "item_index",
+    "status",
+    "attempt",
+    "explorer_run_id",
+    "created_at",
+    "updated_at",
+    "next_check_at",
+    "attempt_started_at",
+)
 
 
-def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    changes = []
+def _node_event_payload(
+    run: WorkflowRun, node: WorkflowNodeRun, value: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "id": str(node.uuid),
+        "organization_id": run.organization_id,
+        "workflow_id": run.checkpoint.get("workflow_id"),
+        "workflow_run_id": str(run.uuid),
+        **{key: value.get(key) for key in _NODE_EVENT_FIELDS},
+    }
+
+
+def save_nodes(
+    run: WorkflowRun, values: list[dict[str, Any]], *, event_version: int | None = None
+) -> list[WorkflowRunEvent]:
+    events = []
     for value in values:
         node = NodeCheckpoint(data=value)
         node.is_valid(raise_exception=True)
@@ -101,23 +124,26 @@ def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> list[dict[str,
             uuid=node.validated_data["id"],
             defaults={"checkpoint": value, "next_check_at": due},
         )
-        metadata = {key: value[key] for key in _NODE_EVENT_CHANGE_FIELDS}
-        if created or any(saved.checkpoint.get(key) != val for key, val in metadata.items()):
-            changes.append(
-                {
-                    **metadata,
-                    "id": str(saved.uuid),
-                    "organization_id": run.organization_id,
-                    "workflow_id": run.checkpoint.get("workflow_id"),
-                    "workflow_run_id": str(run.uuid),
-                    **{key: value.get(key) for key in _NODE_EVENT_TIMING_FIELDS},
-                }
+        was_running = not created and saved.checkpoint["status"] == "running"
+        is_running = value["status"] == "running"
+        if event_version is not None and was_running != is_running:
+            events.append(
+                WorkflowRunEvent(
+                    run=run,
+                    version=event_version,
+                    kind=(
+                        WorkflowRunEvent.Kind.NODE_STARTED
+                        if is_running
+                        else WorkflowRunEvent.Kind.NODE_STOPPED
+                    ),
+                    payload=_node_event_payload(run, saved, value),
+                )
             )
         if not created:
             saved.checkpoint = value
             saved.next_check_at = due
             saved.save(update_fields=("checkpoint", "next_check_at", "date_updated"))
-    return changes
+    return events
 
 
 def _breach_source(
@@ -370,7 +396,7 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         if "usage" in data:
             run.checkpoint["usage"] = data["usage"]
-        node_changes = save_nodes(run, data["nodes"])
+        events = save_nodes(run, data["nodes"], event_version=run.version + 1)
         if any(
             n["node_id"] == "notebook/metadata" and n["status"] == "succeeded"
             for n in data["nodes"]
@@ -394,25 +420,6 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
 
-        events = [
-            WorkflowRunEvent(
-                run=run, version=run.version, kind=WorkflowRunEvent.Kind.NODE_UPDATED, payload=node
-            )
-            for node in node_changes
-        ]
-        run_metadata = {
-            "status": run.checkpoint["status"],
-            "report_ready": run.checkpoint.get("report_ready", False),
-        }
-        if any(value != previous.get(key, False) for key, value in run_metadata.items()):
-            events.append(
-                WorkflowRunEvent(
-                    run=run,
-                    version=run.version,
-                    kind=WorkflowRunEvent.Kind.RUN_UPDATED,
-                    payload=run_metadata,
-                )
-            )
         if events:
             WorkflowRunEvent.objects.using(using).bulk_create(events)
             transaction.on_commit(partial(enqueue_workflow_run_events, run.id), using=using)
