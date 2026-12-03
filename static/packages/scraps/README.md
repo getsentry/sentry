@@ -151,6 +151,49 @@ the theme and a Scraps `Button` at `components/ui/scraps/button.tsx`.
 Scraps components read their theme from [`ScrapsProvider`](#scrapsprovider),
 so wrap the app in it before rendering them.
 
+## shadcn/ui components
+
+Each item installs a re-export of a Scraps component at
+`components/ui/scraps/<name>.tsx`. Render them inside `ScrapsProvider`, which the
+`scraps/theme-provider` item sets up.
+
+### Link
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/link
+```
+
+Without a router, `Link` renders `<a href>`. To navigate client-side, wrap the
+app in `LinkBehaviorContextProvider` with a component that renders your router's
+link, and pass `replace`, `preventScrollReset`, and `state` on to it.
+`useResolveLinkHref` turns a `to` object into an href string. With React Router:
+
+```tsx
+import {Link as RouterLink} from 'react-router';
+
+import {
+  Link,
+  LinkBehaviorContextProvider,
+  type LinkProps,
+  useResolveLinkHref,
+} from '@/components/ui/scraps/link';
+
+function AppLink({to, ...props}: LinkProps) {
+  const resolveHref = useResolveLinkHref();
+  return <RouterLink {...props} to={resolveHref(to)} />;
+}
+
+const linkBehavior = {component: AppLink, behavior: (props: LinkProps) => props};
+
+<LinkBehaviorContextProvider value={linkBehavior}>
+  <Link to={{pathname: '/issues/', query: {query: 'is:unresolved'}}}>Issues</Link>
+</LinkBehaviorContextProvider>;
+```
+
+`@sentry/scraps` installs its own `@types/react`. If spreading `LinkProps` onto
+your router's link fails with "Types of property 'ref' are incompatible",
+override `@types/react` to your app's version so there is only one copy.
+
 ## Date and duration formatting
 
 Components and plain formatters share the same presentation options:
