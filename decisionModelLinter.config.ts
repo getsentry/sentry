@@ -260,6 +260,32 @@ const api = {
         },
       ],
     },
+    reusesBroadScopeForNewFeature: {
+      threshold: 0.8,
+      prompt:
+        'Does the change add an endpoint for a new product area or feature that accepts only broad scopes (org:read, org:write, org:admin, project:read, project:write, project:admin, team:read, team:write, team:admin, member:read, member:write, member:invite, member:admin, event:read, event:write, event:admin)? A new feature should get its own <resource>:<action> scope, for example inbox:read and inbox:write for a personal inbox. It counts when an added scope_map, in a new permission class or on the endpoint, has a method that lists only broad scopes, or when a new endpoint uses OrganizationPermission, ProjectPermission, or TeamPermission, or sets no permission_classes on an OrganizationEndpoint, ControlSiloOrganizationEndpoint, ProjectEndpoint, or TeamEndpoint, whose defaults accept only broad scopes. It also counts when a new endpoint in an area that has its own scope (dashboards, saved queries, Seer, alerts) lists only broad scopes. An endpoint or scope_map is new when its class line or scope_map = line is an added line in diff. It does not count when every method also lists a feature scope (for example dashboard:read, saved_query:write, seer:read, membership:read, or alerts:read), when a method is added to a scope_map that already existed, or when the endpoint is new but belongs to an existing area that has no scope of its own, such as issues, releases, projects, or teams. ' +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            "The endpoint or scope_map is added in diff, belongs to a new feature, or to an area with its own scope it doesn't use, and accepts only broad scopes. When diff says No diff available., this is the answer for any such endpoint.",
+          severity: 'warn',
+          report:
+            'A new feature should get its own <resource>:<action> scope instead of reusing a broad one. Register it like seer:read (SENTRY_SCOPES, its hierarchy, the roles that need it, and ApiScopes), and add it to the token scopes page once its APIs go public.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            'The endpoint or scope_map already existed before this change: its class line or scope_map = line is not added in diff, or appears as both removed and added lines. Never the answer when diff says No diff available.',
+        },
+        {
+          value: 'NONE',
+          description:
+            'No endpoint or scope_map is added, every method lists a feature scope, or the new endpoint belongs to an existing area with no scope of its own.',
+        },
+      ],
+    },
     makesExistingInputStricter: {
       threshold: 0.8,
       prompt:
