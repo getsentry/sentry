@@ -1,4 +1,4 @@
-import {useEffect, useRef, type PointerEvent, type ReactNode} from 'react';
+import {useRef, type PointerEvent, type ReactNode} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {
   DismissButton,
@@ -12,6 +12,7 @@ import {AnimatePresence, motion, useDragControls, useIsPresent} from 'framer-mot
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';
+import {useStableMergeRef} from '@sentry/scraps/useStableMergeRef';
 
 export type BottomSheetProps = {
   children: ReactNode;
@@ -67,6 +68,15 @@ export function BottomSheetPanel({
   );
 }
 
+// Focus the dialog, not its first input, so phones don't open the keyboard.
+// Refs attach before useModalOverlay makes the page inert, which drops focus to
+// the body. focusSafely defers keyboard (virtual) clicks past that point.
+function focusSheet(sheet: HTMLDivElement | null) {
+  if (sheet && !sheet.contains(sheet.ownerDocument.activeElement)) {
+    focusWithoutScrolling(sheet);
+  }
+}
+
 const MotionSheet = motion.create(
   ({
     modalProps,
@@ -94,20 +104,11 @@ function SheetOverlay(props: BottomSheetProps) {
 
 function SheetContent({children, state, ...label}: BottomSheetProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const mergeRef = useStableMergeRef(focusSheet);
   const theme = useTheme();
   const {height} = useViewportSize();
   const isPresent = useIsPresent();
   const dragControls = useDragControls();
-
-  // Focus the dialog, not its first input, so phones don't open the keyboard.
-  // Must run before useModalOverlay makes the page inert, which drops focus to
-  // the body. focusSafely defers keyboard (virtual) clicks past that point.
-  useEffect(() => {
-    const sheet = ref.current;
-    if (isPresent && sheet && !sheet.contains(sheet.ownerDocument.activeElement)) {
-      focusWithoutScrolling(sheet);
-    }
-  }, [isPresent]);
 
   const {modalProps, underlayProps} = useModalOverlay(
     {isDismissable: isPresent, isKeyboardDismissDisabled: !isPresent},
@@ -134,7 +135,7 @@ function SheetContent({children, state, ...label}: BottomSheetProps) {
       <MotionSheet
         {...label}
         modalProps={modalProps}
-        ref={ref}
+        ref={mergeRef(ref)}
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
