@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from sentry.anomaly_detection.contracts import ChangeType, Episode, Metric, SeriesKey, Signal
-from sentry.anomaly_detection.correlation.shared_dependencies import learn
+from sentry.anomaly_detection.correlation.shared_dependencies import learn_shared_dependencies
 from sentry.anomaly_detection.evaluation.novelty import Novelty, mask_dim
 
 T0 = datetime(2024, 11, 4, 8, tzinfo=UTC)
@@ -259,9 +259,11 @@ def test_shared_learning_uses_joint_coverage_not_unobserved_history() -> None:
         novelty.record(_episode(QUIET, onset, 10.0))
         novelty.record(_episode(replica, onset, 10.0))
 
-    dependencies = learn(novelty.state.history, end, coverage=novelty.state.coverage)
+    dependencies = learn_shared_dependencies(
+        novelty.state.history, end, coverage=novelty.state.coverage
+    )
 
-    assert dependencies.get(QUIET, replica) is None
+    assert dependencies.pair_for(QUIET, replica) is None
 
 
 def test_shared_learning_does_not_depend_on_project_order() -> None:
@@ -280,7 +282,9 @@ def test_shared_learning_does_not_depend_on_project_order() -> None:
                 novelty.record(_episode(key, onset, 10.0))
 
         assert (
-            learn(novelty.state.history, end, coverage=novelty.state.coverage).get(QUIET, replica)
+            learn_shared_dependencies(
+                novelty.state.history, end, coverage=novelty.state.coverage
+            ).pair_for(QUIET, replica)
             is None
         )
 
@@ -307,15 +311,17 @@ def test_shared_learning_counts_staggered_cross_metric_incidents_once() -> None:
             history[key].append(episode)
     coverage = dict.fromkeys(history, observed)
 
-    assert learn(history, end, coverage=coverage).get(QUIET, replica) is None
+    assert (
+        learn_shared_dependencies(history, end, coverage=coverage).pair_for(QUIET, replica) is None
+    )
 
     # A nearby start after the preceding episode ends is a distinct incident.
     for key in (rate, replica_rate):
         history[key].append(_episode(key, starts[-1] + 3 * MINUTE, 10.0))
 
-    pair = learn(history, end, coverage=coverage).get(QUIET, replica)
+    pair = learn_shared_dependencies(history, end, coverage=coverage).pair_for(QUIET, replica)
     assert pair is not None
-    assert pair.co == 3
+    assert pair.coinciding_onsets == 3
 
 
 def test_shared_learning_uses_joint_phase_opportunities_across_hour_boundary() -> None:
@@ -333,8 +339,15 @@ def test_shared_learning_uses_joint_phase_opportunities_across_hour_boundary() -
         history[QUIET].append(_episode(QUIET, left, 10.0))
         history[replica].append(_episode(replica, right, 10.0))
 
-    assert learn(history, end, coverage={QUIET: dense, replica: dense}).get(QUIET, replica)
-    assert learn(history, end, coverage={QUIET: dense, replica: sparse}).get(QUIET, replica) is None
+    assert learn_shared_dependencies(
+        history, end, coverage={QUIET: dense, replica: dense}
+    ).pair_for(QUIET, replica)
+    assert (
+        learn_shared_dependencies(history, end, coverage={QUIET: dense, replica: sparse}).pair_for(
+            QUIET, replica
+        )
+        is None
+    )
 
 
 def test_shared_learning_ignores_coverage_before_capped_history() -> None:
@@ -349,7 +362,7 @@ def test_shared_learning_ignores_coverage_before_capped_history() -> None:
             novelty.record(_episode(key, T0 + timedelta(hours=hour, minutes=5), 10.0))
 
     novelty.cap_history(64)
-    shared = learn(
+    shared = learn_shared_dependencies(
         novelty.state.history,
         until,
         coverage=novelty.state.coverage,
@@ -357,5 +370,5 @@ def test_shared_learning_ignores_coverage_before_capped_history() -> None:
     )
 
     # Counting the dropped onsets' hours as quiet opportunities would make 64 scheduled
-    # co-onsets look far beyond chance.
-    assert shared.get(job, other_job) is None
+    # coinciding onsets look far beyond chance.
+    assert shared.pair_for(job, other_job) is None

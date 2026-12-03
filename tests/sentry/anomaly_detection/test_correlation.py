@@ -16,8 +16,8 @@ from sentry.anomaly_detection.correlation.footprint import (
     CallEdge,
 )
 from sentry.anomaly_detection.correlation.shared_dependencies import (
-    PairStats,
-    learn,
+    SharedDependencyPair,
+    learn_shared_dependencies,
 )
 from sentry.anomaly_detection.evaluation.novelty import Novelty
 
@@ -56,10 +56,10 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
             # Episodes are recorded when they open and end later.
             slowdown.ended_at = failures.ended_at = onset + 10 * MINUTE
 
-    def learned_pair() -> PairStats | None:
-        return learn(novelty.state.history, now, coverage=novelty.state.coverage).get(
-            ORDERS, replica
-        )
+    def learned_pair() -> SharedDependencyPair | None:
+        return learn_shared_dependencies(
+            novelty.state.history, now, coverage=novelty.state.coverage
+        ).pair_for(ORDERS, replica)
 
     incidents = [START + timedelta(hours=9 * i, minutes=7 * i) for i in range(1, 4)]
     for onset in incidents[:2]:
@@ -69,7 +69,7 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
     record_incident(incidents[2])
     pair = learned_pair()
     assert pair is not None
-    assert pair.co == 3
+    assert pair.coinciding_onsets == 3
 
 
 def _service(project_id: int) -> Service:
