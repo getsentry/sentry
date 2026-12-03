@@ -2,7 +2,7 @@ import type * as React from 'react';
 import {useTheme} from '@emotion/react';
 import {motion} from 'framer-motion';
 
-interface BackdropProps extends Omit<
+export interface BackdropProps extends Omit<
   React.DetailedHTMLProps<React.HTMLAttributes<HTMLDivElement>, HTMLDivElement>,
   'style' | 'className' | `on${string}`
 > {
