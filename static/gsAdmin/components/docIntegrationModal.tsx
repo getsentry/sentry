@@ -5,7 +5,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Spinner} from '@sentry/scraps/spinner';
@@ -96,15 +96,6 @@ export function DocIntegrationModal(props: Props) {
         navigate(`/_admin/doc-integrations/${newDocIntegration.slug}/`);
       }
     },
-    onError: error => {
-      if (
-        error instanceof RequestError &&
-        setFieldErrors(form, requestErrorToFieldErrors(error, form.state.values))
-      ) {
-        return;
-      }
-      toast.error(getRequestErrorUserMessage(error, 'Unknown error while saving'));
-    },
   });
 
   const defaultValues: z.input<typeof schema> = {
@@ -118,10 +109,19 @@ export function DocIntegrationModal(props: Props) {
   };
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
-    onSubmit: ({value}) => mutation.mutateAsync(schema.parse(value)).catch(() => {}),
+    validators: defaultFormValidators(schema),
+    onSubmit: ({value, createValidationError}) =>
+      mutation.mutateAsync(schema.parse(value)).catch(error => {
+        if (error instanceof RequestError) {
+          const fields = requestErrorToFieldErrors(error, value);
+          if (fields) {
+            return createValidationError({fields});
+          }
+        }
+        toast.error(getRequestErrorUserMessage(error, 'Unknown error while saving'));
+        return;
+      }),
   });
 
   if (isPending) {
@@ -138,7 +138,7 @@ export function DocIntegrationModal(props: Props) {
   }));
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header closeButton>
         <Heading as="h2">
           {docIntegration ? `Edit ${docIntegration.name}` : 'Add New Doc Integration'}
@@ -146,7 +146,7 @@ export function DocIntegrationModal(props: Props) {
       </Header>
       <Body>
         <Stack gap="xl">
-          <form.AppField name="name">
+          <form.Field name="name">
             {field => (
               <field.Layout.Stack
                 label="Name"
@@ -154,14 +154,14 @@ export function DocIntegrationModal(props: Props) {
                 required
               >
                 <field.Input
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   placeholder={docIntegration ? docIntegration.name : 'Meow meow'}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="author">
+          </form.Field>
+          <form.Field name="author">
             {field => (
               <field.Layout.Stack
                 label="Author"
@@ -169,14 +169,14 @@ export function DocIntegrationModal(props: Props) {
                 required
               >
                 <field.Input
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   placeholder={docIntegration ? docIntegration.author : 'Hellboy'}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="description">
+          </form.Field>
+          <form.Field name="description">
             {field => (
               <field.Layout.Stack
                 label="Description"
@@ -184,7 +184,7 @@ export function DocIntegrationModal(props: Props) {
                 required
               >
                 <field.TextArea
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   placeholder={
                     docIntegration
@@ -194,8 +194,8 @@ export function DocIntegrationModal(props: Props) {
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="url">
+          </form.Field>
+          <form.Field name="url">
             {field => (
               <field.Layout.Stack
                 label="URL"
@@ -203,7 +203,7 @@ export function DocIntegrationModal(props: Props) {
                 required
               >
                 <field.Input
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   placeholder={
                     docIntegration ? docIntegration.url : 'https://www.meow.com'
@@ -211,11 +211,11 @@ export function DocIntegrationModal(props: Props) {
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="resources" mode="array">
+          </form.Field>
+          <form.ArrayField name="resources">
             {resourcesField => (
               <Stack gap="0" align="start">
-                {resourcesField.state.value.map((_, i) => (
+                {resourcesField.value.map((_, i) => (
                   <Container key={i} width="100%">
                     <form.FieldGroup
                       hasButtons
@@ -232,7 +232,7 @@ export function DocIntegrationModal(props: Props) {
                         </Fragment>
                       }
                     >
-                      <form.AppField name={`resources[${i}].title`}>
+                      <form.Field name={`resources[${i}].title`}>
                         {field => (
                           <field.Layout.Stack
                             label="Resource Title"
@@ -240,14 +240,14 @@ export function DocIntegrationModal(props: Props) {
                             required
                           >
                             <field.Input
-                              value={field.state.value}
+                              value={field.value}
                               onChange={field.handleChange}
                               placeholder="Report Issue"
                             />
                           </field.Layout.Stack>
                         )}
-                      </form.AppField>
-                      <form.AppField name={`resources[${i}].url`}>
+                      </form.Field>
+                      <form.Field name={`resources[${i}].url`}>
                         {field => (
                           <field.Layout.Stack
                             label="Resource URL"
@@ -255,13 +255,13 @@ export function DocIntegrationModal(props: Props) {
                             required
                           >
                             <field.Input
-                              value={field.state.value}
+                              value={field.value}
                               onChange={field.handleChange}
                               placeholder="https://www.meow.com/report-issue/"
                             />
                           </field.Layout.Stack>
                         )}
-                      </form.AppField>
+                      </form.Field>
                     </form.FieldGroup>
                   </Container>
                 ))}
@@ -274,8 +274,8 @@ export function DocIntegrationModal(props: Props) {
                 </Button>
               </Stack>
             )}
-          </form.AppField>
-          <form.AppField name="popularity">
+          </form.ArrayField>
+          <form.Field name="popularity">
             {field => (
               <field.Layout.Stack
                 label="Popularity"
@@ -283,7 +283,7 @@ export function DocIntegrationModal(props: Props) {
                 required
               >
                 <field.Number
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   min={0}
                   max={32767}
@@ -291,8 +291,8 @@ export function DocIntegrationModal(props: Props) {
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="features">
+          </form.Field>
+          <form.Field name="features">
             {field => (
               <field.Layout.Stack
                 label="Features"
@@ -301,13 +301,13 @@ export function DocIntegrationModal(props: Props) {
               >
                 <field.Select
                   multiple
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   options={featureOptions}
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
           {docIntegration && (
             <AvatarChooser
               type="docIntegration"
@@ -327,6 +327,6 @@ export function DocIntegrationModal(props: Props) {
           <form.SubmitButton>{docIntegration ? 'Update' : 'Create'}</form.SubmitButton>
         </Flex>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }

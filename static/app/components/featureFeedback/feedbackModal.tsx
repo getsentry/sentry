@@ -13,7 +13,7 @@ import {useStore} from 'zustand';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {ScrapsForm, defaultFormValidators, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
@@ -91,9 +91,8 @@ export function FeedbackModal({
   const schema = makeSchema(feedbackTypes);
 
   const form = useScrapsForm({
-    ...defaultFormOptions,
     defaultValues,
-    validators: {onDynamic: schema},
+    validators: defaultFormValidators(schema),
     onSubmit: ({value}) => {
       const {subject, additionalInfo} = schema.parse(value);
       const message = `${featureName} feedback by ${user.email}`;
@@ -134,17 +133,17 @@ export function FeedbackModal({
   });
 
   return (
-    <form.AppForm form={form}>
+    <ScrapsForm form={form}>
       <Header closeButton>
         <Heading as="h3">{t('Submit Feedback')}</Heading>
       </Header>
       <Body>
         <Stack gap="xl">
-          <form.AppField name="subject">
+          <form.Field name="subject">
             {field => (
               <field.Layout.Stack label={t('Type of feedback')} required>
                 <field.Select
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   options={feedbackTypes.map(feedbackType => ({
                     value: feedbackType,
@@ -154,12 +153,12 @@ export function FeedbackModal({
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
-          <form.AppField name="additionalInfo">
+          </form.Field>
+          <form.Field name="additionalInfo">
             {field => (
               <field.Layout.Stack label={t('Additional feedback')}>
                 <field.TextArea
-                  value={field.state.value}
+                  value={field.value}
                   onChange={field.handleChange}
                   rows={5}
                   autosize
@@ -167,7 +166,7 @@ export function FeedbackModal({
                 />
               </field.Layout.Stack>
             )}
-          </form.AppField>
+          </form.Field>
           {isSelfHosted && (
             <Alert variant="info" showIcon={false}>
               {tct(
@@ -184,7 +183,7 @@ export function FeedbackModal({
           <form.SubmitButton>{t('Submit')}</form.SubmitButton>
         </Flex>
       </Footer>
-    </form.AppForm>
+    </ScrapsForm>
   );
 }
 
