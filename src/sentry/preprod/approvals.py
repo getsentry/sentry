@@ -30,6 +30,7 @@ def can_approve(
             and get_size_status(artifact) in (StatusCheckStatus.ACTION_REQUIRED, None)
         ):
             return False
+        # Wait for the base's size analysis to finish so the approved diff can't change later.
         base_artifact = PreprodArtifact.get_base_artifacts_for_commit([artifact]).get(artifact.id)
         return (
             base_artifact is None
