@@ -986,8 +986,7 @@ export function SeerExplorerContent({
               <SeerCreditUsageMeter
                 hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
               />
-              {/* Autofix replies run on Autofix's own model, so they get no picker. */}
-              {chatModelSelection?.selection && featureId !== SINGLE_RUN_FEATURE_ID ? (
+              {chatModelSelection?.selection ? (
                 <ChatModelPicker
                   selection={chatModelSelection.selection}
                   defaultSelection={chatModelSelection.defaultSelection}

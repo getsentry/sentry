@@ -319,6 +319,8 @@ export type SeerExplorerResponse = {
     repo_pr_states?: Record<string, RepoPRState>;
   } | null;
   feature_id?: string | null;
+  /** Whether the run is a chat, the only kind of run the user picks the model for. */
+  is_chat?: boolean;
   sentry_run_id?: string | null;
 };
 

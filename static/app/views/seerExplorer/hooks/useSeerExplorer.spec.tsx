@@ -2293,6 +2293,7 @@ describe('useSeerExplorer', () => {
             ...sessionBody.session,
             model_selection: {model: 'haiku-5.5', reasoning_effort: 'low'},
           },
+          is_chat: true,
         },
       });
       const postMock = MockApiClient.addMockResponse({
@@ -2450,6 +2451,51 @@ describe('useSeerExplorer', () => {
 
       act(() => {
         result.current.sendMessage('First question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
+    });
+
+    it('offers no model for a run that is not a chat', async () => {
+      const tokenBilledOrg = OrganizationFixture({
+        features: ['seer-explorer', 'token-billed-seer-enabled'],
+        hideAiFeatures: false,
+        openMembership: true,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/chat-model-selection/`,
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {...sessionBody, is_chat: false},
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.sessionData?.blocks).toHaveLength(1);
+      });
+      expect(result.current.chatModelSelection).toBeNull();
+
+      act(() => {
+        result.current.sendMessage('Second question');
       });
       await waitFor(() => {
         expect(postMock).toHaveBeenCalledTimes(1);
