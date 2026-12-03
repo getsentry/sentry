@@ -73,10 +73,7 @@ export function getCommitsByRepository(commitList: Commit[]): CommitsByRepositor
 type GetQueryProps = {location: Location};
 
 export function getQuery({location}: GetQueryProps) {
-  const query = {
-    ...pick(location.query, [...Object.values(URL_PARAM), 'cursor']),
-    per_page: 40,
-  };
+  const query = {...pick(location.query, Object.values(URL_PARAM)), per_page: 40};
 
   return query;
 }

@@ -184,9 +184,8 @@ def _factor(shape: float | None, scale: float, rate: bool) -> int:
     if shape is None:
         return _NO_SHAPE
     if shape == 0:
-        # A count's zero median is a quiet hour. A rate's is an hour without failures, which
-        # the baseline's pooled level already handles; a near-zero rate shape would scale
-        # the level by up to 256x across the hour's boundaries.
+        # A rate's zero median is an hour without failures, which the baseline's pooled level
+        # handles; a near-zero shape would scale the level by up to 256x.
         return _NO_SHAPE if rate else _MIN_FACTOR
     step = round(_STEPS_PER_DOUBLING * math.log2(shape / scale)) + _CENTER
     return min(_MAX_FACTOR, max(_MIN_FACTOR, step))

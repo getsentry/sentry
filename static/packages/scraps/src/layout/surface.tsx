@@ -38,7 +38,7 @@ interface OverlaySurfacePropsWithRenderFunction {
   elevation?: 'low' | 'medium' | 'high';
 }
 
-type SurfaceProps<T extends ContainerElement = 'div'> =
+export type SurfaceProps<T extends ContainerElement = 'div'> =
   | FlatSurfaceProps<T>
   | OverlaySurfaceProps<T>;
 
