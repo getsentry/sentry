@@ -666,7 +666,8 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
             intervalType="range",
             scope="global",
             severity="high",
-            description="Ingestion outage",
+            title="Ingestion outage",
+            description="Elevated error rates across ingest",
             startTimestamp=before_now(days=1).isoformat(),
             tags={"incident_id": "abc123"},
         )
@@ -689,6 +690,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
             )
         )
         row = rows.get(organization_id=self.organization.id)
+        assert row.title == "Ingestion outage"
         assert row.created_by_label == "firetower"
         assert row.created_by_id is None
         assert row.interval_type == IntervalType.RANGE

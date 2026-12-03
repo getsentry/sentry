@@ -155,6 +155,7 @@ def bulk_create_region_outage_annotations(data: TimeseriesAnnotationData) -> int
             scope=data.scope,
             severity=data.severity,
             pinned=data.pinned,
+            title=data.title,
             description=data.description,
             tags=tags,
             created_by_id=created_by_id,
