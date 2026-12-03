@@ -1,5 +1,4 @@
 import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconAttachment} from '@sentry/icons/attachment';
 import {IconReleases} from '@sentry/icons/releases';
@@ -45,7 +44,6 @@ interface HighlightsIconSummaryProps {
 export function HighlightsIconSummary({event, group}: HighlightsIconSummaryProps) {
   const {openModal} = useModal();
 
-  const theme = useTheme();
   const organization = useOrganization();
 
   // Project slug and project id are pull out because group is not always available
@@ -83,7 +81,6 @@ export function HighlightsIconSummary({event, group}: HighlightsIconSummaryProps
         type: item.type,
         value: item.value,
         contextIconProps: {size: 'md'},
-        theme,
       }),
     }))
     .filter((item, _index, array) => {
