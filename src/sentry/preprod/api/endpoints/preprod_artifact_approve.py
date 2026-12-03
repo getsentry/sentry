@@ -16,10 +16,8 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
-    RESPONSE_CREATED,
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
-    RESPONSE_SUCCESS,
 )
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.response_types import (
@@ -27,6 +25,7 @@ from sentry.apidocs.response_types import (
     ValidationErrorResponse,
     as_validation_errors,
 )
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.auth.staff import is_active_staff
 from sentry.models.organization import Organization
@@ -35,6 +34,8 @@ from sentry.preprod.approvals import can_approve, get_approval_result, has_match
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.vcs.status_checks.size.tasks import create_preprod_status_check_task
 from sentry.preprod.vcs.tasks import update_preprod_snapshot_vcs
+from sentry.ratelimits.config import RateLimitConfig
+from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +93,10 @@ class PreprodArtifactApproveSerializer(serializers.Serializer[dict[str, str]]):
         ],
         request=PreprodArtifactApproveSerializer,
         responses={
-            200: RESPONSE_SUCCESS,
-            201: RESPONSE_CREATED,
+            200: inline_sentry_response_serializer(
+                "PreprodArtifactAlreadyApproved", DetailResponse
+            ),
+            201: inline_sentry_response_serializer("PreprodArtifactApproved", DetailResponse),
             400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -108,6 +111,13 @@ class OrganizationPreprodArtifactApproveEndpoint(OrganizationEndpoint):
     }
     idempotent_methods = frozenset()
     permission_classes = (PreprodArtifactApprovePermission,)
+    rate_limits = RateLimitConfig(
+        limit_overrides={
+            "POST": {
+                RateLimitCategory.ORGANIZATION: RateLimit(limit=100, window=60),
+            }
+        }
+    )
 
     def post(
         self, request: Request, organization: Organization, artifact_id: str
@@ -153,7 +163,7 @@ class OrganizationPreprodArtifactApproveEndpoint(OrganizationEndpoint):
                 project_id=artifact.project_id,
                 artifact_id=artifact.id,
                 product=feature_type_str,
-                source="web",
+                source="web" if request.auth is None else "api",
             )
         )
 

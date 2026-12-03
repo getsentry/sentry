@@ -125,6 +125,33 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
 
     @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
     @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.create_preprod_status_check_task")
+    @patch("sentry.analytics.record")
+    def test_token_approval_records_api_source(
+        self, mock_analytics: MagicMock, mock_task: MagicMock
+    ) -> None:
+        token = self.create_user_auth_token(user=self.owner, scope_list=["project:releases"])
+
+        response = APIClient().post(
+            self._approve_url(self.artifact.id),
+            data={"feature_type": "size"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert response.status_code == 201, response.content
+        assert_any_analytics_event(
+            mock_analytics,
+            PreprodStatusCheckApprovalCreatedEvent(
+                organization_id=self.org.id,
+                project_id=self.project_b.id,
+                artifact_id=self.artifact.id,
+                product="size",
+                source="api",
+            ),
+        )
+
+    @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
+    @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.create_preprod_status_check_task")
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature("organizations:service-accounts")
     def test_service_account_approves_with_no_approver(self, mock_task: MagicMock) -> None:
