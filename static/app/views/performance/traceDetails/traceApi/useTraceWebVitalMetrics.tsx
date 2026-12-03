@@ -61,7 +61,7 @@ export function useTraceWebVitalMetrics({
           dataset: DiscoverDatasets.TRACEMETRICS,
           field: FIELDS,
           query: search.formatString(),
-          // Newest first: the first row per vital is kept
+          // Newer samples are more final for web vitals
           sort: `-${TraceMetricKnownFieldKey.TIMESTAMP_PRECISE}`,
           referrer: 'api.trace-details.web-vital-metrics',
           project: [String(ALL_ACCESS_PROJECTS)],
