@@ -172,6 +172,26 @@ class ResumableMergeTest(TestCase):
         assert operation.status == OperationStatus.COMPLETE
         assert operation.batch_cursor == {}
 
+    def test_timed_out_merge_keeps_its_saved_command_for_investigation(self) -> None:
+        cutoff = before_now(hours=26)
+        cursor = {"eventstream_state": {"transaction_id": "saved"}}
+        operation = self.create_issue_merge_operation(
+            [1],
+            self.create_group().id,
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=cutoff,
+            sample_event_ids_by_source={
+                "1": {"event_id": "b" * 32, "event_day": cutoff.date().isoformat()}
+            },
+            batch_cursor=cursor,
+        )
+        with patch("sentry.issues.merge_completion.raw_snql_query", return_value={"data": []}):
+            assert not advance_if_events_moved(operation)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.batch_cursor == cursor
+
     def test_tracking_only_merge_cannot_be_claimed_by_the_new_worker(self) -> None:
         operation = self.create_issue_merge_operation([1], self.create_group().id)
         run_merge_operation(operation.project_id, operation.id)

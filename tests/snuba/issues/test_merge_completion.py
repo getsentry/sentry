@@ -12,6 +12,7 @@ from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
 )
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.utils.snuba import SnubaError, raw_snql_query
@@ -272,7 +273,11 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(hours=1),
         )
-        assert advance_if_events_moved(operation)
+        with patch.object(refresh_unmerge_source_group_records, "delay") as refresh:
+            assert advance_if_events_moved(operation)
+            # A second poll that read the same waiting row must not queue another refresh.
+            assert not advance_if_events_moved(operation)
+        refresh.assert_called_once_with(operation.project_id, operation.id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.RUNNING
         assert operation.step == OperationStep.REFRESH_SOURCE

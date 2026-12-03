@@ -4,6 +4,7 @@ from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
     OperationStep,
+    SnubaCompletion,
 )
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     maintain_issue_merge_and_unmerge_operations,
@@ -25,13 +26,15 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
     def test_poll_skips_completion_timing_if_another_worker_completed_the_move(self) -> None:
         operation = self.create_merge_at_poll_step()
 
-        def complete_during_check(merge: IssueMergeOperation) -> OperationStatus:
+        def complete_during_check(merge: IssueMergeOperation) -> SnubaCompletion:
             merge.update(status=OperationStatus.COMPLETE)
-            return OperationStatus.COMPLETE
+            return SnubaCompletion.CONFIRMED
 
         with (
-            patch(
-                "sentry.issues.merge_completion._merge_poll_status",
+            patch.object(
+                IssueMergeOperation,
+                "check_for_snuba_completion",
+                autospec=True,
                 side_effect=complete_during_check,
             ),
             patch(
