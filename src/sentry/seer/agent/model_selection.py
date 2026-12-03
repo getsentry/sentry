@@ -83,9 +83,10 @@ def _offered_or_none(value: object) -> ModelSelection | None:
 def get_org_default_chat_model_selection(organization: Organization) -> ModelSelection:
     """The model and effort the organization runs chats and Slack conversations on by default.
 
-    Sonnet 5.5 at medium when the organization hasn't set one, or when chat no longer offers it.
+    DEFAULT_CHAT_MODEL_SELECTION when the organization hasn't set one, or when chat no longer
+    offers it.
     """
-    stored = organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION, None)
+    stored = organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION)
     return _offered_or_none(stored) or DEFAULT_CHAT_MODEL_SELECTION
 
 
@@ -120,6 +121,5 @@ def set_last_chat_model_selection(
 def get_chat_model_selection(organization: Organization, user_id: int) -> ModelSelection:
     """The model and effort the user's next chat in the organization starts on: the user's last
     pick there, else the organization's default."""
-    return get_last_chat_model_selection(
-        organization.id, user_id
-    ) or get_org_default_chat_model_selection(organization)
+    last_pick = get_last_chat_model_selection(organization.id, user_id)
+    return last_pick or get_org_default_chat_model_selection(organization)

@@ -1712,13 +1712,11 @@ class TestSeerAgentOperatorModelSelection(TestCase):
     def setUp(self) -> None:
         self.operator = SeerAgentOperator(MockAgentEntrypoint())
 
-    def _trigger(self, mock_client_cls: MagicMock, *, existing_run_id: int | None = None) -> Mock:
+    def _trigger(self, mock_client_cls: MagicMock, *, latest_run: Mock | None = None) -> Mock:
         mock_client = Mock()
+        mock_client.latest_run.return_value = latest_run
         mock_client.start_run.return_value = Mock(seer_run_state_id=1)
-        mock_client.continue_run.return_value = Mock(seer_run_state_id=existing_run_id)
-        mock_client.latest_run.return_value = (
-            Mock(run=Mock(seer_run_state_id=existing_run_id)) if existing_run_id else None
-        )
+        mock_client.continue_run.return_value = Mock(seer_run_state_id=5)
         mock_client_cls.return_value = mock_client
         self.operator.trigger_agent(
             organization=self.organization,
@@ -1768,7 +1766,7 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             {"model": "opus-5.5", "reasoning_effort": "high"},
         )
 
-        mock_client = self._trigger(mock_client_cls, existing_run_id=5)
+        mock_client = self._trigger(mock_client_cls, latest_run=Mock(run=Mock(seer_run_state_id=5)))
 
         mock_client.start_run.assert_not_called()
         mock_client.continue_run.assert_called_once()
