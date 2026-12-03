@@ -99,14 +99,16 @@ function getMaxPickableDaysBySubscription(
     case DataCategory.TRACE_METRICS: {
       // EAP stores full-fidelity data for 30 days (EAP_FULL_FIDELITY_RETENTION_DAYS).
       // Queries beyond that window return downsampled data with reduced fidelity.
-      const maxPickableDays = Math.max(
-        ...[
-          30, // default 30 day retention
-          organization.features.includes('tracemetrics-90-day-range') ? 90 : undefined,
-          subscription?.effectiveRetentions?.traceMetric?.standard,
-          subscription?.effectiveRetentions?.traceMetric?.downsampled,
-        ].filter<number>(defined)
-      );
+      // Only flagged orgs get a range longer than 30 days.
+      const maxPickableDays = organization.features.includes('tracemetrics-90-day-range')
+        ? Math.max(
+            ...[
+              90,
+              subscription?.effectiveRetentions?.traceMetric?.standard,
+              subscription?.effectiveRetentions?.traceMetric?.downsampled,
+            ].filter<number>(defined)
+          )
+        : 30;
       return {maxPickableDays, maxUpgradableDays: maxPickableDays, defaultPeriod: '24h'};
     }
     case DataCategory.LOG_BYTE:

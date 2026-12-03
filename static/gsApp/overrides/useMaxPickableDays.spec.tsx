@@ -266,7 +266,7 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 396/396 days for tracemetrics', () => {
+    it('returns 30/30 days for tracemetrics without the 90-day range flag', () => {
       const {result} = renderHookWithProviders(
         () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
         {organization}
@@ -275,8 +275,8 @@ describe('useMaxPickableDays', () => {
       expect(result.current).toEqual({
         isLoading: false,
         defaultPeriod: '24h',
-        maxPickableDays: 396,
-        maxUpgradableDays: 396,
+        maxPickableDays: 30,
+        maxUpgradableDays: 30,
       });
     });
 
