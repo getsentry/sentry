@@ -31,7 +31,9 @@ import {
   type QueryValue,
 } from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import type {WidgetType} from 'sentry/views/dashboards/types';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
@@ -40,10 +42,6 @@ import {
 } from 'sentry/views/discover/savedQuery/datasets';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
 
 import {decodeColumnOrder} from './decodeColumnOrder';
 import type {Column, ColumnType, Field, Sort} from './fields';

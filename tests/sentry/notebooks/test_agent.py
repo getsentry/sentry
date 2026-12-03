@@ -3,13 +3,11 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import pytest
 from django.utils import timezone
 
 from sentry.api.serializers import serialize
 from sentry.notebooks.agent import (
     InvestigationAgentCompletionHook,
-    _maybe_start_title_generation,
     _parse_completion_metadata,
     sanitize_state,
     start_execution_run,
@@ -238,6 +236,36 @@ class NotebookAgentTest(TestCase):
         assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
         assert list(self.execution.data_projects.all()) == [self.project]
 
+    def test_completion_does_not_start_other_blocks(self) -> None:
+        self.create_notebook_project(notebook=self.notebook, project=self.project)
+        other = self.create_notebook_block(
+            notebook=self.notebook,
+            position=1,
+            kind="query",
+            prompt="Count releases",
+            config={"autoRun": True},
+        )
+        self.block.update(kind="text")
+        self.execution.update(triggered_by_id=self.user.id)
+
+        synchronize_execution(
+            self.execution,
+            state(
+                blocks=[
+                    MemoryBlock(
+                        id="result",
+                        timestamp="2026-08-03T00:00:00Z",
+                        message=Message(role="assistant", content="Checkout errors increased."),
+                    )
+                ]
+            ),
+        )
+
+        self.execution.refresh_from_db()
+        other.refresh_from_db()
+        assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
+        assert other.current_execution is None
+
     def test_completed_query_keeps_reused_result_projects(self) -> None:
         original_links = [
             {
@@ -290,7 +318,7 @@ class NotebookAgentTest(TestCase):
             }
         }
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         options = client.start_run.call_args.kwargs
@@ -335,7 +363,7 @@ class NotebookAgentTest(TestCase):
         self.execution.save(update_fields=["input_snapshot"])
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -355,7 +383,7 @@ class NotebookAgentTest(TestCase):
     def test_start_run_categorizes_the_run_as_an_notebook(self) -> None:
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         assert client.category_key == "investigation"
         assert client.category_value == str(self.notebook.id)
@@ -377,7 +405,7 @@ class NotebookAgentTest(TestCase):
         )
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -404,7 +432,7 @@ class NotebookAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         record_started.assert_called_once_with(pending_execution)
 
@@ -429,7 +457,7 @@ class NotebookAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         pending_execution.refresh_from_db()
         assert pending_execution.status == NotebookBlockExecutionStatus.CANCELLED
@@ -1359,122 +1387,6 @@ class NotebookAgentTest(TestCase):
             ),
             (("investigations.failed",), {"tags": attributes, "sample_rate": 1.0}),
         ]
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_prompt_uses_specific_incident_source_context(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.notebook.title = "Untitled investigation"
-        self.notebook.source = {
-            "type": "metric_open_period",
-            "ref": {},
-            "snapshot": {
-                "groupTitle": "Checkout errors breached 100 events",
-                "project": {"slug": "checkout-api"},
-                "monitor": {"name": "Checkout errors", "direction": "above"},
-            },
-        }
-        self.notebook.save(update_fields=["title", "source"])
-
-        _maybe_start_title_generation(self.notebook, None)
-
-        prompt = mock_client.return_value.start_run.call_args.args[0]
-        assert "Checkout errors breached 100 events" in prompt
-        assert "checkout-api" in prompt
-        assert "at most 5 words" in prompt
-        assert "summary_description" in prompt
-        assert "casual, plain language" in prompt
-        assert "1 or 2 short" in prompt
-        assert "Avoid headings and jargon" in prompt
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_categorizes_the_run_as_an_notebook(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE)
-
-        _maybe_start_title_generation(self.notebook, None)
-
-        kwargs = mock_client.call_args.kwargs
-        assert kwargs["category_key"] == "investigation"
-        assert kwargs["category_value"] == str(self.notebook.id)
-
-    @patch("sentry.notebooks.agent.record_notebook_completed")
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_waits_for_every_auto_run_block(
-        self, mock_client: MagicMock, record_completed: MagicMock
-    ) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE)
-        self.block.update(config={"autoRun": True})
-
-        _maybe_start_title_generation(self.notebook, None)
-
-        mock_client.return_value.start_run.assert_not_called()
-
-        self.execution.update(
-            status=NotebookBlockExecutionStatus.COMPLETED,
-            result={"schemaVersion": 1},
-        )
-        self.block.update(result_execution=self.execution, stale_at=None)
-
-        _maybe_start_title_generation(self.notebook, None)
-
-        mock_client.return_value.start_run.assert_called_once()
-        record_completed.assert_not_called()
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_skips_an_in_flight_run(self, mock_client: MagicMock) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE, title_generation_status="running")
-
-        _maybe_start_title_generation(self.notebook, None)
-
-        assert mock_client.return_value.start_run.call_count == 0
-        self.notebook.refresh_from_db()
-        assert self.notebook.title_generation_status == "running"
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_does_not_retry_a_failed_run(self, mock_client: MagicMock) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE, title_generation_status="failed")
-
-        _maybe_start_title_generation(self.notebook, None)
-
-        mock_client.assert_not_called()
-        self.notebook.refresh_from_db()
-        assert self.notebook.title_generation_status == "failed"
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_generation_does_not_retry_a_legacy_completed_run(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.notebook.update(
-            title=DEFAULT_NOTEBOOK_TITLE,
-            title_generation_status="completed",
-            summary=None,
-            summary_description=None,
-        )
-
-        _maybe_start_title_generation(self.notebook, None)
-
-        mock_client.assert_not_called()
-
-    @patch("sentry.notebooks.agent.SeerAgentClient")
-    def test_title_dispatch_failure_releases_the_in_flight_status(
-        self, mock_client: MagicMock
-    ) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE)
-
-        def start_run(prompt: str, **kwargs: Any) -> None:
-            kwargs["on_run_created"](self.seer_run)
-            raise RuntimeError("Seer is unavailable")
-
-        mock_client.return_value.start_run.side_effect = start_run
-
-        with pytest.raises(RuntimeError):
-            _maybe_start_title_generation(self.notebook, None)
-
-        self.notebook.refresh_from_db()
-        assert self.notebook.title_seer_run_id == self.seer_run.id
-        assert self.notebook.title_generation_status == "failed"
 
     def test_title_increments_the_notebook_version(self) -> None:
         self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE, title_generation_status="running")

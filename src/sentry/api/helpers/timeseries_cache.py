@@ -117,6 +117,7 @@ def merge_from_for_cached_series(
         return None
 
     if complete_through is not None and rollup > 0:
+        sentry_sdk.set_attribute("query.cache.cutoff", "measured")
         for ts in cached_timestamps:
             if ts + rollup >= complete_through:
                 return ts
@@ -128,6 +129,7 @@ def merge_from_for_cached_series(
         refresh_count = max(3, math.ceil(INGESTION_DELAY / rollup) + 1)
     if len(cached_timestamps) <= refresh_count:
         return None
+    sentry_sdk.set_attribute("query.cache.cutoff", "fallback")
     return cached_timestamps[-refresh_count]
 
 
@@ -357,9 +359,16 @@ def store_complete_through(
         update_complete_through_cache(cache, complete_through)
 
 
+def record_refresh_buckets(filter_start: datetime, snuba_params: SnubaParams, rollup: int) -> None:
+    sentry_sdk.set_attribute(
+        "query.cache.refresh_buckets",
+        math.ceil((snuba_params.end_date - filter_start).total_seconds() / rollup),
+    )
+
+
 def read_timeseries_cache(
     *,
-    enabled: bool,
+    disabled_reason: str | None,
     request: Request,
     dataset: Any,
     rollup: int,
@@ -370,7 +379,10 @@ def read_timeseries_cache(
 ) -> TimeseriesCache:
     """Load a cached series when this query is allowed to use one."""
     loaded = TimeseriesCache()
-    if not enabled:
+    sentry_sdk.set_attribute("query.cache.top_events", "true" if top_events > 0 else "false")
+    if disabled_reason is not None:
+        sentry_sdk.set_attribute("query.cache.hit", "false")
+        sentry_sdk.set_attribute("query.cache.invalid_reason", disabled_reason)
         return loaded
 
     with traces.start_span("get_cache"):
@@ -410,6 +422,7 @@ def read_timeseries_cache(
             # range alone so Snuba keeps the same storage tier.
             sentry_sdk.set_attribute("query.cache.hit", "true")
             sentry_sdk.set_attribute("query.cache.truncated", "by_cache")
+            record_refresh_buckets(loaded.filter_start, snuba_params, rollup)
         else:
             sentry_sdk.set_attribute("query.cache.hit", "false")
             sentry_sdk.set_attribute("query.cache.truncated", "None")
@@ -508,6 +521,7 @@ def read_top_events_cache(
         series_cache.merge_from = int(filter_start.timestamp())
     sentry_sdk.set_attribute("query.cache.hit", "true")
     sentry_sdk.set_attribute("query.cache.truncated", "by_cache")
+    record_refresh_buckets(filter_start, snuba_params, rollup)
     return series_caches, filter_start
 
 

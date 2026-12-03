@@ -2760,6 +2760,34 @@ class OrganizationReleaseListEnvironmentsTest(APITestCase):
         )
         self.assert_releases(response, [self.release4, self.release5])
 
+    def test_stats_period(self) -> None:
+        response = self.get_success_response(self.org.slug, statsPeriod="1d")
+        self.assert_releases(response, [self.release4, self.release5])
+
+    def test_date_range_filters_on_date_created_inclusively(self) -> None:
+        # release3 was created on the 12th and released on the 15th.
+        response = self.get_success_response(
+            self.org.slug,
+            start=self.release3.date_added.isoformat(),
+            end=self.release1.date_added.isoformat(),
+        )
+        self.assert_releases(response, [self.release1, self.release3])
+
+    def test_stats_period_overrides_date_range(self) -> None:
+        response = self.get_success_response(
+            self.org.slug,
+            statsPeriod="1d",
+            start=self.release3.date_added.isoformat(),
+            end=self.release1.date_added.isoformat(),
+        )
+        self.assert_releases(response, [self.release4, self.release5])
+
+    def test_date_range_needs_start_and_end(self) -> None:
+        start = self.release3.date_added.isoformat()
+        self.get_error_response(self.org.slug, start=start, status_code=400)
+        self.get_error_response(self.org.slug, end=start, status_code=400)
+        self.get_error_response(self.org.slug, start=start, end=start, status_code=400)
+
     def test_invalid_date_range(self) -> None:
         self.get_error_response(self.org.slug, start="null", end="null", status_code=400)
 
