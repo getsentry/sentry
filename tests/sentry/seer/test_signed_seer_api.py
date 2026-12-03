@@ -1,10 +1,14 @@
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import MagicMock, Mock, patch
 
+import orjson
 import pytest
+import sentry_sdk
 from django.test import override_settings
+from sentry_sdk.types import Event
+from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 from urllib3 import HTTPConnectionPool, HTTPResponse
-from urllib3.exceptions import ReadTimeoutError
+from urllib3.exceptions import NewConnectionError, ReadTimeoutError
 
 from sentry.seer.signed_seer_api import (
     MissingViewerContextError,
@@ -25,6 +29,9 @@ from sentry.viewer_context import (
 REQUEST_BODY = b'{"b": 12, "thing": "thing"}'
 PATH = "/v0/some/url"
 DYNAMIC_PATH = "/v0/issues/similar-issues/grouping-record/delete/123456"
+TEST_KEY = "0123456789abcdef0123456789abcdef"
+VIEWER_CONTEXT_VALUE = "viewer-context-value"
+SIGNATURE_VALUE = "signature-value"
 
 
 def run_test_case(
@@ -220,6 +227,64 @@ def test_times_failed_request_with_error_status_class(mock_timing: MagicMock) ->
     assert tags["result"] == "failure"
 
 
+def capture_request_error() -> Event:
+    events: list[Event] = []
+    client = sentry_sdk.Client(
+        before_send=lambda event, _: events.append(event), default_integrations=False
+    )
+    pool = HTTPConnectionPool("localhost")
+    context = ViewerContext(actor=Actor(type=ActorType.USER, actor_id=1))
+    with sentry_sdk.new_scope() as scope, viewer_context_scope(context):
+        scope.set_client(client)
+        try:
+            make_signed_seer_api_request(pool, path=PATH, body=REQUEST_BODY, retries=0)
+        except BaseException as error:
+            sentry_sdk.capture_exception(error)
+
+    assert len(events) == 1
+    return events[0]
+
+
+def get_frame_functions(event: Event) -> set[str]:
+    return {
+        frame["function"]
+        for exception in event["exception"]["values"]
+        for frame in exception["stacktrace"]["frames"]
+    }
+
+
+@patch(
+    "sentry.seer.signed_seer_api.sign_with_seer_secret",
+    return_value={"Authorization": SIGNATURE_VALUE},
+)
+@patch(
+    "sentry.seer.signed_seer_api.encode_viewer_context",
+    return_value=VIEWER_CONTEXT_VALUE,
+)
+def test_failed_request_event_omits_headers(mock_encode: MagicMock, mock_sign: MagicMock) -> None:
+    error = NewConnectionError(Mock(), "failed")
+    with patch("urllib3.connection.HTTPConnection._new_conn", side_effect=error):
+        event = capture_request_error()
+
+    assert [value["type"] for value in event["exception"]["values"]] == [
+        "NewConnectionError",
+        "MaxRetryError",
+    ]
+    assert {"urlopen", "_send_output"} <= get_frame_functions(event)
+    serialized = orjson.dumps(event).decode()
+    assert VIEWER_CONTEXT_VALUE not in serialized
+    assert SIGNATURE_VALUE not in serialized
+
+
+@override_settings(SEER_API_SHARED_SECRET=TEST_KEY)
+@patch("jwt.algorithms.HMACAlgorithm.sign", side_effect=ProcessingDeadlineExceeded("deadline"))
+def test_failed_signing_event_omits_key(mock_sign: MagicMock) -> None:
+    event = capture_request_error()
+
+    assert "encode_jwt" in get_frame_functions(event)
+    assert TEST_KEY not in orjson.dumps(event).decode()
+
+
 def test_missing_viewer_context_does_not_send_request() -> None:
     pool = Mock(host="localhost", port=None, scheme="http")
 
@@ -247,24 +312,27 @@ def test_delete_grouping_records_uses_generic_metrics_endpoint(
     )
 
 
+@pytest.mark.parametrize("suffix", ["messages", "cancel"])
 @patch("sentry.seer.signed_seer_api.make_signed_seer_api_request")
-def test_agent_conversations_request_messages_path(mock_seer_request: MagicMock) -> None:
+def test_agent_conversations_request_path(
+    mock_seer_request: MagicMock, suffix: Literal["messages", "cancel"]
+) -> None:
     make_agent_conversations_request(
         "POST",
         "mini_assisted_query",
         "conv_1",
-        messages=True,
+        suffix=suffix,
         body={"a": 1},
         idempotency_key="key-1",
     )
 
     assert mock_seer_request.call_args.args[1] == (
-        "/v1/agents/mini_assisted_query/conversations/conv_1/messages/"
+        f"/v1/agents/mini_assisted_query/conversations/conv_1/{suffix}/"
     )
     assert mock_seer_request.call_args.kwargs["body"] == b'{"a":1}'
     assert mock_seer_request.call_args.kwargs["method"] == "POST"
     assert mock_seer_request.call_args.kwargs["metrics_endpoint"] == (
-        "/v1/agents/:agent/conversations/:conversation_id/messages/"
+        f"/v1/agents/:agent/conversations/:conversation_id/{suffix}/"
     )
     assert mock_seer_request.call_args.kwargs["extra_headers"] == {"Idempotency-Key": "key-1"}
 

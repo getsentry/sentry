@@ -21,7 +21,7 @@ from sentry.api.serializers.models.team import get_org_roles
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import NumericId, Slug, numeric_id, slug
 from sentry.app import env
-from sentry.auth.access import Access
+from sentry.auth.access import Access, ServiceAccountAccess
 from sentry.auth.principal import has_user
 from sentry.auth.superuser import is_active_superuser
 from sentry.conf.types.sentry_config import SentryMode
@@ -47,6 +47,7 @@ from sentry.release_health.base import CurrentAndPreviousCrashFreeRate
 from sentry.roles import organization_roles
 from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.types import SnubaParams
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.services.eventstore.models import DEFAULT_SUBJECT_TEMPLATE
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
@@ -117,9 +118,29 @@ def _get_team_memberships(
     )
 
 
-def get_access_by_project(
-    projects: Sequence[Project], user: User | RpcUser | AnonymousUser
+def _get_service_account_access_by_project(
+    projects: Sequence[Project], access: Access | None
 ) -> dict[Project, dict[str, object]]:
+    # A service account has no team memberships and open membership doesn't apply to it,
+    # so its access comes only from its own project links. Without its access to check,
+    # report no access rather than fall back to the rules for people.
+    result: dict[Project, dict[str, object]] = {}
+    for project in projects:
+        if isinstance(access, ServiceAccountAccess) and access.has_project_access(project):
+            result[project] = {"is_member": False, "has_access": True, "access": set(access.scopes)}
+        else:
+            result[project] = {"is_member": False, "has_access": False, "access": set()}
+    return result
+
+
+def get_access_by_project(
+    projects: Sequence[Project],
+    user: User | RpcUser | AnonymousUser,
+    access: Access | None = None,
+) -> dict[Project, dict[str, object]]:
+    if isinstance(user, ServiceAccountPrincipal):
+        return _get_service_account_access_by_project(projects, access)
+
     request = env.request
 
     project_teams = ProjectTeam.objects.filter(project__in=projects).values_list(
@@ -418,12 +439,13 @@ class ProjectSerializer(Serializer):
 
     def __init__(
         self,
-        environment_id: str | None = None,
+        environment_id: int | None = None,
         stats_period: str | None = None,
         expand: Iterable[str] | None = None,
         expand_context: Mapping[str, Any] | None = None,
         collapse: Iterable[str] | None = None,
         dataset: Any | None = None,
+        access: Access | None = None,
     ) -> None:
         if stats_period is not None:
             assert stats_period in STATS_PERIOD_CHOICES
@@ -438,6 +460,7 @@ class ProjectSerializer(Serializer):
         self.expand = expand
         self.expand_context = expand_context or {}
         self.collapse = collapse
+        self.access = access
 
     def _expand(self, key: str) -> bool:
         if self.expand is None:
@@ -501,7 +524,9 @@ class ProjectSerializer(Serializer):
             platforms_by_project[project_id].append(platform)
 
         with measure_span("access"):
-            result = get_access_by_project(item_list, user)
+            serialize_access = kwargs.get("access")
+            access = serialize_access if isinstance(serialize_access, Access) else self.access
+            result = get_access_by_project(item_list, user, access)
 
         with measure_span("features"):
             features_by_project = get_features_for_projects(
@@ -754,7 +779,7 @@ class ProjectWithOrganizationSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         orgs = {d["id"]: d for d in serialize(list({i.organization for i in item_list}), user)}
         for item in item_list:
@@ -793,7 +818,7 @@ class ProjectWithTeamSerializer(ProjectSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         project_teams = list(
             ProjectTeam.objects.filter(project__in=item_list).select_related("team")
@@ -873,10 +898,6 @@ class _DeployDict(TypedDict):
 
 
 class ProjectSummarySerializer(ProjectWithTeamSerializer):
-    def __init__(self, access: Access | None = None, **kwargs: Any) -> None:
-        self.access = access
-        super().__init__(**kwargs)
-
     def get_deploys_by_project(
         self, item_list: Sequence[Project]
     ) -> dict[int, dict[str, _DeployDict]]:
@@ -927,7 +948,7 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         projects_with_user_reports = set(
             UserReport.objects.filter(project_id__in=[item.id for item in item_list]).values_list(
@@ -1316,13 +1337,21 @@ class DetailedProjectResponse(ProjectWithTeamResponseDict):
             ),
         ]
     ]
+    impactAssessmentProjectContext: NotRequired[
+        Annotated[
+            str | None,
+            ApiDescription(
+                "Customer-provided guidance about the project's user-facing purpose. Only included when the organization has Impact Assessment access"
+            ),
+        ]
+    ]
 
 
 class DetailedProjectSerializer(ProjectWithTeamSerializer):
     def get_attrs(
         self, item_list: Sequence[Project], user: User | RpcUser | AnonymousUser, **kwargs: object
     ) -> dict[Project, dict[str, object]]:
-        attrs = super().get_attrs(item_list, user)
+        attrs = super().get_attrs(item_list, user, **kwargs)
 
         queryset = ProjectOption.objects.filter(project__in=item_list, key__in=OPTION_KEYS)
         options_by_project: dict[int, dict[str, object]] = defaultdict(dict)
@@ -1486,6 +1515,11 @@ class DetailedProjectSerializer(ProjectWithTeamSerializer):
         if has_tempest_access(obj.organization):
             data["tempestFetchScreenshots"] = attrs["options"].get(
                 "sentry:tempest_fetch_screenshots", False
+            )
+
+        if features.has("organizations:seer-impact-assessment", obj.organization):
+            data["impactAssessmentProjectContext"] = attrs["options"].get(
+                "sentry:impact_assessment_project_context"
             )
 
         return data

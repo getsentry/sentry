@@ -5,26 +5,10 @@ const isProductionMode = process.argv.includes('--production');
 const productionEntryPoints = [
   // scraps has all index.tsx file as separate entry points
   'components/core/*/index.tsx',
-  // Build entry points that are not package entry points.
-  'utils/setupStatics.tsx',
-  'serviceWorker/worker/worker.ts',
   // very dynamically imported
   'gettingStartedDocs/**/*.{js,ts,tsx}',
-  // --- we should be able to get rid of those: ---
-  // TODO: Remove when wired into Seer Explorer
-  'components/core/chat/thinkingBlock.tsx',
-  'components/core/chat/toolCall.tsx',
-  // todo find out how chartcuterie works
-  'chartcuterie/**/*.{js,ts,tsx}',
-  // TODO: Remove when the autofixRef embed consumes it (#122099)
-  'components/seer/autofixChatContext.tsx',
-  // TODO: Remove when the Seer credit gates consume it (#129563, #129565)
-  'utils/seer/useSeerCreditCheck.tsx',
-  // TODO: Remove when the Seer credit gates render it (#129563, #129565)
-  'components/seer/outOfCredits/seerOutOfCreditsCta.tsx',
-  'components/brandPageLayout/**/*.{ts,tsx}',
-  // React authentication routes are discovered dynamically by the frontend route registry
-  'views/authV2/authLogin/**/*.{ts,tsx}',
+  // entry point used from build-chartcuterie.ts
+  'chartcuterie/config.tsx',
 ];
 
 // Scoped configs reuse the test package's dependencies. Parse the shared config
@@ -131,8 +115,9 @@ const config: KnipConfig = {
       oxlint: scopedOxlint,
       // Component docs are rendered by the app's story viewer, so their demos
       // can use app dependencies that the package does not ship with.
-      entry: ['src/**/*.mdx'],
-      ignoreDependencies: ['nuqs'],
+      // scripts/buildRegistry.mjs writes registry.json from generateShadcnRegistry.
+      entry: ['src/**/*.mdx', 'src/shadcn/index.ts', 'src/shadcn/ui/*.tsx'],
+      ignoreDependencies: ['nuqs', 'react-router'],
       project: [
         '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,mdx}!',
         // Test helpers and package verification scripts are not production code.

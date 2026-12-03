@@ -1,13 +1,14 @@
 import {useMemo} from 'react';
-import {useTheme, type Theme} from '@emotion/react';
+import type {Theme} from '@emotion/react';
 import type {CustomSeriesRenderItem} from 'echarts';
 import sortedLastIndex from 'lodash/sortedLastIndex';
 
 import {Stack} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
-  ANNOTATION_KIND_LABELS,
-  ANNOTATION_KINDS,
+  ANNOTATION_CATEGORIES,
+  annotationCategoriesIn,
 } from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {defined} from 'sentry/utils/defined';
@@ -62,7 +63,7 @@ function annotationBandRenderItem(
     const children: BandElement[] = [...bucketHighlight(slot, params, theme)];
     if (bucket.items.length > 0) {
       children.push(
-        bandPill(range, y, theme.tokens.graphics.accent.vibrant, {
+        bandPill(range, y, theme.tokens.graphics.neutral.vibrant, {
           opacity: bucket.opacity,
         })
       );
@@ -117,7 +118,7 @@ interface UseAnnotationBandParams {
   buckets: BandBucket[];
   barsPerBucket?: number;
   items?: readonly AnnotationItem[];
-  onClick?: (items: AnnotationItem[]) => void;
+  onClick?: (bucket: AnnotationBucket) => void;
 }
 
 /**
@@ -131,7 +132,7 @@ export function useAnnotationBand({
   items,
   onClick,
 }: UseAnnotationBandParams): ChartBand | null {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return useMemo(() => {
     const annotationBuckets = withEarlierRanges(
@@ -154,8 +155,8 @@ export function useAnnotationBand({
       value: [bucket.start, 0],
     }));
 
-    const kindsInBand = ANNOTATION_KINDS.filter(kind =>
-      bucketsWithItems.some(bucket => bucket.items.some(item => item.kind === kind))
+    const categoriesInBand = annotationCategoriesIn(
+      bucketsWithItems.flatMap(bucket => bucket.items)
     );
     const starts = annotationBuckets.map(bucket => bucket.start);
     const bucketsByStart = new Map(
@@ -171,18 +172,18 @@ export function useAnnotationBand({
       onClick: start => {
         const bucket = bucketsByStart.get(start);
         if (bucket) {
-          onClick?.(bucket.items);
+          onClick?.(bucket);
         }
       },
       tooltipSection: hovered => {
         const itemsInHovered = itemsInRange(annotationBuckets, starts, hovered);
         return itemsInHovered ? (
           <Stack as="section" gap="md" padding="lg 0">
-            {kindsInBand.map(kind => (
+            {categoriesInBand.map(category => (
               <ChartBandTooltipHeading
-                key={kind}
-                label={ANNOTATION_KIND_LABELS[kind]}
-                value={itemsInHovered.filter(item => item.kind === kind).length}
+                key={category}
+                label={ANNOTATION_CATEGORIES[category].label}
+                value={itemsInHovered.filter(item => item.category === category).length}
                 padding="0 xl"
               />
             ))}
@@ -194,7 +195,7 @@ export function useAnnotationBand({
         renderItem: annotationBandRenderItem(data, barInterval, bandOffset, theme),
         name: ANNOTATION_BAND_SERIES_ID,
         data,
-        color: theme.tokens.graphics.accent.vibrant,
+        color: theme.tokens.graphics.neutral.vibrant,
         animation: false,
         legendHoverLink: false,
       }),

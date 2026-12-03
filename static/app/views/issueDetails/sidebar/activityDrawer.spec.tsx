@@ -38,7 +38,10 @@ describe('ActivityDrawer', () => {
       </GroupIdProvider>,
       {
         initialRouterConfig: {
-          location: {pathname: '/organizations/org-slug/issues/1337/activity/'},
+          location: {
+            pathname: '/organizations/org-slug/issues/1337/',
+            query: {drawer: 'activity'},
+          },
         },
       }
     );

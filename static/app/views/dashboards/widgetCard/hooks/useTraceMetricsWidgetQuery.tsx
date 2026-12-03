@@ -14,6 +14,7 @@ import {
 import type {DiscoverQueryRequestParams} from 'sentry/utils/discover/genericDiscoverQuery';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {decodeSorts} from 'sentry/utils/queryString';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import type {
   HeatmapWidgetQueryParams,
   WidgetQueryParams,
@@ -64,6 +65,7 @@ export function useTraceMetricsSeriesQuery(
   } = params;
 
   const {queue} = useWidgetQueryQueue();
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.TRACEMETRICS);
 
   const filteredWidget = useMemo(
     () =>
@@ -88,6 +90,7 @@ export function useTraceMetricsSeriesQuery(
             referrer: getReferrer(filteredWidget.displayType),
             widgetInterval,
             sampling: samplingMode,
+            skipCache,
           }
         ),
       })

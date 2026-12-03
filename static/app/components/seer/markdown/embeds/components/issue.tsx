@@ -1,7 +1,8 @@
 import {lazy, useMemo} from 'react';
-import {IconIssues} from '@sentry/icons/issues';
 
 import {LazyLoad} from 'sentry/components/lazyLoad';
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 
@@ -52,7 +53,7 @@ function IssueLink({format, id, shortId}: IssueEmbedProps & ResourceLinkFormatPr
   return (
     <ResourceLink
       format={format}
-      icon={IconIssues}
+      icon={SEER_EMBED_ICONS.issue}
       href={getIssueHref(id)}
       title={getIssueTitle({id, shortId})}
     />
@@ -69,7 +70,13 @@ function issueQuery({id, shortId}: IssueEmbedProps) {
 
 function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
   const queryParams = useMemo(
-    () => ({query: issueQuery({id, shortId}), limit: '1'}),
+    () => ({
+      query: issueQuery({id, shortId}),
+      // Without a project the endpoint searches only the viewer's team
+      // projects, so an issue in any other project would render as empty.
+      project: ALL_ACCESS_PROJECTS,
+      limit: '1',
+    }),
     [id, shortId]
   );
 
@@ -78,7 +85,7 @@ function SingleIssueBlock({id, shortId}: IssueEmbedProps) {
     // behind a closed panel.
     <SeerEmbedBlock
       href={getIssueHref(id)}
-      icon={IconIssues}
+      icon={SEER_EMBED_ICONS.issue}
       linkLabel={t('View Issue')}
       padding="0"
       testId="seer-issue-embed"

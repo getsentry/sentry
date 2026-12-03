@@ -41,6 +41,15 @@ MARKED = textwrap.dedent(
 
     def test_unmarked():
         pass
+
+    @pytest.mark.snuba_ci
+    class Base:
+        def test_inherited(self):
+            pass
+
+    class TestChild(Base):
+        def test_own(self):
+            pass
     """
 )
 
@@ -72,11 +81,25 @@ def _collect(project: Path, command: list[str], env: dict[str, str]) -> Counter[
     return Counter(line for line in proc.stdout.splitlines() if "::" in line)
 
 
-def test_filtered_run_spreads_selected_tests_over_every_shard(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "plan_env",
+    [
+        # Every shard collects everything and keeps its hash share.
+        {},
+        # Every shard collects only its planned files, and test_marked0.py is
+        # heavy enough to be split across shards.
+        {"PYTEST_SELECTED_FILTERED_PLAN": "1"},
+    ],
+)
+def test_filtered_run_spreads_selected_tests_over_every_shard(
+    tmp_path: Path, plan_env: dict[str, str]
+) -> None:
     files = {
         "conftest.py": "from sentry.testutils.pytest.sentry import pytest_collection_modifyitems, pytest_ignore_collect  # noqa: F401\n",
         "pytest.ini": "[pytest]\nmarkers =\n    snuba_ci\n",
-        "durations.json": json.dumps({"seconds_per_test": 0.1, "files": {}}),
+        "durations.json": json.dumps(
+            {"seconds_per_test": 0.1, "files": {"tests/test_marked0.py": 10.0}}
+        ),
         **{f"tests/test_marked{i}.py": MARKED for i in range(2)},
         **{f"tests/test_plain{i}.py": "def test_p():\n    pass\n" for i in range(12)},
     }
@@ -94,9 +117,13 @@ def test_filtered_run_spreads_selected_tests_over_every_shard(tmp_path: Path) ->
                 "TOTAL_TEST_GROUPS": str(SHARDS),
                 "TEST_GROUP": str(group),
                 "TEST_GROUP_STRATEGY": "roundrobin",
+                **plan_env,
             },
         )
-    assert len(unsharded) == 20
+        planned = (tmp_path / ".artifacts" / f"full-tests.shard-{group}.txt").is_file()
+        assert planned == bool(plan_env)
+    # 10 parametrized and 2 inherited marked tests in each of 2 files.
+    assert len(unsharded) == 24
     assert sharded == unsharded
 
 

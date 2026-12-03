@@ -1,6 +1,5 @@
-import {useTheme} from '@emotion/react';
-
 import {getDuration} from '@sentry/scraps/duration';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {AreaChart} from 'sentry/components/charts/areaChart';
 import {axisLabelFormatter, getDurationUnit} from 'sentry/utils/discover/charts';
@@ -8,7 +7,7 @@ import {axisLabelFormatter, getDurationUnit} from 'sentry/utils/discover/charts'
 type Props = React.ComponentPropsWithoutRef<typeof AreaChart>;
 
 export function Chart(props: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   const durationUnit = getDurationUnit(props.series);
 

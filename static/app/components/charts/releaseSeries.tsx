@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import type {Query} from 'history';
 import memoize from 'lodash/memoize';
 import partition from 'lodash/partition';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Client} from 'sentry/api';
@@ -188,7 +188,7 @@ export function useReleaseSeries({
 }: UseReleaseSeriesProps): ReleaseSeriesState {
   const api = useApi();
   const organization = useOrganization();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -250,7 +250,8 @@ export function useReleaseSeries({
   const releaseSeries = useMemo(
     () =>
       releases
-        ? buildReleaseSeries({
+        ? // oxlint-disable-next-line react/refs
+          buildReleaseSeries({
             releases,
             emphasizeReleases,
             color: theme.tokens.dataviz.semantic.release,
@@ -286,6 +287,7 @@ export function useReleaseSeries({
           const getReleases = memoized
             ? getOrganizationReleasesMemoized
             : getOrganizationReleases;
+          // oxlint-disable-next-line react/exhaustive-effect-dependencies
           const [newReleases, , resp] = await getReleases(api, organization, conditions);
           allReleases.push(...newReleases);
           if (!cancelled) {

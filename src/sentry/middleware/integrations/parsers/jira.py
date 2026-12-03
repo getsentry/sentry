@@ -12,10 +12,8 @@ from sentry.constants import ObjectStatus
 from sentry.hybridcloud.outbox.category import WebhookProviderIdentifier
 from sentry.integrations.jira.endpoints import JiraDescriptorEndpoint, JiraSearchEndpoint
 from sentry.integrations.jira.forge.invocation_token import (
-    ForgeInvocationTokenError,
-    ForgeSigningKeysUnavailableError,
-    jira_cloud_id,
-    verify_forge_request,
+    ForgeRequestError,
+    authenticate_forge_request,
 )
 from sentry.integrations.jira.views import (
     JiraConfigureRedirectView,
@@ -26,6 +24,7 @@ from sentry.integrations.jira.views.sentry_issue_details import JiraSentryIssueD
 from sentry.integrations.jira.webhooks import (
     JiraForgeConfigureLinkWebhook,
     JiraForgeInstallationWebhook,
+    JiraForgeIssuePanelWebhook,
     JiraForgeIssueUpdatedWebhook,
     JiraIssueUpdatedWebhook,
     JiraSentryInstalledWebhook,
@@ -56,6 +55,7 @@ class JiraRequestParser(BaseRequestParser):
         JiraDescriptorEndpoint,
         JiraForgeConfigureLinkWebhook,
         JiraForgeInstallationWebhook,
+        JiraForgeIssuePanelWebhook,
         JiraSentryInstallationView,
         JiraSentryInstalledWebhook,
         JiraSentryUninstalledWebhook,
@@ -119,17 +119,11 @@ class JiraRequestParser(BaseRequestParser):
             return shed_response
 
         try:
-            invocation = verify_forge_request(self.request)
-        except ForgeSigningKeysUnavailableError:
-            return HttpResponse(status=503)
-        except ForgeInvocationTokenError:
-            return HttpResponse(status=401)
-        if invocation.module_key != FORGE_ISSUE_UPDATED_MODULE_KEY:
-            return HttpResponse(status=403)
-
-        cloud_id = jira_cloud_id(invocation)
-        if cloud_id is None:
-            return HttpResponse(status=400)
+            invocation, cloud_id = authenticate_forge_request(
+                self.request, module_key=FORGE_ISSUE_UPDATED_MODULE_KEY
+            )
+        except ForgeRequestError as e:
+            return HttpResponse(status=e.status)
 
         # Forge sends every issue edit, and most change nothing Sentry syncs.
         if not has_applied_change(self.get_request_body()):

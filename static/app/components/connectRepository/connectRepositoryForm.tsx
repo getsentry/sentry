@@ -8,6 +8,7 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
+import {RepoAccessHint} from 'sentry/components/repositories/repoAccessHint';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -31,7 +32,7 @@ import {hasExactDuplicate} from './warnings';
 function PathsPlaceholder() {
   return (
     <Container
-      border="secondary"
+      borderColor="secondary"
       radius="md"
       padding="2xl"
       style={{borderStyle: 'dashed'}}
@@ -87,18 +88,21 @@ export function ConnectRepositoryForm({
   });
 
   const intro = (
-    <Text as="p">
-      {tct(
-        'Link a repo to [project] so an error can take you straight to the line of code that caused it.',
-        {
-          project: (
-            <Text as="span" bold>
-              {project.slug}
-            </Text>
-          ),
-        }
-      )}
-    </Text>
+    <Stack gap="xs">
+      <Text as="p">
+        {tct(
+          'Link a repo to [project] so an error can take you straight to the line of code that caused it.',
+          {
+            project: (
+              <Text as="span" bold>
+                {project.slug}
+              </Text>
+            ),
+          }
+        )}
+      </Text>
+      <RepoAccessHint />
+    </Stack>
   );
 
   const existingMappings = codeMappings.filter(
@@ -142,7 +146,6 @@ export function ConnectRepositoryForm({
       placeholder={t('Search repositories')}
       isLoading={isReposPending}
       searchable
-      virtualized
     />
   );
 

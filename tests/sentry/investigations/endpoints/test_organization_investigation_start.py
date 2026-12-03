@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from typing import Any
 from unittest import mock
+from uuid import UUID, uuid5
 
 import orjson
 from django.test import override_settings
@@ -8,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from drf_spectacular.settings import patched_settings
 from openapi_schema_validator import OAS30Validator
+from rest_framework.response import Response
 from sentry_protos.taskbroker.v1.taskbroker_pb2 import TaskActivation
 from urllib3.response import HTTPResponse
 
@@ -16,8 +19,9 @@ from sentry.apidocs.hooks import CustomGenerator
 from sentry.investigations.apidocs import PRIVATE_SCHEMA_SETTINGS
 from sentry.investigations.contracts import OrchestrationProjectionSerializer
 from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.services.workflow_runtime import create_run
 from sentry.models.orgauthtoken import OrgAuthToken
-from sentry.notebooks.models import Notebook
+from sentry.notebooks.models import Notebook, NotebookWorkflowRun
 from sentry.silo.base import SiloMode
 from sentry.tasks.seer.investigation import dispatch_investigation_orchestration_create
 from sentry.taskworker.adapters import ViewerContextHook
@@ -50,6 +54,71 @@ class OrganizationInvestigationStartTest(APITestCase):
                 "notebook_id": investigation_id,
             },
         )
+
+    def test_manual_question_starts_the_shared_workflow(self) -> None:
+        source = {
+            "type": "manual",
+            "prompt": "Why did checkout requests slow down?",
+            "timeRange": {"start": "2026-01-01T10:00:00Z", "end": "2026-01-01T11:00:00Z"},
+            "seed": {"route": "/checkout"},
+        }
+        projects = [self.project.id]
+
+        def accept(method: str, path: str, *, operation: str, data: dict[str, Any]) -> Response:
+            assert (method, path, operation) == ("POST", "/runs", "runs")
+            assert data["workflow"] == "breached_metrics"
+            notebook_id = data["input"]["notebookId"]
+            assert data["input"] == {**source, "projectIds": projects, "notebookId": notebook_id}
+            run_id = str(uuid5(UUID(data["requestId"]), str(self.organization.id)))
+            create_run(
+                self.organization,
+                {
+                    "id": run_id,
+                    "request_id": data["requestId"],
+                    "workflow_id": run_id,
+                    "organization_id": self.organization.id,
+                    "execution_identity": {
+                        "actor_type": "user",
+                        "actor_id": self.user.id,
+                        "organization_id": self.organization.id,
+                    },
+                    "input": data["input"],
+                    "max_attempts": 1,
+                    "status": "running",
+                },
+                {"name": data["workflow"], "notebook": True},
+                [],
+                {"notebookId": notebook_id, "projectIds": projects},
+            )
+            return Response({"id": run_id, "notebook": True})
+
+        with mock.patch(
+            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request",
+            side_effect=accept,
+        ):
+            response = self.client.post(
+                self.start_url + "?version=2",
+                {"source": source, "projectIds": projects},
+                format="json",
+            )
+        assert response.status_code == 201, response.data
+        binding = NotebookWorkflowRun.objects.get(notebook_id=response.data["id"])
+        assert binding.notebook.source == source
+        assert not binding.preserve_title
+        assert "workflowLaunch" not in response.data
+        assert not InvestigationOrchestrationRun.objects.filter(
+            investigation=binding.notebook
+        ).exists()
+
+    def test_manual_workflow_requires_a_question_before_creating_notebook(self) -> None:
+        response = self.client.post(
+            self.start_url + "?version=2",
+            {"source": {"type": "manual", "prompt": "   "}},
+            format="json",
+        )
+        assert response.status_code == 400
+        assert "prompt" in response.data["source"]
+        assert not Notebook.objects.filter(organization=self.organization).exists()
 
     def test_requires_a_source(self) -> None:
         response = self.client.post(self.start_url, data={"title": "No source"}, format="json")

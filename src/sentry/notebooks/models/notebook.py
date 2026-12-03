@@ -8,6 +8,7 @@ from django.db.models import Q
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import FlexibleForeignKey, cell_silo_model, sane_repr
 from sentry.db.models.base import DefaultFieldsModel
+from sentry.db.models.creator_reference import CreatorReferenceModel, single_creator_constraint
 from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.viewer_context import ActorId, actor_id_from_references
@@ -44,6 +45,33 @@ class NotebookProject(DefaultFieldsModel):
         ]
 
 
+class WorkflowEvidenceScope(models.TextChoices):
+    NONE = "none"
+    PROJECTS = "projects"
+    ORGANIZATION = "organization"
+
+
+@cell_silo_model
+class NotebookEvidenceProject(DefaultFieldsModel):
+    """A project whose evidence was published in this notebook."""
+
+    __relocation_scope__ = RelocationScope.Excluded
+
+    notebook = FlexibleForeignKey(
+        "notebooks.Notebook", on_delete=models.CASCADE, related_name="evidence_project_links"
+    )
+    # Retain the link when a project disappears: its evidence is still in the notebook.
+    project = FlexibleForeignKey("sentry.Project", null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        app_label = "notebooks"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["notebook", "project"], name="notebook_unique_evidence_project"
+            )
+        ]
+
+
 @cell_silo_model
 class NotebookFavoriteUser(DefaultFieldsModel):
     __relocation_scope__ = RelocationScope.Excluded
@@ -64,21 +92,24 @@ class NotebookFavoriteUser(DefaultFieldsModel):
 
 
 @cell_silo_model
-class Notebook(DefaultFieldsModel):
+class Notebook(CreatorReferenceModel, DefaultFieldsModel):
     """An organization-visible notebook, written by people or by a Seer producer."""
 
     __relocation_scope__ = RelocationScope.Excluded
 
     organization = FlexibleForeignKey("sentry.Organization", on_delete=models.CASCADE)
-    created_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
-    created_by_service_account_id = HybridCloudForeignKey(
-        "service_accounts.ServiceAccount", null=True, on_delete="SET_NULL"
-    )
-    created_by_org_auth_token_id = HybridCloudForeignKey(
-        "sentry.OrgAuthToken", null=True, on_delete="SET_NULL"
-    )
 
     title = models.CharField(max_length=255)
+    # The Sentry launch attempt, until Seer commits the workflow and its notebook binding.
+    workflow_launch: models.Field[dict[str, Any] | None, dict[str, Any] | None] = models.JSONField(
+        null=True
+    )
+    workflow_evidence_scope = models.CharField(
+        max_length=16,
+        choices=WorkflowEvidenceScope.choices,
+        default=WorkflowEvidenceScope.NONE,
+        db_default=WorkflowEvidenceScope.NONE,
+    )
     status = models.CharField(
         max_length=32,
         choices=NotebookStatus.choices,
@@ -121,15 +152,7 @@ class Notebook(DefaultFieldsModel):
         db_table = "notebooks_notebook"
         constraints = [
             # At most one creator column is set.
-            models.CheckConstraint(
-                condition=(
-                    Q(created_by_service_account_id__isnull=True)
-                    & Q(created_by_org_auth_token_id__isnull=True)
-                )
-                | (Q(created_by_id__isnull=True) & Q(created_by_org_auth_token_id__isnull=True))
-                | (Q(created_by_id__isnull=True) & Q(created_by_service_account_id__isnull=True)),
-                name="notebook_creator_reference_shape",
-            ),
+            single_creator_constraint("notebook_creator_reference_shape"),
             models.CheckConstraint(
                 condition=(
                     Q(
@@ -166,8 +189,49 @@ class Notebook(DefaultFieldsModel):
             user_id=self.created_by_id, service_account_id=self.created_by_service_account_id
         )
 
+    def workflow_evidence_project_ids(self) -> list[int] | None:
+        """None means no workflow evidence; an empty list requires access to all projects."""
+        if self.workflow_evidence_scope == WorkflowEvidenceScope.NONE:
+            return None
+        if self.workflow_evidence_scope == WorkflowEvidenceScope.ORGANIZATION:
+            return []
+        ids: list[int | None] = list(
+            self.evidence_project_links.values_list("project_id", flat=True)
+        )
+        projects = []
+        for project_id in ids:
+            if project_id is None:
+                return []
+            projects.append(project_id)
+        return projects
+
     def get_absolute_url(self) -> str:
         organization = self.organization
         return organization.absolute_url(
             f"/organizations/{organization.slug}/seer/investigations/{self.id}/"
         )
+
+
+@cell_silo_model
+class NotebookWorkflowRun(DefaultFieldsModel):
+    """One durable notebook destination per workflow execution within an organization."""
+
+    __relocation_scope__ = RelocationScope.Excluded
+
+    organization = FlexibleForeignKey("sentry.Organization", on_delete=models.CASCADE)
+    run_id = models.UUIDField()
+    notebook = FlexibleForeignKey(Notebook, on_delete=models.CASCADE)
+    writer_run = FlexibleForeignKey("seer.SeerRun", null=True, on_delete=models.SET_NULL)
+    preserve_title = models.BooleanField(default=False, db_default=False)
+    # Each finalizer acknowledges the same snapshot independently.
+    delivered: models.Field[dict[str, str], dict[str, str]] = models.JSONField(
+        default=dict, db_default={}
+    )
+
+    class Meta:
+        app_label = "notebooks"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("organization", "run_id"), name="notebook_unique_workflow_run"
+            )
+        ]

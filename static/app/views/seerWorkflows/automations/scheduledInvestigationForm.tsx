@@ -21,7 +21,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {timezoneOptions} from 'sentry/data/timezones';
-import {t, tct} from 'sentry/locale';
+import {t, tct, tn} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
@@ -29,6 +29,7 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
+import type {WorkflowCronSchedule} from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
   getAutomationsPath,
@@ -53,9 +54,10 @@ import {
 } from './serviceAccountAccess';
 
 /**
- * The most schedules one automation can run on
+ * The most schedules one automation can run on. The backend supports storing
+ * multiple crons but we simplify to 1 cron per config for now.
  */
-const MAX_SCHEDULES = 5;
+const MAX_SCHEDULES = 1;
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -65,6 +67,7 @@ const schema = z.object({
       z
         .string()
         .trim()
+        .max(64, t('A crontab schedule can be at most 64 characters.'))
         .refine(isValidCrontab, {
           message: t('Enter a valid crontab schedule, e.g. 0 0 * * *'),
         })
@@ -98,6 +101,24 @@ const schema = z.object({
  */
 const DEFAULT_CRONTAB = '0 0 * * *';
 
+const DEFAULT_TIMEZONE = 'UTC';
+
+/**
+ * The form's schedule fields for an automation's saved schedules. The form has one
+ * timezone for every crontab, so it uses the first schedule's. Returns undefined
+ * when there are no saved schedules.
+ */
+function getSavedSchedule(cronSchedules: WorkflowCronSchedule[] | null) {
+  const [first] = cronSchedules ?? [];
+  if (!cronSchedules || !first) {
+    return;
+  }
+  return {
+    crontabs: cronSchedules.slice(0, MAX_SCHEDULES).map(schedule => schedule.crontab),
+    timezone: first.timezone,
+  };
+}
+
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 
 /**
@@ -127,6 +148,10 @@ export function ScheduledInvestigationForm(
           allProjects: hasAllProjectsAccess,
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
         };
+
+  // Nothing is saved yet when creating
+  const savedSchedule =
+    props.mode === 'edit' ? getSavedSchedule(props.config.cronSchedules) : undefined;
 
   // Keeps a saved environment outside the presets selectable
   const currEnvironment =
@@ -191,8 +216,8 @@ export function ScheduledInvestigationForm(
         props.mode === 'create'
           ? t('Scheduled Investigation')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
-      crontabs: [DEFAULT_CRONTAB],
-      timezone: 'UTC',
+      crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
+      timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
@@ -212,8 +237,9 @@ export function ScheduledInvestigationForm(
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
-            crontabs: value.crontabs,
-            timezone: value.timezone,
+            // Shows the schedules as they were saved
+            crontabs: getSavedSchedule(config.cronSchedules)?.crontabs ?? value.crontabs,
+            timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
             serviceAccountProjects: getServiceAccountProjectSelection(
@@ -347,7 +373,11 @@ export function ScheduledInvestigationForm(
                             disabled={readOnly || atMax}
                             tooltipProps={{
                               title: atMax
-                                ? t('You have reached the maximum number of crontabs.')
+                                ? tn(
+                                    'An automation can have up to %s crontab.',
+                                    'An automation can have up to %s crontabs.',
+                                    MAX_SCHEDULES
+                                  )
                                 : t('Add a crontab'),
                             }}
                             onClick={() => field.pushValue(DEFAULT_CRONTAB)}
@@ -482,7 +512,7 @@ export function ScheduledInvestigationForm(
                           </field.Layout.Stack>
                         )}
                       </form.AppField>
-                      <Container borderTop="primary" paddingTop="2xl">
+                      <Container borderTopColor="primary" paddingTop="2xl">
                         <form.AppField name="scopes">
                           {field => (
                             <field.Layout.Stack label={t('Permissions')}>

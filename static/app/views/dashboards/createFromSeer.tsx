@@ -19,6 +19,17 @@ import type {Widget} from './types';
 import {DashboardState} from './types';
 import {useSeerDashboardSession} from './useSeerDashboardSession';
 
+function reportWidgetError(seerRunId: number | null, error: WidgetError) {
+  Sentry.withScope(scope => {
+    scope.setFingerprint(['generated-dashboard-widget-query-error']);
+    scope.setTag('seer.run_id', seerRunId);
+    scope.setLevel('error');
+    Sentry.captureMessage('Generated dashboard widget query error', {
+      extra: {widget_title: error.widgetTitle, error_message: error.errorMessage},
+    });
+  });
+}
+
 export default function CreateFromSeer() {
   const organization = useOrganization();
   const [seerRunId] = useQueryState('seerRunId', parseAsInteger);
@@ -33,17 +44,27 @@ export default function CreateFromSeer() {
   const reportedWidgetErrors = useRef(new Set<string>());
   // Maps widget tempId to error message
   const widgetErrorsMap = useRef(new Map<string, WidgetError>());
+  // The completion hook can still reject the rendered dashboard and ask Seer for a
+  // fix, which replaces it. Hold widget errors until the session stays terminal
+  // through the post-complete poll so superseded dashboards are not reported.
+  const pendingWidgetErrors = useRef(new Map<string, WidgetError>());
+  const isSettledRef = useRef(false);
 
   const handleDashboardUpdate = useCallback(
     (data: {title: string; widgets: Widget[]}) => {
       const newDashboard = {...EMPTY_DASHBOARD, title: data.title, widgets: data.widgets};
       setDashboard(newDashboard);
       reportedWidgetErrors.current.clear();
+      pendingWidgetErrors.current.clear();
     },
     []
   );
 
   const handlePostCompletePollEnd = useCallback(() => {
+    isSettledRef.current = true;
+    pendingWidgetErrors.current.forEach(error => reportWidgetError(seerRunId, error));
+    pendingWidgetErrors.current.clear();
+
     if (!hasValidatedRef.current && hasSeenNonTerminalRef.current) {
       hasValidatedRef.current = true;
       validateDashboardAndRecordMetrics({
@@ -68,6 +89,8 @@ export default function CreateFromSeer() {
     if (sessionStatus !== null && !statusIsTerminal(sessionStatus)) {
       hasSeenNonTerminalRef.current = true;
       hasValidatedRef.current = false;
+      isSettledRef.current = false;
+      pendingWidgetErrors.current.clear();
     }
   }, [sessionStatus]);
 
@@ -78,21 +101,16 @@ export default function CreateFromSeer() {
         return;
       }
       reportedWidgetErrors.current.add(errorKey);
+      const error = {widgetTitle: widget.title, errorMessage};
       if (widget.tempId !== undefined) {
-        widgetErrorsMap.current.set(widget.tempId, {
-          widgetTitle: widget.title,
-          errorMessage,
-        });
+        widgetErrorsMap.current.set(widget.tempId, error);
       }
 
-      Sentry.withScope(scope => {
-        scope.setFingerprint(['generated-dashboard-widget-query-error']);
-        scope.setTag('seer.run_id', seerRunId);
-        scope.setLevel('error');
-        Sentry.captureMessage('Generated dashboard widget query error', {
-          extra: {widget_title: widget.title, error_message: errorMessage},
-        });
-      });
+      if (isSettledRef.current) {
+        reportWidgetError(seerRunId, error);
+      } else {
+        pendingWidgetErrors.current.set(errorKey, error);
+      }
     },
     [seerRunId]
   );
