@@ -132,6 +132,18 @@ describe('AvatarList', () => {
     expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
   });
 
+  it('shows no collapsed chip when total equals the loaded users', () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+    ];
+
+    render(<AvatarList users={users} total={2} />);
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+    expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
+  });
+
   it('ignores a total below the loaded count', () => {
     const users = [
       {...user, id: '1', name: 'AB'},

@@ -1066,6 +1066,24 @@ describe('EntityHeader', () => {
       expect(screen.getByText('Viewed by: Alice, Bob, and 1 other')).toBeInTheDocument();
     });
 
+    it('reads no extra count when total equals the loaded people', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+            ],
+            label: 'Viewed by',
+            total: 2,
+          }}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob')).toBeInTheDocument();
+    });
+
     it('counts the people who are not loaded in the overflow chip', () => {
       render(
         <EntityHeader
