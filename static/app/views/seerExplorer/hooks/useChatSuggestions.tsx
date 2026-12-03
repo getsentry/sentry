@@ -150,7 +150,15 @@ export function useChatSuggestions({
         },
       });
     },
-    enabled: enabled && hasLlmChatSuggestions && isPageReady && !hasTimedOut,
+    // isPageReady starts false on mount, and a query with no data refetches when
+    // enabled turns true, which retryOnMount doesn't prevent. Keep a failed query in
+    // its error state so reopening the panel doesn't flicker loading -> fallback.
+    enabled: ({state}) =>
+      enabled &&
+      hasLlmChatSuggestions &&
+      isPageReady &&
+      !hasTimedOut &&
+      state.status !== 'error',
     staleTime: 10 * 60 * 1000,
     retry: false,
   });

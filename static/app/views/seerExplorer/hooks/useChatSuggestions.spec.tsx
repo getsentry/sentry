@@ -19,7 +19,7 @@ import {
 } from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 
-import {useChatSuggestions} from './useChatSuggestions';
+import {useChatSuggestions, type ChatSuggestionsState} from './useChatSuggestions';
 
 const DEFAULT_FALLBACK_SUGGESTIONS = [
   {text: "Walk me through what's on my screen and what I can focus on next."},
@@ -189,6 +189,50 @@ describe('useChatSuggestions', () => {
         suggestions: DEFAULT_FALLBACK_SUGGESTIONS,
       })
     );
+  });
+
+  it('keeps fallback suggestions without refetching when remounted after a failure', async () => {
+    const request = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      statusCode: 502,
+      body: {detail: 'Failed to generate suggestions'},
+    });
+
+    // Toggles the hook inside the providers, so the query cache survives the remount.
+    const mountControl = {setIsMounted: (_isMounted: boolean) => {}};
+    function RemountableWrapper({children}: {children?: ReactNode}) {
+      const [isMounted, setIsMounted] = useState(true);
+      useEffect(() => {
+        mountControl.setIsMounted = setIsMounted;
+      }, []);
+      return <LLMContextProvider>{isMounted && children}</LLMContextProvider>;
+    }
+
+    const states: ChatSuggestionsState[] = [];
+    const {result} = renderHookWithProviders(
+      () => {
+        const state = useChatSuggestions({enabled: true, allowStructuredContext: false});
+        states.push(state);
+        return state;
+      },
+      {organization, additionalWrapper: RemountableWrapper}
+    );
+
+    const fallbackState = {
+      isLoading: false,
+      source: 'fallback',
+      suggestions: DEFAULT_FALLBACK_SUGGESTIONS,
+    };
+    await waitFor(() => expect(result.current).toEqual(fallbackState));
+
+    act(() => mountControl.setIsMounted(false));
+    states.length = 0;
+    act(() => mountControl.setIsMounted(true));
+
+    await waitFor(() => expect(result.current).toEqual(fallbackState));
+    expect(states).not.toContainEqual({isLoading: true});
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   describe('timeout', () => {
