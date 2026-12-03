@@ -804,4 +804,3 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
             user_id=acting_user_id(request.user),
             data=issue_information,
         )
-

@@ -33,8 +33,6 @@ from sentry.shared_integrations.exceptions import (
 )
 from sentry.silo.base import all_silo_function
 from sentry.users.models.identity import Identity
-from sentry.users.models.user import User
-from sentry.users.services.user.model import RpcUser
 from sentry.utils.http import absolute_uri
 from sentry.utils.strings import truncatechars
 
@@ -252,12 +250,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
 
         return [repo_field, *fields, assignee_field, label_field]
 
-    def create_issue(
-        self,
-        data: Mapping[str, Any],
-        user: User | RpcUser | None = None,
-        **kwargs: Any,
-    ) -> Mapping[str, Any]:
+    def create_issue(self, data: Mapping[str, Any], **kwargs: Any) -> Mapping[str, Any]:
         client = self.get_client()
         repo = data.get("repo")
         if not repo:
@@ -282,6 +275,7 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             raise IntegrationFormError({"description": "Description is required"})
 
         body = data["description"]
+        user = kwargs.get("user")
         if user is not None and user.name.strip():
             body += f"\n\n*Created by Sentry on behalf of {user.name.strip()}*"
 
@@ -467,4 +461,3 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
             self.raise_error(e)
 
         return tuple((label["name"], label["name"]) for label in response)
-

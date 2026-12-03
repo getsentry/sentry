@@ -1035,4 +1035,3 @@ def _get_link_header(api_url: str, page: int, per_page_limit: int, pages: int) -
         list_of_links.append(prev_link)
 
     return ", ".join(list_of_links) if len(list_of_links) > 0 else ""
-

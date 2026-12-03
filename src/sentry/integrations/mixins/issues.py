@@ -35,7 +35,6 @@ from sentry.models.project import Project
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.shared_integrations.exceptions import IntegrationError, IntegrationFormError
 from sentry.silo.base import all_silo_function, cell_silo_function
-from sentry.users.models.user import User
 from sentry.users.services.user import RpcUser
 from sentry.users.services.user_option import get_option_from_list, user_option_service
 
@@ -315,9 +314,7 @@ class IssueBasicIntegration(IntegrationInstallation, ABC):
         return {**project_defaults, **user_defaults}
 
     @abstractmethod
-    def create_issue(
-        self, data: IssuePayload, user: User | RpcUser | None = None, **kwargs: object
-    ) -> IssuePayload:
+    def create_issue(self, data: IssuePayload, **kwargs: object) -> IssuePayload:
         """
         Create an issue via the provider's API and return the issue key,
         title and description.
@@ -325,11 +322,7 @@ class IssueBasicIntegration(IntegrationInstallation, ABC):
         Should also handle API client exceptions and reraise as an
         IntegrationError (using the `message_from_error` helper).
 
-        :param user: The Sentry user creating the issue, when known. Providers
-            may use it for attribution (e.g. appending a "Created by" line
-            to the issue body). None for automated (rule-triggered) creation.
-
-        >>> def create_issue(self, data, user=None, **kwargs):
+        >>> def create_issue(self, data, **kwargs):
         >>>     resp = self.get_client().create_issue(data)
         >>>     return {
         >>>         'key': resp['id'],
@@ -553,4 +546,3 @@ class IssueSyncIntegration(IssueBasicIntegration, ABC):
         Migrate the corresponding plugin's issues to the integration and disable the plugins.
         """
         pass
-
