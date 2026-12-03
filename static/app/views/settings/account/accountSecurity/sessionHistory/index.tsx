@@ -51,7 +51,7 @@ export default function SessionHistory() {
     <SentryDocumentTitle title={t('Session History')}>
       <SettingsPageHeader title={t('Security')} />
       <TabsContainer>
-        <LinkTabs value={activeTab}>
+        <LinkTabs aria-label={t('Account security')} value={activeTab}>
           {({TabList}) => (
             <TabList>
               <TabList.Item key="settings" to={routePrefix}>

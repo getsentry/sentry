@@ -425,7 +425,7 @@ def apply_filters(
                             Exists(
                                 approval_base_qs.filter(
                                     approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-                                ).exclude(extras__auto_approval=True)
+                                ).exclude(extras__contains={"auto_approval": True})
                             )
                         )
                     )

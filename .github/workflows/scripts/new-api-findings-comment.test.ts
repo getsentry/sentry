@@ -18,10 +18,12 @@ const FINDING = {
   rule: 'S026',
   title: 'Params read straight off the request',
   fix: 'Read them through a serializer.',
+  docs_url: 'https://develop.sentry.dev/backend/api/public/',
   publish_status: 'public',
 };
 
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
+const FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
 
 function writeFindings(findings: unknown): string {
   const findingsPath = join(mkdtempSync(join(tmpdir(), 'api-findings-')), 'out.json');
@@ -35,11 +37,7 @@ async function run(
   comments: Array<{id: number; body: string}> = [],
   checkFailed = false
 ) {
-  const calls = {
-    create: [] as CommentCall[],
-    update: [] as CommentCall[],
-    delete: [] as CommentCall[],
-  };
+  const calls = {create: [] as CommentCall[], update: [] as CommentCall[]};
   const github = {
     rest: {
       issues: {
@@ -49,9 +47,6 @@ async function run(
         },
         updateComment: async (params: CommentCall) => {
           calls.update.push(params);
-        },
-        deleteComment: async (params: CommentCall) => {
-          calls.delete.push(params);
         },
       },
     },
@@ -73,6 +68,16 @@ async function run(
     checkFailed,
   } as any);
   return calls;
+}
+
+// the comment the script leaves after one run on top of `existing`
+async function afterRun(
+  findingsPath: string,
+  existing: {id: number; body: string},
+  checkFailed = false
+) {
+  const calls = await run(findingsPath, [existing], checkFailed);
+  return {id: existing.id, body: calls.update[0]!.body!};
 }
 
 describe('syncNewApiFindingsComment', () => {
@@ -100,6 +105,17 @@ describe('syncNewApiFindingsComment', () => {
     assert.ok(calls.create[0]!.body!.includes('#L15) (public experimental)'));
   });
 
+  it('explains why private endpoints count only when there is one', async () => {
+    const whyLink = 'https://develop.sentry.dev/backend/api/design/#apis-are-public';
+    const publicOnly = await run(writeFindings([FINDING]));
+    const withPrivate = await run(
+      writeFindings([FINDING, {...FINDING, line: 15, publish_status: 'private'}])
+    );
+
+    assert.ok(!publicOnly.create[0]!.body!.includes(whyLink));
+    assert.ok(withPrivate.create[0]!.body!.includes(whyLink));
+  });
+
   it('groups the lines of each file under its rule', async () => {
     const calls = await run(
       writeFindings([
@@ -120,6 +136,7 @@ describe('syncNewApiFindingsComment', () => {
       body.includes('**The whole query string or body passed into a call** · `S028` · 1')
     );
     assert.ok(body.includes('#L12), [L15]('));
+    assert.ok(body.includes('(https://develop.sentry.dev/backend/api/public/)'));
   });
 
   it('updates the existing comment', async () => {
@@ -130,26 +147,61 @@ describe('syncNewApiFindingsComment', () => {
     assert.deepEqual(calls.create, []);
   });
 
-  it('deletes the comment once there are no new findings', async () => {
+  it('marks the comment fixed once there are no new findings', async () => {
     const calls = await run(writeFindings([]), [marked]);
 
-    assert.deepEqual(calls.delete, [
-      {owner: 'getsentry', repo: 'sentry', comment_id: 99},
-    ]);
+    assert.equal(calls.update[0]!.comment_id, 99);
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
-  it('deletes the comment when the check wrote no file', async () => {
+  it('marks the comment fixed when the check wrote no file', async () => {
     const calls = await run(join(tmpdir(), 'missing-api-findings.json'), [marked]);
 
-    assert.deepEqual(calls.delete, [
-      {owner: 'getsentry', repo: 'sentry', comment_id: 99},
-    ]);
+    assert.equal(calls.update[0]!.comment_id, 99);
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
+  });
+
+  it("doesn't mark the comment fixed after a failed run", async () => {
+    const failed = await afterRun(writeFindings([]), marked, true);
+
+    const calls = await run(writeFindings([]), [failed]);
+
+    assert.ok(calls.update[0]!.body!.includes('No new API findings left'));
+    assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
+  });
+
+  it("doesn't edit a comment that's already resolved", async () => {
+    const resolved = await afterRun(writeFindings([]), marked);
+
+    const calls = await run(writeFindings([]), [resolved]);
+
+    assert.deepEqual(calls, {create: [], update: []});
+  });
+
+  it('stays unfixed on later clean runs after a failed one', async () => {
+    const failed = await afterRun(writeFindings([]), marked, true);
+    const resolved = await afterRun(writeFindings([]), failed);
+
+    const calls = await run(writeFindings([]), [resolved]);
+
+    assert.deepEqual(calls, {create: [], update: []});
+  });
+
+  it('brings the findings back after a resolved comment', async () => {
+    const resolved = await afterRun(writeFindings([]), marked);
+
+    const calls = await run(writeFindings([FINDING]), [resolved]);
+
+    assert.equal(calls.update[0]!.comment_id, 99);
+    assert.ok(
+      calls.update[0]!.body!.includes('**Params read straight off the request**')
+    );
   });
 
   it('does nothing when there are no findings and no comment', async () => {
     const calls = await run(writeFindings([]));
 
-    assert.deepEqual(calls, {create: [], update: [], delete: []});
+    assert.deepEqual(calls, {create: [], update: []});
   });
 
   it("says the check couldn't run when it failed", async () => {

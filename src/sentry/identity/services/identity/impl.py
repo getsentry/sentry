@@ -15,6 +15,7 @@ from sentry.identity.services.identity.model import (
 from sentry.identity.services.identity.serial import serialize_identity, serialize_identity_provider
 from sentry.identity.services.identity.service import IdentityService
 from sentry.models.authidentity import AuthIdentity
+from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.users.models.identity import Identity, OrganizationIdentity
 
 
@@ -78,7 +79,12 @@ class DatabaseBackedIdentityService(IdentityService):
     ) -> list[RpcIdentity]:
         org_identities = OrganizationIdentity.objects.filter(
             organization_id=organization_id,
-            identity__user_id=user_id,
+            identity__user_id__in=OrganizationMemberMapping.objects.filter(
+                organization_id=organization_id,
+                user_id=user_id,
+                user__is_active=True,
+                user__is_suspended=False,
+            ).values("user_id"),
             identity__idp__type=provider_type,
         ).select_related("identity")
         return [serialize_identity(oi.identity) for oi in org_identities]

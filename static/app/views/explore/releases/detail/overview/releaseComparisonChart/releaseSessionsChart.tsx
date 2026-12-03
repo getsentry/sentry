@@ -5,6 +5,7 @@ import type {Location} from 'history';
 import round from 'lodash/round';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -684,7 +685,13 @@ class ReleaseSessionsChart extends Component<Props> {
 
 function WithLocation(props: Omit<Props, 'location'>) {
   const location = useLocation();
-  return <ReleaseSessionsChart {...props} location={location} />;
+  return (
+    <ReleaseSessionsChart
+      {...props}
+      theme={resolveTheme(props.theme)}
+      location={location}
+    />
+  );
 }
 
 export default withTheme(WithLocation);

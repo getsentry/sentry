@@ -46,7 +46,6 @@ export function TraceCollapsedRow(props: TraceRowProps<CollapsedNode>) {
       style={props.style}
     >
       <div className="TraceLeftColumn" ref={props.registerListColumnRef}>
-        {/* oxlint-disable-next-line react/refs */}
         <div className="TraceLeftColumnInner" style={props.listColumnStyle}>
           {stats.events > 0 ? stats.events : null}{' '}
           {stats.events > 0

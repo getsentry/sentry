@@ -90,7 +90,7 @@ function ImpactHovercard({
           <Text size="sm">{impact.description}</Text>
           {hasImpactFeedback(organization) && (
             <Fragment>
-              <Stack.Separator border="secondary" />
+              <Stack.Separator borderColor="secondary" />
               <ImpactFeedback
                 impact={impact}
                 group={group}

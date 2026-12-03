@@ -91,11 +91,20 @@
       "crumbs": "Issues → Inbox",
       "path": "/issues/inbox/",
       "when": {
-        "flag": "issue-inbox"
+        "all": [
+          {
+            "flag": "issue-inbox"
+          },
+          {
+            "not": {
+              "flag": "universal-inbox"
+            }
+          }
+        ]
       }
     },
     {
-      "crumbs": "Issues → User Feedback",
+      "crumbs": "Issues → Feedback",
       "path": "/issues/feedback/"
     },
     {
@@ -538,7 +547,7 @@
       }
     },
     {
-      "crumbs": "Settings → Organization → Projects → <project> → Project → User Feedback",
+      "crumbs": "Settings → Organization → Projects → <project> → Project → Feedback",
       "path": "/settings/projects/{project_slug}/user-feedback/",
       "when": {
         "not": {
@@ -879,7 +888,7 @@
         "Issues",
         "Feed",
         "Inbox",
-        "User Feedback",
+        "Feedback",
         "Autofix",
         "Overview",
         "Recently Run",
@@ -947,8 +956,6 @@
     ],
     "flags": [
       "dashboards-prebuilt-insights-dashboards",
-      "dashboards-starred",
-      "dashboards-user-last-visited",
       "discover-basic",
       "explore-errors",
       "explore-saved-formulas",

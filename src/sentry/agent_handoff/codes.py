@@ -142,6 +142,17 @@ def normalize_handoff_ip(address: str | None) -> str | None:
         return None
 
 
+def _store_handoff(code: str, handoff: AgentHandoff, ttl: timedelta) -> bool:
+    return bool(
+        _get_redis_client().set(
+            _handoff_key(code),
+            handoff.json(exclude_defaults=True),
+            ex=int(ttl.total_seconds()),
+            nx=True,
+        )
+    )
+
+
 def issue_handoff(
     *,
     flow: HandoffFlow,
@@ -170,13 +181,7 @@ def issue_handoff(
         },
     ).__root__
     code = f"sntryh_{secrets.token_urlsafe(32)}"
-    stored = _get_redis_client().set(
-        _handoff_key(code),
-        handoff.json(exclude_defaults=True),
-        ex=int((HANDOFF_LIFETIME + EXPIRED_HANDOFF_RETENTION).total_seconds()),
-        nx=True,
-    )
-    if not stored:
+    if not _store_handoff(code, handoff, HANDOFF_LIFETIME + EXPIRED_HANDOFF_RETENTION):
         raise RuntimeError("Unable to create an agent handoff")
 
     return IssuedAgentHandoff(handoff_id=handoff_id, code=code, expires_at=expires_at)
@@ -200,6 +205,12 @@ def consume_handoff(code: str) -> AgentHandoff | None:
         return None
 
     return handoff
+
+
+def restore_handoff(code: str, handoff: AgentHandoff) -> None:
+    """Make a consumed handoff claimable again for the rest of its lifetime."""
+    retained_until = handoff.expires_at + EXPIRED_HANDOFF_RETENTION
+    _store_handoff(code, handoff, retained_until - timezone.now())
 
 
 def revoke_handoff(code: str) -> None:

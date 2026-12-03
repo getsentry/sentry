@@ -5,7 +5,7 @@ from drf_spectacular.utils import OpenApiParameter
 from sentry import constants
 from sentry.api.helpers.projects import PROJECT_ID_OR_SLUG_SCHEMA
 from sentry.snuba.sessions import STATS_PERIODS
-from sentry.workflow_engine.models.workflow import VISIBLE_WORKFLOW_TYPES
+from sentry.workflow_engine.types import WorkflowType
 
 # NOTE: Please add new params by path vs query, then in alphabetical order
 
@@ -333,6 +333,20 @@ class ReleaseParams:
         required=False,
         type=str,
         description="The project ID to filter by.",
+    )
+    START = OpenApiParameter(
+        name="start",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return releases created at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56Z`. Must be sent together with `end`, and be earlier than it.",
+    )
+    END = OpenApiParameter(
+        name="end",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return releases created at or before this time, expected in ISO-8601 format. For example, `2001-12-15T12:34:56Z`. Must be sent together with `start`, and be later than it.",
     )
     HEALTH = OpenApiParameter(
         name="health",
@@ -714,7 +728,7 @@ class WorkflowParams:
         required=False,
         type=str,
         many=True,
-        enum=sorted(workflow_type.value for workflow_type in VISIBLE_WORKFLOW_TYPES),
+        enum=[WorkflowType.ALERT.value],
         description="The type of workflow you'd like to query. If not specified, all types are returned.",
     )
 
