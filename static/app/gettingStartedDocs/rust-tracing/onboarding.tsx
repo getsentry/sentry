@@ -21,7 +21,7 @@ use sentry::SentryFutureExt;
 use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::prelude::*;
 
-fn main() -> std::io::Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Initialize Sentry
     let _guard = sentry::init(
         sentry::ClientOptions::new()
