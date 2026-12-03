@@ -63,7 +63,7 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 30/30 for tracemetrics', () => {
+    it('returns 30/30 days for tracemetrics', () => {
       const {result} = renderHookWithProviders(() =>
         useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]})
       );

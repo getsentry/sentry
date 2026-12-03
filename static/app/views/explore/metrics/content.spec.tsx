@@ -36,8 +36,8 @@ describe('MetricsContent', () => {
     jest
       .mocked(useMaxPickableDays)
       .mockImplementation(() => ({
-        maxPickableDays: 30,
-        maxUpgradableDays: 30,
+        maxPickableDays: 90,
+        maxUpgradableDays: 90,
         defaultPeriod: '24h',
         isLoading: true,
       }));
@@ -47,7 +47,7 @@ describe('MetricsContent', () => {
       initialRouterConfig: {
         location: {
           pathname: `/organizations/${organization.slug}/explore/metrics/`,
-          query: {statsPeriod: '90d'},
+          query: {statsPeriod: '180d'},
         },
       },
     });
@@ -67,7 +67,7 @@ describe('MetricsContent', () => {
     expect(await screen.findByText('metrics tab')).toBeInTheDocument();
     await waitFor(() =>
       expect(PageFiltersStore.getState().selection.datetime).toEqual({
-        period: '90d',
+        period: '180d',
         start: null,
         end: null,
         utc: null,
