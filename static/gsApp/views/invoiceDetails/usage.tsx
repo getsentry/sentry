@@ -100,7 +100,11 @@ export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
     // failureCount counts this 404 too, so more than 1 means that an earlier
     // request failed.
     if (error instanceof RequestError && error.status === 404) {
-      return retried || failureCount > 1 ? <InvoiceUsageNotAvailable /> : null;
+      return retried || failureCount > 1 ? (
+        <UsageSection>
+          <Text>{t('Usage details are not available for this receipt.')}</Text>
+        </UsageSection>
+      ) : null;
     }
     return (
       <UsageSection>
@@ -155,17 +159,6 @@ export function InvoiceUsagePeriod({usage}: {usage: InvoiceUsage}) {
           </SimpleTable.Row>
         ))}
       </SimpleTable>
-    </UsageSection>
-  );
-}
-
-/**
- * The section of a receipt that has no usage table, after a usage request failed.
- */
-function InvoiceUsageNotAvailable() {
-  return (
-    <UsageSection>
-      <Text>{t('Usage details are not available for this receipt.')}</Text>
     </UsageSection>
   );
 }
