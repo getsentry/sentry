@@ -17,6 +17,7 @@ import {
   useSetTraceMetric,
 } from 'sentry/views/explore/metrics/metricsQueryParams';
 import {useMultiMetricsQueryParams} from 'sentry/views/explore/metrics/multiMetricsQueryParams';
+import {WEB_VITAL_SCORE_METRICS} from 'sentry/views/explore/metrics/virtualMetrics';
 import {
   isVisualizeEquation,
   isVisualizeFunction,
@@ -131,7 +132,11 @@ export function MetricToolbar({
         {isVisualizeFunction(visualize) ? (
           <Fragment>
             <Flex minWidth={0}>
-              <MetricSelector traceMetric={traceMetric} onChange={setTraceMetric} />
+              <MetricSelector
+                traceMetric={traceMetric}
+                onChange={setTraceMetric}
+                virtualMetrics={WEB_VITAL_SCORE_METRICS}
+              />
             </Flex>
             <Flex gap="md" minWidth={0}>
               <Flex flex="2 1 0" minWidth={0}>
