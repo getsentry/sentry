@@ -19,9 +19,11 @@ const wrapper = ({children}: {children: React.ReactNode}) => (
 );
 
 function DrawerControl({
+  children,
   label = 'Details',
   options,
 }: {
+  children?: React.ReactNode;
   label?: string;
   options?: Partial<DrawerOptions>;
 }) {
@@ -34,7 +36,10 @@ function DrawerControl({
             () => (
               <Fragment>
                 <DrawerHeader />
-                <DrawerBody>{label} content</DrawerBody>
+                <DrawerBody>
+                  {label} content
+                  {children}
+                </DrawerBody>
               </Fragment>
             ),
             {ariaLabel: label, ...options}
@@ -75,6 +80,35 @@ describe('GlobalDrawer', () => {
     );
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.body).not.toHaveStyle({position: 'fixed'});
+  });
+
+  it('keeps keyboard focus in a blocking drawer and returns it on close', async () => {
+    render(
+      <GlobalDrawer>
+        <DrawerControl>
+          <button>Drawer action</button>
+        </DrawerControl>
+        <button>Page action</button>
+      </GlobalDrawer>,
+      {wrapper}
+    );
+
+    const trigger = screen.getByRole('button', {name: 'Open Details'});
+    await userEvent.tab();
+    expect(trigger).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    const closeButton = await screen.findByRole('button', {name: 'Close Drawer'});
+    await waitFor(() => expect(closeButton).toHaveFocus());
+
+    const drawerAction = screen.getByRole('button', {name: 'Drawer action'});
+    await userEvent.tab({shift: true});
+    expect(drawerAction).toHaveFocus();
+    await userEvent.tab();
+    expect(closeButton).toHaveFocus();
+
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it('keeps open state scoped to the hook caller', async () => {
