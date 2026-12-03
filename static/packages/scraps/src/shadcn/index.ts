@@ -129,8 +129,24 @@ export function generateShadcnRegistry() {
     ],
   };
 
+  const text = {
+    name: 'scraps/text',
+    type: 'registry:ui',
+    title: 'Scraps Text',
+    description:
+      "The Text component from Sentry's Scraps design system, with token-based sizes, color variants, and responsive typography props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+    dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: 'src/shadcn/ui/text.tsx',
+        type: 'registry:ui',
+        target: 'components/ui/scraps/text.tsx',
+      },
+    ],
+  };
+
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button, themeProvider] as const,
+    items: [item, button, text, themeProvider] as const,
   };
 }
