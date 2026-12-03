@@ -22,7 +22,10 @@ import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {getAnnotationCategoryColors} from './annotationCategoryColors';
+import {
+  getAnnotationCategoryColors,
+  getAnnotationIconColors,
+} from './annotationCategoryColors';
 import {
   ANNOTATION_FOCUS_PARSERS,
   AnnotationsChart,
@@ -82,6 +85,7 @@ export function AnnotationsPanel({
     : categories;
   const isEverythingSelected = selectedCategories.length === categories.length;
   const categoryColors = getAnnotationCategoryColors(theme);
+  const iconColors = getAnnotationIconColors(theme);
 
   const changeSort = (
     nextSort: AnnotationListSort,
@@ -140,7 +144,7 @@ export function AnnotationsPanel({
                 value: category,
                 label,
                 leadingItems: (
-                  <CategoryIcon size="xs" style={{color: categoryColors[category]}} />
+                  <CategoryIcon size="xs" style={{color: iconColors[category]}} />
                 ),
                 trailingItems: (
                   <Text variant="muted" size="sm">
@@ -192,7 +196,7 @@ export function AnnotationsPanel({
         {rows.length > 0 && (
           <AnnotationsList
             rows={rows}
-            colors={categoryColors}
+            colors={iconColors}
             page={page}
             pageCount={pageCount}
             onPageChange={setPage}
