@@ -117,7 +117,6 @@ function WebVitalsWidget({transactionName}: {transactionName: string}) {
 type FailureRateWidgetProps = {transactionName: string};
 
 function FailureRateWidget({transactionName}: FailureRateWidgetProps) {
-  const organization = useOrganization();
   const theme = useTheme();
   const {selection} = usePageFilters();
 
@@ -177,7 +176,7 @@ function FailureRateWidget({transactionName}: FailureRateWidgetProps) {
         <Widget.WidgetToolbar>
           <Widget.WidgetDescription
             title={t('Failure Rate')}
-            description={getTermHelp(organization, PerformanceTerm.FAILURE_RATE)}
+            description={getTermHelp(PerformanceTerm.FAILURE_RATE)}
           />
         </Widget.WidgetToolbar>
       }

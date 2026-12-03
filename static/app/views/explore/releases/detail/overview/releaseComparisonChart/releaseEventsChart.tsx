@@ -112,7 +112,7 @@ export function ReleaseEventsChart({
   function getHelp() {
     switch (chartType) {
       case ReleaseComparisonChartType.FAILURE_RATE:
-        return getTermHelp(organization, PerformanceTerm.FAILURE_RATE);
+        return getTermHelp(PerformanceTerm.FAILURE_RATE);
       default:
         return null;
     }

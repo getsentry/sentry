@@ -24,7 +24,7 @@ export function useReplaysWithTxData({events, replays}: Opts): Return {
         : slowest;
     }, {});
 
-    return {...replay, txEvent: slowestEvent ?? {}};
+    return {...replay, txEvent: slowestEvent};
   });
 
   return replaysWithTx;
