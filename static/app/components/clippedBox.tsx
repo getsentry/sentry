@@ -6,6 +6,7 @@ import {useReducedMotion} from 'framer-motion';
 
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
 
@@ -351,7 +352,7 @@ const ClipFade = styled('div')`
   padding: 40px 0 0;
   background-image: linear-gradient(
     180deg,
-    ${p => color(p.theme.tokens.background.primary).alpha(0.15).string()},
+    ${p => color(resolveTheme(p.theme).tokens.background.primary).alpha(0.15).string()},
     ${p => p.theme.tokens.background.primary}
   );
   text-align: center;

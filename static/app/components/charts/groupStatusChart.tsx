@@ -1,8 +1,8 @@
 import {useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {LazyRender} from 'sentry/components/lazyRender';
 import {t} from 'sentry/locale';
@@ -39,7 +39,7 @@ export function GroupStatusChart({
   secondaryStats = EMPTY_STATS,
   showSecondaryPoints = false,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const graphOptions = useMemo<{
     colors: [string, string] | undefined;
     emphasisColors: [string] | undefined;
