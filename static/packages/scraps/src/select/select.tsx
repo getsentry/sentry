@@ -671,6 +671,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   });
   const {Value, MultiValueLabel, OptionLabel} = components ?? {};
   const showClearButton = clearable && selected.length > 0 && !disabled;
+  const openReadOnlyOnFocus = !searchable && openMenuOnFocus && openMenuOnClick;
   const first = selected[0];
   const activeChip = focusedChip === null ? undefined : selected[focusedChip];
 
@@ -714,7 +715,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
         })}
         onMouseDown={event => {
           if (
-            event.target !== inputRef.current &&
+            (event.target !== inputRef.current || openReadOnlyOnFocus) &&
             !(event.target instanceof Element && event.target.closest('button'))
           ) {
             event.preventDefault();
@@ -728,10 +729,17 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
             return;
           }
           event.preventDefault();
-          inputRef.current?.focus();
+          const input = inputRef.current;
+          const willOpenOnFocus =
+            openReadOnlyOnFocus &&
+            !isOpen &&
+            input &&
+            input.ownerDocument.activeElement !== input;
+          input?.focus();
           if (
             openMenuOnClick &&
-            (!isOpen || event.target !== inputRef.current || !searchable)
+            !willOpenOnFocus &&
+            (!isOpen || event.target !== input || !searchable)
           ) {
             overlayState.toggle();
           }

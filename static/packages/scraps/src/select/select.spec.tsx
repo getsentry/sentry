@@ -144,6 +144,32 @@ it('provides a native input ref and forwards validation attributes', () => {
   expect(inputRef.current).toBeNull();
 });
 
+it('opens a read-only Select on the first click and closes it on the next', async () => {
+  const onOpenChange = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      value={null}
+      onChange={jest.fn()}
+      onOpenChange={onOpenChange}
+      searchable={false}
+      openMenuOnFocus
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox', {name: 'Fruit'});
+  await userEvent.click(input);
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(onOpenChange.mock.calls).toEqual([[true]]);
+
+  await userEvent.click(input);
+  expect(input).toHaveAttribute('aria-expanded', 'false');
+  expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+});
+
 it('renders disabled selections without an onChange handler', async () => {
   render(
     <Fragment>
