@@ -458,6 +458,7 @@ export function ContinuousFlamegraph(): ReactElement {
     }
 
     return new FlamegraphChartModel(
+      // oxlint-disable-next-line react/capitalized-calls
       Rect.From(flamegraph.configSpace),
       measures.length > 0 ? measures : [],
       flamegraphTheme.COLORS.BATTERY_CHART_COLORS,
@@ -493,6 +494,7 @@ export function ContinuousFlamegraph(): ReactElement {
     }
 
     return new FlamegraphChartModel(
+      // oxlint-disable-next-line react/capitalized-calls
       Rect.From(flamegraph.configSpace),
       cpuMeasurements.length > 0 ? cpuMeasurements : [],
       flamegraphTheme.COLORS.CPU_CHART_COLORS,
@@ -528,6 +530,7 @@ export function ContinuousFlamegraph(): ReactElement {
     }
 
     return new FlamegraphChartModel(
+      // oxlint-disable-next-line react/capitalized-calls
       Rect.From(flamegraph.configSpace),
       measures.length > 0 ? measures : [],
       flamegraphTheme.COLORS.MEMORY_CHART_COLORS,

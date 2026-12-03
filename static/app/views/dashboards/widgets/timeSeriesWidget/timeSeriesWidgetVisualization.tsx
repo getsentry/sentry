@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
@@ -14,11 +13,13 @@ import unescape from 'lodash/unescape';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {useBandTooltips} from 'sentry/components/charts/bands/bandTooltip';
+import type {AnnotationBucket} from 'sentry/components/charts/bands/bucketAnnotations';
 import {mergeChartBands} from 'sentry/components/charts/bands/mergeChartBands';
 import {useAnnotationBand} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
@@ -137,9 +138,9 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   legendSelection?: LegendSelection;
 
   /**
-   * Called with the annotations of a bucket when it's clicked in the annotations band.
+   * Called with a bucket's range and annotations when it's clicked in the annotations band.
    */
-  onAnnotationClick?: (items: AnnotationItem[]) => void;
+  onAnnotationClick?: (bucket: AnnotationBucket) => void;
 
   /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
@@ -162,6 +163,8 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Returns extra HTML to append to the tooltip's series block.
    */
   renderTooltipSeriesDetails?: (seriesNames: string[], timestamp: number) => string;
+
+  showAnnotationBand?: boolean;
 
   /**
    * Marks low-confidence buckets on the plot and in the tooltip.
@@ -247,7 +250,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const {start, end, period, utc} =
     props.pageFilters?.datetime || pageFilters.selection.datetime;
 
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const navigate = useNavigate();
   const location = useLocation();
@@ -471,7 +474,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
                 align="center"
                 gap="sm"
                 background="secondary"
-                borderBottom="secondary"
+                borderBottomColor="secondary"
                 padding="md xl"
               >
                 <IconWarning size="xs" variant="muted" aria-hidden />
@@ -552,17 +555,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
-    items: props.annotations,
+    items: (props.showAnnotationBand ?? true) ? props.annotations : undefined,
     onClick: props.onAnnotationClick,
   });
   const annotationMarkers = useAnnotationMarkers({
     buckets: bandBuckets,
     chartRef,
     items: props.annotations,
+    onClick: props.onAnnotationClick,
     utc,
   });
   const annotationMarkerSeries = annotationMarkers
-    ? {...annotationMarkers, yAxisIndex: yAxes.length}
+    ? {...annotationMarkers.series, yAxisIndex: yAxes.length}
     : null;
   if (annotationMarkerSeries) {
     yAxes.push(BAND_Y_AXIS);
@@ -842,6 +846,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   };
 
   const handleClick: EChartClickHandler = event => {
+    if (annotationMarkers && event.seriesId === annotationMarkers.series.id) {
+      annotationMarkers.onClick(event.dataIndex);
+      return;
+    }
     runHandler(event, 'onClick');
   };
 

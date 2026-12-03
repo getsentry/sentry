@@ -4,6 +4,7 @@ import uuid as uuid_module
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, TypeVar
 
+import sentry_sdk
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -11,10 +12,13 @@ from rest_framework.response import Response
 from sentry.api.authentication import ServiceAccountTokenAuthentication
 from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.exceptions import UserRequired
+from sentry.issues.action_log.request import resolve_action_source
+from sentry.issues.action_log.types import ActionSource
 from sentry.seer.autofix.constants import AUTOFIX_RUN_SCOPES, PUBLISH_SCOPES
 from sentry.seer.credits import SeerCreditDenialReason
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus
 from sentry.utils.numbers import validate_bigint
+from sentry.viewer_context import get_viewer_context
 
 if TYPE_CHECKING:
     from sentry.auth.access import Access
@@ -38,6 +42,20 @@ SEER_AUTOFIX_CONTINUE_OUT_OF_CREDITS_DETAIL = (
 SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL = (
     "Your organization does not have enough credits left for you to message Seer."
 )
+
+
+def record_manual_continuation(request: Request, *, run_id: int) -> None:
+    """Identify UI-continued runs for later lookup in proxy cost metrics."""
+    if resolve_action_source(request) != ActionSource.WEB:
+        return
+    viewer = get_viewer_context()
+    if viewer is None or viewer.organization_id is None:
+        return
+    sentry_sdk.metrics.count(
+        "seer.run.manual_continuation",
+        1,
+        attributes={"org_id": str(viewer.organization_id), "run_id": str(run_id)},
+    )
 
 
 def refuse_service_account_token(request: Request) -> None:
@@ -72,6 +90,7 @@ class ResolvedSeerRun(NamedTuple):
     seer_run_state_id: int
     # None for legacy runs created before SeerRun mirroring, which have no row.
     uuid: str | None
+    owner_only: bool
 
 
 def get_seer_run(seer_run_state_id: int, organization: Organization) -> SeerRun | None:
@@ -92,21 +111,25 @@ def _no_access_response() -> Response:
     )
 
 
+def _is_owner_only(run: SeerRun) -> bool:
+    """Whether only the owner can act: the run has an owner and no existing issue."""
+    agent: SeerAgentRun | None = getattr(run, "agent", None)
+    return run.user_id is not None and (agent is None or agent.group is None)
+
+
 def _can_act_on_run(
     run: SeerRun, user_id: int | None, access: Access | None, publish: bool
 ) -> bool:
     """Owners can always act; teammates with Seer scope can act on issue and automated runs."""
     if user_id is not None and run.user_id == user_id:
         return True
-    if access is None:
+    if access is None or _is_owner_only(run):
         return False
 
     scopes = PUBLISH_SCOPES if publish else AUTOFIX_RUN_SCOPES
     agent: SeerAgentRun | None = getattr(run, "agent", None)
     if agent is not None and agent.group_id is not None:
         project = agent.group.project if agent.group else None
-    elif run.user_id is not None:
-        return False
     elif agent is not None and agent.project_id is not None:
         project = agent.project
     else:
@@ -147,7 +170,11 @@ def resolve_seer_run(
         run = runs.filter(seer_run_state_id=seer_run_state_id).first()  # noqa: S035
         if checked and (run is None or not _can_act_on_run(run, user_id, access, publish)):
             return _no_access_response()
-        return ResolvedSeerRun(seer_run_state_id, str(run.uuid) if run else None)
+        return ResolvedSeerRun(
+            seer_run_state_id,
+            str(run.uuid) if run else None,
+            owner_only=run is None or _is_owner_only(run),
+        )
 
     try:
         run_uuid = uuid_module.UUID(str(run_id))
@@ -173,7 +200,7 @@ def resolve_seer_run(
                 status=status.HTTP_409_CONFLICT,
             )
         return Response({"session": {"status": "processing"}})
-    return ResolvedSeerRun(run.seer_run_state_id, str(run.uuid))
+    return ResolvedSeerRun(run.seer_run_state_id, str(run.uuid), owner_only=_is_owner_only(run))
 
 
 _RpcReturn = TypeVar("_RpcReturn")

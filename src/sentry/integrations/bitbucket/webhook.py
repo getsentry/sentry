@@ -245,6 +245,9 @@ class BitbucketWebhookEndpoint(Endpoint):
                 organization_id=organization.id,
                 provider=PROVIDER_NAME,
                 external_id=str(event["repository"]["uuid"]),
+                # Repositories whose integration was removed keep their row with a
+                # null integration_id; deliveries for them are not processed.
+                integration_id__isnull=False,
             )
         except Repository.DoesNotExist:
             raise Http404()
@@ -253,7 +256,10 @@ class BitbucketWebhookEndpoint(Endpoint):
             integration_id=repo.integration_id,
             using_replica=options.get("integration_service.get_integration.using_replica"),
         )
-        if integration and "webhook_secret" in integration.metadata:
+        if integration is None:
+            raise Http404()
+
+        if "webhook_secret" in integration.metadata:
             secret = integration.metadata["webhook_secret"]
             try:
                 method, signature = request.META["HTTP_X_HUB_SIGNATURE"].split("=", 1)

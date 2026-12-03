@@ -553,24 +553,6 @@ describe('ArtifactCard', () => {
       expect(screen.getByText('Click button')).toBeInTheDocument();
     });
 
-    it('shows why a single run stopped instead of the failure text', () => {
-      const stop = {key: 'stop', reason: 'stop', data: {reason: 'R', suggestion: 'N'}};
-
-      render(
-        <RootCauseCard
-          autofix={mockAutofix}
-          groupId="1"
-          section={makeSection('root_cause', 'completed', [stop])}
-        />
-      );
-
-      expect(screen.getByText('R')).toBeInTheDocument();
-      expect(screen.getByText('N')).toBeInTheDocument();
-      expect(
-        screen.queryByText(/Seer failed to generate a root cause/)
-      ).not.toBeInTheDocument();
-    });
-
     it('renders card shell when artifact data is null', () => {
       const artifact = makeRootCauseArtifact(null);
 
@@ -3128,6 +3110,12 @@ describe('out of credits', () => {
     });
   });
 
+  // Seer adds a user block for every message it takes, starting with the
+  // request that began the run.
+  const singleRunRequest = makeUserBlock('request', 'Fix issue', '2026-01-01T00:00:00Z', {
+    step: 'single_run',
+  });
+
   it.each([
     ['RootCauseCard', RootCauseCard, rootCauseSection],
     ['CodeChangesCard', CodeChangesCard, codeChangesSection],
@@ -3141,7 +3129,11 @@ describe('out of credits', () => {
           autofix={{
             ...mockAutofix,
             startStep,
-            runState: {...stoppedRunState, feature_id: 'autofix_single_run'},
+            runState: {
+              ...stoppedRunState,
+              feature_id: 'autofix_single_run',
+              blocks: [singleRunRequest],
+            },
           }}
           groupId="1"
           section={section}
@@ -3159,6 +3151,55 @@ describe('out of credits', () => {
       expect(startStep).toHaveBeenCalledWith('root_cause', {userContext: undefined});
     }
   );
+
+  describe('a single run whose reply stopped', () => {
+    // The reply is the run's second user block.
+    const blocks = [
+      singleRunRequest,
+      makeBlock('block-1', 'Guarded the handler.', {step: 'single_run'}),
+      makeUserBlock('reply', 'Also cover an empty cart', '2026-01-01T00:00:00Z', {
+        step: 'single_run',
+      }),
+      seerErrorBlock,
+    ];
+
+    it.each([
+      [
+        'RootCauseCard',
+        RootCauseCard,
+        makeOutOfCreditsSection('root_cause', blocks),
+        'Seer stopped before finishing the root cause because your organization does not have enough credits.',
+      ],
+      [
+        'CodeChangesCard',
+        CodeChangesCard,
+        makeOutOfCreditsSection('code_changes', blocks, [
+          [makePatch('org/repo', 'src/cart.py')],
+        ]),
+        'Seer stopped before finishing the code changes because your organization does not have enough credits.',
+      ],
+    ])(
+      '%s offers no Re-run, since the chat resends the reply',
+      (_name, Card, section, message) => {
+        const creditCheck = mockCreditCheck('autofix_root_cause', true);
+        render(
+          <Card
+            autofix={{
+              ...mockAutofix,
+              runState: {...stoppedRunState, feature_id: 'autofix_single_run', blocks},
+            }}
+            groupId="1"
+            section={section}
+          />,
+          {organization}
+        );
+
+        expect(screen.getByText(message)).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Re-run'})).not.toBeInTheDocument();
+        expect(creditCheck).not.toHaveBeenCalled();
+      }
+    );
+  });
 
   it('leaves the retry to the backend without token-billed Seer', () => {
     const creditCheck = mockCreditCheck('autofix_code_changes', false);

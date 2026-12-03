@@ -369,7 +369,7 @@ function getKnownSourceParentCrumbs({
     case TraceViewSources.FEEDBACK_DETAILS:
       return [
         {
-          label: t('User Feedback'),
+          label: t('Feedback'),
           to: getBreadCrumbTarget(
             makeFeedbackPathname({path: '/', organization}),
             location.query

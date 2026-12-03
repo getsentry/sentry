@@ -22,7 +22,6 @@ from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
     AgentRunOptions,
     collect_user_org_context,
-    get_proxy_headers,
 )
 from sentry.seer.agent.on_completion_hook import extract_hook_definition
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
@@ -260,7 +259,6 @@ def continue_single_run(
         pr_internal_settings=(
             _single_run_pr_internal_settings(group, referrer) if open_pr else None
         ),
-        enable_pr_context_tools=False,
         referrer=referrer,
     )
 
@@ -294,7 +292,6 @@ def continue_single_run_from_pr_feedback(
             if enable_coding
             else None
         ),
-        enable_pr_context_tools=True,
         referrer=referrer,
         pr_feedback=PrIterationStepArgs(
             iteration_index=iteration_index,
@@ -312,7 +309,6 @@ def _continue_single_run(
     user: User | RpcUser | None,
     enable_coding: bool,
     pr_internal_settings: AutofixSingleRunPrInternalSettings | None,
-    enable_pr_context_tools: bool,
     referrer: AutofixReferrer,
     pr_feedback: PrIterationStepArgs | None = None,
 ) -> SeerRun:
@@ -336,7 +332,6 @@ def _continue_single_run(
         is_context_engine_enabled=False,
         enable_frontend_code_search=False,
         enable_coding=enable_coding,
-        enable_pr_context_tools=enable_pr_context_tools,
         enable_write_pull_request=pr_internal_settings is not None,
     )
 
@@ -346,7 +341,6 @@ def _continue_single_run(
         group=group,
         user=user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
     return client.continue_feature_run(
         existing_agent_run=agent_run,
@@ -357,7 +351,6 @@ def _continue_single_run(
             group.organization,
             priority_project_repo_ids=get_event_matched_project_repo_ids(group),
         ),
-        proxy_headers=get_proxy_headers(),
         agent_run_options=agent_run_options,
     )
 
@@ -489,14 +482,12 @@ def trigger_autofix_feature(
         group=group,
         user=args.user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
 
     agent_run_options = AgentRunOptions(
         is_context_engine_enabled=False,
         enable_frontend_code_search=False,
         enable_coding=enable_coding,
-        enable_pr_context_tools=args.step == AutofixStep.PR_ITERATION,
     )
     if args.step == AutofixStep.PR_ITERATION and features.has(
         "organizations:autofix-pr-iteration-pin-to-pr-head", group.organization
@@ -528,7 +519,6 @@ def trigger_autofix_feature(
             payload=payload.dict(),
             referrer=args.referrer.value,
             user_org_context=user_org_context,
-            proxy_headers=get_proxy_headers(),
             agent_run_options=agent_run_options,
             title=f"Autofix — {short_id}" if single_run else f"Autofix RCA — {short_id}",
             flush=args.flush,
@@ -540,7 +530,6 @@ def trigger_autofix_feature(
             payload=payload.dict(),
             referrer=args.referrer.value,
             user_org_context=user_org_context,
-            proxy_headers=get_proxy_headers(),
             agent_run_options=agent_run_options,
         )
     else:

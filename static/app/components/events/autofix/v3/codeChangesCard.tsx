@@ -1,13 +1,13 @@
 import {Fragment, useEffect, useMemo} from 'react';
 import {IconCode} from '@sentry/icons/code';
 import {IconRefresh} from '@sentry/icons/refresh';
+import {useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {useAutofixCreditsDisabled} from 'sentry/components/events/autofix/autofixCredits';
 import {getAutofixRunId} from 'sentry/components/events/autofix/autofixRunId';
 import {hasCreatedPullRequests} from 'sentry/components/events/autofix/pullRequests';
 import {
@@ -15,6 +15,7 @@ import {
   getAutofixArtifactFromSection,
   getOutOfCreditsStep,
   getPrIterationWaitingAction,
+  hasSingleRunOutOfCreditsRetry,
   isCodeChangesArtifact,
   isPrIterationBlock,
   isPrIterationPaused,
@@ -31,8 +32,6 @@ import {useOutOfCreditsRetry} from 'sentry/components/seer/outOfCredits/useOutOf
 import {t, tn} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
 
 import {ArtifactCard} from './artifactCard';
@@ -73,8 +72,7 @@ function getFinalExplanation(section: AutofixSection): string | null {
 }
 
 export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProps) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [seerDrawerAction, setSeerDrawerAction] = useQueryState('seerDrawerAction');
 
   const isIterating =
     section.status === 'processing' && section.blocks.some(isPrIterationBlock);
@@ -96,12 +94,15 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
   const isSingleRun = isSingleRunAutofix(autofix.runState);
   const stoppedStep = getOutOfCreditsStep(section);
   const isOutOfCredits = defined(stoppedStep);
+  const hasOutOfCreditsRetry = isSingleRun
+    ? hasSingleRunOutOfCreditsRetry(section, autofix.runState)
+    : isOutOfCredits;
   const outOfCreditsRetry = useOutOfCreditsRetry(
     // A single run is retried with a new one, which starts at the root cause.
     isSingleRun ? 'root_cause' : (stoppedStep ?? 'code_changes'),
     {
       billingFeature: isSingleRun ? undefined : autofix.runState?.billing_feature,
-      enabled: isOutOfCredits,
+      enabled: hasOutOfCreditsRetry,
     }
   );
 
@@ -131,7 +132,10 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
 
   const {copy} = useCopyToClipboard();
   const singleRunRerun = useRerunSingleRun(autofix, {
-    enabled: isSingleRun && section.status === 'error',
+    enabled:
+      isSingleRun &&
+      section.status === 'error' &&
+      (!isOutOfCredits || hasOutOfCreditsRetry),
   });
   const markdown = useMemo(
     () => (artifact ? artifactToMarkdown(artifact) : null),
@@ -171,23 +175,17 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       autofix,
       canReset: isResetEligible,
       initialShouldShowReset:
-        isResetEligible && location.query.seerDrawerAction === 'retry_code_changes',
+        isResetEligible && seerDrawerAction === 'retry_code_changes',
       section,
       step: 'code_changes',
     });
 
   useEffect(() => {
-    if (!shouldShowReset || location.query.seerDrawerAction !== 'retry_code_changes') {
+    if (!shouldShowReset || seerDrawerAction !== 'retry_code_changes') {
       return;
     }
-    navigate(
-      {
-        pathname: location.pathname,
-        query: {...location.query, seerDrawerAction: undefined},
-      },
-      {replace: true, preventScrollReset: true}
-    );
-  }, [location, navigate, shouldShowReset]);
+    setSeerDrawerAction(null);
+  }, [seerDrawerAction, setSeerDrawerAction, shouldShowReset]);
 
   const patchesByRepo = useMemo(
     () => collectPatches(artifact ?? partialArtifact ?? []),
@@ -233,12 +231,6 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
   }, [patchesByRepo]);
 
   const showPrIterationForm = hasPRs;
-  // The form starts another PR iteration, the same billable step as the one at
-  // the bottom of the drawer, so it is held on the same check.
-  const prIterationCreditsDisabled = useAutofixCreditsDisabled('pr_iteration', {
-    billingFeature: autofix.runState?.billing_feature,
-    enabled: shouldShowReset && showPrIterationForm,
-  });
 
   const rethinkInChat = useRethinkInChat({
     prompt: t('How can this code change be improved?'),
@@ -253,7 +245,6 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       runId={getAutofixRunId(autofix.runState)}
       referrer="code_changes_card_reset"
       onClose={() => setShouldShowReset(false)}
-      disabled={prIterationCreditsDisabled}
     />
   );
 
@@ -348,7 +339,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
       );
     } else if (isSingleRun) {
       // Single runs reject step restarts, so this starts a new one.
-      retry = (
+      retry = hasOutOfCreditsRetry ? (
         <Flex>
           <Button
             variant="primary"
@@ -360,7 +351,7 @@ export function CodeChangesCard({autofix, groupId, section}: CodeChangesCardProp
             {t('Re-run')}
           </Button>
         </Flex>
-      );
+      ) : null;
     } else if (isResetAvailable) {
       // An iteration is retried with feedback, through the PR iteration form.
       // TODO(CW-3102): Retry the stopped iteration's own feedback once the

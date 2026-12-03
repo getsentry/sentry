@@ -1259,7 +1259,7 @@ class GitHubEnterpriseApiPipelineTest(APITestCase):
             integration=integration,
         )
         mock_sync.assert_called_once_with(
-            kwargs={"organization_integration_id": org_integration.id}
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
         )
 
     @responses.activate

@@ -17,6 +17,8 @@ import {useOverlayContext, type OverlayLocation} from '@sentry/scraps/overlayCon
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
+import {warnMissingOverlayHost} from '../overlayHosts';
+
 import {DrawerComponents} from './components';
 
 export interface DrawerOptions {
@@ -104,7 +106,7 @@ interface DrawerContextType {
 }
 
 const DrawerContext = createContext<DrawerContextType>({
-  openDrawer: () => {},
+  openDrawer: () => warnMissingOverlayHost('GlobalDrawer', 'useDrawer().openDrawer()'),
   activeDrawerId: null,
   closeDrawer: () => {},
   panelRef: {current: null},

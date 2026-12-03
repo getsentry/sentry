@@ -45,6 +45,7 @@ export function useAnnotationItems({
     release: releases?.map(({date, version}): AnnotationItem => ({
       id: `release:${version}`,
       kind: 'release',
+      category: 'release',
       start: new Date(date).getTime(),
       title: version,
     })),
@@ -54,6 +55,7 @@ export function useAnnotationItems({
           .map(({id, startTimestamp, description, tags}): AnnotationItem => ({
             id: `flag:${id}`,
             kind: 'flag',
+            category: FLAG_CHANGE_TYPE,
             start: new Date(startTimestamp).getTime(),
             title: typeof tags?.flag === 'string' ? tags.flag : description,
             action: typeof tags?.action === 'string' ? tags.action : undefined,
@@ -64,10 +66,10 @@ export function useAnnotationItems({
       .map((annotation): AnnotationItem => ({
         id: `timeseriesAnnotation:${annotation.id}`,
         kind: 'timeseriesAnnotation',
+        category: annotation.annotationType,
         start: new Date(annotation.startTimestamp).getTime(),
         end: timeseriesAnnotationEnd(annotation),
         title: annotation.description,
-        annotationType: annotation.annotationType,
         environmentId: annotation.environmentId,
         pinned: annotation.pinned,
         severity: annotation.severity,

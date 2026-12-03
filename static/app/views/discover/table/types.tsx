@@ -13,7 +13,7 @@ export type TableColumn<K> = GridColumnOrder<K> & {
   // key: K                     From GridColumn
   // name: string               From GridColumnHeader
   column: Readonly<Column>;
-  isSortable: boolean;
+  isSortable: boolean | undefined;
 
   type: ColumnValueType;
   width?: number;

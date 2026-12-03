@@ -75,6 +75,7 @@ from sentry.organizations.absolute_url import generate_organization_url
 from sentry.organizations.services.organization import RpcOrganizationSummary
 from sentry.replays.models import OrganizationMemberReplayAccess
 from sentry.seer.autofix.utils import (
+    AGENTIC_TRIAGE_COHORT_OPTION,
     get_agentic_triage_cohort,
     get_valid_automated_run_stopping_points,
 )
@@ -676,6 +677,7 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     enabledConsolePlatforms: list[str]
     consoleSdkInviteQuota: int
     dashboardsAsyncQueueParallelLimit: int
+    storedAgenticTriageCohort: str | None
 
 
 @sentry_schema_serializer(
@@ -1090,6 +1092,8 @@ class OrganizationSerializer(OrganizationSummarySerializer):
             DASHBOARDS_ASYNC_QUEUE_PARALLEL_LIMIT_DEFAULT,
         )
 
+        context["storedAgenticTriageCohort"] = obj.get_option(AGENTIC_TRIAGE_COHORT_OPTION)
+
         if access.role is not None:
             context["role"] = access.role  # Deprecated
             context["orgRole"] = access.role
@@ -1111,6 +1115,7 @@ class OrganizationSerializer(OrganizationSummarySerializer):
         "enabledConsolePlatforms": "Internal console-platform allowlist.",
         "consoleSdkInviteQuota": "Internal console SDK invite quota.",
         "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
+        "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
         "hasGranularReplayPermissions": "Internal replay permission flag surfaced only to the Sentry UI.",
         "replayAccessMembers": "Internal replay access list surfaced only to the Sentry UI.",
     }
