@@ -30,9 +30,17 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
+    ModelSelection,
     chat_prompt_to_markdown,
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
+)
+from sentry.seer.agent.model_selection import (
+    CHAT_MODEL_EFFORTS,
+    DEFAULT_CHAT_MODEL_SELECTION,
+    REASONING_EFFORTS,
+    get_last_chat_model_selection,
+    set_last_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
     record_scm_connect_new_message,
@@ -128,6 +136,24 @@ class PageLocationSerializer(serializers.Serializer):
     query = serializers.DictField(required=False, allow_null=True, default=None)
 
 
+class ModelSelectionSerializer(serializers.Serializer):
+    model = serializers.CharField(max_length=64, help_text="A model alias, e.g. 'sonnet-5.5'.")
+    reasoning_effort = serializers.ChoiceField(choices=REASONING_EFFORTS)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        model = attrs["model"]
+        efforts = CHAT_MODEL_EFFORTS.get(model)
+        if efforts is None:
+            raise serializers.ValidationError({"model": f"Seer chat doesn't offer '{model}'."})
+        if attrs["reasoning_effort"] not in efforts:
+            raise serializers.ValidationError(
+                {
+                    "reasoning_effort": f"'{model}' doesn't support {attrs['reasoning_effort']} effort."
+                }
+            )
+        return attrs
+
+
 class SeerAgentChatSerializer(serializers.Serializer):
     query = serializers.CharField(
         required=True,
@@ -220,6 +246,15 @@ class SeerAgentChatSerializer(serializers.Serializer):
         max_length=64,
         help_text="The UI entry point that started a new chat. Ignored when continuing a run.",
     )
+    model_selection = ModelSelectionSerializer(
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text=(
+            "The model and reasoning effort for this message and the ones after it. Only "
+            "organizations with token-billed Seer can pick them."
+        ),
+    )
 
 
 class OrganizationSeerAgentChatPermission(OrganizationPermission):
@@ -262,6 +297,18 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
         run__seer_run_state_id=resolved.seer_run_state_id,
         source=_DASHBOARD_GENERATE_RUN_SOURCE,
     ).exists()
+
+
+def _remember_model_selection(organization_id: int, user_id: int, picked: ModelSelection) -> None:
+    """Store the pick as the user's last one in the organization, so their next chat starts on it."""
+    try:
+        set_last_chat_model_selection(organization_id, user_id, picked)
+    except Exception:
+        # The message already reached Seer, so failing the request would invite a resend.
+        logger.exception(
+            "seer.agent_chat.remember_model_selection_failed",
+            extra={"organization_id": organization_id, "user_id": user_id},
+        )
 
 
 def _maybe_reply_to_single_run(
@@ -416,6 +463,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         - retry_block_id: Optional ID of the user message being retried.
         - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
+        - model_selection: Optional {model, reasoning_effort}, from this message on. Honored
+          only for token-billed organizations.
 
         Returns:
         - run_id: The numeric Seer run id.
@@ -445,6 +494,12 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         chat_prompt = validated_data.get("chat_prompt")
         chat_prompt_context = validated_data.get("chat_prompt_context")
         referrer = validated_data.get("referrer")
+        requested_model_selection: ModelSelection | None = None
+        if validated_data.get("model_selection"):
+            requested_model_selection = {
+                "model": validated_data["model_selection"]["model"],
+                "reasoning_effort": validated_data["model_selection"]["reasoning_effort"],
+            }
 
         # If the frontend sent a structured LLMContext JSON snapshot, convert to markdown.
         if on_page_context:
@@ -505,6 +560,30 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
                 )
 
+        # Token-billed organizations pay for the model they pick, so only they pick one. A
+        # message without a pick runs on the user's last pick, else the default. Other
+        # organizations, and the unbilled dashboard generation, keep Seer's default model.
+        user_id = acting_user_id(request.user)
+        model_selection: ModelSelection | None = None
+        new_last_model_selection: ModelSelection | None = None
+        if not is_dashboard_generate_run and features.has(
+            "organizations:token-billed-seer-enabled", organization, actor=request.user
+        ):
+            last_model_selection = (
+                get_last_chat_model_selection(organization.id, user_id)
+                if user_id is not None
+                else None
+            )
+            model_selection = (
+                requested_model_selection or last_model_selection or DEFAULT_CHAT_MODEL_SELECTION
+            )
+            if (
+                user_id is not None
+                and requested_model_selection is not None
+                and requested_model_selection != last_model_selection
+            ):
+                new_last_model_selection = requested_model_selection
+
         try:
             # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
@@ -532,6 +611,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
                 ),
                 reasoning_effort="medium",
+                model_selection=model_selection,
             )
             if resolved is not None:
                 # Continue existing conversation
@@ -554,6 +634,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 record_scm_connect_new_message(
                     organization, acting_user_id(request.user), resolved.seer_run_state_id
                 )
+                if new_last_model_selection is not None and user_id is not None:
+                    _remember_model_selection(organization.id, user_id, new_last_model_selection)
                 return Response(
                     {"run_id": resolved.seer_run_state_id, "sentry_run_id": resolved.uuid}
                 )
@@ -575,6 +657,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 ),
                 request=request,
             )
+            if new_last_model_selection is not None and user_id is not None:
+                _remember_model_selection(organization.id, user_id, new_last_model_selection)
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e

@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from sentry.seer.agent.client_utils import ModelSelection
+from sentry.users.services.user_option import user_option_service
+
+REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+# The models Seer chat offers, each with the efforts it supports. The frontend keeps the same
+# models with their labels and default efforts in static/app/views/seerExplorer/chatModels.tsx.
+# Seer rejects aliases it doesn't know, so a model goes here only after Seer accepts it.
+CHAT_MODEL_EFFORTS: dict[str, tuple[str, ...]] = {
+    "opus-5.5": REASONING_EFFORTS,
+    "sonnet-5.5": REASONING_EFFORTS,
+    "haiku-5.5": REASONING_EFFORTS,
+}
+
+# What a user's chats start on until they pick a model in that organization.
+DEFAULT_CHAT_MODEL_SELECTION: ModelSelection = {
+    "model": "sonnet-5.5",
+    "reasoning_effort": "medium",
+}
+
+# A UserOption scoped to the organization, holding the user's last ModelSelection there.
+LAST_CHAT_MODEL_SELECTION_KEY = "seer_chat_model_selection"
+
+
+def is_offered_chat_model_selection(selection: Mapping[str, object]) -> bool:
+    model = selection.get("model")
+    if not isinstance(model, str):
+        return False
+    return selection.get("reasoning_effort") in CHAT_MODEL_EFFORTS.get(model, ())
+
+
+def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection | None:
+    """The model and effort the user last chatted with in the organization.
+
+    None when there is no last pick, or when chat no longer offers it.
+    """
+    options = user_option_service.get_many(
+        filter={
+            "user_ids": [user_id],
+            "organization_id": organization_id,
+            "keys": [LAST_CHAT_MODEL_SELECTION_KEY],
+        }
+    )
+    if not options:
+        return None
+    value = options[0].value
+    if not isinstance(value, dict) or not is_offered_chat_model_selection(value):
+        return None
+    return {"model": value["model"], "reasoning_effort": value["reasoning_effort"]}
+
+
+def set_last_chat_model_selection(
+    organization_id: int, user_id: int, selection: ModelSelection
+) -> None:
+    user_option_service.set_option(
+        user_id=user_id,
+        organization_id=organization_id,
+        key=LAST_CHAT_MODEL_SELECTION_KEY,
+        value=dict(selection),
+    )
+
+
+def get_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection:
+    """The model and effort the user's next chat in the organization starts on."""
+    return get_last_chat_model_selection(organization_id, user_id) or DEFAULT_CHAT_MODEL_SELECTION
