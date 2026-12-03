@@ -62,6 +62,10 @@ export function ChatModelPicker({
         label={t('Model')}
         value={followsDefault ? DEFAULT_OPTION : selection.model}
         onChange={option => {
+          // The list reports a click on the chosen option too, which isn't a pick.
+          if (option.value === (followsDefault ? DEFAULT_OPTION : selection.model)) {
+            return;
+          }
           if (option.value === DEFAULT_OPTION) {
             onChange(null);
             return;
@@ -88,7 +92,11 @@ export function ChatModelPicker({
       <CompositeSelect.Region
         label={t('Effort')}
         value={selection.reasoning_effort}
-        onChange={option => onChange({...selection, reasoning_effort: option.value})}
+        onChange={option => {
+          if (option.value !== selection.reasoning_effort) {
+            onChange({...selection, reasoning_effort: option.value});
+          }
+        }}
         options={(model?.efforts ?? [selection.reasoning_effort]).map(effort => ({
           value: effort,
           label: getReasoningEffortLabel(effort),

@@ -104,6 +104,57 @@ describe('ChatModelPicker', () => {
     );
   });
 
+  it('ignores a click on the chosen model', async () => {
+    const onChange = jest.fn();
+    render(
+      <ChatModelPicker
+        selection={{model: 'opus-5.5', reasoning_effort: 'high'}}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault={false}
+        onChange={onChange}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Model: Opus 5.5/}));
+    await userEvent.click(screen.getByRole('option', {name: 'Opus 5.5'}));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores a click on the chosen effort', async () => {
+    const onChange = jest.fn();
+    render(
+      <ChatModelPicker
+        selection={SONNET_MEDIUM}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault
+        onChange={onChange}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
+    await userEvent.click(screen.getByRole('option', {name: 'Medium'}));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores a click on the default while the user follows it', async () => {
+    const onChange = jest.fn();
+    render(
+      <ChatModelPicker
+        selection={SONNET_MEDIUM}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault
+        onChange={onChange}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
+    await userEvent.click(screen.getByRole('option', {name: /Org default/}));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('offers the efforts the picked model supports', async () => {
     render(
       <ChatModelPicker
