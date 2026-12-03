@@ -101,7 +101,8 @@ export interface BaseSelectProps<
   minMenuHeight?: number;
   name?: string;
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
-  onBlur?: React.FocusEventHandler<HTMLInputElement>;
+  /** Called when focus leaves the input or moves out of the open menu. */
+  onBlur?: React.FocusEventHandler<HTMLInputElement | HTMLDivElement>;
   onCreateOption?: (input: string) => void;
   onFocus?: React.FocusEventHandler<HTMLInputElement>;
   /** Search text changes, including resets after selection, blur, or menu close. */
@@ -552,6 +553,45 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     }
   }
 
+  function handlePortaledFooterTab(event: React.KeyboardEvent<HTMLDivElement>) {
+    const footer = footerRef.current;
+    const input = inputRef.current;
+    const select = selectRef.current;
+    if (
+      !menuPortalTarget ||
+      !footer ||
+      !input ||
+      !select ||
+      !(event.target instanceof HTMLElement) ||
+      !footer.contains(event.target)
+    ) {
+      return;
+    }
+
+    const footerWalker = getFocusableTreeWalker(footer, {tabbable: true});
+    footerWalker.currentNode = event.target;
+    if (event.shiftKey ? footerWalker.previousNode() : footerWalker.nextNode()) {
+      return;
+    }
+
+    if (event.shiftKey) {
+      event.preventDefault();
+      input.focus();
+      return;
+    }
+
+    const walker = getFocusableTreeWalker(input.ownerDocument.body, {tabbable: true});
+    walker.currentNode = select;
+    let next = walker.nextNode();
+    while (next && (select.contains(next) || overlayRef.current?.contains(next))) {
+      next = walker.nextNode();
+    }
+    if (next instanceof HTMLElement) {
+      event.preventDefault();
+      next.focus();
+    }
+  }
+
   function handleMenuKey(event: React.KeyboardEvent<HTMLInputElement>): boolean {
     // Inline footers follow the control in the DOM. Portaled footers need a focus handoff.
     if (
@@ -680,12 +720,14 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       ref={selectRef}
       data-scraps-select=""
       onKeyDown={event => {
-        if (
-          event.key !== 'Escape' ||
-          !isOpen ||
-          event.defaultPrevented ||
-          event.nativeEvent.isComposing
-        ) {
+        if (!isOpen || event.defaultPrevented || event.nativeEvent.isComposing) {
+          return;
+        }
+        if (event.key === 'Tab') {
+          handlePortaledFooterTab(event);
+          return;
+        }
+        if (event.key !== 'Escape') {
           return;
         }
 
@@ -878,7 +920,10 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
           minMenuHeight={minMenuHeight}
           multiple={multiple}
           noOptionsMessage={props.noOptionsMessage}
-          onClose={overlayState.close}
+          onBlurOutside={event => {
+            props.onBlur?.(event);
+            overlayState.close();
+          }}
           OptionLabel={OptionLabel}
           overlayStyle={overlayStyle}
           query={query}

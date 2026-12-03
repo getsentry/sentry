@@ -36,7 +36,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   minMenuHeight,
   multiple,
   noOptionsMessage,
-  onClose,
+  onBlurOutside,
   OptionLabel,
   overlayStyle,
   query,
@@ -59,7 +59,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   menuRef: React.Ref<HTMLDivElement>;
   menuStyle: CSSObject;
   multiple: boolean;
-  onClose: () => void;
+  onBlurOutside: React.FocusEventHandler<HTMLDivElement>;
   query: string;
   rowsByKey: ReadonlyMap<Key, TOption>;
   selectStyles: Pick<
@@ -118,7 +118,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
           !event.currentTarget.contains(event.relatedTarget) &&
           !controlRef.current?.contains(event.relatedTarget)
         ) {
-          onClose();
+          onBlurOutside(event);
         }
       }}
     >

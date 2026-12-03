@@ -249,6 +249,83 @@ it.each(['inline', 'portaled'])(
   }
 );
 
+it.each([
+  ['inline', 'Tab'],
+  ['inline', 'click'],
+  ['portaled', 'Tab'],
+  ['portaled', 'click'],
+])('reports blur once when leaving the %s footer by %s', async (placement, exit) => {
+  const onBlur = jest.fn();
+  render(
+    <Fragment>
+      <Select
+        aria-label="Fruit"
+        options={options}
+        value={null}
+        onChange={jest.fn()}
+        onBlur={onBlur}
+        menuPortalTarget={placement === 'portaled' ? document.body : undefined}
+        menuFooter={<Button>Manage fruit</Button>}
+      />
+      <Button>Next field</Button>
+    </Fragment>,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  await userEvent.tab();
+  expect(screen.getByRole('button', {name: 'Manage fruit'})).toHaveFocus();
+  expect(onBlur).not.toHaveBeenCalled();
+
+  const next = screen.getByRole('button', {name: 'Next field'});
+  if (exit === 'Tab') {
+    await userEvent.tab();
+  } else {
+    await userEvent.click(next);
+  }
+  expect(next).toHaveFocus();
+  expect(onBlur).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+});
+
+it('tabs between portaled footer controls and back to the Select input', async () => {
+  const onBlur = jest.fn();
+  render(
+    <Fragment>
+      <Select
+        aria-label="Fruit"
+        options={options}
+        value={null}
+        onChange={jest.fn()}
+        onBlur={onBlur}
+        menuPortalTarget={document.body}
+        menuFooter={
+          <Fragment>
+            <Button>Manage fruit</Button>
+            <Button>Add fruit</Button>
+          </Fragment>
+        }
+      />
+      <Button>Next field</Button>
+    </Fragment>,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox', {name: 'Fruit'});
+  await userEvent.click(input);
+  await userEvent.tab();
+  const manage = screen.getByRole('button', {name: 'Manage fruit'});
+  expect(manage).toHaveFocus();
+  await userEvent.tab();
+  expect(screen.getByRole('button', {name: 'Add fruit'})).toHaveFocus();
+  await userEvent.tab({shift: true});
+  expect(manage).toHaveFocus();
+  await userEvent.tab({shift: true});
+  expect(input).toHaveFocus();
+  expect(onBlur).not.toHaveBeenCalled();
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+});
+
 it('preserves the active option when object choices refetch and reorder', async () => {
   const first = {label: 'Apple', value: {id: 1}};
   const second = {label: 'Cherry', value: {id: 2}};
