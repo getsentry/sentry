@@ -56,8 +56,12 @@ class JiraRequestParserTest(TestCase):
 
     def get_integration(self) -> Integration:
         self.organization = self.create_organization(owner=self.user, cell="us")
+        # Connect integrations always have the secret their webhooks are signed with.
         return self.create_integration(
-            organization=self.organization, external_id="jira:1", provider="jira"
+            organization=self.organization,
+            external_id="jira:1",
+            provider="jira",
+            metadata={"shared_secret": "secret"},
         )
 
     @override_settings(SILO_MODE=SiloMode.CONTROL)
@@ -170,7 +174,10 @@ class JiraRequestParserTest(TestCase):
         parser = JiraRequestParser(request, self.get_response)
         integration = self.get_integration()
         # Rekeyed to its cloud ID, so its Forge events are found.
-        integration.update(external_id="cloud-id", metadata={"forge": {"cloud_id": "cloud-id"}})
+        integration.update(
+            external_id="cloud-id",
+            metadata={**integration.metadata, "forge": {"cloud_id": "cloud-id"}},
+        )
 
         with (
             override_options({"jira.forge.issue-events-integration-ids": [integration.id]}),
@@ -188,7 +195,7 @@ class JiraRequestParserTest(TestCase):
         parser = JiraRequestParser(request, self.get_response)
         integration = self.get_integration()
         # Listed, but still keyed by its clientKey, so Forge events can't find it yet.
-        integration.update(metadata={"forge": {"cloud_id": "cloud-id"}})
+        integration.update(metadata={**integration.metadata, "forge": {"cloud_id": "cloud-id"}})
 
         with (
             override_options({"jira.forge.issue-events-integration-ids": [integration.id]}),
@@ -319,7 +326,7 @@ class JiraForgeIssueUpdatedParserTest(TestCase):
             organization=self.organization,
             external_id=CLOUD_ID,
             provider="jira",
-            metadata={"forge": {"installation_id": INSTALLATION_ID}},
+            metadata={"forge": {"cloud_id": CLOUD_ID, "installation_id": INSTALLATION_ID}},
         )
 
     def post(

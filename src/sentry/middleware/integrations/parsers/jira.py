@@ -37,6 +37,7 @@ from sentry.integrations.jira.webhooks.forge_issue_updated import (
 )
 from sentry.integrations.middleware.hybrid_cloud.parser import BaseRequestParser
 from sentry.integrations.models.integration import Integration
+from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.atlassian_connect import (
     AtlassianConnectValidationError,
@@ -46,6 +47,24 @@ from sentry.shared_integrations.exceptions import ApiError
 from sentry.silo.util import WEBHOOK_DELIVERY_SIGNATURE_HEADER, encode_webhook_delivery_signature
 
 logger = logging.getLogger(__name__)
+
+
+def forge_applies_issue_changes(integration: RpcIntegration | Integration) -> bool:
+    """
+    Whether a Jira integration's inbound issue changes come from Forge events rather
+    than the Connect issue-updated webhook. Both feeds ask this, so exactly one of them
+    applies each change while a site gets both.
+
+    Forge-only integrations have no Connect webhook. A site that moved from Connect
+    switches once it's listed and keyed by its cloud ID, since Forge events can't find
+    it before then.
+    """
+    if not integration.metadata.get("shared_secret"):
+        return True
+    forge = integration.metadata.get("forge") or {}
+    return integration.id in options.get(
+        "jira.forge.issue-events-integration-ids"
+    ) and integration.external_id == forge.get("cloud_id")
 
 
 class JiraRequestParser(BaseRequestParser):
@@ -102,13 +121,8 @@ class JiraRequestParser(BaseRequestParser):
             return JiraSentryIssueDetailsControlView.as_view()(self.request, **self.match.kwargs)
 
         if self.view_class in self.outbox_response_cell_classes:
-            # Its changes arrive as Forge events instead. Forge events only find an integration
-            # once it's keyed by its cloud ID, so until then the Connect webhook still applies.
-            if (
-                self.view_class == JiraIssueUpdatedWebhook
-                and integration.id in options.get("jira.forge.issue-events-integration-ids")
-                and integration.external_id
-                == (integration.metadata.get("forge") or {}).get("cloud_id")
+            if self.view_class == JiraIssueUpdatedWebhook and forge_applies_issue_changes(
+                integration
             ):
                 return HttpResponse(status=202)
             return self.get_response_from_webhookpayload(
@@ -147,11 +161,7 @@ class JiraRequestParser(BaseRequestParser):
         # Only the installation that owns the integration may update its issues.
         if integration is None or forge.get("installation_id") != invocation.installation_id:
             return HttpResponse(status=202)
-        # A site that moved from Connect also gets the Connect issue-updated webhook, so
-        # only one of the two feeds applies its changes.
-        if "shared_secret" in integration.metadata and integration.id not in options.get(
-            "jira.forge.issue-events-integration-ids"
-        ):
+        if not forge_applies_issue_changes(integration):
             return HttpResponse(status=202)
 
         organizations = self.get_organizations_from_integration(integration)
