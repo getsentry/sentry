@@ -568,3 +568,16 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
 
         assert get_snapshot_status(artifact) == StatusCheckStatus.SUCCESS
         assert self._post(artifact, "snapshots") == 200
+
+    def test_size_approval_without_saved_result_still_counts(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        self.create_preprod_comparison_approval(
+            preprod_artifact=artifact,
+            preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+        )
+
+        assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+        size_info = transform_preprod_artifact_to_build_details(artifact).size_info
+        assert isinstance(size_info, SizeInfoCompleted)
+        assert size_info.approval_status == "approved"

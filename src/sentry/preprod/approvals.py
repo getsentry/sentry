@@ -38,6 +38,7 @@ def can_approve(
 
 
 def snapshot_approval_result(comparison: PreprodSnapshotComparison | None) -> dict[str, object]:
+    """The snapshot result an approval covers: the latest comparison and its state."""
     if comparison is None:
         return {"comparison_id": None}
     return {"comparison_id": comparison.id, "state": comparison.state}
@@ -48,6 +49,7 @@ def size_approval_result(
     base_size_metrics: list[PreprodArtifactSizeMetrics] | None,
     rules: list[StatusCheckRule],
 ) -> dict[str, object]:
+    """The size result an approval covers; includes the base only if a rule compares to it."""
     uses_base = any(rule.measurement in ("absolute_diff", "relative_diff") for rule in rules)
     return {
         "size_analysis": sorted([m.id, m.state] for m in size_metrics),
@@ -62,6 +64,7 @@ def size_approval_result(
 def get_approval_result(
     artifact: PreprodArtifact, feature_type: PreprodComparisonApproval.FeatureType
 ) -> dict[str, object]:
+    """Load the artifact's current result for the given feature type."""
     if feature_type == PreprodComparisonApproval.FeatureType.SNAPSHOTS:
         return snapshot_approval_result(
             PreprodSnapshotComparison.objects.filter(
@@ -86,6 +89,7 @@ def get_approval_result(
 
 
 def approval_matches(approval: PreprodComparisonApproval, result: dict[str, object]) -> bool:
+    """Whether the approval covers this result; approvals saved without one always match."""
     saved_result = (approval.extras or {}).get("result")
     return saved_result is None or saved_result == result
 
@@ -93,6 +97,7 @@ def approval_matches(approval: PreprodComparisonApproval, result: dict[str, obje
 def has_matching_approval(
     artifact: PreprodArtifact, feature_type: PreprodComparisonApproval.FeatureType
 ) -> bool:
+    """Whether any approval on the artifact covers its current result."""
     result = get_approval_result(artifact, feature_type)
     return any(
         approval_matches(approval, result)
