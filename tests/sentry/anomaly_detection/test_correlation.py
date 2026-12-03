@@ -71,8 +71,10 @@ def _two_weeks_of_coverage(mask: int) -> HourlyCoverage:
 class _Traces:
     def __init__(self, footprints: Mapping[SeriesKey, FootprintResult]) -> None:
         self.footprints = footprints
+        self.calls: list[tuple[SeriesKey, datetime]] = []
 
     def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
+        self.calls.append((episode.key, observation_end))
         return self.footprints.get(episode.key)
 
 
