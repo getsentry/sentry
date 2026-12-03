@@ -1,35 +1,46 @@
-import {Alert} from '@sentry/scraps/alert';
-import {Stack} from '@sentry/scraps/layout';
-import {Markdown} from '@sentry/scraps/markdown';
+import {IconSeer} from '@sentry/icons/seer';
+
+import {Container} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import type {SingleRunStop} from 'sentry/components/events/autofix/useExplorerAutofix';
+import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {t} from 'sentry/locale';
+import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 
-const sentenceSegmenter = new Intl.Segmenter(undefined, {granularity: 'sentence'});
-
-function getFirstSentence(text: string): string {
-  const first = sentenceSegmenter.segment(text)[Symbol.iterator]().next().value;
-  return first?.segment.trim() || text;
-}
+import {ArtifactCard} from './artifactCard';
+import {ArtifactDetails} from './artifactDetails';
 
 interface SingleRunStopNoticeProps {
   stop: SingleRunStop;
 }
 
 export function SingleRunStopNotice({stop}: SingleRunStopNoticeProps) {
+  const {copy} = useCopyToClipboard();
   const reason = stop.reason.trim();
-  const headline = getFirstSentence(reason);
+  const suggestion = stop.suggestion.trim();
+  const title = t('Next Step');
+  const reasonLabel = t('Why did Seer stop here?');
 
   return (
-    <Alert
-      variant="warning"
-      data-test-id="autofix-single-run-stop"
-      expand={headline === reason ? undefined : <Markdown raw={reason} />}
-    >
-      <Stack gap="sm">
-        <Markdown raw={`**${t('Seer stopped early:')}** ${headline}`} />
-        <Markdown raw={`**${t('Next step:')}** ${stop.suggestion.trim()}`} />
-      </Stack>
-    </Alert>
+    <Container data-test-id="autofix-single-run-stop">
+      <ArtifactCard
+        icon={<IconSeer />}
+        title={title}
+        onCopy={() =>
+          copy(`# ${title}\n\n${suggestion}\n\n## ${reasonLabel}\n\n${reason}`, {
+            successMessage: t('Copied to clipboard.'),
+          })
+        }
+      >
+        <ArtifactDetails>
+          <SeerMarkdown raw={suggestion} />
+        </ArtifactDetails>
+        <ArtifactDetails>
+          <Text bold>{reasonLabel}</Text>
+          <SeerMarkdown raw={reason} />
+        </ArtifactDetails>
+      </ArtifactCard>
+    </Container>
   );
 }

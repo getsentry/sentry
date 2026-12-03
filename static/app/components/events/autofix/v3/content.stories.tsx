@@ -440,7 +440,7 @@ function makeStoppedSingleRun(withRootCause: boolean): ExplorerAutofixState {
 export default Storybook.story('SeerDrawerContent', story => {
   story('Single run: stopped early after the root cause', () => (
     <DrawerStory
-      description="A single run wrote a root cause, then stopped before changing code. Why it stopped sits in its own notice below the root cause card, with the next step right under the reason. Click the notice for the full reason."
+      description="A single run wrote a root cause, then stopped before changing code. A Next Step card below the root cause card shows what to do and why Seer stopped."
       runState={makeStoppedSingleRun(true)}
       hasEnoughCredits
     />
