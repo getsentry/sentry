@@ -519,6 +519,15 @@ export class TraceTree extends TraceTreeEventDispatcher {
       }
     });
 
+    if (options.webVitalMetrics?.length) {
+      collectWebVitalMetrics(
+        tree,
+        traceNode,
+        options.webVitalMetrics,
+        traceSpaceBounds[0]!
+      );
+    }
+
     // The sum of all durations of traces that exist under a replay is not always
     // equal to the duration of the replay. We need to adjust the traceview bounds
     // to ensure that we can see the max of the replay duration and the sum(trace durations). This way, we
@@ -554,12 +563,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
     tree.root.space = [space[0]!, space[1]!];
     traceNode.space = [space[0]!, space[1]!];
-
-    if (options.webVitalMetrics?.length) {
-      tree.indicators = tree.indicators.concat(
-        collectWebVitalMetrics(tree, traceNode, options.webVitalMetrics)
-      );
-    }
 
     tree.indicators.sort((a, b) => a.start - b.start);
 

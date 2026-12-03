@@ -538,6 +538,39 @@ describe('TraceTree', () => {
       ]);
     });
 
+    it('shows one marker per web vital metric and fits it in the timeline', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+          makeEAPSpan({
+            event_id: 'eap-span-2',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {span_id: 'eap-span-1', 'metric.name': 'browser.web_vital.lcp', value: 3000},
+            {span_id: 'eap-span-2', 'metric.name': 'browser.web_vital.lcp', value: 3500},
+          ],
+        }
+      );
+
+      expect(tree.indicators).toEqual([
+        expect.objectContaining({type: 'lcp', start: start * 1e3 + 3000}),
+      ]);
+      expect(tree.root.space).toEqual([start * 1e3, 3000]);
+    });
+
     it('ignores span web vitals when trace metrics are provided', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([

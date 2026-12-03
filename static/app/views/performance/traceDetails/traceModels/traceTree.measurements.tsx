@@ -206,8 +206,9 @@ export function withoutWebVitals(
 export function collectWebVitalMetrics(
   tree: TraceTree,
   traceNode: BaseNode,
-  rows: WebVitalMetricRow[]
-): TraceTree.Indicator[] {
+  rows: WebVitalMetricRow[],
+  traceStart: number
+): void {
   const nodes = new Map<string, BaseNode>();
   traceNode.forEachChild(node => nodes.set(node.id, node));
 
@@ -232,20 +233,18 @@ export function collectWebVitalMetrics(
     measurements.set(node, nodeMeasurements);
   }
 
-  let indicators: TraceTree.Indicator[] = [];
   for (const [node, nodeMeasurements] of measurements) {
-    indicators = indicators.concat(
+    tree.indicators = tree.indicators.concat(
       collectTraceMeasurements(
         tree,
         node,
-        traceNode.traceOrigin || node.space[0],
+        traceNode.traceOrigin || (node === traceNode ? traceStart : node.space[0]),
         nodeMeasurements,
         tree.vitals,
         tree.vital_types
       )
     );
   }
-  return indicators;
 }
 
 function isStandaloneSpanMeasurementNode(node: BaseNode): boolean {
