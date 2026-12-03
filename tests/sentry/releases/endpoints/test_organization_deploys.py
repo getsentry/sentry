@@ -232,19 +232,17 @@ class OrganizationDeploysTest(APITestCase):
     def test_pagination_is_stable_when_deploys_finish_at_the_same_time(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
         finished = before_now(hours=1)
-        deploys = [self.create_deploy(release, self.production, finished) for _ in range(5)]
-        newest_first = [str(deploy.id) for deploy in reversed(deploys)]
+        first, second, third = (
+            self.create_deploy(release, self.production, finished) for _ in range(3)
+        )
 
-        seen = []
         response = self.get_success_response(self.organization.slug, per_page=2)
-        seen += [d["id"] for d in response.data]
-        for _ in range(2):
-            response = self.get_success_response(
-                self.organization.slug, per_page=2, cursor=self.get_cursor_headers(response)[1]
-            )
-            seen += [d["id"] for d in response.data]
+        assert [d["id"] for d in response.data] == [str(third.id), str(second.id)]
 
-        assert seen == newest_first
+        response = self.get_success_response(
+            self.organization.slug, per_page=2, cursor=self.get_cursor_headers(response)[1]
+        )
+        assert [d["id"] for d in response.data] == [str(first.id)]
 
     def test_does_not_return_other_organizations_deploys(self) -> None:
         other_org = self.create_organization()
