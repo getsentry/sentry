@@ -766,6 +766,33 @@ class InvestigationOrchestrationDispatchTest(TestCase):
             == inherited
         )
 
+    @override_settings(SEER_API_SHARED_SECRET="human-dispatch-test-secret")
+    @mock.patch(
+        "sentry.investigations.seer_client.get_monitoring_provider_connections", return_value=[]
+    )
+    @mock.patch("sentry.investigations.seer_client.investigation_connection_pool.urlopen")
+    def test_service_account_trigger_sends_human_work_as_creator(
+        self, urlopen: mock.Mock, connections: mock.Mock
+    ) -> None:
+        urlopen.return_value = self.seer_run_response()
+        service_account = ViewerContext(
+            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=910001),
+            organization_id=self.organization.id,
+        )
+
+        with viewer_context_scope(service_account):
+            dispatch_investigation_orchestration_create(self.orchestration_run.id)
+            assert get_viewer_context() == service_account
+
+        assert decode_viewer_context(
+            urlopen.call_args.kwargs["headers"]["X-Viewer-Context"],
+            key="human-dispatch-test-secret",
+        ) == ViewerContext(
+            actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+            organization_id=self.organization.id,
+        )
+        connections.assert_called_once_with(self.organization, self.user.id, skip_rpc_errors=False)
+
     @with_feature(["organizations:investigations", "organizations:service-accounts"])
     @override_settings(SEER_API_SHARED_SECRET="saved-actor-test-secret")
     @mock.patch(
@@ -925,11 +952,18 @@ class InvestigationOrchestrationDispatchTest(TestCase):
         self.investigation.update(created_by_id=None, created_by_service_account_id=account.id)
         # Individual grants cover every current project, but not the empty selection's future ones.
         assert list(self.organization.project_set.values_list("id", flat=True)) == [self.project.id]
-        with mock.patch.object(
-            ServiceAccountReplica.objects, "filter", wraps=ServiceAccountReplica.objects.filter
-        ) as account_lookup:
+        with (
+            mock.patch.object(
+                ServiceAccountReplica.objects, "filter", wraps=ServiceAccountReplica.objects.filter
+            ) as account_filter,
+            mock.patch.object(
+                ServiceAccountReplica.objects,
+                "get_or_none",
+                wraps=ServiceAccountReplica.objects.get_or_none,
+            ) as account_get,
+        ):
             dispatch_investigation_orchestration_create(self.orchestration_run.id)
-        assert account_lookup.call_count == 2
+        assert account_filter.call_count + account_get.call_count == 2
         create_run.assert_not_called()
         self.orchestration_run.refresh_from_db()
         assert self.orchestration_run.error is not None

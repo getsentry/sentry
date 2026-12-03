@@ -97,7 +97,7 @@ const useActiveThreadState = (
   const [activeThread, setActiveThread] = useState<Thread | undefined>(() => bestThread);
 
   useEffect(() => {
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/exhaustive-effect-dependencies, react/set-state-in-effect
     setActiveThread(bestThread);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id]);
@@ -227,7 +227,7 @@ export function Threads({
   const platform = inferPlatform(event, activeThread);
 
   function handleChangeThread(direction: 'previous' | 'next') {
-    const currentIndex = threads.findIndex((thread: any) => thread.id === activeThreadId);
+    const currentIndex = threads.findIndex(thread => thread.id === activeThreadId);
     let nextIndex = direction === 'previous' ? currentIndex - 1 : currentIndex + 1;
     if (nextIndex < 0) {
       nextIndex = threads.length - 1;

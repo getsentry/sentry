@@ -8,12 +8,14 @@ from slack_sdk.models.blocks import (
     ButtonElement,
     HeaderBlock,
     LinkButtonElement,
+    MarkdownBlock,
     MarkdownTextObject,
     PlainTextObject,
     SectionBlock,
 )
 from slack_sdk.web import SlackResponse
 
+from sentry.constants import ObjectStatus
 from sentry.incidents.models.incident import IncidentStatus
 from sentry.incidents.typings.metric_detector import OpenPeriodContext
 from sentry.integrations.slack.message_builder.routing import (
@@ -49,15 +51,25 @@ from sentry.notifications.platform.tracking import (
     NotificationTrackingContext,
 )
 from sentry.notifications.platform.types import (
+    BlockQuoteSection,
+    CodeSection,
+    MarkdownSection,
     NotificationCategory,
     NotificationProviderKey,
+    NotificationRenderedAction,
+    NotificationRenderedTemplate,
     NotificationSource,
     NotificationTargetResourceType,
+    ParagraphSection,
+    PlainTextBlock,
 )
 from sentry.organizations.services.organization.serial import serialize_organization_summary
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.notifications.platform import MockNotification, MockNotificationTemplate
+from sentry.testutils.silo import assume_test_silo_mode
 
 
 class SlackRendererTest(TestCase):
@@ -113,6 +125,79 @@ class SlackRendererTest(TestCase):
                 "type": "context",
             },
         ]
+
+    def test_default_renderer_truncates_text_to_slack_limits(self) -> None:
+        data = MockNotification(message="test")
+        long_text = "x" * 5000
+        rendered_template = NotificationRenderedTemplate(
+            subject=[PlainTextBlock(text=long_text)],
+            body=[
+                ParagraphSection(blocks=[PlainTextBlock(text=long_text)]),
+                CodeSection(blocks=[PlainTextBlock(text=long_text)]),
+                BlockQuoteSection(blocks=[PlainTextBlock(text=long_text)]),
+            ],
+        )
+
+        renderable = SlackRenderer.render(
+            data=data,
+            rendered_template=rendered_template,
+            link_decorator=NotificationLinkDecorator(
+                data=data, provider=NotificationProviderKey.SLACK
+            ),
+        )
+        # to_dict() runs slack_sdk's validation, which raises on over-length text
+        header, paragraph, code, quote = [block.to_dict() for block in renderable["blocks"]]
+
+        assert len(header["text"]["text"]) == 150
+        assert len(paragraph["text"]["text"]) == 3000
+        assert len(code["text"]["text"]) == 3000
+        assert code["text"]["text"].startswith("```")
+        assert code["text"]["text"].endswith("...```")
+        assert len(quote["text"]["text"]) == 3000
+        assert quote["text"]["text"].startswith(">")
+
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** take a look"
+
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text=markdown)])]
+        )
+
+        assert block == MarkdownBlock(text=markdown)
+
+    def test_markdown_section_truncates_to_slack_limit(self) -> None:
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text="x" * 13000)])]
+        )
+
+        # to_dict() runs slack_sdk's validation, which raises on over-length text
+        assert len(block.to_dict()["text"]) == MarkdownBlock.text_max_length
+
+    def test_default_renderer_caps_block_count(self) -> None:
+        data = MockNotification(message="test")
+        rendered_template = NotificationRenderedTemplate(
+            subject=[PlainTextBlock(text="Subject")],
+            body=[ParagraphSection(blocks=[PlainTextBlock(text=f"line {i}")]) for i in range(60)],
+            actions=[NotificationRenderedAction(label="Visit", link="https://sentry.io")],
+            footer=[PlainTextBlock(text="Footer")],
+        )
+
+        renderable = SlackRenderer.render(
+            data=data,
+            rendered_template=rendered_template,
+            link_decorator=NotificationLinkDecorator(
+                data=data, provider=NotificationProviderKey.SLACK
+            ),
+        )
+        blocks = renderable["blocks"]
+
+        assert len(blocks) == 50
+        assert isinstance(blocks[0], HeaderBlock)
+        # 47 body slots: 46 kept lines plus the omitted-count line for the other 14.
+        assert blocks[46].to_dict()["text"]["text"] == "line 45"
+        assert blocks[47].to_dict()["elements"][0]["text"] == "_…and 14 more_"
+        assert isinstance(blocks[-2], ActionsBlock)
+        assert blocks[-1].to_dict()["elements"][0]["text"] == "Footer"
 
 
 class SlackNotificationProviderTest(TestCase):
@@ -390,6 +475,20 @@ class SlackNotificationProviderSendTest(TestCase):
             unfurl_media=False,
         )
 
+    @patch("sentry.integrations.slack.integration.SlackSdkClient")
+    def test_send_halts_when_org_integration_disabled(self, mock_slack_client: Mock) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.org_integration.update(status=ObjectStatus.DISABLED)
+
+        result = SlackNotificationProvider.send(
+            target=self._create_target(), renderable=self._create_renderable()
+        )
+
+        assert isinstance(result, SendFailure)
+        assert result.status == SendFailureStatus.HALT
+        assert isinstance(result.exception, IntegrationConfigurationError)
+        mock_slack_client.return_value.chat_postMessage.assert_not_called()
+
     def test_send_invalid_target_class(self) -> None:
         """Test send fails with invalid target class"""
 
@@ -405,6 +504,20 @@ class SlackNotificationProviderSendTest(TestCase):
             match="Target 'GenericNotificationTarget' is not a valid dataclass for SlackNotificationProvider",
         ):
             SlackNotificationProvider.send(target=target, renderable=renderable)
+
+    def test_send_halts_when_integration_is_gone(self) -> None:
+        target = IntegrationNotificationTarget(
+            provider_key=NotificationProviderKey.SLACK,
+            resource_id="C1234567890",
+            resource_type=NotificationTargetResourceType.CHANNEL,
+            integration_id=99999,
+            organization_id=self.organization.id,
+        )
+
+        result = SlackNotificationProvider.send(target=target, renderable=self._create_renderable())
+
+        assert isinstance(result, SendFailure)
+        assert result.status == SendFailureStatus.HALT
 
     @patch("sentry.integrations.slack.integration.SlackSdkClient")
     def test_send_to_direct_message(self, mock_slack_client: Mock) -> None:

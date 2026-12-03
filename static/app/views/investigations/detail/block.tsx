@@ -61,6 +61,7 @@ import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUse
 import type {Block} from 'sentry/views/seerExplorer/types';
 
 import {InvestigationBlockPlaceholder} from './blockPlaceholder';
+import {NotebookEmbed} from './notebookEmbed';
 
 type InvestigationNotebookBlockProps = {
   block: InvestigationBlock;
@@ -197,10 +198,7 @@ function InvestigationNotebookBlockInner({
           priority: 'danger',
           confirmText: t('Delete'),
           onConfirm: () =>
-            deleteMutation.mutate({
-              block,
-              investigationVersion: investigation.version,
-            }),
+            deleteMutation.mutate({block, notebookVersion: investigation.version}),
         }),
     },
   ];
@@ -231,7 +229,12 @@ function InvestigationNotebookBlockInner({
       padding="0"
       data-test-id={`investigation-block-${block.id}`}
     >
-      {block.kind === 'query' ? (
+      {block.kind === 'embed' ? (
+        <SavedEmbedBlock
+          block={block}
+          actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
+        />
+      ) : block.kind === 'query' ? (
         <Fragment>
           <QueryResult
             actions={<BlockActionButtons {...actionButtonProps} size="zero" />}
@@ -313,14 +316,39 @@ function BlockActionButtons({
                 : t('Comment on %s', displayTitle)
             }
             data-block-comments-trigger
-            tooltipProps={{
-              title: hasComments ? t('View comments') : t('Add a comment'),
-            }}
+            tooltipProps={{title: hasComments ? t('View comments') : t('Add a comment')}}
             onClick={onComment}
           />
         </BlockActions>
       ) : null}
     </Flex>
+  );
+}
+
+// Widgets with a card claim the actions for their header. Other widgets leave
+// the actions beside the notebook content, including when validation fails.
+function useEmbedActions() {
+  const [actionsInEmbed, setActionsInEmbed] = useState(false);
+  const claimActions = useCallback(() => {
+    setActionsInEmbed(true);
+    return () => setActionsInEmbed(false);
+  }, []);
+  return {actionsInEmbed, claimActions};
+}
+
+function SavedEmbedBlock({
+  block,
+  actions,
+}: {
+  actions: React.ReactNode;
+  block: InvestigationBlock;
+}) {
+  const {actionsInEmbed, claimActions} = useEmbedActions();
+  return (
+    <BlockHoverSurface>
+      {!actionsInEmbed && <Flex justify="end">{actions}</Flex>}
+      <NotebookEmbed block={block} hostActions={{actions, onClaim: claimActions}} />
+    </BlockHoverSurface>
   );
 }
 
@@ -343,15 +371,7 @@ function BlockResult({
     () => splitFirstMarkdownBlock(markdown ?? ''),
     [markdown]
   );
-  // An embed the markdown opens with takes the actions into its card's header,
-  // so the card can run the block's full width. Until one claims them -- or if
-  // that embed renders no card -- they sit beside the first line.
-  const [actionsInEmbed, setActionsInEmbed] = useState(false);
-  // Stable, so a re-render (each streamed chunk) doesn't release and reclaim them.
-  const claimActions = useCallback(() => {
-    setActionsInEmbed(true);
-    return () => setActionsInEmbed(false);
-  }, []);
+  const {actionsInEmbed, claimActions} = useEmbedActions();
   const actionsBesideFirstLine = actionsInEmbed ? null : (
     <Grid area="1 / 2">
       {/* A hidden line of text, so the actions sit on the content's first line. */}
@@ -584,6 +604,9 @@ export function shouldDisplayInvestigationBlock(block: InvestigationBlock) {
   // Seer names a block before it fills it, so a block it has started can be shown
   // right away. A block that is only queued stays hidden — it may never produce
   // anything.
+  if (block.kind === 'embed') {
+    return Boolean(block.embed || block.embedSummary || block.embedSource);
+  }
   if (isBlockWorking(block) && block.title.trim()) {
     return true;
   }
@@ -607,7 +630,8 @@ export function shouldPollInvestigationBlocks(blocks: InvestigationBlock[]) {
 /**
  * A query's results arrive as a Markdown table but render through
  * `SimpleTable`, the same table the query embeds use, so the two can't drift
- * apart.
+ * apart. The default widths are only a guess at what the agent wrote, so every
+ * column can be dragged to the split the reader actually needs.
  */
 function QueryResultTable({
   columns,
@@ -621,16 +645,24 @@ function QueryResultTable({
   return (
     <FlushSimpleTable
       data-query-result-table
-      // The same split the query embeds' tables use: the leading column tends
-      // to name the row, and the rest hold its values.
+      // The leading column usually names the row with a short label, like an
+      // issue short ID, so a fixed share of the width leaves it mostly empty
+      // while its neighbors truncate. It fits its content instead, capped so
+      // a long label can't crowd out the values beside it. A lone column has
+      // no neighbors to make room for, so it takes the full width.
       columns={columns.map((_, index) => ({
         key: String(index),
-        width: index === 0 ? 'minmax(0, 2fr)' : 'minmax(0, 1fr)',
+        resizable: true,
+        width: index === 0 && columns.length > 1 ? 'fit-content(40%)' : 'minmax(0, 1fr)',
       }))}
       header={
         <QueryResultHeaderRow>
           {header.map((cell, index) => (
-            <SimpleTable.HeaderCell key={index} align={columns[index]?.align}>
+            <SimpleTable.HeaderCell
+              key={index}
+              align={columns[index]?.align}
+              columnIndex={index}
+            >
               {cell}
             </SimpleTable.HeaderCell>
           ))}
@@ -677,9 +709,7 @@ function AgentActivityPanel({
   const stopMutation = useStopInvestigationExecutionMutation(
     organizationSlug,
     investigation.id,
-    {
-      onError: () => toast.error(t('Unable to stop this Seer run.')),
-    }
+    {onError: () => toast.error(t('Unable to stop this Seer run.'))}
   );
   const resumeMutation = useResumeInvestigationExecutionMutation(
     organizationSlug,
@@ -1214,10 +1244,7 @@ function getChartMetadata(chart: ReturnType<typeof getRenderableChart>) {
     return totalMetadata;
   }
 
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  });
+  const formatter = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
   const start = formatter.format(new Date(Math.min(...timestamps)));
   const end = formatter.format(new Date(Math.max(...timestamps)));
   const range = start === end ? start : `${start}–${end}`;

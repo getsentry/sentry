@@ -43,6 +43,7 @@ import {
   parseFunction,
   prettifyParsedFunction,
 } from 'sentry/utils/discover/fields';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {
   decodeInteger,
@@ -57,7 +58,10 @@ import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {getDatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
-import {SavedDashboardQueryPriorityProvider} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
+import {
+  SavedDashboardQueryPriorityProvider,
+  useDashboardQueryPriority,
+} from 'sentry/views/dashboards/hooks/useDashboardQueryPriority';
 import type {
   DashboardFilters,
   DashboardPermissions,
@@ -97,6 +101,7 @@ import type {
 } from 'sentry/views/dashboards/widgetCard/genericWidgetQueries';
 import {IssueWidgetQueries} from 'sentry/views/dashboards/widgetCard/issueWidgetQueries';
 import {ReleaseWidgetQueries} from 'sentry/views/dashboards/widgetCard/releaseWidgetQueries';
+import {useWidgetChartLayers} from 'sentry/views/dashboards/widgetCard/useWidgetChartLayers';
 import {VisualizationWidget} from 'sentry/views/dashboards/widgetCard/visualizationWidget';
 import {WidgetCardChartContainer} from 'sentry/views/dashboards/widgetCard/widgetCardChartContainer';
 import {WidgetQueries} from 'sentry/views/dashboards/widgetCard/widgetQueries';
@@ -290,9 +295,7 @@ function DataWidgetViewerModal(props: Props) {
       Sentry.metrics.distribution(
         'dashboards.widget.onFullScreenView',
         measure.duration,
-        {
-          unit: 'millisecond',
-        }
+        {unit: 'millisecond'}
       );
       performance.clearMarks('dashboard.widget.fullScreenViewClick');
       performance.clearMeasures('dashboard.widget.onFullScreenView');
@@ -320,10 +323,7 @@ function DataWidgetViewerModal(props: Props) {
   const locationPageFilter = useMemo(
     () =>
       start && end
-        ? {
-            ...selection,
-            datetime: {start, end, period: null, utc: null},
-          }
+        ? {...selection, datetime: {start, end, period: null, utc: null}}
         : selection,
     [start, end, selection]
   );
@@ -373,6 +373,22 @@ function DataWidgetViewerModal(props: Props) {
   const primaryWidget = defined(resolvedWidget.limit)
     ? {...resolvedWidget, queries: sortedQueries}
     : resolvedWidget;
+
+  const canUseTimeseriesVisualization =
+    widgetCanUseTimeSeriesVisualization(primaryWidget);
+  const chartLayers = useWidgetChartLayers({
+    widget: primaryWidget,
+    interval: widgetInterval,
+    enabled: canUseTimeseriesVisualization,
+  });
+  const hasUserQuery =
+    widget.queries.some(query => query.conditions) ||
+    dashboardFiltersToString(dashboardFilters, widget.widgetType).trim() !== '';
+  const {environments} = modalSelection;
+  const droppedDataFilterNote =
+    chartLayers.droppedData.filterNote && (hasUserQuery || environments.length > 0)
+      ? {...chartLayers.droppedData.filterNote, environments, hasUserQuery}
+      : undefined;
 
   // Create Table widget
   const tableWidget = {
@@ -492,11 +508,7 @@ function DataWidgetViewerModal(props: Props) {
       ) : null;
     };
 
-    return {
-      label: truncate(name || conditions, 120),
-      value: index,
-      getHighlightedQuery,
-    };
+    return {label: truncate(name || conditions, 120), value: index, getHighlightedQuery};
   });
 
   function onLegendSelectChanged({selected}: {selected: Record<string, boolean>}) {
@@ -573,12 +585,7 @@ function DataWidgetViewerModal(props: Props) {
     const newEnd = getUtcDateString(moment.utc(endValue));
     setModalSelection({
       ...modalSelection,
-      datetime: {
-        ...modalSelection.datetime,
-        start: newStart,
-        end: newEnd,
-        period: null,
-      },
+      datetime: {...modalSelection.datetime, start: newStart, end: newEnd, period: null},
     });
     navigate({
       pathname: location.pathname,
@@ -627,7 +634,7 @@ function DataWidgetViewerModal(props: Props) {
               : HALF_CONTAINER_HEIGHT
           }
         >
-          {widgetCanUseTimeSeriesVisualization(primaryWidget) ? (
+          {canUseTimeseriesVisualization ? (
             <VisualizationWidget
               selection={modalSelection}
               dashboardFilters={dashboardFilters}
@@ -641,6 +648,12 @@ function DataWidgetViewerModal(props: Props) {
                 widget.widgetType === WidgetType.LOGS
               }
               widgetInterval={widgetInterval}
+              showReleases={chartLayers.showReleases}
+              showConfidence={chartLayers.showConfidence}
+              droppedData={chartLayers.droppedData.band}
+              droppedDataFilterNote={droppedDataFilterNote}
+              isDroppedDataLoading={chartLayers.droppedData.isLoading}
+              layerControl={chartLayers.layerControl}
             />
           ) : (
             <MemoizedWidgetCardChartContainer
@@ -680,7 +693,8 @@ function DataWidgetViewerModal(props: Props) {
           <Select
             value={selectedQueryIndex}
             options={queryOptions}
-            onChange={(option: SelectValue<number>) => {
+            dropdownIndicator={widget.queries.length < 2 ? null : undefined}
+            onChange={option => {
               navigate(
                 {
                   pathname: location.pathname,
@@ -700,16 +714,11 @@ function DataWidgetViewerModal(props: Props) {
                 display_type: widget.displayType,
               });
             }}
-            components={{
-              Value: QueryValue,
-              OptionLabel: QueryOptionLabel,
-              ...(widget.queries.length < 2 && {Indicators: null}),
-            }}
+            components={{Value: QueryValue, OptionLabel: QueryOptionLabel}}
             styles={{
-              singleValue: () => ({
+              singleValue: base => ({
+                ...base,
                 wordBreak: 'break-word',
-                flex: 1,
-                display: 'flex',
                 padding: `0 ${theme.space.xs}`,
               }),
             }}
@@ -828,6 +837,7 @@ function OpenButton({
   disabled,
   disabledTooltip,
 }: OpenButtonProps) {
+  const {priority: queryPriority} = useDashboardQueryPriority();
   let openLabel: string;
   let path: string;
   switch (widget.widgetType) {
@@ -854,12 +864,26 @@ function OpenButton({
           </Tooltip>
         );
       }
-      path = getWidgetExploreUrl(widget, dashboardFilters, selection, organization)!;
+      path = getWidgetExploreUrl(
+        widget,
+        dashboardFilters,
+        selection,
+        organization,
+        undefined,
+        undefined,
+        queryPriority
+      )!;
       break;
     }
     case WidgetType.TRACEMETRICS:
       openLabel = t('Open in Explore');
-      path = getWidgetMetricsUrl(widget, dashboardFilters, selection, organization);
+      path = getWidgetMetricsUrl(
+        widget,
+        dashboardFilters,
+        selection,
+        organization,
+        queryPriority
+      );
       break;
     case WidgetType.PREPROD_APP_SIZE:
       // Mobile app size widgets are not integrated with Explore or Discover
@@ -951,6 +975,7 @@ function ViewerTableV2({
   modalSelection,
   selectedQueryIndex,
 }: ViewerTableV2Props) {
+  const {priority: queryPriority} = useDashboardQueryPriority();
   const page = decodeInteger(location.query[WidgetViewerQueryField.PAGE]) ?? 0;
   const links = parseLinkHeader(pageLinks ?? null);
 
@@ -965,9 +990,7 @@ function ViewerTableV2({
   }
 
   const columnOrder = decodeColumnOrder(
-    fields.map(field => ({
-      field,
-    })),
+    fields.map(field => ({field})),
     tableResults?.[0]?.meta
   );
 
@@ -1046,7 +1069,8 @@ function ViewerTableV2({
             meta as MetaType,
             widget,
             organization,
-            dashboardFilters
+            dashboardFilters,
+            queryPriority
           )!;
 
           // For SPANS widgets, the customRenderer already returns a link, so we shouldn't wrap it
@@ -1095,7 +1119,8 @@ function ViewerTableV2({
               widget,
               organization,
               dashboardFilters,
-              selectedQueryIndex
+              selectedQueryIndex,
+              queryPriority
             );
             const exploreUrl = getExploreUrl(dataRow);
             if (exploreUrl) {
@@ -1110,8 +1135,8 @@ function ViewerTableV2({
       ) &&
         (links?.previous?.results || links?.next?.results) && (
           <Pagination
-            pageLinks={pageLinks}
-            onCursor={(nextCursor, _path, _query, delta) => {
+            {...getPaginationProps(pageLinks)}
+            onCursor={(nextCursor, delta) => {
               let nextPage = isNaN(page) ? delta : page + delta;
               let newCursor = nextCursor;
               // unset cursor and page when we navigate back to the first page

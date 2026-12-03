@@ -130,6 +130,38 @@ class OrganizationEventsAnomaliesEndpointTest(APITestCase):
         assert viewer_context.actor.type == ActorType.USER
 
         assert mock_seer_request.call_count == 1
+        assert orjson.loads(mock_seer_request.call_args.kwargs["body"])["include_bounds"] is False
+        assert resp.data == seer_return_value["timeseries"]
+
+    @with_feature("organizations:anomaly-detection-alerts")
+    @patch(
+        "sentry.seer.anomaly_detection.get_historical_anomalies.seer_anomaly_detection_connection_pool.urlopen"
+    )
+    def test_include_bounds(self, mock_seer_request: MagicMock) -> None:
+        self.login_as(self.user)
+
+        seer_return_value = DetectAnomaliesResponse(
+            success=True,
+            message="",
+            timeseries=[
+                TimeSeriesPoint(
+                    timestamp=self.current_timestamp_1,
+                    value=2,
+                    anomaly=Anomaly(anomaly_score=-0.1, anomaly_type="none"),
+                    yhat_lower=1.0,
+                    yhat_upper=4.0,
+                ),
+            ],
+        )
+        mock_seer_request.return_value = HTTPResponse(orjson.dumps(seer_return_value), status=200)
+
+        data = {**self.get_test_data(self.project.id), "include_bounds": True}
+        with outbox_runner():
+            resp = self.get_success_response(
+                self.organization.slug, status_code=200, raw_data=orjson.dumps(data)
+            )
+
+        assert orjson.loads(mock_seer_request.call_args.kwargs["body"])["include_bounds"] is True
         assert resp.data == seer_return_value["timeseries"]
 
     @with_feature("organizations:anomaly-detection-alerts")

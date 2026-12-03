@@ -16,6 +16,7 @@ import {
 
 import {GlobalModal} from '@sentry/scraps/modal';
 
+import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import ProjectFilters from 'sentry/views/settings/project/projectFilters';
 
@@ -50,7 +51,8 @@ describe('ProjectFilters', () => {
     location: {
       pathname: `/settings/${organization.slug}/projects/${project.slug}/filters/data-filters/`,
     },
-    route: '/settings/:orgId/projects/:projectId/filters/:filterType/',
+    route: '/settings/:orgId/projects/:projectId/filters/',
+    children: [{path: ':filterType/'}],
   };
 
   const CUSTOM_INBOUND_FILTERS_URL = `${PROJECT_URL}custom-inbound-filters/`;
@@ -59,6 +61,16 @@ describe('ProjectFilters', () => {
   const inboundFiltersV2Org = OrganizationFixture({
     ...organization,
     features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
+  });
+
+  const environmentConditionOrg = OrganizationFixture({
+    ...inboundFiltersV2Org,
+    features: [...inboundFiltersV2Org.features, 'inbound-filters-environment-condition'],
+  });
+
+  const browserConditionOrg = OrganizationFixture({
+    ...inboundFiltersV2Org,
+    features: [...inboundFiltersV2Org.features, 'inbound-filters-browser-condition'],
   });
 
   const nameSuggestionOrg = OrganizationFixture({
@@ -112,10 +124,7 @@ describe('ProjectFilters', () => {
     renderedProject: typeof project = businessProject,
     renderedOrganization: typeof organization = inboundFiltersV2Org
   ) {
-    MockApiClient.addMockResponse({
-      url: CUSTOM_INBOUND_FILTERS_URL,
-      body: filters,
-    });
+    MockApiClient.addMockResponse({url: CUSTOM_INBOUND_FILTERS_URL, body: filters});
     const result = render(<ProjectFiltersWithModal />, {
       organization: renderedOrganization,
       outletContext: {project: renderedProject},
@@ -157,6 +166,48 @@ describe('ProjectFilters', () => {
     });
   });
 
+  afterEach(() => {
+    ConfigStore.set('customerDomain', null);
+  });
+
+  it.each(['shared', 'organization'])(
+    'links to both filter tabs on the %s domain',
+    domain => {
+      const isOrgDomain = domain === 'organization';
+      if (isOrgDomain) {
+        ConfigStore.set('customerDomain', {
+          subdomain: organization.slug,
+          organizationUrl: `https://${organization.slug}.sentry.io`,
+          sentryUrl: 'https://sentry.io',
+        });
+      }
+      const basePath = `/settings/${isOrgDomain ? '' : `${organization.slug}/`}projects/${project.slug}/filters/`;
+
+      render(<ProjectFilters />, {
+        organization,
+        outletContext: {
+          project: ProjectFixture({...project, features: ['discard-groups']}),
+        },
+        initialRouterConfig: {
+          ...initialRouterConfig,
+          route: isOrgDomain
+            ? '/settings/projects/:projectId/filters/'
+            : initialRouterConfig.route,
+          location: {pathname: `${basePath}discarded-groups/`},
+        },
+      });
+
+      expect(screen.getByRole('tab', {name: 'Data Filters'})).toHaveAttribute(
+        'href',
+        `${basePath}data-filters/`
+      );
+      expect(screen.getByRole('tab', {name: 'Discarded Issues'})).toHaveAttribute(
+        'href',
+        `${basePath}discarded-groups/`
+      );
+    }
+  );
+
   it('has browser extensions enabled initially', async () => {
     renderComponent();
 
@@ -173,12 +224,7 @@ describe('ProjectFilters', () => {
 
     expect(mock).toHaveBeenCalledWith(
       getFilterEndpoint(filter),
-      expect.objectContaining({
-        method: 'PUT',
-        data: {
-          active: false,
-        },
-      })
+      expect.objectContaining({method: 'PUT', data: {active: false}})
     );
     await waitFor(() => {
       expect(
@@ -206,12 +252,7 @@ describe('ProjectFilters', () => {
       );
       expect(mock).toHaveBeenCalledWith(
         getFilterEndpoint(filter),
-        expect.objectContaining({
-          method: 'PUT',
-          data: {
-            active: true,
-          },
-        })
+        expect.objectContaining({method: 'PUT', data: {active: true}})
       );
     }
   });
@@ -221,9 +262,7 @@ describe('ProjectFilters', () => {
 
     const updatedProject = DetailedProjectFixture({
       slug: project.slug,
-      options: {
-        'filters:chunk-load-error': true,
-      },
+      options: {'filters:chunk-load-error': true},
     });
 
     const mock = MockApiClient.addMockResponse({
@@ -233,10 +272,7 @@ describe('ProjectFilters', () => {
       body: updatedProject,
     });
 
-    MockApiClient.addMockResponse({
-      url: PROJECT_URL,
-      body: updatedProject,
-    });
+    MockApiClient.addMockResponse({url: PROJECT_URL, body: updatedProject});
 
     const control = await screen.findByRole('checkbox', {
       name: 'Filter out ChunkLoadError(s)',
@@ -250,11 +286,7 @@ describe('ProjectFilters', () => {
       PROJECT_URL,
       expect.objectContaining({
         method: 'PUT',
-        data: {
-          options: {
-            'filters:chunk-load-error': true,
-          },
-        },
+        data: {options: {'filters:chunk-load-error': true}},
       })
     );
     await waitFor(() => {
@@ -275,9 +307,7 @@ describe('ProjectFilters', () => {
     ).toBeChecked();
 
     expect(
-      await screen.findByRole('checkbox', {
-        name: 'Safari Version 15 and lower',
-      })
+      await screen.findByRole('checkbox', {name: 'Safari Version 15 and lower'})
     ).toBeChecked();
 
     expect(
@@ -351,10 +381,7 @@ describe('ProjectFilters', () => {
   it('saves the ip address filter on blur from the filters section', async () => {
     renderComponent();
 
-    const mock = MockApiClient.addMockResponse({
-      url: PROJECT_URL,
-      method: 'PUT',
-    });
+    const mock = MockApiClient.addMockResponse({url: PROJECT_URL, method: 'PUT'});
 
     const textbox = await screen.findByRole('textbox', {name: 'IP Addresses'});
     // The IP list works on every plan, so it sits with the built-in filters above
@@ -409,22 +436,14 @@ describe('ProjectFilters', () => {
   it('has custom inbound filters with flag + can change', async () => {
     render(<ProjectFilters />, {
       organization,
-      outletContext: {
-        project: {
-          ...project,
-          features: ['custom-inbound-filters'],
-        },
-      },
+      outletContext: {project: {...project, features: ['custom-inbound-filters']}},
       initialRouterConfig,
     });
 
     expect(await screen.findByRole('textbox', {name: 'Releases'})).toBeEnabled();
     expect(screen.getByRole('textbox', {name: 'Error Message'})).toBeEnabled();
 
-    const mock = MockApiClient.addMockResponse({
-      url: PROJECT_URL,
-      method: 'PUT',
-    });
+    const mock = MockApiClient.addMockResponse({url: PROJECT_URL, method: 'PUT'});
 
     await userEvent.click(screen.getByRole('textbox', {name: 'Releases'}));
     await userEvent.paste('release\nrelease2');
@@ -533,10 +552,10 @@ describe('ProjectFilters', () => {
         project: ProjectFixture({...project, features: ['discard-groups']}),
       },
       initialRouterConfig: {
+        ...initialRouterConfig,
         location: {
           pathname: `/settings/${organization.slug}/projects/${project.slug}/filters/custom-filters/`,
         },
-        route: '/settings/:orgId/projects/:projectId/filters/:filterType/',
       },
     });
 
@@ -825,6 +844,28 @@ describe('ProjectFilters', () => {
     ).toBeInTheDocument();
   });
 
+  it('joins the conditions of a filter with AND', async () => {
+    renderInboundFilters([
+      CustomInboundFilterFixture({
+        id: '1',
+        name: 'One condition',
+        conditions: [{type: 'release', value: ['1.*']}],
+      }),
+      CustomInboundFilterFixture({
+        id: '2',
+        name: 'Three conditions',
+        conditions: [
+          {type: 'release', value: ['1.*']},
+          {type: 'error_message', value: ['*timeout*']},
+          {type: 'error_value', value: ['*boom*']},
+        ],
+      }),
+    ]);
+
+    expect(await screen.findByText('Three conditions')).toBeInTheDocument();
+    expect(screen.getAllByText('and')).toHaveLength(2);
+  });
+
   it('edits the lines of a legacy list row as text', async () => {
     // A legacy list of the project settings moves into the table as one row with
     // one condition. Its lines stay a plain list, comments included, instead of a
@@ -852,7 +893,7 @@ describe('ProjectFilters', () => {
     expect(
       within(dialog).queryByRole('combobox', {name: 'Add a search term'})
     ).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('textbox', {name: 'Data Type'})).toBeDisabled();
+    expect(within(dialog).getByRole('combobox', {name: 'Data Type'})).toBeDisabled();
 
     const lines = within(dialog).getByRole('textbox', {name: 'Error Message'});
     expect(lines).toHaveValue('*timeout*\n# retired\n*refused*');
@@ -1132,8 +1173,8 @@ describe('ProjectFilters', () => {
 
     // Every data type carries the client IP, so the condition stays valid after
     // the switch, the way a release condition does.
-    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Data Type'}));
-    await userEvent.click(within(dialog).getByRole('menuitemradio', {name: 'Spans'}));
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('option', {name: 'Spans'}));
     expect(
       within(dialog).getByRole('row', {name: 'ip_address:10.0.0.0/8'})
     ).toHaveAttribute('aria-invalid', 'false');
@@ -1218,16 +1259,17 @@ describe('ProjectFilters', () => {
       within(dialog).getByRole('button', {name: 'Edit operator for filter: release'})
     );
     const names = screen.getAllByRole('option').map(option => option.textContent);
-    expect(names.slice(0, 6)).toEqual(['is', 'is not', '>=', '<=', '>', '<']);
+    expect(names.slice(0, 5)).toEqual(['is', '>=', '<=', '>', '<']);
+    // The API has no "is not" for text, so the menu only offers the other negations.
+    expect(names).not.toContain('is not');
+    expect(names).toContain('does not contain');
     await userEvent.click(screen.getByRole('option', {name: '<'}));
     expect(within(dialog).getByRole('row', {name: 'release:<1.0'})).toBeInTheDocument();
 
     await userEvent.click(
       within(dialog).getByRole('button', {name: 'Edit value for filter: release'})
     );
-    expect(
-      await screen.findByText('A release with a version, e.g. 1.2.0 or myapp@1.2.0')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('A version, e.g. 1.2.0')).toBeInTheDocument();
   });
 
   it('keeps a gated data type selectable when editing', async () => {
@@ -1247,9 +1289,9 @@ describe('ProjectFilters', () => {
     // The stored data type stays selectable even though the org lacks the logs
     // ingestion feature.
     expect(within(dialog).getByText('Logs')).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Data Type'}));
-    expect(within(dialog).getByRole('menuitemradio', {name: 'Logs'})).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('menuitemradio', {name: 'Logs'}));
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    expect(within(dialog).getByRole('option', {name: 'Logs'})).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('option', {name: 'Logs'}));
 
     await userEvent.click(
       within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
@@ -1268,10 +1310,7 @@ describe('ProjectFilters', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Delete filter'}));
 
     // Override the list response so the post-delete refetch drops the filter
-    MockApiClient.addMockResponse({
-      url: CUSTOM_INBOUND_FILTERS_URL,
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: CUSTOM_INBOUND_FILTERS_URL, body: []});
 
     await userEvent.click(await screen.findByRole('button', {name: 'Confirm'}));
 
@@ -1289,29 +1328,22 @@ describe('ProjectFilters', () => {
 
     await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
 
-    expect(
-      within(dialog).getByRole('menuitemradio', {name: 'Errors'})
-    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('option', {name: 'Errors'})).toBeInTheDocument();
     // The catch-all needs no ingestion feature: it filters whichever data types
     // the organization does ingest.
     expect(
-      within(dialog).getByRole('menuitemradio', {name: 'All Data Types'})
+      within(dialog).getByRole('option', {name: 'All Data Types'})
     ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('option', {name: 'Logs'})).not.toBeInTheDocument();
     expect(
-      within(dialog).queryByRole('menuitemradio', {name: 'Logs'})
-    ).not.toBeInTheDocument();
-    expect(
-      within(dialog).queryByRole('menuitemradio', {name: 'Metrics'})
+      within(dialog).queryByRole('option', {name: 'Metrics'})
     ).not.toBeInTheDocument();
   });
 
   it('offers log and metric data types when the ingestion features are enabled', async () => {
-    MockApiClient.addMockResponse({
-      url: CUSTOM_INBOUND_FILTERS_URL,
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: CUSTOM_INBOUND_FILTERS_URL, body: []});
     render(<ProjectFiltersWithModal />, {
       organization: OrganizationFixture({
         ...organization,
@@ -1328,25 +1360,21 @@ describe('ProjectFilters', () => {
 
     await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
 
-    expect(within(dialog).getByRole('menuitemradio', {name: 'Logs'})).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole('menuitemradio', {name: 'Metrics'})
-    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('option', {name: 'Logs'})).toBeInTheDocument();
+    expect(within(dialog).getByRole('option', {name: 'Metrics'})).toBeInTheDocument();
   });
 
   it('only offers condition properties for the selected data type', async () => {
-    MockApiClient.addMockResponse({
-      url: CUSTOM_INBOUND_FILTERS_URL,
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: CUSTOM_INBOUND_FILTERS_URL, body: []});
     render(<ProjectFiltersWithModal />, {
       organization: OrganizationFixture({
         ...organization,
         features: [
           'inbound-filters-v2',
           'inbound-filters-v2-ui',
+          'inbound-filters-environment-condition',
           'ourlogs-ingestion',
           'tracemetrics-ingestion',
         ],
@@ -1369,6 +1397,7 @@ describe('ProjectFilters', () => {
     expect(screen.getByRole('option', {name: 'error_type'})).toBeInTheDocument();
     expect(screen.getByRole('option', {name: 'geo_country_code'})).toBeInTheDocument();
     expect(screen.getByRole('option', {name: 'release'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'environment'})).toBeInTheDocument();
     expect(screen.getByRole('option', {name: 'ip_address'})).toBeInTheDocument();
     expect(screen.queryByRole('option', {name: 'metric_name'})).not.toBeInTheDocument();
     expect(screen.queryByRole('option', {name: 'log_message'})).not.toBeInTheDocument();
@@ -1391,9 +1420,10 @@ describe('ProjectFilters', () => {
     ]);
 
     expect(await screen.findByText('Old or odd releases')).toBeInTheDocument();
-    // A negated list reads with "and": the release must match none of them.
+    // A negated list reads with "and": the release must match none of them. The
+    // other four join the five conditions.
     expect(screen.getByText('does not start with')).toBeInTheDocument();
-    expect(screen.getByText('and')).toBeInTheDocument();
+    expect(screen.getAllByText('and')).toHaveLength(5);
     expect(screen.getByText('<')).toBeInTheDocument();
     expect(screen.getByText('contains')).toBeInTheDocument();
     expect(screen.getByText('is')).toBeInTheDocument();
@@ -1507,8 +1537,156 @@ describe('ProjectFilters', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('creates a catch-all filter that applies to every data type', async () => {
+  it('hides the environment condition without its feature', async () => {
     renderInboundFilters([]);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(
+      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
+    );
+    expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'environment'})).not.toBeInTheDocument();
+  });
+
+  it('hides the browser conditions without their feature', async () => {
+    renderInboundFilters([]);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(
+      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
+    );
+    expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'browser_name'})).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', {name: 'browser_version'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('creates a catch-all filter for a browser version range', async () => {
+    renderInboundFilters([], businessProject, browserConditionOrg);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    const createMock = MockApiClient.addMockResponse({
+      url: CUSTOM_INBOUND_FILTERS_URL,
+      method: 'POST',
+      body: CustomInboundFilterFixture({id: '10', name: 'Chrome 120 to 122'}),
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Name'}));
+    await userEvent.paste('Chrome 120 to 122');
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('option', {name: 'All Data Types'}));
+
+    // Every data type carries the browser, so the catch-all offers both conditions.
+    await userEvent.click(
+      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
+    );
+    expect(await screen.findByRole('option', {name: 'browser_name'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'browser_version'})).toBeInTheDocument();
+
+    await userEvent.paste(
+      'browser_name:Chrome browser_version:>=120 browser_version:<123'
+    );
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Create Filter'}));
+
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith(
+        CUSTOM_INBOUND_FILTERS_URL,
+        expect.objectContaining({
+          method: 'POST',
+          data: {
+            name: 'Chrome 120 to 122',
+            dataType: 'all',
+            conditions: [
+              {type: 'browser_name', operator: 'equals', value: ['Chrome']},
+              {type: 'browser_version', operator: 'gte', value: ['120']},
+              {type: 'browser_version', operator: 'lt', value: ['123']},
+            ],
+          },
+        })
+      )
+    );
+  });
+
+  it('offers the version comparisons on browser version', async () => {
+    renderInboundFilters([], businessProject, browserConditionOrg);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await enterConditions('browser_version:120');
+
+    await userEvent.click(
+      within(dialog).getByRole('button', {
+        name: 'Edit operator for filter: browser_version',
+      })
+    );
+    const names = screen.getAllByRole('option').map(option => option.textContent);
+    expect(names.slice(0, 5)).toEqual(['is', '>=', '<=', '>', '<']);
+    await userEvent.click(screen.getByRole('option', {name: '<'}));
+
+    await userEvent.click(
+      within(dialog).getByRole('button', {name: 'Edit value for filter: browser_version'})
+    );
+    expect(await screen.findByText('A version, e.g. 1.2.0')).toBeInTheDocument();
+  });
+
+  it('sends a browser name with a wildcard as a glob', async () => {
+    renderInboundFilters([], businessProject, browserConditionOrg);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    const createMock = MockApiClient.addMockResponse({
+      url: CUSTOM_INBOUND_FILTERS_URL,
+      method: 'POST',
+      body: CustomInboundFilterFixture({id: '10', name: 'Old Chrome and Safari'}),
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Name'}));
+    await userEvent.paste('Old Chrome and Safari');
+    await enterConditions('browser_name:[Chrome*,*Safari] browser_version:<110');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Create Filter'}));
+
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith(
+        CUSTOM_INBOUND_FILTERS_URL,
+        expect.objectContaining({
+          method: 'POST',
+          data: {
+            name: 'Old Chrome and Safari',
+            dataType: 'error',
+            conditions: [
+              {type: 'browser_name', operator: 'glob', value: ['Chrome*', '*Safari']},
+              {type: 'browser_version', operator: 'lt', value: ['110']},
+            ],
+          },
+        })
+      )
+    );
+  });
+
+  it('refuses a comparison on the browser name', async () => {
+    renderInboundFilters([], businessProject, browserConditionOrg);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await enterConditions('browser_name:Chrome');
+    await userEvent.click(
+      within(dialog).getByRole('button', {name: 'Edit operator for filter: browser_name'})
+    );
+    const names = screen.getAllByRole('option').map(option => option.textContent);
+    expect(names).not.toContain('<');
+    expect(names).toContain('starts with');
+  });
+
+  it('creates a catch-all filter that applies to every data type', async () => {
+    renderInboundFilters([], businessProject, environmentConditionOrg);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     const createMock = MockApiClient.addMockResponse({
@@ -1523,10 +1701,8 @@ describe('ProjectFilters', () => {
     await userEvent.click(within(dialog).getByRole('textbox', {name: 'Name'}));
     await userEvent.paste('Bad release');
 
-    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Data Type'}));
-    await userEvent.click(
-      within(dialog).getByRole('menuitemradio', {name: 'All Data Types'})
-    );
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('option', {name: 'All Data Types'}));
 
     // The catch-all can only match a field every data type carries, so the
     // key menu narrows to those and the note says why.
@@ -1537,6 +1713,7 @@ describe('ProjectFilters', () => {
       within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
     );
     expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
+    expect(screen.getByRole('option', {name: 'environment'})).toBeInTheDocument();
     expect(screen.getByRole('option', {name: 'ip_address'})).toBeInTheDocument();
     expect(screen.queryByRole('option', {name: 'error_message'})).not.toBeInTheDocument();
     expect(
@@ -1603,10 +1780,7 @@ describe('ProjectFilters', () => {
   });
 
   it('flags conditions the new data type does not offer', async () => {
-    MockApiClient.addMockResponse({
-      url: CUSTOM_INBOUND_FILTERS_URL,
-      body: [],
-    });
+    MockApiClient.addMockResponse({url: CUSTOM_INBOUND_FILTERS_URL, body: []});
     render(<ProjectFiltersWithModal />, {
       organization: OrganizationFixture({
         ...organization,
@@ -1629,8 +1803,8 @@ describe('ProjectFilters', () => {
       'false'
     );
 
-    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Data Type'}));
-    await userEvent.click(within(dialog).getByRole('menuitemradio', {name: 'Metrics'}));
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('option', {name: 'Metrics'}));
 
     // Metrics carry no error message, so the condition stays for the user to fix
     // and blocks the save until then.
@@ -1640,40 +1814,138 @@ describe('ProjectFilters', () => {
     );
   });
 
+  const readOnlyOrg = OrganizationFixture({
+    ...organization,
+    access: [],
+    features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
+  });
+
   it('disables custom filter controls without project:write access', async () => {
-    MockApiClient.addMockResponse({
-      url: CUSTOM_INBOUND_FILTERS_URL,
-      body: [CustomInboundFilterFixture({id: '1', name: 'A filter'})],
-    });
-    render(<ProjectFiltersWithModal />, {
-      organization: OrganizationFixture({
-        ...organization,
-        access: [],
-        features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
-      }),
-      outletContext: {project: businessProject},
-      initialRouterConfig,
-    });
+    renderInboundFilters(
+      [CustomInboundFilterFixture({id: '1', name: 'A filter'})],
+      businessProject,
+      readOnlyOrg
+    );
 
     expect(await screen.findByRole('checkbox', {name: 'Disable filter'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Add Filter'})).toHaveAttribute(
       'aria-disabled',
       'true'
     );
-    expect(screen.getByRole('button', {name: 'Edit filter'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Delete filter'})).toBeDisabled();
+    // The row offers to view the filter in place of editing it.
+    expect(screen.queryByRole('button', {name: 'Edit filter'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'View filter'})).toBeEnabled();
+
+    const deleteButton = screen.getByRole('button', {name: 'Delete filter'});
+    expect(deleteButton).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.hover(deleteButton);
+    expect(
+      await screen.findByText('You need project write access to edit filters.')
+    ).toBeInTheDocument();
+  });
+
+  it('shows every condition of a filter read only without project:write access', async () => {
+    renderInboundFilters(
+      [
+        CustomInboundFilterFixture({
+          id: '1',
+          name: 'Old releases',
+          conditions: [{type: 'release', value: ['1.*', '2.*', '3.*', '4.*', '5.*']}],
+        }),
+      ],
+      businessProject,
+      readOnlyOrg
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'View filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('View Custom Filter')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Sentry drops data that meets every condition below.')
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', {name: 'Name'})).toBeDisabled();
+    expect(within(dialog).getByRole('combobox', {name: 'Data Type'})).toBeDisabled();
+    expect(
+      within(dialog).getByRole('row', {name: 'release:[1.*,2.*,3.*,4.*,5.*]'})
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('You need project write access to edit filters.')
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('button', {name: 'Save Changes'})
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('shows the lines of a legacy list row read only without project:write access', async () => {
+    renderInboundFilters(
+      [
+        CustomInboundFilterFixture({
+          id: '1',
+          name: 'Error Messages',
+          legacyFilter: 'error-message',
+          conditions: [{type: 'error_message', value: ['*timeout*', '*refused*']}],
+        }),
+      ],
+      ProjectFixture({...businessProject, platform: 'javascript-react'}),
+      readOnlyOrg
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'View filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(
+        'Sentry drops data whose Error Message matches any pattern below, one per line.'
+      )
+    ).toBeInTheDocument();
+
+    // Read only rather than disabled, so the patterns can still be copied.
+    const lines = within(dialog).getByRole('textbox', {name: 'Error Message'});
+    expect(lines).toHaveValue('*timeout*\n*refused*');
+    expect(lines).toHaveAttribute('readonly');
+    expect(lines).toBeEnabled();
+
+    // The warning explains why a pattern may miss what an issue shows.
+    expect(
+      within(dialog).getByRole('link', {name: 'Learn how to match the incoming error.'})
+    ).toBeInTheDocument();
+  });
+
+  it('points at viewing the filter for the values a tooltip leaves out', async () => {
+    const values = Array.from({length: 15}, (_, index) => `${index}.*`);
+    renderInboundFilters(
+      [CustomInboundFilterFixture({conditions: [{type: 'release', value: values}]})],
+      businessProject,
+      readOnlyOrg
+    );
+
+    const more = await screen.findByText('12 more');
+    act(() => more.focus());
+    expect(
+      await screen.findByText('Showing 10 of 12. View the filter to see every value.')
+    ).toBeInTheDocument();
+  });
+
+  it('points at editing the filter for the values a tooltip leaves out', async () => {
+    const values = Array.from({length: 15}, (_, index) => `${index}.*`);
+    renderInboundFilters([
+      CustomInboundFilterFixture({conditions: [{type: 'release', value: values}]}),
+    ]);
+
+    const more = await screen.findByText('12 more');
+    act(() => more.focus());
+    expect(
+      await screen.findByText('Showing 10 of 12. Edit the filter to see every value.')
+    ).toBeInTheDocument();
   });
 
   it('lists filters as not applied when the plan lacks custom inbound filters', async () => {
-    MockApiClient.addMockResponse({
-      url: CUSTOM_INBOUND_FILTERS_URL,
-      body: [CustomInboundFilterFixture({id: '1', name: 'A filter'})],
-    });
-    render(<ProjectFilters />, {
-      organization: inboundFiltersV2Org,
-      outletContext: {project},
-      initialRouterConfig,
-    });
+    renderInboundFilters(
+      [CustomInboundFilterFixture({id: '1', name: 'A filter'})],
+      project
+    );
 
     expect(await screen.findByText('A filter')).toBeInTheDocument();
     expect(
@@ -1684,8 +1956,18 @@ describe('ProjectFilters', () => {
       'aria-disabled',
       'true'
     );
-    expect(screen.getByRole('button', {name: 'Edit filter'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Delete filter'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Delete filter'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+
+    // The filters still open read only, so the organization sees what they hold.
+    await userEvent.click(screen.getByRole('button', {name: 'View filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('View Custom Filter')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Your plan does not include custom inbound filters.')
+    ).toBeInTheDocument();
   });
 
   it('disables configuration for non project:write users', async () => {
@@ -1711,9 +1993,7 @@ describe('ProjectFilters', () => {
         project: {
           ...project,
           features: ['custom-inbound-filters'],
-          options: {
-            'filters:error_messages': 'test',
-          },
+          options: {'filters:error_messages': 'test'},
         },
       },
       initialRouterConfig,
@@ -1727,20 +2007,17 @@ describe('ProjectFilters', () => {
   });
 
   it('disables undiscard tombstone for users without project:write', async () => {
-    const discardProject = ProjectFixture({
-      ...project,
-      features: ['discard-groups'],
-    });
+    const discardProject = ProjectFixture({...project, features: ['discard-groups']});
     const discardOrg = OrganizationFixture({access: [], features: ['discard-groups']});
 
     render(<ProjectFilters />, {
       organization: discardOrg,
       outletContext: {project: discardProject},
       initialRouterConfig: {
+        ...initialRouterConfig,
         location: {
           pathname: `/settings/${discardOrg.slug}/projects/${discardProject.slug}/filters/discarded-groups/`,
         },
-        route: '/settings/:orgId/projects/:projectId/filters/:filterType/',
       },
     });
 

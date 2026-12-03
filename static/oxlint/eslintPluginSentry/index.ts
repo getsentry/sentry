@@ -12,15 +12,17 @@ import {noDigitsInTn} from './noDigitsInTn.ts';
 import {noDynamicTranslations} from './noDynamicTranslations.ts';
 import {noFlagComments} from './noFlagComments.ts';
 import {noGlobalReact} from './noGlobalReact.ts';
-import {noLegacyRouterImports} from './noLegacyRouterImports.ts';
 import {noQueryDataTypeParameters} from './noQueryDataTypeParameters.ts';
 import {noRawCssInStyled} from './noRawCssInStyled.ts';
 import {noRedundantDefaultArgument} from './noRedundantDefaultArgument.ts';
+import {noRelativeApiUrl} from './noRelativeApiUrl.ts';
 import {noRelativeImportPaths} from './noRelativeImportPaths.ts';
+import {noShadowDangerousGlobals} from './noShadowDangerousGlobals.ts';
 import {noStaticTranslations} from './noStaticTranslations.ts';
 import {noStyledShortcut} from './noStyledShortcut.ts';
 import {noUnnecessaryUseCallback} from './noUnnecessaryUseCallback.ts';
 import {noUselessCssInterpolationSemicolon} from './noUselessCssInterpolationSemicolon.ts';
+import {preferAriaDisabledAssertion} from './preferAriaDisabledAssertion.ts';
 import {preferFakeTimers} from './preferFakeTimers.ts';
 import {preferNuqs} from './preferNuqs.ts';
 import {preferReactComponent} from './preferReactComponent.ts';
@@ -38,16 +40,18 @@ export const rules = {
   'no-dynamic-translations': noDynamicTranslations,
   'no-flag-comments': noFlagComments,
   'no-global-react': noGlobalReact,
-  'no-legacy-router-imports': noLegacyRouterImports,
   'no-query-data-type-parameters': noQueryDataTypeParameters,
   'no-raw-css-in-styled': noRawCssInStyled,
   'no-redundant-default-argument': noRedundantDefaultArgument,
+  'no-relative-api-url': noRelativeApiUrl,
   'no-relative-import-paths': noRelativeImportPaths,
+  'no-shadow-dangerous-globals': noShadowDangerousGlobals,
   'no-static-translations': noStaticTranslations,
   'no-styled-shortcut': noStyledShortcut,
   'no-unnecessary-use-callback': noUnnecessaryUseCallback,
   'no-useless-css-interpolation-semicolon': noUselessCssInterpolationSemicolon,
   'no-vanilla-emotion': noVanillaEmotion,
+  'prefer-aria-disabled-assertion': preferAriaDisabledAssertion,
   'prefer-fake-timers': preferFakeTimers,
   'prefer-nuqs': preferNuqs,
   'prefer-react-component': preferReactComponent,
@@ -57,9 +61,7 @@ export const rules = {
 };
 
 const sentryPlugin = definePlugin({
-  meta: {
-    name: '@sentry-internal/eslint-plugin-sentry',
-  },
+  meta: {name: '@sentry-internal/eslint-plugin-sentry'},
   rules,
 });
 

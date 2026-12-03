@@ -5,6 +5,7 @@ import type {Location} from 'history';
 import round from 'lodash/round';
 
 import {InfoTip} from '@sentry/scraps/info';
+import {resolveTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -638,9 +639,7 @@ class ReleaseSessionsChart extends Component<Props> {
     const legend = {
       right: 10,
       top: 0,
-      textStyle: {
-        padding: [2, 0, 0, 0],
-      },
+      textStyle: {padding: [2, 0, 0, 0]},
       data: [...(series ?? []), ...(previousSeries ?? [])].map(s => s.seriesName),
     };
 
@@ -669,12 +668,7 @@ class ReleaseSessionsChart extends Component<Props> {
               series={[...(series ?? []), ...(markLines ?? [])]}
               previousPeriod={previousSeries ?? []}
               {...zoomRenderProps}
-              grid={{
-                left: '10px',
-                right: '10px',
-                top: '70px',
-                bottom: '0px',
-              }}
+              grid={{left: '10px', right: '10px', top: '70px', bottom: '0px'}}
               minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
               yAxis={this.getYAxis()}
               tooltip={{valueFormatter: this.formatTooltipValue}}
@@ -691,7 +685,13 @@ class ReleaseSessionsChart extends Component<Props> {
 
 function WithLocation(props: Omit<Props, 'location'>) {
   const location = useLocation();
-  return <ReleaseSessionsChart {...props} location={location} />;
+  return (
+    <ReleaseSessionsChart
+      {...props}
+      theme={resolveTheme(props.theme)}
+      location={location}
+    />
+  );
 }
 
 export default withTheme(WithLocation);

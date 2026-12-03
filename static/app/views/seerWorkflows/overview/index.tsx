@@ -19,7 +19,7 @@ import {Disclosure} from '@sentry/scraps/disclosure';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {TabList, Tabs} from '@sentry/scraps/tabs';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -77,9 +77,7 @@ import {useAutofixOverview} from './useAutofixOverview';
 import {useOverviewAnalytics} from './useOverviewAnalytics';
 import {useOverviewSeerDrawer} from './useOverviewSeerDrawer';
 
-const SeerTrialCTA = OverrideOrDefault({
-  overrideName: 'component:seer-trial-cta',
-});
+const SeerTrialCTA = OverrideOrDefault({overrideName: 'component:seer-trial-cta'});
 
 const FilterBar = styled(Flex)`
   @container (width < ${p => p.theme.container.sm}) {
@@ -152,9 +150,7 @@ export default function AutofixOverview() {
       renderDisabled={() => <NoAccess />}
     >
       <PageFiltersContainer
-        defaultSelection={{
-          datetime: {period: '7d', start: null, end: null, utc: null},
-        }}
+        defaultSelection={{datetime: {period: '7d', start: null, end: null, utc: null}}}
       >
         <SentryDocumentTitle title={t('Autofix Overview')} orgSlug={organization.slug}>
           <TopBar.Slot
@@ -353,10 +349,10 @@ function AutofixOverviewContent({organization}: {organization: Organization}) {
       windows.push(ids.slice(start, start + SCM_WINDOW_SIZE));
     }
     const map = new Map<string, string[][]>();
-    windows.forEach((window, index) => {
+    windows.forEach((scmWindow, index) => {
       const nextWindow = windows[index + 1];
-      const toRequest = nextWindow ? [window, nextWindow] : [window];
-      for (const id of window) {
+      const toRequest = nextWindow ? [scmWindow, nextWindow] : [scmWindow];
+      for (const id of scmWindow) {
         map.set(id, toRequest);
       }
     });
@@ -478,20 +474,23 @@ function AutofixOverviewContent({organization}: {organization: Organization}) {
             <Fragment>
               <Flex justify="between" align="center" gap="md">
                 <Tabs
+                  aria-label={t('Autofix runs')}
                   value={view}
                   onChange={next => {
                     trackFilterChanged('view_tab', next);
                     setQueryParams({view: next === 'all' ? null : next});
                   }}
                 >
-                  <TabList>
-                    <TabList.Item key="all">
-                      {t('All Runs (%s)', assigneeRuns.length)}
-                    </TabList.Item>
-                    <TabList.Item key="in_progress">
-                      {t('In Progress (%s)', inProgressCount)}
-                    </TabList.Item>
-                  </TabList>
+                  {({TabList}) => (
+                    <TabList>
+                      <TabList.Item key="all">
+                        {t('All Runs (%s)', assigneeRuns.length)}
+                      </TabList.Item>
+                      <TabList.Item key="in_progress">
+                        {t('In Progress (%s)', inProgressCount)}
+                      </TabList.Item>
+                    </TabList>
+                  )}
                 </Tabs>
                 <Button
                   size="sm"
@@ -567,7 +566,6 @@ function OverviewSectionList({
     <Stack gap="lg">
       {sections.map(({key, runs}) => {
         const meta = STATUS_GROUP_META[key];
-        const groupLabel = key === 'needs_investigation' ? t('Create Plan') : meta.label;
         const expanded = !collapsedGroups.includes(key);
         return (
           <StatusGroup
@@ -582,7 +580,7 @@ function OverviewSectionList({
                   <Tooltip title={<StatusGroupTooltip groupKey={key} />} skipWrapper>
                     <meta.Icon size="sm" aria-hidden />
                   </Tooltip>
-                  <Text bold>{groupLabel}</Text>
+                  <Text bold>{meta.label}</Text>
                   <Badge variant="muted">{runs.length}</Badge>
                 </Flex>
               </Disclosure.Title>

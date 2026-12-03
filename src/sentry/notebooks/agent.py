@@ -4,7 +4,6 @@ import ast
 import html
 import logging
 import re
-from datetime import datetime
 from enum import StrEnum
 from functools import partial
 from typing import Any
@@ -27,16 +26,15 @@ from sentry.notebooks.models import (
     NotebookBlockKind,
     NotebookStatus,
 )
-from sentry.notebooks.services.auto_run import schedule_eligible_auto_run_blocks
 from sentry.notebooks.services.executions import freeze_query_links, mark_block_execution_dispatched
-from sentry.notebooks.services.notebooks import has_default_investigation_title
+from sentry.notebooks.services.notebooks import has_default_notebook_title
 from sentry.notebooks.telemetry import (
     record_execution_cancelled,
     record_execution_completed,
     record_execution_failed,
     record_execution_started,
-    record_investigation_completed,
-    record_investigation_failed,
+    record_notebook_completed,
+    record_notebook_failed,
     record_title_generation_completed,
     record_title_generation_failed,
 )
@@ -44,7 +42,6 @@ from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import MemoryBlock, SeerRunState
 from sentry.seer.agent.client_utils import AgentUpdateRequest, make_agent_update_request
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
-from sentry.users.services.user.service import user_service
 from sentry.utils import json
 
 logger = logging.getLogger(__name__)
@@ -75,11 +72,6 @@ class TitleGenerationStatus(StrEnum):
 
 
 IN_FLIGHT_TITLE_STATUSES = (TitleGenerationStatus.PENDING, TitleGenerationStatus.RUNNING)
-NON_RETRYABLE_TITLE_STATUSES = (
-    *IN_FLIGHT_TITLE_STATUSES,
-    TitleGenerationStatus.COMPLETED,
-    TitleGenerationStatus.FAILED,
-)
 
 TITLE_WORD_LIMIT = 5
 SUMMARY_MIN_WORDS = 1
@@ -181,20 +173,15 @@ def build_agent_prompt(execution: NotebookBlockExecution) -> str:
 def start_execution_run(
     execution: NotebookBlockExecution,
     organization: Organization,
-    user: Any,
-    client: SeerAgentClient | None = None,
-    dispatch_claimed_at: datetime | None = None,
+    client: SeerAgentClient,
 ) -> None:
     is_query = execution.block.kind == NotebookBlockKind.QUERY
-    if client is None:
-        client = SeerAgentClient(organization, user)
     client.on_completion_hook = InvestigationAgentCompletionHook
     client.category_key = SEER_CATEGORY_KEY
     client.category_value = str(execution.block.notebook_id)
     client.is_interactive = is_query
     client.enable_code_mode_tools = "only" if is_query else "off"
     client.enable_coding = False
-    client.enable_bash_mode = False
     client.enable_embeds = is_query
     client.enable_streaming = True
     client.max_iterations = 20 if is_query else 5
@@ -202,9 +189,7 @@ def start_execution_run(
 
     def mark_dispatched(run: Any) -> None:
         nonlocal dispatch_won
-        dispatch_won = mark_block_execution_dispatched(
-            execution, seer_run_id=run.id, dispatch_claimed_at=dispatch_claimed_at
-        )
+        dispatch_won = mark_block_execution_dispatched(execution, seer_run_id=run.id)
 
     run = client.start_run(
         build_agent_prompt(execution),
@@ -646,12 +631,12 @@ def _interrupt_execution_best_effort(organization: Organization, run_id: int) ->
         )
 
 
-def cancel_investigation_executions_after_failure(
+def cancel_notebook_executions_after_failure(
     failed_execution: NotebookBlockExecution,
 ) -> None:
     database = router.db_for_write(NotebookBlockExecution)
     with transaction.atomic(using=database):
-        investigation = (
+        notebook = (
             Notebook.objects.select_for_update()
             .select_related("organization")
             .get(id=failed_execution.block.notebook_id)
@@ -670,14 +655,14 @@ def cancel_investigation_executions_after_failure(
 
         failure_reason = str((failed_execution.error or {}).get("code") or "execution_failed")
         transaction.on_commit(
-            partial(record_investigation_failed, investigation, reason=failure_reason),
+            partial(record_notebook_failed, notebook, reason=failure_reason),
             using=database,
         )
 
         active_executions = list(
             NotebookBlockExecution.objects.select_for_update(of=("self",))
             .filter(
-                block__notebook_id=investigation.id,
+                block__notebook_id=notebook.id,
                 status__in=ACTIVE_BLOCK_EXECUTION_STATUSES,
             )
             .exclude(id=failed_execution.id)
@@ -711,18 +696,18 @@ def cancel_investigation_executions_after_failure(
             transaction.on_commit(
                 partial(
                     _interrupt_execution_best_effort,
-                    investigation.organization,
+                    notebook.organization,
                     execution.seer_run.seer_run_state_id,
                 ),
                 using=database,
             )
 
 
-def _cancel_investigation_executions_after_commit(
+def _cancel_notebook_executions_after_commit(
     failed_execution: NotebookBlockExecution,
 ) -> None:
     transaction.on_commit(
-        partial(cancel_investigation_executions_after_failure, failed_execution),
+        partial(cancel_notebook_executions_after_failure, failed_execution),
         using=router.db_for_write(NotebookBlockExecution),
     )
 
@@ -786,7 +771,7 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
                 ),
                 using=database,
             )
-            _cancel_investigation_executions_after_commit(execution)
+            _cancel_notebook_executions_after_commit(execution)
             if execution.seer_run and execution.seer_run.seer_run_state_id:
                 transaction.on_commit(
                     partial(
@@ -845,7 +830,7 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
                 ),
                 using=database,
             )
-            _cancel_investigation_executions_after_commit(execution)
+            _cancel_notebook_executions_after_commit(execution)
             return
 
         raw_result = _result_from_final_message(state, block_kind=execution.block.kind)
@@ -879,7 +864,7 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
                 ),
                 using=database,
             )
-            _cancel_investigation_executions_after_commit(execution)
+            _cancel_notebook_executions_after_commit(execution)
             return
         try:
             if execution.block.kind == NotebookBlockKind.QUERY:
@@ -938,7 +923,7 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
                 ),
                 using=database,
             )
-            _cancel_investigation_executions_after_commit(execution)
+            _cancel_notebook_executions_after_commit(execution)
             return
 
         execution.result = result
@@ -971,116 +956,19 @@ def synchronize_execution(execution: NotebookBlockExecution, state: SeerRunState
             block.stale_at = None
             block.version += 1
             block.save()
-        transaction.on_commit(
-            lambda: _maybe_start_title_generation(block.notebook, execution.triggered_by_id),
-            using=database,
-        )
-        if execution.triggered_by_id is not None:
-            transaction.on_commit(
-                partial(
-                    schedule_eligible_auto_run_blocks,
-                    investigation_id=block.notebook_id,
-                    user_id=execution.triggered_by_id,
-                ),
-                using=database,
-            )
 
 
-def _maybe_start_title_generation(investigation: Notebook, user_id: int | None) -> None:
-    if investigation.title_generation_status in NON_RETRYABLE_TITLE_STATUSES:
-        return
-    blocks = list(
-        investigation.blocks.filter(deleted_at__isnull=True)
-        .select_related("content_execution", "result_execution")
-        .order_by("position")
-    )
-    auto_run_blocks = [block for block in blocks if block.config.get("autoRun")]
-    if not auto_run_blocks and not has_default_investigation_title(investigation):
-        return
-    if auto_run_blocks and not all(_block_has_current_result(block) for block in auto_run_blocks):
-        return
-    if investigation.summary is not None and investigation.summary_description is not None:
-        return
-    user = user_service.get_user(user_id=user_id) if user_id else None
-    client = SeerAgentClient(
-        investigation.organization,
-        user,
-        category_key=SEER_CATEGORY_KEY,
-        category_value=str(investigation.id),
-        on_completion_hook=InvestigationAgentCompletionHook,
-        enable_code_mode_tools="only",
-        enable_coding=False,
-        enable_bash_mode=False,
-        enable_embeds=False,
-        enable_streaming=True,
-        max_iterations=3,
-    )
-    block_context = "\n".join(_completion_block_context(block) for block in blocks)
-    prompt = (
-        "Describe a completed Sentry investigation. Do not use tools. Return exactly one raw JSON "
-        "object with the keys title, summary, and summary_description and no other text. title "
-        "must identify the incident in at most 5 words. summary must state what happened in at "
-        "most 10 words. summary_description must use casual, plain language in 1 or 2 short "
-        "newline-separated sentences: lead with the strongest evidence and optionally add the most "
-        "useful next step. Avoid headings and jargon. Distinguish established facts from hypotheses "
-        "and do not invent a cause. Put title "
-        "first in the JSON object. Do not call any function to write or save the result.\n"
-        "<source_context>\n"
-        f"{json.dumps(investigation.source)}\n</source_context>\n"
-        f"<block_context>\n{block_context}\n</block_context>"
-    )
-
-    database = router.db_for_write(Notebook)
-    with transaction.atomic(using=database):
-        locked = Notebook.objects.select_for_update().get(id=investigation.id)
-        if locked.title_generation_status in NON_RETRYABLE_TITLE_STATUSES or (
-            locked.summary is not None and locked.summary_description is not None
-        ):
-            return
-        locked.update(title_generation_status=TitleGenerationStatus.PENDING)
-
-    title_seer_run_state_id: int | None = None
-
-    def link_title_run(run: Any) -> None:
-        nonlocal title_seer_run_state_id
-        title_seer_run_state_id = run.seer_run_state_id
-        Notebook.objects.filter(id=investigation.id).update(
-            title_seer_run_id=run.id, title_generation_status=TitleGenerationStatus.RUNNING
-        )
-
-    try:
-        client.start_run(
-            prompt,
-            metadata={
-                "referrer": "investigation-title",
-                "investigation_id": str(investigation.id),
-            },
-            record_in_history=False,
-            on_run_created=link_title_run,
-        )
-    except Exception:
-        Notebook.objects.filter(
-            id=investigation.id, title_generation_status__in=IN_FLIGHT_TITLE_STATUSES
-        ).update(title_generation_status=TitleGenerationStatus.FAILED)
-        record_title_generation_failed(
-            investigation,
-            reason="dispatch_failed",
-            seer_run_id=title_seer_run_state_id,
-        )
-        raise
-
-
-def synchronize_title(investigation: Notebook, state: SeerRunState) -> None:
-    if investigation.title_generation_status not in IN_FLIGHT_TITLE_STATUSES:
+def synchronize_title(notebook: Notebook, state: SeerRunState) -> None:
+    if notebook.title_generation_status not in IN_FLIGHT_TITLE_STATUSES:
         return
     if any(
         _block_policy_error(block, allow_query_tools=False) is not None for block in state.blocks
     ):
         if state.status in {"processing", "awaiting_user_input"}:
-            interrupt_run(investigation.organization, state.run_id)
-        investigation.update(title_generation_status=TitleGenerationStatus.FAILED)
+            interrupt_run(notebook.organization, state.run_id)
+        notebook.update(title_generation_status=TitleGenerationStatus.FAILED)
         record_title_generation_failed(
-            investigation, reason="unsupported_tool_use", seer_run_id=state.run_id
+            notebook, reason="unsupported_tool_use", seer_run_id=state.run_id
         )
         return
     if state.status in {"processing", "awaiting_user_input"}:
@@ -1100,42 +988,23 @@ def synchronize_title(investigation: Notebook, state: SeerRunState) -> None:
         )
     }
     if metadata:
-        if has_default_investigation_title(investigation):
+        if has_default_notebook_title(notebook):
             updates["title"] = metadata["title"]
         updates["summary"] = metadata["summary"]
         updates["summary_description"] = metadata["summary_description"]
         updates["version"] = F("version") + 1
-    investigation.update(**updates)
+    notebook.update(**updates)
     if metadata is not None:
-        record_title_generation_completed(investigation)
-        record_investigation_completed(investigation)
+        record_title_generation_completed(notebook)
+        record_notebook_completed(notebook)
     else:
         record_title_generation_failed(
-            investigation,
+            notebook,
             reason="seer_execution_failed"
             if state.status == "error"
             else ("missing_result" if not content else "invalid_result"),
             seer_run_id=state.run_id,
         )
-
-
-def _block_has_current_result(block: NotebookBlock) -> bool:
-    execution = (
-        block.result_execution if block.kind == NotebookBlockKind.QUERY else block.content_execution
-    )
-    return (
-        execution is not None
-        and execution.status == NotebookBlockExecutionStatus.COMPLETED
-        and block.stale_at is None
-    )
-
-
-def _completion_block_context(block: NotebookBlock) -> str:
-    if block.kind == NotebookBlockKind.QUERY and block.result_execution is not None:
-        output = json.dumps(block.result_execution.result)
-    else:
-        output = block.content
-    return f"- {block.title}\n  Request: {block.prompt[:1000]}\n  Result: {output[:4000]}"
 
 
 def _parse_completion_metadata(content: str) -> dict[str, str] | None:
@@ -1219,12 +1088,12 @@ class InvestigationAgentCompletionHook(AgentOnCompletionHook):
         execution = NotebookBlockExecution.objects.filter(
             seer_run__seer_run_state_id=run_id,
             block__notebook__organization=organization,
-        ).first()
+        ).first()  # noqa: S035
         if execution is not None:
             synchronize_execution(execution, state)
             return
-        investigation = Notebook.objects.filter(
+        notebook = Notebook.objects.filter(
             organization=organization, title_seer_run__seer_run_state_id=run_id
-        ).first()
-        if investigation is not None:
-            synchronize_title(investigation, state)
+        ).first()  # noqa: S035
+        if notebook is not None:
+            synchronize_title(notebook, state)

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {useDebouncedValue} from '@tanstack/react-pacer';
@@ -27,7 +27,6 @@ import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {fadeIn} from 'sentry/styles/animations';
 import {getNextCheckInEnv} from 'sentry/utils/monitor/cron';
-import {setApiQueryData} from 'sentry/utils/queryClient';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {useApi} from 'sentry/utils/useApi';
 import {useDimensions} from 'sentry/utils/useDimensions';
@@ -36,7 +35,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Monitor, MonitorBucket} from 'sentry/views/insights/crons/types';
 import {
   checkInStatusPrecedent,
-  makeMonitorDetailsQueryKey,
+  monitorDetailsApiOptions,
   statusToText,
   tickStyle,
 } from 'sentry/views/insights/crons/utils';
@@ -76,8 +75,7 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
   const api = useApi();
   const queryClient = useQueryClient();
 
-  const elementRef = useRef<HTMLTableCellElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
 
   // Use the nextCheckIn timestamp from the earliest scheduled environment as a
@@ -92,12 +90,12 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
     recomputeOnWindowFocus: true,
   });
 
-  const monitorDetailsQueryKey = makeMonitorDetailsQueryKey(
+  const monitorDetailsQueryKey = monitorDetailsApiOptions(
     organization,
     monitor.project.slug,
     monitor.slug,
     {environment}
-  );
+  ).queryKey;
 
   const {data: monitorStats, isPending} = useMonitorStats({
     monitors: [monitor.id],
@@ -123,14 +121,17 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
       return;
     }
 
-    setApiQueryData<Monitor>(queryClient, monitorDetailsQueryKey, oldMonitorDetails => {
-      return oldMonitorDetails
+    queryClient.setQueryData(monitorDetailsQueryKey, previous =>
+      previous
         ? {
-            ...oldMonitorDetails,
-            environments: oldMonitorDetails.environments.filter(e => e.name !== env),
+            ...previous,
+            json: {
+              ...previous.json,
+              environments: previous.json.environments.filter(e => e.name !== env),
+            },
           }
-        : undefined;
-    });
+        : undefined
+    );
 
     onEnvironmentUpdated?.();
   };

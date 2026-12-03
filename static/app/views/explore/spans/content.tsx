@@ -2,13 +2,13 @@ import {Fragment, useEffect, useMemo} from 'react';
 import type {ReactNode} from 'react';
 import * as Sentry from '@sentry/react';
 import {useQuery} from '@tanstack/react-query';
+import {useStore} from 'zustand';
 
 import {Stack} from '@sentry/scraps/layout';
 
 import {getBootstrapOrganizationQueryOptions} from 'sentry/bootstrap/bootstrapRequests';
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {DocumentationHint} from 'sentry/components/documentationHint';
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {AiQueryProvider} from 'sentry/components/searchQueryBuilder/askSeerCombobox/aiQueryContext';
@@ -17,7 +17,6 @@ import {TourContextProvider} from 'sentry/components/tours/components';
 import {useAssistant} from 'sentry/components/tours/useAssistant';
 import {t} from 'sentry/locale';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
-import {useLegacyStore} from 'sentry/stores/useLegacyStore';
 import {DataCategory} from 'sentry/types/core';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
@@ -40,9 +39,9 @@ import {
   useQueryParamsId,
   useQueryParamsTitle,
 } from 'sentry/views/explore/queryParams/context';
-import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
+import {useSpansOnboardingProject} from './hooks/useSpansOnboardingProject';
 import {SpansCommandPaletteActions} from './spansCommandPaletteActions';
 import {SpansQueryParamsProvider} from './spansQueryParamsProvider';
 import {SpansTabContent, SpansTabOnboarding} from './spansTab';
@@ -74,13 +73,13 @@ export function ExploreContent() {
 
 function ExploreContentInner() {
   const hasCrossEvents = useHasCrossEvents();
-  const onboardingProject = useOnboardingProject();
+  const {project: onboardingProject, onFirstTraceReady} = useSpansOnboardingProject();
   const dataCategoryMaxPickableDays = useMaxPickableDays({
     dataCategories: [DataCategory.SPANS],
   });
 
   const organization = useOrganization();
-  const {loading: organizationLoading} = useLegacyStore(OrganizationStore);
+  const organizationLoading = useStore(OrganizationStore, state => state.loading);
   const {data: bootstrapOrganization, isPending: isBootstrapOrganizationPending} =
     useQuery(getBootstrapOrganizationQueryOptions(organization.slug));
 
@@ -97,14 +96,16 @@ function ExploreContentInner() {
   );
 
   // PageFiltersContainer normalizes URL date params on mount. Wait until the
-  // bootstrapped org and OrganizationContext agree on the spans range feature.
+  // bootstrapped org and OrganizationContext agree on the spans range feature,
+  // and until the max pickable days are final (e.g. the subscription has loaded).
   // Compare effective bootstrap flags so stored feature flag overrides do not keep
   // the bootstrapped org and OrganizationContext permanently out of sync.
-  const organizationRangeLoading =
+  const rangeLimitsLoading =
     organizationLoading ||
     isBootstrapOrganizationPending ||
     (defined(bootstrappedOrganizationHasHighRange) &&
-      bootstrappedOrganizationHasHighRange !== organizationHasHighRange);
+      bootstrappedOrganizationHasHighRange !== organizationHasHighRange) ||
+    dataCategoryMaxPickableDays.isLoading;
 
   const CROSS_EVENTS_DATE_OVERRIDE: MaxPickableDaysOptions = {
     defaultPeriod: MAX_PERIOD_FOR_CROSS_EVENTS,
@@ -119,7 +120,7 @@ function ExploreContentInner() {
 
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
-  if (organizationRangeLoading) {
+  if (rangeLimitsLoading) {
     return (
       <SentryDocumentTitle title={t('Traces')} orgSlug={organization?.slug}>
         <Stack flex={1} padding="2xl 3xl">
@@ -146,6 +147,7 @@ function ExploreContentInner() {
                     organization={organization}
                     project={onboardingProject}
                     datePageFilterProps={datePageFilterProps}
+                    onFirstTraceReady={onFirstTraceReady}
                   />
                 ) : (
                   <SpansTabContent datePageFilterProps={datePageFilterProps} />
@@ -209,6 +211,7 @@ function SpansTabHeader() {
   useEffect(() => {
     if (defined(id) && defined(savedQuery)) {
       trackAnalytics('trace_explorer.open_saved_query', {
+        // oxlint-disable-next-line react/exhaustive-effect-dependencies
         organization,
         query_name: savedQuery.name,
         is_prebuilt: savedQuery.isPrebuilt ?? false,
@@ -241,7 +244,7 @@ function SpansTabHeader() {
             type: 'page-title',
             label: title || t('Traces'),
             labelTooltip: (
-              <DocumentationHint docsUrl="https://docs.sentry.io/product/explore/trace-explorer/">
+              <DocumentationHint docsUrl="https://docs.sentry.io/product/trace-explorer/">
                 {t(
                   'Find problematic spans/traces or compute real-time metrics via aggregation.'
                 )}
@@ -250,14 +253,6 @@ function SpansTabHeader() {
           }}
         />
       )}
-      <TopBar.Slot name="feedback">
-        <FeedbackButton
-          aria-label={t('Give Feedback')}
-          tooltipProps={{title: t('Give Feedback')}}
-        >
-          {null}
-        </FeedbackButton>
-      </TopBar.Slot>
     </Fragment>
   );
 }

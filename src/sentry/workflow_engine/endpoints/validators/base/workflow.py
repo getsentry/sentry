@@ -1,3 +1,4 @@
+import builtins
 from typing import Any, NotRequired, TypedDict, TypeVar
 
 from django.db import router, transaction
@@ -5,12 +6,14 @@ from rest_framework import serializers
 
 from sentry import audit_log, features, options
 from sentry.api.fields.actor import OwnerActorField
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.api.serializers.rest_framework.environment import EnvironmentField
-from sentry.auth.principal import acting_user_id, has_user
+from sentry.auth.principal import has_user
 from sentry.db import models
 from sentry.models.organization import Organization
 from sentry.utils.audit import create_audit_entry
+from sentry.workflow_engine.endpoints.utils.workflow_filters import get_excluded_workflow_types
 from sentry.workflow_engine.endpoints.validators.api_docs_help_text import (
     ACTION_FILTERS_HELP_TEXT,
     OWNER_HELP_TEXT,
@@ -36,8 +39,12 @@ from sentry.workflow_engine.models import (
     Workflow,
     WorkflowDataConditionGroup,
 )
-from sentry.workflow_engine.models.data_condition import Condition
-from sentry.workflow_engine.models.workflow import VISIBLE_WORKFLOW_TYPES
+from sentry.workflow_engine.models.data_condition import Condition, get_internal_condition_types
+from sentry.workflow_engine.types import (
+    DataConditionHandler,
+    WorkflowEngineAPIOperation,
+    WorkflowType,
+)
 
 InputData = dict[str, Any]
 ListInputData = list[InputData]
@@ -49,6 +56,7 @@ class ActionFilterInput(DataConditionGroupInput):
 
 
 class ActionFilterValidator(BaseDataConditionGroupValidator):
+    handler_group = DataConditionHandler.Group.ACTION_FILTER
     actions = serializers.ListField(child=serializers.DictField())
 
     def validate_actions(self, value: ListInputData) -> ListInputData:
@@ -69,6 +77,22 @@ class WorkflowInput(TypedDict):
     actionFilters: NotRequired[list[ActionFilterInput]]
     owner: NotRequired[str | int | None]
     detectorIds: NotRequired[list[int]]
+    type: NotRequired[str]
+
+
+class WorkflowTypeField(serializers.CharField):
+    """
+    If a type is omitted, we MUST default to `alert` or it will break
+    callers prior to this field being supported
+    """
+
+    def get_default(self) -> str:
+        workflow: Workflow | None = self.context.get("workflow")
+
+        if workflow is None:
+            return WorkflowType.ALERT
+
+        return workflow.type
 
 
 class WorkflowValidator(CamelSnakeSerializer[Any]):
@@ -94,6 +118,7 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
 
     triggers = BaseDataConditionGroupValidator(
         required=False,
+        handler_group=DataConditionHandler.Group.WORKFLOW_TRIGGER,
         help_text=WORKFLOW_TRIGGERS_HELP_TEXT,
     )
     action_filters = ActionFilterValidator(
@@ -105,6 +130,10 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         required=False,
         allow_null=True,
         help_text=OWNER_HELP_TEXT,
+    )
+    type = WorkflowTypeField(
+        required=False,
+        help_text="The type of the alert. It cannot be changed after the workflow is created.",
     )
 
     def _split_action_and_condition_group(
@@ -121,6 +150,30 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         schema = Workflow.config_schema
         validate_json_schema(value, schema)
         return value
+
+    def validate_type(self, value: str) -> str:
+        workflow: Workflow | None = self.context.get("workflow")
+
+        if workflow is None:
+            self._validate_type_can_be_created(value)
+        else:
+            self._validate_type_is_unchanged(value, workflow)
+
+        return value
+
+    def _validate_type_can_be_created(self, workflow_type: str) -> None:
+        excluded_types = get_excluded_workflow_types(
+            WorkflowEngineAPIOperation.POST,
+            self.context["organization"],
+            actor=self.context["request"].user,
+        )
+
+        if workflow_type not in WorkflowType or workflow_type in excluded_types:
+            raise serializers.ValidationError(f"Invalid workflow type: {workflow_type}")
+
+    def _validate_type_is_unchanged(self, workflow_type: str, workflow: Workflow) -> None:
+        if workflow_type != workflow.type:
+            raise serializers.ValidationError("Workflow type cannot be changed")
 
     def validate_triggers(self, value: InputData) -> InputData:
         if "workflow" in self.context:
@@ -193,7 +246,7 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         self,
         input_data: dict[str, Any],
         validator: serializers.Serializer[Any],
-        Model: type[ModelType],
+        Model: builtins.type[ModelType],
     ) -> ModelType:
         input_id = input_data.get("id")
         instance = None
@@ -320,6 +373,26 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
                         f"Action ID {action_id} does not belong to this workflow"
                     )
 
+        # Omitted groups are detached without passing through the group validator.
+        omitted_ids = valid_dcg_ids - {
+            int(action_filter["id"])
+            for action_filter in action_filters
+            if action_filter.get("id") is not None
+        }
+        internal_types = get_internal_condition_types()
+        if (
+            omitted_ids
+            and internal_types
+            and DataConditionGroup.objects.filter(
+                id__in=omitted_ids,
+                organization_id=workflow.organization_id,
+                conditions__type__in=internal_types,
+            ).exists()
+        ):
+            raise serializers.ValidationError(
+                "Internal condition groups cannot be configured through the API."
+            )
+
     def update_action_filters(self, action_filters: ListInputData) -> list[DataConditionGroup]:
         instance = self.context["workflow"]
         filters: list[DataConditionGroup] = []
@@ -344,6 +417,12 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
     def update(self, instance: Workflow, validated_data: InputData) -> Workflow:
         organization = self.context["organization"]
         request = self.context["request"]
+
+        # The workflow's primary key comes from the URL and must never be written from the payload.
+        validated_data.pop("id", None)
+
+        # A workflow keeps the type it was created with.
+        validated_data.pop("type", None)
 
         detector_ids = None
         if "detector_ids" in validated_data:
@@ -392,9 +471,8 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
         org = self.context["organization"]
         assert isinstance(org, Organization)
 
-        # hidden workflows do not count towards user limit
         workflow_count = Workflow.objects.filter(
-            organization_id=org.id, type__in=VISIBLE_WORKFLOW_TYPES
+            organization_id=org.id, type=WorkflowType.ALERT
         ).count()
 
         if features.has("organizations:more-workflows", org):
@@ -441,12 +519,13 @@ class WorkflowValidator(CamelSnakeSerializer[Any]):
 
             workflow = Workflow.objects.create(
                 name=validated_value["name"],
+                type=validated_value["type"],
                 enabled=validated_value["enabled"],
                 config=validated_value.get("config", {}),
                 organization_id=organization.id,
                 environment_id=environment.id if environment else None,
                 when_condition_group=when_condition_group,
-                created_by_id=acting_user_id(request.user),
+                **get_creator_reference(request),
                 owner_user_id=owner_user_id,
                 owner_team_id=owner_team_id,
             )

@@ -120,7 +120,7 @@ def add_environment_to_queryset(queryset: Any, filter_params: Mapping[str, Any])
 
 
 def add_date_filter_to_queryset(queryset: Any, filter_params: Mapping[str, Any]) -> Any:
-    """Once date has been coalesced over released and added, use it to filter releases"""
+    """Filter releases by their `date` annotation, which both list paths set to `date_added`."""
     if filter_params["start"] and filter_params["end"]:
         return queryset.filter(date__gte=filter_params["start"], date__lte=filter_params["end"])
     return queryset
@@ -228,6 +228,14 @@ def _filter_releases_by_query(
             )
 
     return queryset
+
+
+class _ProjectsErrorResponse(TypedDict):
+    projects: list[str]
+
+
+class _RefsErrorResponse(TypedDict):
+    refs: list[str]
 
 
 class ReleaseSerializerWithProjects(ReleaseWithVersionSerializer):
@@ -402,6 +410,9 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             GlobalParams.ORG_ID_OR_SLUG,
             OrganizationParams.PROJECT,
             GlobalParams.ENVIRONMENT,
+            ReleaseParams.START,
+            ReleaseParams.END,
+            GlobalParams.STATS_PERIOD,
             ReleaseParams.QUERY,
             VisibilityParams.PER_PAGE,
             CursorQueryParam,
@@ -410,6 +421,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             200: inline_sentry_response_serializer(
                 "ListOrganizationReleasesResponse", list[ReleaseSerializerResponse]
             ),
+            400: RESPONSE_BAD_REQUEST,
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -421,6 +433,8 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
     ) -> Response[list[ReleaseSerializerResponse]]:
         """
         Return a list of releases for a given organization, sorted by most recent.
+
+        Use `start` and `end`, or `statsPeriod`, to only return releases created in that time window.
         """
         if request.headers.get("X-Performance-Optimizations") == "enabled":
             return self.__get_new(request, organization)
@@ -804,7 +818,12 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
     )
     def post(
         self, request: Request, organization: Organization
-    ) -> Response[ReleaseSerializerResponse] | Response[ValidationErrorResponse]:
+    ) -> (
+        Response[ReleaseSerializerResponse]
+        | Response[_ProjectsErrorResponse]
+        | Response[_RefsErrorResponse]
+        | Response[ValidationErrorResponse]
+    ):
         """
         Create a new release for the given organization. Releases are used by Sentry to
         improve error reporting by correlating first-seen events with the release that may

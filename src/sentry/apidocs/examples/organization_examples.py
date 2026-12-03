@@ -303,6 +303,7 @@ class OrganizationExamples:
                 "defaultCodingAgent": "seer",
                 "defaultCodingAgentIntegrationId": None,
                 "defaultAutomatedRunStoppingPoint": "code_changes",
+                "agenticTriageCohort": None,
                 "issueAlertsThreadFlag": True,
                 "metricAlertsThreadFlag": True,
                 "trustedRelays": [],
@@ -568,9 +569,7 @@ class OrganizationExamples:
                     "authenticators": [],
                     "canReset2fa": True,
                 },
-                "role": "member",
                 "orgRole": "member",
-                "roleName": "Member",
                 "pending": False,
                 "expired": False,
                 "flags": {

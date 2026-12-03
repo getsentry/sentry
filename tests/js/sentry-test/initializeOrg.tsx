@@ -1,13 +1,10 @@
 import type {Location} from 'history';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
-import {RouterFixture} from 'sentry-fixture/routerFixture';
+import type {RouteComponentProps} from 'sentry-fixture/routeComponentPropsFixture';
+import {RouterFixture, type InjectedRouter} from 'sentry-fixture/routerFixture';
 
-import type {
-  InjectedRouter,
-  PlainRoute,
-  RouteComponentProps,
-} from 'sentry/types/legacyReactRouter';
+import type {PlainRoute} from 'sentry/types/legacyReactRouter';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 
@@ -77,10 +74,5 @@ export function initializeOrg<RouterParams = {orgId: string; projectId: string}>
     location: router.location,
   };
 
-  return {
-    organization,
-    project: project!,
-    projects,
-    routerProps,
-  };
+  return {organization, project: project!, projects, routerProps};
 }

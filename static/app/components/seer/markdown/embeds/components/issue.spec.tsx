@@ -2,6 +2,8 @@ import {GroupFixture} from 'sentry-fixture/group';
 
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+
 import {Issue} from './issue';
 import {
   getEmbedLinkHref,
@@ -61,10 +63,7 @@ describe('issue embed', () => {
 
   describe('block', () => {
     function mockIssuesRequest() {
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/users/',
-        body: [],
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/users/', body: []});
       return MockApiClient.addMockResponse({
         url: '/organizations/org-slug/issues/',
         body: [GroupFixture({id: '7716642857', shortId: 'JAVASCRIPT-22SP'})],
@@ -83,7 +82,9 @@ describe('issue embed', () => {
         () =>
           expect(issuesRequest).toHaveBeenCalledWith(
             expect.anything(),
-            expect.objectContaining({query: expect.objectContaining({query})})
+            expect.objectContaining({
+              query: expect.objectContaining({query, project: ALL_ACCESS_PROJECTS}),
+            })
           ),
         {timeout: 10_000}
       );

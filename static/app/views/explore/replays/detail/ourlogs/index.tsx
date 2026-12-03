@@ -178,7 +178,7 @@ function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
         searchQueryBuilderProps={tracesItemSearchQueryBuilderProps}
         searchQueryBuilderProviderProps={searchQueryBuilderProviderProps}
       />
-      <LogsItemContainer border="primary" radius="md" flex="1 1 auto">
+      <LogsItemContainer borderColor="primary" radius="md" flex="1 1 auto">
         {isPending ? (
           <Placeholder height="100%" />
         ) : (
@@ -188,10 +188,7 @@ function OurLogsContent({replayId, startTimestampMs}: OurLogsContentProps) {
             booleanAttributes={booleanAttributes}
             embedded
             embeddedOptions={embeddedOptions}
-            localOnlyItemFilters={{
-              filteredItems: logItems,
-              filterText,
-            }}
+            localOnlyItemFilters={{filteredItems: logItems, filterText}}
             embeddedStyling={{disableBodyPadding: true, showVerticalScrollbar: false}}
             emptyRenderer={() => (
               <NoRowRenderer

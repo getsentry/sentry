@@ -3,9 +3,9 @@ import {Fragment, useMemo} from 'react';
 import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 
+import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
+import {useChartLayers} from 'sentry/components/charts/useChartLayers';
 import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFilterNote';
-import {DroppedDataLayerControl} from 'sentry/components/droppedData/droppedDataLayerControl';
-import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -45,6 +45,7 @@ import {
 } from 'sentry/views/explore/metrics/settings';
 import {
   createTraceMetricEventsFilter,
+  getAggregatesMetricsTotalFilter,
   getEquationMetricsTotalFilter,
 } from 'sentry/views/explore/metrics/utils';
 import {
@@ -177,7 +178,8 @@ function Graph({
       (isVisualizeEquation(visualize) && Boolean(visualize.expression.text)),
     query: isVisualizeEquation(visualize)
       ? getEquationMetricsTotalFilter(visualize.expression.text)
-      : createTraceMetricEventsFilter([traceMetric]),
+      : getAggregatesMetricsTotalFilter([aggregate]) ||
+        createTraceMetricEventsFilter([traceMetric]),
     normalModeExtrapolated: true,
   });
   const [interval] = useChartInterval();
@@ -208,11 +210,7 @@ function Graph({
           // using the shared formatter to preserve "(no value)" and release formatting.
           // Clear groupBy so formatTimeSeriesLabel uses yAxis instead
           const groupByLabel = formatTimeSeriesLabel(s);
-          return {
-            ...s,
-            yAxis: `${groupByLabel} : ${parsed.name}`,
-            groupBy: undefined,
-          };
+          return {...s, yAxis: `${groupByLabel} : ${parsed.name}`, groupBy: undefined};
         }
 
         return {...s, yAxis: parsed.name};
@@ -269,10 +267,13 @@ function Graph({
         chartInfo.dataScanned
       )
     : null;
-  const droppedData = useDroppedDataLayer(
-    {dataset: DiscoverDatasets.TRACEMETRICS, interval},
-    {enabled: showChart}
-  );
+  const {droppedData, layerControl, showConfidence} = useChartLayers({
+    dataset: DiscoverDatasets.TRACEMETRICS,
+    interval,
+    plottables,
+    source: 'explore',
+    enabled: showChart,
+  });
   const height = visualize.visible ? STACKED_GRAPH_HEIGHT : MINIMIZED_GRAPH_HEIGHT;
 
   // ECharts keeps its toolbox zoom window across option merges, so a chart that
@@ -296,9 +297,7 @@ function Graph({
         }
         Actions={
           <Fragment>
-            {droppedData.layerControl ? (
-              <DroppedDataLayerControl {...droppedData.layerControl} />
-            ) : null}
+            {layerControl ? <ChartLayersControl {...layerControl} /> : null}
             {actions}
           </Fragment>
         }
@@ -309,7 +308,7 @@ function Graph({
                 'No application metrics found for this time period. If this is unexpected, try updating your filters or [link:learn more] about how to use application metrics.',
                 {
                   link: (
-                    <ExternalLink href="https://docs.sentry.io/product/explore/metrics/">
+                    <ExternalLink href="https://docs.sentry.io/product/metrics/">
                       {t('learn more')}
                     </ExternalLink>
                   ),
@@ -328,6 +327,7 @@ function Graph({
               droppedData={droppedData.band}
               plottables={plottables}
               isDroppedDataLoading={droppedData.isLoading}
+              showConfidence={showConfidence}
             />
           ) : undefined
         }

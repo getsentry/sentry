@@ -5,32 +5,21 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {TagsFixture} from 'sentry-fixture/tags';
 import {TeamFixture} from 'sentry-fixture/team';
 
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {mockTour} from 'sentry/components/tours/testUtils';
-import {IssueCategory} from 'sentry/types/group';
+import {IssueCategory, IssueType, ProgressState} from 'sentry/types/group';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
 import {ReprocessingStatus} from 'sentry/views/issueDetails/utils';
 
 import {GroupHeader} from './header';
 
-jest.mock('sentry/utils/useFeedbackForm', () => ({
-  useFeedbackForm: () => jest.fn(),
-}));
-
-jest.mock('sentry/views/issueDetails/issueDetailsTour', () => ({
-  ...jest.requireActual('sentry/views/issueDetails/issueDetailsTour'),
-  useIssueDetailsTour: () => mockTour(),
-}));
+jest.mock('sentry/utils/useFeedbackForm', () => ({useFeedbackForm: () => jest.fn()}));
 
 describe('GroupHeader', () => {
   const baseUrl = 'BASE_URL/';
   const organization = OrganizationFixture();
-  const project = ProjectFixture({
-    platform: 'javascript',
-    teams: [TeamFixture()],
-  });
+  const project = ProjectFixture({platform: 'javascript', teams: [TeamFixture()]});
   const group = GroupFixture({
     issueCategory: IssueCategory.ERROR,
     isUnhandled: true,
@@ -54,10 +43,7 @@ describe('GroupHeader', () => {
         url: '/organizations/org-slug/replay-count/',
         body: {},
       });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/repos/',
-        body: {},
-      });
+      MockApiClient.addMockResponse({url: '/organizations/org-slug/repos/', body: {}});
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/issues/${group.id}/attachments/`,
         body: [],
@@ -78,18 +64,18 @@ describe('GroupHeader', () => {
         <GroupDataContextProvider group={group} project={group.project}>
           <GroupHeader {...defaultProps} group={group} project={project} event={null} />
         </GroupDataContextProvider>,
-        {
-          organization,
-        }
+        {organization}
       );
 
-      expect(screen.getByText('RequestError')).toBeInTheDocument();
-      expect(screen.getByText('Unhandled')).toBeInTheDocument();
-      expect(await screen.findByRole('link', {name: 'View events'})).toBeInTheDocument();
-      expect(screen.getByText(formatAbbreviatedNumber(group.count))).toBeInTheDocument();
       expect(
-        await screen.findByRole('link', {name: 'View affected users'})
+        screen.getByRole('heading', {name: 'Issue, RequestError'})
       ).toBeInTheDocument();
+      expect(screen.getByText('Unhandled')).toBeInTheDocument();
+      expect(
+        await screen.findByRole('link', {name: 'Events (total)'})
+      ).toBeInTheDocument();
+      expect(screen.getByText(formatAbbreviatedNumber(group.count))).toBeInTheDocument();
+      expect(screen.getByRole('link', {name: 'Users (90d)'})).toBeInTheDocument();
       expect(
         screen.getByText(formatAbbreviatedNumber(group.userCount))
       ).toBeInTheDocument();
@@ -104,14 +90,76 @@ describe('GroupHeader', () => {
       expect(screen.getByRole('button', {name: 'Archive'})).toBeInTheDocument();
     });
 
+    const impactGroup = GroupFixture({
+      ...group,
+      derivedData: {
+        hasOpenFixPr: false,
+        hasRootCause: false,
+        isAssigned: true,
+        lastProgressedAt: null,
+        progress: ProgressState.IDENTIFIED,
+        status: 'open',
+        viewCount: 0,
+        impact: {
+          level: 'low',
+          score: 20,
+          description: 'Few users are affected.',
+          citations: [],
+          sourceEventId: 'event-id',
+          runUuid: null,
+          promptVersion: null,
+        },
+      },
+    });
+
+    it('shows the impact assessment between priority and assignee', async () => {
+      render(
+        <GroupDataContextProvider group={impactGroup} project={impactGroup.project}>
+          <GroupHeader
+            {...defaultProps}
+            group={impactGroup}
+            project={project}
+            event={null}
+          />
+        </GroupDataContextProvider>,
+        {organization: OrganizationFixture({features: ['seer-impact-assessment']})}
+      );
+
+      expect(await screen.findByText('Low (20)')).toBeInTheDocument();
+      await userEvent.hover(screen.getByText('Low (20)'));
+      expect(await screen.findByText('Few users are affected.')).toBeInTheDocument();
+      expect(screen.getByText(/This issue has a/)).toHaveTextContent(
+        'This issue has a Low impact on users'
+      );
+      expect(screen.getAllByRole('banner').at(-1)).toHaveTextContent(
+        /Priority.*Impact\s*Low \(20\).*Assignee/
+      );
+    });
+
+    it('hides the impact assessment without the impact assessment feature', async () => {
+      render(
+        <GroupDataContextProvider group={impactGroup} project={impactGroup.project}>
+          <GroupHeader
+            {...defaultProps}
+            group={impactGroup}
+            project={project}
+            event={null}
+          />
+        </GroupDataContextProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByText('Assignee')).toBeInTheDocument();
+      expect(screen.queryByText('Impact')).not.toBeInTheDocument();
+      expect(screen.queryByText('Low (20)')).not.toBeInTheDocument();
+    });
+
     it('renders the short-id crumb with an always-visible copy button', async () => {
       render(
         <GroupDataContextProvider group={group} project={group.project}>
           <GroupHeader {...defaultProps} group={group} project={project} event={null} />
         </GroupDataContextProvider>,
-        {
-          organization,
-        }
+        {organization}
       );
 
       expect(
@@ -120,7 +168,86 @@ describe('GroupHeader', () => {
       expect(screen.getByText(group.shortId)).toBeInTheDocument();
     });
 
-    it('renders colored title and message without escape codes when given ANSI metadata', async () => {
+    it('hides the stats for issue types without event and user counts', async () => {
+      const metricGroup = GroupFixture({
+        ...group,
+        issueCategory: IssueCategory.METRIC,
+        issueType: IssueType.METRIC_ISSUE,
+      });
+      render(
+        <GroupDataContextProvider group={metricGroup} project={metricGroup.project}>
+          <GroupHeader
+            {...defaultProps}
+            group={metricGroup}
+            project={project}
+            event={null}
+          />
+        </GroupDataContextProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByRole('heading', {name: /^Issue, /})).toBeInTheDocument();
+      expect(screen.queryByRole('list', {name: 'Issue stats'})).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('link', {name: 'Events (total)'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the upsampling tag only for projects that upsample errors', async () => {
+      const upsampledProject = ProjectFixture({
+        ...project,
+        features: [...project.features, 'error-upsampling'],
+      });
+      const {unmount} = render(
+        <GroupDataContextProvider group={group} project={group.project}>
+          <GroupHeader {...defaultProps} group={group} project={project} event={null} />
+        </GroupDataContextProvider>,
+        {organization}
+      );
+
+      expect(
+        await screen.findByRole('link', {name: 'Events (total)'})
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Errors Upsampled')).not.toBeInTheDocument();
+      unmount();
+
+      render(
+        <GroupDataContextProvider group={group} project={group.project}>
+          <GroupHeader
+            {...defaultProps}
+            group={group}
+            project={upsampledProject}
+            event={null}
+          />
+        </GroupDataContextProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByText('Errors Upsampled')).toBeInTheDocument();
+    });
+
+    it('drops the sort from the issues breadcrumb', async () => {
+      render(
+        <GroupDataContextProvider group={group} project={group.project}>
+          <GroupHeader {...defaultProps} group={group} project={project} event={null} />
+        </GroupDataContextProvider>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
+              query: {project: '1', sort: 'freq'},
+            },
+          },
+        }
+      );
+
+      const issuesLink = await screen.findByRole('link', {name: 'Issues'});
+      expect(issuesLink).toHaveAttribute('href', expect.stringContaining('project=1'));
+      expect(issuesLink).not.toHaveAttribute('href', expect.stringContaining('sort='));
+    });
+
+    it('renders the title without escape codes and the message in color when given ANSI metadata', async () => {
       const ansiGroup = GroupFixture({
         ...group,
         metadata: {
@@ -138,15 +265,12 @@ describe('GroupHeader', () => {
             event={null}
           />
         </GroupDataContextProvider>,
-        {
-          organization,
-        }
+        {organization}
       );
 
-      expect(await screen.findByRole('link', {name: 'View events'})).toBeInTheDocument();
-      expect(screen.getByText('RequestError').style.color).toContain(
-        'color-mix(in srgb,'
-      );
+      expect(
+        await screen.findByRole('heading', {name: 'Issue, RequestError'})
+      ).toHaveTextContent(/^RequestError$/);
       expect(screen.getByText('GET').style.color).toContain('color-mix(in srgb,');
       expect(screen.getByText('GET').parentElement).toHaveTextContent(
         /^GET \/api failed$/
@@ -166,9 +290,7 @@ describe('GroupHeader', () => {
             event={null}
           />
         </GroupDataContextProvider>,
-        {
-          organization,
-        }
+        {organization}
       );
 
       expect(

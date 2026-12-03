@@ -42,12 +42,12 @@ const roles: OrgRole[] = [
 ];
 
 describe('InviteRequestRow', () => {
-  const orgWithoutAdminAccess = OrganizationFixture({
-    access: [],
+  beforeEach(() => {
+    TeamStore.reset();
   });
-  const orgWithAdminAccess = OrganizationFixture({
-    access: ['member:admin'],
-  });
+
+  const orgWithoutAdminAccess = OrganizationFixture({access: []});
+  const orgWithAdminAccess = OrganizationFixture({access: ['member:admin']});
   const inviteRequestBusy: Record<string, boolean> = {};
 
   const inviteRequest = MemberFixture({
@@ -211,19 +211,17 @@ describe('InviteRequestRow', () => {
     );
 
     // Select role from first select input
-    await selectEvent.select(screen.getAllByRole('textbox')[0]!, 'Member', {
+    await selectEvent.select(screen.getAllByRole('combobox')[0]!, 'Member', {
       container: document.body,
     });
     expect(mockUpdate).toHaveBeenCalledWith({role: 'member'});
 
     // Select teams from first select input
     expect(await screen.findByText('#myteam')).toBeInTheDocument();
-    await selectEvent.select(screen.getAllByRole('textbox')[1]!, ['#one'], {
+    await selectEvent.select(screen.getAllByRole('combobox')[1]!, ['#one'], {
       container: document.body,
     });
     expect(mockUpdate).toHaveBeenCalledWith({teams: ['myteam', 'one']});
-
-    TeamStore.reset();
   });
 
   it('cannot be approved when invitee role is not allowed', () => {

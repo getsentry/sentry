@@ -28,17 +28,19 @@ export function useIssuesTraceTree({trace, replay}: UseTraceTreeParams): IssuesT
   const traceState = useTraceState();
   const organization = useOrganization();
 
+  // oxlint-disable-next-line react/capitalized-calls
   const [tree, setTree] = useState(IssuesTraceTree.Empty());
 
   useEffect(() => {
     const status = getTraceViewQueryStatus(trace.status);
 
     if (status === 'error') {
+      // oxlint-disable-next-line react/set-state-in-effect
       setTree(t => (t.type === 'error' ? t : IssuesTraceTree.ErrorState(organization)));
       return;
     }
 
-    if (trace.data && trace.data.length === 0) {
+    if (trace.data?.length === 0) {
       setTree(t => (t.type === 'empty' ? t : IssuesTraceTree.Empty()));
       return;
     }
@@ -60,7 +62,7 @@ export function useIssuesTraceTree({trace, replay}: UseTraceTreeParams): IssuesT
       return;
     }
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [organization, replay, trace.status, trace.data]);
 
   return tree;

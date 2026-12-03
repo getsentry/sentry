@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
 import * as Sentry from '@sentry/react';
+import {useQueryState} from 'nuqs';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -9,8 +10,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {parseFunction, prettifyParsedFunction} from 'sentry/utils/discover/fields';
-import {decodeScalar} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {Dataset, EventTypes} from 'sentry/views/alerts/rules/metric/types';
@@ -43,13 +43,12 @@ interface UseSaveAsMetricItemsOptions {
 }
 
 export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
-  const location = useLocation();
   const organization = useOrganization();
   const {projects} = useProjects();
   const pageFilters = usePageFilters();
   const {saveQuery, updateQuery} = useSaveMetricsMultiQuery();
-  const id = decodeScalar(location.query.id);
-  const {data: savedQuery} = useGetSavedQuery(id);
+  const [id] = useQueryState('id', parseAsScalar);
+  const {data: savedQuery} = useGetSavedQuery(id ?? undefined);
 
   const metricQueries = useMultiMetricsQueryParams();
   const hasTransformations = useMetricsQueryParamsHasTransformations();

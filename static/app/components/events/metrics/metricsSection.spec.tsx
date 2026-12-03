@@ -4,10 +4,12 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
+  act,
   render,
   screen,
   userEvent,
   waitFor,
+  waitForDrawerToHide,
   within,
 } from 'sentry-test/reactTestingLibrary';
 
@@ -22,9 +24,7 @@ import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
 
 const TRACE_ID = '00000000000000000000000000000000';
 
-const organization = OrganizationFixture({
-  features: ['tracemetrics-enabled'],
-});
+const organization = OrganizationFixture({features: ['tracemetrics-enabled']});
 
 const project = ProjectFixture();
 const group = GroupFixture();
@@ -55,18 +55,10 @@ describe('MetricsSection', () => {
     PageFiltersStore.onInitializeUrlState({
       projects: [parseInt(project.id, 10)],
       environments: [],
-      datetime: {
-        period: '14d',
-        start: null,
-        end: null,
-        utc: null,
-      },
+      datetime: {period: '14d', start: null, end: null, utc: null},
     });
 
-    MockApiClient.addMockResponse({
-      url: '/projects/',
-      body: [project],
-    });
+    MockApiClient.addMockResponse({url: '/projects/', body: [project]});
 
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
@@ -147,9 +139,7 @@ describe('MetricsSection', () => {
         ],
       },
     });
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
     await userEvent.click(
       await screen.findByRole('button', {name: 'Toggle trace details'})
     );
@@ -158,25 +148,17 @@ describe('MetricsSection', () => {
   });
 
   it('renders empty when no trace id', () => {
-    const eventWithoutTrace = EventFixture({
-      contexts: {},
-    });
+    const eventWithoutTrace = EventFixture({contexts: {}});
 
-    render(<MetricsSection event={eventWithoutTrace} />, {
-      organization,
-    });
+    render(<MetricsSection event={eventWithoutTrace} />, {organization});
 
     expect(screen.queryByText(/Metrics/)).not.toBeInTheDocument();
   });
 
   it('does not render when feature flag is disabled', () => {
-    const orgWithoutFeature = OrganizationFixture({
-      features: [],
-    });
+    const orgWithoutFeature = OrganizationFixture({features: []});
 
-    render(<MetricsSection event={event} />, {
-      organization: orgWithoutFeature,
-    });
+    render(<MetricsSection event={event} />, {organization: orgWithoutFeature});
 
     expect(screen.queryByText(/Metrics/)).not.toBeInTheDocument();
   });
@@ -184,15 +166,10 @@ describe('MetricsSection', () => {
   it('renders empty when no metrics data', async () => {
     const mockRequestEmpty = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/events/`,
-      body: {
-        data: [],
-        meta: {},
-      },
+      body: {data: [], meta: {}},
     });
 
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
 
     await waitFor(() => {
       expect(mockRequestEmpty).toHaveBeenCalledTimes(1);
@@ -208,9 +185,7 @@ describe('MetricsSection', () => {
       initialRouterConfig: {
         location: {
           pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
-          query: {
-            project: project.id,
-          },
+          query: {project: project.id},
         },
       },
     });
@@ -251,9 +226,7 @@ describe('MetricsSection', () => {
       },
     });
 
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
 
     await waitFor(() => {
       expect(mockRequestWithManyMetrics).toHaveBeenCalledTimes(1);
@@ -296,9 +269,7 @@ describe('MetricsSection', () => {
       initialRouterConfig: {
         location: {
           pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
-          query: {
-            project: project.id,
-          },
+          query: {project: project.id},
         },
       },
     });
@@ -317,14 +288,116 @@ describe('MetricsSection', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'View more'}));
 
-    const aside = screen.getByRole('complementary', {name: 'metrics drawer'});
+    const aside = await screen.findByRole('complementary', {name: 'metrics drawer'});
     expect(aside).toBeInTheDocument();
 
     // Check that the drawer contains the expected elements
-    expect(within(aside).getByText('Application Metrics')).toBeInTheDocument();
+    expect(await within(aside).findByText('Application Metrics')).toBeInTheDocument();
     expect(
       within(aside).getByPlaceholderText('Search application metrics for this trace')
     ).toBeInTheDocument();
+  });
+
+  it('keeps the drawer open after writing it to the URL and removes it on close', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {
+        data: Array.from({length: 10}, (_, i) => ({
+          [TraceMetricKnownFieldKey.ID]: `metric-${i}`,
+          [TraceMetricKnownFieldKey.PROJECT_ID]: project.id,
+          [TraceMetricKnownFieldKey.ORGANIZATION_ID]: Number(organization.id),
+          [TraceMetricKnownFieldKey.TRACE]: TRACE_ID,
+          [TraceMetricKnownFieldKey.METRIC_NAME]: `metric.name.${i}`,
+          [TraceMetricKnownFieldKey.METRIC_TYPE]: 'counter',
+          [TraceMetricKnownFieldKey.METRIC_VALUE]: i * 10,
+          [TraceMetricKnownFieldKey.TIMESTAMP]: '2025-01-01T12:00:00.000Z',
+        })),
+        meta: {fields: {}, units: {}},
+      },
+    });
+
+    const {router} = render(<MetricsSection event={event} />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
+          query: {project: project.id},
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'View more'}));
+    await waitFor(() => expect(router.location.query.metricsDrawer).toBe('true'));
+    expect(router.historyAction).toBe('REPLACE');
+    expect(
+      await screen.findByRole('complementary', {name: 'metrics drawer'})
+    ).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(router.location.query).toEqual({project: project.id}));
+    await act(tick);
+    expect(
+      screen.queryByRole('complementary', {name: 'metrics drawer'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the drawer through unrelated navigation and closes it when metricsDrawer is dropped', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: [], meta: {fields: {}, units: {}}},
+    });
+    const pathname = `/organizations/${organization.slug}/issues/${group.id}/`;
+
+    const {router} = render(<MetricsSection event={event} />, {
+      organization,
+      initialRouterConfig: {
+        location: {pathname, query: {project: project.id, metricsDrawer: 'true'}},
+      },
+    });
+    expect(
+      await screen.findByRole('complementary', {name: 'metrics drawer'})
+    ).toBeInTheDocument();
+
+    router.navigate(`${pathname}?project=${project.id}&metricsDrawer=true&cursor=1`);
+    expect(
+      screen.getByRole('complementary', {name: 'metrics drawer'})
+    ).toBeInTheDocument();
+
+    router.navigate(`${pathname}?project=${project.id}`);
+    await waitForDrawerToHide('metrics drawer');
+  });
+
+  it('closes the drawer on back and reopens it on forward when metricsDrawer is pushed', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: [], meta: {fields: {}, units: {}}},
+    });
+    const pathname = `/organizations/${organization.slug}/issues/${group.id}/`;
+
+    const {router} = render(<MetricsSection event={event} />, {
+      organization,
+      initialRouterConfig: {location: {pathname, query: {project: project.id}}},
+    });
+
+    router.navigate(`${pathname}?project=${project.id}&metricsDrawer=true`);
+    expect(
+      await screen.findByRole('complementary', {name: 'metrics drawer'})
+    ).toBeInTheDocument();
+
+    router.navigate(-1);
+    await waitForDrawerToHide('metrics drawer');
+    await act(tick);
+    expect(
+      screen.queryByRole('complementary', {name: 'metrics drawer'})
+    ).not.toBeInTheDocument();
+    expect(router.location.query).toEqual({project: project.id});
+
+    router.navigate(1);
+    expect(
+      await screen.findByRole('complementary', {name: 'metrics drawer'})
+    ).toBeInTheDocument();
+    expect(router.location.query).toEqual({project: project.id, metricsDrawer: 'true'});
   });
 
   it('does not show view more button when there are 5 or fewer metrics', async () => {
@@ -352,9 +425,7 @@ describe('MetricsSection', () => {
       },
     });
 
-    render(<MetricsSection event={event} />, {
-      organization,
-    });
+    render(<MetricsSection event={event} />, {organization});
 
     await waitFor(() => {
       expect(mockRequestWithFewMetrics).toHaveBeenCalledTimes(1);

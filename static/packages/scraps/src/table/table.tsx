@@ -133,24 +133,25 @@ export function useTableElement() {
   return useTableContext()?.tableRef ?? DETACHED_TABLE_REF;
 }
 
-const EMPTY_COLUMNS: TableColumnConfig[] = [];
-
 export interface TableProps extends Omit<
   HTMLAttributes<HTMLTableElement>,
   'children' | 'onResize'
 > {
   children: ReactNode;
-  columns?: TableColumnConfig[];
+  /**
+   * Pass an empty array only when `style` supplies `gridTemplateColumns`.
+   */
+  columns: TableColumnConfig[];
   flexibleLastColumn?: boolean;
   minimumColumnWidth?: number;
   onColumnResize?: (index: number, width: number) => void;
   prependColumnWidths?: string[];
-  ref?: RefObject<HTMLTableElement | null>;
+  ref?: Ref<HTMLTableElement>;
 }
 
 export function Table({
   children,
-  columns = EMPTY_COLUMNS,
+  columns,
   flexibleLastColumn = true,
   minimumColumnWidth = COL_WIDTH_MINIMUM,
   onColumnResize,
@@ -158,8 +159,8 @@ export function Table({
   ref,
   ...props
 }: TableProps) {
-  const internalRef = useRef<HTMLTableElement>(null);
-  const gridRef = ref ?? internalRef;
+  const gridRef = useRef<HTMLTableElement>(null);
+  const getMergedGridRef = useStableMergeRef(gridRef);
 
   const [internalWidths, setInternalWidths] = useState<Record<string, number>>({});
   const isControlled = !!onColumnResize;
@@ -316,7 +317,7 @@ export function Table({
         hiddenColumnIndexes={resolvedColumns.flatMap((column, index) =>
           column.hidden ? [index] : []
         )}
-        ref={gridRef}
+        ref={getMergedGridRef(ref)}
         style={template ? {...props.style, gridTemplateColumns: template} : props.style}
       >
         {children}

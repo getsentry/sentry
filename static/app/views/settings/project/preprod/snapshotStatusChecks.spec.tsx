@@ -8,9 +8,7 @@ import {SnapshotStatusChecks} from './snapshotStatusChecks';
 describe('SnapshotStatusChecks', () => {
   const {organization} = initializeOrg();
   const initialRouterConfig = {
-    location: {
-      pathname: `/settings/projects/test-project/snapshots/`,
-    },
+    location: {pathname: `/settings/projects/test-project/snapshots/`},
     route: '/settings/projects/:projectId/snapshots/',
   };
 
@@ -31,7 +29,7 @@ describe('SnapshotStatusChecks', () => {
     });
 
     expect(
-      await screen.findByRole('checkbox', {name: 'Enable Snapshot Status Checks'})
+      await screen.findByRole('checkbox', {name: 'Snapshot Status Checks & Approval'})
     ).toBeChecked();
     expect(
       screen.getByRole('checkbox', {name: 'Fail on Added Snapshots'})
@@ -83,10 +81,7 @@ describe('SnapshotStatusChecks', () => {
   it('saves fail_on_changed when toggled off', async () => {
     const project = DetailedProjectFixture({options: {}});
     const projectEndpoint = `/projects/${organization.slug}/${project.slug}/`;
-    MockApiClient.addMockResponse({
-      url: projectEndpoint,
-      body: project,
-    });
+    MockApiClient.addMockResponse({url: projectEndpoint, body: project});
     const mock = MockApiClient.addMockResponse({
       url: projectEndpoint,
       method: 'PUT',
@@ -117,10 +112,7 @@ describe('SnapshotStatusChecks', () => {
   it('saves fail_on_renamed when toggled on', async () => {
     const project = DetailedProjectFixture({options: {}});
     const projectEndpoint = `/projects/${organization.slug}/${project.slug}/`;
-    MockApiClient.addMockResponse({
-      url: projectEndpoint,
-      body: project,
-    });
+    MockApiClient.addMockResponse({url: projectEndpoint, body: project});
     const mock = MockApiClient.addMockResponse({
       url: projectEndpoint,
       method: 'PUT',
@@ -151,10 +143,7 @@ describe('SnapshotStatusChecks', () => {
   it('immediately hides failure condition toggles when status checks are disabled', async () => {
     const project = DetailedProjectFixture({options: {}});
     const projectEndpoint = `/projects/${organization.slug}/${project.slug}/`;
-    MockApiClient.addMockResponse({
-      url: projectEndpoint,
-      body: project,
-    });
+    MockApiClient.addMockResponse({url: projectEndpoint, body: project});
     const mock = MockApiClient.addMockResponse({
       url: projectEndpoint,
       method: 'PUT',
@@ -174,13 +163,13 @@ describe('SnapshotStatusChecks', () => {
     });
 
     await userEvent.click(
-      await screen.findByRole('checkbox', {
-        name: 'Enable Snapshot Status Checks',
-      })
+      await screen.findByRole('checkbox', {name: 'Snapshot Status Checks & Approval'})
     );
 
     expect(
-      await screen.findByText('Enable status checks to configure failure conditions')
+      await screen.findByText(
+        'Turn this on to choose which snapshot changes fail the status check and need approval.'
+      )
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('checkbox', {name: 'Fail on Changed Snapshots'})
@@ -212,7 +201,9 @@ describe('SnapshotStatusChecks', () => {
     });
 
     expect(
-      await screen.findByText('Enable status checks to configure failure conditions')
+      await screen.findByText(
+        'Turn this on to choose which snapshot changes fail the status check and need approval.'
+      )
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('checkbox', {name: 'Fail on Added Snapshots'})
@@ -227,7 +218,7 @@ describe('SnapshotStatusChecks', () => {
       screen.queryByRole('checkbox', {name: 'Fail on Renamed Snapshots'})
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('checkbox', {name: 'Enable Snapshot Status Checks'})
+      screen.getByRole('checkbox', {name: 'Snapshot Status Checks & Approval'})
     ).toBeEnabled();
   });
 });

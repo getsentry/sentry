@@ -10,19 +10,19 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from sentry.investigations.contracts import ActionRequestItem
 from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationCommandStatus,
     InvestigationOrchestrationRerun,
 )
 from sentry.investigations.services.action_kinds.connect_telemetry import telemetry_available
-from sentry.investigations.services.action_requests import upsert_action_request
+from sentry.notebooks.contracts import ActionRequestItem
 from sentry.notebooks.models import (
     NotebookActionRequest,
     NotebookActionRequestState,
     NotebookStatus,
 )
+from sentry.notebooks.services.action_requests import upsert_action_request
 from sentry.seer.models.run import SeerRunMirrorStatus, SeerRunType
 from sentry.signals import integration_added
 from sentry.tasks.seer.investigation import (
@@ -80,9 +80,34 @@ class TelemetryFixtures(TestCase):
             oi_params={"config": config},
         )
 
+    def create_grafana(self, **config: Any) -> None:
+        self.create_integration(
+            organization=self.organization,
+            provider="grafana",
+            external_id="my-stack.grafana.net",
+            name="Grafana (my-stack.grafana.net)",
+            metadata={"token": "glsa_token"},
+            oi_params={"config": {"url": "https://my-stack.grafana.net", **config}},
+        )
+
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
 class TelemetryAvailableTest(TelemetryFixtures):
+    @with_feature(FEATURE)
+    def test_an_installed_grafana_integration_is_available(self) -> None:
+        assert not telemetry_available(self.organization, "grafana")
+
+        self.create_grafana()
+
+        assert telemetry_available(self.organization, "grafana")
+        assert not telemetry_available(self.organization, "datadog")
+
+    @with_feature(FEATURE)
+    def test_a_grafana_integration_without_a_url_is_not_available(self) -> None:
+        self.create_grafana(url="")
+
+        assert not telemetry_available(self.organization, "grafana")
+
     @with_feature(FEATURE)
     def test_an_installed_datadog_integration_is_available(self) -> None:
         assert not telemetry_available(self.organization, "datadog")
@@ -167,7 +192,7 @@ class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
             "sentry-api-0-organization-notebook-action-request-apply",
             kwargs={
                 "organization_id_or_slug": self.organization.slug,
-                "investigation_id": self.investigation.id,
+                "notebook_id": self.investigation.id,
                 "action_request_id": self.action_request.id,
             },
         )
@@ -182,7 +207,7 @@ class ConnectTelemetryApplyTest(APITestCase, TelemetryFixtures):
             "sentry-api-0-organization-notebook-action-request-retry-follow-up",
             kwargs={
                 "organization_id_or_slug": self.organization.slug,
-                "investigation_id": self.investigation.id,
+                "notebook_id": self.investigation.id,
                 "action_request_id": self.action_request.id,
             },
         )
@@ -669,11 +694,31 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
             organization_id=self.organization.id, provider="datadog", user_id=self.user.id
         )
 
+    @mock.patch("sentry.receivers.seer.mark_investigation_telemetry_connected.delay")
+    def test_an_installed_grafana_integration_triggers_the_check(
+        self, delay: mock.MagicMock
+    ) -> None:
+        grafana = self.create_integration(
+            organization=self.organization, provider="grafana", external_id="my-stack"
+        )
+        delay.reset_mock()
+
+        integration_added.send_robust(
+            sender=None,
+            integration_id=grafana.id,
+            organization_id=self.organization.id,
+            user_id=self.user.id,
+        )
+
+        delay.assert_called_once_with(
+            organization_id=self.organization.id, provider="grafana", user_id=self.user.id
+        )
+
     @mock.patch("sentry.tasks.seer.investigation.mark_investigation_telemetry_connected.delay")
     def test_a_new_connect_request_schedules_one_check(self, delay: mock.MagicMock) -> None:
         with self.capture_on_commit_callbacks(execute=True):
             upsert_action_request(
-                self.orchestration_run,
+                self.investigation,
                 {
                     "key": "connect-telemetry-gcp-r0",
                     "reportRevision": 0,
@@ -706,8 +751,10 @@ class MarkInvestigationTelemetryConnectedTaskTest(TelemetryFixtures):
             "action": {"kind": "connect_telemetry", "provider": "gcp"},
         }
 
-        upsert_action_request(self.orchestration_run, item)
-        upsert_action_request(self.orchestration_run, {**item, "title": "Connect GCP"})
+        upsert_action_request(self.orchestration_run.investigation, item)
+        upsert_action_request(
+            self.orchestration_run.investigation, {**item, "title": "Connect GCP"}
+        )
 
         suggested = [
             call

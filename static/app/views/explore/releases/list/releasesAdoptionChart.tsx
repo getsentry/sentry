@@ -42,9 +42,9 @@ import type {EChartClickHandler} from 'sentry/types/echarts';
 import type {Organization, SessionApiResponse} from 'sentry/types/organization';
 import {getAdoptionSeries, getCount} from 'sentry/utils/sessions';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
-import {loadQueryParamsFromLocation} from 'sentry/views/explore/queryParams/parsers';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {ReleasesDisplayOption} from './releasesDisplayOptions';
@@ -113,9 +113,7 @@ export function ReleasesAdoptionChart({
         response?.intervals,
         sessionDisplayToField(activeDisplay)
       ),
-      emphasis: {
-        focus: 'series',
-      } as const satisfies LineSeriesOption['emphasis'],
+      emphasis: {focus: 'series'} as const satisfies LineSeriesOption['emphasis'],
     }));
   };
 
@@ -216,9 +214,7 @@ export function ReleasesAdoptionChart({
                   type: 'value',
                   interval: 10,
                   splitNumber: 10,
-                  axisLabel: {
-                    formatter: '{value}%',
-                  },
+                  axisLabel: {formatter: '{value}%'},
                 }}
                 xAxis={{
                   show: true,
