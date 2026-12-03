@@ -862,9 +862,6 @@ register("discord.debug-server", flags=FLAG_AUTOMATOR_MODIFIABLE)
 register("discord.debug-channel", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # AWS MCP Integration
-# The IAM role this cell's AWS SDK credential chain resolves to, which customer roles
-# trust. Sentry checks its caller identity against this before assuming a customer
-# role; setting this option does not configure credentials.
 register("aws-seer.principal-arn", default="", flags=FLAG_AUTOMATOR_MODIFIABLE)
 
 # AWS Lambda Integration
