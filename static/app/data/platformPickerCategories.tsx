@@ -71,6 +71,7 @@ const server = new Set<PlatformKey>([
   'go-fiber',
   'go-gin',
   'go-iris',
+  'go-laravel',
   'go-negroni',
   'java',
   'java-log4j2',
