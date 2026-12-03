@@ -16,7 +16,12 @@ import {useChatModelSelection} from 'sentry/views/seerExplorer/chatModels';
 import {DefaultChatModelField} from 'getsentry/views/seerAutomation/components/defaultChatModelField';
 
 function ChatModelSelectionReader() {
-  useChatModelSelection({runId: null, runIsChat: undefined, runSelection: undefined});
+  useChatModelSelection({
+    runId: null,
+    runIsChat: undefined,
+    runSelection: undefined,
+    isSending: false,
+  });
   return null;
 }
 

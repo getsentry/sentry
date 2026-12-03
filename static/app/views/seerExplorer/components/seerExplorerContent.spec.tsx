@@ -1139,6 +1139,7 @@ describe('SeerExplorerContent', () => {
       selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       defaultSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       followsDefault: true,
+      readOnly: false,
       setSelection: jest.fn(),
     };
 
