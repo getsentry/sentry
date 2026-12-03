@@ -859,7 +859,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
             title="Billing Platform"
             yesNo={customer.hasMigratedToBillingPlatform}
           />
-          <DetailLabel title="Channel">{customer.channel || 'n/a'}</DetailLabel>
           <DetailLabel title="Sponsored Type">
             {customer.sponsoredType || 'n/a'}
           </DetailLabel>
