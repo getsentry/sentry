@@ -1,21 +1,19 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timezone
 
 from django.db.models import OuterRef, Subquery
 
 from sentry.utils import metrics
 from sentry.workflow_engine.models import (
-    Action,
     DataCondition,
     DataConditionGroup,
     Workflow,
-    WorkflowDataConditionGroup,
     WorkflowFireHistory,
 )
-from sentry.workflow_engine.types import WorkflowEventData
+from sentry.workflow_engine.types import WorkflowEventData, WorkflowId
 from sentry.workflow_engine.utils import scopedstats
 
 logger = logging.getLogger(__name__)
@@ -25,26 +23,19 @@ EnqueuedAction = tuple[DataConditionGroup, list[DataCondition]]
 
 @scopedstats.timer()
 def create_workflow_fire_histories(
-    actions_to_fire: Iterable[Action],
+    eligible_workflow_ids: Collection[WorkflowId],
     event_data: WorkflowEventData,
+    *,
     is_delayed: bool = False,
     start_timestamp: datetime | None = None,
 ) -> list[WorkflowFireHistory]:
-    """
-    Record that the workflows associated with these actions were fired for this
-    event.
-
-    If we're reporting a fire due to delayed processing, is_delayed should be True.
-    """
+    """Record one fire per eligible workflow in the event's organization."""
     organization = event_data.get_organization()
-    # Create WorkflowFireHistory objects for workflows we fire actions for
     workflow_ids = set(
-        WorkflowDataConditionGroup.objects.filter(
-            condition_group__dataconditiongroupaction__action__in=actions_to_fire,
-            workflow__organization_id=organization.id,
-        ).values_list("workflow_id", flat=True)
+        Workflow.objects.filter(
+            id__in=eligible_workflow_ids, organization_id=organization.id
+        ).values_list("id", flat=True)
     )
-
     event_id = event_data.event_id
 
     if start_timestamp:
