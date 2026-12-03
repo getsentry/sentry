@@ -584,6 +584,7 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
         request = responses.calls[-1].request
         payload = orjson.loads(request.body)
         assert payload["body"] == "This is the description"
+
     def test_get_issue_with_repo_not_belonging_to_integration(self) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
             Repository.objects.create(
