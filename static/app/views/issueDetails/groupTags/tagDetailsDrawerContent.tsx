@@ -37,8 +37,8 @@ import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation'
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
 import {hasDatasetSelector} from 'sentry/views/dashboards/utils';
+import {useDistributionsDrawerTagKey} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {useIssueDetailsEventView} from 'sentry/views/issueDetails/hooks/issueDetailsEventsQuery';
 import {getUserTagValue, TAG_DRAWER_PARSERS} from 'sentry/views/issueDetails/utils';
 
@@ -62,7 +62,8 @@ export function TagDetailsDrawerContent({group}: {group: Group}) {
   const [{tagDrawerCursor, tagDrawerSort}, setTagDrawerQuery] =
     useQueryStates(TAG_DRAWER_PARSERS);
   const organization = useOrganization();
-  const {tagKey} = useParams<{tagKey: string}>();
+  // Only rendered while a tag is open.
+  const tagKey = useDistributionsDrawerTagKey() ?? '';
 
   const sort = (tagDrawerSort as TagSort | null) ?? DEFAULT_SORT;
 
@@ -168,7 +169,8 @@ function TagDetailsRow({
 
   const allEventsLocation = {
     pathname: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
-    query: {...location.query, ...query},
+    // Leave the drawer, it has no place on the events page.
+    query: {...location.query, ...query, drawer: undefined, tagKey: undefined},
   };
   const percentage = Math.round(percent(tagValue.count ?? 0, tag.totalValues ?? 0));
   // Ensure no item shows 100% when there are multiple tag values

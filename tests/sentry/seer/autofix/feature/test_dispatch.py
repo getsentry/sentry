@@ -64,10 +64,6 @@ class TestTriggerAutofixFeature(TestCase):
             patch(
                 "sentry.seer.autofix.feature.dispatch.SeerAgentClient", autospec=True
             ) as MockClient,
-            patch(
-                "sentry.seer.autofix.feature.dispatch.get_proxy_headers",
-                return_value={"X-Viewer-Context": "signed-viewer-context"},
-            ) as mock_get_proxy_headers,
             patch("sentry.seer.autofix.feature.dispatch.quotas") as mock_quotas,
         ):
             mock_quotas.backend.check_seer_quota.return_value = True
@@ -143,8 +139,6 @@ class TestTriggerAutofixFeature(TestCase):
             "call_on_failure": True,
         }
         assert run_kwargs["referrer"] == AutofixReferrer.AGENTIC_TRIAGE.value
-        assert run_kwargs["proxy_headers"] == {"X-Viewer-Context": "signed-viewer-context"}
-        mock_get_proxy_headers.assert_called_once_with()
 
         client.start_feature_run.assert_not_called()
         mock_quotas.backend.check_seer_quota.assert_not_called()

@@ -875,7 +875,7 @@ describe('useChartContextDrawer', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.getByRole('heading', {name: '0 annotations'})).toBeInTheDocument();
+      expect(screen.getByText('No annotations')).toBeInTheDocument();
     });
 
     it('lists the annotations of each layer that is on', async () => {
@@ -933,6 +933,7 @@ describe('useChartContextDrawer', () => {
         dataset: DiscoverDatasets.SPANS,
         source: 'explore',
         tab: 'annotations',
+        focused: false,
       });
     });
 
@@ -951,6 +952,8 @@ describe('useChartContextDrawer', () => {
                 contextTypes: 'release',
                 contextSort: 'kind',
                 contextSortDir: 'asc',
+                contextStart: '1000',
+                contextEnd: '2000',
               },
             },
           },
@@ -967,6 +970,8 @@ describe('useChartContextDrawer', () => {
       expect(router.location.query.contextTypes).toBeUndefined();
       expect(router.location.query.contextSort).toBeUndefined();
       expect(router.location.query.contextSortDir).toBeUndefined();
+      expect(router.location.query.contextStart).toBeUndefined();
+      expect(router.location.query.contextEnd).toBeUndefined();
     });
 
     it('opens on annotations when dropped data is not enabled', async () => {

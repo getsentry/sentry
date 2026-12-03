@@ -631,9 +631,9 @@ class MaliciousIssueDetectionTestMixin(BasePostProcessGroupMixin):
         mock_process_workflows_event.apply_async.assert_not_called()
 
 
-class InboxTestMixin(BasePostProcessGroupMixin):
+class RegressionTestMixin(BasePostProcessGroupMixin):
     @patch("sentry.workflow_engine.tasks.workflows.process_workflows_event")
-    def test_group_inbox_regression(self, mock_process_workflows_event: MagicMock) -> None:
+    def test_issue_regression(self, mock_process_workflows_event: MagicMock) -> None:
         new_event = self.create_event(data={"message": "testing"}, project_id=self.project.id)
 
         group = require_group(new_event)
@@ -3523,7 +3523,7 @@ class PostProcessGroupErrorTest(
     CorePostProcessGroupTestMixin,
     DeriveCodeMappingsProcessGroupTestMixin,
     MaliciousIssueDetectionTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     ResourceChangeBoundsTestMixin,
     KickOffSeerAutomationTestMixin,
     KickOffLightweightRCAClusterTestMixin,
@@ -3833,7 +3833,7 @@ class PostProcessGroupPerformanceTest(
     TestCase,
     SnubaTestCase,
     CorePostProcessGroupTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     WorkflowEngineTestMixin,
     SnoozeTestMixin,
     SnoozeTestSkipSnoozeMixin,
@@ -3959,7 +3959,7 @@ class PostProcessGroupGenericTest(
     SnubaTestCase,
     OccurrenceTestMixin,
     CorePostProcessGroupTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     WorkflowEngineTestMixin,
     SnoozeTestMixin,
     KickOffSeerAutomationTestMixin,
@@ -4123,7 +4123,7 @@ class PostProcessGroupFeedbackTest(
     SnubaTestCase,
     OccurrenceTestMixin,
     CorePostProcessGroupTestMixin,
-    InboxTestMixin,
+    RegressionTestMixin,
     WorkflowEngineTestMixin,
     SnoozeTestMixin,
     UpdateExistingAttachmentsTestMixin,
@@ -4452,7 +4452,7 @@ class PostProcessGroupFeedbackTest(
         pass
 
     @pytest.mark.skip(reason="auto resolve is disabled for feedback issues")
-    def test_group_inbox_regression(self) -> None:
+    def test_issue_regression(self) -> None:
         pass
 
     @pytest.mark.skip(reason="escalation detection is disabled for feedback issues")

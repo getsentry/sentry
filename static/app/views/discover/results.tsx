@@ -32,7 +32,6 @@ import {openSaveQueryModal} from 'sentry/actionCreators/modal';
 import {fetchProjectsCount} from 'sentry/actionCreators/projects';
 import {loadOrganizationTags} from 'sentry/actionCreators/tags';
 import {Client} from 'sentry/api';
-import {Banner} from 'sentry/components/banner';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -1254,7 +1253,6 @@ function SaveQueryButton({
       }
     }
     const view = EventView.fromSavedQuery(createdSavedQuery);
-    Banner.dismiss('discover');
     navigate(normalizeUrl(view.getResultsViewUrlTarget(organization)));
     return {id: createdSavedQuery.id};
   };
@@ -1358,8 +1356,7 @@ function SaveQueryButton({
         query: savedQuery,
         yAxis,
         widgetType: hasDatasetSelector(organization)
-          ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre...
-            SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
+          ? SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
               getSavedQueryDataset(organization, location, savedQuery)
             ]
           : undefined,

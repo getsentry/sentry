@@ -41,6 +41,7 @@ const INBOX_ROUTER_CONFIG = {
 const NEXT_CURSOR = '2020-01-01T00:00:00+00:00|3:0:0';
 
 function mockIssuePreviewRequests(groupId: string, activity: GroupActivity[] = []) {
+  MockApiClient.addMockResponse({url: '/organizations/org-slug/replay-count/', body: {}});
   MockApiClient.addMockResponse({
     url: `/organizations/org-slug/issues/${groupId}/`,
     body: GroupFixture({id: groupId, metadata: {type: 'TypeError'}, activity}),
@@ -53,6 +54,10 @@ function mockIssuePreviewRequests(groupId: string, activity: GroupActivity[] = [
   MockApiClient.addMockResponse({
     url: '/projects/org-slug/project-slug/events/event-id/owners/',
     body: {owners: [], rules: []},
+  });
+  MockApiClient.addMockResponse({
+    url: `/organizations/org-slug/issues/${groupId}/attachments/`,
+    body: [],
   });
   MockApiClient.addMockResponse({
     url: `/organizations/org-slug/issues/${groupId}/first-last-release/`,
@@ -500,7 +505,9 @@ describe('Inbox', () => {
       },
     });
 
-    expect(await screen.findByRole('heading', {name: 'TypeError'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {name: 'Issue, TypeError'})
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('link', {name: /TypeError: Cannot read properties/})
     ).toHaveAttribute('aria-current', 'true');
@@ -522,7 +529,9 @@ describe('Inbox', () => {
       },
     });
 
-    expect(await screen.findByRole('heading', {name: 'TypeError'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {name: 'Issue, TypeError'})
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('link', {name: /TypeError: Cannot read properties/})
     ).not.toHaveAttribute('aria-current');
@@ -645,7 +654,9 @@ describe('Inbox', () => {
       },
     });
 
-    expect(await screen.findByRole('heading', {name: 'TypeError'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {name: 'Issue, TypeError'})
+    ).toBeInTheDocument();
     await expectMarkedRead(issueItem.subject);
     expect(listRequest).toHaveBeenCalledTimes(1);
     expect(nextPageRequest).not.toHaveBeenCalled();
@@ -1430,7 +1441,9 @@ describe('Inbox', () => {
       await userEvent.click(
         await screen.findByRole('link', {name: issueItem.subject.title})
       );
-      expect(await screen.findByRole('heading', {name: 'TypeError'})).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', {name: 'Issue, TypeError'})
+      ).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', {name: 'Back to inbox'}));
 

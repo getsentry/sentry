@@ -75,7 +75,7 @@ class IdentityService(RpcService):
         provider_type: str,
     ) -> list[RpcIdentity]:
         """
-        Returns identities linked to a specific org via OrganizationIdentity.
+        Returns an active org member's identities linked to the org via OrganizationIdentity.
         """
 
     @rpc_method

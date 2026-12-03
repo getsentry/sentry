@@ -1,10 +1,12 @@
-import {createContext, useContext, useMemo, useState} from 'react';
+import {createContext, useContext, useMemo} from 'react';
 import * as Sentry from '@sentry/react';
-import {parseAsString, useQueryState} from 'nuqs';
+import {createLoader, parseAsString} from 'nuqs';
 
 import type {Frame} from 'sentry/utils/profiling/frame';
 import type {ProfileGroup} from 'sentry/utils/profiling/profile/importProfile';
 import {importProfile} from 'sentry/utils/profiling/profile/importProfile';
+
+const loadThreadIdParams = createLoader({tid: parseAsString});
 
 type ProfileGroupContextValue = ProfileGroup;
 const ProfileGroupContext = createContext<ProfileGroupContextValue | null>(null);
@@ -43,42 +45,20 @@ export function ProfileGroupProvider({
   traceID,
   type,
 }: ProfileGroupProviderProps) {
-  const [tid] = useQueryState('tid', parseAsString);
-  const [importArgs, setImportArgs] = useState({
-    frameFilter,
-    input,
-    threadId: tid,
-    traceID,
-    type,
-  });
-
-  if (
-    importArgs.frameFilter !== frameFilter ||
-    importArgs.input !== input ||
-    importArgs.traceID !== traceID ||
-    importArgs.type !== type
-  ) {
-    setImportArgs({frameFilter, input, threadId: tid, traceID, type});
-  }
-
   const profileGroup = useMemo(() => {
-    if (!importArgs.input) {
+    if (!input) {
       return LOADING_PROFILE_GROUP;
     }
 
+    const {tid} = loadThreadIdParams(window.location.search);
+
     try {
-      return importProfile(
-        importArgs.input,
-        importArgs.traceID,
-        importArgs.threadId,
-        importArgs.type,
-        importArgs.frameFilter
-      );
+      return importProfile(input, traceID, tid, type, frameFilter);
     } catch (err) {
       Sentry.captureException(err);
       return LOADING_PROFILE_GROUP;
     }
-  }, [importArgs]);
+  }, [input, traceID, type, frameFilter]);
 
   return <ProfileGroupContext value={profileGroup}>{children}</ProfileGroupContext>;
 }

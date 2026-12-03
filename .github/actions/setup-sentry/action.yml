@@ -101,7 +101,7 @@ runs:
         find . -not -path './.venv/*' -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
         find . -not -path './.venv/*' -type f -name "*.pyc" -delete 2>/dev/null || true
 
-    - uses: astral-sh/setup-uv@884ad927a57e558e7a70b92f2bccf9198a4be546 # v6
+    - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
       with:
         version: '0.13.7'
         # we just cache the venv-dir directly in action-setup-venv

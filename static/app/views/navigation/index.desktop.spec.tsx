@@ -1042,7 +1042,7 @@ describe('desktop navigation', () => {
           [`${ORG}/issues/errors-outages/`, 'Issues', 'Errors & Outages'],
           [`${ORG}/issues/breached-metrics/`, 'Issues', 'Breached Metrics'],
           [`${ORG}/issues/warnings/`, 'Issues', 'Warnings'],
-          [`${ORG}/issues/feedback/`, 'Issues', 'User Feedback'],
+          [`${ORG}/issues/feedback/`, 'Issues', 'Feedback'],
           [`${ORG}/issues/views/`, 'Issues', 'All Views'],
           [`${ORG}/monitors/`, 'Monitors', 'All Monitors'],
           // Explore
@@ -1146,7 +1146,7 @@ describe('desktop navigation', () => {
         const cases: RouteCase[] = [
           // Issues
           ['/issues/', 'Issues', 'Feed'],
-          ['/issues/feedback/', 'Issues', 'User Feedback'],
+          ['/issues/feedback/', 'Issues', 'Feedback'],
           ['/issues/views/', 'Issues', 'All Views'],
           // Explore
           ['/explore/traces/', 'Explore', 'Traces'],
@@ -2376,7 +2376,7 @@ describe('desktop navigation', () => {
         );
         const feed = within(preview.getByRole('tabpanel', {name: 'Feed'}));
         expect(feed.getByRole('link', {name: 'Feed'})).toBeInTheDocument();
-        expect(feed.getByRole('link', {name: 'User Feedback'})).toBeInTheDocument();
+        expect(feed.getByRole('link', {name: 'Feedback'})).toBeInTheDocument();
         expect(feed.getByRole('separator')).toBeInTheDocument();
         expect(preview.queryByRole('tab', {name: 'Issue Types'})).not.toBeInTheDocument();
         expect(preview.getByRole('tab', {name: 'Autofix'})).toBeInTheDocument();

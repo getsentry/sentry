@@ -104,7 +104,7 @@ class ScheduleAutoNewOngoingIssuesTest(TestCase):
             (3, 3),
             (3, 2),
             (3, 1),
-            (2, 9),  # recent group_inbox should stay the same
+            (2, 9),  # recent issues should remain new
             (2, 2),
             (1, 1),
             (0, 0),

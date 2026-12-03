@@ -8,6 +8,7 @@ import type {
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import type {EventsTableData, TableData} from 'sentry/utils/discover/discoverQuery';
 import {
+  type Aggregation,
   getAggregations,
   SPAN_OP_BREAKDOWN_FIELDS,
   TRANSACTION_FIELDS,
@@ -106,9 +107,8 @@ function getEventsTableFieldOptions(
     ),
     aggregations: Object.keys(aggregates)
       .filter(key => TRANSACTIONS_AGGREGATION_FUNCTIONS.includes(key as AggregationKey))
-      .reduce((obj, key) => {
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        obj[key] = aggregates[key];
+      .reduce<Record<string, Aggregation>>((obj, key) => {
+        obj[key] = aggregates[key]!;
         return obj;
       }, {}),
     fieldKeys: TRANSACTION_FIELDS,

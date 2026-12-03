@@ -17,7 +17,7 @@ export type AnnotationListSort = (typeof SORTS)[number];
 export type AnnotationListSortDirection = (typeof SORT_DIRECTIONS)[number];
 
 export const ANNOTATION_LIST_PARSERS = {
-  contextPage: parseAsInteger.withDefault(0),
+  contextPage: parseAsInteger,
   contextTypes: parseAsArrayOf(parseAsStringLiteral(CATEGORY_ORDER)),
   contextSort: parseAsStringLiteral(SORTS).withDefault('time'),
   contextSortDir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('desc'),
@@ -39,7 +39,10 @@ function compareAnnotations(
   return direction === 'desc' ? order : -order;
 }
 
-export function useAnnotationListRows(items: readonly AnnotationItem[]) {
+export function useAnnotationListRows(
+  items: readonly AnnotationItem[],
+  isSelected?: (item: AnnotationItem) => boolean
+) {
   const [
     {contextPage: pageParam, contextTypes, contextSort: sort, contextSortDir: direction},
     setQuery,
@@ -53,17 +56,24 @@ export function useAnnotationListRows(items: readonly AnnotationItem[]) {
     ? items.filter(item => contextTypes.includes(item.category))
     : items;
 
+  const sorted = filtered.toSorted(
+    (a, b) =>
+      Number(b.pinned ?? false) - Number(a.pinned ?? false) ||
+      compareAnnotations(a, b, sort, direction)
+  );
+  const firstSelectedIndex = isSelected ? sorted.findIndex(isSelected) : -1;
+  const defaultPage =
+    firstSelectedIndex === -1 ? 0 : Math.floor(firstSelectedIndex / PER_PAGE);
+
   const pageCount = Math.ceil(filtered.length / PER_PAGE);
-  const page = Math.min(Math.max(pageParam, 0), Math.max(pageCount - 1, 0));
-  const rows = filtered
-    .toSorted(
-      (a, b) =>
-        Number(b.pinned ?? false) - Number(a.pinned ?? false) ||
-        compareAnnotations(a, b, sort, direction)
-    )
-    .slice(page * PER_PAGE, (page + 1) * PER_PAGE);
+  const page = Math.min(
+    Math.max(pageParam ?? defaultPage, 0),
+    Math.max(pageCount - 1, 0)
+  );
+  const rows = sorted.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
 
   return {
+    filteredItems: filtered,
     rows,
     page,
     pageCount,

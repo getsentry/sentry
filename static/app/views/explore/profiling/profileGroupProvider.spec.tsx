@@ -1,4 +1,5 @@
-import {act, render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {setWindowLocation} from 'sentry-test/utils';
 
 import {makeSentryContinuousProfile} from 'sentry/utils/profiling/profile/testUtils';
 
@@ -25,54 +26,80 @@ function ActiveProfileIndex() {
   return <div>active profile: {profileGroup.activeProfileIndex}</div>;
 }
 
+type TestProviderProps = Partial<
+  Pick<
+    React.ComponentProps<typeof ProfileGroupProvider>,
+    'frameFilter' | 'input' | 'traceID' | 'type'
+  >
+>;
+
 function TestProvider({
+  frameFilter,
   input: profileInput,
+  traceID = 'trace',
   type = 'flamechart',
-}: Partial<Pick<React.ComponentProps<typeof ProfileGroupProvider>, 'input' | 'type'>>) {
+}: TestProviderProps) {
   return (
-    <ProfileGroupProvider input={profileInput ?? null} traceID="trace" type={type}>
+    <ProfileGroupProvider
+      frameFilter={frameFilter}
+      input={profileInput ?? null}
+      traceID={traceID}
+      type={type}
+    >
       <ActiveProfileIndex />
     </ProfileGroupProvider>
   );
 }
 
+const initialRouterConfig = {location: {pathname: '/', query: {tid: '0'}}};
+
+function navigateToThread(router: ReturnType<typeof render>['router'], tid: string) {
+  setWindowLocation(`http://localhost/?tid=${tid}`);
+  router.navigate(`/?tid=${tid}`);
+}
+
 describe('ProfileGroupProvider', () => {
   beforeEach(() => {
     onProfileGroup.mockClear();
+    setWindowLocation('http://localhost/?tid=0');
   });
 
   it('activates the current URL thread when tid changes before the profile loads', async () => {
-    const {rerender, router} = render(<TestProvider />, {
-      initialRouterConfig: {location: {pathname: '/', query: {tid: '0'}}},
-    });
+    const {rerender, router} = render(<TestProvider />, {initialRouterConfig});
 
-    act(() => router.navigate('/?tid=1'));
+    navigateToThread(router, '1');
     rerender(<TestProvider input={input} />);
 
     expect(await screen.findByText('active profile: 1')).toBeInTheDocument();
   });
 
-  it('activates the current URL thread when the type changes after tid changes', async () => {
-    const {rerender, router} = render(<TestProvider input={input} />, {
-      initialRouterConfig: {location: {pathname: '/', query: {tid: '0'}}},
-    });
+  it.each<[string, TestProviderProps]>([
+    ['frameFilter', {frameFilter: () => true}],
+    ['traceID', {traceID: 'other-trace'}],
+    ['type', {type: 'flamegraph'}],
+  ])(
+    'activates the current URL thread when the %s changes after tid changes',
+    async (_, changedProps) => {
+      const {rerender, router} = render(<TestProvider input={input} />, {
+        initialRouterConfig,
+      });
 
-    act(() => router.navigate('/?tid=1'));
-    rerender(<TestProvider input={input} type="flamegraph" />);
+      navigateToThread(router, '1');
+      rerender(<TestProvider input={input} {...changedProps} />);
 
-    expect(await screen.findByText('active profile: 1')).toBeInTheDocument();
-  });
+      expect(await screen.findByText('active profile: 1')).toBeInTheDocument();
+    }
+  );
 
   it('keeps the imported profile group when only tid changes', () => {
     const {rerender, router} = render(<TestProvider input={input} />, {
-      initialRouterConfig: {location: {pathname: '/', query: {tid: '0'}}},
+      initialRouterConfig,
     });
     const initialProfileGroup = onProfileGroup.mock.lastCall?.[0];
 
-    act(() => router.navigate('/?tid=1'));
+    navigateToThread(router, '1');
     rerender(<TestProvider input={input} />);
 
-    expect(router.location.query.tid).toBe('1');
     expect(onProfileGroup.mock.lastCall?.[0]).toBe(initialProfileGroup);
   });
 });
