@@ -275,8 +275,6 @@ const HeaderContainer = styled('header')`
 
 const StoryMainContainer = styled(Stack)`
   color: ${p => p.theme.tokens.content.primary};
-  /* keep z-indexes in story content below the sidebar, which covers it on small screens */
-  isolation: isolate;
 
   h1,
   h2,

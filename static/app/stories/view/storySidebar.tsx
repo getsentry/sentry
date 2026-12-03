@@ -33,8 +33,8 @@ function scrollIntoView(node: HTMLElement | null) {
 }
 
 const SidebarContainer = styled(Stack)`
-  /* stay above the main content, which the sidebar covers on small screens */
-  z-index: 1;
+  /* cover z-indexed story content on small screens, but stay below the header and overlays */
+  z-index: ${p => p.theme.zIndex.header - 1};
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
   box-shadow: 1px 0 0 0 ${p => p.theme.tokens.border.primary};
   ul,
