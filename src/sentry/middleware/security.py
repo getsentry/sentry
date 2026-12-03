@@ -48,7 +48,7 @@ class SecurityHeadersMiddleware(MiddlewareMixin):
                 )
 
         nel_report_to = getattr(settings, "NEL_REPORT_TO", None)
-        if nel_report_to:
+        if nel_report_to and response.get("Content-Type", "").startswith("text/html"):
             response["NEL"] = json.dumps(
                 {
                     "report_to": "nel-endpoint",
