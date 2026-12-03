@@ -96,6 +96,26 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
 
         assert sum(row["releases"] for row in response.data) == 1
 
+    def test_releases_scoped_to_environment(self) -> None:
+        prod = self.create_environment(project=self.project, name="prod")
+        staging = self.create_environment(project=self.project, name="staging")
+        self.create_release(
+            self.project, version="prod-1", date_added=before_now(days=1), environments=[prod]
+        )
+        self.create_release(
+            self.project, version="staging-1", date_added=before_now(days=1), environments=[staging]
+        )
+
+        response = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="7d",
+            interval="1d",
+            annotationType="releases",
+            environment="prod",
+        )
+
+        assert sum(row["releases"] for row in response.data) == 1
+
     def test_returns_all_buckets_past_default_page(self) -> None:
         # 7d at 1h is 168 buckets; the whole series must come back on one page, not clamp to 100.
         response = self.get_success_response(

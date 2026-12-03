@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from django.db.models import Count, DateTimeField, Func, Q
+from django.db.models import Count, DateTimeField, Exists, Func, Model, OuterRef, Q, QuerySet
 from django.db.models.functions import Extract
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ParseError
@@ -22,6 +22,8 @@ from sentry.api.utils import get_date_range_from_params
 from sentry.constants import MAX_ROLLUP_POINTS
 from sentry.models.organization import Organization
 from sentry.models.release import Release
+from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
+from sentry.models.releases.release_project import ReleaseProject
 from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_endpoint import (
     TimeseriesAnnotationPermission,
 )
@@ -92,7 +94,9 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
                 rollup,
             )
         if RELEASES_KEY in categories:
-            self._fill_releases(buckets, organization, project_ids, start, end, origin, rollup)
+            self._fill_releases(
+                buckets, organization, project_ids, environment_ids, start, end, origin, rollup
+            )
 
         rows = [
             {"bucketStart": ts, "bucketEnd": ts + rollup, **buckets[ts]} for ts in bucket_starts
@@ -148,25 +152,39 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
         buckets: dict[int, dict[str, int]],
         organization: Organization,
         project_ids: list[int],
+        environment_ids: set[int],
         start: datetime,
         end: datetime,
         origin: datetime,
         rollup: int,
     ) -> None:
-        # DISTINCT: a release in several selected projects must count once per bucket, not once per.
+        # Scope by EXISTS, not a join: a release in several of the selected projects (or
+        # environments) would fan out into one row each, so a plain join needs COUNT(DISTINCT) over
+        # the whole window. The semijoin keeps one row per release — the date-bounded Release scan
+        # drives it, each match is one index probe into the through table.
+        if environment_ids:
+            membership: QuerySet[Model] = ReleaseProjectEnvironment.objects.filter(
+                release_id=OuterRef("id"),
+                project_id__in=project_ids,
+                environment_id__in=environment_ids,
+            )
+        else:
+            membership = ReleaseProject.objects.filter(
+                release_id=OuterRef("id"), project_id__in=project_ids
+            )
         with traces.start_span(
             name=f"{_SPAN_OP}.releases", attributes={"sentry.op": _SPAN_OP}
         ) as span:
             rows = list(
                 Release.objects.filter(
                     organization_id=organization.id,
-                    projects__id__in=project_ids,
                     date_added__gte=start,
                     date_added__lte=end,
                 )
+                .filter(Exists(membership))
                 .annotate(bucket=_bucket_expr("date_added", origin, rollup))
                 .values("bucket")
-                .annotate(count=Count("id", distinct=True))
+                .annotate(count=Count("id"))
             )
             if span is not None:
                 span.set_attribute("release_count", sum(row["count"] for row in rows))
