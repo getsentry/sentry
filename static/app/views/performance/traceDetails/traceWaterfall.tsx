@@ -773,15 +773,32 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
   const onExpandAll = useCallback(() => {
     traceAnalytics.trackExpandCollapseAll(props.organization, 'expand');
-    TraceTree.ExpandAll(props.tree);
+    if (!TraceTree.ExpandAll(props.tree)) {
+      return;
+    }
+    // Search results store list indices, which every expanded row shifts.
+    const {query, node} = traceStateRef.current.search;
+    if (query) {
+      onTraceSearch(query, node, 'persist');
+    }
     rerender();
-  }, [props.tree, props.organization]);
+  }, [props.tree, props.organization, onTraceSearch]);
 
   const onCollapseAll = useCallback(() => {
     traceAnalytics.trackExpandCollapseAll(props.organization, 'collapse');
-    TraceTree.CollapseAll(props.tree);
+    if (!TraceTree.CollapseAll(props.tree)) {
+      return;
+    }
+    // Searching expands the rows of every match, which would undo the collapse,
+    // so clear the search instead of leaving results that point at hidden rows.
+    if (traceStateRef.current.search.query) {
+      traceDispatch({type: 'clear query'});
+    }
+    // Only the trace roots remain, so a deep scroll position would show no rows.
+    viewManager.scrollToRow(0, 'top');
+    viewManager.animateScrollColumnTo(0, 0);
     rerender();
-  }, [props.tree, props.organization]);
+  }, [props.tree, props.organization, traceDispatch, viewManager]);
 
   if (props.tree.type === 'empty' && props.hideIfNoData) {
     return null;
@@ -822,7 +839,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
           />
           {props.source === 'performance' &&
             props.tree.type === 'trace' &&
-            onLoadScrollStatus !== 'pending' && (
+            onLoadScrollStatus === 'success' && (
               <TraceExpandCollapseAllButtons
                 onExpandAll={onExpandAll}
                 onCollapseAll={onCollapseAll}

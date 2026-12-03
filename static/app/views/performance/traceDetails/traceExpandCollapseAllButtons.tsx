@@ -9,13 +9,9 @@ interface TraceExpandCollapseAllButtonsProps {
 
 export function TraceExpandCollapseAllButtons(props: TraceExpandCollapseAllButtonsProps) {
   return (
-    <ButtonBar alignSelf="start">
-      <Button size="xs" onClick={props.onExpandAll}>
-        {t('Expand All')}
-      </Button>
-      <Button size="xs" onClick={props.onCollapseAll}>
-        {t('Collapse All')}
-      </Button>
+    <ButtonBar alignSelf="start" size="xs">
+      <Button onClick={props.onExpandAll}>{t('Expand All')}</Button>
+      <Button onClick={props.onCollapseAll}>{t('Collapse All')}</Button>
     </ButtonBar>
   );
 }

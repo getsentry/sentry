@@ -1,5 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import {isParentAutogroupedNode} from 'sentry/views/performance/traceDetails/traceGuards';
+
 import type {BaseNode} from './traceTreeNode/baseNode';
 import type {EapSpanNode} from './traceTreeNode/eapSpanNode';
 import type {UptimeCheckNode} from './traceTreeNode/uptimeCheckNode';
@@ -501,6 +503,130 @@ describe('TraceTree', () => {
         TraceTree.ExpandAll(tree);
 
         expect(tree.list.map(node => node.type)).toEqual(['trace', 'span', 'ag']);
+
+        TraceTree.CollapseAll(tree);
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+
+        expect(tree.list.map(node => node.type)).toEqual(['trace', 'span', 'ag']);
+      });
+
+      // parent -> s1 -> s2 -> after-ag, where s1 and s2 group into a parent
+      // autogroup, followed by a sibling span.
+      function makeParentAutogroupTrace() {
+        return TraceTree.FromTrace(
+          makeEAPTrace([
+            makeEAPSpan({
+              event_id: 'parent',
+              is_transaction: true,
+              start_timestamp: start,
+              end_timestamp: start + 4,
+              children: [
+                makeEAPSpan({
+                  event_id: 's1',
+                  op: 'http',
+                  start_timestamp: start,
+                  end_timestamp: start + 2,
+                  children: [
+                    makeEAPSpan({
+                      event_id: 's2',
+                      op: 'http',
+                      start_timestamp: start,
+                      end_timestamp: start + 2,
+                      children: [
+                        makeEAPSpan({
+                          event_id: 'after-ag',
+                          op: 'db',
+                          start_timestamp: start,
+                          end_timestamp: start + 1,
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                makeEAPSpan({
+                  event_id: 'next-sibling',
+                  op: 'cache',
+                  start_timestamp: start + 3,
+                  end_timestamp: start + 4,
+                }),
+              ],
+            }),
+          ]),
+          traceOptions
+        );
+      }
+
+      function expectListMatchesBuild(tree: TraceTree) {
+        const list = tree.list.map(node => `${node.type}:${node.id}`);
+        expect(list).toEqual(tree.build().list.map(node => `${node.type}:${node.id}`));
+      }
+
+      it('keeps an expanded parent autogroup in sync with the tree', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        const parent = tree.root.findChild(node => node.id === 'parent')!;
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        parent.expand(true, tree);
+        autogroup.expand(true, tree);
+
+        TraceTree.CollapseAll(tree);
+        expect(autogroup.expanded).toBe(true);
+
+        parent.expand(true, tree);
+        autogroup.expand(false, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+
+        autogroup.expand(true, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('next-sibling');
+      });
+
+      it('expands below a collapsed parent autogroup and leaves it collapsed', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        TraceTree.ExpandAll(tree);
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        expect(autogroup.expanded).toBe(false);
+        expect(tree.list.map(node => node.id)).toEqual([
+          'root',
+          'parent',
+          's1',
+          'after-ag',
+          'next-sibling',
+        ]);
+        expectListMatchesBuild(tree);
+      });
+
+      it('keeps parent autogroups in sync when grouping after collapse all', () => {
+        const tree = makeParentAutogroupTrace().build();
+
+        TraceTree.CollapseAll(tree);
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.rebuild();
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        autogroup.expand(true, tree);
+        expectListMatchesBuild(tree);
+
+        autogroup.expand(false, tree);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+      });
+
+      it('reports whether any node changed', () => {
+        const tree = makeNestedTrace();
+
+        expect(TraceTree.ExpandAll(tree)).toBe(true);
+        expect(TraceTree.ExpandAll(tree)).toBe(false);
+        expect(TraceTree.CollapseAll(tree)).toBe(true);
+        expect(TraceTree.CollapseAll(tree)).toBe(false);
       });
     });
 
