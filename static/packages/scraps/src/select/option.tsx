@@ -65,7 +65,6 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
       {({css}) => (
         <ListItem
           data-test-id={option?.value == null ? undefined : String(option.value)}
-          {...option}
           {...mergeProps(optionProps, {
             onClick: (event: React.MouseEvent) => event.preventDefault(),
           })}
@@ -79,7 +78,13 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
           }}
           label={label}
           labelProps={labelProps}
+          details={option?.details}
           detailsProps={descriptionProps}
+          priority={option?.priority}
+          showDetailsInOverlay={option?.showDetailsInOverlay}
+          tooltip={option?.tooltip}
+          tooltipOptions={option?.tooltipOptions}
+          trailingItems={option?.trailingItems}
           disabled={isDisabled}
           isFocused={isFocused}
           isSelected={isSelected}
