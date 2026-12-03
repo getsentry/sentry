@@ -42,10 +42,9 @@ function createWrapper(
       name="teamSelector"
       aria-label="Select a team"
       onChange={() => {}}
-      {...props}
       {...(props.multiple
-        ? {multiple: true, value: Array.isArray(props.value) ? props.value : []}
-        : {multiple: false, value: typeof props.value === 'string' ? props.value : null})}
+        ? {...props, value: Array.isArray(props.value) ? props.value : []}
+        : {...props, value: typeof props.value === 'string' ? props.value : null})}
     />,
     {organization: org ?? organization}
   );

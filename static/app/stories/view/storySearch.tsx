@@ -277,6 +277,7 @@ export function StorySearch() {
         noOptionsMessage={({inputValue: query}) =>
           query ? t('No stories match "%s"', query) : t('Type to search stories...')
         }
+        searchable
         openMenuOnFocus
         dropdownIndicator={null}
         leadingItems={<IconSearch size="sm" aria-hidden />}
