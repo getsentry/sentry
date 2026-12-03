@@ -34,6 +34,7 @@ import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useElementOffset} from 'sentry/utils/useElementOffset';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -87,7 +88,6 @@ import {
   useQueryParamsSortBys,
   useSetQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {EmptyStateText} from 'sentry/views/explore/tables/tracesTable/styles';
 
 import {calculateLogsTableMinWidth} from './calculateLogsTableMinWidth';

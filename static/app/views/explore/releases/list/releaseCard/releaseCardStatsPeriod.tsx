@@ -7,10 +7,8 @@ import {Link} from '@sentry/scraps/link';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {HealthStatsPeriodOption} from 'sentry/types/release';
-import {
-  applyQueryParamsUpdates,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 
 const healthStatsPeriodParsers = {
   healthStatsPeriod: parseAsScalar.withDefault(HealthStatsPeriodOption.AUTO),
