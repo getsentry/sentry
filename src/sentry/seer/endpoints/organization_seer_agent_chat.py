@@ -35,6 +35,7 @@ from sentry.seer.agent.client_utils import (
     snapshot_to_markdown,
 )
 from sentry.seer.agent.model_selection import (
+    CHAT_RUN_SOURCES,
     DEFAULT_CHAT_MODEL_SELECTION,
     ModelSelection,
     ModelSelectionSerializer,
@@ -88,6 +89,8 @@ class SeerAgentChatStateResponse(BaseModel):
     session: SeerRunState
     sentry_run_id: str | None
     owner_only: bool
+    # Whether the run is a chat, the only kind of run a user picks the model for.
+    is_chat: bool
     feature_id: str | None = None
 
 
@@ -279,6 +282,10 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
     ).exists()
 
 
+def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
+    return resolved.source in CHAT_RUN_SOURCES
+
+
 def _get_starting_model_selection(organization_id: int, user_id: int | None) -> ModelSelection:
     """What a new chat starts on: the user's last pick, else the default."""
     if user_id is None:
@@ -416,6 +423,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     session=session,
                     sentry_run_id=resolved.uuid,
                     owner_only=resolved.owner_only,
+                    is_chat=_is_chat_run(resolved),
                     feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
                 ).dict()
             )
@@ -538,17 +546,15 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
                 )
 
-        # Token-billed organizations pay for the model they pick, so only they pick one. A new
-        # chat without a pick starts on the user's last pick, else the default, and a follow-up
-        # without one stays on the chat's model, which Seer keeps. Other organizations, and the
-        # unbilled dashboard generation, keep Seer's default model.
+        # Token-billed organizations pay for the model they pick, so only they pick one, and only
+        # for chats. A new chat without a pick starts on the user's last pick, else the default,
+        # and a follow-up without one stays on the chat's model, which Seer keeps. Other runs
+        # continued here, such as Autofix or dashboard generation, keep their own model.
         model_selection: ModelSelection | None = None
         if (
-            (requested_model_selection is not None or run_id is None)
-            and not is_dashboard_generate_run
-            and features.has(
-                "organizations:token-billed-seer-enabled", organization, actor=request.user
-            )
+            resolved is None or (requested_model_selection is not None and _is_chat_run(resolved))
+        ) and features.has(
+            "organizations:token-billed-seer-enabled", organization, actor=request.user
         ):
             model_selection = requested_model_selection or _get_starting_model_selection(
                 organization.id, acting_user_id(request.user)
