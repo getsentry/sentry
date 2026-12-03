@@ -12,7 +12,7 @@
     {{ block.super }}
     {% if not has_alert_integration %}
       <a href="{{ slack_link }}" class="btn btn-default integration-link">
-        <img src="{% absolute_asset_url 'sentry' 'images/email/slack-logo.png' %}" class="logo-small" />
+        <img src="{% absolute_stable_image_url 'sentry' 'images/email/slack-logo.png' %}" class="logo-small" />
         Set up in Slack
       </a>
     {% endif %}
@@ -81,7 +81,7 @@
                         {% if show_replay_links and group.has_replays %}
                           <span class="replay-link">
                             <a href="{{ group.get_absolute_url }}replays?referrer=alert_email">
-                              <img src="{% absolute_asset_url 'sentry' 'images/email/icon-play.png' %}" width="10px" height="10px"
+                              <img src="{% absolute_stable_image_url 'sentry' 'images/email/icon-play.png' %}" width="10px" height="10px"
                                 alt="Session Replay">
                               View Replays
                             </a>

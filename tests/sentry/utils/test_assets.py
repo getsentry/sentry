@@ -78,3 +78,25 @@ def test_frontend_app_asset_url_getsentry() -> None:
 def test_frontend_commit_sha_getsentry() -> None:
     ret = assets.get_frontend_commit_sha()
     assert ret == "8badf00d"
+
+
+def test_stable_image_url_falls_back_to_versioned_asset_url() -> None:
+    with (
+        mock.patch.object(settings, "STATIC_STABLE_IMAGES_URL", None),
+        mock.patch.object(settings, "STATIC_URL", "/_static/abc123/"),
+    ):
+        ret = assets.get_stable_image_url("sentry", "images/email/logo.png")
+    assert ret == "/_static/abc123/sentry/images/email/logo.png"
+
+
+def test_stable_image_url_getsentry() -> None:
+    with mock.patch.object(
+        settings, "STATIC_STABLE_IMAGES_URL", "https://static.example.com/_stable/"
+    ):
+        ret = assets.get_stable_image_url("sentry", "/images/email/logo.png")
+    assert ret == "https://static.example.com/_stable/sentry/images/email/logo.png"
+
+
+def test_stable_image_url_rejects_non_image_paths() -> None:
+    with pytest.raises(AssertionError):
+        assets.get_stable_image_url("sentry", "entrypoints/app.js")

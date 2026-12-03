@@ -5,7 +5,7 @@
 {% load sentry_helpers %}
 {% load sentry_features %}
 {% load sentry_assets %}
-{% load i18n static %}
+{% load i18n %}
 
 {% block head %}
   {{ block.super }}
@@ -37,7 +37,7 @@
     <div class="header-buttons">
       {% if not has_alert_integration %}
         <a href="{{ slack_link }}" class="btn btn-default integration-link">
-          <img src="{% absolute_asset_url 'sentry' 'images/email/slack-logo.png' %}" class="logo-small" />
+          <img src="{% absolute_stable_image_url 'sentry' 'images/email/slack-logo.png' %}" class="logo-small" />
           Set up in Slack
         </a>
       {% endif %}
@@ -160,7 +160,7 @@
               <th>Session Replay:</th>
               <td>
                 <a href="{{ issue_replays_url }}">
-                  <img src="{% absolute_asset_url 'sentry' 'images/email/icon-play.png' %}" width="12px" height="12px"
+                  <img src="{% absolute_stable_image_url 'sentry' 'images/email/icon-play.png' %}" width="12px" height="12px"
                     alt="Session Replay">
                   See a replay of this feedback
                 </a>
@@ -204,10 +204,10 @@
 
     {% if not has_integrations %}
         <div class="logo-container">
-            <img src="{% static 'sentry/images/logos/logo-slack.svg' %}" class="logo" alt="Slack"/>
-            <img src="{% static 'sentry/images/logos/logo-pagerduty.svg' %}" class="logo" alt="PagerDuty"/>
-            <img src="{% static 'sentry/images/logos/logo-msteams.svg' %}" class="logo" alt="Microsoft Teams"/>
-            <img src="{% static 'sentry/images/logos/logo-opsgenie.svg' %}" class="logo" alt="Opsgenie"/>
+            <img src="{% absolute_stable_image_url 'sentry' 'images/logos/logo-slack.svg' %}" class="logo" alt="Slack"/>
+            <img src="{% absolute_stable_image_url 'sentry' 'images/logos/logo-pagerduty.svg' %}" class="logo" alt="PagerDuty"/>
+            <img src="{% absolute_stable_image_url 'sentry' 'images/logos/logo-msteams.svg' %}" class="logo" alt="Microsoft Teams"/>
+            <img src="{% absolute_stable_image_url 'sentry' 'images/logos/logo-opsgenie.svg' %}" class="logo" alt="Opsgenie"/>
         </div>
         <p class="align-center">
             <a href="{% absolute_uri 'settings/{}/integrations/?referrer=alert_email' group.project.organization.slug %}">{{ "Get this alert wherever you work" }}</a>

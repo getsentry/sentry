@@ -98,3 +98,21 @@ def get_asset_url(module: str, path: str) -> str:
     =>  "/_static/74d127b78dc7daf2c51f/sentry/images/sentry.png"
     """
     return "{}/{}/{}".format(settings.STATIC_URL.rstrip("/"), module, path.lstrip("/"))
+
+
+def get_stable_image_url(module: str, path: str) -> str:
+    """
+    Returns an image URL that stays valid after later deploys, for content
+    that outlives a deploy, such as emails. Only `<module>/images/` is
+    published under STATIC_STABLE_IMAGES_URL.
+
+    Example:
+    {% absolute_stable_image_url 'sentry' 'images/email/foo.png' %}
+    =>  "https://static.example.com/_stable/sentry/images/email/foo.png"
+    """
+    path = path.lstrip("/")
+    if not path.startswith("images/"):
+        raise AssertionError(f"unexpected path: {path}")
+    if settings.STATIC_STABLE_IMAGES_URL is None:
+        return get_asset_url(module, path)
+    return "{}/{}/{}".format(settings.STATIC_STABLE_IMAGES_URL.rstrip("/"), module, path)

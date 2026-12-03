@@ -7,7 +7,7 @@ from django.utils.safestring import SafeString
 from sentry.users.models.user import User
 from sentry.users.models.user_avatar import UserAvatar
 from sentry.users.services.user import RpcUser
-from sentry.utils.assets import get_asset_url
+from sentry.utils.assets import get_stable_image_url
 from sentry.utils.avatar import get_email_avatar
 from sentry.utils.http import absolute_uri
 
@@ -32,8 +32,7 @@ def get_user_avatar_url(user: User | RpcUser, size: int = 20) -> str:
 
 
 def get_sentry_avatar_url() -> str:
-    url = "/images/sentry-email-avatar.png"
-    return str(absolute_uri(get_asset_url("sentry", url)))
+    return absolute_uri(get_stable_image_url("sentry", "images/sentry-email-avatar.png"))
 
 
 def avatar_as_html(user: User | RpcUser | None, size: int = 20) -> SafeString:

@@ -1,6 +1,6 @@
 import pytest
 from django.template import engines
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 
 
 @pytest.mark.parametrize(
@@ -70,3 +70,12 @@ def test_script_context(input: str, output: str) -> None:
         .strip()
     )
     assert result == output
+
+
+def test_absolute_stable_image_url() -> None:
+    template = engines["django"].from_string(
+        "{% load sentry_assets %}{% absolute_stable_image_url 'sentry' 'images/email/logo.png' %}"
+    )
+    with override_settings(STATIC_STABLE_IMAGES_URL="https://static.example.com/_stable/"):
+        result = template.render()
+    assert result == "https://static.example.com/_stable/sentry/images/email/logo.png"
