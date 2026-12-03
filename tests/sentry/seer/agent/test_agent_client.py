@@ -351,13 +351,8 @@ class TestSeerAgentClient(TestCase):
         mock_access.return_value = (True, None)
         mock_post.return_value = self._mock_run_response()
 
-        client = SeerAgentClient(
-            self.organization,
-            self.user,
-            reasoning_effort="medium",
-            model_selection={"model": "haiku-5.5", "reasoning_effort": "low"},
-        )
-        client.start_run("Query")
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.start_run("Query", model_selection={"model": "haiku-5.5", "reasoning_effort": "low"})
 
         body = mock_post.call_args.args[0]
         assert body["model_selection"] == {"model": "haiku-5.5", "reasoning_effort": "low"}
@@ -808,13 +803,12 @@ class TestSeerAgentClient(TestCase):
         mock_post.return_value = self._mock_run_response(run_id=456)
         self.create_seer_run(organization=self.organization, seer_run_state_id=456)
 
-        client = SeerAgentClient(
-            self.organization,
-            self.user,
-            reasoning_effort="medium",
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.continue_run(
+            456,
+            "Follow up query",
             model_selection={"model": "opus-5.5", "reasoning_effort": "xhigh"},
         )
-        client.continue_run(456, "Follow up query")
 
         body = mock_post.call_args[0][0]
         assert body["model_selection"] == {"model": "opus-5.5", "reasoning_effort": "xhigh"}
