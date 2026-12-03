@@ -15,6 +15,7 @@ from sentry.preprod.analytics import PreprodArtifactApiGetBuildDetailsEvent
 from sentry.preprod.api.bases.preprod_artifact_endpoint import PreprodArtifactEndpoint
 from sentry.preprod.api.models.project_preprod_build_details_models import (
     SizeInfoCompleted,
+    SizeInfoNotRan,
     transform_preprod_artifact_to_build_details,
 )
 from sentry.preprod.approvals import can_approve
@@ -71,7 +72,7 @@ class ProjectPreprodBuildDetailsEndpoint(PreprodArtifactEndpoint):
             build_details = transform_preprod_artifact_to_build_details(head_artifact)
             size_info = build_details.size_info
             if (
-                isinstance(size_info, SizeInfoCompleted)
+                isinstance(size_info, (SizeInfoCompleted, SizeInfoNotRan))
                 and size_info.approval_status is None
                 and can_approve(head_artifact, PreprodComparisonApproval.FeatureType.SIZE)
             ):
