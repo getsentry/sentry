@@ -2,6 +2,7 @@ from datetime import timedelta
 from math import log1p
 
 import orjson
+from django.http import HttpResponse
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -648,7 +649,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
     def _url(self) -> str:
         return reverse(self.endpoint, kwargs={"organization_id_or_slug": self.organization.slug})
 
-    def _post(self, body: dict[str, object], *, sign: bool = True) -> object:
+    def _post(self, body: dict[str, object], *, sign: bool = True) -> HttpResponse:
         url = self._url()
         json_data = orjson.dumps(body)
         extra = {}
@@ -678,7 +679,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
 
         response = self._post(self._outage_body())
         assert response.status_code == 201
-        assert response.json()["created"] == active_org_count
+        assert orjson.loads(response.content)["created"] == active_org_count
 
         rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
         assert rows.count() == active_org_count
