@@ -106,6 +106,7 @@ class OrganizationEventsAnomaliesEndpoint(OrganizationEventsEndpointBase):
             organization_id=organization.id,
             config=config,
             # Adds Prophet's expected range (yhat_lower/yhat_upper) to each point.
+            # api-exception: S026 debt - endpoint reads its whole body from request.data; moving it to a serializer is separate work
             include_bounds=request.data.get("include_bounds") is True,
         )
         # NOTE: returns None if there's a problem with the Seer response
