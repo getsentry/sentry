@@ -1,0 +1,91 @@
+name: Heimdall PR risk classifier
+
+# Asks an LLM through OpenRouter whether a PR is risky. As the Heimdall GitHub
+# App, it reports the verdict as the `Heimdall PR risk` check on the PR head
+# commit, labels the PR `High Risk: Human review required` or `Low Risk`, and
+# on high-risk PRs comments with the files and
+# functions that make it risky. A repository ruleset, set up by hand, requires
+# that check from Heimdall, so:
+#
+# - low risk passes, and the PR can merge.
+# - high risk with a human approval passes, and the PR can merge.
+# - high risk without a human approval fails, and merge is blocked.
+#
+# Only approvals of the PR's latest commit count, so pushing after an approval
+# needs a new one. GitHub's "Update branch" merges of the base branch don't
+# reset approval. The PR author's approval never counts. A bot or app that
+# opens a PR must name the human who asked for it in the PR description when
+# it opens it: a `Requested by: @login` line, or the `via @login` attribution
+# block that sentry-junior writes. That person's approval doesn't count
+# either. It is read from the original description, so editing it later
+# changes nothing. A bot PR that names no one needs two human approvals.
+#
+# The logic lives in scripts/heimdall-risk-classifier.ts.
+on:
+  # pull_request_target runs this file and the classifier script from the base
+  # branch, so a PR can't edit the gate that judges it, and fork PRs get the
+  # secrets. It never checks out or runs PR code: it reads the diff through the
+  # API and sends it to OpenRouter as text.
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  # Run again when a review lands or is dismissed, so an approval unblocks a
+  # high-risk PR. Fork PRs don't get secrets on this event, so their reviews
+  # only take effect on the next push.
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    name: classify PR risk
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One verdict per PR at a time. A newer push or review supersedes the run
+    # in progress, and its check run replaces the older one.
+    concurrency:
+      group: heimdall-risk-classifier-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      # needed for `actions/checkout` to clone the classifier script
+      contents: read
+    steps:
+      # pull_request_review checks out the PR merge ref by default, which is
+      # untrusted code. Pin to the default branch so both events run the
+      # trusted classifier.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Heimdall token
+        id: heimdall
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.HEIMDALL_CLIENT_ID }}
+          private-key: ${{ secrets.HEIMDALL_PRIVATE_KEY }}
+          # Create the check run.
+          permission-checks: write
+          # Read the PR's files, reviews, and description history, and label
+          # and comment on it.
+          permission-pull-requests: write
+          # Create the two risk labels the first time they're used.
+          permission-issues: write
+          # Check that an "Update branch" merge only merged in the base branch.
+          permission-contents: read
+
+      - name: Classify PR risk
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.HEIMDALL_OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.HEIMDALL_CLASSIFIER_MODEL }}
+          # Heimdall's own login, to find and update its earlier comment.
+          HEIMDALL_BOT_LOGIN: ${{ steps.heimdall.outputs.app-slug }}[bot]
+        with:
+          github-token: ${{ steps.heimdall.outputs.token }}
+          script: |
+            const {classifyPullRequest} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/heimdall-risk-classifier.ts`
+            );
+            await classifyPullRequest({github, context, core});

@@ -14,6 +14,10 @@ rules:
       # Dispatches getsentry CI for every PR, including forks. It checks out the
       # base branch and only reads the PR through the API.
       - getsentry-dispatch.yml
+      # Runs the merge-gate classifier from the base branch, so a PR can't edit
+      # the gate that judges it. It checks out the default branch and only
+      # reads the PR diff and reviews through the API.
+      - heimdall-risk-classifier.yml
       # Labels fork PRs, which needs a write token. It checks out the base
       # branch and only reads the changed file list.
       - label-pullrequest.yml
