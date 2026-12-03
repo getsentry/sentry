@@ -1572,12 +1572,10 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert response.status_code == 200
         assert set(response.data) == {
             "conversationId",
-            "hasMoreTraces",
             "projects",
             "spans",
             "stats",
             "title",
-            "traces",
             "webUrl",
         }
         assert response.data["conversationId"] == conversation_id
@@ -1613,7 +1611,8 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
             "end": (now + timedelta(hours=1)).isoformat(),
         }
 
-        response = self.do_request(conversation_id, query)
+        with self.feature("organizations:gen-ai-conversation-trace-navigation"):
+            response = self.do_request(conversation_id, query)
 
         assert response.status_code == 200
         start_ms = int((now - timedelta(seconds=10)).timestamp() * 1000)
@@ -1638,7 +1637,8 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
 
         links = parse_link_header(response.headers["Link"])
         query["cursor"] = next(link["cursor"] for link in links.values() if link["rel"] == "next")
-        response = self.do_request(conversation_id, query)
+        with self.feature("organizations:gen-ai-conversation-trace-navigation"):
+            response = self.do_request(conversation_id, query)
         assert "traces" not in response.data
         assert "hasMoreTraces" not in response.data
 
@@ -1659,9 +1659,12 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
             "end": (now + timedelta(hours=1)).isoformat(),
         }
 
-        with patch(
-            "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.MAX_CONVERSATION_TRACES",
-            2,
+        with (
+            self.feature("organizations:gen-ai-conversation-trace-navigation"),
+            patch(
+                "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.MAX_CONVERSATION_TRACES",
+                2,
+            ),
         ):
             response = self.do_request(conversation_id, query)
 

@@ -490,6 +490,9 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         include_related = features.has(
             "organizations:gen-ai-related-conversations", organization, actor=request.user
         )
+        include_traces = features.has(
+            "organizations:gen-ai-conversation-trace-navigation", organization, actor=request.user
+        )
 
         with handle_query_errors():
             if has_explicit_range:
@@ -501,7 +504,11 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
 
             def data_fn(offset: int, limit: int) -> AIConversationQueryResult:
                 return self._fetch_spans_and_aggregates(
-                    resolved_params, conversation_id, offset, limit
+                    resolved_params,
+                    conversation_id,
+                    offset,
+                    limit,
+                    fetch_traces=include_traces or include_related,
                 )
 
             def on_results(
@@ -530,8 +537,9 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 }
                 conversation_traces = query_result["traces"]
                 if conversation_traces is not None:
-                    response["traces"] = conversation_traces["traces"]
-                    response["hasMoreTraces"] = conversation_traces["hasMoreTraces"]
+                    if include_traces:
+                        response["traces"] = conversation_traces["traces"]
+                        response["hasMoreTraces"] = conversation_traces["hasMoreTraces"]
                     if include_related:
                         response["relatedConversationIds"] = self._fetch_related_conversation_ids(
                             resolved_params,
@@ -896,6 +904,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         conversation_id: str,
         offset: int,
         limit: int,
+        fetch_traces: bool = False,
     ) -> AIConversationQueryResult:
         query_string = _build_conversation_query(conversation_id)
         resolver = Spans.get_resolver(
@@ -939,6 +948,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     resolver=resolver,
                 )
             )
+        if offset == 0 and fetch_traces:
             queries.append(
                 TableQuery(
                     name="traces",
