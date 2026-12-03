@@ -114,6 +114,7 @@ class ProjectFilterDetailsAnnotationTest(APITestCase):
         assert annotation.annotation_type == AnnotationType.INBOUND_FILTER_CHANGE
         assert annotation.scope == AnnotationScope.ERRORS
         assert annotation.tags == {"filter": "browser-extensions"}
+        assert annotation.pinned is True
         assert annotation.created_by_id == self.user.id
 
     def test_health_check_filter_is_spans_scoped(self) -> None:

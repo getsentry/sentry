@@ -220,7 +220,9 @@ export function generateReplayLink(matches: UIMatch[]) {
       };
     }
 
-    const transactionTimestamp = new Date(tableRow.timestamp).getTime();
+    const transactionTimestamp = new Date(
+      Array.isArray(tableRow.timestamp) ? String(tableRow.timestamp) : tableRow.timestamp
+    ).getTime();
     const transactionStartTimestamp = tableRow['transaction.duration']
       ? transactionTimestamp - (tableRow['transaction.duration'] as number)
       : undefined;

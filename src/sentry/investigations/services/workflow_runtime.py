@@ -42,7 +42,8 @@ def public_workflow_launch(notebook: Notebook) -> dict[str, str] | None:
     return {"status": status, "detail": attempt.get("detail", "")}
 
 
-def metric_workflow_request_id(notebook_id: int) -> UUID:
+def workflow_launch_request_id(notebook_id: int) -> UUID:
+    """Keep the original UUID namespace so existing monitor launches can be retried."""
     return uuid5(NAMESPACE_URL, f"sentry:metric-investigation-v2:{notebook_id}")
 
 
@@ -103,6 +104,7 @@ def _breach_source(
     """Read the breach identity from Seer's normalized input when the caller chose no notebook."""
     if (
         definition["name"] != "breached_metrics"
+        or workflow_input.get("type") == "manual"
         or not definition.get("notebook")
         or destination is None
         or destination.get("notebookId") is not None
@@ -227,9 +229,15 @@ def create_run(
                         generate_placeholder_title=new_breach_notebook
                         or (
                             target is not None
-                            and target.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
-                            and (target.source_key or "").startswith("v2:")
-                            and run.request_id == metric_workflow_request_id(target.id)
+                            and (
+                                (target.workflow_launch or {}).get("requestId")
+                                == str(run.request_id)
+                                or (
+                                    target.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
+                                    and (target.source_key or "").startswith("v2:")
+                                    and run.request_id == workflow_launch_request_id(target.id)
+                                )
+                            )
                         ),
                         title=definition["name"],
                         project_ids=destination["projectIds"],

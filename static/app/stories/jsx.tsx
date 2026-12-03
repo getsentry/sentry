@@ -70,8 +70,10 @@ export function JSXProperty({name, value}: JSXPropertyProps) {
   if (value === false) {
     return <code data-property="boolean">{`${name}={${value}}`}</code>;
   }
-  if (value === Number || value === Boolean || value === Function) {
-    // @ts-expect-error TS(2339): Property 'name' does not exist on type 'object'.
+  if (
+    typeof value === 'function' &&
+    (value === Number || value === Boolean || value === Function)
+  ) {
     return <code data-property="constructor">{`${name}={${value.name}}`}</code>;
   }
   if (typeof value === 'string') {
