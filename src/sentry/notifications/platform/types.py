@@ -427,6 +427,10 @@ class NotificationSectionType(StrEnum):
     """
     A quoted block of text, rendered as a blockquote.
     """
+    MARKDOWN = "markdown"
+    """
+    Markdown source, such as a user's comment, that each provider renders natively.
+    """
 
 
 class NotificationSection(Protocol):
@@ -475,6 +479,21 @@ class CodeSection(NotificationSection):
 class BlockQuoteSection(NotificationSection):
     blocks: list[NotificationTextBlock]
     type: Literal[NotificationSectionType.BLOCK_QUOTE] = NotificationSectionType.BLOCK_QUOTE
+
+
+@dataclass
+class MarkdownSection(NotificationSection):
+    """
+    The text of its blocks is Markdown source, joined with newlines. Formatting such as
+    BoldTextBlock is ignored; write it as Markdown instead.
+    """
+
+    blocks: list[NotificationTextBlock]
+    type: Literal[NotificationSectionType.MARKDOWN] = NotificationSectionType.MARKDOWN
+
+    @classmethod
+    def render_blocks(cls, blocks: list[NotificationTextBlock]) -> str:
+        return "\n".join(block.text for block in blocks)
 
 
 @dataclass

@@ -93,6 +93,43 @@ def test_a_deprecated_field_is_marked_on_subclasses() -> None:
     }
 
 
+@sentry_schema_serializer(omit_from_public_schema={"secret": "Internal."})
+class OmittingBase(TypedDict):
+    name: str
+    secret: str
+
+
+class OmittingResponse(OmittingBase):
+    extra: int
+
+
+def test_an_omitted_field_is_left_out_of_subclasses() -> None:
+    schema = resolve_type_hint(OmittingResponse)
+
+    assert schema["properties"] == {"name": {"type": "string"}, "extra": {"type": "integer"}}
+    assert sorted(schema["required"]) == ["extra", "name"]
+
+
+class PlainBase(TypedDict):
+    old: str
+    new: str
+
+
+@sentry_schema_serializer(deprecate={"old": "Use new instead."})
+class DeprecatesAnInheritedField(PlainBase):
+    extra: int
+
+
+def test_a_subclass_can_deprecate_a_field_it_inherits() -> None:
+    schema = resolve_type_hint(DeprecatesAnInheritedField)
+
+    assert schema["properties"] == {
+        "old": {"type": "string", "deprecated": True},
+        "new": {"type": "string"},
+        "extra": {"type": "integer"},
+    }
+
+
 def test_annotated_field_without_description_matches_plain_type() -> None:
     class Plain(TypedDict):
         a: int

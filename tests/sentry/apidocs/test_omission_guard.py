@@ -303,6 +303,40 @@ def test_a_typed_dict_omission_passes_the_guard_wherever_it_is_nested() -> None:
     assert "secret" not in _typed_item(result, "GuardedTypedResponse", "items")["properties"]
 
 
+class GuardedItemSubclass(GuardedItem):
+    extra: int
+
+
+class InheritedOmissionResponse(TypedDict):
+    owner: GuardedItemSubclass
+    items: list[GuardedItemSubclass]
+
+
+class InheritedOmissionResponseSerializer(ResponseSerializer):
+    def serialize(
+        self, obj: Any, attrs: Any, user: Any, **kwargs: Any
+    ) -> InheritedOmissionResponse:
+        raise NotImplementedError
+
+
+class InheritedOmissionEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        operation_id="inheritedOmission", responses={200: InheritedOmissionResponseSerializer}
+    )
+    def get(self, request: HttpRequest) -> None:
+        pass
+
+
+def test_a_typed_dict_omission_inherited_by_a_subclass_passes_the_guard() -> None:
+    result = _build_typed(InheritedOmissionEndpoint)
+
+    for where in ("owner", "items"):
+        properties = _typed_item(result, "InheritedOmissionResponse", where)["properties"]
+        assert sorted(properties) == ["extra", "name"]
+
+
 @pytest.mark.parametrize("where", ("owner", "items"))
 def test_a_typed_dict_omission_restored_by_a_later_step_fails_the_build(where: str) -> None:
     def restore(result: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
