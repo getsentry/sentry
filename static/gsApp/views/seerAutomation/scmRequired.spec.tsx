@@ -118,6 +118,38 @@ describe('SeerAutomationSCMRequired', () => {
     );
   });
 
+  it('keeps Code Review gated for token-billed orgs without a repository', async () => {
+    const organization = OrganizationFixture({
+      features: ['seer-user-billing-launch', 'token-billed-seer-enabled'],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/setup-check/`,
+      body: {
+        hasFreeAutofixAccess: false,
+        billing: {hasAutofixQuota: true, hasScannerQuota: true},
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      query: {integrationType: 'source_code_management'},
+      body: [],
+    });
+
+    render(<SeerAutomationSCMRequired />, {
+      organization,
+      initialRouterConfig: {
+        location: {pathname: `/settings/${organization.slug}/seer/repos/`},
+        route: '/settings/:orgId/seer/',
+        children: [{path: 'repos/', element: <div>Code Review repositories</div>}],
+      },
+    });
+
+    expect(
+      await screen.findByRole('heading', {name: 'Connect a repository', level: 3})
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Code Review repositories')).not.toBeInTheDocument();
+  });
+
   describe('Advanced settings', () => {
     function mockSeerRequests(slug: string, integrations: unknown[]) {
       MockApiClient.addMockResponse({

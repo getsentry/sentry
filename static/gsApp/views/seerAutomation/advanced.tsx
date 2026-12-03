@@ -1,4 +1,3 @@
-import {useOutletContext} from 'react-router';
 import {mutationOptions} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -19,16 +18,14 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components/seerSettingsPageBanners';
-import type {SeerSCMRequiredOutletContext} from 'getsentry/views/seerAutomation/scmRequired';
+import {useSeerMissingRepository} from 'getsentry/views/seerAutomation/scmRequired';
 
 const schema = z.object({enableSeerCoding: z.boolean()});
 
 export default function SeerAutomationAdvancedSettings() {
   const organization = useOrganization();
   const canWrite = useCanWriteSettings();
-  const missingRepository =
-    useOutletContext<SeerSCMRequiredOutletContext | undefined>()?.missingRepository ??
-    false;
+  const missingRepository = useSeerMissingRepository();
 
   const orgEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/', {
     path: {organizationIdOrSlug: organization.slug},

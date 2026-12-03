@@ -1,5 +1,5 @@
 import {Fragment} from 'react';
-import {Outlet, useMatches} from 'react-router';
+import {Outlet, useMatches, useOutletContext} from 'react-router';
 import {IconOpen} from '@sentry/icons/open';
 import {useQuery} from '@tanstack/react-query';
 
@@ -27,7 +27,18 @@ import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
-export type SeerSCMRequiredOutletContext = {missingRepository: boolean};
+type SeerSCMRequiredOutletContext = {missingRepository: boolean};
+
+/**
+ * Whether the org has no repository, for pages the gate renders anyway. We pass no
+ * context when the org has a repository or the gate doesn't apply.
+ */
+export function useSeerMissingRepository(): boolean {
+  return (
+    useOutletContext<SeerSCMRequiredOutletContext | undefined>()?.missingRepository ??
+    false
+  );
+}
 
 export default function SeerAutomationSCMRequired() {
   const organization = useOrganization();
@@ -60,13 +71,10 @@ export default function SeerAutomationSCMRequired() {
       ) ?? [],
   });
 
-  const matches = useMatches();
-  const isSeerSection = (section: string) =>
-    matches.some(
-      match =>
-        (match.handle as {seerSection?: string} | undefined)?.seerSection === section
-    );
-  if (isSeerSection('autofix')) {
+  const seerSections = useMatches().map(
+    match => (match.handle as {seerSection?: string} | undefined)?.seerSection
+  );
+  if (seerSections.includes('autofix')) {
     if (isSetupLoading) {
       return <LoadingIndicator />;
     }
@@ -96,9 +104,9 @@ export default function SeerAutomationSCMRequired() {
   }
 
   if (!supportedIntegrations.length) {
-    // Token-billed orgs have Advanced settings that work without a repository, so the
-    // page renders and gates its repository settings itself.
-    if (isSeerSection('advanced') && isTokenBilledSeerEnabled(organization)) {
+    // Token-billed orgs use Advanced settings without a repository, so we render the page
+    // and let it gate the settings that need one.
+    if (seerSections.includes('advanced') && isTokenBilledSeerEnabled(organization)) {
       const context: SeerSCMRequiredOutletContext = {missingRepository: true};
       return <Outlet context={context} />;
     }
