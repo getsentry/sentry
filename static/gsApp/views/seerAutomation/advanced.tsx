@@ -16,6 +16,7 @@ import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {DefaultChatModelField} from 'getsentry/views/seerAutomation/components/defaultChatModelField';
 import {SeerSettingsPageBanners} from 'getsentry/views/seerAutomation/components/seerSettingsPageBanners';
 
 const schema = z.object({enableSeerCoding: z.boolean()});
@@ -79,6 +80,7 @@ export default function SeerAutomationAdvancedSettings() {
               </field.Layout.Row>
             )}
           </AutoSaveForm>
+          <DefaultChatModelField organization={organization} />
         </FieldGroup>
       </Stack>
     </AnalyticsArea>

@@ -45,6 +45,15 @@ export const CHAT_MODELS: readonly ChatModel[] = [
   {alias: 'haiku-5.5', label: 'Haiku 5.5', efforts: ALL_EFFORTS, defaultEffort: 'medium'},
 ];
 
+/**
+ * What chats and Slack conversations run on until the organization sets its own default.
+ * The backend falls back to the same selection.
+ */
+export const DEFAULT_CHAT_MODEL_SELECTION: ChatModelSelection = {
+  model: 'sonnet-5.5',
+  reasoning_effort: 'medium',
+};
+
 export function getChatModel(alias: string): ChatModel | undefined {
   return CHAT_MODELS.find(model => model.alias === alias);
 }
@@ -81,13 +90,22 @@ const CHAT_MODEL_SELECTION_URL =
 function chatModelPicksApiOptions(orgSlug: string | null) {
   return apiOptions.as<ChatModelPicks>()(CHAT_MODEL_SELECTION_URL, {
     path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
-    // A pick updates this cache as we store it, so only a pick in another tab makes it stale.
+    // A pick updates this cache as we store it, and saving the organization's default in
+    // this tab invalidates it. A pick in another tab, or an admin changing the default
+    // elsewhere, makes it stale.
     staleTime: 60_000,
   });
 }
 
+/** Matches the query for the user's last pick and the organization's default. */
+export function chatModelSelectionQueryFilter(orgSlug: string) {
+  return apiOptions.queryFilter(CHAT_MODEL_SELECTION_URL, {
+    path: {organizationIdOrSlug: orgSlug},
+  });
+}
+
 interface ChatModelSelectionState {
-  /** The default, which the picker offers as its own entry. Undefined until it loads. */
+  /** The organization's default, which the picker offers as its own entry. Undefined until it loads. */
   defaultSelection: ChatModelSelection | undefined;
   /** Whether the picker shows its default entry as chosen. */
   followsDefault: boolean;
@@ -109,8 +127,8 @@ interface ChatModelSelectionState {
 
 /**
  * The model and effort of the chat on screen, for organizations on token billing. A new
- * chat shows the user's last pick, else the default, and takes a pick until its first
- * message goes out. A started chat shows its own model read-only. Null for other
+ * chat shows the user's last pick, else the organization's default, and takes a pick until
+ * its first message goes out. A started chat shows its own model read-only. Null for other
  * organizations, which keep Seer's default model, for runs that aren't chats, which keep
  * their feature's model, for chats Seer stored no model for, and while the open run loads.
  */
