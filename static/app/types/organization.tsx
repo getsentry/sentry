@@ -112,6 +112,7 @@ export interface Organization extends OrganizationSummary {
   orgRole?: string;
   planSampleRate?: number | null;
   relayDsnEndpoint?: string | null;
+  seerInvestigationSlackChannel?: {channelId: string; integrationId: string} | null;
   storedAgenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   trustedRelays?: Relay[];
 }
