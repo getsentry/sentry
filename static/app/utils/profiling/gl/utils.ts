@@ -316,13 +316,12 @@ export function safeGetContext(
   return ctx;
 }
 
-export function measureText(string: string, ctx?: CanvasRenderingContext2D): Rect {
+export function measureText(string: string, ctx: CanvasRenderingContext2D): Rect {
   if (!string) {
     return Rect.empty();
   }
 
-  const context = ctx || getContext(document.createElement('canvas'), '2d');
-  const measures = context.measureText(string);
+  const measures = ctx.measureText(string);
 
   return new Rect(
     0,

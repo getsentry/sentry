@@ -1,5 +1,4 @@
 import * as Sentry from '@sentry/react';
-import type {vec2} from 'gl-matrix';
 import {mat3} from 'gl-matrix';
 
 import type {Flamegraph} from 'sentry/utils/profiling/flamegraph';
@@ -48,8 +47,6 @@ export class FlamegraphRendererWebGL extends FlamegraphRenderer {
   bounds: Float32Array = new Float32Array();
   colors: Float32Array = new Float32Array();
   searchResults: Float32Array = new Float32Array();
-
-  lastDragPosition: vec2 | null = null;
 
   attributes: {
     a_bounds: number | null;
