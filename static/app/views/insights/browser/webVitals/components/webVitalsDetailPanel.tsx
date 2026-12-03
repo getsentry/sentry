@@ -3,7 +3,6 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
 
-import {DrawerHeader} from '@sentry/scraps/drawer';
 import {getDuration} from '@sentry/scraps/duration';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {COL_WIDTH_UNDEFINED} from '@sentry/scraps/table';
@@ -37,6 +36,7 @@ import type {
   RowWithScoreAndOpportunity,
   WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
+import {getBrowserTypesFromDashboardFilters} from 'sentry/views/insights/browser/webVitals/utils/getBrowserTypesFromDashboardFilters';
 import {decode as decodeBrowserTypes} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
 import {
   SampleDrawerBody,
@@ -46,6 +46,7 @@ import {useModuleURL} from 'sentry/views/insights/common/utils/useModuleURL';
 import {ModuleName, SpanFields, type SubregionCode} from 'sentry/views/insights/types';
 
 import {WebVitalStatusLineChart} from './charts/webVitalStatusLineChart';
+import {DeviceTypeDrawerHeader, useDeviceType} from './deviceTypeSelector';
 import {PerformanceBadge} from './performanceBadge';
 import {WebVitalDescription} from './webVitalDescription';
 
@@ -66,9 +67,11 @@ const MAX_ROWS = 10;
 export function WebVitalsDetailPanel({
   webVital,
   dashboardFilters,
+  metricsQuery,
 }: {
   webVital: WebVitals | null;
   dashboardFilters?: DashboardFilters;
+  metricsQuery?: string;
 }) {
   const location = useLocation();
   const organization = useOrganization();
@@ -78,18 +81,32 @@ export function WebVitalsDetailPanel({
     SpanFields.USER_GEO_SUBREGION,
     parseAsStringArray
   );
-  const browserTypes = decodeBrowserTypes(browserNames);
+  const browserTypesFromDashboard = useMemo(
+    () => getBrowserTypesFromDashboardFilters(dashboardFilters),
+    [dashboardFilters]
+  );
+  const browserTypes = browserTypesFromDashboard.length
+    ? browserTypesFromDashboard
+    : decodeBrowserTypes(browserNames);
   const subregions = subregionCodes as SubregionCode[];
+  const {deviceType, setDeviceType, canSelectDeviceType} = useDeviceType(browserTypes);
 
   const {dashboard: linkedWebVitalsSummaryDashboard} = useGetPrebuiltDashboard(
     dashboardFilters === undefined ? undefined : PrebuiltDashboardId.WEB_VITALS_SUMMARY
   );
 
-  const {data: projectData} = useProjectRawWebVitalsQuery({browserTypes, subregions});
+  const {data: projectData} = useProjectRawWebVitalsQuery({
+    browserTypes,
+    deviceType,
+    subregions,
+    metricsQuery,
+  });
   const {data: projectScoresData} = useProjectWebVitalsScoresQuery({
     weightWebVital: webVital ?? 'total',
     browserTypes,
+    deviceType,
     subregions,
+    metricsQuery,
   });
 
   const projectScore = getWebVitalScoresFromTableDataRow(projectScoresData?.[0]);
@@ -108,7 +125,9 @@ export function WebVitalsDetailPanel({
     enabled: webVital !== null,
     sortName: 'webVitalsDetailPanelSort',
     browserTypes,
+    deviceType,
     subregions,
+    metricsQuery,
   });
 
   const dataByOpportunity = useMemo(() => {
@@ -222,7 +241,8 @@ export function WebVitalsDetailPanel({
               organizationSlug: organization.slug,
               field: 'transaction',
               value: row.transaction,
-              widgetType: WidgetType.SPANS,
+              widgetType:
+                metricsQuery === undefined ? WidgetType.SPANS : WidgetType.TRACEMETRICS,
               dashboardFilters,
               locationQuery: location.query,
               projectIdOverride: String(row['project.id']),
@@ -267,7 +287,11 @@ export function WebVitalsDetailPanel({
   return (
     <PageAlertProvider>
       <SampleDrawerContainer>
-        <DrawerHeader />
+        <DeviceTypeDrawerHeader
+          value={deviceType}
+          onChange={setDeviceType}
+          canSelectDeviceType={canSelectDeviceType}
+        />
 
         <SampleDrawerBody>
           {webVital && (
@@ -288,7 +312,9 @@ export function WebVitalsDetailPanel({
               <WebVitalStatusLineChart
                 webVital={webVital}
                 browserTypes={browserTypes}
+                deviceType={deviceType}
                 subregions={subregions}
+                metricsQuery={metricsQuery}
               />
             )}
           </ChartContainer>

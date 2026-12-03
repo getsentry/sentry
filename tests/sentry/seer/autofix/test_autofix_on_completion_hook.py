@@ -16,6 +16,7 @@ from sentry.seer.agent.client_models import (
     FilePatch,
     MemoryBlock,
     Message,
+    PushLogEntry,
     RepoPRState,
     SeerRunState,
 )
@@ -48,6 +49,7 @@ from sentry.seer.autofix.pr_iteration.completion_reactions import (
     react_to_completed_iteration,
 )
 from sentry.seer.autofix.pr_iteration.constants import REVIEW_REQUEST_FLAG
+from sentry.seer.autofix.pr_iteration.details_store import get_iteration
 from sentry.seer.autofix.pr_iteration.emit import (
     PrIterationOutcome,
     bootstrap_iteration,
@@ -583,6 +585,111 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
             verify_content=True,
         )
 
+    @patch("sentry.seer.autofix.on_completion_hook.broadcast_webhooks_for_organization.delay")
+    @patch("sentry.seer.autofix.on_completion_hook.process_autofix_updates.apply_async")
+    @patch(
+        "sentry.seer.autofix.on_completion_hook.SeerAutofixOperator.has_access", return_value=True
+    )
+    @patch(
+        "sentry.seer.autofix.on_completion_hook.trigger_autofix_agent",
+        side_effect=SeerOutOfCreditsException("daily_cap_exceeded"),
+    )
+    def test_maybe_continue_pipeline_announces_a_next_step_refused_for_credits(
+        self,
+        mock_trigger: MagicMock,
+        mock_has_access: MagicMock,
+        mock_process: MagicMock,
+        mock_broadcast: MagicMock,
+    ) -> None:
+        """Entrypoints and Sentry Apps hear that the run stopped, with the refusal's reason."""
+        seer_run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        state = run_state(
+            blocks=[root_cause_memory_block()],
+            metadata={
+                "group_id": self.group.id,
+                "stopping_point": AutofixStoppingPoint.CODE_CHANGES.value,
+            },
+        )
+
+        AutofixOnCompletionHook._maybe_continue_pipeline(self.organization, 123, state, self.group)
+
+        mock_trigger.assert_called_once()
+        payload = {
+            "run_id": 123,
+            "sentry_run_id": str(seer_run.uuid),
+            "group_id": self.group.id,
+            "failure_reason": "out_of_credits",
+        }
+        mock_process.assert_called_once_with(
+            kwargs={
+                "event_type": SentryAppEventType.SEER_ERRORED,
+                "event_payload": {**payload, "denial_reason": "daily_cap_exceeded"},
+                "organization_id": self.organization.id,
+            }
+        )
+        mock_broadcast.assert_called_once_with(
+            resource_name="seer",
+            event_name="errored",
+            organization_id=self.organization.id,
+            payload=payload,
+        )
+
+    @patch("sentry.seer.autofix.on_completion_hook.broadcast_webhooks_for_organization.delay")
+    @patch("sentry.seer.autofix.on_completion_hook.process_autofix_updates.apply_async")
+    @patch(
+        "sentry.seer.autofix.on_completion_hook.SeerAutofixOperator.has_access", return_value=True
+    )
+    @patch(
+        "sentry.seer.autofix.on_completion_hook.trigger_push_changes",
+        side_effect=SeerOutOfCreditsException(),
+    )
+    def test_maybe_continue_pipeline_announces_a_pr_refused_for_credits(
+        self,
+        mock_push_changes: MagicMock,
+        mock_has_access: MagicMock,
+        mock_process: MagicMock,
+        mock_broadcast: MagicMock,
+    ) -> None:
+        """An automatic PR refused for credits is announced like a PR Seer couldn't open
+        for credits. A refusal without a known reason sends none, even when Seer recorded a
+        reason on the run earlier."""
+        seer_run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        state = run_state(
+            blocks=[
+                root_cause_memory_block(),
+                solution_memory_block(),
+                code_changes_memory_block(),
+            ],
+            metadata={
+                "group_id": self.group.id,
+                "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
+            },
+        )
+        state.credit_denial_reason = "daily_cap_exceeded"
+
+        AutofixOnCompletionHook._maybe_continue_pipeline(self.organization, 123, state, self.group)
+
+        mock_push_changes.assert_called_once()
+        payload = {
+            "run_id": 123,
+            "sentry_run_id": str(seer_run.uuid),
+            "group_id": self.group.id,
+            "failure_reason": "out_of_credits",
+        }
+        mock_process.assert_called_once_with(
+            kwargs={
+                "event_type": SentryAppEventType.SEER_ERRORED,
+                "event_payload": {**payload, "denial_reason": None},
+                "organization_id": self.organization.id,
+            }
+        )
+        mock_broadcast.assert_called_once_with(
+            resource_name="seer",
+            event_name="errored",
+            organization_id=self.organization.id,
+            payload=payload,
+        )
+
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
     @patch("sentry.seer.agent.client.make_agent_update_request")
     def test_pipeline_and_iteration_send_distinct_push_sources(
@@ -785,10 +892,51 @@ class TestAutofixOnCompletionHookPipeline(TestCase):
         assert pushed is True
         mock_push_changes.assert_called_once()
 
+    @patch("sentry.seer.autofix.on_completion_hook.trigger_push_changes")
+    def test_push_changes_ignores_repo_whose_edits_cancelled_out(
+        self, mock_push_changes: MagicMock
+    ) -> None:
+        """The PR's repo is synced. The other repo only had scratch files, created and deleted
+        again, so Seer never pushes it and it never gets a PR. Waiting for one re-pushed the
+        synced PR forever, re-announcing it each time."""
+        block = code_changes_memory_block()
+        block.merged_file_patches = [
+            *(block.merged_file_patches or []),
+            AgentFilePatch(
+                repo_name="scratch-repo",
+                patch=FilePatch(
+                    path="scratch.py",
+                    type="M",
+                    added=0,
+                    removed=0,
+                    source_file="scratch.py",
+                    target_file="scratch.py",
+                ),
+            ),
+        ]
+        block.pr_commit_shas = {"test-repo": "synced-sha"}
+        state = run_state(
+            blocks=[root_cause_memory_block(), solution_memory_block(), block],
+            metadata={
+                "group_id": self.group.id,
+                "stopping_point": AutofixStoppingPoint.OPEN_PR.value,
+            },
+        )
+        state.repo_pr_states = {
+            "test-repo": RepoPRState(
+                repo_name="test-repo", commit_sha="synced-sha", pr_creation_status="completed"
+            )
+        }
+
+        pushed = AutofixOnCompletionHook._push_changes(self.group, 123, state)
+        assert pushed is False
+        mock_push_changes.assert_not_called()
+
 
 HOOK_PATH = "sentry.seer.autofix.on_completion_hook"
 COMPLETION_PATH = "sentry.seer.autofix.pr_iteration.completion"
 PR_STATE_PATH = "sentry.seer.autofix.pr_iteration.pr_state"
+COMMENT_TASK_DELAY = "sentry.tasks.seer.pr_iteration.comment_on_out_of_credits.delay"
 
 
 class TestPrIterationCompletionHook(TestCase):
@@ -842,6 +990,23 @@ class TestPrIterationCompletionHook(TestCase):
             AutofixReferrer.GITHUB_PR_COMMENT,
         )
         return outcome is None
+
+    def _record_push(
+        self, state: SeerRunState, queued_at: str, status: str, source: str = "pr_iteration"
+    ) -> None:
+        state.pr_push_log = [
+            PushLogEntry.parse_obj(
+                {
+                    "request": {
+                        "repo_name": "test-repo",
+                        "action": "update",
+                        "source": source,
+                        "queued_at": queued_at,
+                    },
+                    "outcome": {"status": status},
+                }
+            )
+        ]
 
     def _webhook(self, state: SeerRunState) -> None:
         iteration_fields = iteration_completed_webhook_fields(
@@ -972,6 +1137,59 @@ class TestPrIterationCompletionHook(TestCase):
 
         assert pushed is False
         mock_push.assert_not_called()
+
+    @patch(f"{COMPLETION_PATH}.complete_pr_iteration_details")
+    @patch(f"{COMPLETION_PATH}.consume_queued_feedback")
+    @patch(f"{COMPLETION_PATH}.trigger_push_changes")
+    @patch(f"{HOOK_PATH}.broadcast_webhooks_for_organization.delay")
+    def test_a_push_that_found_nothing_finishes_the_iteration(
+        self,
+        mock_broadcast: MagicMock,
+        mock_push: MagicMock,
+        mock_consume: MagicMock,
+        mock_complete: MagicMock,
+    ) -> None:
+        """Edits that cancel out make no commit, so the commit SHA never catches up. The push's
+        outcome ends the iteration instead of queueing the same push again, forever."""
+        state = self._unsynced()
+        self._record_push(state, "2026-02-10T00:01:00Z", "no_changes")
+
+        AutofixOnCompletionHook._complete_pr_iteration(
+            self.organization, state.run_id, state, self.group.id, AutofixReferrer.GITHUB_PR_COMMENT
+        )
+
+        mock_push.assert_not_called()
+        mock_consume.assert_called_once()
+        assert mock_complete.call_args.kwargs["outcome"] == PrIterationOutcome.NO_CODE_CHANGES.value
+        assert (
+            mock_broadcast.call_args.kwargs["event_name"]
+            == SeerActionType.ITERATION_COMPLETED.value
+        )
+
+    @patch(f"{COMPLETION_PATH}.trigger_push_changes")
+    def test_an_empty_push_by_the_agent_does_not_cover_its_edits(
+        self, mock_push: MagicMock
+    ) -> None:
+        """The agent can push mid-step and keep editing, so its edits may be newer than the push."""
+        state = self._unsynced()
+        self._record_push(state, "2026-02-10T00:01:00Z", "no_changes", source="agent")
+
+        assert self._push(state) is True
+        mock_push.assert_called_once()
+
+    @patch(f"{COMPLETION_PATH}.trigger_push_changes")
+    def test_a_push_that_found_nothing_does_not_cover_later_edits(
+        self, mock_push: MagicMock
+    ) -> None:
+        state = self._unsynced()
+        self._record_push(state, "2026-02-10T00:01:00Z", "no_changes")
+        later_block = pr_iteration_memory_block(iteration_index=2)
+        later_block.id = "block-next-iteration"
+        later_block.timestamp = "2026-02-10T00:02:00Z"
+        state.blocks.append(later_block)
+
+        assert self._push(state) is True
+        mock_push.assert_called_once()
 
     @patch(f"{COMPLETION_PATH}.trigger_push_changes")
     def test_an_iteration_that_changed_nothing_does_not_push(self, mock_push: MagicMock) -> None:
@@ -1371,14 +1589,14 @@ class TestPrIterationCompletionHook(TestCase):
             run=run, source=LEGACY_FEATURE_ID, group=self.group, project=self.project
         )
         state = self._branch_moved()
+        error = SeerApiError("unavailable", 503)
 
         with (
             self.feature("organizations:autofix-pr-iteration-pin-to-pr-head"),
             patch("sentry.seer.autofix.feature.dispatch.SeerAgentClient") as mock_client_cls,
+            patch(f"{COMPLETION_PATH}.record_pr_iteration_push_error") as mock_record_push_error,
         ):
-            mock_client_cls.return_value.continue_feature_run.side_effect = SeerApiError(
-                "unavailable", 503
-            )
+            mock_client_cls.return_value.continue_feature_run.side_effect = error
             outcome = pr_iteration_push_outcome(
                 iteration_log_context(self.organization, self.group, state),
                 self.group,
@@ -1388,6 +1606,7 @@ class TestPrIterationCompletionHook(TestCase):
             )
 
         assert outcome == PrIterationOutcome.PR_CREATION_ERRORED
+        assert mock_record_push_error.call_args.kwargs["error"] is error
 
     @patch(
         "sentry.seer_credit.backend.check_seer_credits",
@@ -1404,6 +1623,24 @@ class TestPrIterationCompletionHook(TestCase):
         assert get_out_of_credits(
             run_id=123, organization_id=self.organization.id
         ) == OutOfCreditsMarker(stranded_action=StrandedAction.BRANCH_MOVED_RETRY)
+
+    @patch(COMMENT_TASK_DELAY)
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=False),
+    )
+    def test_a_branch_moved_retry_refused_for_credits_comments_on_the_pr(
+        self, mock_check_seer_credits: MagicMock, mock_comment: MagicMock
+    ) -> None:
+        with self.feature("organizations:token-billed-seer-enabled"):
+            self._branch_moved_push(self._branch_moved())
+
+        mock_comment.assert_called_once_with(
+            run_id=123,
+            organization_id=self.organization.id,
+            pr_numbers_by_repo={"test-repo": 7},
+            denial_reason=None,
+        )
 
     @patch(f"{COMPLETION_PATH}.complete_pr_iteration_details")
     @patch(f"{COMPLETION_PATH}.consume_queued_feedback")
@@ -1497,6 +1734,39 @@ class TestPrIterationCompletionHook(TestCase):
 
         assert mock_complete.call_args.kwargs["outcome"] == PrIterationOutcome.PUSH_FAILED.value
 
+    def test_a_failed_push_records_the_trigger_exception_on_the_iteration(self) -> None:
+        run = self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        log_ctx = bootstrap_iteration(
+            logger=MagicMock(),
+            run_state=run_state(),
+            organization_id=self.organization.id,
+            group_id=self.group.id,
+        )
+        iteration_id = trigger_pr_iteration_details(
+            log_ctx=log_ctx,
+            run_id=123,
+            organization_id=self.organization.id,
+            trigger_source="feedback",
+        )
+        assert iteration_id is not None
+        state = self._unsynced()
+        state.blocks[0].message.metadata = {
+            **(state.blocks[0].message.metadata or {}),
+            "iteration_id": str(iteration_id),
+        }
+
+        with (
+            patch(f"{HOOK_PATH}.fetch_run_status", return_value=state),
+            patch(f"{COMPLETION_PATH}.trigger_push_changes", side_effect=ValueError("boom")),
+            # Keep the row so we can check what the hook wrote before emission removes it.
+            patch(f"{COMPLETION_PATH}.complete_pr_iteration_details"),
+        ):
+            AutofixOnCompletionHook.execute(self.organization, 123)
+
+        row = get_iteration(run, iteration_id)
+        assert row is not None
+        assert row.data["push_trigger_exception_type"] == "ValueError"
+
     @patch(f"{COMPLETION_PATH}.complete_pr_iteration_details")
     @patch(f"{COMPLETION_PATH}.consume_queued_feedback")
     @patch(f"{COMPLETION_PATH}.trigger_push_changes", side_effect=SeerOutOfCreditsException())
@@ -1518,6 +1788,28 @@ class TestPrIterationCompletionHook(TestCase):
             == PrIterationOutcome.SENTRY_OUT_OF_CREDITS.value
         )
         mock_consume.assert_not_called()
+
+    @patch(COMMENT_TASK_DELAY)
+    @patch(f"{COMPLETION_PATH}.consume_queued_feedback")
+    @patch(
+        f"{COMPLETION_PATH}.trigger_push_changes",
+        side_effect=SeerOutOfCreditsException("daily_cap_exceeded"),
+    )
+    def test_a_push_refused_for_credits_comments_on_the_pr(
+        self, mock_push: MagicMock, mock_consume: MagicMock, mock_comment: MagicMock
+    ) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+
+        continue_pr_iteration(
+            self.organization, self.group, 123, self._unsynced(), AutofixReferrer.ON_COMPLETION_HOOK
+        )
+
+        mock_comment.assert_called_once_with(
+            run_id=123,
+            organization_id=self.organization.id,
+            pr_numbers_by_repo={"test-repo": 7},
+            denial_reason="daily_cap_exceeded",
+        )
 
     @patch(f"{COMPLETION_PATH}.trigger_push_changes", side_effect=SeerOutOfCreditsException())
     def test_a_redone_push_refused_for_credits_marks_the_run_again(
@@ -1594,6 +1886,29 @@ class TestPrIterationCompletionHook(TestCase):
             run_id=123, organization_id=self.organization.id
         ) == OutOfCreditsMarker(
             stranded_action=StrandedAction.PUSH, denial_reason="daily_cap_exceeded"
+        )
+
+    @patch(COMMENT_TASK_DELAY)
+    @patch(f"{COMPLETION_PATH}.trigger_push_changes")
+    def test_a_seer_push_that_ran_out_of_credits_comments_on_the_pr(
+        self, mock_push: MagicMock, mock_comment: MagicMock
+    ) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=123)
+        state = self._unsynced()
+        repo_state = state.repo_pr_states["test-repo"]
+        repo_state.pr_creation_status = "error"
+        repo_state.pr_creation_error_code = OUT_OF_CREDITS
+        repo_state.credit_denial_reason = "daily_cap_exceeded"
+
+        continue_pr_iteration(
+            self.organization, self.group, 123, state, AutofixReferrer.ON_COMPLETION_HOOK
+        )
+
+        mock_comment.assert_called_once_with(
+            run_id=123,
+            organization_id=self.organization.id,
+            pr_numbers_by_repo={"test-repo": 7},
+            denial_reason="daily_cap_exceeded",
         )
 
     @patch(f"{COMPLETION_PATH}.complete_pr_iteration_details")
@@ -1753,6 +2068,27 @@ class TestFailedRunCompletionHook(TestCase):
         assert get_out_of_credits(
             run_id=123, organization_id=self.organization.id
         ) == OutOfCreditsMarker(stranded_action=None, denial_reason="daily_cap_exceeded")
+
+    @patch(COMMENT_TASK_DELAY)
+    @patch(f"{HOOK_PATH}.fetch_run_status")
+    def test_a_seer_iteration_that_ran_out_of_credits_comments_on_the_pr(
+        self, mock_fetch: MagicMock, mock_comment: MagicMock
+    ) -> None:
+        self.create_seer_run(
+            organization=self.organization, seer_run_state_id=123, user_id=self.user.id
+        )
+        state = self._errored([pr_iteration_memory_block()], failure_reason=OUT_OF_CREDITS)
+        state.credit_denial_reason = "not_enough_credits"
+        mock_fetch.return_value = state
+
+        AutofixOnCompletionHook.execute(self.organization, 123)
+
+        mock_comment.assert_called_once_with(
+            run_id=123,
+            organization_id=self.organization.id,
+            pr_numbers_by_repo={"test-repo": 7},
+            denial_reason="not_enough_credits",
+        )
 
     @patch(f"{COMPLETION_PATH}.consume_queued_feedback")
     @patch(f"{COMPLETION_PATH}.trigger_push_changes")

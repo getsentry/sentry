@@ -280,7 +280,7 @@ export function ConversationSpanDetail({
       {/* AI span errors (e.g. tool failures) aren't always application errors, so
        * they rarely have an issue. Show them in the issue slot when there isn't one. */}
       {node.uniqueIssues.length === 0 ? (
-        <StyledAISpanErrorCard node={node} attributes={attributes} />
+        <AISpanErrorCard node={node} attributes={attributes} />
       ) : null}
 
       {/*
@@ -298,6 +298,7 @@ export function ConversationSpanDetail({
         <Container display="contents">
           {tabsRootProps => (
             <Tabs
+              aria-label={t('Span details')}
               value={getVisibleTab(activeTab, combinedTab)}
               onChange={onTabChange}
               {...tabsRootProps}
@@ -630,10 +631,6 @@ function AttributesTab({
 // under the waterfall, so scope those variables here.
 const StyledIssueList = styled(IssueList)`
   ${traceGridCssVariables}
-  flex-shrink: 0;
-`;
-
-const StyledAISpanErrorCard = styled(AISpanErrorCard)`
   flex-shrink: 0;
 `;
 

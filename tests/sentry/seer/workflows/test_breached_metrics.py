@@ -19,16 +19,17 @@ from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.investigations.models import InvestigationOrchestrationStatus
+from sentry.issues.action_log.types import SYSTEM_ACTOR, ActionSource, InvestigationStartedAction
 from sentry.models.groupopenperiod import get_latest_open_period
 from sentry.models.project import Project
 from sentry.notebooks.models import Notebook, NotebookSourceType
+from sentry.seer.entrypoints.operator import process_investigation_updates
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowExecutionStatus,
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
     SeerWorkflowRunStatus,
-    SeerWorkflowSchedule,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.actions import SeerInvestigationActionHandler
@@ -40,6 +41,7 @@ from sentry.seer.workflows.base import (
     SelectedProjects,
 )
 from sentry.seer.workflows.breached_metrics import MetricBreachInputs, get_config_monitors_bulk
+from sentry.seer.workflows.slack import announce_workflow_run
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
@@ -50,6 +52,7 @@ from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
+from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import ActorId, ActorType
@@ -68,6 +71,7 @@ from sentry.workflow_engine.types import (
     ActionInvocation,
     DetectorPriorityLevel,
     WorkflowEventData,
+    WorkflowType,
 )
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
@@ -609,14 +613,76 @@ class BreachedMetricWorkflowWFEIntegrationTest(BreachedMetricWorkflowTestCase):
         assert run.status == SeerWorkflowRunStatus.COMPLETE
         assert execution.status == SeerWorkflowExecutionStatus.COMPLETE
 
-    @with_feature(["organizations:investigations", "organizations:service-accounts"])
+    @with_feature(
+        [
+            "organizations:investigations",
+            "organizations:investigations-issue-links",
+            "organizations:service-accounts",
+        ]
+    )
+    @mock.patch("sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create.delay")
+    def test_breach_records_the_investigation_on_the_issue(self, dispatch: mock.Mock) -> None:
+        self.attach_service_account()
+        event = self.breach_event(detector_id=self.detector.id)
+
+        with capture_action_log() as action_log:
+            self.process_breach_workflow(event)
+            self.process_breach_workflow(event)
+
+        notebook = Notebook.objects.get()
+        action_log.assert_logged(
+            InvestigationStartedAction,
+            group_id=self.group.id,
+            source=ActionSource.SYSTEM,
+            actor=SYSTEM_ACTOR,
+            notebook_id=notebook.id,
+        )
+
+    @with_feature(
+        [
+            "organizations:investigations",
+            "organizations:investigations-slack",
+            "organizations:service-accounts",
+        ]
+    )
     def test_breach_completes_at_once_when_the_linked_investigation_already_finished(
         self,
     ) -> None:
         self.attach_service_account()
         notebook = self.create_active_investigation(InvestigationOrchestrationStatus.COMPLETED)
-
-        self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        notebook.update(summary="A deployment slowed checkout.")
+        install = self.create_integration(self.organization, provider="slack", external_id="T123")
+        self.config.update(
+            extras={
+                "slack_destination": {
+                    "integration_id": install.id,
+                    "channel_id": "U123",
+                    "channel_name": "alex",
+                }
+            }
+        )
+        with (
+            mock.patch(
+                "sentry.integrations.slack.integration.SlackIntegration.send_notification",
+                return_value={"ts": "20.0", "channel": "D123"},
+            ) as parent,
+            mock.patch(
+                "sentry.integrations.slack.integration.SlackIntegration.send_threaded_message",
+                return_value={"ts": "30.0"},
+            ) as reply,
+            mock.patch.object(announce_workflow_run, "delay", side_effect=announce_workflow_run),
+            mock.patch.object(
+                process_investigation_updates, "delay", side_effect=process_investigation_updates
+            ),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.process_breach_workflow(self.breach_event(detector_id=self.detector.id))
+        parent.assert_called_once()
+        assert parent.call_args.args[0].resource_id == "U123"
+        reply.assert_called_once()
+        assert reply.call_args.kwargs["channel_id"] == "D123"
+        assert reply.call_args.kwargs["thread_ts"] == "20.0"
+        assert reply.call_args.kwargs["renderable"]["text"] == "Seer finished the investigation"
 
         run = SeerWorkflowRun.objects.get(workflow_config=self.config)
         assert run.status == SeerWorkflowRunStatus.COMPLETE
@@ -763,7 +829,7 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
         workflow = updated.backing_workflow
         assert workflow is not None
         assert workflow.name == "Seer automation"
-        assert workflow.type == Workflow.Type.SEER_INVESTIGATION
+        assert workflow.type == WorkflowType.SEER_INVESTIGATION
         assert list(
             Action.objects.filter(
                 dataconditiongroupaction__condition_group__workflowdataconditiongroup__workflow=workflow
@@ -898,7 +964,6 @@ class MetricMonitorSelectionTest(OccurrenceTestMixin, TestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
                 action_settings=PROMPT,
-                schedule=SeerWorkflowSchedule.DAILY,
                 scope=SelectedProjects(()),
                 service_account_grant=GRANT,
             )

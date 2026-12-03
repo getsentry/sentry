@@ -41,6 +41,7 @@ import {withSubscription} from 'getsentry/components/withSubscription';
 import {usePaymentIntentData} from 'getsentry/hooks/useIntentData';
 import type {Subscription} from 'getsentry/types';
 import {displayPrice, displayPriceWithCents} from 'getsentry/utils/billing';
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {
   seerWalletAutoTopUpOptions,
   seerWalletBalanceOptions,
@@ -59,6 +60,10 @@ interface AutoTopUpModalOptions {
    * has one, since the link may be old.
    */
   denialReason?: SeerCreditDenialReason | null;
+  /**
+   * What opened the modal, for analytics.
+   */
+  source?: string;
 }
 
 type AutoTopUpModalProps = AutoTopUpModalOptions & ModalRenderProps;
@@ -146,7 +151,7 @@ function AutoTopUpHeader({Header}: Pick<ModalRenderProps, 'Header'>) {
 // Members can't read auto-reload, so the message says only what stopped Seer.
 const MEMBER_MESSAGE: Record<SeerCreditDenialReason | 'unknown', string> = {
   not_enough_credits: t(
-    'Your organization ran out of Seer credits. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
+    'Your organization does not have enough Seer credits. Only owners and billing members can manage auto-reload, so ask your admin to check it.'
   ),
   daily_cap_exceeded: t(
     'Your organization hit its daily Seer usage limit. Only owners and billing members can change the limit, so ask your admin to raise it.'
@@ -370,6 +375,13 @@ function AutoTopUpSettingsLoader(props: AutoTopUpModalProps) {
   );
 }
 
+function getAutoReloadChange(wasEnabled: boolean, enabled: boolean) {
+  if (wasEnabled === enabled) {
+    return 'updated';
+  }
+  return enabled ? 'turned_on' : 'turned_off';
+}
+
 function AutoTopUpForm({
   Header,
   Body,
@@ -380,6 +392,7 @@ function AutoTopUpForm({
   balanceCredits,
   creditPriceCents,
   purchased,
+  source,
 }: AutoTopUpFormProps) {
   const queryClient = useQueryClient();
   // The daily usage limit applies whether or not auto-reload is on, so the form
@@ -436,6 +449,13 @@ function AutoTopUpForm({
         data,
       }),
     onSuccess: data => {
+      trackGetsentryAnalytics('seer_credits.auto_reload_saved', {
+        organization,
+        change: getAutoReloadChange(autoTopUp.enabled, data.enabled),
+        enabled: data.enabled,
+        result: 'success',
+        source,
+      });
       refreshWallet();
       if (data.enabled === autoTopUp.enabled) {
         toast.success(t('Settings saved'));
@@ -452,6 +472,13 @@ function AutoTopUpForm({
         setPendingPayment(payment);
         return;
       }
+      trackGetsentryAnalytics('seer_credits.auto_reload_saved', {
+        organization,
+        change: getAutoReloadChange(autoTopUp.enabled, settings.enabled),
+        enabled: settings.enabled,
+        result: 'error',
+        source,
+      });
       const fieldErrors = err instanceof RequestError ? err.responseJSON : undefined;
       setIsConfirmingTurnOff(false);
       setError(

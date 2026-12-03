@@ -17,11 +17,11 @@ import {Button} from '@sentry/scraps/button';
 import {GlobalDrawer} from '@sentry/scraps/drawer';
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
+import type {TimeseriesAnnotation} from 'sentry/components/charts/annotations/timeseriesAnnotation';
 import type {AnnotationKind} from 'sentry/components/charts/annotations/types';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {useReleasesDrawer} from 'sentry/views/explore/releases/drawer/useReleasesDrawer';
 import {SeerExplorerSidebarLayout} from 'sentry/views/seerExplorer/components/sidebar/seerExplorerSidebarLayout';
 import {SeerExplorerChatStateProvider} from 'sentry/views/seerExplorer/seerExplorerChatStateContext';
 import {SeerExplorerContextProvider} from 'sentry/views/seerExplorer/seerExplorerContextProvider';
@@ -32,7 +32,10 @@ import {useChartContextDrawer} from './useChartContextDrawer';
 jest.mock('sentry/utils/analytics');
 
 const organization = OrganizationFixture({
-  features: ['explore-data-fidelity-annotations'],
+  features: [
+    'explore-data-fidelity-annotations',
+    'timeseries-annotations-usecase-feature-flag-change',
+  ],
 });
 
 function mockDroppedData(count: number, statsPeriod: string) {
@@ -92,16 +95,11 @@ function DroppedDataTrigger({
   return (
     <Fragment>
       <Button onClick={() => openContextDrawer()}>Open dropped data</Button>
-      <Button onClick={() => openContextDrawer({tab: 'annotations', section: 'severe'})}>
-        Open severe annotations
+      <Button onClick={() => openContextDrawer({tab: 'annotations'})}>
+        Open annotations
       </Button>
     </Fragment>
   );
-}
-
-function ReleasesDrawerOpener() {
-  useReleasesDrawer();
-  return null;
 }
 
 const ANNOTATION_KINDS: AnnotationKind[] = ['release', 'flag'];
@@ -760,11 +758,7 @@ describe('useChartContextDrawer', () => {
   });
 
   describe('annotation tabs', () => {
-    let scrollIntoView: jest.Mock;
-
     beforeEach(() => {
-      scrollIntoView = jest.fn();
-      Element.prototype.scrollIntoView = scrollIntoView;
       mockDroppedData(10, '14d');
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/releases/stats/`,
@@ -774,28 +768,32 @@ describe('useChartContextDrawer', () => {
         ],
       });
       MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/flags/logs/`,
-        body: {
-          data: [
-            {
-              id: 1,
-              action: 'updated',
-              createdAt: '2026-11-03T13:00:00Z',
-              createdBy: 'user@example.com',
-              createdByType: 'email',
-              flag: 'new-checkout',
-              tags: {},
-            },
-          ],
-        },
+        url: `/organizations/${organization.slug}/releases/`,
+        body: [],
       });
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/timeseries-annotations/`,
-        body: [],
-      });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/releases/`,
-        body: [],
+        body: [
+          {
+            id: '1',
+            organizationId: '1',
+            projectId: null,
+            environmentId: null,
+            startTimestamp: '2026-11-03T13:00:00Z',
+            endTimestamp: null,
+            intervalType: 'point',
+            annotationType: 'feature_flag_change',
+            scope: 'global',
+            severity: 'low',
+            pinned: false,
+            description: "Feature flag 'new-checkout' updated via LaunchDarkly",
+            tags: {flag: 'new-checkout', action: 'updated'},
+            createdBy: null,
+            createdByLabel: 'feature-flag-webhook',
+            dateAdded: '2026-11-03T13:00:00Z',
+            dateUpdated: '2026-11-03T13:00:00Z',
+          } satisfies TimeseriesAnnotation,
+        ],
       });
     });
 
@@ -836,7 +834,9 @@ describe('useChartContextDrawer', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
       await userEvent.click(await screen.findByRole('tab', {name: /Annotations/}));
 
-      expect(await screen.findByRole('heading', {name: 'Severe'})).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', {name: '3 annotations'})
+      ).toBeInTheDocument();
       expect(screen.queryByText('10 dropped and filtered spans')).not.toBeInTheDocument();
       expect(
         screen.queryByRole('radiogroup', {name: 'Filter dropped events'})
@@ -875,10 +875,10 @@ describe('useChartContextDrawer', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.getByRole('heading', {name: 'Severe'})).toBeInTheDocument();
+      expect(screen.getByText('No annotations')).toBeInTheDocument();
     });
 
-    it('shows a section for each annotation layer that is on', async () => {
+    it('lists the annotations of each layer that is on', async () => {
       const {rerender} = render(
         <DroppedDataTrigger
           dataset={DiscoverDatasets.SPANS}
@@ -896,7 +896,7 @@ describe('useChartContextDrawer', () => {
         }
       );
 
-      expect(await screen.findByRole('heading', {name: 'Flags'})).toBeInTheDocument();
+      expect(await screen.findByText('new-checkout')).toBeInTheDocument();
 
       rerender(
         <DroppedDataTrigger
@@ -907,45 +907,37 @@ describe('useChartContextDrawer', () => {
       );
 
       await waitFor(() =>
-        expect(screen.queryByRole('heading', {name: 'Flags'})).not.toBeInTheDocument()
+        expect(screen.queryByText('new-checkout')).not.toBeInTheDocument()
       );
-      expect(screen.getByRole('heading', {name: 'Releases'})).toBeInTheDocument();
+      expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
       expect(
         within(screen.getByRole('tab', {name: /Annotations/})).getByText('2')
       ).toBeInTheDocument();
     });
 
-    it('opens on the tab and section it is asked for', async () => {
+    it('opens on the tab it is asked for', async () => {
       const {router} = render(
         <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
         {organization, initialRouterConfig: {location: {pathname: '/explore/traces/'}}}
       );
 
-      await userEvent.click(
-        screen.getByRole('button', {name: 'Open severe annotations'})
-      );
+      await userEvent.click(screen.getByRole('button', {name: 'Open annotations'}));
 
       expect(await screen.findByRole('tab', {name: /Annotations/})).toHaveAttribute(
         'aria-selected',
         'true'
       );
-      expect(scrollIntoView.mock.contexts).toEqual([
-        screen.getByRole('region', {name: 'Severe'}),
-      ]);
       expect(router.location.query.contextTab).toBe('annotations');
-      expect(router.location.query.contextSection).toBe('severe');
-      expect(trackAnalytics).toHaveBeenCalledWith(
-        'explore.chart_context.drawer_opened',
-        expect.objectContaining({
-          dataset: DiscoverDatasets.SPANS,
-          source: 'explore',
-          tab: 'annotations',
-          section: 'severe',
-        })
-      );
+      expect(trackAnalytics).toHaveBeenCalledWith('explore.chart_context.drawer_opened', {
+        organization,
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        tab: 'annotations',
+        focused: false,
+      });
     });
 
-    it('scrolls to the section when it changes while open', async () => {
+    it('removes the tab and list state from the URL when closed', async () => {
       const {router} = render(
         <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
         {
@@ -956,44 +948,12 @@ describe('useChartContextDrawer', () => {
               query: {
                 droppedData: 'spans',
                 contextTab: 'annotations',
-                contextSection: 'activity',
-              },
-            },
-          },
-        }
-      );
-
-      const activity = await screen.findByRole('region', {name: 'Activity'});
-      expect(scrollIntoView.mock.contexts).toEqual([activity]);
-
-      act(() =>
-        router.navigate(
-          '/explore/traces/?droppedData=spans&contextTab=annotations&contextSection=severe'
-        )
-      );
-
-      await waitFor(() =>
-        expect(scrollIntoView.mock.contexts).toEqual([
-          activity,
-          screen.getByRole('region', {name: 'Severe'}),
-        ])
-      );
-    });
-
-    it('removes the tab, section, and table cursors from the URL when closed', async () => {
-      const {router} = render(
-        <DroppedDataTrigger dataset={DiscoverDatasets.SPANS} showAnnotationTabs />,
-        {
-          organization,
-          initialRouterConfig: {
-            location: {
-              pathname: '/explore/traces/',
-              query: {
-                droppedData: 'spans',
-                contextTab: 'annotations',
-                contextSection: 'severe',
-                rdListCursor: '0:15:0',
-                contextFlagsCursor: '0:15:0',
+                contextPage: '1',
+                contextTypes: 'release',
+                contextSort: 'kind',
+                contextSortDir: 'asc',
+                contextStart: '1000',
+                contextEnd: '2000',
               },
             },
           },
@@ -1006,50 +966,12 @@ describe('useChartContextDrawer', () => {
 
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();
-      expect(router.location.query.contextSection).toBeUndefined();
-      expect(router.location.query.rdListCursor).toBeUndefined();
-      expect(router.location.query.contextFlagsCursor).toBeUndefined();
-    });
-
-    it('comes back on its tab after the releases drawer it opened closes', async () => {
-      const {router} = render(
-        <Fragment>
-          <ReleasesDrawerOpener />
-          <DroppedDataTrigger
-            dataset={DiscoverDatasets.SPANS}
-            annotationKinds={ANNOTATION_KINDS}
-            showAnnotationTabs
-          />
-        </Fragment>,
-        {
-          organization,
-          initialRouterConfig: {
-            location: {
-              pathname: '/explore/traces/',
-              query: {droppedData: 'spans', contextTab: 'annotations'},
-            },
-          },
-        }
-      );
-
-      await screen.findByRole('complementary', {name: 'Chart Context'});
-      act(() =>
-        router.navigate(
-          '/explore/traces/?droppedData=spans&contextTab=annotations&rd=show'
-        )
-      );
-      await waitForDrawerToHide('Chart Context');
-      expect(
-        await screen.findByRole('complementary', {name: 'Releases drawer'})
-      ).toBeInTheDocument();
-
-      await userEvent.keyboard('{Escape}');
-
-      expect(await screen.findByRole('tab', {name: /Annotations/})).toHaveAttribute(
-        'aria-selected',
-        'true'
-      );
-      expect(router.location.query.rd).toBeUndefined();
+      expect(router.location.query.contextPage).toBeUndefined();
+      expect(router.location.query.contextTypes).toBeUndefined();
+      expect(router.location.query.contextSort).toBeUndefined();
+      expect(router.location.query.contextSortDir).toBeUndefined();
+      expect(router.location.query.contextStart).toBeUndefined();
+      expect(router.location.query.contextEnd).toBeUndefined();
     });
 
     it('opens on annotations when dropped data is not enabled', async () => {

@@ -37,7 +37,7 @@ from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.utils import json
-from sentry.workflow_engine.models import Workflow
+from sentry.workflow_engine.types import WorkflowType
 
 
 @override_settings(SENTRY_SELF_HOSTED=False)
@@ -733,11 +733,17 @@ class OrganizationSeerWorkflowRunsTest(APITestCase):
 
     def test_returns_manual_trigger_for_manual_runs_of_scheduled_configs(self) -> None:
         self.config.update(strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION)
-        self.create_run(source=SeerWorkflowRunSource.MANUAL)
+        self.create_run(
+            source=SeerWorkflowRunSource.MANUAL,
+            inputs={"source": "manual", "user_id": self.user.id},
+        )
 
         response = self.get_success_response(self.organization.slug)
 
-        assert response.data["runs"][0]["trigger"] == {"type": "manual"}
+        assert response.data["runs"][0]["trigger"] == {
+            "type": "manual",
+            "userId": str(self.user.id),
+        }
 
     def test_returns_manual_trigger_for_manual_runs_of_monitor_configs(self) -> None:
         detector = self.create_detector(project=self.project)
@@ -748,7 +754,7 @@ class OrganizationSeerWorkflowRunsTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug)
 
-        assert response.data["runs"][0]["trigger"] == {"type": "manual"}
+        assert response.data["runs"][0]["trigger"] == {"type": "manual", "userId": None}
 
     def test_trigger_is_null_without_a_snapshot(self) -> None:
         self.create_run(extras={})
@@ -864,7 +870,7 @@ class OrganizationSeerMonitorCleanupTest(APITestCase):
         alert_workflow = self.create_workflow(organization=self.organization, name="Alert")
 
         hidden_workflow = self.create_workflow(
-            organization=self.organization, name="Hidden", type=Workflow.Type.INBOX
+            organization=self.organization, name="Hidden", type=WorkflowType.INBOX
         )
 
         self.create_detector_workflow(detector=self.keep, workflow=alert_workflow)

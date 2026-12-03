@@ -6,6 +6,7 @@ from django.db import models
 
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model, sane_repr
+from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
 
 class ConditionType(StrEnum):
@@ -118,6 +119,9 @@ class CustomInboundFilter(DefaultFieldsModel):
         choices=[(legacy_filter, legacy_filter) for legacy_filter in LegacyFilter],
         null=True,
     )
+    # The user who last saved the filter. Null on rows not saved since this column was
+    # added, and once the editor's user is deleted.
+    updated_by_id = HybridCloudForeignKey("sentry.User", null=True, on_delete="SET_NULL")
 
     class Meta:
         app_label = "sentry"
@@ -126,7 +130,7 @@ class CustomInboundFilter(DefaultFieldsModel):
             models.UniqueConstraint(
                 fields=["project", "legacy_filter"],
                 name="sentry_custominboundfilter_legacy_filter_per_project",
-            )
+            ),
         ]
 
     __repr__ = sane_repr("project_id", "name")

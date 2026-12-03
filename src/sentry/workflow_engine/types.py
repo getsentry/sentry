@@ -15,6 +15,7 @@ from typing import (
     TypeAlias,
     TypedDict,
     TypeVar,
+    final,
 )
 from uuid import UUID
 
@@ -80,6 +81,17 @@ class DetectorType(StrEnum):
     PERFORMANCE_SLOW_DB_QUERY = "performance_slow_db_query"
     PERFORMANCE_LARGE_HTTP_PAYLOAD = "performance_large_http_payload"
     QUERY_INJECTION_VULNERABILITY = "query_injection_vulnerability"
+
+
+class WorkflowType(StrEnum):
+    # A user-configured alert
+    ALERT = "alert"
+
+    # A hidden workflow to support inbox notifications
+    INBOX = "inbox"
+
+    # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
+    SEER_INVESTIGATION = "seer_investigation"
 
 
 class DetectorPriorityLevel(IntEnum):
@@ -234,10 +246,17 @@ class ConfigTransformer(ABC):
         raise NotImplementedError
 
 
+class UnsupportedActionEvent(ValueError):
+    """The action handler cannot execute with the supplied event context."""
+
+
 class ActionHandler:
     config_schema: ClassVar[dict[str, Any]]
     data_schema: ClassVar[dict[str, Any]]
     required_features: ClassVar[tuple[FeatureGate, ...]] = ()
+    # Subclasses adding checks should extend their parent's validator tuples.
+    event_validators: ClassVar[tuple[Callable[[WorkflowEventData], None], ...]] = ()
+    invocation_validators: ClassVar[tuple[Callable[[ActionInvocation], None], ...]] = ()
 
     class Group(StrEnum):
         NOTIFICATION = "notification"
@@ -278,6 +297,20 @@ class ActionHandler:
         )
 
         return convert_dict_key_case(data, snake_to_camel_case)
+
+    @final
+    @classmethod
+    def validate_event_data(cls, event_data: WorkflowEventData) -> None:
+        """Raise UnsupportedActionEvent for missing context, before dispatch or execution."""
+        for validate in cls.event_validators:
+            validate(event_data)
+
+    @final
+    @classmethod
+    def validate_invocation(cls, invocation: ActionInvocation) -> None:
+        """Validate context available only after detector resolution, before execution."""
+        for validate in cls.invocation_validators:
+            validate(invocation)
 
     @staticmethod
     def execute(invocation: ActionInvocation) -> None:
@@ -454,6 +487,10 @@ class DetectorSettings(BaseWorkflowEngineSettings):
     # None preserves legacy detectors whose configuration is validated outside this model.
     config_schema: ClassVar[dict[str, Any] | None] = {}
     filter: ClassVar[Q | None] = None
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    pass
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]

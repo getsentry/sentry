@@ -122,7 +122,11 @@ function OrganizationDataForwardingEdit({dataForwarder}: {dataForwarder: DataFor
                   )}
                 />
               )}
-              <Tabs onChange={noop} value={dataForwarder.provider}>
+              <Tabs
+                aria-label={t('Data forwarding provider')}
+                onChange={noop}
+                value={dataForwarder.provider}
+              >
                 {({TabList}) => (
                   <TabList variant="floating">
                     {PROVIDER_TAB_ORDER.map(key => (

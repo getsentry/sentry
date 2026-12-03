@@ -13,8 +13,6 @@ function defaultProps(
     isPipSupported: false,
     isPoppedOut: false,
     onTogglePictureInPicture: jest.fn(),
-    overrideBashModeEnabled: false,
-    onOverrideBashModeToggle: jest.fn(),
     ...overrides,
   };
 }
@@ -27,67 +25,28 @@ describe('SeerExplorerSettingsMenu', () => {
     );
   });
 
-  it('renders the force bash mode toggle', async () => {
-    render(<SeerExplorerSettingsMenu {...defaultProps()} />);
-
-    await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
-
-    expect(screen.getByRole('listbox', {name: 'Debug'})).toBeInTheDocument();
-    expect(screen.getByRole('option', {name: /Force bash mode on/})).toBeInTheDocument();
-    expect(
-      screen.queryByRole('option', {name: 'Open agent trace'})
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders nothing for non-employees', () => {
-    ConfigStore.set('user', UserFixture());
+  it('renders nothing for employees without a dock position or agent trace', () => {
     const {container} = render(<SeerExplorerSettingsMenu {...defaultProps()} />);
 
     expect(screen.queryByRole('button', {name: 'Seer settings'})).not.toBeInTheDocument();
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('toggles force bash mode', async () => {
-    const onOverrideBashModeToggle = jest.fn();
-    render(
-      <SeerExplorerSettingsMenu
-        {...defaultProps({overrideBashModeEnabled: true, onOverrideBashModeToggle})}
-      />
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
-
-    expect(screen.getByRole('option', {name: /Force bash mode on/})).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-
-    await userEvent.click(screen.getByRole('option', {name: /Force bash mode on/}));
-    expect(onOverrideBashModeToggle).toHaveBeenCalled();
-    expect(screen.getByRole('listbox')).toBeInTheDocument();
-  });
-
-  it('renders the agent trace link alongside the toggles', async () => {
+  it('renders the agent trace link for employees', async () => {
     const conversationsUrl =
       'https://sentry.io/organizations/org-slug/explore/conversations/run-id/';
     render(<SeerExplorerSettingsMenu {...defaultProps({conversationsUrl})} />);
 
     await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
 
-    expect(screen.getByRole('option', {name: /Force bash mode on/})).toBeInTheDocument();
     expect(screen.getByRole('option', {name: 'Open agent trace'})).toBeInTheDocument();
   });
 
-  it('opens the agent trace in a new tab without toggling anything', async () => {
+  it('opens the agent trace in a new tab', async () => {
     const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
-    const onOverrideBashModeToggle = jest.fn();
     const conversationsUrl =
       'https://sentry.io/organizations/org-slug/explore/conversations/run-id/';
-    render(
-      <SeerExplorerSettingsMenu
-        {...defaultProps({conversationsUrl, onOverrideBashModeToggle})}
-      />
-    );
+    render(<SeerExplorerSettingsMenu {...defaultProps({conversationsUrl})} />);
 
     await userEvent.click(screen.getByRole('button', {name: 'Seer settings'}));
     await userEvent.click(screen.getByRole('option', {name: 'Open agent trace'}));
@@ -97,7 +56,6 @@ describe('SeerExplorerSettingsMenu', () => {
       '_blank',
       'noopener,noreferrer'
     );
-    expect(onOverrideBashModeToggle).not.toHaveBeenCalled();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     openSpy.mockRestore();
   });
@@ -138,9 +96,6 @@ describe('SeerExplorerSettingsMenu', () => {
         'true'
       );
       expect(screen.queryByRole('option', {name: 'Windowed'})).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('option', {name: /Force bash mode on/})
-      ).not.toBeInTheDocument();
     });
 
     it('changes the dock position', async () => {

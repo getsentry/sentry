@@ -5,6 +5,48 @@ import {
 } from './schemas';
 
 describe('seerEmbedsToJsonSchemas', () => {
+  it.each(['spansQuery', 'logsQuery', 'metricsQuery'] as const)(
+    'preserves ordered transformations and intervals for %s',
+    name => {
+      const input = {
+        name: 'request.duration',
+        type: 'distribution',
+        mode: 'aggregate',
+        yAxes: ['count()', 'count()'],
+        transformations: [[], ['fill(locf)', 'smooth(sma,3)']],
+        interval: '5m',
+      };
+      expect(SEER_EMBED_SCHEMAS[name].schema.parse(input)).toMatchObject({
+        yAxes: ['count()', 'count()'],
+        transformations: [[], ['fill(locf)', 'smooth(sma,3)']],
+        interval: '5m',
+      });
+    }
+  );
+
+  it('rejects transformations without an axis and invalid bucket intervals', () => {
+    expect(
+      SEER_EMBED_SCHEMAS.spansQuery.schema.safeParse({
+        yAxes: ['count()'],
+        transformations: [[], ['fill(zero)']],
+      }).success
+    ).toBe(false);
+    expect(SEER_EMBED_SCHEMAS.spansQuery.schema.safeParse({interval: '0m'}).success).toBe(
+      false
+    );
+    expect(
+      SEER_EMBED_SCHEMAS.spansQuery.schema.parse({
+        transformations: [['fill(zero)']],
+        interval: '1h',
+      })
+    ).toEqual({
+      query: '',
+      mode: 'samples',
+      transformations: [['fill(zero)']],
+      interval: '1h',
+    });
+  });
+
   it('accepts inputs that the renderer fills with defaults or strips', () => {
     expect(
       SEER_EMBED_SCHEMAS.timestamp.schema.parse({
@@ -142,6 +184,33 @@ describe('SEER_EMBED_SCHEMAS charts', () => {
       ).toBe(true);
     }
   );
+});
+
+describe('SEER_EMBED_SCHEMAS chart gaps and provenance', () => {
+  it.each([{y: undefined}, {y: 1, filled: 'yes'}, {y: 1, smoothed: 1}])(
+    'rejects malformed point %o',
+    point => {
+      expect(
+        SEER_EMBED_SCHEMAS.chart.schema.safeParse({
+          title: 'Events',
+          series: [{label: 'Count', data: [{x: '2025-07-15T14:30:00Z', ...point}]}],
+        }).success
+      ).toBe(false);
+    }
+  );
+
+  it('keeps the agent contract on observed numeric points until readers ship', () => {
+    const chart = seerEmbedsToJsonSchemas().find(widget => widget.name === 'chart');
+    const series = chart?.body.properties as {
+      series: {items: {anyOf: Array<{properties: {data: {items: unknown}}}>}};
+    };
+
+    for (const variant of series.series.items.anyOf) {
+      expect(variant.properties.data.items).toEqual(
+        expect.objectContaining({properties: {x: expect.anything(), y: {type: 'number'}}})
+      );
+    }
+  });
 });
 
 describe('SEER_EMBED_SCHEMAS page filters', () => {

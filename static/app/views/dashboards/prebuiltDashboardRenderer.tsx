@@ -1,4 +1,4 @@
-import {useLayoutEffect} from 'react';
+import {useLayoutEffect, useState} from 'react';
 import {IconClose} from '@sentry/icons/close';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -6,7 +6,6 @@ import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 
-import {useDismissable} from 'sentry/components/banner';
 import {LoadingContainer} from 'sentry/components/loading/loadingContainer';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -35,6 +34,18 @@ type PrebuiltDashboardRendererProps = {
   additionalGlobalFilters?: GlobalFilter[];
   storageNamespace?: string;
 };
+
+function useDismissable(bannerKey: string) {
+  const key = `${bannerKey}-banner-dismissed`;
+  const [value, setValue] = useState(localStorage.getItem(key));
+
+  const dismiss = () => {
+    setValue('true');
+    localStorage.setItem(key, 'true');
+  };
+
+  return [value === 'true', dismiss] as const;
+}
 
 export function PrebuiltDashboardRenderer({
   prebuiltId,

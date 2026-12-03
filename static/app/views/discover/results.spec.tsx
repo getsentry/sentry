@@ -15,6 +15,7 @@ import * as PageFilterPersistence from 'sentry/components/pageFilters/persistenc
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {SavedSearchType} from 'sentry/types/group';
 import {EventView} from 'sentry/utils/discover/eventView';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {DEFAULT_EVENT_VIEW, getAllViews} from './results/data';
 import Results from './results';
@@ -202,6 +203,7 @@ describe('Results', () => {
 
   afterEach(() => {
     MockApiClient.clearMockResponses();
+    window.localStorage.removeItem('discover2:show-tags');
   });
   describe('Events', () => {
     const features = ['discover-basic'];
@@ -1008,6 +1010,33 @@ describe('Results', () => {
           name: 'foo, bar, 100% of all events. View events with this tag value.',
         })
       ).toBeInTheDocument();
+    });
+
+    it('hides tag summary for the issuePlatform dataset', async () => {
+      const organization = OrganizationFixture({features});
+      const {eventFacetsMock} = renderMockRequests();
+      window.localStorage.setItem('discover2:show-tags', '1');
+
+      ProjectsStore.loadInitialData([ProjectFixture()]);
+
+      render(<Results />, {
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/errors/results/`,
+            query: {...generateFields(), dataset: DiscoverDatasets.ISSUE_PLATFORM},
+          },
+          route: '/organizations/:orgId/explore/errors/results/',
+        },
+        organization,
+      });
+
+      await screen.findByRole('heading', {name: 'Results'});
+      expect(screen.queryByRole('button', {name: 'Hide Tags'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Show Tags'})).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: 'Tag Summary'})
+      ).not.toBeInTheDocument();
+      expect(eventFacetsMock).not.toHaveBeenCalled();
     });
 
     it('respects pinned filters for prebuilt queries', async () => {

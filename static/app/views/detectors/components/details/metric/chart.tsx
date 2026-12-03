@@ -88,6 +88,7 @@ interface UseMetricDetectorChartProps {
    * Called when clicking an open period's marker or anywhere within its time range.
    */
   onOpenPeriodClick?: (openPeriod: GroupOpenPeriod) => void;
+  onZoom?: (range: {end: number; start: number}) => void;
   start?: string | null;
   statsPeriod?: string | null;
 }
@@ -165,6 +166,7 @@ export function useMetricDetectorChart({
   openPeriods,
   highlightedOpenPeriodId,
   onOpenPeriodClick,
+  onZoom,
   height = CHART_HEIGHT,
 }: UseMetricDetectorChartProps): UseMetricDetectorChartResult {
   const detectionType = detector.config.detectionType;
@@ -274,7 +276,7 @@ export function useMetricDetectorChart({
     onClick: handleIncidentMarkerClick,
   });
 
-  const chartZoomProps = useChartZoom({usePageDate: true});
+  const chartZoomProps = useChartZoom({usePageDate: true, onZoom});
 
   const {maxValue, minValue} = useDetectorChartAxisBounds({
     series,
@@ -556,7 +558,7 @@ function ChartContainer({
   overflow?: 'hidden';
 }) {
   return (
-    <Container border="secondary" radius="md" overflow={overflow}>
+    <Container borderColor="secondary" radius="md" overflow={overflow}>
       {children}
     </Container>
   );
@@ -574,7 +576,7 @@ function ChartFooter({
   isAnomalyThresholdCutOff?: boolean;
 }) {
   return (
-    <Flex justify="between" align="center" padding="lg" borderTop="secondary">
+    <Flex justify="between" align="center" padding="lg" borderTopColor="secondary">
       {isAnomalyThresholdCutOff ? (
         <Flex align="center" gap="xs">
           <IconInfo size="xs" variant="muted" />

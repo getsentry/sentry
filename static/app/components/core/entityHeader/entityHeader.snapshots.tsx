@@ -84,7 +84,7 @@ function ToolsHeader({maxVisible}: {maxVisible?: {md: number; zero: number}}) {
 }
 
 describe('EntityHeader', () => {
-  // The stats sit beside the title above the `lg` container breakpoint (640px)
+  // The stats sit beside the title above the `xl` container breakpoint (768px)
   // and drop below the metadata under it. The header establishes its own query
   // container at full width, so the viewport drives the reflow here.
   it.snapshot('stacked', () => <EntityHeader {...props} />, {

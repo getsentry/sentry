@@ -48,6 +48,8 @@ import {LegacyGridContainLabel} from 'echarts/features';
 import {CanvasRenderer, SVGRenderer} from 'echarts/renderers';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 
+import {useResolvedTheme} from '@sentry/scraps/theme';
+
 import type {
   EChartBrushEndHandler,
   EChartBrushSelectedHandler,
@@ -458,9 +460,14 @@ export function BaseChart({
   'data-test-id': dataTestId,
 }: BaseChartProps) {
   const theme = useTheme();
+  const resolvedTheme = useResolvedTheme();
 
   const resolveColors =
-    colors === undefined ? null : typeof colors === 'function' ? colors(theme) : colors;
+    colors === undefined
+      ? null
+      : typeof colors === 'function'
+        ? colors(resolvedTheme)
+        : colors;
 
   const color =
     resolveColors ||
@@ -510,13 +517,13 @@ export function BaseChart({
           lineStyle: {
             color: previousPeriodColors
               ? previousPeriodColors[seriesIndex]
-              : theme.tokens.dataviz.semantic.neutral,
+              : resolvedTheme.tokens.dataviz.semantic.neutral,
             type: 'dotted',
           },
           itemStyle: {
             color: previousPeriodColors
               ? previousPeriodColors[seriesIndex]
-              : theme.tokens.dataviz.semantic.neutral,
+              : resolvedTheme.tokens.dataviz.semantic.neutral,
           },
           stack: 'previous',
           animation: false,
@@ -533,7 +540,7 @@ export function BaseChart({
     transformSinglePointToLine,
     previousPeriod,
     additionalSeries,
-    theme,
+    resolvedTheme,
   ]);
 
   /**

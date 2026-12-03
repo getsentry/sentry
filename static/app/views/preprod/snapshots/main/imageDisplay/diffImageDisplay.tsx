@@ -135,7 +135,6 @@ function SplitView({
               align="center"
               width="100%"
               height="100%"
-              // oxlint-disable-next-line react/refs
               style={zoomTransformStyle(zoom1.transform)}
             >
               {displayBaseUrl && (
@@ -150,7 +149,7 @@ function SplitView({
           </ZoomContainer>
         </Stack>
 
-        <Stack minWidth="0" minHeight="0" borderLeft="secondary">
+        <Stack minWidth="0" minHeight="0" borderLeftColor="secondary">
           <Container padding="sm xl">
             <Text size="xs" variant="muted" ellipsis monospace>
               {headLabel}
@@ -162,7 +161,6 @@ function SplitView({
               align="center"
               width="100%"
               height="100%"
-              // oxlint-disable-next-line react/refs
               style={zoomTransformStyle(zoom2.transform)}
             >
               {displayHeadUrl && (
@@ -268,7 +266,7 @@ function OnionView({
       {displayBaseUrl && displayHeadUrl && (
         <Flex
           justify="center"
-          border="primary"
+          borderColor="primary"
           radius="md"
           overflow="hidden"
           background="secondary"

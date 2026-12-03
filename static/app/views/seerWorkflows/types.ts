@@ -128,6 +128,10 @@ export type SeerServiceAccountResponse = {
 };
 
 export type SeerWorkflowConfigResponse = {
+  /**
+   * When a scheduled automation runs. Null when it has no saved schedules
+   */
+  cronSchedules: WorkflowCronSchedule[] | null;
   dateAdded: string;
   dateUpdated: string;
   enabled: boolean;
@@ -138,12 +142,16 @@ export type SeerWorkflowConfigResponse = {
   filters: Record<string, unknown>;
   id: string;
   monitorIds: number[];
+  /**
+   * When the automation next starts on its schedule. Null when it is paused or has
+   * nothing scheduled
+   */
+  nextFireAt: string | null;
   outputPolicy: Record<string, unknown>;
   /**
    * [-1] for all projects, [] for none, otherwise selected project IDs
    */
   projects: number[];
-  schedule: string;
   seededDefault: string | null;
   serviceAccount: SeerServiceAccountResponse | null;
   strategy: string;
@@ -196,7 +204,7 @@ export type WorkflowCronSchedule = {
 export type SeerWorkflowConfigCreateRequest = {
   serviceAccount: SeerServiceAccountRequest;
   strategy: WorkflowStrategy;
-  cronSchedule?: WorkflowCronSchedule;
+  cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**
    * Empty means all environments
@@ -211,14 +219,13 @@ export type SeerWorkflowConfigCreateRequest = {
    * [-1] for all projects, otherwise selected project IDs. Omitted means none
    */
   projectIds?: number[];
-  schedule?: string;
 };
 
 /**
  * Body of a PUT to a workflow config. Send at most one of projectIds or monitorIds
  */
 export type SeerWorkflowConfigUpdateRequest = {
-  cronSchedule?: WorkflowCronSchedule;
+  cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**
    * Empty means all environments

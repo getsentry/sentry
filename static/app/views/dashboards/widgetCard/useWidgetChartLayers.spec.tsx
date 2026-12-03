@@ -7,6 +7,7 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {WidgetType} from 'sentry/views/dashboards/types';
 
 import {useWidgetChartLayers} from './useWidgetChartLayers';
@@ -97,40 +98,98 @@ describe('useWidgetChartLayers', () => {
     });
   });
 
-  it('adds the dropped data layer once it loads, and toggles and tracks the band', async () => {
+  it('draws the dropped data band without a Dropped data layer', async () => {
     const {result} = renderHookWithProviders(
       () => useWidgetChartLayers({widget: spansWidget, interval: '5m'}),
       {organization}
     );
 
-    await waitFor(() =>
-      expect(result.current.layerControl?.layers.map(layer => layer.label)).toEqual([
-        'Releases',
-        'Dropped Spans',
-      ])
-    );
-
-    act(() => result.current.layerControl?.onChange('dropped-data', false));
-
-    expect(result.current.droppedData.band).toBeUndefined();
-    expect(trackAnalytics).toHaveBeenCalledWith('explore.dropped_data.layer_toggled', {
-      organization,
-      dataset: 'spans',
-      source: 'dashboards',
-      selected: false,
-    });
+    await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
+    expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
+      'releases',
+    ]);
   });
 
-  it('leaves out the dropped data layer when the band is hidden', async () => {
+  it('draws no dropped data band when hidden', async () => {
     const {result} = renderHookWithProviders(
       () => useWidgetChartLayers({widget: spansWidget, interval: '5m', hidden: true}),
       {organization}
     );
 
-    await waitFor(() => expect(result.current.droppedData.layerControl).toBeDefined());
-    expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-      'releases',
-    ]);
+    await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
+    expect(result.current.droppedData.band).toBeUndefined();
+  });
+
+  describe('confidence', () => {
+    const confidenceOrganization = OrganizationFixture({
+      features: ['data-browsing-time-series-confidence'],
+    });
+
+    it.each([WidgetType.SPANS, WidgetType.LOGS, WidgetType.TRACEMETRICS])(
+      'offers the Confidence layer on %s widgets',
+      widgetType => {
+        const {result} = renderHookWithProviders(
+          () => useWidgetChartLayers({widget: WidgetFixture({widgetType})}),
+          {organization: confidenceOrganization}
+        );
+
+        expect(result.current.showConfidence).toBe(true);
+        expect(result.current.layerControl?.layers).toContainEqual({
+          value: 'confidence',
+          label: 'Confidence',
+          selected: true,
+        });
+      }
+    );
+
+    it.each([
+      [
+        'the widget type has no confidence data',
+        WidgetType.ERRORS,
+        confidenceOrganization,
+      ],
+      ['the flag is off', WidgetType.SPANS, OrganizationFixture()],
+    ])('leaves out the Confidence layer when %s', (_name, widgetType, org) => {
+      const {result} = renderHookWithProviders(
+        () => useWidgetChartLayers({widget: WidgetFixture({widgetType})}),
+        {organization: org}
+      );
+
+      expect(result.current.showConfidence).toBe(false);
+      expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
+        'releases',
+      ]);
+    });
+
+    it('does not show confidence when disabled', () => {
+      const {result} = renderHookWithProviders(
+        () => useWidgetChartLayers({widget: spansWidget, enabled: false}),
+        {organization: confidenceOrganization}
+      );
+
+      expect(result.current.showConfidence).toBe(false);
+    });
+
+    it('toggles and tracks confidence from the Confidence layer', () => {
+      const {result} = renderHookWithProviders(
+        () => useWidgetChartLayers({widget: spansWidget}),
+        {organization: confidenceOrganization}
+      );
+
+      act(() => result.current.layerControl?.onChange('confidence', false));
+
+      expect(result.current.showConfidence).toBe(false);
+      expect(
+        result.current.layerControl?.layers.find(layer => layer.value === 'confidence')
+          ?.selected
+      ).toBe(false);
+      expect(trackAnalytics).toHaveBeenCalledWith('explore.confidence.layer_toggled', {
+        organization: confidenceOrganization,
+        dataset: DiscoverDatasets.SPANS,
+        source: 'dashboards',
+        selected: false,
+      });
+    });
   });
 
   it('has no layers when disabled', () => {
