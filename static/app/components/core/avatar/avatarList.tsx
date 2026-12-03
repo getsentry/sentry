@@ -25,12 +25,13 @@ type Props = {
 export function CollapsedAvatars({
   ref,
   children,
-}: {
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
   children: React.ReactNode;
   ref?: React.Ref<HTMLDivElement>;
 }) {
   return (
-    <Tag ref={ref} data-test-id="avatarList-collapsedavatars" variant="muted">
+    <Tag {...props} ref={ref} data-test-id="avatarList-collapsedavatars" variant="muted">
       {children}
     </Tag>
   );
