@@ -30,7 +30,7 @@ from datetime import datetime, timedelta
 from typing import NamedTuple
 
 from sentry.anomaly_detection.contracts import Episode, Metric, SeriesKey, Service, Signal
-from sentry.anomaly_detection.correlation.footprint import DEPENDENCY_SIGNALS, service_of
+from sentry.anomaly_detection.correlation.footprint import ServiceLayer, layer_of, service_of
 from sentry.anomaly_detection.evaluation.distributions import poisson_sf
 from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, coverage_between
 
@@ -47,7 +47,7 @@ class DependencySlice(NamedTuple):
     """
 
     service: Service  # The calling service.
-    signal: Signal  # OUTBOUND_DB or OUTBOUND_HTTP (see DEPENDENCY_SIGNALS).
+    signal: Signal  # OUTBOUND_DB or OUTBOUND_HTTP.
     dim_value: str  # The database or domain name.
 
 
@@ -118,10 +118,8 @@ class SharedDependencies:
 
 
 def _dependency_slice_of(key: SeriesKey) -> DependencySlice | None:
-    """The dependency slice a series measures. None if it doesn't measure a named
-    dependency."""
-    # A null database or domain can be collected as the string "None".
-    if key.signal in DEPENDENCY_SIGNALS and key.dim_value not in ("", "None"):
+    """The dependency slice a series measures. None if it measures something else."""
+    if layer_of(key) is ServiceLayer.DEPENDENCY:
         return DependencySlice(service_of(key), key.signal, key.dim_value)
     return None
 
