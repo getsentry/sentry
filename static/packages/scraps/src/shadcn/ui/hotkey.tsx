@@ -1,6 +1,6 @@
 import type {ComponentProps} from 'react';
 
-import {Hotkey, useHotkeys} from '@sentry/scraps/hotkey';
+import {Hotkey} from '@sentry/scraps/hotkey';
 
-export {Hotkey, useHotkeys};
+export {Hotkey};
 export type HotkeyProps = ComponentProps<typeof Hotkey>;

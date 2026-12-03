@@ -325,11 +325,13 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/hotkey
 ```
 
 `Hotkey` shows a shortcut in TanStack's key format, with `Mod` as `⌘` on macOS
-and `Ctrl` elsewhere. The item also exports `useHotkeys`, which registers the
-same string and ignores key presses in inputs.
+and `Ctrl` elsewhere. To bind the same shortcut, import `useHotkeys` from
+`@sentry/scraps/hotkey`. It ignores key presses in inputs.
 
 ```tsx
-import {Hotkey, useHotkeys} from '@/components/ui/scraps/hotkey';
+import {useHotkeys} from '@sentry/scraps/hotkey';
+
+import {Hotkey} from '@/components/ui/scraps/hotkey';
 
 useHotkeys([{hotkey: 'Mod+K', callback: openSearch}]);
 

@@ -160,11 +160,7 @@ const COMPONENTS = [
   ],
   ['Flex', 'flex', 'a flexbox layout with token-based gaps and responsive props'],
   ['Grid', 'grid', 'a CSS grid layout with token-based gaps and responsive props'],
-  [
-    'Hotkey',
-    'hotkey',
-    'platform-aware shortcut labels, and the useHotkeys hook that registers them',
-  ],
+  ['Hotkey', 'hotkey', 'platform-aware keyboard shortcut labels'],
   ['Image', 'image', 'an img with aspect ratio, fit, and token-based radius'],
   [
     'IndeterminateLoader',

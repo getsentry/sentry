@@ -273,7 +273,7 @@
       "name": "scraps/hotkey",
       "type": "registry:ui",
       "title": "Scraps Hotkey",
-      "description": "The Hotkey component from Sentry's Scraps design system: platform-aware shortcut labels, and the useHotkeys hook that registers them. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "description": "The Hotkey component from Sentry's Scraps design system: platform-aware keyboard shortcut labels. Render it inside ScrapsProvider from @sentry/scraps/provider.",
       "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
       "files": [
         {
