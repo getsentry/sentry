@@ -70,6 +70,7 @@ from sentry.incidents.models.alert_rule import (
     AlertRuleThresholdType,
 )
 from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
+from sentry.integrations.models.aws_seer_external_id import AwsSeerExternalId
 from sentry.integrations.models.data_forwarder import DataForwarder
 from sentry.integrations.models.doc_integration import DocIntegration
 from sentry.integrations.models.doc_integration_avatar import DocIntegrationAvatar
@@ -2405,6 +2406,13 @@ class Factories:
         organization_integration.update(**(oi_params or {}))
 
         return integration
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_aws_seer_external_id(
+        organization: Organization, external_id: str = "00000000-0000-4000-8000-000000000000"
+    ) -> AwsSeerExternalId:
+        return AwsSeerExternalId.objects.create(organization=organization, external_id=external_id)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)

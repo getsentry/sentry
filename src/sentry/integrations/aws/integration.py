@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import uuid
 from collections.abc import Mapping, MutableMapping
 from typing import Any
 
@@ -49,7 +48,6 @@ from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.aws_seer import aws_seer_service
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.types import IntegrationProviderSlug
-from sentry.locks import locks
 from sentry.models.organization import Organization
 from sentry.organizations.services.organization import RpcOrganization
 from sentry.pipeline.types import PipelineStepResult
@@ -119,20 +117,7 @@ class AwsRoleApiStep:
         assert pipeline.organization is not None
         organization = pipeline.organization
         principal_arn = get_cell_principal_arn(organization.id)
-        # Setup state expires. Persist the trust identifier before returning a template,
-        # and serialize first-time setup across users and concurrent pipelines.
-        with locks.get(
-            f"aws-seer:external-id:{organization.id}", duration=30, name="aws_seer_external_id"
-        ).blocking_acquire(initial_delay=0.1, timeout=10):
-            external_id = organization.get_option("aws-seer.external-id")
-            if not external_id:
-                existing = integration_service.organization_context(
-                    organization_id=organization.id, provider="aws"
-                ).organization_integration
-                external_id = (existing.config.get("external_id") if existing else None) or str(
-                    uuid.uuid4()
-                )
-                organization.update_option("aws-seer.external-id", external_id)
+        external_id = aws_seer_service.get_or_create_external_id(organization_id=organization.id)
         pipeline.bind_state("aws_external_id", external_id)
         return {
             "externalId": external_id,

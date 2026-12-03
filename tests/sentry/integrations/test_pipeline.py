@@ -13,7 +13,6 @@ from django.http.response import HttpResponse
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework.exceptions import ValidationError
-from urllib3.response import HTTPResponse
 
 from sentry import options
 from sentry.integrations.aws.client import (
@@ -853,7 +852,7 @@ class AwsApiPipelineTest(APITestCase):
         )
 
     def _verification_receipt(self, role_arn: str, *, assumable: bool = True) -> str:
-        """Verify through the cell endpoint, faking only AWS and Seer."""
+        """Verify through the cell endpoint, faking only AWS."""
         url = reverse(
             "sentry-api-0-organization-monitoring-provider-aws-verify-connection",
             args=[self.organization.slug],
@@ -878,10 +877,6 @@ class AwsApiPipelineTest(APITestCase):
             override_settings(SEER_GHE_ENCRYPT_KEY=Fernet.generate_key().decode()),
             patch("sentry.integrations.aws.client.boto3.client", return_value=sts),
             responses.RequestsMock(assert_all_requests_are_fired=False) as signin,
-            patch(
-                "sentry.integrations.aws.client.make_signed_seer_api_request",
-                return_value=HTTPResponse(status=200, body=b'{"connection_status":"connected"}'),
-            ),
         ):
             signin.post(
                 "https://us-east-1.oauth.signin.aws/v1/token?x-amz-client-auth-method=iam",

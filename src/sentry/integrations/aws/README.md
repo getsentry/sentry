@@ -15,10 +15,11 @@ MCP provider like any other.
 
 Deploy Seer's AWS runtime provider to **all** Seer workers and API pods first. The connection is an ordinary `header_auth` one, so older Seer
 pods accept it; they have no `aws` provider and leave it unused.
-Then deploy the Sentry backend and the setup UI in separate PRs. Keep
-`organizations:integrations-aws` disabled until all cells and control have deployed
-(including the conditional integration-config update), runtime configuration is in
-place, and live verification is complete.
+Deploy the external-ID migration and provisioning RPC to the cells before
+deploying the setup code that calls it. Deploy the Sentry backend and the setup
+UI in separate PRs. Keep `organizations:integrations-aws` disabled until all
+cells and control have deployed (including the conditional integration-config
+update), runtime configuration is in place, and live verification is complete.
 
 ## Silos
 
@@ -34,9 +35,9 @@ ignores browser-supplied statuses and error details. After a settings change or
 workload principal rotation, investigations receive no AWS connection until
 verification succeeds for the new configuration.
 
-Setup also uses the `aws_seer.get_principal_arn` cell RPC
-(`sentry/integrations/services/aws_seer`), which supplies the cell's workload role
-ARN for the CloudFormation template. The STS and token issuance code in `client.py`
+Setup uses cell RPCs in `sentry/integrations/services/aws_seer` to look up the
+cell's workload role ARN and provision the organization's external ID for the
+CloudFormation template. The STS and token issuance code in `client.py`
 runs only in cells, and investigations build connections there too. As a result,
 `aws-seer.principal-arn` is read only in cells and may differ per cell.
 
@@ -67,10 +68,11 @@ This is an allowlist: roles that trust Sentry's whole AWS account, such as the A
 Lambda integration's `SentryRole`, stay out of Seer's reach. A path change
 also requires updating the workload policy in ops.
 
-The external ID is persisted in the organization option `aws-seer.external-id`
-before the CloudFormation template is returned. It survives pipeline expiry,
-setup restarts, and reinstalls. Organization imports do not copy this option; a
-newly imported organization generates its own external ID during setup.
+The cell stores a per-organization `AwsSeerExternalId` record before setup
+returns the CloudFormation template. The ID survives pipeline expiry, setup
+restarts, reinstalls, and full-instance restores. It does not travel with an
+organization export or import; a relocated organization gets a new ID during
+setup. After installation, the runtime uses the copy in the integration config.
 
 ## Tokens and Permission Boundary
 

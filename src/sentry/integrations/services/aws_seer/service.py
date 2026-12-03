@@ -20,5 +20,10 @@ class AwsSeerService(RpcService):
     def get_principal_arn(self, *, organization_id: int) -> str | None:
         """Return the principal ARN stored in the cell's environment."""
 
+    @cell_rpc_method(resolve=ByOrganizationId())
+    @abstractmethod
+    def get_or_create_external_id(self, *, organization_id: int) -> str:
+        """Return the organization's durable AWS trust identifier, allocating it if needed."""
+
 
 aws_seer_service = AwsSeerService.create_delegation()

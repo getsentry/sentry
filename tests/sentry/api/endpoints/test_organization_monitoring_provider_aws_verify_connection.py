@@ -8,6 +8,7 @@ from sentry.integrations.services.integration import integration_service
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.factories import Factories
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
 
 _PATCH_VERIFY = (
@@ -43,7 +44,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
         super().setUp()
         self.login_as(self.user)
         self.enterContext(self.feature("organizations:integrations-aws"))
-        self.organization.update_option("aws-seer.external-id", _EXTERNAL_ID)
+        self.provisioning = Factories.create_aws_seer_external_id(self.organization, _EXTERNAL_ID)
         self.verify = self.enterContext(patch(_PATCH_VERIFY, return_value=_CONNECTED))
 
     def _verify_role(self, *, status_code: int = 200, **overrides: str) -> dict[str, Any]:
@@ -109,7 +110,7 @@ class OrganizationMonitoringProviderAwsVerifyConnectionTest(APITestCase):
         self.verify.assert_called_once_with(_ROLE_ARN, _EXTERNAL_ID, "us-east-1")
 
     def test_requires_server_generated_external_id(self) -> None:
-        self.organization.delete_option("aws-seer.external-id")
+        self.provisioning.delete()
         assert "external ID" in self._verify_role(status_code=404)["detail"]
         self.verify.assert_not_called()
 
