@@ -156,6 +156,21 @@ class SecurityHeadersMiddlewareTest(TestCase):
         assert "NEL" not in processed_response
         assert json.loads(processed_response["Report-To"])["group"] == "coop-endpoint"
 
+    @override_settings(NEL_REPORT_TO="https://example.com/nel/")
+    def test_nel_headers_not_set_for_api_loader_or_error_responses(self) -> None:
+        for path, status in [
+            ("/api/0/organizations/", 200),
+            ("/js-sdk-loader/abc.min.js", 200),
+            ("/organizations/", 404),
+        ]:
+            request = self.factory.get(path)
+            response = Response(status=status)
+
+            processed_response = self.middleware.process_response(request, response)
+
+            assert "NEL" not in processed_response
+            assert "Report-To" not in processed_response
+
     def test_trusted_types_header_not_set_when_disabled(self) -> None:
         """TRUSTED_TYPES_ENABLED defaults to False, so no extra policy is emitted."""
         request = self.factory.get("/")
