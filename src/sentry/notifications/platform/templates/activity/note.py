@@ -40,7 +40,9 @@ def get_note_body(data: ActivityNotificationData) -> list[NotificationSection]:
     if not text:
         return []
     # Comments are Markdown, and the comment composer saves each mention as `**@Name**`.
-    return [MarkdownSection(blocks=[PlainTextBlock(text=str(text))])]
+    # Quoting every line keeps the comment visually apart from the rest of the notification.
+    quoted = "\n".join(f"> {line}" if line else ">" for line in str(text).splitlines())
+    return [MarkdownSection(blocks=[PlainTextBlock(text=quoted)])]
 
 
 @template_registry.register(NotificationSource.ACTIVITY_NOTE)

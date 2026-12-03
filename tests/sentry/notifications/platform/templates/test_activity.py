@@ -399,8 +399,12 @@ class ActivityAssignedAlertBaseTest(TestCase):
 
 
 class NoteActivityTemplateTest(TestCase):
-    def test_comment_is_markdown(self) -> None:
-        text = "**@Jane Doe** take a look"
+    def test_comment_is_quoted_markdown(self) -> None:
+        text = "**@Jane Doe** take a look\n\n- one\n- two"
         data = create_activity_notification_example(ActivityType.NOTE, activity_data={"text": text})
 
-        assert get_note_body(data) == [MarkdownSection(blocks=[PlainTextBlock(text=text)])]
+        assert get_note_body(data) == [
+            MarkdownSection(
+                blocks=[PlainTextBlock(text="> **@Jane Doe** take a look\n>\n> - one\n> - two")]
+            )
+        ]
