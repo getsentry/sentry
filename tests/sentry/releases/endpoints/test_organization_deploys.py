@@ -1,11 +1,19 @@
 from datetime import UTC, datetime, timedelta
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from sentry.api.serializers import serialize
+from sentry.api.serializers.models.deploy import OrganizationDeploySerializer
+from sentry.models.apitoken import ApiToken
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.project import Project
 from sentry.models.release import Release
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.silo import assume_test_silo_mode
 
 
 class OrganizationDeploysTest(APITestCase):
@@ -110,11 +118,34 @@ class OrganizationDeploysTest(APITestCase):
         )
         assert [d["id"] for d in response.data] == [str(at_start.id)]
 
+    def test_stats_period_overrides_start_and_end(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        recent = self.create_deploy(release, self.production, before_now(hours=1))
+        self.create_deploy(release, self.production, before_now(days=7))
+
+        response = self.get_success_response(
+            self.organization.slug,
+            statsPeriod="1d",
+            start=before_now(days=8).isoformat(),
+            end=before_now(days=6).isoformat(),
+        )
+        assert [d["id"] for d in response.data] == [str(recent.id)]
+
     def test_invalid_time_window(self) -> None:
         self.get_error_response(self.organization.slug, start="null", end="null", status_code=400)
         self.get_error_response(
             self.organization.slug, start=before_now(hours=1).isoformat(), status_code=400
         )
+        self.get_error_response(
+            self.organization.slug, end=before_now(hours=1).isoformat(), status_code=400
+        )
+        self.get_error_response(
+            self.organization.slug,
+            start=before_now(hours=1).isoformat(),
+            end=before_now(hours=2).isoformat(),
+            status_code=400,
+        )
+        self.get_error_response(self.organization.slug, statsPeriod="nope", status_code=400)
 
     def test_filter_by_environment(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
@@ -159,6 +190,30 @@ class OrganizationDeploysTest(APITestCase):
             {"id": str(self.frontend.id), "slug": "frontend"},
         ]
 
+    def test_unknown_project_matches_nothing(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        deploy = self.create_deploy(release, self.production, before_now(hours=1))
+
+        response = self.get_success_response(self.organization.slug, project="no-such-project")
+        assert response.data == []
+
+        response = self.get_success_response(
+            self.organization.slug, project=["no-such-project", self.backend.slug]
+        )
+        assert [d["id"] for d in response.data] == [str(deploy.id)]
+
+    def test_deleted_environment(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        Deploy.objects.create(
+            organization_id=self.organization.id,
+            release=release,
+            environment_id=self.staging.id + 1000,
+            date_finished=before_now(hours=1),
+        )
+
+        response = self.get_success_response(self.organization.slug)
+        assert [d["environment"] for d in response.data] == [None]
+
     def test_pagination(self) -> None:
         release = self.create_release_for("backend@1.0.0", self.backend)
         deploys = [
@@ -173,6 +228,23 @@ class OrganizationDeploysTest(APITestCase):
             self.organization.slug, per_page=2, cursor=self.get_cursor_headers(response)[1]
         )
         assert [d["id"] for d in response.data] == [str(deploys[2].id)]
+
+    def test_pagination_is_stable_when_deploys_finish_at_the_same_time(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        finished = before_now(hours=1)
+        deploys = [self.create_deploy(release, self.production, finished) for _ in range(5)]
+        newest_first = [str(deploy.id) for deploy in reversed(deploys)]
+
+        seen = []
+        response = self.get_success_response(self.organization.slug, per_page=2)
+        seen += [d["id"] for d in response.data]
+        for _ in range(2):
+            response = self.get_success_response(
+                self.organization.slug, per_page=2, cursor=self.get_cursor_headers(response)[1]
+            )
+            seen += [d["id"] for d in response.data]
+
+        assert seen == newest_first
 
     def test_does_not_return_other_organizations_deploys(self) -> None:
         other_org = self.create_organization()
@@ -205,6 +277,53 @@ class OrganizationDeploysTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, project=self.backend.id)
         assert response.data == []
+
+        response = self.get_success_response(
+            self.organization.slug, project=[self.backend.id, visible_project.id]
+        )
+        assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(visible_deploy.id)]
+
+        # A token of that member without release scopes is limited the same way.
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = ApiToken.objects.create(user=member, scope_list=["project:read"])
+        response = self.client_class().get(
+            f"/api/0/organizations/{self.organization.slug}/deploys/",
+            HTTP_AUTHORIZATION=f"Bearer {token.plaintext_token}",
+        )
+        assert response.status_code == 200
+        assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(visible_deploy.id)]
+
+    def test_requires_authentication_and_scope(self) -> None:
+        client = self.client_class()
+        response = client.get(f"/api/0/organizations/{self.organization.slug}/deploys/")
+        assert response.status_code == 401
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = ApiToken.objects.create(user=self.user, scope_list=["event:read"])
+        response = client.get(
+            f"/api/0/organizations/{self.organization.slug}/deploys/",
+            HTTP_AUTHORIZATION=f"Bearer {token.plaintext_token}",
+        )
+        assert response.status_code == 403
+
+    def test_serializer_does_not_query_per_deploy(self) -> None:
+        releases = [
+            self.create_release_for(f"backend@{n}.0.0", self.backend, self.frontend)
+            for n in range(3)
+        ]
+        for release in releases:
+            self.create_deploy(release, self.production, before_now(hours=1))
+            self.create_deploy(release, self.staging, before_now(hours=2))
+        deploys = list(Deploy.objects.select_related("release"))
+
+        with CaptureQueriesContext(connection) as queries:
+            serialize(
+                deploys,
+                self.user,
+                OrganizationDeploySerializer(projects=[self.backend, self.frontend]),
+            )
+        # One for the environment names, one for the releases' projects.
+        assert len(queries) == 2
 
     def test_no_projects(self) -> None:
         organization = self.create_organization(owner=self.user)

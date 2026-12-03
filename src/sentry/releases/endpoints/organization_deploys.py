@@ -1,4 +1,4 @@
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, Model, OuterRef, QuerySet
 from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -32,6 +32,13 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.deploy import Deploy
 from sentry.models.organization import Organization
 from sentry.models.releases.release_project import ReleaseProject
+
+
+class DeployPaginator(DateTimePaginator):
+    # Deploys can share a finish time. Break ties on id so the order is stable across pages.
+    def build_queryset(self, value: object, is_prev: bool) -> QuerySet[Model]:
+        queryset = super().build_queryset(value, is_prev)
+        return queryset.order_by(*queryset.query.order_by, "id" if self._is_asc(is_prev) else "-id")
 
 
 @extend_schema(tags=["Releases"])
@@ -78,14 +85,16 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
 
         A deploy belongs to a release and is not stored per project. Filtering by `project`
         returns the deploys of every release that includes one of those projects, even if a
-        deploy was created for only some of its release's projects.
+        deploy was created for only some of its release's projects. A `project` that does not
+        exist, or that the requesting user cannot access, matches no deploys. An `environment`
+        that does not exist returns a 404.
         """
         try:
             filter_params = self.get_filter_params(request, organization)
         except NoProjects:
             return self.paginate(request=request, paginator=ChainPaginator([]))
 
-        queryset = Deploy.objects.filter(
+        queryset = Deploy.objects.select_related("release").filter(
             Exists(
                 ReleaseProject.objects.filter(
                     release_id=OuterRef("release_id"),
@@ -107,7 +116,7 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
             request=request,
             queryset=queryset,
             order_by="-date_finished",
-            paginator_cls=DateTimePaginator,
+            paginator_cls=DeployPaginator,
             on_results=lambda deploys: serialize(
                 deploys,
                 request.user,
