@@ -69,8 +69,9 @@ export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
         '/customers/$organizationIdOrSlug/invoices/$invoiceId/usage/',
         {
           path: {organizationIdOrSlug: organization.slug, invoiceId},
-          // The usage of a billed period does not change.
-          staleTime: Infinity,
+          // The usage of a billed period does not change. Static, unlike
+          // Infinity, also keeps invalidateQueries() from refetching it.
+          staleTime: 'static',
         }
       ),
       enabled: hasFeature,
