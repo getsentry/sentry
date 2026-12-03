@@ -408,6 +408,12 @@ class ProjectSerializerBaseResponse(_ProjectSerializerOptionalBaseResponse):
         bool,
         ApiDescription("Whether the project has sent trace metrics. Always true outside sentry.io"),
     ]
+    hasAiAgentSpans: Annotated[
+        bool, ApiDescription("Whether the project has sent AI agent run spans")
+    ]
+    hasAiConversations: Annotated[
+        bool, ApiDescription("Whether the project has sent spans with an AI conversation ID")
+    ]
 
 
 class ProjectSerializerResponse(ProjectSerializerBaseResponse):
@@ -754,6 +760,8 @@ class ProjectSerializer(Serializer):
             "hasInsightsMCP": bool(obj.flags.has_insights_mcp),
             "hasLogs": get_has_logs(obj),
             "hasTraceMetrics": get_has_trace_metrics(obj),
+            "hasAiAgentSpans": bool(obj.flags.has_ai_agent_spans),
+            "hasAiConversations": bool(obj.flags.has_ai_conversations),
             "isInternal": obj.is_internal_project(),
             "isPublic": obj.public,
             # Projects don't have avatar uploads, but we need to maintain the payload shape for
@@ -1017,6 +1025,8 @@ class ProjectSummarySerializer(ProjectWithTeamSerializer):
             hasInsightsMCP=bool(obj.flags.has_insights_mcp),
             hasLogs=get_has_logs(obj),
             hasTraceMetrics=get_has_trace_metrics(obj),
+            hasAiAgentSpans=bool(obj.flags.has_ai_agent_spans),
+            hasAiConversations=bool(obj.flags.has_ai_conversations),
             platform=obj.platform,
             platforms=attrs["platforms"],
             latestRelease=attrs["latest_release"],

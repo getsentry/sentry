@@ -557,6 +557,23 @@ class TestSpansTask(TestCase):
         signals = [args[0][1] for args in mock_track.call_args_list]
         assert signals == ["has_transactions", "has_insights_agent_monitoring"]
 
+    def test_record_signals_sets_ai_project_flags(self) -> None:
+        span = build_mock_span(
+            project_id=self.project.id,
+            is_segment=True,
+            span_op="gen_ai.invoke_agent",
+            attributes={
+                "sentry.op": {"value": "gen_ai.invoke_agent"},
+                "gen_ai.operation.type": {"value": "agent"},
+                "gen_ai.conversation.id": {"value": "conv-1"},
+            },
+        )
+        process_segment([span])
+
+        self.project.refresh_from_db()
+        assert self.project.flags.has_ai_agent_spans
+        assert self.project.flags.has_ai_conversations
+
     def test_segment_name_propagation(self) -> None:
         child_span, segment_span = self.generate_basic_spans()
         assert (
