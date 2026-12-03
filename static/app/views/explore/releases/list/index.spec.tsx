@@ -431,7 +431,7 @@ describe('ReleasesList', () => {
   it('calls session api for health data', async () => {
     render(<ReleasesList />, {organization});
 
-    await waitFor(() => expect(sessionApiMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(sessionApiMock).toHaveBeenCalledTimes(6));
 
     expect(sessionApiMock).toHaveBeenCalledWith(
       `/organizations/${organization.slug}/sessions/`,
