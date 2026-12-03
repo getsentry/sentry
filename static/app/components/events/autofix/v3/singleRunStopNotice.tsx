@@ -1,7 +1,7 @@
 import {IconSeer} from '@sentry/icons/seer';
 
 import {Container} from '@sentry/scraps/layout';
-import {Markdown} from '@sentry/scraps/markdown';
+import {Markdown, type MarkdownProps} from '@sentry/scraps/markdown';
 import {Text} from '@sentry/scraps/text';
 
 import type {SingleRunStop} from 'sentry/components/events/autofix/useExplorerAutofix';
@@ -10,6 +10,21 @@ import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 
 import {ArtifactCard} from './artifactCard';
 import {ArtifactDetails} from './artifactDetails';
+
+const sentenceSegmenter = new Intl.Segmenter(undefined, {granularity: 'sentence'});
+
+function getFirstSentence(text: string): string {
+  const first = sentenceSegmenter.segment(text)[Symbol.iterator]().next().value;
+  return first?.segment.trim() || text;
+}
+
+const mutedComponents: MarkdownProps['components'] = {
+  Paragraph: ({children}) => (
+    <Text as="p" size="md" density="comfortable" variant="muted">
+      {children}
+    </Text>
+  ),
+};
 
 interface SingleRunStopNoticeProps {
   stop: SingleRunStop;
@@ -33,12 +48,9 @@ export function SingleRunStopNotice({stop}: SingleRunStopNoticeProps) {
           })
         }
       >
-        <ArtifactDetails>
+        <ArtifactDetails gap="xs">
           <Markdown raw={suggestion} />
-        </ArtifactDetails>
-        <ArtifactDetails>
-          <Text bold>{reasonLabel}</Text>
-          <Markdown raw={reason} />
+          <Markdown raw={getFirstSentence(reason)} components={mutedComponents} />
         </ArtifactDetails>
       </ArtifactCard>
     </Container>
