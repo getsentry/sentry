@@ -122,15 +122,14 @@ class BaseIssueOperation(DefaultFieldsModel):
         self,
         *,
         worker_token: UUID,
-        expected_cursor: dict[str, Any],
         next_cursor: dict[str, Any] | None = None,
         lease_duration: timedelta,
     ) -> Iterator[Self]:
-        """Commit local writes and renew the claim together. Omit next_cursor when
-        another field, such as destination_group_id or step, records the progress.
+        """Apply a batch only if the stored cursor still matches this instance.
+
+        Omit next_cursor when another field, such as destination_group_id or step,
+        records the progress.
         """
-        if expected_cursor == next_cursor:
-            raise ValueError("A batch must advance the cursor")
         cls = type(self)
         with transaction.atomic(using=router.db_for_write(cls)):
             operation = cls.objects.select_for_update().get_or_none(
@@ -139,13 +138,13 @@ class BaseIssueOperation(DefaultFieldsModel):
                 step=OperationStep.MOVE,
                 worker_token=worker_token,
                 lease_expires_at__gt=Now(),
-                batch_cursor=expected_cursor,
+                batch_cursor=self.batch_cursor,
             )
             if operation is None:
                 raise StaleOperationBatch(self.id)
             yield operation
             cls.objects.filter(pk=operation.pk).update(
-                batch_cursor=expected_cursor if next_cursor is None else next_cursor,
+                batch_cursor=operation.batch_cursor if next_cursor is None else next_cursor,
                 lease_expires_at=Now() + lease_duration if operation.worker_token else None,
                 retries_without_progress=0,
                 date_updated=Now(),

@@ -123,8 +123,7 @@ class IssueMergeOperationTest(TestCase):
         with pytest.raises(RuntimeError, match="interrupted batch"):
             with operation.apply_batch(
                 worker_token=token,
-                expected_cursor={},
-                next_cursor=cursor,
+                next_cursor=operation.batch_cursor,
                 lease_duration=self.lease,
             ) as locked:
                 locked.update(destination_group_id=12)
@@ -136,7 +135,6 @@ class IssueMergeOperationTest(TestCase):
         def apply() -> None:
             with operation.apply_batch(
                 worker_token=token,
-                expected_cursor={},
                 next_cursor=cursor,
                 lease_duration=self.lease,
             ) as locked:
@@ -172,7 +170,6 @@ class IssueMergeOperationTest(TestCase):
         with pytest.raises(StaleOperationBatch):
             with operation.apply_batch(
                 worker_token=first,
-                expected_cursor={},
                 next_cursor={"source": 11},
                 lease_duration=self.lease,
             ):
@@ -180,7 +177,6 @@ class IssueMergeOperationTest(TestCase):
 
         with operation.apply_batch(
             worker_token=second,
-            expected_cursor={},
             next_cursor={"source": 11},
             lease_duration=self.lease,
         ):
