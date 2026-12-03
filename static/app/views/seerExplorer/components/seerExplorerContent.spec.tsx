@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {Fragment, useEffect, useState} from 'react';
 import {QueryClientProvider, type QueryClient} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
@@ -2453,6 +2453,43 @@ describe('SeerExplorerContent', () => {
     }: {initialQuery?: string; org?: typeof creditsOrganization} = {}) {
       return render(contentTree(initialQuery), {organization: org});
     }
+
+    it('checks a pending restart for a new run instead of a chat message', async () => {
+      const singleRunOrganization = OrganizationFixture({
+        ...creditsOrganization,
+        features: [...creditsOrganization.features, 'autofix-single-run'],
+      });
+      mockCreditCheck(true);
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
+        match: [MockApiClient.matchQuery({operation: 'autofix_single_run'})],
+        body: {hasEnoughCredits: false},
+      });
+      jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockReturnValue(defaultHookReturn);
+
+      function PendingRestart() {
+        const dispatch = useSeerExplorerChatDispatch();
+        useEffect(() => {
+          dispatch({type: 'set pending restart', payload: {onSubmit: jest.fn()}});
+        }, [dispatch]);
+        return null;
+      }
+
+      render(
+        <Fragment>
+          <PendingRestart />
+          {contentTree()}
+        </Fragment>,
+        {
+          organization: singleRunOrganization,
+          additionalWrapper: SeerExplorerChatStateProvider,
+        }
+      );
+
+      expect(
+        await screen.findByTestId('seer-explorer-out-of-credits')
+      ).toBeInTheDocument();
+    });
 
     it('shows the CTA above the composer and keeps the draft instead of sending', async () => {
       mockCreditCheck(false);
