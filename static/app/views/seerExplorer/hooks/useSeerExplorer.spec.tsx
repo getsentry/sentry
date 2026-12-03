@@ -2247,5 +2247,452 @@ describe('useSeerExplorer', () => {
     });
   });
 
+  describe('model selection', () => {
+    const runId = 'run-with-model';
+    const sessionBody = {
+      session: {
+        blocks: [
+          {
+            id: 'user-1',
+            message: {role: 'user', content: 'First question'},
+            timestamp: '2024-01-01T00:00:00Z',
+            loading: false,
+          },
+        ],
+        status: 'completed',
+      },
+    };
+    const tokenBilledOrg = OrganizationFixture({
+      features: ['seer-explorer', 'token-billed-seer-enabled'],
+      hideAiFeatures: false,
+      openMembership: true,
+    });
+    const pickUrl = `/organizations/${tokenBilledOrg.slug}/seer/chat-model-selection/`;
+    const chatUrl = `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/`;
+
+    it("sends the picked model with a new chat's first message", async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: null,
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        method: 'PUT',
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            ...sessionBody.session,
+            model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          },
+          is_chat: true,
+        },
+      });
+      const newChatPost = MockApiClient.addMockResponse({
+        url: chatUrl,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toBeDefined();
+      });
+      expect(result.current.chatModelSelection?.readOnly).toBe(false);
+
+      act(() => {
+        result.current.chatModelSelection?.setSelection({
+          model: 'opus-5.5',
+          reasoning_effort: 'high',
+        });
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'opus-5.5',
+          reasoning_effort: 'high',
+        });
+      });
+      act(() => {
+        result.current.sendMessage('First question');
+      });
+      await waitFor(() => {
+        expect(newChatPost).toHaveBeenCalledTimes(1);
+      });
+      expect(newChatPost.mock.calls[0][1].data.model_selection).toEqual({
+        model: 'opus-5.5',
+        reasoning_effort: 'high',
+      });
+      // A chat keeps its model once it starts.
+      await waitFor(() => {
+        expect(result.current.runId).toBe(runId);
+      });
+      expect(result.current.chatModelSelection?.readOnly).toBe(true);
+    });
+
+    it("sends the starting model with a new chat's first message", async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: sessionBody,
+      });
+      const newChatPost = MockApiClient.addMockResponse({
+        url: chatUrl,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'opus-5.5',
+          reasoning_effort: 'high',
+        });
+      });
+
+      act(() => {
+        result.current.sendMessage('First question');
+      });
+      await waitFor(() => {
+        expect(newChatPost).toHaveBeenCalledTimes(1);
+      });
+      expect(newChatPost.mock.calls[0][1].data.model_selection).toEqual({
+        model: 'opus-5.5',
+        reasoning_effort: 'high',
+      });
+    });
+
+    it('shows a started chat its own model read-only and sends none', async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            ...sessionBody.session,
+            model_selection: {model: 'haiku-5.5', reasoning_effort: 'low'},
+          },
+          is_chat: true,
+        },
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'haiku-5.5',
+          reasoning_effort: 'low',
+        });
+      });
+      expect(result.current.chatModelSelection?.readOnly).toBe(true);
+
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
+    });
+
+    it("keeps a new chat's pick open when its first message fails", async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: null,
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        method: 'PUT',
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'max'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      const newChatPost = MockApiClient.addMockResponse({
+        url: chatUrl,
+        method: 'POST',
+        statusCode: 500,
+        body: {detail: 'Seer is unavailable'},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toBeDefined();
+      });
+      act(() => {
+        result.current.chatModelSelection?.setSelection({
+          model: 'opus-5.5',
+          reasoning_effort: 'max',
+        });
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'opus-5.5',
+          reasoning_effort: 'max',
+        });
+      });
+      act(() => {
+        result.current.sendMessage('First question');
+      });
+      await waitFor(() => {
+        expect(result.current.requestError).not.toBeNull();
+      });
+
+      expect(newChatPost).toHaveBeenCalledTimes(1);
+      expect(result.current.chatModelSelection?.readOnly).toBe(false);
+      expect(result.current.chatModelSelection?.selection).toEqual({
+        model: 'opus-5.5',
+        reasoning_effort: 'max',
+      });
+    });
+
+    it('shows no model and sends none for a chat Seer stored no model for', async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {session: {...sessionBody.session, model_selection: null}, is_chat: true},
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.sessionData?.blocks).toHaveLength(1);
+      });
+      expect(result.current.chatModelSelection).toBeNull();
+
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
+    });
+
+    it('keeps showing the model of a chat it created before the chat loads', async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: null,
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: chatUrl,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+      // A state without is_chat stands in for one that hasn't loaded yet.
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: sessionBody,
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toBeDefined();
+      });
+
+      act(() => {
+        result.current.sendMessage('First question');
+      });
+      await waitFor(() => {
+        expect(result.current.runId).toBe(runId);
+      });
+      expect(result.current.chatModelSelection?.selection).toEqual({
+        model: 'sonnet-5.5',
+        reasoning_effort: 'medium',
+      });
+      expect(result.current.chatModelSelection?.readOnly).toBe(true);
+    });
+
+    it("keeps a new chat's picker open while another chat's message is on its way", async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            ...sessionBody.session,
+            model_selection: {model: 'haiku-5.5', reasoning_effort: 'low'},
+          },
+          is_chat: true,
+        },
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+        asyncDelay: new Promise<void>(() => {}),
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.readOnly).toBe(true);
+      });
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+
+      act(() => {
+        result.current.startNewSession();
+      });
+
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'opus-5.5',
+          reasoning_effort: 'high',
+        });
+      });
+      expect(result.current.chatModelSelection?.readOnly).toBe(false);
+    });
+
+    it('offers no model for a run that is not a chat', async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {...sessionBody, is_chat: false},
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.sessionData?.blocks).toHaveLength(1);
+      });
+      expect(result.current.chatModelSelection).toBeNull();
+
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
+    });
+
+    it('sends no model for organizations without token billing', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: sessionBody,
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      expect(result.current.chatModelSelection).toBeNull();
+
+      act(() => {
+        result.current.sendMessage('First question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
+    });
+  });
+
   describe('timeout logic', () => {});
 });
