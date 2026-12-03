@@ -8,7 +8,7 @@ from sentry.api.serializers.models.group import (
     SharedGroupSerializerResponse,
 )
 from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnubaResponse
-from sentry.apidocs.examples.release_examples import RELEASE
+from sentry.apidocs.examples.release_examples import COMMIT, RELEASE
 from sentry.apidocs.formats import absolute_url, hex_id, numeric_id, slug
 from sentry.issues.related.types import (
     ContributingMeta,
@@ -29,11 +29,6 @@ SIMPLE_ISSUE: StreamGroupSerializerSnubaResponse = {
     "culprit": "raven.scripts.runner in main",
     "firstSeen": datetime.fromisoformat("2018-11-06T21:19:55Z"),
     "filtered": None,
-    "inbox": {
-        "reason": 0,
-        "reason_details": None,
-        "date_added": datetime.fromisoformat("2018-11-06T21:19:55Z"),
-    },
     "hasSeen": False,
     "id": "1",
     "isBookmarked": False,
@@ -138,7 +133,6 @@ MUTATE_ISSUE_RESULT: MutateIssueResponse = {
     "assignedTo": {"type": "user", "id": "1", "name": "John Doe", "email": "john.doe@example.com"},
     "discard": False,
     "hasSeen": True,
-    "inbox": True,
     "isBookmarked": False,
     "isPublic": True,
     "isSubscribed": True,
@@ -157,10 +151,6 @@ MUTATE_ISSUE_RESULT: MutateIssueResponse = {
         "ignoreUserWindow": 60,
         "inNextRelease": False,
         "inRelease": "1.0.0",
-        "inCommit": {
-            "commit": "123def456abc",
-            "repository": "getsentry/sentry",
-        },
     },
     "subscriptionDetails": {
         "disabled": False,
@@ -415,7 +405,13 @@ class IssueExamples:
             value=MUTATE_ISSUE_RESULT,
             response_only=True,
             status_codes=["200"],
-        )
+        ),
+        OpenApiExample(
+            "Return issues resolved in a commit",
+            value={"status": "resolved", "statusDetails": {"inCommit": COMMIT}},
+            response_only=True,
+            status_codes=["200"],
+        ),
     ]
     GROUP_DETAILS = [
         OpenApiExample(

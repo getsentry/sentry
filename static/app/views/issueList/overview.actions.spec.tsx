@@ -22,6 +22,7 @@ import {IssueListCacheStore} from 'sentry/stores/IssueListCacheStore';
 import {TagStore} from 'sentry/stores/tagStore';
 import {PriorityLevel} from 'sentry/types/group';
 import {IssueViewQueryCount} from 'sentry/views/navigation/secondary/sections/issues/issueViews/issueViewQueryCount';
+import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 
 import IssueListOverview from './overview';
 import {IssueSortOptions} from './utils';
@@ -355,6 +356,107 @@ describe('IssueListOverview (actions)', () => {
       );
       expect(await screen.findByText('Group 1')).toBeInTheDocument();
       expect(await savedViewCount.findByText('2')).toBeInTheDocument();
+    });
+  });
+
+  describe('Seer selection', () => {
+    it('tells Seer which issues are selected, counting every matching issue once all are selected', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        body: [
+          GroupFixture({id: '1', shortId: 'JAVASCRIPT-1', metadata: {title: 'Group 1'}}),
+          GroupFixture({id: '2', shortId: 'JAVASCRIPT-2', metadata: {title: 'Group 2'}}),
+        ],
+        headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '120'},
+      });
+      const llmContext: {
+        current: ReturnType<typeof useLLMContext>['getLLMContext'] | null;
+      } = {current: null};
+      function Component() {
+        const {getLLMContext} = useLLMContext();
+        // oxlint-disable-next-line react/immutability
+        llmContext.current = getLLMContext;
+        return <OverviewInContainer />;
+      }
+      const readSelection = () =>
+        llmContext.current!()
+          .nodes.find(node => node.nodeType === 'issue-list')
+          ?.children.find(node => node.nodeType === 'selection')?.data;
+
+      render(<Component />, {organization});
+
+      expect(await screen.findByText('Group 1')).toBeInTheDocument();
+      expect(readSelection()).toBeUndefined();
+
+      await userEvent.click(
+        within(screen.getAllByTestId('group')[0]!).getByRole('checkbox', {
+          name: /select issue/i,
+        })
+      );
+      await waitFor(() =>
+        expect(readSelection()).toEqual(
+          expect.objectContaining({
+            itemType: 'issue',
+            selectedCount: 1,
+            allSelected: false,
+            selectedItems: [expect.objectContaining({shortId: 'JAVASCRIPT-1'})],
+          })
+        )
+      );
+
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+      await userEvent.click(
+        screen.getByText('Select all 120 issues that match this search query.')
+      );
+      await waitFor(() =>
+        expect(readSelection()).toEqual(
+          expect.objectContaining({
+            selectedCount: 120,
+            allSelected: true,
+            selectedItems: [
+              expect.objectContaining({shortId: 'JAVASCRIPT-1'}),
+              expect.objectContaining({shortId: 'JAVASCRIPT-2'}),
+            ],
+          })
+        )
+      );
+    });
+  });
+
+  describe('Seer selection cap', () => {
+    it('counts only the first 1,000 issues when more match the search', async () => {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/issues/',
+        body: [
+          GroupFixture({id: '1', shortId: 'JAVASCRIPT-1', metadata: {title: 'Group 1'}}),
+          GroupFixture({id: '2', shortId: 'JAVASCRIPT-2', metadata: {title: 'Group 2'}}),
+        ],
+        headers: {Link: DEFAULT_LINKS_HEADER, 'X-Hits': '1500'},
+      });
+      const llmContext: {
+        current: ReturnType<typeof useLLMContext>['getLLMContext'] | null;
+      } = {current: null};
+      function Component() {
+        const {getLLMContext} = useLLMContext();
+        // oxlint-disable-next-line react/immutability
+        llmContext.current = getLLMContext;
+        return <OverviewInContainer />;
+      }
+
+      render(<Component />, {organization});
+
+      expect(await screen.findByText('Group 1')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select all'}));
+      await userEvent.click(
+        screen.getByText('Select the first 1,000 issues that match this search query.')
+      );
+      await waitFor(() =>
+        expect(
+          llmContext.current!()
+            .nodes.find(node => node.nodeType === 'issue-list')
+            ?.children.find(node => node.nodeType === 'selection')?.data
+        ).toEqual(expect.objectContaining({selectedCount: 1000, allSelected: true}))
+      );
     });
   });
 

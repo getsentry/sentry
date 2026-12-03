@@ -218,7 +218,7 @@ export default Storybook.story('Native StackTrace', story => {
         {[300, 480, 700].map(width => (
           <Stack key={width} gap="sm" width={`${width}px`} maxWidth="100%">
             <Text>{width}px container</Text>
-            <Container border="primary" radius="md" padding="md">
+            <Container borderColor="primary" radius="md" padding="md">
               <IssueThreadStackTrace
                 event={event}
                 data={{values: threads}}

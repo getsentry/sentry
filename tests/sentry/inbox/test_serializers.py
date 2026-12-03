@@ -16,6 +16,7 @@ from sentry.inbox.event_data import (
     NotebookMentionedDataResponse,
 )
 from sentry.inbox.issue import (
+    ISSUE_PR_READY_FOR_REVIEW,
     IssueAssignedData,
     IssueMentionedData,
     IssuePRReadyForReviewData,
@@ -30,7 +31,7 @@ from sentry.inbox.notebook import (
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxItemEventResponse
 from sentry.inbox.serializers import InboxItemEventSerializer, InboxItemSerializer
-from sentry.inbox.types import SYSTEM_ACTOR
+from sentry.inbox.types import SYSTEM_ACTOR, InboxActor
 from sentry.models.activity import ActivityIntegration
 from sentry.models.group import Group
 from sentry.models.organization import Organization
@@ -56,8 +57,12 @@ from sentry.utils.registry import NoRegistrationExistsError
         ("issue.team_assigned", {"activity_id": 789, "assignment_source": None}, "#activity-789"),
         (
             "issue.pr_ready_for_review",
-            {"pr_url": "https://github.com/example/repo/pull/1", "seer_run_id": 123},
-            "",
+            {
+                "activity_id": 789,
+                "pr_urls": ["https://github.com/example/repo/pull/1"],
+                "seer_run_id": 123,
+            },
+            "#activity-789",
         ),
     ],
 )
@@ -66,7 +71,7 @@ def test_latest_event_url(
     default_group: Group,
     default_user: User,
     latest_type: str,
-    latest_data: dict[str, int | str | None],
+    latest_data: dict[str, object],
     expected_fragment: str,
 ) -> None:
     item = Factories.create_inbox_item(
@@ -196,7 +201,7 @@ class InboxItemSerializerTest(TestCase):
                 "project": {"id": str(self.project.id), "slug": self.project.slug},
             },
         }
-        assert results[0]["subtitle"] == "Mentioned you in a comment"
+        assert results[0]["subtitle"] == "Mentioned you"
         assert results[0]["eventCount"] == 2
         assert results[0]["unreadEventCount"] == 1
         assert results[0]["eventTypes"] == ["issue.user_assigned", "issue.user_mentioned"]
@@ -248,37 +253,56 @@ class InboxItemSerializerTest(TestCase):
 
 class TestNotebookEvents:
     @pytest.mark.parametrize(
-        "event_type,data,expected_data",
+        "event_type,data,has_actor,expected_data,expected_summary",
         [
             (
                 "notebook.completed",
                 NotebookCompletedData(seer_run_id=123, generation=1),
+                False,
                 {"seerRunId": "123", "generation": 1},
+                "Seer completed the investigation",
             ),
             (
                 "notebook.user_mentioned",
                 NotebookMentionedData(comment_id=123),
+                True,
                 {"commentId": "123", "blockId": None},
+                "Example User mentioned you",
             ),
             (
                 "notebook.user_mentioned",
                 NotebookMentionedData(comment_id=123, block_id=456),
+                False,
                 {"commentId": "123", "blockId": "456"},
+                "Mentioned you",
             ),
             (
                 "notebook.team_mentioned",
                 NotebookMentionedData(comment_id=123),
+                False,
                 {"commentId": "123", "blockId": None},
+                "Mentioned your team",
             ),
             (
                 "notebook.team_mentioned",
                 NotebookMentionedData(comment_id=123, block_id=456),
+                True,
                 {"commentId": "123", "blockId": "456"},
+                "Example User mentioned your team",
             ),
             (
                 "notebook.participant_added",
                 NotebookParticipantAddedData(),
+                True,
                 {},
+                "Example User added you to the investigation",
+            ),
+            (
+                "notebook.participant_added",
+                NotebookParticipantAddedData(),
+                False,
+                {},
+                "Added you to the investigation",
             ),
         ],
     )
@@ -292,15 +316,22 @@ class TestNotebookEvents:
         default_user: User,
         event_type: str,
         data: InboxEventData,
+        has_actor: bool,
         expected_data: dict[str, str | int | None],
+        expected_summary: str,
     ) -> None:
         notebook = Factories.create_notebook(organization=default_organization, title="Notebook")
         event_type_definition = inbox_item_event_type_registry.get(event_type)
         assert event_type_definition.item_type is NOTEBOOK
         assert event_type_definition.data_class is type(data)
 
+        actor = (
+            InboxActor.user(Factories.create_user(name="Example User").id)
+            if has_actor
+            else SYSTEM_ACTOR
+        )
         event_type_definition.record(
-            subject=notebook, data=data, recipient_user_ids=[default_user.id], actor=SYSTEM_ACTOR
+            subject=notebook, data=data, recipient_user_ids=[default_user.id], actor=actor
         )
 
         item = InboxItem.objects.get()
@@ -311,7 +342,7 @@ class TestNotebookEvents:
         assert item.subject_type == "notebook"
         assert item.subject_id == str(notebook.id)
         assert result["type"] == event_type
-        assert result["summary"] == event_type_definition.summary
+        assert result["summary"] == expected_summary
         assert dict(result["data"]) == expected_data
         expected_url = default_organization.absolute_url(
             f"/organizations/{default_organization.slug}/inbox/notebook/{notebook.id}/"
@@ -341,8 +372,34 @@ class InboxItemEventSerializerTest(TestCase):
 
             result = serialize(event, self.user, InboxItemEventSerializer())
 
-            assert result["summary"] == "Mentioned you in a comment"
+            assert result["summary"] == "Mentioned you"
             assert dict(result["data"]) == {"commentId": "123"}
+
+    def test_assignment_summary_names_the_acting_user(self) -> None:
+        item = self.create_inbox_item(subject_id=str(self.group.id))
+        actor = self.create_user(name="Example User")
+        self.create_inbox_item_event(
+            inbox_item=item, actor=actor, data={"assignment_source": None, "activity_id": 1}
+        )
+
+        result = serialize(item, self.user, InboxItemSerializer())
+
+        assert result is not None
+        assert result["subtitle"] == "Assigned to you by Example User"
+        assert result["latestEvent"]["summary"] == "Assigned to you by Example User"
+
+    def test_assignment_summary_for_former_member(self) -> None:
+        actor = self.create_user()
+        event = self.create_inbox_item_event(
+            inbox_item=self.create_inbox_item(),
+            actor=actor,
+            data={"assignment_source": None, "activity_id": 1},
+        )
+
+        with patch.object(user_service, "serialize_many", return_value=[]):
+            result = serialize(event, self.user, InboxItemEventSerializer())
+
+        assert result["summary"] == "Assigned to you by A former member"
 
     def test_bulk_parent_loading(self) -> None:
         read_at = before_now(minutes=1)
@@ -380,7 +437,7 @@ class InboxItemEventSerializerTest(TestCase):
             inbox_item=item,
             actor=actor,
             type="issue.pr_ready_for_review",
-            data={"pr_url": "https://example.com/pr/1", "seer_run_id": 12},
+            data={"activity_id": 34, "pr_urls": ["https://example.com/pr/1"], "seer_run_id": 12},
         )
         system = self.create_inbox_item_event(
             inbox_item=item, data={"assignment_source": None, "activity_id": 1}
@@ -398,7 +455,11 @@ class InboxItemEventSerializerTest(TestCase):
         assert results[0]["actor"]["id"] == str(actor.id)
         assert results[0]["isUnread"] is False
         assert results[1]["isUnread"] is True
-        assert dict(results[1]["data"]) == {"prUrl": "https://example.com/pr/1", "seerRunId": "12"}
+        assert dict(results[1]["data"]) == {
+            "activityId": "34",
+            "prUrls": ["https://example.com/pr/1"],
+            "seerRunId": "12",
+        }
         assert results[2]["actor"] == {
             "type": "system",
             "id": None,
@@ -427,6 +488,114 @@ class InboxItemEventSerializerTest(TestCase):
 
 
 @pytest.mark.parametrize(
+    "event_type,assignment_source,has_actor,expected_summary",
+    [
+        ("issue.user_assigned", None, False, "Assigned to you"),
+        ("issue.team_assigned", None, False, "Assigned to your team"),
+        ("issue.user_assigned", None, True, "Assigned to you by Example User"),
+        ("issue.team_assigned", None, True, "Assigned to your team by Example User"),
+        (
+            "issue.user_assigned",
+            "codeowners",
+            False,
+            "Assigned to you via Codeowners",
+        ),
+        (
+            "issue.team_assigned",
+            "codeowners",
+            False,
+            "Assigned to your team via Codeowners",
+        ),
+        (
+            "issue.user_assigned",
+            "projectOwnership",
+            False,
+            "Assigned to you via ownership rules",
+        ),
+        (
+            "issue.user_assigned",
+            "suspectCommitter",
+            False,
+            "Assigned to you via suspect commit",
+        ),
+        (
+            "issue.user_assigned",
+            "seerSuggested",
+            False,
+            "Assigned to you via Seer",
+        ),
+        ("issue.user_assigned", "slack", True, "Assigned to you by Example User"),
+        ("issue.team_assigned", "msteams", True, "Assigned to your team by Example User"),
+        ("issue.user_assigned", "discord", True, "Assigned to you by Example User"),
+        ("issue.user_assigned", "slack", False, "Assigned to you"),
+        ("issue.user_assigned", "removedSource", False, "Assigned to you"),
+        (
+            "issue.user_assigned",
+            "removedSource",
+            True,
+            "Assigned to you by Example User",
+        ),
+    ],
+)
+@django_db_all
+def test_assignment_summary(
+    default_user: User,
+    default_organization: Organization,
+    event_type: str,
+    assignment_source: str | None,
+    has_actor: bool,
+    expected_summary: str,
+) -> None:
+    item = Factories.create_inbox_item(organization=default_organization, user=default_user)
+    actor = Factories.create_user(name="Example User") if has_actor else None
+    event = Factories.create_inbox_item_event(
+        inbox_item=item,
+        type=event_type,
+        actor=actor,
+        data={"activity_id": 1, "assignment_source": assignment_source},
+    )
+
+    result = serialize(event, default_user, InboxItemEventSerializer())
+
+    assert result["summary"] == expected_summary
+
+
+@pytest.mark.parametrize(
+    "event_type,expected_summary",
+    [
+        ("issue.user_mentioned", "Example User mentioned you"),
+        ("issue.team_mentioned", "Example User mentioned your team"),
+    ],
+)
+def test_issue_mention_summary(event_type: str, expected_summary: str) -> None:
+    event = inbox_item_event_type_registry.get(event_type)
+    assert (
+        event.get_summary(data=IssueMentionedData(comment_id=123), actor_name="Example User")
+        == expected_summary
+    )
+
+
+@pytest.mark.parametrize(
+    "pr_urls,expected_summary",
+    [
+        ([], "Pull request ready for review"),
+        (["https://example.com/review"], "Pull request ready for review"),
+        (["https://github.com/example/repo/pull/123"], "example/repo#123 ready for review"),
+        (
+            [
+                "https://github.com/example/repo/pull/123",
+                "https://github.com/example/repo/pull/456",
+            ],
+            "2 pull requests ready for review",
+        ),
+    ],
+)
+def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) -> None:
+    data = IssuePRReadyForReviewData(activity_id=1, pr_urls=pr_urls, seer_run_id=2)
+    assert ISSUE_PR_READY_FOR_REVIEW.get_summary(data=data, actor_name=None) == expected_summary
+
+
+@pytest.mark.parametrize(
     "event_type,data,expected_data",
     [
         (
@@ -451,8 +620,8 @@ class InboxItemEventSerializerTest(TestCase):
         ),
         (
             "issue.pr_ready_for_review",
-            {"seer_run_id": 456, "pr_url": "https://example.com/pr/1"},
-            {"seerRunId": "456", "prUrl": "https://example.com/pr/1"},
+            {"activity_id": 123, "seer_run_id": 456, "pr_urls": ["https://example.com/pr/1"]},
+            {"activityId": "123", "seerRunId": "456", "prUrls": ["https://example.com/pr/1"]},
         ),
         (
             "notebook.completed",
@@ -518,7 +687,9 @@ def test_payload_response_types() -> None:
     )
     assert_type(IssueMentionedData(comment_id=123).serialize(), IssueMentionedDataResponse)
     assert_type(
-        IssuePRReadyForReviewData(pr_url="https://example.com/pr/1", seer_run_id=123).serialize(),
+        IssuePRReadyForReviewData(
+            activity_id=1, pr_urls=["https://example.com/pr/1"], seer_run_id=123
+        ).serialize(),
         IssuePRReadyForReviewDataResponse,
     )
     assert_type(

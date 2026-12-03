@@ -105,12 +105,16 @@ function ExploreSecondaryNavigationImpl() {
     })),
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>{t('Explore')}</SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Explore')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const mainTabs = [
+    {
+      id: 'explore-main',
+      label: t('Explore'),
+      content: (
         <SecondaryNavigation.Section id="explore-main">
           <SecondaryNavigation.List>
             <Feature features={['visibility-explore-view']}>
@@ -264,52 +268,70 @@ function ExploreSecondaryNavigationImpl() {
             )}
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <Feature features={['visibility-explore-view']}>
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <SecondaryNavigation.Section id="explore-saved-queries">
-              <SecondaryNavigation.List>
-                <SecondaryNavigation.ListItem>
-                  <SecondaryNavigation.Link to={`${baseUrl}/saved-queries/`}>
-                    {t('Saved Queries')}
-                  </SecondaryNavigation.Link>
-                </SecondaryNavigation.ListItem>
-                <Feature features="organizations:explore-saved-formulas">
-                  <SecondaryNavigation.ListItem>
-                    <SecondaryNavigation.Link
-                      to={`${baseUrl}/saved-formulas/`}
-                      analyticsItemName="explore_saved_formulas"
-                      leadingItems={
-                        settingsV3 ? (
-                          <SecondaryNavigation.FeatureBadge type="alpha" />
-                        ) : null
-                      }
-                      trailingItems={
-                        settingsV3 ? null : (
-                          <SecondaryNavigation.FeatureBadge type="alpha" />
-                        )
-                      }
-                    >
-                      {t('Saved Formulas')}
-                    </SecondaryNavigation.Link>
-                  </SecondaryNavigation.ListItem>
-                </Feature>
-              </SecondaryNavigation.List>
-            </SecondaryNavigation.Section>
-            {starredQueries && starredQueries.length > 0 && (
-              <Fragment>
-                <SecondaryNavigation.Separator />
-                <SecondaryNavigation.Section
-                  id="explore-starred-queries"
-                  title={t('Starred Queries')}
-                >
-                  <ExploreSavedQueryNavigationItems queries={starredQueries} />
-                </SecondaryNavigation.Section>
-              </Fragment>
-            )}
-          </Fragment>
-        </Feature>
-      </SecondaryNavigation.Body>
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <Feature features={['visibility-explore-view']}>
+        {({hasFeature}) => (
+          <SecondaryNavigation.Body
+            tabs={[
+              ...mainTabs,
+              hasFeature && {
+                id: 'explore-saved-queries',
+                label: t('Saved Queries'),
+                content: (
+                  <Fragment>
+                    <SecondaryNavigation.Section id="explore-saved-queries">
+                      <SecondaryNavigation.List>
+                        <SecondaryNavigation.ListItem>
+                          <SecondaryNavigation.Link to={`${baseUrl}/saved-queries/`}>
+                            {t('Saved Queries')}
+                          </SecondaryNavigation.Link>
+                        </SecondaryNavigation.ListItem>
+                        <Feature features="organizations:explore-saved-formulas">
+                          <SecondaryNavigation.ListItem>
+                            <SecondaryNavigation.Link
+                              to={`${baseUrl}/saved-formulas/`}
+                              analyticsItemName="explore_saved_formulas"
+                              leadingItems={
+                                settingsV3 ? (
+                                  <SecondaryNavigation.FeatureBadge type="alpha" />
+                                ) : null
+                              }
+                              trailingItems={
+                                settingsV3 ? null : (
+                                  <SecondaryNavigation.FeatureBadge type="alpha" />
+                                )
+                              }
+                            >
+                              {t('Saved Formulas')}
+                            </SecondaryNavigation.Link>
+                          </SecondaryNavigation.ListItem>
+                        </Feature>
+                      </SecondaryNavigation.List>
+                    </SecondaryNavigation.Section>
+                    {starredQueries && starredQueries.length > 0 && (
+                      <Fragment>
+                        <SecondaryNavigation.Separator />
+                        <SecondaryNavigation.Section
+                          id="explore-starred-queries"
+                          title={t('Starred Queries')}
+                        >
+                          <ExploreSavedQueryNavigationItems queries={starredQueries} />
+                        </SecondaryNavigation.Section>
+                      </Fragment>
+                    )}
+                  </Fragment>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Feature>
     </Fragment>
   );
 }

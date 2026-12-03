@@ -539,7 +539,7 @@ export function Control<Value extends SelectKey>({
               <FocusScope contain>
                 {hasHeader && (
                   <Header
-                    borderBottom={searchEnabled ? 'none' : 'secondary'}
+                    borderBottomColor={searchEnabled ? 'none' : 'secondary'}
                     padding={searchEnabled ? 'xs lg 0 lg' : 'xs lg'}
                   >
                     {/* The clear button's height, so the header doesn't resize
@@ -567,7 +567,7 @@ export function Control<Value extends SelectKey>({
                   </Header>
                 )}
                 {searchEnabled && (
-                  <Container borderBottom="secondary">
+                  <Container borderBottomColor="secondary">
                     <Search
                       ref={searchRef}
                       placeholder={normalizedSearch?.placeholder ?? 'Search…'}

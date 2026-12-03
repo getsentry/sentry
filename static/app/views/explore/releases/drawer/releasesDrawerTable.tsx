@@ -35,7 +35,6 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {getReleaseNewIssuesUrl} from 'sentry/views/explore/releases/utils';
-import {makeReleaseDrawerPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 import {cleanReleaseCursors, ReleasesDrawerFields} from './utils';
 
@@ -48,9 +47,8 @@ type ReleaseHealthItem = {
 };
 
 interface Props extends PageFilters {
-  onMouseOutRelease?: (release: string) => void;
-  onMouseOverRelease?: (release: string) => void;
-  releaseDrawerSource?: string;
+  onMouseOutRelease: (release: string) => void;
+  onMouseOverRelease: (release: string) => void;
 }
 
 type ReleaseHealthGridItem = Pick<ReleaseHealthItem, 'date' | 'release' | 'error_count'>;
@@ -74,7 +72,6 @@ export function ReleasesDrawerTable({
   projects,
   onMouseOverRelease,
   onMouseOutRelease,
-  releaseDrawerSource,
 }: Props) {
   const theme = useTheme();
   const location = useLocation();
@@ -121,27 +118,18 @@ export function ReleasesDrawerTable({
         return (
           <ReleaseLink
             onMouseOver={() => {
-              onMouseOverRelease?.(dataRow.release);
+              onMouseOverRelease(dataRow.release);
             }}
             onMouseOut={() => {
-              onMouseOutRelease?.(dataRow.release);
+              onMouseOutRelease(dataRow.release);
             }}
-            to={
-              releaseDrawerSource
-                ? makeReleaseDrawerPathname({
-                    location,
-                    release: value,
-                    projectId: String(dataRow.project_id),
-                    source: releaseDrawerSource,
-                  })
-                : {
-                    query: {
-                      ...cleanReleaseCursors(location.query),
-                      [ReleasesDrawerFields.RELEASE]: value,
-                      [ReleasesDrawerFields.RELEASE_PROJECT_ID]: dataRow.project_id,
-                    },
-                  }
-            }
+            to={{
+              query: {
+                ...cleanReleaseCursors(location.query),
+                [ReleasesDrawerFields.RELEASE]: value,
+                [ReleasesDrawerFields.RELEASE_PROJECT_ID]: dataRow.project_id,
+              },
+            }}
           >
             <ProjectBadge project={dataRow.project} disableLink hideName />
             <TextOverflow>{formatVersion(value)}</TextOverflow>
@@ -210,15 +198,7 @@ export function ReleasesDrawerTable({
         </CellWrapper>
       );
     },
-    [
-      organization,
-      location,
-      navigate,
-      onMouseOutRelease,
-      onMouseOverRelease,
-      releaseDrawerSource,
-      theme,
-    ]
+    [organization, location, navigate, onMouseOutRelease, onMouseOverRelease, theme]
   );
 
   const tableEmptyMessage = (

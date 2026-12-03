@@ -1,8 +1,10 @@
+import functools
 import logging
-from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta, timezone
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future
+from datetime import datetime, timedelta
 from types import ModuleType
-from typing import Any, cast
+from typing import Any
 
 import sentry_sdk
 from django.db import connections
@@ -16,6 +18,14 @@ from sentry import features, quotas
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_BROWNOUT_KEY,
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+    LEGACY_DATASETS_GONE_RESPONSE,
+    legacy_dataset_metric_attributes,
+    requests_legacy_dataset,
+)
 from sentry.api.endpoints.organization_events_stats import SENTRY_BACKEND_REFERRERS
 from sentry.api.endpoints.timeseries import (
     EMPTY_STATS_RESPONSE,
@@ -27,9 +37,21 @@ from sentry.api.endpoints.timeseries import (
     StatsResponse,
     TimeSeries,
 )
+from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.ingestion_delay import (
     get_ingestion_delay_status,
     serialize_ingestion_status,
+)
+from sentry.api.helpers.timeseries_cache import (
+    DASHBOARD_TIMESERIES_REFERRER_PREFIX,
+    TimeseriesCache,
+    add_cache_time_filter,
+    is_dashboard_chart_referrer,
+    read_timeseries_cache,
+    read_top_events_cache,
+    store_complete_through,
+    update_result_with_cache,
+    update_top_events_result_with_cache,
 )
 from sentry.api.helpers.timeseries_transformations import Transformation, get_transformations
 from sentry.api.utils import handle_query_errors
@@ -37,18 +59,20 @@ from sentry.apidocs import constants as api_constants
 from sentry.apidocs.examples.discover_performance_examples import DiscoverAndPerformanceExamples
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams, VisibilityParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.cache import default_cache
 from sentry.constants import MAX_TOP_EVENTS
+from sentry.discover.arithmetic import is_equation
 from sentry.explore.models import ExploreSavedFormula, ExploreSavedQueryDataset
 from sentry.ingestion_delay.status import IngestionDelayStatus
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.search.eap.preprod_size.config import PreprodSizeSearchResolverConfig
+from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.trace_metrics.config import (
     TraceMetricsSearchResolverConfig,
     get_trace_metric_from_request,
 )
 from sentry.search.eap.types import AdditionalQueries, SearchResolverConfig
+from sentry.search.events import fields
 from sentry.search.events.types import SnubaParams
 from sentry.snuba import (
     discover,
@@ -97,9 +121,6 @@ DATASET_TO_FORMULA_DATASET = {
 
 logger = logging.getLogger(__name__)
 
-# Dashboard line/area/bar widgets use this prefix.
-_DASHBOARD_TIMESERIES_REFERRER_PREFIX = "api.dashboards.widget."
-
 
 def record_dashboard_timeseries_result_size(
     referrer: str,
@@ -112,11 +133,7 @@ def record_dashboard_timeseries_result_size(
     of this payload.
     """
     try:
-        if (
-            not referrer.startswith(_DASHBOARD_TIMESERIES_REFERRER_PREFIX)
-            or "-chart" not in referrer
-            or referrer.endswith(".row")
-        ):
+        if not is_dashboard_chart_referrer(referrer):
             return
         sentry_sdk.metrics.distribution(
             "events.timeseries.dashboard_widget.result_bytes",
@@ -124,9 +141,9 @@ def record_dashboard_timeseries_result_size(
             unit="byte",
             attributes={
                 "dataset": dataset_label,
-                "widget": referrer.removeprefix(_DASHBOARD_TIMESERIES_REFERRER_PREFIX).split(
-                    ".", 1
-                )[0],
+                "widget": referrer.removeprefix(DASHBOARD_TIMESERIES_REFERRER_PREFIX).split(".", 1)[
+                    0
+                ],
             },
         )
     except Exception:
@@ -134,12 +151,6 @@ def record_dashboard_timeseries_result_size(
 
 
 INGESTION_DELAY_TIMEOUT = 1.0  # p99 returns in less than 1 second
-INCREMENTAL_CACHE_KEY = "timeseries:{dataset_label}:{query_string}:{columns}:{rollup}:{projects}"
-# chosen arbitrarily, can tune later
-INCREMENTAL_CACHE_TTL = int(timedelta(hours=24).total_seconds())
-# We can only store 50mb in cache, a timestamp & 1 aggregate is about 52 bytes, s o the actual max is closer to one
-# million, doing 500k so we have room to grow
-MAX_CACHE_LENGTH = 500_000
 
 
 def _get_ingestion_delay_status_in_thread(
@@ -152,107 +163,22 @@ def _get_ingestion_delay_status_in_thread(
             connections.close_all()
 
 
+def _wait_for_ingestion_delay_status(
+    ingestion_delay_future: Future[IngestionDelayStatus | None],
+) -> IngestionDelayStatus | None:
+    """Wait for the background ingestion delay lookup. It is non-critical, so failures return None."""
+    try:
+        return ingestion_delay_future.result(timeout=INGESTION_DELAY_TIMEOUT)
+    except Exception:
+        logger.warning("Failed to fetch ingestion delay status", exc_info=True)
+        return None
+
+
 def null_zero(value: float) -> float | None:
     if value == 0:
         return None
     else:
         return value
-
-
-def cache_candidate(
-    dataset: Any,
-    snuba_params: SnubaParams,
-    query: str,
-    query_columns: list[str],
-    rollup: int,
-    top_events: int,
-    comparison_delta: timedelta | None,
-) -> bool:
-    """Check if this query is a good candidate for caching
-
-    We're starting very conservatively so we only want to cache the homepage query for the explore page basically
-    We want to go off the shape of the query since it can be made throughout the application
-    """
-    if (
-        dataset == Spans
-        and query == ""
-        and query_columns == ["count(span.duration)"]
-        and rollup in [1800, 10_800]
-        and top_events == 0
-        and comparison_delta is None
-    ):
-        return True
-    return False
-
-
-def create_cache_key(
-    dataset: Any, snuba_params: SnubaParams, query: str, query_columns: list[str], rollup: int
-) -> str:
-    """Create a cache key, currently this assumes we're only caching the home page query on explore"""
-    return INCREMENTAL_CACHE_KEY.format(
-        dataset_label=type(dataset).__name__,
-        query_string=query,
-        columns=",".join(query_columns),
-        rollup=rollup,
-        projects=",".join([str(pid) for pid in snuba_params.project_ids]),
-    )
-
-
-def update_result_with_cache(
-    cache_key: str,
-    cached: Any,
-    result: Any,
-    cached_timestamps: list[int] | None,
-    snuba_params: SnubaParams,
-    axis: str,
-    merge_from: int | None = None,
-) -> None:
-    final_result = []
-    to_update = {}
-    if cached and cached_timestamps:
-        for row in result.data["data"]:
-            # The RPC still returns the full metadata window. Buckets before the
-            # cache filter are zerofilled and must not replace stored counts.
-            if merge_from is not None and row["time"] < merge_from:
-                continue
-            if row["time"] in cached_timestamps:
-                to_update[row["time"]] = row
-            else:
-                cached.append(row)
-    else:
-        cached = result.data["data"]
-
-    processed = result.data["processed_timeseries"]
-    for row, sample_count, sampling_rate, confidence in zip(
-        result.data["data"],
-        processed.sample_count,
-        processed.sampling_rate,
-        processed.confidence,
-    ):
-        label = next(key for key in sample_count if key != "time")
-        row["sampleCount"] = sample_count.get(label)
-        row["sampleRate"] = sampling_rate.get(label)
-        row["confidence"] = confidence.get(label)
-
-    for index, row in enumerate(cached):
-        if row["time"] in to_update:
-            cached[index].update(to_update[row["time"]])
-    for row in cached:
-        if snuba_params.start_date.timestamp() <= row["time"] <= snuba_params.end_date.timestamp():
-            final_result.append(row)
-    processed.sample_count = [
-        {"time": row["time"], axis: row.get("sampleCount")} for row in final_result
-    ]
-    processed.sampling_rate = [
-        {"time": row["time"], axis: row.get("sampleRate")} for row in final_result
-    ]
-    processed.confidence = [
-        {"time": row["time"], axis: row.get("confidence")} for row in final_result
-    ]
-    if len(cached) > MAX_CACHE_LENGTH:
-        cached = cached[MAX_CACHE_LENGTH:]
-    default_cache.set(cache_key, cached, timeout=INCREMENTAL_CACHE_TTL)
-    result.data["data"] = final_result
 
 
 @extend_schema(tags=["Explore"])
@@ -333,8 +259,16 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             ),
             400: OpenApiResponse(description="Invalid Query"),
             404: api_constants.RESPONSE_NOT_FOUND,
+            410: LEGACY_DATASETS_GONE_RESPONSE,
         },
         examples=DiscoverAndPerformanceExamples.QUERY_TIMESERIES,
+    )
+    @deprecated(
+        LEGACY_DATASETS_DEPRECATION_DATE,
+        key=LEGACY_DATASETS_BROWNOUT_KEY,
+        applies_to=requests_legacy_dataset,
+        gone_message=LEGACY_DATASETS_GONE_MESSAGE,
+        metric_attributes=legacy_dataset_metric_attributes,
     )
     def get(self, request: Request, organization: Organization) -> Response[StatsResponse]:
         """
@@ -411,7 +345,13 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             self.validate_comparison_delta(comparison_delta, snuba_params, organization)
             rollup = self.get_rollup(request, snuba_params, top_events, use_rpc)
             snuba_params.granularity_secs = rollup
+            query_range = (snuba_params.start_date, snuba_params.end_date)
             axes = request.GET.getlist("yAxis", ["count()"])
+            for axis in axes:
+                if not (is_equation(axis) or fields.is_function(axis)):
+                    raise ParseError(
+                        detail=f"Invalid yAxis '{axis}': expected a function or equation"
+                    )
             include_measured_ingestion_delay_metadata = features.has(
                 "organizations:measured-ingestion-delay-metadata",
                 organization,
@@ -427,6 +367,15 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     and issubclass(dataset, RPCBase)
                     else None
                 )
+                # Memoized so the cache write and the response share one wait and one answer,
+                # even when the lookup times out.
+                wait_for_ingestion_delay = (
+                    functools.cache(
+                        functools.partial(_wait_for_ingestion_delay_status, ingestion_delay_future)
+                    )
+                    if ingestion_delay_future is not None
+                    else None
+                )
                 events_stats = self.get_event_stats(
                     request,
                     organization,
@@ -439,16 +388,11 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     comparison_delta,
                     additional_queries,
                     transformations,
+                    wait_for_ingestion_delay,
                 )
-                ingestion_delay_status = None
-                if ingestion_delay_future is not None:
-                    # Ingestion delay is non-critical, so don't fail the request if it fails.
-                    try:
-                        ingestion_delay_status = ingestion_delay_future.result(
-                            timeout=INGESTION_DELAY_TIMEOUT
-                        )
-                    except Exception:
-                        logger.warning("Failed to fetch ingestion delay status", exc_info=True)
+                ingestion_delay_status = (
+                    wait_for_ingestion_delay() if wait_for_ingestion_delay is not None else None
+                )
             finally:
                 pool.shutdown(wait=False)
             return Response(
@@ -459,6 +403,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                     rollup,
                     dataset,
                     organization,
+                    query_range,
                     ingestion_delay_status,
                 ),
                 status=200,
@@ -466,9 +411,10 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
 
     def get_rpc_config(
         self, dataset: Any, request: Request, organization: Organization
-    ) -> SearchResolverConfig:
+    ) -> SearchResolverConfig | None:
+        """The resolver config for an RPC dataset, or None for any other dataset."""
         if dataset not in RPC_DATASETS:
-            raise NotImplementedError
+            return None
 
         extrapolation_mode = self.get_extrapolation_mode(request)
         disable_aggregate_extrapolation = (
@@ -534,6 +480,159 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                 saved_formulas=saved_formulas if dataset in [Spans, OurLogs] else None,
             )
 
+    def get_top_events_series(
+        self,
+        *,
+        request: Request,
+        organization: Organization,
+        top_events: int,
+        dataset: Any,
+        query_columns: list[str],
+        query: str,
+        snuba_params: SnubaParams,
+        rollup: int,
+        additional_queries: AdditionalQueries,
+        rpc_config: SearchResolverConfig | None,
+        transformations: Mapping[int, Sequence[Transformation]] | None,
+        wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None,
+        referrer: str,
+        query_source: QuerySource,
+        include_other: bool,
+        loaded_cache: TimeseriesCache,
+    ) -> SnubaTSResult | dict[str, SnubaTSResult]:
+        raw_groupby = self.get_field_list(organization, request, param_name="groupBy")
+        raw_orderby = self.get_orderby(request)
+        groupby_equations = self.get_equation_list(organization, request, param_name="groupBy")
+        if len(raw_groupby) == 0:
+            raise ParseError("groupBy is a required parameter when doing topEvents")
+        if "timestamp" in raw_groupby:
+            raise ParseError("Cannot group by timestamp")
+        if raw_orderby:
+            if "timestamp" in [col.strip("-") for col in raw_orderby]:
+                raise ParseError("Cannot order by timestamp")
+        if rpc_config is not None:
+            top_events_data = dataset.run_top_events_table_query(
+                params=snuba_params,
+                query_string=query,
+                y_axes=query_columns,
+                raw_groupby=raw_groupby,
+                orderby=raw_orderby,
+                limit=top_events,
+                referrer=referrer,
+                config=rpc_config,
+                sampling_mode=snuba_params.sampling_mode,
+                equations=groupby_equations,
+                additional_queries=additional_queries,
+            )
+            series_caches, filter_start = read_top_events_cache(
+                loaded_cache,
+                top_events_data,
+                raw_groupby,
+                include_other,
+                snuba_params,
+                rollup,
+            )
+            timeseries_query = query
+            if filter_start is not None:
+                timeseries_query = add_cache_time_filter(query, filter_start)
+            top_events_result = dataset.run_top_events_timeseries_query(
+                params=snuba_params,
+                query_string=query,
+                y_axes=query_columns,
+                raw_groupby=raw_groupby,
+                orderby=raw_orderby,
+                limit=top_events,
+                include_other=include_other,
+                referrer=referrer,
+                config=rpc_config,
+                sampling_mode=snuba_params.sampling_mode,
+                equations=groupby_equations,
+                additional_queries=additional_queries,
+                transformations=transformations,
+                top_events=top_events_data,
+                timeseries_query_string=timeseries_query,
+            )
+            top_events_result = update_top_events_result_with_cache(
+                series_caches, top_events_result, snuba_params, query_columns, rpc_config
+            )
+            store_complete_through(series_caches.values(), wait_for_ingestion_delay)
+            return top_events_result
+        else:
+            return dataset.top_events_timeseries(
+                timeseries_columns=query_columns,
+                selected_columns=raw_groupby,
+                equations=self.get_equation_list(organization, request),
+                user_query=query,
+                snuba_params=snuba_params,
+                orderby=raw_orderby,
+                rollup=rollup,
+                limit=top_events,
+                organization=organization,
+                referrer=referrer + ".find-topn",
+                allow_empty=False,
+                zerofill_results=True,
+                include_other=include_other,
+                query_source=query_source,
+                transform_alias_to_input_format=True,
+                fallback_to_transactions=True,
+            )
+
+    def get_single_series(
+        self,
+        *,
+        dataset: Any,
+        query_columns: list[str],
+        query: str,
+        snuba_params: SnubaParams,
+        rollup: int,
+        comparison_delta: timedelta | None,
+        additional_queries: AdditionalQueries,
+        rpc_config: SearchResolverConfig | None,
+        transformations: Mapping[int, Sequence[Transformation]] | None,
+        wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None,
+        referrer: str,
+        query_source: QuerySource,
+        allow_metric_aggregates: bool,
+        dataset_label: str,
+        loaded_cache: TimeseriesCache,
+        search_resolver: SearchResolver | None,
+    ) -> SnubaTSResult:
+        if rpc_config is not None:
+            timeseries_query = query
+            if loaded_cache.candidate and loaded_cache.filter_start is not None:
+                timeseries_query = add_cache_time_filter(query, loaded_cache.filter_start)
+            result = dataset.run_timeseries_query(
+                params=snuba_params,
+                query_string=timeseries_query,
+                y_axes=query_columns,
+                referrer=referrer,
+                config=rpc_config,
+                sampling_mode=snuba_params.sampling_mode,
+                comparison_delta=comparison_delta,
+                additional_queries=additional_queries,
+                transformations=transformations,
+                search_resolver=search_resolver,
+            )
+            update_result_with_cache(loaded_cache, result, snuba_params)
+            store_complete_through([loaded_cache], wait_for_ingestion_delay)
+            record_dashboard_timeseries_result_size(referrer, dataset_label, result)
+            return result
+        else:
+            return dataset.timeseries_query(
+                selected_columns=query_columns,
+                query=query,
+                snuba_params=snuba_params,
+                rollup=rollup,
+                referrer=referrer,
+                zerofill_results=True,
+                comparison_delta=comparison_delta,
+                allow_metric_aggregates=allow_metric_aggregates,
+                has_metrics=True,
+                query_source=query_source,
+                fallback_to_transactions=True,
+                transform_alias_to_input_format=True,
+            )
+
     def get_event_stats(
         self,
         request: Request,
@@ -547,6 +646,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         comparison_delta: timedelta | None,
         additional_queries: AdditionalQueries,
         transformations: Mapping[int, Sequence[Transformation]] | None = None,
+        wait_for_ingestion_delay: Callable[[], IngestionDelayStatus | None] | None = None,
     ) -> SnubaTSResult | dict[str, SnubaTSResult]:
         allow_metric_aggregates = request.GET.get("preventMetricAggregates") != "1"
         include_other = request.GET.get("excludeOther") != "1"
@@ -596,142 +696,72 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         )
         # skipCache only applies while incremental caching is enabled.
         skip_cache = incremental_loading and request.GET.get("skipCache") == "1"
-        is_cache_candidate = False
-        cache_filter_start = None
-        cache_merge_from = None
-        if incremental_loading and not skip_cache:
-            with traces.start_span("get_cache") as span:
-                if is_cache_candidate := cache_candidate(
-                    dataset,
-                    snuba_params,
-                    query,
-                    query_columns,
-                    rollup,
-                    top_events,
-                    comparison_delta,
-                ):
-                    cached_timestamps = None
-                    cache_key = create_cache_key(
-                        dataset, snuba_params, query, query_columns, rollup
-                    )
-                    if cached := default_cache.get(cache_key):
-                        cached_rows = cast(Sequence[Mapping[str, int]], cached)
-                        cached_timestamps = sorted(row["time"] for row in cached_rows)
-                        # Don't use the cache if we haven't queried the start before
-                        # If this works well we can fork two queries in the future but keeping it simple for now
-                        if cached_timestamps[0] > snuba_params.start_date.timestamp():
-                            span.set_attribute("query.invalid_cache_reason", "missing_start")
-                            span.set_attribute("query.truncated", "None")
-                            is_cache_candidate = False
-                        # Re-read the last 3 buckets through a query filter. Leave the
-                        # metadata range alone so Snuba keeps the same storage tier.
-                        elif len(cached_timestamps) > 3:
-                            cache_merge_from = cached_timestamps[-3]
-                            cache_filter_start = datetime.fromtimestamp(
-                                cache_merge_from, tz=timezone.utc
-                            ).strftime("%Y-%m-%dT%H:%M:%SZ")
-                            span.set_attribute("query.truncated", "by_cache")
-                        else:
-                            span.set_attribute("query.truncated", "None")
-                    else:
-                        span.set_attribute("query.cache_hit", "missing")
-                else:
-                    span.set_attribute("query.invalid_cache_reason", "non_candidate")
+        loaded_cache = read_timeseries_cache(
+            enabled=incremental_loading and not skip_cache,
+            request=request,
+            dataset=dataset,
+            rollup=rollup,
+            top_events=top_events,
+            comparison_delta=comparison_delta,
+            snuba_params=snuba_params,
+            additional_queries=additional_queries,
+        )
+        rpc_config = self.get_rpc_config(dataset, request, organization)
+        search_resolver = None
+        if loaded_cache.candidate and rpc_config is not None:
+            # update_timestamps rounds start and end on the params it is given.
+            params = snuba_params.copy()
+            search_resolver = dataset.get_resolver(params, rpc_config)
+            _, _, _, externally_scoped = dataset.get_timeseries_query(
+                search_resolver=search_resolver,
+                params=params,
+                query_string=query,
+                y_axes=query_columns,
+                groupby=[],
+                referrer=referrer,
+                sampling_mode=snuba_params.sampling_mode,
+                additional_queries=additional_queries,
+            )
+            loaded_cache.candidate = loaded_cache.candidate and not externally_scoped
 
         if top_events > 0:
-            raw_groupby = self.get_field_list(organization, request, param_name="groupBy")
-            raw_orderby = self.get_orderby(request)
-            if len(raw_groupby) == 0:
-                raise ParseError("groupBy is a required parameter when doing topEvents")
-            if "timestamp" in raw_groupby:
-                raise ParseError("Cannot group by timestamp")
-            if raw_orderby:
-                if "timestamp" in [col.strip("-") for col in raw_orderby]:
-                    raise ParseError("Cannot order by timestamp")
-            if dataset in RPC_DATASETS:
-                rpc_top_events = dataset.run_top_events_timeseries_query(
-                    params=snuba_params,
-                    query_string=query,
-                    y_axes=query_columns,
-                    raw_groupby=raw_groupby,
-                    orderby=self.get_orderby(request),
-                    limit=top_events,
-                    include_other=include_other,
-                    referrer=referrer,
-                    config=self.get_rpc_config(dataset, request, organization),
-                    sampling_mode=snuba_params.sampling_mode,
-                    equations=self.get_equation_list(organization, request, param_name="groupBy"),
-                    additional_queries=additional_queries,
-                    transformations=transformations,
-                )
-                return rpc_top_events
-            return dataset.top_events_timeseries(
-                timeseries_columns=query_columns,
-                selected_columns=raw_groupby,
-                equations=self.get_equation_list(organization, request),
-                user_query=query,
-                snuba_params=snuba_params,
-                orderby=self.get_orderby(request),
-                rollup=rollup,
-                limit=top_events,
+            return self.get_top_events_series(
+                request=request,
                 organization=organization,
-                referrer=referrer + ".find-topn",
-                allow_empty=False,
-                zerofill_results=True,
-                include_other=include_other,
-                query_source=query_source,
-                transform_alias_to_input_format=True,
-                fallback_to_transactions=True,
-            )
-
-        if dataset in RPC_DATASETS:
-            timeseries_query = query
-            if cache_filter_start is not None:
-                if query:
-                    timeseries_query = f"{query} timestamp:>={cache_filter_start}"
-                else:
-                    timeseries_query = f"timestamp:>={cache_filter_start}"
-            result = dataset.run_timeseries_query(
-                params=snuba_params,
-                query_string=timeseries_query,
-                y_axes=query_columns,
+                top_events=top_events,
+                dataset=dataset,
+                query_columns=query_columns,
+                query=query,
+                snuba_params=snuba_params,
+                rollup=rollup,
+                additional_queries=additional_queries,
+                rpc_config=rpc_config,
+                transformations=transformations,
+                wait_for_ingestion_delay=wait_for_ingestion_delay,
                 referrer=referrer,
-                config=self.get_rpc_config(dataset, request, organization),
-                sampling_mode=snuba_params.sampling_mode,
+                query_source=query_source,
+                include_other=include_other,
+                loaded_cache=loaded_cache,
+            )
+        else:
+            return self.get_single_series(
+                dataset=dataset,
+                query_columns=query_columns,
+                query=query,
+                snuba_params=snuba_params,
+                rollup=rollup,
                 comparison_delta=comparison_delta,
                 additional_queries=additional_queries,
+                rpc_config=rpc_config,
                 transformations=transformations,
+                wait_for_ingestion_delay=wait_for_ingestion_delay,
+                referrer=referrer,
+                query_source=query_source,
+                allow_metric_aggregates=allow_metric_aggregates,
+                dataset_label=dataset_label,
+                loaded_cache=loaded_cache,
+                search_resolver=search_resolver,
             )
-            if incremental_loading and not skip_cache and is_cache_candidate:
-                with traces.start_span("set_cache"):
-                    # Query columns 0 is fine here since we only have 1 cache candidate right now
-                    update_result_with_cache(
-                        cache_key,
-                        cached,
-                        result,
-                        cached_timestamps,
-                        snuba_params,
-                        query_columns[0],
-                        merge_from=cache_merge_from,
-                    )
-            else:
-                record_dashboard_timeseries_result_size(referrer, dataset_label, result)
-            return result
-
-        return dataset.timeseries_query(
-            selected_columns=query_columns,
-            query=query,
-            snuba_params=snuba_params,
-            rollup=rollup,
-            referrer=referrer,
-            zerofill_results=True,
-            comparison_delta=comparison_delta,
-            allow_metric_aggregates=allow_metric_aggregates,
-            has_metrics=True,
-            query_source=query_source,
-            fallback_to_transactions=True,
-            transform_alias_to_input_format=True,
-        )
 
     def serialize_stats_data(
         self,
@@ -741,6 +771,7 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
         rollup: int,
         dataset: ModuleType,
         organization: Organization,
+        query_range: tuple[datetime, datetime],
         ingestion_delay_status: IngestionDelayStatus | None = None,
     ) -> StatsResponse:
         # We need the current timestamp for the Ingestion Delay incomplete reason
@@ -762,6 +793,15 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
                         debug_info[key] = keyed_result.data["meta"]["debug_info"]
             # ignore typing here cause we don't want the openapi docs to include debug_info
             stats_meta["debug_info"] = debug_info  #  type: ignore[typeddict-unknown-key]
+        if isinstance(result, SnubaTSResult) and "is_cached" in result.data:
+            stats_meta["isCached"] = bool(result.data["is_cached"])
+        elif isinstance(result, dict) and any(
+            "is_cached" in series.data for series in result.values()
+        ):
+            # Top events series share a query so they should be cached together
+            stats_meta["isCached"] = all(
+                series.data.get("is_cached", False) for series in result.values()
+            )
         if ingestion_delay_status is not None:
             stats_meta["ingestion"] = serialize_ingestion_status(ingestion_delay_status)
             if ingestion_delay_status.complete_through is not None:
@@ -774,6 +814,8 @@ class OrganizationEventsTimeseriesEndpoint(OrganizationEventsEndpointBase):
             retention_start=now - timedelta(days=retention_days).total_seconds()
             if retention_days
             else None,
+            query_start=query_range[0].timestamp(),
+            query_end=query_range[1].timestamp(),
         )
 
         response = StatsResponse(

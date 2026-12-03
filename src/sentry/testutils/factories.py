@@ -53,7 +53,7 @@ from sentry.explore.models import (
     ParamItemTypes,
 )
 from sentry.grouping.grouptype import ErrorGroupType
-from sentry.hybridcloud.models.outbox import CellOutbox, outbox_context
+from sentry.hybridcloud.models.outbox import CellOutbox, ControlOutbox, outbox_context
 from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.incidents.grouptype import MetricIssue
@@ -98,6 +98,7 @@ from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.grouptype import get_group_type_by_type_id
 from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.issues.models.groupderiveddata import GroupDerivedData
+from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
 from sentry.models.activity import Activity
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apidevicecode import ApiDeviceCode
@@ -668,6 +669,9 @@ class Factories:
 
         om = OrganizationMember.objects.create(**kwargs)
 
+        if user_id is not None:
+            Factories._drain_user_outboxes(user_id)
+
         if team_roles:
             for team, role in team_roles:
                 Factories.create_team_membership(team=team, member=om, role=role)
@@ -701,15 +705,32 @@ class Factories:
         role: str | None = None,
     ) -> OrganizationMemberTeam:
         if member is None:
+            if user is not None:
+                user_id = user.id
+            else:
+                user_id = None
             member, created = OrganizationMember.objects.get_or_create(
-                user_id=user.id if user else None,
+                user_id=user_id,
                 organization=team.organization,
                 defaults={"role": "member"},
             )
+            if created and member.user_id is not None:
+                Factories._drain_user_outboxes(member.user_id)
 
         return OrganizationMemberTeam.objects.create(
             team=team, organizationmember=member, is_active=True, role=role
         )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def _drain_user_outboxes(user_id: int) -> None:
+        # A new member's row on the cell lacks its user's details until these outboxes drain
+        pending_user_outboxes = ControlOutbox.objects.filter(
+            shard_scope=OutboxScope.USER_SCOPE, shard_identifier=user_id
+        )
+        outbox_per_cell = {outbox.cell_name: outbox for outbox in pending_user_outboxes}
+        for outbox in outbox_per_cell.values():
+            outbox.drain_shard()
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)
@@ -1644,6 +1665,27 @@ class Factories:
             user_id=user_id,
             team=team,
             **kwargs,
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_issue_merge_operation(
+        project: Project, source_group_ids: list[int], destination_group_id: int, **kwargs: Any
+    ) -> IssueMergeOperation:
+        return IssueMergeOperation.objects.create(
+            project=project,
+            source_group_ids=source_group_ids,
+            destination_group_id=destination_group_id,
+            **kwargs,
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_issue_unmerge_operation(
+        project: Project, source_group_id: int, group_hashes: list[str], **kwargs: Any
+    ) -> IssueUnmergeOperation:
+        return IssueUnmergeOperation.objects.create(
+            project=project, source_group_id=source_group_id, group_hashes=group_hashes, **kwargs
         )
 
     @staticmethod

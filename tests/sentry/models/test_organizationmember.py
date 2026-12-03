@@ -413,7 +413,12 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
             member = self.create_member(
                 organization=self.organization, role=role.id, email=f"{role.id}@example.com"
             )
-            assert "dashboard:read" not in member.get_scopes()
+            assert {
+                "dashboard:read",
+                "dashboard:write",
+                "saved_query:read",
+                "saved_query:write",
+            } <= member.get_scopes()
 
     @with_feature("organizations:granular-permission-scopes")
     def test_scopes_with_granular_permission_scopes(self) -> None:

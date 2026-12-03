@@ -75,3 +75,38 @@ export function registerLLMContext<P>(
 
   return LLMContextWrapper;
 }
+
+/**
+ * Hook form of `registerLLMContext`, for a node that exists only some of the
+ * time, such as the rows selected in a table. Registers a `nodeType` node under
+ * the nearest parent node while `data` is defined, and removes it once `data`
+ * is undefined or the caller unmounts. Returns the node's id while registered.
+ *
+ *   useRegisterLLMContext('selection', anySelected ? {selectedCount} : undefined);
+ */
+export function useRegisterLLMContext(
+  nodeType: LLMContextNodeType,
+  data: unknown
+): string | undefined {
+  const ctx = useLLMContextRegistry();
+  const parentNodeId = useContext(LLMNodeContext);
+  const ownNodeId = useId();
+  const isRegistered = data !== undefined;
+  const serialized = isRegistered ? JSON.stringify(data) : undefined;
+
+  useEffect(() => {
+    if (!isRegistered) {
+      return;
+    }
+    ctx.registerNode(ownNodeId, nodeType, parentNodeId);
+    return () => ctx.unregisterNode(ownNodeId);
+  }, [ctx, ownNodeId, nodeType, parentNodeId, isRegistered]);
+
+  useEffect(() => {
+    if (serialized !== undefined) {
+      ctx.updateNodeData(ownNodeId, JSON.parse(serialized));
+    }
+  }, [ctx, ownNodeId, serialized]);
+
+  return isRegistered ? ownNodeId : undefined;
+}

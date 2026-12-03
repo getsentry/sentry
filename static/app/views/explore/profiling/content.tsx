@@ -191,7 +191,11 @@ function ProfilingContentInner() {
                     </Grid>
                   )}
                   <Stack gap="lg">
-                    <Tabs value={tab} onChange={onTabChange}>
+                    <Tabs
+                      aria-label={t('Profiling views')}
+                      value={tab}
+                      onChange={onTabChange}
+                    >
                       {({TabList}) => (
                         <TabList>
                           <TabList.Item key="transactions">

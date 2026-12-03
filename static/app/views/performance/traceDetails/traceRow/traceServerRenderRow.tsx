@@ -30,7 +30,6 @@ export function TraceServerRenderRow(props: TraceRowProps<ServerRenderNode>) {
       <div
         className="TraceLeftColumn"
         ref={props.registerListColumnRef}
-        // oxlint-disable-next-line react/refs
         onDoubleClick={props.onRowDoubleClick}
       >
         <div className="TraceLeftColumnInner" style={props.listColumnStyle}>

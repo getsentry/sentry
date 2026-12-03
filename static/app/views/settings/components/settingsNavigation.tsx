@@ -28,6 +28,7 @@ import {useOrganizations} from 'sentry/utils/useOrganizations';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
+import {useSecondaryNavigationPreview} from 'sentry/views/navigation/secondary/preview';
 import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 import {getSettingsScopeTitle} from 'sentry/views/settings/settingsScope';
 import type {NavigationProps, NavigationSection} from 'sentry/views/settings/types';
@@ -35,7 +36,7 @@ import {useSettingsProjectSwitchTemplate} from 'sentry/views/settings/useSetting
 import {useSettingsScope} from 'sentry/views/settings/useSettingsScope';
 import {useSettingsV3} from 'sentry/views/settings/useSettingsV3';
 
-import {SettingsNavigationGroup} from './settingsNavigationGroup';
+import {isItemVisible, SettingsNavigationGroup} from './settingsNavigationGroup';
 
 type Props = NavigationProps & {
   /**
@@ -58,22 +59,46 @@ export function SettingsNavigation({
   hooks,
   ...otherProps
 }: Props) {
+  const isPreview = useSecondaryNavigationPreview() !== null;
   const navWithHooks = navigationObjects.concat(hookConfigs);
+  const hookElements = hooks.map((Hook, i) => cloneElement(Hook, {key: `hook-${i}`}));
 
   return (
     <ErrorBoundary customComponent={null}>
       <SecondaryNavigation.Header>
         <SettingsNavigationHeader />
       </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
-        {navWithHooks.map((config, index) => (
-          <Fragment key={config.name}>
-            {index > 0 && <SecondaryNavigation.Separator />}
-            <SettingsNavigationGroup {...otherProps} {...config} />
-          </Fragment>
-        ))}
-        {hooks.map((Hook, i) => cloneElement(Hook, {key: `hook-${i}`}))}
-      </SecondaryNavigation.Body>
+      {isPreview ? (
+        <SecondaryNavigation.Body
+          tabs={[
+            // Categories without visible items render nothing, so they get no tab.
+            ...navWithHooks
+              .filter(config =>
+                config.items.some(item => isItemVisible(item, {...otherProps, ...config}))
+              )
+              .map(config => ({
+                id: config.id,
+                label: config.name,
+                content: <SettingsNavigationGroup {...otherProps} {...config} />,
+              })),
+            hookElements.length > 0 && {
+              id: 'settings-additional',
+              label: t('More Settings'),
+              content: hookElements,
+            },
+          ]}
+        />
+      ) : (
+        <SecondaryNavigation.Body>
+          {navWithHooks.map((config, index) => (
+            <Fragment key={config.name}>
+              {index > 0 && <SecondaryNavigation.Separator />}
+              <SettingsNavigationGroup {...otherProps} {...config} />
+            </Fragment>
+          ))}
+          {hookElements}
+        </SecondaryNavigation.Body>
+      )}
     </ErrorBoundary>
   );
 }
@@ -122,7 +147,7 @@ function SettingsProjectSelector() {
       {containerProps => (
         <CompactSelect
           {...containerProps}
-          size="md"
+          size="sm"
           position="bottom-start"
           // Same max width as the environment page filter menu
           menuWidth="24em"
