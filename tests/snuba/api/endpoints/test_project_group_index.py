@@ -1173,6 +1173,21 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert response.data["statusDetails"]["ignoreUntil"] == snooze.until
         assert response.data["statusDetails"]["actor"]["id"] == str(self.user.id)
 
+    def test_snooze_repeated_short_id(self) -> None:
+        group = self.create_group(status=GroupStatus.RESOLVED, times_seen=1)
+
+        self.login_as(user=self.user)
+
+        short_id = group.qualified_short_id
+        url = f"{self.path}?id={short_id}&id={short_id}"
+        response = self.client.put(
+            url, data={"status": "ignored", "ignoreCount": 100}, format="json"
+        )
+
+        assert response.status_code == 200
+        snooze = GroupSnooze.objects.get(group=group)
+        assert snooze.count == 100
+
     def test_snooze_user_count(self) -> None:
         for i in range(10):
             event = self.store_event(

@@ -117,7 +117,8 @@ def prepare_ignored(
     status_details: dict[str, Any],
     acting_user: RpcUser | User | None,
 ) -> PreparedIgnore:
-    group_ids = [group.id for group in group_list]
+    groups_by_id = {group.id: group for group in group_list}
+    group_ids = list(groups_by_id)
     ignore_duration = _pop_condition(status_details, "ignoreDuration")
     if ignore_duration is None:
         ignore_duration = _pop_condition(status_details, "snoozeDuration")
@@ -140,7 +141,7 @@ def prepare_ignored(
         actor_id = None
 
     snoozes = []
-    for group in group_list:
+    for group in groups_by_id.values():
         state = {}
         if ignore_count and not ignore_window:
             state["times_seen"] = group.times_seen
