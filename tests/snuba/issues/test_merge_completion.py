@@ -8,12 +8,61 @@ from snuba_sdk import Column, Condition, Function, Op
 from sentry.issues.merge_completion import complete_if_events_moved
 from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
 from sentry.models.grouphash import GroupHash
+from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
+    maintain_issue_merge_and_unmerge_operations,
+    poll_issue_merge_operation,
+)
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.utils.snuba import SnubaError, raw_snql_query
 
 
 class MergeCompletionTest(TestCase, SnubaTestCase):
+    def test_background_polls_revisit_failed_check_and_complete_both_kinds(self) -> None:
+        with freeze_time(before_now(days=2)):
+            moved = self.store_event(data={"message": "on destination"}, project_id=self.project.id)
+        assert moved.group_id
+        source = self.create_group()
+        moved_hash = GroupHash.objects.get(project=self.project, group_id=moved.group_id)
+        merge = self.create_issue_merge_operation(
+            [source.id],
+            moved.group_id,
+            sample_event_ids_by_source={
+                str(source.id): {
+                    "event_id": moved.event_id,
+                    "event_day": moved.datetime.date().isoformat(),
+                }
+            },
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=before_now(hours=26),
+        )
+        unmerge = self.create_issue_unmerge_operation(
+            source.id,
+            [moved_hash.hash],
+            destination_group_id=moved.group_id,
+            status=OperationStatus.RUNNING,
+            step=OperationStep.WAIT_FOR_SNUBA,
+            historical_cutoff=before_now(),
+        )
+        with (
+            patch("sentry.issues.merge_completion.raw_snql_query", side_effect=SnubaError),
+            pytest.raises(SnubaError),
+        ):
+            poll_issue_merge_operation("merge", merge.id, merge.project_id)
+        merge.refresh_from_db()
+        assert merge.status == OperationStatus.RUNNING
+
+        with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
+            maintain_issue_merge_and_unmerge_operations()
+        merge.refresh_from_db()
+        unmerge.refresh_from_db()
+        assert merge.status == OperationStatus.COMPLETE
+        assert unmerge.status == OperationStatus.COMPLETE
+        with patch("sentry.issues.merge_completion.raw_snql_query") as query:
+            poll_issue_merge_operation("merge", merge.id, merge.project_id)
+        query.assert_not_called()
+
     def test_waits_for_sample_from_every_nonempty_source(self) -> None:
         first_source = self.create_group()
         second_source = self.create_group()
@@ -113,16 +162,17 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 assert not complete_if_events_moved(operation)
             query.assert_not_called()
 
-    def test_sample_still_on_source_stays_pending(self) -> None:
+    def test_sample_still_on_source_needs_attention_after_25_hours(self) -> None:
         sample = self.store_event(data={"message": "still on source"}, project_id=self.project.id)
         assert sample.group_id
         destination = self.create_group()
+        cutoff = before_now()
         operation = self.create_issue_merge_operation(
             [sample.group_id],
             destination.id,
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
-            historical_cutoff=before_now(),
+            historical_cutoff=cutoff,
             sample_event_ids_by_source={
                 str(sample.group_id): {
                     "event_id": sample.event_id,
@@ -130,9 +180,17 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 }
             },
         )
-        assert not complete_if_events_moved(operation)
+        with freeze_time(cutoff + timedelta(hours=25, seconds=-1)):
+            poll_issue_merge_operation("merge", operation.id, operation.project_id)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.RUNNING
+        with freeze_time(cutoff + timedelta(hours=25)):
+            poll_issue_merge_operation("merge", operation.id, operation.project_id)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        with patch("sentry.issues.merge_completion.raw_snql_query") as query:
+            poll_issue_merge_operation("merge", operation.id, operation.project_id)
+        query.assert_not_called()
 
     def test_merge_checks_samples_within_org_retention(self) -> None:
         source = self.create_group()
@@ -169,13 +227,14 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         assert remaining.group_id and moved.group_id
         remaining_hash = GroupHash.objects.get(project=self.project, group_id=remaining.group_id)
         moved_hash = GroupHash.objects.get(project=self.project, group_id=moved.group_id)
+        cutoff = before_now()
         operation = self.create_issue_unmerge_operation(
             remaining.group_id,
             [moved_hash.hash, remaining_hash.hash],
             destination_group_id=moved.group_id,
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
-            historical_cutoff=before_now(),
+            historical_cutoff=cutoff,
         )
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
             assert not complete_if_events_moved(operation)
@@ -185,6 +244,10 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         assert not complete_if_events_moved(operation)
         operation.refresh_from_db()
         assert operation.status == OperationStatus.RUNNING
+        with freeze_time(cutoff + timedelta(hours=25)):
+            poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
 
     def test_unmerge_uses_received_time_for_the_cutoff(self) -> None:
         with freeze_time(before_now(days=1)):

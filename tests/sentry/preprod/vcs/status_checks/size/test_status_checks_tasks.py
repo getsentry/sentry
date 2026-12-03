@@ -222,6 +222,42 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
             # Verify no API calls were made due to missing repository integration
             mock_provider.create_status_check.assert_not_called()
 
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_status_changed_webhook_sent_without_github_integration(
+        self, mock_broadcast: MagicMock
+    ) -> None:
+        preprod_artifact = self._create_preprod_artifact()
+
+        create_preprod_status_check_task(preprod_artifact.id)
+
+        mock_broadcast.delay.assert_called_once()
+        call_kwargs = mock_broadcast.delay.call_args.kwargs
+        assert call_kwargs["resource_name"] == "preprod_artifact"
+        assert call_kwargs["event_name"] == "status_changed"
+        assert call_kwargs["organization_id"] == self.organization.id
+        assert call_kwargs["payload"]["buildId"] == str(preprod_artifact.id)
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_status_changed_webhook_not_sent_when_status_checks_disabled(
+        self, mock_broadcast: MagicMock
+    ) -> None:
+        self.project.update_option("sentry:preprod_size_status_checks_enabled", False)
+        preprod_artifact = self._create_preprod_artifact()
+
+        create_preprod_status_check_task(preprod_artifact.id)
+
+        mock_broadcast.delay.assert_not_called()
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_status_changed_webhook_not_sent_without_commit_comparison(
+        self, mock_broadcast: MagicMock
+    ) -> None:
+        preprod_artifact = self._create_preprod_artifact(with_commit_comparison=False)
+
+        create_preprod_status_check_task(preprod_artifact.id)
+
+        mock_broadcast.delay.assert_not_called()
+
     def test_create_preprod_status_check_task_repository_no_integration_id(self) -> None:
         """Test task handles repository with no integration_id and makes no API calls."""
         preprod_artifact = self._create_preprod_artifact()

@@ -157,6 +157,7 @@ class SizeInfoNotRan(BaseModel):
     )
     error_code: int
     error_message: str
+    approval_status: ApprovalStatusLiteral | None = None
 
 
 SizeInfo = Annotated[
@@ -393,7 +394,7 @@ def transform_preprod_artifact_to_build_details(
         base_build_info = create_build_details_app_info(base_artifact)
 
     size_info = to_size_info(size_metrics_list, base_size_metrics_list)
-    if isinstance(size_info, SizeInfoCompleted) and any(
+    if isinstance(size_info, (SizeInfoCompleted, SizeInfoNotRan)) and any(
         a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
         and a.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
         for a in artifact.preprodcomparisonapproval_set.all()

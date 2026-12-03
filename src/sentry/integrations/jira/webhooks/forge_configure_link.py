@@ -8,20 +8,12 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.constants import ObjectStatus
 from sentry.integrations.jira.forge.client import ForgeUserClient
-from sentry.integrations.jira.forge.invocation_token import (
-    ForgeInvocationTokenError,
-    ForgeSigningKeysUnavailableError,
-    jira_cloud_id,
-    verify_forge_request,
-)
+from sentry.integrations.jira.forge.invocation_token import authenticate_forge_request
 from sentry.integrations.jira.views.sentry_installation import build_configure_link
-from sentry.integrations.services.integration import integration_service
-from sentry.integrations.types import IntegrationProviderSlug
 from sentry.shared_integrations.exceptions import ApiError
 
-from .base import JiraWebhookBase
+from .base import JiraForgeWebhookBase
 
 # Sent for invocations with a user in session when the endpoint enables `appUserToken`.
 FORGE_USER_TOKEN_HEADER = "X-Forge-OAuth-User"
@@ -30,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 @control_silo_endpoint
-class JiraForgeConfigureLinkWebhook(JiraWebhookBase):
+class JiraForgeConfigureLinkWebhook(JiraForgeWebhookBase):
     owner = ApiOwner.PROJECT_MANAGEMENT_INTEGRATIONS
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
@@ -42,21 +34,12 @@ class JiraForgeConfigureLinkWebhook(JiraWebhookBase):
     """
 
     def post(self, request: Request, *args: object, **kwargs: object) -> Response:
-        try:
-            invocation = verify_forge_request(request)
-        except ForgeSigningKeysUnavailableError:
-            return self.respond({"detail": "Unable to verify Forge invocation token"}, status=503)
-        except ForgeInvocationTokenError:
-            return self.respond({"detail": "Invalid Forge invocation token"}, status=401)
+        invocation, cloud_id = authenticate_forge_request(request)
 
         # Only a Jira admin may link the site, whichever page they call from. Atlassian
         # doesn't document that its admin pages enforce that, so it's checked below.
         if invocation.principal is None:
             return self.respond({"detail": "No user in session"}, status=403)
-
-        cloud_id = jira_cloud_id(invocation)
-        if cloud_id is None:
-            return self.respond({"detail": "Invalid Forge installation context"}, status=400)
 
         # Asked as the caller, with their own token: checking another user's permissions
         # as the app needs the app itself to be a Jira admin.
@@ -74,16 +57,7 @@ class JiraForgeConfigureLinkWebhook(JiraWebhookBase):
         if not is_admin:
             return self.respond({"detail": "Only Jira admins can connect Sentry"}, status=403)
 
-        integration = integration_service.get_integration(
-            provider=IntegrationProviderSlug.JIRA.value,
-            external_id=cloud_id,
-            status=ObjectStatus.ACTIVE,
-        )
-        # The installation task may not have finished yet. The integration must also belong
-        # to the calling installation, so another trusted app on the same site can't mint
-        # links for it.
-        forge = (integration.metadata.get("forge") or {}) if integration else {}
-        if integration is None or forge.get("installation_id") != invocation.installation_id:
-            return self.respond({"detail": "Installation not found"}, status=404)
+        # The installation task may not have finished yet.
+        integration = self.get_forge_integration(invocation, cloud_id)
 
         return self.respond({"link": build_configure_link(integration.external_id)})
