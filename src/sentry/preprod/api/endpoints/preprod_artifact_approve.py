@@ -4,6 +4,8 @@ import logging
 from datetime import datetime, timezone
 from typing import assert_never
 
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -11,9 +13,19 @@ from sentry import analytics
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import (
-    OrganizationEndpoint,
-    OrganizationReleasePermission,
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_CREATED,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_NOT_FOUND,
+    RESPONSE_SUCCESS,
+)
+from sentry.apidocs.parameters import GlobalParams
+from sentry.apidocs.response_types import (
+    DetailResponse,
+    ValidationErrorResponse,
+    as_validation_errors,
 )
 from sentry.auth.principal import acting_user_id
 from sentry.auth.staff import is_active_staff
@@ -45,22 +57,66 @@ def _sync_vcs(
         assert_never(feature_type)
 
 
+class PreprodArtifactApprovePermission(OrganizationPermission):
+    scope_map = {
+        "POST": ["project:write", "project:admin", "project:releases"],
+    }
+
+
+class PreprodArtifactApproveSerializer(serializers.Serializer[dict[str, str]]):
+    feature_type = serializers.ChoiceField(
+        choices=list(FEATURE_TYPE_MAP),
+        help_text="The check to approve: `size` for Size Analysis or `snapshots` for Snapshots.",
+    )
+
+
+@extend_schema(tags=["Mobile Builds"])
+@extend_schema_view(
+    post=extend_schema(
+        operation_id="approveOrganizationPreprodArtifact",
+        summary="Approve a build's Size Analysis or Snapshot check",
+        description=(
+            "Approve the Size Analysis or Snapshot check of a build and update its status check. "
+            "Returns 201 when the approval is created, 200 when the check is already approved, "
+            "and 400 when the check doesn't need approval."
+        ),
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            OpenApiParameter(
+                name="artifact_id",
+                description="The ID of the build artifact.",
+                required=True,
+                type=str,
+                location="path",
+            ),
+        ],
+        request=PreprodArtifactApproveSerializer,
+        responses={
+            200: RESPONSE_SUCCESS,
+            201: RESPONSE_CREATED,
+            400: RESPONSE_BAD_REQUEST,
+            403: RESPONSE_FORBIDDEN,
+            404: RESPONSE_NOT_FOUND,
+        },
+    )
+)
 @cell_silo_endpoint
 class OrganizationPreprodArtifactApproveEndpoint(OrganizationEndpoint):
     owner = ApiOwner.EMERGE_TOOLS
     publish_status = {
-        "POST": ApiPublishStatus.EXPERIMENTAL,
+        "POST": ApiPublishStatus.PUBLIC,
     }
-    permission_classes = (OrganizationReleasePermission,)
+    idempotent_methods = frozenset()
+    permission_classes = (PreprodArtifactApprovePermission,)
 
-    def post(self, request: Request, organization: Organization, artifact_id: str) -> Response:
-        feature_type_str = request.data.get("feature_type")
-        if feature_type_str not in FEATURE_TYPE_MAP:
-            return Response(
-                {"detail": f"feature_type must be one of: {', '.join(FEATURE_TYPE_MAP.keys())}"},
-                status=400,
-            )
+    def post(
+        self, request: Request, organization: Organization, artifact_id: str
+    ) -> Response[DetailResponse] | Response[ValidationErrorResponse]:
+        serializer = PreprodArtifactApproveSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(as_validation_errors(serializer), status=400)
 
+        feature_type_str = serializer.validated_data["feature_type"]
         feature_type = FEATURE_TYPE_MAP[feature_type_str]
 
         try:
