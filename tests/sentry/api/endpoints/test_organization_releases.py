@@ -264,8 +264,9 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
         other_project = self.create_project(teams=[self.team], organization=self.organization)
         release = self.create_release(version="1", additional_projects=[other_project])
 
-        response = self.get_success_response(self.organization.slug)
-        assert [len(item["projects"]) for item in response.data] == [2]
+        for params in ({}, {"flatten": "0"}, {"flatten": "true"}):
+            response = self.get_success_response(self.organization.slug, **params)
+            assert [len(item["projects"]) for item in response.data] == [2]
 
         response = self.get_success_response(self.organization.slug, flatten="1")
         self.assert_expected_versions(response, [release, release])

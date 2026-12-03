@@ -368,14 +368,14 @@ class ReleaseParams:
         ],
         description="""The order to return releases in. By default, this is `date`.
 - `date`: most recently created first.
-- `build`: highest build number first. Releases without a build number are left out.
-- `semver`: highest semantic version first. Releases whose version is not semver come last.
-- `adoption`: most recently adopted first. Releases that were never adopted come last. A release is returned once for each project and environment it was adopted in, so send one `project` and one `environment` to get each release once.
+- `build`: highest build number first. Only releases with a numeric build number are returned, which needs a version of the form `package@version+build`.
+- `semver`: highest semantic version first. Releases whose version is not semver of the form `package@version` come last.
+- `adoption`: most recently adopted first, never adopted last. A release can be returned more than once unless you send exactly one `project` and one `environment`.
 - `sessions`, `users`: most sessions or users in the last 14 days first.
 - `crash_free_sessions`, `crash_free_users`: highest session or user crash rate in the last 14 days first.
 - `sessions_24h`, `users_24h`: most sessions or users in the last 24 hours first.
 
-The six session-based values only work with `flatten=1`, and return a 400 without it. Releases with no session data in that period come after the ones that have it, most recently created first and once per release. Do not combine a session-based value with `start` and `end`, or `statsPeriod`: the ranking ignores that time window, so releases can be missing from the result or appear twice.""",
+The six session-based values only work with `flatten=1`, and return a 400 without it. They do not return every release. Releases with session data in that period come first, one item per release and project. After them come releases with no session data in the last 90 days, most recently created first, one item per release with all of its projects. A release that has session data in the last 90 days but is not in the ranking is left out, for example when its sessions are older than that period or in another environment. Do not combine a session-based value with `start` and `end`, or `statsPeriod`: the session ranking ignores that time window, so more releases can be left out and some can appear twice.""",
     )
     FLATTEN = OpenApiParameter(
         name="flatten",
@@ -383,7 +383,7 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
         required=False,
         type=str,
         enum=["0", "1"],
-        description="Set to `1` to return one item per release and project instead of one item per release. A release in two projects is then returned twice, each time with a single entry in `projects`. Required by the session-based `sort` values. Only `1` turns it on.",
+        description="Set to `1` to return one item per release and project instead of one item per release. A release in two projects is then returned twice, each time with a single entry in `projects`. Only `1` turns it on. Required by the session-based `sort` values, which do not split every release this way. See `sort`.",
     )
     HEALTH = OpenApiParameter(
         name="health",
