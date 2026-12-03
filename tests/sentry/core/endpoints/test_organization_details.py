@@ -411,6 +411,41 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             == SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
         )
 
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_only_to_linked_projects(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        linked = self.create_project(organization=self.organization, teams=[self.team])
+        unlinked = self.create_project(organization=self.organization, teams=[self.team])
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "project:read"],
+            project_ids=[linked.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 200, response.content
+        projects = {int(project["id"]): project for project in response.data["projects"]}
+        assert projects[linked.id]["hasAccess"] is True
+        assert projects[linked.id]["isMember"] is False
+        assert projects[linked.id]["access"] == ["org:read", "project:read"]
+        assert projects[unlinked.id]["hasAccess"] is False
+        assert projects[unlinked.id]["access"] == []
+        assert [team["hasAccess"] for team in response.data["teams"]] == [False]
+        assert response.data["teams"][0]["access"] == []
+
 
 @cell_silo_test(cells=cells)
 class OrganizationUpdateTest(OrganizationDetailsTestBase):

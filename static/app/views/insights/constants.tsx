@@ -5,8 +5,9 @@ import {FieldKind, FieldValueType, type FieldDefinition} from 'sentry/utils/fiel
 
 import {SpanFields, SpanFunction} from './types';
 
-export const STARFISH_AGGREGATION_FIELDS: Partial<
-  Record<SpanFunction, FieldDefinition & {defaultOutputType: AggregationOutputType}>
+export const STARFISH_AGGREGATION_FIELDS: Record<
+  string,
+  FieldDefinition & {defaultOutputType: AggregationOutputType}
 > = {
   [SpanFunction.EPM]: {
     desc: t('Events per second'),
@@ -74,7 +75,9 @@ export const STARFISH_AGGREGATION_FIELDS: Partial<
     kind: FieldKind.FUNCTION,
     valueType: FieldValueType.NUMBER,
   },
-};
+} satisfies Partial<
+  Record<SpanFunction, FieldDefinition & {defaultOutputType: AggregationOutputType}>
+>;
 
 const RELEASE_FILTERS: FilterKeySection = {
   value: 'release_filters',

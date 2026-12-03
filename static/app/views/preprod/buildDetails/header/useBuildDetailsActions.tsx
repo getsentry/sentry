@@ -109,15 +109,43 @@ export function useBuildDetailsActions({
     rerunStatusChecks();
   };
 
+  const {mutate: approveSize, isPending: isApprovingSize} = useMutation<
+    void,
+    RequestError
+  >({
+    mutationFn: () => {
+      return fetchMutation({
+        url: getApiUrl(
+          '/organizations/$organizationIdOrSlug/preprodartifacts/$artifactId/approve/',
+          {path: {organizationIdOrSlug: organization.slug, artifactId}}
+        ),
+        method: 'POST',
+        data: {feature_type: 'size'},
+      });
+    },
+    onSuccess: () => {
+      toast.success(t('Size approved'));
+    },
+    onError: error => {
+      if (error.status === 403) {
+        handleStaffPermissionError(error.responseJSON?.detail);
+      } else {
+        toast.error(t('Failed to approve size'));
+      }
+    },
+  });
+
   return {
     // State
     isDeletingArtifact,
     isRerunningStatusChecks,
+    isApprovingSize,
 
     // Actions
     handleDeleteArtifact,
     handleRerunAction,
     handleDownloadAction,
     handleRerunStatusChecksAction,
+    approveSize,
   };
 }
