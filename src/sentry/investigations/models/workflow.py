@@ -54,8 +54,7 @@ class WorkflowNodeRun(DefaultFieldsModel):
 @cell_silo_model
 class WorkflowRunEvent(DefaultFieldsModel):
     class Kind(models.TextChoices):
-        NODE_STARTED = "node_started"
-        NODE_STOPPED = "node_stopped"
+        NODE_STATUS_CHANGED = "node_status_changed"
 
     __relocation_scope__ = RelocationScope.Excluded
     run = FlexibleForeignKey(WorkflowRun, related_name="events")

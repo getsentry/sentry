@@ -200,8 +200,8 @@ class WorkflowStorageTest(APITestCase):
         # Signing in as a member cannot grant access to the worker API.
         assert self.client.get(self.url).status_code in (401, 403)
 
-    def test_node_start_and_stop_events_are_written_before_the_post_commit_wakeup(self) -> None:
-        next_node = {**self.leaf, "id": str(uuid4()), "node_id": "next", "status": "ready"}
+    def test_node_status_events_are_written_before_the_post_commit_wakeup(self) -> None:
+        next_node = {**self.leaf, "id": str(uuid4()), "node_id": "next", "status": "pending"}
         self.payload["nodes"].append(next_node)
         assert (
             self.client.post(self.url, self.payload, format="json", **self.system).status_code
@@ -227,8 +227,8 @@ class WorkflowStorageTest(APITestCase):
                     "lease_token": str(uuid4()),
                     "lease_expires_at": "2020-01-01T00:04:00Z",
                 },
-                {**next_node, "status": "running"},
-                {**next_node, "id": str(uuid4()), "node_id": "pending", "status": "pending"},
+                {**next_node, "status": "ready"},
+                {**next_node, "id": str(uuid4()), "node_id": "new", "status": "ready"},
             ],
         }
         with patch.object(handle_workflow_run_events, "delay") as enqueue:
@@ -239,8 +239,8 @@ class WorkflowStorageTest(APITestCase):
                 )
                 events = list(run.events.order_by("version", "id"))
                 assert [(event.version, event.kind) for event in events] == [
-                    (2, WorkflowRunEvent.Kind.NODE_STOPPED),
-                    (2, WorkflowRunEvent.Kind.NODE_STARTED),
+                    (2, WorkflowRunEvent.Kind.NODE_STATUS_CHANGED),
+                    (2, WorkflowRunEvent.Kind.NODE_STATUS_CHANGED),
                 ]
                 assert events[0].payload == {
                     "id": self.node,
@@ -255,7 +255,7 @@ class WorkflowStorageTest(APITestCase):
                     **timing,
                 }
                 assert events[1].payload["id"] == next_node["id"]
-                assert events[1].payload["status"] == "running"
+                assert events[1].payload["status"] == "ready"
                 assert not run.events.filter(handled_at__isnull=False).exists()
                 enqueue.assert_not_called()
             enqueue.assert_called_once_with(run.id)

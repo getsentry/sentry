@@ -124,22 +124,16 @@ def save_nodes(
             uuid=node.validated_data["id"],
             defaults={"checkpoint": value, "next_check_at": due},
         )
-        was_running = not created and saved.checkpoint["status"] == "running"
-        is_running = value["status"] == "running"
-        if event_version is not None and was_running != is_running:
-            events.append(
-                WorkflowRunEvent(
-                    run=run,
-                    version=event_version,
-                    kind=(
-                        WorkflowRunEvent.Kind.NODE_STARTED
-                        if is_running
-                        else WorkflowRunEvent.Kind.NODE_STOPPED
-                    ),
-                    payload=_node_event_payload(run, saved, value),
-                )
-            )
         if not created:
+            if event_version is not None and saved.checkpoint["status"] != value["status"]:
+                events.append(
+                    WorkflowRunEvent(
+                        run=run,
+                        version=event_version,
+                        kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
+                        payload=_node_event_payload(run, saved, value),
+                    )
+                )
             saved.checkpoint = value
             saved.next_check_at = due
             saved.save(update_fields=("checkpoint", "next_check_at", "date_updated"))
