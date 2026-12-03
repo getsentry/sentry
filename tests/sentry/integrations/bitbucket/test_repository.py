@@ -15,6 +15,7 @@ from sentry.integrations.bitbucket.repository import BitbucketRepositoryProvider
 from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
+from sentry.shared_integrations.constants import ERR_UNAUTHORIZED
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationRepositoryTestCase, TestCase
@@ -333,16 +334,36 @@ class BitbucketRepositoryProviderTest(TestCase):
     def test_compare_commits_with_scm_unauthorized(self) -> None:
         responses.add(responses.GET, f"{self.api_url}/commits/c3", status=401, json={})
 
-        with pytest.raises(InvalidIdentity):
+        with pytest.raises(InvalidIdentity, match=ERR_UNAUTHORIZED):
             self.provider.compare_commits(self.repo, "c2", "c3")
 
     @with_feature("organizations:scm-platform-bitbucket")
     @responses.activate
     def test_compare_commits_with_scm_rate_limited(self) -> None:
-        responses.add(responses.GET, f"{self.api_url}/commits/c3", status=429, json={})
+        responses.add(
+            responses.GET,
+            f"{self.api_url}/commits/c3",
+            status=429,
+            json={"error": {"message": "Rate limit exceeded"}},
+        )
 
-        with pytest.raises(IntegrationError, match="rate_limit_exceeded"):
+        with pytest.raises(IntegrationError) as e:
             self.provider.compare_commits(self.repo, "c2", "c3")
+        assert str(e.value) == "Error Communicating with Bitbucket (HTTP 429): Rate limit exceeded"
+
+    @with_feature("organizations:scm-platform-bitbucket")
+    @responses.activate
+    def test_compare_commits_with_scm_not_found(self) -> None:
+        responses.add(
+            responses.GET,
+            f"{self.api_url}/commits/c3",
+            status=404,
+            json={"error": {"message": "Commit not found"}},
+        )
+
+        with pytest.raises(IntegrationError) as e:
+            self.provider.compare_commits(self.repo, "c2", "c3")
+        assert str(e.value) == "Error Communicating with Bitbucket (HTTP 404): Commit not found"
 
 
 class BitbucketCreateRepositoryTestCase(IntegrationRepositoryTestCase):

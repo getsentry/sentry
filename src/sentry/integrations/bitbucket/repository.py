@@ -8,11 +8,10 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 from django.utils import timezone
 from scm import actions as scm_actions
-from scm.errors import ResourceUnauthorized, SCMCodedError
+from scm.errors import SCMCodedError
 from scm.helpers import iter_all_pages
 from scm.types import Commit, CommitAuthor, FileStatus, GetCommitChangesProtocol, GetCommitsProtocol
 
-from sentry.exceptions import InvalidIdentity
 from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
@@ -25,10 +24,10 @@ from sentry.models.repository import Repository
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers import IntegrationRepositoryProvider
 from sentry.plugins.providers.integration_repository import CommitData, CommitPatchFile
+from sentry.scm.errors import to_api_error
 from sentry.scm.factory import new as make_scm
 from sentry.scm.factory import uses_scm_platform
-from sentry.shared_integrations.constants import ERR_UNAUTHORIZED
-from sentry.shared_integrations.exceptions import ApiError, IntegrationError
+from sentry.shared_integrations.exceptions import ApiError
 from sentry.utils.email import parse_email, parse_user_name
 from sentry.utils.http import absolute_uri
 
@@ -220,10 +219,9 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
                 self._format_scm_commit(scm, repo, c)
                 for c in takewhile(lambda c: c["id"] != start_sha, commits["data"])
             ]
-        except ResourceUnauthorized as e:
-            raise InvalidIdentity(ERR_UNAUTHORIZED) from e
         except SCMCodedError as e:
-            raise IntegrationError(f"Error communicating with Bitbucket: {e.code}") from e
+            installation = self.get_installation(repo.integration_id, repo.organization_id)
+            installation.raise_error(to_api_error(e))
 
     def _format_scm_commit(
         self, scm: GetCommitChangesProtocol, repo: Repository, commit: Commit
