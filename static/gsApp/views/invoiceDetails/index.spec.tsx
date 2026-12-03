@@ -5,6 +5,7 @@ import {BillingDetailsFixture} from 'getsentry-test/fixtures/billingDetails';
 import {InvoiceFixture} from 'getsentry-test/fixtures/invoice';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {initializeOrg} from 'sentry-test/initializeOrg';
+import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,
   cleanup,
@@ -596,6 +597,27 @@ describe('InvoiceDetails', () => {
       await waitFor(() => expect(usageRequest).toHaveBeenCalledTimes(2));
       await settle();
       expect(screen.queryByRole('region', section)).not.toBeInTheDocument();
+    });
+
+    it('keeps the usage when the app refetches every query', async () => {
+      mockUsage({body: usagePeriod});
+      const queryClient = makeTestQueryClient();
+      render(
+        <QueryClientProvider client={queryClient}>
+          <InvoiceDetails />
+        </QueryClientProvider>,
+        {organization: usageOrganization, initialRouterConfig}
+      );
+      const usage = await screen.findByRole('region', section);
+      expect(within(usage).getByText('Jan 1, 2018 - Jan 31, 2018')).toBeInTheDocument();
+
+      // Seer Explorer invalidates every query after a write that it cannot map
+      // to query keys (useRefreshPageOnSeerWrite).
+      const usageRequest = mockUsage({statusCode: 500, body: {}});
+      await act(() => queryClient.invalidateQueries());
+      await settle();
+      expect(usageRequest).not.toHaveBeenCalled();
+      expect(within(usage).getByText('Jan 1, 2018 - Jan 31, 2018')).toBeInTheDocument();
     });
 
     describe('with the app query client', () => {
