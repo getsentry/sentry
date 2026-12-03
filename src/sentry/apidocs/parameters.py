@@ -1,3 +1,4 @@
+from django.utils.functional import lazy
 from drf_spectacular.plumbing import build_array_type, build_basic_type
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter
@@ -5,7 +6,7 @@ from drf_spectacular.utils import OpenApiParameter
 from sentry import constants
 from sentry.api.helpers.projects import PROJECT_ID_OR_SLUG_SCHEMA
 from sentry.snuba.sessions import STATS_PERIODS
-from sentry.workflow_engine.types import WorkflowType
+from sentry.workflow_engine.endpoints.utils.workflow_filters import get_queryable_workflow_types
 
 # NOTE: Please add new params by path vs query, then in alphabetical order
 
@@ -741,6 +742,11 @@ Prefix with `-` to sort in descending order.
     )
 
 
+# The WorkflowSettingsRegistry is initially empty and populated after this module is imported
+# We must call `get_queryable_workflow_types` lazily or its return value will be empty
+get_queryable_workflow_types_lazily = lazy(get_queryable_workflow_types, list)
+
+
 class WorkflowParams:
     WORKFLOW_ID = OpenApiParameter(
         name="workflow_id",
@@ -765,7 +771,7 @@ class WorkflowParams:
         required=False,
         type=str,
         many=True,
-        enum=[WorkflowType.ALERT.value],
+        enum=get_queryable_workflow_types_lazily(),
         description="The type of workflow you'd like to query. If not specified, all types are returned.",
     )
 
