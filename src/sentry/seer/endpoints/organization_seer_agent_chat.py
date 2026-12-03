@@ -611,7 +611,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
                 ),
                 reasoning_effort="medium",
-                model_selection=model_selection,
             )
             if resolved is not None:
                 # Continue existing conversation
@@ -628,6 +627,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     sent_at=sent_at,
                     ui_tools=ui_tools,
                     request=request,
+                    model_selection=model_selection,
                 )
                 record_manual_continuation(request, run_id=resolved.seer_run_state_id)
                 # A new message closes a popup still asking to fix repository access.
@@ -656,6 +656,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     else None
                 ),
                 request=request,
+                model_selection=model_selection,
             )
             if new_last_model_selection is not None and user_id is not None:
                 _remember_model_selection(organization.id, user_id, new_last_model_selection)

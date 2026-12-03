@@ -452,7 +452,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             enable_inbox_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
-            model_selection=None,
         )
         mock_client.start_run.assert_called_once_with(
             prompt="What is this error about?",
@@ -465,6 +464,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             override_ce_enable=True,
             metadata=None,
             request=ANY,
+            model_selection=None,
         )
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
@@ -663,7 +663,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             enable_inbox_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
-            model_selection=None,
         )
         mock_client.continue_run.assert_called_once_with(
             run_id=789,
@@ -678,6 +677,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             sent_at=None,
             ui_tools=None,
             request=ANY,
+            model_selection=None,
         )
 
     def _single_run(self, *, user_id: int | None, project: Any = None) -> SeerRun:
@@ -1552,7 +1552,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] is None
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
         assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
@@ -1563,7 +1563,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         response = self._start(mock_client_class, {"query": "q", "model_selection": pick})
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == pick
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == pick
         assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
         assert get_last_chat_model_selection(self.organization.id, self.user.id) == pick
 
@@ -1575,14 +1575,17 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         response = self._start(mock_client_class, {"query": "q"})
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == last_pick
+        assert (
+            mock_client_class.return_value.start_run.call_args.kwargs["model_selection"]
+            == last_pick
+        )
 
     @with_feature("organizations:token-billed-seer-enabled")
     def test_start_without_any_pick_uses_default(self, mock_client_class: MagicMock) -> None:
         response = self._start(mock_client_class, {"query": "q"})
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == (
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
             DEFAULT_CHAT_MODEL_SELECTION
         )
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
@@ -1604,8 +1607,9 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == pick
         mock_client_class.return_value.continue_run.assert_called_once()
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] == pick
         assert get_last_chat_model_selection(self.organization.id, self.user.id) == pick
 
     @with_feature("organizations:token-billed-seer-enabled")
@@ -1625,7 +1629,8 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] is None
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] is None
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
     @with_feature("organizations:token-billed-seer-enabled")
