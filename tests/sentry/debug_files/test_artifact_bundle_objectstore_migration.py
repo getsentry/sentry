@@ -6,10 +6,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from sentry.debug_files.artifact_bundle_objectstore_migration import migrate_artifact_bundle
-from sentry.debug_files.artifact_bundle_objectstore_migration.utils import (
+from sentry.debug_files.artifact_bundle_objectstore_migration import (
     PostMigrationMetadata,
     commit,
+    migrate_artifact_bundle,
 )
 from sentry.debug_files.objectstore_migration.utils import ObjectstoreIntegrityError
 from sentry.models.artifactbundle import ArtifactBundle
@@ -20,7 +20,7 @@ from sentry.testutils.skips import requires_objectstore
 PAYLOAD = b"artifact-bundle-contents"
 
 
-class ArtifactBundleObjectstoreMigrationUtilsTest(TestCase):
+class ArtifactBundleObjectstoreMigrationTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.bundle = self.create_artifact_bundle(use_objectstore=False, payload=PAYLOAD)
