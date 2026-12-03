@@ -187,7 +187,7 @@ export function collectTraceMeasurements(
  * Span measurements without the web vitals, for when the trace view reads
  * those from trace metrics instead.
  */
-export function withoutWebVitals(
+export function omitWebVitalMeasurements(
   measurements: Record<string, Measurement> | undefined
 ): Record<string, Measurement> | undefined {
   return (
