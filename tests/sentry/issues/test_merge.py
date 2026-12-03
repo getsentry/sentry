@@ -6,9 +6,11 @@ import rest_framework
 from django.db import router, transaction
 from django.utils import timezone
 
+from sentry.api.helpers.creator import get_creator_reference
 from sentry.issues.grouptype import PerformanceNPlusOneGroupType
 from sentry.issues.merge import handle_merge
 from sentry.issues.models.issuemergeoperation import (
+    IssueMergeOperation,
     IssueUnmergeOperation,
     OperationStatus,
     OperationStep,
@@ -19,6 +21,7 @@ from sentry.issues.models.issuemergeoperation import (
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.testutils.cases import TestCase
+from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
 from sentry.types.group import GroupSubStatus
@@ -28,6 +31,9 @@ from sentry.utils import json
 @requires_snuba
 class HandleIssueMergeTest(TestCase):
     def setUp(self) -> None:
+        self.creator = get_creator_reference(
+            drf_request_from_request(self.make_request(user=self.user))
+        )
         self.groups = []
         self.project_lookup = {self.project.id: self.project}
         for _ in range(5):
@@ -39,7 +45,7 @@ class HandleIssueMergeTest(TestCase):
     @patch("sentry.tasks.merge.start_merge_groups.delay")
     def test_handle_merge(self, merge_groups: MagicMock) -> None:
         Activity.objects.all().delete()
-        merge = handle_merge(self.groups, self.project_lookup, self.user)
+        merge = handle_merge(self.groups, self.project_lookup, self.creator)
 
         groups = Group.objects.filter(id__in=[g.id for g in self.groups])
 
@@ -57,6 +63,22 @@ class HandleIssueMergeTest(TestCase):
         assert len(merge["children"]) == 4
         assert primary_group.status == GroupStatus.UNRESOLVED
         assert primary_group.substatus == GroupSubStatus.ONGOING
+        assert "operation_id" not in merge_groups.call_args.kwargs
+
+    def test_create_failure_does_not_leave_groups_pending_merge(self) -> None:
+        with (
+            self.feature("organizations:issue-merge-operation-tracking"),
+            patch.object(
+                IssueMergeOperation.objects, "create", side_effect=RuntimeError("unavailable")
+            ),
+            patch("sentry.tasks.merge.start_merge_groups.delay") as dispatch,
+            pytest.raises(RuntimeError, match="unavailable"),
+        ):
+            handle_merge(self.groups, self.project_lookup, self.creator)
+        dispatch.assert_not_called()
+        assert not Group.objects.filter(
+            project=self.project, status=GroupStatus.PENDING_MERGE
+        ).exists()
 
     def test_handle_merge_performance_issues(self) -> None:
         group = Group.objects.create(
@@ -65,7 +87,7 @@ class HandleIssueMergeTest(TestCase):
         self.groups.append(group)
 
         with pytest.raises(rest_framework.exceptions.ValidationError) as e:
-            handle_merge(self.groups, self.project_lookup, self.user)
+            handle_merge(self.groups, self.project_lookup, self.creator)
         assert e.match("Only error issues can be merged.")
 
 

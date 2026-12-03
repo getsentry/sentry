@@ -210,7 +210,7 @@ const swcReactLoaderConfig = (options: {reactCompiler: boolean}): SwcLoaderOptio
   env: {
     mode: 'usage',
     // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-    coreJs: '3.45.0',
+    coreJs: '3.51.0',
     targets: packageJson.browserslist.production,
     shippedProposals: true,
   },
@@ -353,10 +353,7 @@ const appConfig: Configuration = {
           {
             include: /node_modules/,
             // core-js: Avoids recompiling core-js based on usage imports
-            // react-select: Ships pre-compiled ESM with emotion's keyframes already
-            // compiled via swc. Re-processing with @swc/plugin-emotion causes
-            // "illegal escape sequence" warnings in dev mode.
-            exclude: /node_modules[\\/](core-js|react-select)/,
+            exclude: /node_modules[\\/]core-js/,
             loader: 'builtin:swc-loader',
             options: swcReactLoaderConfig({reactCompiler: false}),
           },
@@ -493,6 +490,15 @@ const appConfig: Configuration = {
     alias: {
       'sentry-images': path.join(staticPrefix, 'images'),
       'sentry-logos': path.join(sentryDjangoAppPath, 'images', 'logos'),
+      // The package's `variables.css` imports the built copy in dist/, which the app doesn't build.
+      '@sentry/scraps/variables.css$': path.join(
+        staticPrefix,
+        'packages',
+        'scraps',
+        'src',
+        'theme',
+        'variables.css'
+      ),
       'getsentry-images': path.join(staticPrefix, 'images'),
       'getsentry-test': path.join(import.meta.dirname, 'tests', 'js', 'getsentry-test'),
 
@@ -600,7 +606,7 @@ const workerConfig: Configuration = {
           env: {
             mode: 'usage',
             // https://rspack.rs/guide/features/builtin-swc-loader#polyfill-injection
-            coreJs: '3.45.0',
+            coreJs: '3.51.0',
             targets: packageJson.browserslist.production,
             shippedProposals: true,
           },

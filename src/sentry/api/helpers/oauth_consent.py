@@ -233,6 +233,11 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "read_only_bundle",
+        "Read-only bundle",
+        ("bundle:read_only",),
+    ),
+    OAuthPermissionResource(
         "openid",
         "Authentication",
         ("openid",),

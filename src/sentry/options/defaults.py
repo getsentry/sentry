@@ -358,6 +358,14 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Maximum background completion checks per operation table per tick. Zero pauses dispatch.
+register(
+    "issues.merge-completion.poll-batch-size",
+    default=0,
+    type=Int,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Idempotency guard for self-chaining tasks (e.g. merge_groups, unmerge): dedupe the chain-step
 # spawn keyed on the broker activation id so a broker re-pend cannot fork the chain.
 register(
@@ -2691,6 +2699,13 @@ register(
 register(
     "hybridcloud.integrationproxy.respect_retry_after",
     default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Seconds a cell waits for the integration proxy beyond the timeout it forwards to control, so
+# that control's own work before calling the provider doesn't make the cell give up first.
+register(
+    "hybridcloud.integrationproxy.cell_timeout_margin",
+    default=2.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(

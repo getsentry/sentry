@@ -10,7 +10,7 @@ import {Kbd} from '@sentry/scraps/hotkey/kbd';
 
 import {resolveKeyGlyph} from './keyMappings';
 
-interface HotkeyProps {
+export interface HotkeyProps {
   /**
    * Shortcuts in TanStack's native syntax, such as `"Mod+K"` or `"Shift+Enter"`.
    * A single modifier can also be displayed, such as `"Mod"` or `"Shift"`.

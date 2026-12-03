@@ -73,7 +73,9 @@ def _get_support_mail() -> str | None:
 def _get_version_info() -> dict[str, str | bool]:
     current = sentry.VERSION
 
-    latest = options.get("sentry:latest_version") or current
+    latest = current
+    if settings.SENTRY_SELF_HOSTED:
+        latest = options.get("sentry:latest_version") or current
     upgrade_available = parse_version(latest) > parse_version(current)
     build = sentry.__build__ or current
 
@@ -86,6 +88,9 @@ def _get_version_info() -> dict[str, str | bool]:
 
 
 def _needs_upgrade() -> bool:
+    if not settings.SENTRY_SELF_HOSTED:
+        return False
+
     version_configured = options.get("sentry:version-configured")
     if not version_configured:
         # If we were never previously upgraded (being a new install)

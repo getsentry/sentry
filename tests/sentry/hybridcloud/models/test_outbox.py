@@ -762,11 +762,11 @@ class CellOutboxTest(TestCase):
                 "type": "CellOutbox",
             }
             expected = [
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
-                call("outbox.saved", 1, tags=saved_tags),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
+                call("outbox.saved", 1, tags=saved_tags, sample_rate=1.0),
                 call(
                     "outbox.processed",
                     2,
@@ -776,6 +776,7 @@ class CellOutboxTest(TestCase):
                         "silo": "region",
                         "type": "CellOutbox",
                     },
+                    sample_rate=1.0,
                 ),
             ]
             assert mock_metrics.incr.mock_calls == expected

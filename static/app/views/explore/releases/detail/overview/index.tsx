@@ -392,7 +392,6 @@ function ReleaseOverview() {
             withChart
           />
           <TransactionsList
-            location={location}
             organization={organization}
             eventView={releaseEventView}
             trendView={releaseTrendView}

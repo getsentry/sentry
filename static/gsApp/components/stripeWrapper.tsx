@@ -1,7 +1,8 @@
 import React from 'react';
-import {useTheme} from '@emotion/react';
 import {Elements} from '@stripe/react-stripe-js';
 import {useStore} from 'zustand';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
@@ -17,7 +18,7 @@ export function StripeWrapper({
   paymentElementMode?: 'setup' | 'payment';
 }) {
   const stripe = useStripeInstance();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const prefersDarkMode = useStore(ConfigStore, state => state.theme) === 'dark';
 
   // NOTE: These need to match what we set in the backend

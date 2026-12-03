@@ -1881,7 +1881,6 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "ExternalUserEndpoint": "organizations:integrations-codeowners",
             "EventAttachmentDetailsEndpoint": "organizations:event-attachments",
             "GroupIntegrationDetailsEndpoint": "organizations:integrations-issue-basic",
-            "OrganizationDashboardsStarredEndpoint": "organizations:dashboards-starred",
             "OrganizationEventsEndpoint": "organizations:discover-basic",
             "OrganizationGroupSearchViewsEndpoint": "organizations:issue-views",
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
@@ -2372,6 +2371,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "checksum": "a" * 40,
                 "chunks": [],
             },
+            ("OrganizationPreprodArtifactApproveEndpoint", "POST"): {"feature_type": "snapshots"},
             ("ProjectPreprodSizeAnalysisSkipStatusCheckEndpoint", "POST"): {
                 "sha": "a" * 40,
                 "repository": "owner/not-integrated",
