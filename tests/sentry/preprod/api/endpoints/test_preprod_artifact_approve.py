@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from sentry.integrations.source_code_management.status_check import StatusCheckStatus
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
@@ -27,6 +28,7 @@ from sentry.testutils.helpers.analytics import (
 )
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
+from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 APPROVE_MODULE = "sentry.preprod.api.endpoints.preprod_artifact_approve"
@@ -76,6 +78,26 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         assert response.status_code == 404
 
     @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
+    def test_org_ci_token_cannot_approve(self) -> None:
+        token = generate_token(self.org.slug, "")
+        self.create_org_auth_token(
+            organization_id=self.org.id,
+            name="CI",
+            token_hashed=hash_token(token),
+            scope_list=["org:ci"],
+        )
+
+        response = APIClient().post(
+            self._approve_url(self.artifact.id),
+            data={"feature_type": "size"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+
+        assert response.status_code == 403
+        assert not PreprodComparisonApproval.objects.filter(preprod_artifact=self.artifact).exists()
+
+    @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
     @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.create_preprod_status_check_task")
     @patch("sentry.analytics.record")
     def test_approve_size_records_analytics(
@@ -98,6 +120,33 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
                 artifact_id=self.artifact.id,
                 product="size",
                 source="web",
+            ),
+        )
+
+    @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
+    @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.create_preprod_status_check_task")
+    @patch("sentry.analytics.record")
+    def test_token_approval_records_api_source(
+        self, mock_analytics: MagicMock, mock_task: MagicMock
+    ) -> None:
+        token = self.create_user_auth_token(user=self.owner, scope_list=["project:releases"])
+
+        response = APIClient().post(
+            self._approve_url(self.artifact.id),
+            data={"feature_type": "size"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {token.token}",
+        )
+
+        assert response.status_code == 201, response.content
+        assert_any_analytics_event(
+            mock_analytics,
+            PreprodStatusCheckApprovalCreatedEvent(
+                organization_id=self.org.id,
+                project_id=self.project_b.id,
+                artifact_id=self.artifact.id,
+                product="size",
+                source="api",
             ),
         )
 
