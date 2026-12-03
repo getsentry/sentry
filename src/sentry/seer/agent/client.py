@@ -33,6 +33,7 @@ from sentry.seer.agent.client_utils import (
     AgentReposRequest,
     AgentRunOptions,
     AgentUpdateRequest,
+    ModelSelection,
     SeerFeatureRunRequest,
     SeerFeatureRunWireRequest,
     UserOrgContext,
@@ -277,6 +278,7 @@ class SeerAgentClient:
             on_completion_hook: Optional `AgentOnCompletionHook` class to call when the agent completes. The hook's execute() method receives the organization and run ID. By default this is called only when the run succeeds; see hook_call_on_failure. Hook classes must be module-level (not nested classes).
             hook_call_on_failure: Also call the hook when the run errors or times out, including when Seer's stale-run sweep ends a run whose worker died. The hook is told nothing about which outcome it was called for, so it must read the run status itself. Seer pins this when the run is created, so it cannot be varied per step of an existing run. Default is False.
             intelligence_level: Optionally set the intelligence level of the agent. Higher intelligence gives better result quality at the cost of significantly higher latency and cost.
+            model_selection: Optionally pick the model alias and reasoning effort. Sent with start_run and every continue_run, so a change applies from the next message. Seer gives it precedence over intelligence_level and reasoning_effort.
             is_interactive: Enable full interactive, human-like features of the agent. Only enable if you support *all* available interactions in Seer. An example use of this is the explorer chat in Sentry UI.
             enable_coding: Include code editing tools. When False, the agent cannot make code changes. Default is False. If enable_coding is True and the organization does not have the enable_seer_coding option, a SeerPermissionError will be raised.
             code_review_enabled: Expose the review_code_changes tool, which spawns a reviewer agent to check accumulated code edits before finalizing. Only useful alongside enable_coding. Default is False.
@@ -299,6 +301,7 @@ class SeerAgentClient:
         hook_call_on_failure: bool = False,
         intelligence_level: Literal["low", "medium", "high"] = "medium",
         reasoning_effort: Literal["low", "medium", "high"] | None = None,
+        model_selection: ModelSelection | None = None,
         is_interactive: bool = False,
         enable_coding: bool = False,
         enable_write_pull_request: bool = False,
@@ -320,6 +323,7 @@ class SeerAgentClient:
         self.hook_call_on_failure = hook_call_on_failure
         self.intelligence_level = intelligence_level
         self.reasoning_effort = reasoning_effort
+        self.model_selection = model_selection
         self.category_key = category_key
         self.category_value = category_value
         self.is_interactive = is_interactive
@@ -450,6 +454,9 @@ class SeerAgentClient:
 
         if self.reasoning_effort is not None:
             chat_body["reasoning_effort"] = self.reasoning_effort
+
+        if self.model_selection is not None:
+            chat_body["model_selection"] = self.model_selection
 
         if self.max_iterations is not None:
             chat_body["max_iterations"] = self.max_iterations
@@ -798,6 +805,9 @@ class SeerAgentClient:
             chat_body["retry_block_id"] = retry_block_id
         if retry_input_revision is not None:
             chat_body["retry_input_revision"] = retry_input_revision
+
+        if self.model_selection is not None:
+            chat_body["model_selection"] = self.model_selection
 
         if prompt_metadata:
             chat_body["query_metadata"] = prompt_metadata

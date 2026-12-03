@@ -87,6 +87,17 @@ class UserOrgContext(TypedDict):
     all_org_projects: NotRequired[list[UserOrgContextProject]]
 
 
+class ModelSelection(TypedDict):
+    """The model alias and reasoning effort a chat message runs on.
+
+    Seer applies it from the message that carries it, ahead of intelligence_level and
+    reasoning_effort.
+    """
+
+    model: str
+    reasoning_effort: str
+
+
 class AgentChatRequest(TypedDict):
     organization_id: int
     billing_feature: NotRequired[int]
@@ -103,6 +114,7 @@ class AgentChatRequest(TypedDict):
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]
     reasoning_effort: NotRequired[str]
+    model_selection: NotRequired[ModelSelection]
     is_interactive: NotRequired[bool]
     project_id: NotRequired[int]
     query_metadata: NotRequired[dict[str, str]]
