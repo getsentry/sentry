@@ -805,20 +805,27 @@ class _RemoteSiloCall:
             response = http.post(url, headers=headers, data=data, timeout=timeout)
             if span is not None:
                 span.set_attribute("rpc.retries", _retry_count_of(response))
+                span.set_attribute("rpc.outcome", "success")
             return response
         except requests.exceptions.ConnectionError as e:
+            if span is not None:
+                span.set_attribute("rpc.outcome", "connectionerror")
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.failure",
                 tags=self._metrics_tags(kind="connectionerror"),
             )
             raise self._remote_exception("RPC Connection failed") from e
         except requests.exceptions.RetryError as e:
+            if span is not None:
+                span.set_attribute("rpc.outcome", "retryerror")
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.failure",
                 tags=self._metrics_tags(kind="retryerror"),
             )
             raise self._remote_exception("RPC failed, max retries reached.") from e
         except requests.exceptions.Timeout as e:
+            if span is not None:
+                span.set_attribute("rpc.outcome", "timeout")
             metrics.incr(
                 "hybrid_cloud.dispatch_rpc.failure",
                 tags=self._metrics_tags(kind="timeout"),

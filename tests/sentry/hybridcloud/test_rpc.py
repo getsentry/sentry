@@ -5,6 +5,7 @@ from unittest import mock
 from uuid import uuid4
 
 import pytest
+import requests
 import responses
 from django.conf import settings
 from django.db import router
@@ -452,13 +453,52 @@ class GetConnectionTest(TestCase):
 
         mock_monotonic.return_value = 1000.0
         call._fire_request({}, b"{}", span)
-        span.set_attribute.assert_called_once_with("rpc.retries", 0)
+        span.set_attribute.assert_has_calls(
+            [mock.call("rpc.retries", 0), mock.call("rpc.outcome", "success")]
+        )
 
         span.reset_mock()
         mock_monotonic.return_value = 1012.5
         call._fire_request({}, b"{}", span)
         span.set_attribute.assert_has_calls(
-            [mock.call("rpc.session_idle_seconds", 12.5), mock.call("rpc.retries", 0)]
+            [
+                mock.call("rpc.session_idle_seconds", 12.5),
+                mock.call("rpc.retries", 0),
+                mock.call("rpc.outcome", "success"),
+            ]
+        )
+
+    @responses.activate
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_fire_request_records_idle_and_outcome_on_failure(
+        self, mock_monotonic: mock.MagicMock
+    ) -> None:
+        call = _RemoteSiloCall(
+            service_name="organization",
+            method_name="get_organization_by_id",
+            cell=None,
+            serial_arguments={},
+        )
+        responses.add(responses.POST, call.address + call.path, body="{}")
+        responses.add(
+            responses.POST,
+            call.address + call.path,
+            body=requests.exceptions.ConnectionError("dropped"),
+        )
+        span = mock.MagicMock()
+
+        mock_monotonic.return_value = 1000.0
+        call._fire_request({}, b"{}", span)
+
+        span.reset_mock()
+        mock_monotonic.return_value = 1030.0
+        with pytest.raises(RpcRemoteException):
+            call._fire_request({}, b"{}", span)
+        span.set_attribute.assert_has_calls(
+            [
+                mock.call("rpc.session_idle_seconds", 30.0),
+                mock.call("rpc.outcome", "connectionerror"),
+            ]
         )
 
 
