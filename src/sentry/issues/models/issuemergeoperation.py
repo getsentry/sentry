@@ -15,6 +15,7 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import BoundedBigIntegerField, FlexibleForeignKey, cell_silo_model
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
+from sentry.issues.merge_completion import merge_samples_on_destination, unmerge_source_has_events
 from sentry.models.grouphash import GroupHash
 
 
@@ -100,7 +101,10 @@ class BaseIssueOperation(DefaultFieldsModel):
         return token if claimed else None
 
     def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
-        """Only the first poll to advance this row should act on the result."""
+        """Update the operation only if it is still running in WAIT_FOR_SNUBA.
+
+        Return True if the row was updated, or False if it is no longer waiting.
+        """
         return (
             type(self)
             .objects.filter(
@@ -162,8 +166,6 @@ class IssueMergeOperation(BaseIssueOperation):
         db_table = "sentry_issuemergeoperation"
 
     def check_for_snuba_completion(self) -> bool:
-        from sentry.issues.merge_completion import merge_samples_on_destination
-
         if not self.source_group_ids:
             return False
 
@@ -199,8 +201,6 @@ class IssueUnmergeOperation(BaseIssueOperation):
         db_table = "sentry_issueunmergeoperation"
 
     def check_for_snuba_completion(self) -> bool:
-        from sentry.issues.merge_completion import unmerge_source_has_events
-
         hashes = sorted(set(self.group_hashes))
         if not hashes or self.destination_group_id is None or self.historical_cutoff is None:
             return False

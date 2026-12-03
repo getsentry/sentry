@@ -5,10 +5,10 @@ from uuid import uuid4
 import pytest
 from snuba_sdk import Column, Condition, Function, Op
 
-from sentry.issues.merge_completion import advance_if_events_moved
 from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
 from sentry.models.grouphash import GroupHash
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
+    advance_if_events_moved,
     maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
 )
