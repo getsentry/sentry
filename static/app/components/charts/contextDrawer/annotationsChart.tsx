@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef} from 'react';
+import {useCallback, useMemo, useRef, useState} from 'react';
 import clamp from 'lodash/clamp';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
@@ -29,6 +29,7 @@ import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
+const HOVER_AREA_NAME = 'hover';
 
 export const ANNOTATION_FOCUS_PARSERS = {
   contextStart: parseAsInteger,
@@ -36,6 +37,8 @@ export const ANNOTATION_FOCUS_PARSERS = {
 };
 
 const CHART_HEIGHT = '112px';
+// Stronger than the hovered chip's wash, so the two can be told apart
+const FOCUS_AREA_OPACITY = 0.35;
 
 function bucketedRange(interval: number, timeRange: TimeRange): TimeRange {
   const bucketOf = (time: number) => Math.floor(time / interval) * interval;
@@ -149,6 +152,7 @@ export function AnnotationsChart({
       void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
     [setFocusQuery]
   );
+  const [hoveredChip, setHoveredChip] = useState<number | null>(null);
 
   const plottables = useMemo((): Plottable[] => {
     const range = {start: rangeStart, end: rangeEnd};
@@ -164,6 +168,15 @@ export function AnnotationsChart({
           alias: ANNOTATION_CATEGORIES[category].label,
           onClick: ({timestamp}) =>
             focusBucket({start: timestamp, end: timestamp + chipDuration}),
+          // The axis pointer highlights every category's value in the hovered
+          // chip, including empty ones, so only shade chips with annotations
+          onHighlight: ({timestamp, value}) => {
+            if (value) {
+              setHoveredChip(timestamp);
+            }
+          },
+          onDownplay: ({timestamp}) =>
+            setHoveredChip(chip => (chip === timestamp ? null : chip)),
         })
     );
     if (bars.length === 0) {
@@ -181,7 +194,21 @@ export function AnnotationsChart({
           name: FOCUS_AREA_NAME,
           dataType: 'integer',
           barInterval: chipDuration,
+          opacity: FOCUS_AREA_OPACITY,
         })
+      );
+    }
+    if (defined(hoveredChip)) {
+      areas.push(
+        new FocusArea(
+          {start: hoveredChip, end: hoveredChip + chipDuration},
+          {
+            name: HOVER_AREA_NAME,
+            dataType: 'integer',
+            barInterval: chipDuration,
+            onClick: focusBucket,
+          }
+        )
       );
     }
     return [...bars, ...areas];
@@ -192,6 +219,7 @@ export function AnnotationsChart({
     focusBucket,
     contextStart,
     contextEnd,
+    hoveredChip,
     rangeStart,
     rangeEnd,
   ]);
@@ -208,6 +236,7 @@ export function AnnotationsChart({
             onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
+            showTooltip={false}
             cursor="crosshair"
             yAxisMinInterval={1}
           />

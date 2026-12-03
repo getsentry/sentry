@@ -1,6 +1,6 @@
 import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {render} from 'sentry-test/reactTestingLibrary';
+import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {BaseChart} from 'sentry/components/charts/baseChart';
@@ -109,5 +109,48 @@ describe('AnnotationsChart', () => {
     expect(points).toHaveLength(61);
     expect(points[0]).toEqual([0, 1]);
     expect(points.at(-1)).toEqual([120 * MINUTE, 1]);
+  });
+
+  it('shades a hovered chip with annotations and focuses it on click', async () => {
+    const HOUR = 3_600_000;
+    const {router} = render(
+      <AnnotationsChart
+        items={[annotation('custom', 2 * HOUR)]}
+        colors={getAnnotationCategoryColors(ThemeFixture())}
+        interval="1h"
+        timeRange={{start: 0, end: 6 * HOUR}}
+      />
+    );
+    const chartProps = () => jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIndex = (predicate: (series: any) => boolean) =>
+      [chartProps().series].flat().findIndex(predicate);
+    const barsIndex = seriesIndex(({name}) => name === 'Custom');
+    const hoverIndex = () => seriesIndex(({id}) => id === 'hover');
+    const hover = (dataIndex: number, event: 'onHighlight' | 'onDownplay') =>
+      act(() =>
+        chartProps()[event]?.(
+          {batch: [{seriesIndex: barsIndex, dataIndex}]} as any,
+          {} as any
+        )
+      );
+
+    hover(1, 'onHighlight');
+    expect(hoverIndex()).toBe(-1);
+
+    hover(2, 'onHighlight');
+    expect([chartProps().series].flat()[hoverIndex()]?.data).toEqual([[2 * HOUR]]);
+
+    act(() =>
+      chartProps().onClick?.({seriesIndex: hoverIndex(), dataIndex: 0} as any, {} as any)
+    );
+    await waitFor(() =>
+      expect(router.location.query).toMatchObject({
+        contextStart: String(2 * HOUR),
+        contextEnd: String(3 * HOUR),
+      })
+    );
+
+    hover(2, 'onDownplay');
+    expect(hoverIndex()).toBe(-1);
   });
 });
