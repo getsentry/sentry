@@ -247,7 +247,6 @@ class WorkflowStorageTest(APITestCase):
                     "node_id": "scan",
                     "status": "succeeded",
                     "attempt": 1,
-                    "explorer_run_id": 100,
                     "item_index": None,
                     "organization_id": self.organization.id,
                     "workflow_id": self.checkpoint["workflow_id"],

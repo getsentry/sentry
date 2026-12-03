@@ -82,7 +82,6 @@ _NODE_EVENT_FIELDS = (
     "item_index",
     "status",
     "attempt",
-    "explorer_run_id",
     "created_at",
     "updated_at",
     "next_check_at",
