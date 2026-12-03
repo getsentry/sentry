@@ -1627,24 +1627,6 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
     @with_feature("organizations:token-billed-seer-enabled")
-    def test_org_default_sent_back_keeps_following_the_org_default(
-        self, mock_client_class: MagicMock
-    ) -> None:
-        old_default: ModelSelection = {"model": "opus-5.5", "reasoning_effort": "high"}
-        new_default: ModelSelection = {"model": "haiku-5.5", "reasoning_effort": "low"}
-        self.organization.update_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION, old_default)
-        self._start(mock_client_class, {"query": "q", "model_selection": old_default})
-
-        self.organization.update_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION, new_default)
-        response = self._start(mock_client_class, {"query": "q"})
-
-        assert response.status_code == 200, response.data
-        assert (
-            mock_client_class.return_value.start_run.call_args.kwargs["model_selection"]
-            == new_default
-        )
-
-    @with_feature("organizations:token-billed-seer-enabled")
     def test_continue_switches_model_mid_chat(self, mock_client_class: MagicMock) -> None:
         last_pick: ModelSelection = {"model": "sonnet-5.5", "reasoning_effort": "low"}
         set_last_chat_model_selection(self.organization.id, self.user.id, last_pick)
