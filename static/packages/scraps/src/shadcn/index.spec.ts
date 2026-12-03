@@ -1,6 +1,8 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
+import {baseTheme} from '@sentry/scraps/theme';
+
 import {generateShadcnRegistry} from '.';
 
 const registry = generateShadcnRegistry();
@@ -42,19 +44,18 @@ describe('generateShadcnRegistry', () => {
   });
 
   it("sets Tailwind's breakpoints to the Scraps theme breakpoints", () => {
+    const {'2xs': _zero, ...breakpoints} = baseTheme.breakpoints;
+
     expect(
       Object.fromEntries(
         Object.entries(item.cssVars.theme).filter(([name]) =>
           name.startsWith('breakpoint-')
         )
       )
-    ).toEqual({
-      'breakpoint-xs': '500px',
-      'breakpoint-sm': '800px',
-      'breakpoint-md': '992px',
-      'breakpoint-lg': '1200px',
-      'breakpoint-xl': '1440px',
-      'breakpoint-2xl': '2560px',
-    });
+    ).toEqual(
+      Object.fromEntries(
+        Object.entries(breakpoints).map(([name, value]) => [`breakpoint-${name}`, value])
+      )
+    );
   });
 });
