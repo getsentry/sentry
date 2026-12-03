@@ -190,7 +190,7 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     assert not evaluator.advance(rows=rows, shapes={}, start=first_look, end=supported_return)
     (routine,) = evaluator.state.admission.routine.values()
     assert evaluator.novelty.observed_duration(routine, supported_return) == 61
-    assert not evaluator.state.admission.next_look
+    assert not evaluator.state.admission.next_duration_check_minutes
 
     expected = evaluator.advance(
         rows=rows, shapes={}, start=supported_return, end=supported_return + MINUTE

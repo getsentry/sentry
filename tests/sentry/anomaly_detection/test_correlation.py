@@ -397,15 +397,15 @@ def test_deferred_footprint_is_retried_after_checkpoint_restore() -> None:
     traces = _Traces({CHECKOUT: FOOTPRINT_DEFERRED})
     projects = (CHECKOUT.project_id, ORDERS.project_id, unrelated.key.project_id)
     evaluator = OrgEvaluator(traces, projects=projects)
-    (opened,) = evaluator.corr.step(checkout.start, [("open", checkout)])
-    evaluator.corr.step(unrelated.start, [("open", unrelated)])
+    (opened,) = evaluator.correlator.step(checkout.start, [("open", checkout)])
+    evaluator.correlator.step(unrelated.start, [("open", unrelated)])
     assert (CHECKOUT, unrelated.start + MINUTE) in traces.calls
 
     orders = _episode(ORDERS, START + 2 * MINUTE)
     next_traces = _Traces({CHECKOUT: _checkout_footprint()})
     checkpoint = codec.decode(codec.encode(snapshot(evaluator, orders.start)))
     restored = OrgEvaluator(next_traces, projects=projects, checkpoint=checkpoint)
-    actions = restored.corr.step(orders.start, [("open", orders)])
+    actions = restored.correlator.step(orders.start, [("open", orders)])
 
     assert (CHECKOUT, orders.start + MINUTE) in next_traces.calls
     assert all(key != unrelated.key for key, _ in next_traces.calls)

@@ -586,8 +586,8 @@ def _unobserved_open_slice() -> tuple[AnomalyDecision, Checkpoint]:
     evaluator.series[LATENCY] = {START: episode.actual}
     evaluator.deviations.refresh()
     evaluator.deviations.state.series_states[LATENCY].active_episode = episode
-    evaluator.decision_log.record(evaluator.corr.step(START, [("open", episode)]))
-    (opened,) = evaluator.decision_log.record(evaluator.corr.step(_at(30), []))
+    evaluator.decision_log.record(evaluator.correlator.step(START, [("open", episode)]))
+    (opened,) = evaluator.decision_log.record(evaluator.correlator.step(_at(30), []))
     evaluator.state.next_minute = _at(31)
 
     decisions, checkpoint = advance_org(
@@ -663,8 +663,8 @@ def test_unmeasured_open_slice_expires_without_claiming_recovery() -> None:
 def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> None:
     evaluator = OrgEvaluator(Footprints(), projects=(PROJECT,))
     root = Episode(LATENCY, ChangeType.SLOWDOWN, START, 400.0, 100.0, 0.9, ended_at=_at(5))
-    evaluator.corr.step(START, [("open", root)])
-    (anomaly,) = evaluator.corr.anomalies
+    evaluator.correlator.step(START, [("open", root)])
+    (anomaly,) = evaluator.correlator.anomalies
     anomaly.members[episode_key(root)].closed_at = _at(5)
 
     alias_key = LATENCY._replace(dim_value="/alias")
@@ -672,9 +672,9 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     live = root.replace(key=alias_key, start=_at(400), ended_at=None)
     recent = root.replace(key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
     anomaly.members[episode_key(old)] = MemberState(old, 4.0, closed_at=old.ended_at)
-    anomaly.members[episode_key(live)] = MemberState(live, 4.0, representative=episode_key(old))
+    anomaly.members[episode_key(live)] = MemberState(live, 4.0, alias_parent=episode_key(old))
     anomaly.members[episode_key(recent)] = MemberState(
-        recent, 4.0, closed_at=recent.ended_at, representative=episode_key(old)
+        recent, 4.0, closed_at=recent.ended_at, alias_parent=episode_key(old)
     )
     anomaly.localization = f"{PROJECT}/{ENV} endpoint {ENDPOINT} (shared with 43/{ENV})"
     evaluator.state.next_minute = _at(410)
@@ -682,19 +682,19 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     restored = OrgEvaluator(
         Footprints(), projects=(PROJECT,), checkpoint=_round_trip(snapshot(evaluator, _at(410)))
     )
-    (continued,) = restored.corr.anomalies
+    (continued,) = restored.correlator.anomalies
     assert continued.root == root
     assert continued.episodes == [root, live, recent]
     assert continued.blast_radius == [Service(PROJECT, ENV)]
     assert continued.driving_issues == [456]
     assert continued.localization == f"{PROJECT}/{ENV} endpoint {ENDPOINT}"
-    assert set(restored.corr.by_episode) == {
+    assert set(restored.correlator.by_episode) == {
         episode_key(root),
         episode_key(live),
         episode_key(recent),
     }
-    assert restored.corr.independent(continued) == 2
-    assert continued.members[episode_key(live)].representative == episode_key(recent)
+    assert restored.correlator.independent_count(continued) == 2
+    assert continued.members[episode_key(live)].alias_parent == episode_key(recent)
 
 
 def test_novelty_retains_recent_episodes_but_ages_out_old_ones() -> None:
@@ -752,13 +752,13 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
         evaluator.deviations.state.series_states[episode.key].active_episode = episode
 
     record = evaluator.decision_log.record
-    record(evaluator.corr.step(START, [("open", retained)]))
-    (opened,) = record(evaluator.corr.step(_at(30), []))
-    record(evaluator.corr.step(_at(31), [("open", removed)]))
-    mixed = evaluator.corr.state.open_anomalies[opened.group_key]
+    record(evaluator.correlator.step(START, [("open", retained)]))
+    (opened,) = record(evaluator.correlator.step(_at(30), []))
+    record(evaluator.correlator.step(_at(31), [("open", removed)]))
+    mixed = evaluator.correlator.state.open_anomalies[opened.group_key]
     assert opened.project_id == PROJECT
     assert mixed.episodes == [retained, removed]
-    assert evaluator.corr.state.edges
+    assert evaluator.correlator.state.edges
     # Even when correlation's current root has changed, the published owner is
     # pinned to the decision. Simulate both owners to cover both close paths.
     mixed.root = removed
@@ -772,7 +772,7 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     evaluator.rate_shifts.state[cp_key].hits = 2
     a = DependencySlice(Service(PROJECT, ENV), Signal.OUTBOUND_HTTP, "example.com")
     b = DependencySlice(Service(disabled, ENV), Signal.OUTBOUND_HTTP, "example.com")
-    evaluator.corr.shared.pairs[frozenset((a, b))] = SharedDependencyEvidence(5, 0.1)
+    evaluator.correlator.shared.pairs[frozenset((a, b))] = SharedDependencyEvidence(5, 0.1)
     pending = Episode(
         SeriesKey(disabled, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
         ChangeType.NEW_FAILURE_MODE,

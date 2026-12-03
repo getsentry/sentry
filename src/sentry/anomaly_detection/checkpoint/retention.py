@@ -43,7 +43,7 @@ def history_floor(evaluator: OrgEvaluator, cursor: datetime) -> datetime:
 
 def bound_context(evaluator: OrgEvaluator, cursor: datetime) -> None:
     """Drop old anomaly members and novelty history beyond the retained cohorts."""
-    evaluator.corr.prune_members(cursor - CONTEXT_HORIZON)
+    evaluator.correlator.prune_members(cursor - CONTEXT_HORIZON)
     novelty = evaluator.novelty
     novelty.prune(cursor)
     cohorts: dict[tuple[int, Signal, Metric, bool], list[tuple[datetime, SeriesKey]]] = defaultdict(
