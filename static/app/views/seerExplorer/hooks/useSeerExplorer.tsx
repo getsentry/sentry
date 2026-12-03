@@ -141,8 +141,12 @@ export const useSeerExplorer = () => {
     sentAt: string;
   } | null>(null);
   const [hasSentInterrupt, setHasSentInterrupt] = useState(false);
-  // The chat this panel created last, which we know is a chat before its state loads.
-  const [createdChatId, setCreatedChatId] = useState<SeerExplorerRunId | null>(null);
+  // The chat this panel created last and the model its first message sent, which we know
+  // before its state loads.
+  const [createdChat, setCreatedChat] = useState<{
+    runId: SeerExplorerRunId;
+    selection: ChatModelSelection | undefined;
+  } | null>(null);
   // Set when the last chat message or user-input response failed, so the UI can show an
   // alert until a later request succeeds. `query` is the failed chat message, if any,
   // so the draft can be restored, and `chatPrompt` the question it answered.
@@ -245,7 +249,11 @@ export const useSeerExplorer = () => {
   );
 
   // Queries and mutations
-  const {mutate: sendMessageMutate, isPending: isSendingMessage} = useMutation<
+  const {
+    mutate: sendMessageMutate,
+    isPending: isSendingMessage,
+    variables: sendingMessage,
+  } = useMutation<
     SeerExplorerChatResponse,
     RequestError,
     {
@@ -300,7 +308,7 @@ export const useSeerExplorer = () => {
       if (params.runId === null) {
         // Prefer the UUID; fall back to the numeric run_id for legacy runs.
         const createdRunId = response.sentry_run_id ?? response.run_id;
-        setCreatedChatId(createdRunId);
+        setCreatedChat({runId: createdRunId, selection: params.modelSelection});
         dispatch({type: 'set created run id', payload: createdRunId});
       } else {
         // Stay pending until the refetch lands. A poll that ran before the server saved the
@@ -474,19 +482,18 @@ export const useSeerExplorer = () => {
     enabled: !!runId && isSeerExplorerEnabled(organization),
   });
   const errorStatusCode = apiError instanceof RequestError ? apiError.status : undefined;
+  const isCreatedChat = runId !== null && runId === createdChat?.runId;
+  const runSelection = apiData?.session?.model_selection;
   const chatModelSelection = useChatModelSelection({
     runId,
-    runIsChat: apiData?.is_chat ?? (runId === createdChatId ? true : undefined),
-    runSelection: apiData?.session?.model_selection,
+    runIsChat: apiData?.is_chat ?? (isCreatedChat ? true : undefined),
+    runSelection:
+      runSelection === undefined && isCreatedChat ? createdChat.selection : runSelection,
     runSelectionReplaced: apiData?.model_selection_replaced,
-    isSending: isSendingMessage,
+    // Another chat's message on its way doesn't lock a new chat's model.
+    isSending: isSendingMessage && sendingMessage?.runId === null,
   });
-  // A chat keeps its model once it starts, so only a new chat's first message carries one.
-  // Seer runs a chat on its retired model until a message carries the one that replaced it.
-  const sentModelSelection =
-    runId === null
-      ? chatModelSelection?.selection
-      : chatModelSelection?.replacedSelection;
+  const sentModelSelection = chatModelSelection?.sentSelection;
 
   /** Switches to a different run and fetches its latest state. */
   const switchToRun = useCallback(

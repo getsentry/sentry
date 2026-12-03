@@ -1142,7 +1142,7 @@ describe('SeerExplorerContent', () => {
       followsDefault: true,
       models: SeerChatModelsFixture().models,
       readOnly: false,
-      replacedSelection: undefined,
+      sentSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       setSelection: jest.fn(),
     };
 

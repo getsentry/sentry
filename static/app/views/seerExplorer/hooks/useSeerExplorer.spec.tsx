@@ -2631,6 +2631,62 @@ describe('useSeerExplorer', () => {
       expect(result.current.chatModelSelection?.readOnly).toBe(true);
     });
 
+    it("keeps a new chat's picker open while another chat's message is on its way", async () => {
+      MockApiClient.addMockResponse({
+        url: pickUrl,
+        body: {
+          last_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            ...sessionBody.session,
+            model_selection: {model: 'haiku-5.5', reasoning_effort: 'low'},
+          },
+          is_chat: true,
+        },
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `${chatUrl}${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+        asyncDelay: new Promise<void>(() => {}),
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.readOnly).toBe(true);
+      });
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+
+      act(() => {
+        result.current.startNewSession();
+      });
+
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'opus-5.5',
+          reasoning_effort: 'high',
+        });
+      });
+      expect(result.current.chatModelSelection?.readOnly).toBe(false);
+    });
+
     it('offers no model for a run that is not a chat', async () => {
       MockApiClient.addMockResponse({
         url: pickUrl,
