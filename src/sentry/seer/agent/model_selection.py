@@ -27,7 +27,9 @@ REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 # The models Seer chat offers, each with the efforts it supports. The frontend keeps the same
 # models with their labels and default efforts in static/app/views/seerExplorer/chatModels.tsx.
-# Seer rejects aliases it doesn't know, so a model goes here only after Seer accepts it.
+# Seer rejects aliases it doesn't know, so a model goes here only after Seer accepts it. We
+# reject picks that aren't listed here, so add a model here before the frontend offers it, and
+# remove it here only after the frontend stops offering it.
 CHAT_MODEL_EFFORTS: dict[str, tuple[str, ...]] = {
     "opus-5.5": REASONING_EFFORTS,
     "sonnet-5.5": REASONING_EFFORTS,
