@@ -717,6 +717,34 @@ describe('Inbox', () => {
     expect(checkbox).not.toBeChecked();
   });
 
+  it('selects and clears a checkbox range with Shift-click', async () => {
+    const user = userEvent.setup();
+    render(<Inbox />, {organization, initialRouterConfig: INBOX_ROUTER_CONFIG});
+
+    const firstCheckbox = await screen.findByRole('checkbox', {
+      name: `Select ${issueItem.subject.title}`,
+    });
+    const middleCheckbox = screen.getByRole('checkbox', {
+      name: `Select ${notebookItem.subject.title}`,
+    });
+    const lastCheckbox = screen.getByRole('checkbox', {
+      name: `Select ${readNotebookItem.subject.title}`,
+    });
+
+    await user.click(firstCheckbox);
+    await user.keyboard('{Shift>}');
+    await user.click(lastCheckbox);
+    expect(middleCheckbox).toBeChecked();
+    expect(lastCheckbox).toBeChecked();
+
+    await user.click(middleCheckbox);
+    await user.keyboard('{/Shift}');
+
+    expect(firstCheckbox).toBeChecked();
+    expect(middleCheckbox).not.toBeChecked();
+    expect(lastCheckbox).not.toBeChecked();
+  });
+
   describe('individual actions', () => {
     it('marks only that item as read without opening it', async () => {
       const {router} = render(<Inbox />, {
