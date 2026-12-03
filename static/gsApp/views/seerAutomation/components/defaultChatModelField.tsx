@@ -27,16 +27,12 @@ function toKey(selection: {model: string; reasoning_effort: string}): string {
   return `${selection.model}:${selection.reasoning_effort}`;
 }
 
-const SELECTION_BY_KEY = new Map<string, ChatModelSelection>(
-  CHAT_MODELS.flatMap(model =>
-    model.efforts.map(effort => {
-      const selection: ChatModelSelection = {
-        model: model.alias,
-        reasoning_effort: effort,
-      };
-      return [toKey(selection), selection] as const;
-    })
-  )
+const SELECTIONS: ChatModelSelection[] = CHAT_MODELS.flatMap(model =>
+  model.efforts.map(effort => ({model: model.alias, reasoning_effort: effort}))
+);
+
+const SELECTION_BY_KEY = new Map(
+  SELECTIONS.map(selection => [toKey(selection), selection] as const)
 );
 
 const OPTIONS = CHAT_MODELS.map(model => ({
@@ -65,6 +61,10 @@ export function DefaultChatModelField({organization}: Props) {
   const canWrite = useCanWriteSettings();
   const queryClient = useQueryClient();
 
+  if (!isTokenBilledSeerEnabled(organization)) {
+    return null;
+  }
+
   const orgEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/', {
     path: {organizationIdOrSlug: organization.slug},
   });
@@ -88,11 +88,8 @@ export function DefaultChatModelField({organization}: Props) {
     },
   });
 
-  if (!isTokenBilledSeerEnabled(organization)) {
-    return null;
-  }
-
-  // A stored default that chat no longer offers runs on the default, so show that.
+  // When chat no longer offers the stored default, chats run on
+  // DEFAULT_CHAT_MODEL_SELECTION, so we show that instead.
   const stored = organization.defaultSeerChatModelSelection;
   const storedKey = stored ? toKey(stored) : undefined;
   const initialKey =
