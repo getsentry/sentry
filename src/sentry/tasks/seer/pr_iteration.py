@@ -316,7 +316,7 @@ def trigger_consume_pr_iteration_feedback(
         decision = TriggerDecision(task=None, reason=run_decision.reason)
         # The gate only holds back new iterations, so still redo a stranded push.
         if has_unpushed_stranded_action(run_state, organization_id=organization_id):
-            redo_trigger_id = schedule_consume(
+            redo_trigger_id = schedule_consume_queued_feedback(
                 run_id=run_id, organization_id=organization_id, trigger_source=source
             )
             log_ctx.info(
@@ -339,7 +339,7 @@ def trigger_consume_pr_iteration_feedback(
 
     if decision.task is not None:
         countdown = delay if delay is not None else decision.task.countdown()
-        trigger_id = schedule_consume(
+        trigger_id = schedule_consume_queued_feedback(
             run_id=run_id,
             organization_id=organization_id,
             trigger_source=source,
@@ -512,10 +512,10 @@ def comment_on_out_of_credits(
     )
 
 
-def schedule_consume(
+def schedule_consume_queued_feedback(
     *, run_id: int, organization_id: int, trigger_source: str, countdown: int | None = None
 ) -> str:
-    """Schedule a drain of the run's queue. Returns its trigger id."""
+    """Schedule a drain of the run's autofix feedback queue. Returns its trigger id."""
     trigger_id = uuid4().hex
     set_pr_iteration_attributes(trigger_id=trigger_id)
     consume_queued_autofix_feedback.apply_async(
