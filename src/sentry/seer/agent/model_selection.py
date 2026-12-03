@@ -56,14 +56,13 @@ class ModelSelectionSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         model = attrs["model"]
-        efforts = CHAT_MODEL_EFFORTS.get(model)
-        if efforts is None:
+        effort = attrs["reasoning_effort"]
+        supported_efforts = CHAT_MODEL_EFFORTS.get(model)
+        if supported_efforts is None:
             raise serializers.ValidationError({"model": f"Seer chat doesn't offer '{model}'."})
-        if attrs["reasoning_effort"] not in efforts:
+        if effort not in supported_efforts:
             raise serializers.ValidationError(
-                {
-                    "reasoning_effort": f"'{model}' doesn't support {attrs['reasoning_effort']} effort."
-                }
+                {"reasoning_effort": f"'{model}' doesn't support {effort} effort."}
             )
         return attrs
 
@@ -114,7 +113,7 @@ def set_last_chat_model_selection(
         user_id=user_id,
         organization_id=organization_id,
         key=LAST_CHAT_MODEL_SELECTION_KEY,
-        value=dict(selection),
+        value=selection,
     )
 
 

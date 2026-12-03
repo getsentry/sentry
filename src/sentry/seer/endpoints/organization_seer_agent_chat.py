@@ -37,7 +37,7 @@ from sentry.seer.agent.client_utils import (
 from sentry.seer.agent.model_selection import (
     ModelSelection,
     ModelSelectionSerializer,
-    get_last_chat_model_selection,
+    get_chat_model_selection,
     get_org_default_chat_model_selection,
     set_last_chat_model_selection,
 )
@@ -280,23 +280,29 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
     ).exists()
 
 
-def _get_last_model_selection(organization_id: int, user_id: int | None) -> ModelSelection | None:
-    """The user's last pick, or None when there is none or we can't read it."""
+def _get_starting_model_selection(
+    organization: Organization, user_id: int | None
+) -> ModelSelection:
+    """What a new chat starts on: the user's last pick, else the organization's default."""
     if user_id is None:
-        return None
+        return get_org_default_chat_model_selection(organization)
     try:
-        return get_last_chat_model_selection(organization_id, user_id)
+        return get_chat_model_selection(organization, user_id)
     except Exception:
         # The pick only chooses the model, so a control silo outage shouldn't fail the message.
         logger.exception(
             "seer.agent_chat.read_model_selection_failed",
-            extra={"organization_id": organization_id, "user_id": user_id},
+            extra={"organization_id": organization.id, "user_id": user_id},
         )
-        return None
+        return get_org_default_chat_model_selection(organization)
 
 
-def _remember_model_selection(organization_id: int, user_id: int, picked: ModelSelection) -> None:
+def _remember_model_selection(
+    organization_id: int, user_id: int | None, picked: ModelSelection
+) -> None:
     """Store the pick as the user's last one in the organization, so their next chat starts on it."""
+    if user_id is None:
+        return
     try:
         set_last_chat_model_selection(organization_id, user_id, picked)
     except Exception:
@@ -490,12 +496,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         chat_prompt = validated_data.get("chat_prompt")
         chat_prompt_context = validated_data.get("chat_prompt_context")
         referrer = validated_data.get("referrer")
-        requested_model_selection: ModelSelection | None = None
-        if validated_data.get("model_selection"):
-            requested_model_selection = {
-                "model": validated_data["model_selection"]["model"],
-                "reasoning_effort": validated_data["model_selection"]["reasoning_effort"],
-            }
+        requested_model_selection: ModelSelection | None = validated_data.get("model_selection")
 
         # If the frontend sent a structured LLMContext JSON snapshot, convert to markdown.
         if on_page_context:
@@ -570,16 +571,13 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 "organizations:token-billed-seer-enabled", organization, actor=request.user
             )
         ):
-            unpicked_model_selection = _get_last_model_selection(
-                organization.id, user_id
-            ) or get_org_default_chat_model_selection(organization)
-            model_selection = requested_model_selection or unpicked_model_selection
+            starting_model_selection = _get_starting_model_selection(organization, user_id)
+            model_selection = requested_model_selection or starting_model_selection
             # The chat picker shows what a chat starts on until the user changes it, so a pick
             # equal to that is no choice of the user's, and we store only picks that differ.
             if (
-                user_id is not None
-                and requested_model_selection is not None
-                and requested_model_selection != unpicked_model_selection
+                requested_model_selection is not None
+                and requested_model_selection != starting_model_selection
             ):
                 new_last_model_selection = requested_model_selection
 
@@ -633,7 +631,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 record_scm_connect_new_message(
                     organization, acting_user_id(request.user), resolved.seer_run_state_id
                 )
-                if new_last_model_selection is not None and user_id is not None:
+                if new_last_model_selection is not None:
                     _remember_model_selection(organization.id, user_id, new_last_model_selection)
                 return Response(
                     {"run_id": resolved.seer_run_state_id, "sentry_run_id": resolved.uuid}
@@ -657,7 +655,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 request=request,
                 model_selection=model_selection,
             )
-            if new_last_model_selection is not None and user_id is not None:
+            if new_last_model_selection is not None:
                 _remember_model_selection(organization.id, user_id, new_last_model_selection)
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:
