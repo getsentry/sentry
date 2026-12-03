@@ -30,6 +30,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {
   ConversationModelUsage,
   ConversationStats,
+  ConversationTraceSummary,
 } from 'sentry/views/explore/conversations/hooks/useConversation';
 import {
   getConversationTraceUrl,
@@ -76,12 +77,18 @@ interface ConversationSummaryProps {
   nodes: AITraceSpanNode[];
   stats: ConversationStats | null;
   hasMoreSpans?: boolean;
+  hasMoreTraces?: boolean;
   isLoading?: boolean;
   nodeTraceMap?: Map<string, string>;
   /** Project the conversation belongs to; rendered before the title. */
   project?: AvatarProject;
   /** Conversation title when Sentry has one. */
   title?: string | null;
+  /**
+   * All of the conversation's traces. Without them, traces are counted from the
+   * loaded spans.
+   */
+  traces?: ConversationTraceSummary[] | null;
   user?: ConversationUserIdentity | null;
 }
 
@@ -94,8 +101,10 @@ export function ConversationSummary({
   title,
   project,
   hasMoreSpans,
+  hasMoreTraces,
   isLoading,
   nodeTraceMap,
+  traces,
   user,
 }: ConversationSummaryProps) {
   const organization = useOrganization();
@@ -124,7 +133,7 @@ export function ConversationSummary({
   // Distinct traces the conversation spans, keyed by trace ID with a
   // representative span to deep-link into the trace view. The span's start
   // time lets the trace view find the trace regardless of the page's date range.
-  const traces = useMemo(() => {
+  const loadedTraces = useMemo(() => {
     if (!nodeTraceMap) {
       return [];
     }
@@ -139,8 +148,9 @@ export function ConversationSummary({
   }, [nodes, nodeTraceMap]);
 
   const tracesValue = getTracesValue({
-    traces,
-    hasMoreSpans,
+    loadedTraces,
+    count: traces?.length ?? loadedTraces.length,
+    isPartial: traces ? Boolean(hasMoreTraces) : Boolean(hasMoreSpans),
     singleTraceUrl: trace =>
       getConversationTraceUrl(
         organization.slug,
@@ -300,28 +310,32 @@ function getUserTooltip(user: ConversationUserIdentity): string {
  * every trace in the conversation.
  */
 function getTracesValue({
-  traces,
-  hasMoreSpans,
+  loadedTraces,
+  count,
+  isPartial,
   singleTraceUrl,
   allTracesUrl,
   onClick,
 }: {
   allTracesUrl: string;
+  count: number;
+  /** More traces exist than `count`. */
+  isPartial: boolean;
+  /** Traces with a loaded span, which a single-trace link needs. */
+  loadedTraces: ConversationTrace[];
   onClick: () => void;
   singleTraceUrl: (trace: ConversationTrace) => string;
-  traces: ConversationTrace[];
-  hasMoreSpans?: boolean;
 }): EntityHeaderStatProps['value'] {
-  const [firstTrace] = traces;
-  if (!hasMoreSpans && !firstTrace) {
+  if (!isPartial && count === 0) {
     return 0;
   }
-  if (!hasMoreSpans && firstTrace && traces.length === 1) {
+  const [firstTrace] = loadedTraces;
+  if (!isPartial && count === 1 && firstTrace) {
     return {type: 'link', content: 1, to: singleTraceUrl(firstTrace), onClick};
   }
   return {
     type: 'link',
-    content: hasMoreSpans ? `${traces.length}+` : traces.length,
+    content: isPartial ? `${count}+` : count,
     to: allTracesUrl,
     onClick,
   };

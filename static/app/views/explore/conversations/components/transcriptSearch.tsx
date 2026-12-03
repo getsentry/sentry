@@ -1,4 +1,4 @@
-import {Fragment, useState, type RefObject} from 'react';
+import {Fragment, useState, type Ref, type RefObject} from 'react';
 import {css, Global, useTheme} from '@emotion/react';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconClose} from '@sentry/icons/close';
@@ -21,9 +21,11 @@ interface TranscriptSearchProps {
   loadMore: () => void;
   onSelectMatch: (spanId: string, range: Range) => void;
   rootRef: RefObject<HTMLElement | null>;
+  ref?: Ref<HTMLDivElement>;
 }
 
 export function TranscriptSearch({
+  ref,
   rootRef,
   canLoadMore,
   hasReachedPageLimit,
@@ -61,12 +63,14 @@ export function TranscriptSearch({
 
   return (
     <Container
+      ref={ref}
       position="sticky"
       top="0"
       padding="sm"
       background="primary"
       borderBottomColor="primary"
-      style={{zIndex: theme.zIndex.initial}}
+      // Above the transcript's pinned trace headers, which slide under it.
+      style={{zIndex: theme.zIndex.initial + 1}}
     >
       <Global
         styles={css`

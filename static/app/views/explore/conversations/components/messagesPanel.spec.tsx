@@ -11,7 +11,7 @@ import {
 import {EMPTY_TEXT_CONTENT} from 'sentry/views/insights/pages/agents/utils/aiMessageNormalizer';
 import {SpanFields} from 'sentry/views/insights/types';
 
-import {MessagesPanel} from './messagesPanel';
+import {MessagesPanel, type TraceNavigation} from './messagesPanel';
 
 function createMockNode(overrides: {
   id: string;
@@ -689,7 +689,19 @@ describe('MessagesPanel', () => {
         )
       );
 
-    it('marks where each trace starts, with a link to it', () => {
+    const summary = (traceId: string, overrides: {errors?: number} = {}) => ({
+      traceId,
+      startTimestamp: 1_000_000,
+      endTimestamp: 1_002_500,
+      errors: overrides.errors ?? 0,
+    });
+
+    const navigation = (
+      traces: Array<ReturnType<typeof summary>>,
+      overrides: Partial<TraceNavigation> = {}
+    ): TraceNavigation => ({traces, hasMoreTraces: false, stickyTop: 0, ...overrides});
+
+    it('gives each trace a header with a link to it', () => {
       const first = createNodesWithToolCalls(['search']);
       const second = turn('span-3', 5000, {text: 'Follow-up answer'});
 
@@ -700,14 +712,17 @@ describe('MessagesPanel', () => {
             [traceA, first],
             [traceB, [second]],
           ])}
+          traceNavigation={navigation([summary(traceA), summary(traceB, {errors: 2})])}
           selectedNodeId={null}
           onSelectNode={mockOnSelectNode}
         />
       );
 
+      expect(screen.getByRole('button', {name: 'Trace 1 of 2'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Trace 2 of 2'})).toBeInTheDocument();
       expect(screen.getByText('aaaaaaaa')).toBeInTheDocument();
-      expect(screen.getByText('bbbbbbbb')).toBeInTheDocument();
-      const links = screen.getAllByRole('link', {name: /^Trace /});
+      expect(screen.getByText('2 failed')).toBeInTheDocument();
+      const links = screen.getAllByRole('link', {name: /^Open trace /});
       expect(links).toHaveLength(2);
       expect(links[0]).toHaveAttribute(
         'href',
@@ -719,6 +734,24 @@ describe('MessagesPanel', () => {
       );
     });
 
+    it('numbers traces from the full list before they load', () => {
+      const first = turn('span-1', 1000, {text: 'First'});
+
+      render(
+        <MessagesPanel
+          nodes={[first] as any}
+          nodeTraceMap={traceMap([[traceA, [first]]])}
+          traceNavigation={navigation([summary(traceA), summary(traceB)], {
+            hasMoreTraces: true,
+          })}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getByRole('button', {name: 'Trace 1 of 2+'})).toBeInTheDocument();
+    });
+
     it('does not mark a conversation within a single trace', () => {
       const nodes = createNodesWithToolCalls(['search']);
 
@@ -726,12 +759,69 @@ describe('MessagesPanel', () => {
         <MessagesPanel
           nodes={nodes as any}
           nodeTraceMap={traceMap([[traceA, nodes]])}
+          traceNavigation={navigation([summary(traceA)])}
           selectedNodeId={null}
           onSelectNode={mockOnSelectNode}
         />
       );
 
-      expect(screen.queryByRole('link', {name: /^Trace /})).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trace-section-header')).not.toBeInTheDocument();
+    });
+
+    it('jumps to the next trace', async () => {
+      // jsdom doesn't implement scrolling.
+      const scrollIntoView = jest.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      const first = turn('span-1', 1000, {text: 'First'});
+      const second = turn('span-2', 2000, {text: 'Second'});
+
+      render(
+        <MessagesPanel
+          nodes={[first, second] as any}
+          nodeTraceMap={traceMap([
+            [traceA, [first]],
+            [traceB, [second]],
+          ])}
+          traceNavigation={navigation([summary(traceA), summary(traceB)])}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      const [firstHeader] = screen.getAllByTestId('trace-section-header');
+      await userEvent.click(
+        within(firstHeader!).getByRole('button', {name: 'Next trace'})
+      );
+
+      expect(scrollIntoView).toHaveBeenCalledWith({block: 'start'});
+      expect(scrollIntoView.mock.contexts[0]).toHaveAttribute(
+        'data-trace-section',
+        traceB
+      );
+    });
+
+    it('loads the rest of the conversation to jump to a trace that has not loaded', async () => {
+      const loadRemainingPages = jest.fn(() => new Promise<number>(() => {}));
+      const first = turn('span-1', 1000, {text: 'First question'});
+
+      render(
+        <MessagesPanel
+          nodes={[first] as any}
+          nodeTraceMap={traceMap([[traceA, [first]]])}
+          traceNavigation={navigation([summary(traceA), summary(traceB)], {
+            loadRemainingPages,
+          })}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace 1 of 2'}));
+      // Loaded traces are named after their first message.
+      expect(screen.getByRole('option', {name: /Question?/})).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('option', {name: /Trace bbbbbbbb/}));
+
+      expect(loadRemainingPages).toHaveBeenCalledWith(expect.any(AbortSignal));
     });
 
     it('splits an event run at a trace boundary', () => {
@@ -752,6 +842,7 @@ describe('MessagesPanel', () => {
             [traceA, firstTraceNodes],
             [traceB, secondTraceNodes],
           ])}
+          traceNavigation={navigation([summary(traceA), summary(traceB)])}
           selectedNodeId={null}
           onSelectNode={mockOnSelectNode}
         />
@@ -780,12 +871,13 @@ describe('MessagesPanel', () => {
             [traceA, [first, third]],
             [traceB, [second]],
           ])}
+          traceNavigation={navigation([summary(traceA), summary(traceB)])}
           selectedNodeId={null}
           onSelectNode={mockOnSelectNode}
         />
       );
 
-      expect(screen.getAllByRole('link', {name: /^Trace /})).toHaveLength(3);
+      expect(screen.getAllByRole('button', {name: 'Trace 1 of 2'})).toHaveLength(2);
       expect(captureMessage).toHaveBeenCalledWith(
         'Interleaved traces detected in conversation transcript',
         {level: 'warning'}
