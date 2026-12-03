@@ -281,8 +281,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
             valueFormatter: value =>
               tooltipFormatterUsingAggregateOutputType(value, 'duration'),
           }}
-          // @ts-expect-error TS(2339): Property 'error' does not exist on type 'WidgetDat... Remove this comment to see the full error message
-          error={provided.widgetData.chart.error}
         />
       ),
     }));

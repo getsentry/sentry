@@ -2371,6 +2371,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "checksum": "a" * 40,
                 "chunks": [],
             },
+            ("OrganizationPreprodArtifactApproveEndpoint", "POST"): {"feature_type": "snapshots"},
             ("ProjectPreprodSizeAnalysisSkipStatusCheckEndpoint", "POST"): {
                 "sha": "a" * 40,
                 "repository": "owner/not-integrated",

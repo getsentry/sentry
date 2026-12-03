@@ -391,7 +391,6 @@ function ReleaseOverview() {
             queryFilterDescription={t('In this release')}
           />
           <TransactionsList
-            location={location}
             organization={organization}
             eventView={releaseEventView}
             trendView={releaseTrendView}

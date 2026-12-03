@@ -14,10 +14,10 @@ import {t} from 'sentry/locale';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {encodeSort} from 'sentry/utils/queryString';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGetSavedFormulas} from 'sentry/views/explore/hooks/useGetSavedFormulas';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import {makeSavedFormulasPathname} from './pathnames';

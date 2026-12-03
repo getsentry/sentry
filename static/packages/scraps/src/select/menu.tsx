@@ -2,6 +2,7 @@ import type * as React from 'react';
 import {createPortal} from 'react-dom';
 import {type CSSObject, useTheme} from '@emotion/react';
 import type {useListBox} from '@react-aria/listbox';
+import {isFocusable} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
 
@@ -21,7 +22,6 @@ export const MENU_GAP = 8;
 
 export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   controlRef,
-  footerRef,
   isInsideModal,
   isLoading,
   listBoxProps,
@@ -36,7 +36,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   minMenuHeight,
   multiple,
   noOptionsMessage,
-  onClose,
+  onBlurOutside,
   OptionLabel,
   overlayStyle,
   query,
@@ -52,14 +52,13 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   virtualized,
 }: {
   controlRef: React.RefObject<HTMLDivElement | null>;
-  footerRef: React.Ref<HTMLDivElement>;
   listBoxProps: ReturnType<typeof useListBox>['listBoxProps'];
   listRef: React.Ref<HTMLUListElement>;
   maxMenuHeight: number;
-  menuRef: React.Ref<HTMLDivElement>;
+  menuRef: React.RefObject<HTMLDivElement | null>;
   menuStyle: CSSObject;
   multiple: boolean;
-  onClose: () => void;
+  onBlurOutside: React.FocusEventHandler<HTMLDivElement>;
   query: string;
   rowsByKey: ReadonlyMap<Key, TOption>;
   selectStyles: Pick<
@@ -104,6 +103,33 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
     maxHeight: maxMenuHeight,
     minHeight: minMenuHeight ?? 0,
   };
+  function keepFocusOnMouseDown(event: React.MouseEvent<HTMLDivElement>): void {
+    const {currentTarget, target} = event;
+    if (
+      event.defaultPrevented ||
+      !(target instanceof Element) ||
+      !currentTarget.contains(target)
+    ) {
+      return;
+    }
+
+    const focused = currentTarget.ownerDocument.activeElement;
+    if (!controlRef.current?.contains(focused) && !menuRef.current?.contains(focused)) {
+      return;
+    }
+
+    for (let element: Element | null = target; element; element = element.parentElement) {
+      if (isFocusable(element)) {
+        return;
+      }
+
+      if (element === currentTarget) {
+        event.preventDefault();
+        return;
+      }
+    }
+  }
+
   const menu = (
     <div
       ref={setOverlayElement}
@@ -118,7 +144,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
           !event.currentTarget.contains(event.relatedTarget) &&
           !controlRef.current?.contains(event.relatedTarget)
         ) {
-          onClose();
+          onBlurOutside(event);
         }
       }}
     >
@@ -143,7 +169,11 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
                 />
               )}
               renderSection={(section, children) => (
-                <SelectSection row={section} headingStyle={selectStyles.heading}>
+                <SelectSection
+                  row={section}
+                  headingStyle={selectStyles.heading}
+                  onHeadingMouseDown={keepFocusOnMouseDown}
+                >
                   {children}
                 </SelectSection>
               )}
@@ -154,11 +184,12 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
               isLoading={isLoading}
               loadingMessage={loadingMessage}
               noOptionsMessage={noOptionsMessage}
+              onMouseDown={keepFocusOnMouseDown}
               query={query}
               style={selectStyles.message}
             />
           )}
-          {menuFooter && <div ref={footerRef}>{menuFooter}</div>}
+          {menuFooter && <div onMouseDown={keepFocusOnMouseDown}>{menuFooter}</div>}
         </div>
       </PanelProvider>
     </div>
@@ -171,9 +202,11 @@ function EmptyMessage({
   isLoading,
   loadingMessage,
   noOptionsMessage,
+  onMouseDown,
   query,
   style,
 }: {
+  onMouseDown: React.MouseEventHandler<HTMLDivElement>;
   query: string;
   style: CSSObject;
   isLoading?: boolean;
@@ -194,7 +227,7 @@ function EmptyMessage({
   }
 
   return (
-    <div role="status" css={style}>
+    <div role="status" css={style} onMouseDown={onMouseDown}>
       {message}
     </div>
   );
