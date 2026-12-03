@@ -1,4 +1,5 @@
 import {Component, Fragment} from 'react';
+import type {DistributedPick} from 'type-fest';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {ControlProps, SelectValue} from '@sentry/scraps/select';
@@ -14,10 +15,7 @@ import {convertFromSelect2Choices} from 'sentry/utils/convertFromSelect2Choices'
 // XXX(epurkhiser): This is wrong, it should not be inheriting these props
 import type {InputFieldProps} from './inputField';
 
-export interface SelectFieldProps<
-  TValue,
-  TOption extends SelectValue<TValue> = SelectValue<TValue>,
->
+interface BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>>
   extends
     Omit<InputFieldProps, 'value'>,
     Omit<
@@ -35,6 +33,8 @@ export interface SelectFieldProps<
       | 'onKeyDown'
       | 'placeholder'
       | 'tabIndex'
+      | 'menuFooter'
+      | 'menuPortalTarget'
     > {
   /**
    * Should the select be clearable?
@@ -60,6 +60,12 @@ export interface SelectFieldProps<
   options?: ControlProps<TValue, TOption>['options'];
   value?: ControlProps<TValue, TOption>['value'];
 }
+
+export type SelectFieldProps<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+> = BaseSelectFieldProps<TValue, TOption> &
+  DistributedPick<ControlProps<TValue, TOption>, 'menuFooter' | 'menuPortalTarget'>;
 
 function getChoices<TValue, TOption extends SelectValue<TValue>>(
   props: SelectFieldProps<TValue, TOption>
