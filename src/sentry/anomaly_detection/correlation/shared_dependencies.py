@@ -70,24 +70,21 @@ class SharedDependencyConfig:
     # Pairs to treat as shared whatever their history, for dependencies known to be the
     # same. The two slices don't need the same name.
     always_shared: list[tuple[DependencySlice, DependencySlice]] = field(default_factory=list)
-    # Pairs to never treat as shared, for a learned pair known to be a coincidence. Wins
-    # over `always_shared`.
-    never_shared: list[tuple[DependencySlice, DependencySlice]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
-class SharedDependencyPair:
-    """Two dependency slices that are treated as one dependency, and the evidence for it."""
+class SharedDependencyEvidence:
+    """Why two dependency slices are treated as one dependency."""
 
-    first: DependencySlice
-    second: DependencySlice
     # How many times an onset on one slice was within the tolerance of an onset on the
-    # other. Zero for a pair from `SharedDependencyConfig.always_shared`, which needs
-    # no evidence.
+    # other.
     coinciding_onsets: int
     # How many coinciding onsets chance alone would produce, given how often each slice
     # has onsets at each minute of the hour.
     expected_by_chance: float
+    # True for a pair from `SharedDependencyConfig.always_shared`. Nothing was counted
+    # for it, so both numbers above are zero.
+    configured: bool = False
 
 
 @dataclass
@@ -97,12 +94,12 @@ class SharedDependencies:
     Built by `learn_shared_dependencies`, which replaces the whole set each time.
     """
 
-    # Keyed by the two slices as a frozenset, so a lookup doesn't depend on their order.
-    pairs: dict[frozenset[DependencySlice], SharedDependencyPair] = field(default_factory=dict)
+    # The evidence for each shared pair. Keyed by the pair's two slices as a frozenset,
+    # so a lookup doesn't depend on their order.
+    pairs: dict[frozenset[DependencySlice], SharedDependencyEvidence] = field(default_factory=dict)
 
-    def pair_for(self, key: SeriesKey, other_key: SeriesKey) -> SharedDependencyPair | None:
-        """The shared pair two series belong to, if they measure the same dependency
-        from different services.
+    def evidence_for(self, key: SeriesKey, other_key: SeriesKey) -> SharedDependencyEvidence | None:
+        """The evidence that two series measure one dependency from different services.
 
         None if either series doesn't measure a dependency, if both measure the same
         slice, or if their slices aren't a shared pair.
@@ -114,12 +111,9 @@ class SharedDependencies:
 
     def drop_projects(self, keep: set[int]) -> None:
         """Remove every pair that has a slice in a project outside `keep`."""
-        for pair_key, pair in list(self.pairs.items()):
-            if (
-                pair.first.service.project_id not in keep
-                or pair.second.service.project_id not in keep
-            ):
-                del self.pairs[pair_key]
+        for pair in list(self.pairs):
+            if any(dependency.service.project_id not in keep for dependency in pair):
+                del self.pairs[pair]
 
 
 def _dependency_slice_of(key: SeriesKey) -> DependencySlice | None:
@@ -180,13 +174,13 @@ def learn_shared_dependencies(
                 slice_coverage[hour] = slice_coverage.get(hour, 0) | mask
 
     # Only slices with the same signal and name can be the same dependency.
-    tolerance = timedelta(minutes=config.onset_tolerance_minutes)
     slices_by_name: dict[tuple[Signal, str], list[DependencySlice]] = defaultdict(list)
-    for dependency, slice_episodes in sorted(episodes_by_slice.items()):
-        if len(slice_episodes) >= config.min_coinciding_onsets:
+    for dependency in sorted(episodes_by_slice):
+        if len(episodes_by_slice[dependency]) >= config.min_coinciding_onsets:
             slices_by_name[dependency.signal, dependency.dim_value].append(dependency)
 
-    pairs: dict[frozenset[DependencySlice], SharedDependencyPair] = {}
+    tolerance = timedelta(minutes=config.onset_tolerance_minutes)
+    pairs: dict[frozenset[DependencySlice], SharedDependencyEvidence] = {}
     for same_named_slices in slices_by_name.values():
         for first, second in combinations(same_named_slices, 2):
             joint_coverage = _joint_coverage(coverage_by_slice[first], coverage_by_slice[second])
@@ -194,19 +188,17 @@ def learn_shared_dependencies(
                 continue
             first_onsets = _distinct_onsets(episodes_by_slice[first], joint_coverage, tolerance)
             second_onsets = _distinct_onsets(episodes_by_slice[second], joint_coverage, tolerance)
-            pair = _measure_pair(first, second, first_onsets, second_onsets, joint_coverage, config)
+            evidence = _measure_pair(first_onsets, second_onsets, joint_coverage, config)
             if (
-                pair is not None
-                and poisson_sf(pair.coinciding_onsets, pair.expected_by_chance)
+                evidence is not None
+                and poisson_sf(evidence.coinciding_onsets, evidence.expected_by_chance)
                 <= config.max_chance_probability
             ):
-                pairs[frozenset((first, second))] = pair
+                pairs[frozenset((first, second))] = evidence
     for first, second in config.always_shared:
-        pairs[frozenset((first, second))] = SharedDependencyPair(
-            first, second, coinciding_onsets=0, expected_by_chance=0.0
+        pairs[frozenset((first, second))] = SharedDependencyEvidence(
+            coinciding_onsets=0, expected_by_chance=0.0, configured=True
         )
-    for first, second in config.never_shared:
-        pairs.pop(frozenset((first, second)), None)
     return SharedDependencies(pairs)
 
 
@@ -270,13 +262,11 @@ def _distinct_onsets(
 
 
 def _measure_pair(
-    first: DependencySlice,
-    second: DependencySlice,
     first_onsets: list[datetime],
     second_onsets: list[datetime],
     joint_coverage: HourlyCoverage,
     config: SharedDependencyConfig,
-) -> SharedDependencyPair | None:
+) -> SharedDependencyEvidence | None:
     """Count how many times the onsets of two slices coincide, and how many times
     chance alone would make them.
 
@@ -327,7 +317,7 @@ def _measure_pair(
             observed_hours_by_minute_of_hour,
         ),
     )
-    return SharedDependencyPair(first, second, coinciding_onsets, expected_by_chance)
+    return SharedDependencyEvidence(coinciding_onsets, expected_by_chance)
 
 
 def _expected_by_chance(

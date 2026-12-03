@@ -16,7 +16,7 @@ from sentry.anomaly_detection.correlation.footprint import (
     CallEdge,
 )
 from sentry.anomaly_detection.correlation.shared_dependencies import (
-    SharedDependencyPair,
+    SharedDependencyEvidence,
     learn_shared_dependencies,
 )
 from sentry.anomaly_detection.evaluation.novelty import Novelty
@@ -33,16 +33,18 @@ def _episode(
     return Episode(key, change_type, start, 100, 10, 0.9, open_ratio=10, peak_ratio=10)
 
 
+def _observe_window(novelty: Novelty, key: SeriesKey, start: datetime, end: datetime) -> None:
+    for offset in range((end - start) // MINUTE):
+        novelty.observe(key, start + offset * MINUTE)
+
+
 def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() -> None:
     replica = ORDERS._replace(project_id=3)
     now = START + timedelta(days=3)
     novelty = Novelty()
-    minute = START
-    while minute < now:
-        for key in (ORDERS, replica):
-            novelty.observe(key, minute)
-            novelty.observe(key._replace(metric=Metric.FAILURE_RATE), minute)
-        minute += MINUTE
+    for key in (ORDERS, replica):
+        _observe_window(novelty, key, START, now)
+        _observe_window(novelty, key._replace(metric=Metric.FAILURE_RATE), START, now)
 
     def record_incident(onset: datetime) -> None:
         # Failures follow the slowdown within the coincidence tolerance, while it's open.
@@ -56,20 +58,136 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
             # Episodes are recorded when they open and end later.
             slowdown.ended_at = failures.ended_at = onset + 10 * MINUTE
 
-    def learned_pair() -> SharedDependencyPair | None:
+    def learned_evidence() -> SharedDependencyEvidence | None:
         return learn_shared_dependencies(
             novelty.state.history, now, coverage=novelty.state.coverage
-        ).pair_for(ORDERS, replica)
+        ).evidence_for(ORDERS, replica)
 
     incidents = [START + timedelta(hours=9 * i, minutes=7 * i) for i in range(1, 4)]
     for onset in incidents[:2]:
         record_incident(onset)
-    assert learned_pair() is None
+    assert learned_evidence() is None
 
     record_incident(incidents[2])
-    pair = learned_pair()
-    assert pair is not None
-    assert pair.coinciding_onsets == 3
+    evidence = learned_evidence()
+    assert evidence is not None
+    assert evidence.coinciding_onsets == 3
+
+
+def test_shared_learning_uses_joint_coverage_not_unobserved_history() -> None:
+    replica = ORDERS._replace(project_id=3)
+    novelty = Novelty()
+    end = START + timedelta(hours=5)
+    _observe_window(novelty, ORDERS, START, end)
+    _observe_window(novelty, replica, START - timedelta(days=13), end)
+    for offset in range(3):
+        onset = START + timedelta(hours=offset)
+        novelty.record(_episode(ORDERS, onset))
+        novelty.record(_episode(replica, onset))
+
+    shared = learn_shared_dependencies(novelty.state.history, end, coverage=novelty.state.coverage)
+
+    assert shared.evidence_for(ORDERS, replica) is None
+
+
+def test_shared_learning_does_not_depend_on_project_order() -> None:
+    replica = ORDERS._replace(project_id=3)
+    end = START + timedelta(days=14)
+    dense = [
+        START + timedelta(hours=hour, minutes=minute) for hour in range(336) for minute in (10, 16)
+    ]
+    sparse = [START + timedelta(hours=hour, minutes=13) for hour in range(10)]
+    same_onsets = [START + timedelta(hours=hour, minutes=40) for hour in range(22)]
+
+    for dense_key, sparse_key in ((ORDERS, replica), (replica, ORDERS)):
+        novelty = Novelty()
+        _observe_window(novelty, dense_key, START, end)
+        _observe_window(novelty, sparse_key, START, end)
+        for key, starts in ((dense_key, dense), (sparse_key, sparse)):
+            for onset in [*starts, *same_onsets]:
+                novelty.record(_episode(key, onset))
+
+        shared = learn_shared_dependencies(
+            novelty.state.history, end, coverage=novelty.state.coverage
+        )
+        assert shared.evidence_for(ORDERS, replica) is None
+
+
+def test_shared_learning_counts_staggered_cross_metric_incidents_once() -> None:
+    replica = ORDERS._replace(project_id=3)
+    rate = ORDERS._replace(metric=Metric.FAILED_PER_REQUEST)
+    replica_rate = replica._replace(metric=Metric.FAILED_PER_REQUEST)
+    end = START + timedelta(days=14)
+    starts = [START + timedelta(hours=hour, minutes=minute) for hour, minute in ((1, 10), (4, 30))]
+    observed = {START + timedelta(hours=hour): (1 << 60) - 1 for hour in range(336)}
+    # The failure-rate metric of each slice starts one minute after its latency metric.
+    lags = {ORDERS: timedelta(), replica: timedelta(), rate: MINUTE, replica_rate: MINUTE}
+    history: dict[SeriesKey, list[Episode]] = {}
+    for key, lag in lags.items():
+        history[key] = []
+        for start in starts:
+            episode = _episode(key, start + lag)
+            episode.ended_at = start + 3 * MINUTE
+            history[key].append(episode)
+    coverage = dict.fromkeys(history, observed)
+
+    shared = learn_shared_dependencies(history, end, coverage=coverage)
+    assert shared.evidence_for(ORDERS, replica) is None
+
+    # A nearby start after the preceding episode ends is a distinct incident.
+    for key in (rate, replica_rate):
+        history[key].append(_episode(key, starts[-1] + 3 * MINUTE))
+
+    evidence = learn_shared_dependencies(history, end, coverage=coverage).evidence_for(
+        ORDERS, replica
+    )
+    assert evidence is not None
+    assert evidence.coinciding_onsets == 3
+
+
+def test_shared_learning_counts_chances_in_joint_coverage_across_hour_boundary() -> None:
+    replica = ORDERS._replace(project_id=3)
+    end = START + timedelta(days=14)
+    mostly_observed = ((1 << 59) - 1) & ~1  # Minutes 1-58, not the minutes of the incidents.
+    sparse = {START + timedelta(hours=hour): mostly_observed for hour in range(336)}
+    dense = {hour: (1 << 60) - 1 for hour in sparse}
+    history: dict[SeriesKey, list[Episode]] = {ORDERS: [], replica: []}
+    for hour in range(3):
+        left = START + timedelta(hours=hour, minutes=59)
+        right = left + MINUTE
+        sparse[left.replace(minute=0)] |= 1 << 59
+        sparse[right] |= 1
+        history[ORDERS].append(_episode(ORDERS, left))
+        history[replica].append(_episode(replica, right))
+
+    both_dense = learn_shared_dependencies(history, end, coverage={ORDERS: dense, replica: dense})
+    assert both_dense.evidence_for(ORDERS, replica) is not None
+    one_sparse = learn_shared_dependencies(history, end, coverage={ORDERS: dense, replica: sparse})
+    assert one_sparse.evidence_for(ORDERS, replica) is None
+
+
+def test_shared_learning_ignores_coverage_before_capped_history() -> None:
+    # Two services call the same API from hourly jobs, so their onsets coincide by schedule.
+    job = SeriesKey(1, "prod", Signal.OUTBOUND_HTTP, LATENCY, "api.example.com")
+    other_job = job._replace(project_id=2)
+    until = START + timedelta(days=14)
+    novelty = Novelty()
+    for key in (job, other_job):
+        _observe_window(novelty, key, START, until)
+        for hour in range(14 * 24):
+            novelty.record(_episode(key, START + timedelta(hours=hour, minutes=5)))
+
+    novelty.cap_history(64)
+    shared = learn_shared_dependencies(
+        novelty.state.history,
+        until,
+        coverage=novelty.state.coverage,
+        complete_since=novelty.state.complete_since,
+    )
+
+    # Counting the dropped onsets' hours as quiet opportunities would make 64 scheduled
+    # coinciding onsets look far beyond chance.
+    assert shared.evidence_for(job, other_job) is None
 
 
 def _service(project_id: int) -> Service:
