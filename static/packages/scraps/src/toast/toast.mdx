@@ -20,8 +20,9 @@ import * as Storybook from 'sentry/stories';
 
 export const documentation = import('!!type-loader!@sentry/scraps/toast');
 
-Use the namespaced `toast` API to show temporary notifications. The shared app provider renders the
-toaster, so callers only need to invoke a method.
+Use the `toast` API to show temporary notifications. The shared app provider renders the
+toaster, so callers only need to invoke it. Calling `toast()` directly is the same as
+`toast.message()`.
 
 <Storybook.Demo>
   <Flex gap="sm" wrap="wrap">
@@ -51,6 +52,7 @@ toast.success('Changes saved');
 toast.error('Could not save changes');
 toast.loading('Uploading file...', {duration: 2000});
 toast.message('This is a notification');
+toast('This is a notification'); // same as toast.message()
 ```
 
 ## Variants

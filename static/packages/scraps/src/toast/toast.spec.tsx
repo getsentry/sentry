@@ -33,12 +33,32 @@ describe('Toast', () => {
     ['error', 'alert', 'Error', () => toast.error('Error')],
     ['loading', 'status', 'Loading', () => toast.loading('Loading')],
     ['default', 'status', 'Message', () => toast.message('Message')],
+    ['callable default', 'status', 'Called', () => toast('Called')],
   ] as const)('renders the %s variant', async (_variant, role, message, showToast) => {
     render(<div />, {wrapper: ToastTestProviders});
 
     act(() => void showToast());
 
     expect(await screen.findByRole(role)).toHaveTextContent(message);
+  });
+
+  it('passes options when called directly', async () => {
+    const onClick = jest.fn();
+    let toastId: string | number = '';
+    render(<div />, {wrapper: ToastTestProviders});
+    act(() => {
+      toastId = toast('Undoable', {
+        duration: Infinity,
+        id: 'custom-id',
+        action: {label: 'Undo', onClick},
+      });
+    });
+
+    expect(toastId).toBe('custom-id');
+    await userEvent.click(await screen.findByRole('button', {name: 'Undo'}));
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+    await waitForElementToBeRemoved(() => screen.queryByText('Undoable'));
   });
 
   it('does not dismiss when the toast body is clicked', async () => {
