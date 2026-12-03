@@ -19,19 +19,16 @@ from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignK
 
 class OperationStatus(models.TextChoices):
     QUEUED = "queued"
-    RUNNING = "running"
+    MOVING = "moving"
+    WAITING_FOR_SNUBA = "waiting_for_snuba"
     COMPLETE = "complete"
     NEEDS_ATTENTION = "needs_attention"
 
 
-class OperationStep(models.TextChoices):
-    MOVE = "move"
-    WAIT_FOR_SNUBA = "wait_for_snuba"
-
-
 UNFINISHED_STATUSES = (
     OperationStatus.QUEUED,
-    OperationStatus.RUNNING,
+    OperationStatus.MOVING,
+    OperationStatus.WAITING_FOR_SNUBA,
     OperationStatus.NEEDS_ATTENTION,
 )
 
@@ -51,7 +48,6 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
-    step = models.CharField(max_length=32, choices=OperationStep, default=OperationStep.MOVE)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)
@@ -74,13 +70,12 @@ class BaseIssueOperation(DefaultFieldsModel):
             type(self)
             .objects.filter(
                 Q(status=OperationStatus.QUEUED)
-                | Q(status=OperationStatus.RUNNING, lease_expires_at__lte=Now()),
+                | Q(status=OperationStatus.MOVING, lease_expires_at__lte=Now()),
                 id=self.id,
-                step=OperationStep.MOVE,
             )
             .update(
                 worker_token=token,
-                status=OperationStatus.RUNNING,
+                status=OperationStatus.MOVING,
                 lease_expires_at=Now() + lease_duration,
                 date_updated=Now(),
             )
@@ -103,8 +98,7 @@ class BaseIssueOperation(DefaultFieldsModel):
         with transaction.atomic(using=router.db_for_write(cls)):
             operation = cls.objects.select_for_update().get_or_none(
                 id=self.id,
-                status=OperationStatus.RUNNING,
-                step=OperationStep.MOVE,
+                status=OperationStatus.MOVING,
                 worker_token=worker_token,
                 lease_expires_at__gt=Now(),
                 batch_cursor=expected_cursor,
