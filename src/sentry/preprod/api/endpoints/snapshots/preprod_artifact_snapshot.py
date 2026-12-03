@@ -928,14 +928,14 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 "preprod.snapshot.transaction_duration",
                 sample_rate=1.0,
                 tags={
-                    "has_vcs": bool(head_sha and provider and head_repo_name and head_ref),
+                    "has_vcs": bool(head_sha and provider and head_repo_name),
                     "organization_id_value": project.organization_id,
                 },
             ),
             transaction.atomic(router.db_for_write(PreprodArtifact)),
         ):
             commit_comparison = None
-            if head_sha and provider and head_repo_name and head_ref:
+            if head_sha and provider and head_repo_name:
                 commit_comparison, _ = CommitComparison.objects.get_or_create(
                     organization_id=project.organization_id,
                     head_repo_name=head_repo_name,
@@ -1072,12 +1072,13 @@ class ProjectPreprodSnapshotEndpoint(ProjectEndpoint):
                 logger.exception("Failed to record bundles_per_commit metric")
 
         comparison_starting = False
-        if base_sha and base_repo_name:
+        lookup_base_repo_name = base_repo_name or head_repo_name
+        if base_sha and lookup_base_repo_name:
             try:
                 base_artifact = find_base_snapshot_artifact(
                     organization_id=project.organization_id,
                     base_sha=base_sha,
-                    base_repo_name=base_repo_name,
+                    base_repo_name=lookup_base_repo_name,
                     project_id=project.id,
                     app_id=artifact.app_id,
                     artifact_type=artifact.artifact_type,

@@ -116,15 +116,18 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps
 
 Like Scraps components, shadcn components then follow `data-color-scheme` and
 `data-theme-dark` (see [Theme CSS variables](#theme-css-variables)), not the
-`.dark` class. Set the attributes on `<html>`. To make Tailwind's `dark:`
-variant match, replace the `@custom-variant dark` rule from `shadcn init`:
+`.dark` class. The `scraps/theme-provider` item replaces the
+`components/theme-provider.tsx` from shadcn's Vite dark mode guide. It keeps the
+same `ThemeProvider` and `useTheme` API, wraps the app in `ScrapsProvider`, and
+sets both `data-color-scheme` and the `.dark` class on `<html>`, so Scraps
+colors and Tailwind's `dark:` variant switch together. The guide's `ModeToggle`
+works unchanged.
 
-```css
-@custom-variant dark (&:where([data-color-scheme='dark'], [data-color-scheme='dark'] *));
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/theme-provider
 ```
 
-The item installs no components and no fonts; load `@sentry/scraps/fonts.css`
-or host the fonts yourself.
+The theme loads the bundled Rubik and Roboto Mono fonts through `theme.css`.
 
 [registry.json](./registry.json) is generated from `themeVariables`, and a test
 fails when it is stale or names a variable that theme.css doesn't declare.

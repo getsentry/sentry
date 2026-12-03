@@ -70,8 +70,8 @@ export function generateShadcnRegistry() {
     title: 'Scraps',
     description:
       "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
-    // 0.7.0 is the first release that exports `./theme.css`.
-    dependencies: ['@sentry/scraps@>=0.7.0'],
+    // 0.8.0 is the first release whose `theme.css` loads the fonts.
+    dependencies: ['@sentry/scraps@>=0.8.0'],
     // shadcn writes this after `@import "tailwindcss"`, so without `layer(base)`
     // the `scraps` layers would sort above Tailwind's utilities and beat them.
     css: {'@import "@sentry/scraps/theme.css" layer(base)': {}},
@@ -91,6 +91,25 @@ export function generateShadcnRegistry() {
       light: cssVars,
       dark: cssVars,
     },
+    docs: 'Scraps colors follow data-color-scheme on <html>, not the .dark class. For dark mode, also add the scraps/theme-provider item, which replaces components/theme-provider.tsx and sets both.',
+  };
+
+  const themeProvider = {
+    name: 'scraps/theme-provider',
+    type: 'registry:component',
+    title: 'Scraps Theme Provider',
+    description:
+      "Replaces the shadcn/ui Vite ThemeProvider with the same API. It wraps the app in ScrapsProvider and sets the .dark class, so Scraps colors and Tailwind's dark: variant switch together.",
+    dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: 'src/shadcn/ui/themeProvider.tsx',
+        type: 'registry:component',
+        // The path from shadcn's Vite dark mode guide, so its ModeToggle keeps
+        // working.
+        target: 'components/theme-provider.tsx',
+      },
+    ],
   };
 
   const button = {
@@ -112,6 +131,6 @@ export function generateShadcnRegistry() {
 
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button] as const,
+    items: [item, button, themeProvider] as const,
   };
 }

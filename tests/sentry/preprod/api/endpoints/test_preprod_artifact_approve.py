@@ -22,7 +22,11 @@ from sentry.preprod.snapshots.status import get_snapshot_status
 from sentry.preprod.vcs.pr_comments.size_tasks import (
     RULES_OPTION_KEY as PR_COMMENT_RULES_OPTION_KEY,
 )
-from sentry.preprod.vcs.status_checks.size.rules import RULES_OPTION_KEY, get_status_check_rules
+from sentry.preprod.vcs.status_checks.size.rules import (
+    ENABLED_OPTION_KEY,
+    RULES_OPTION_KEY,
+    get_status_check_rules,
+)
 from sentry.preprod.vcs.status_checks.size.tasks import evaluate_size_and_format_messages
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import (
@@ -307,13 +311,22 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         assert self._post(artifact, "size") == 400
         assert not PreprodComparisonApproval.objects.filter(preprod_artifact=artifact).exists()
 
-    @freeze_time()
-    def test_size_missing_base_allowed_after_grace_period(self) -> None:
+    def test_size_allows_missing_base_right_away(self) -> None:
         artifact = self._size_build(DIFF_RULES)
+        assert self._post(artifact, "size") == 201
+
+    def test_size_rejects_failed_analysis(self) -> None:
+        artifact = self._size_build(
+            LOW_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.UNKNOWN,
+        )
         assert self._post(artifact, "size") == 400
 
-        with freeze_time(timezone.now() + timedelta(minutes=11)):
-            assert self._post(artifact, "size") == 201
+    def test_size_rejects_when_status_checks_disabled(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        self.project_b.update_option(ENABLED_OPTION_KEY, False)
+        assert self._post(artifact, "size") == 400
 
     def test_size_allows_failed_rule(self) -> None:
         artifact = self._size_build(LOW_LIMIT_RULES)
@@ -324,6 +337,14 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
             LOW_LIMIT_RULES,
             state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
             error_code=PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA,
+        )
+        assert self._post(artifact, "size") == 201
+
+    def test_size_allows_skipped(self) -> None:
+        artifact = self._size_build(
+            HIGH_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.SKIPPED,
         )
         assert self._post(artifact, "size") == 201
 
@@ -379,7 +400,6 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
 
         assert get_snapshot_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
 
-    @freeze_time()
     def test_size_approval_needs_new_approval_when_base_completes_over_rule(self) -> None:
         artifact = self._size_build(GROWTH_RULES)
         assert artifact.commit_comparison is not None
@@ -392,19 +412,17 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         base_metrics = self.create_preprod_artifact_size_metrics(
             base, state=PreprodArtifactSizeMetrics.SizeAnalysisState.PENDING
         )
-        with freeze_time(timezone.now() + timedelta(minutes=11)):
-            assert self._post(artifact, "size") == 201
-            assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+        assert self._post(artifact, "size") == 201
+        assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
 
-            base_metrics.update(
-                state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
-                min_install_size=1,
-                max_install_size=1,
-            )
+        base_metrics.update(
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
+            min_install_size=1,
+            max_install_size=1,
+        )
 
-            assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
+        assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
 
-    @freeze_time()
     def test_size_approval_of_failed_base_needs_new_approval_after_base_rerun(self) -> None:
         artifact = self._size_build(GROWTH_RULES)
         assert artifact.commit_comparison is not None
@@ -420,14 +438,13 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
             error_code=PreprodArtifactSizeMetrics.ErrorCode.PROCESSING_ERROR,
             error_message="failed",
         )
-        with freeze_time(timezone.now() + timedelta(minutes=11)):
-            assert self._post(artifact, "size") == 201
-            assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+        assert self._post(artifact, "size") == 201
+        assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
 
-            PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=base).delete()
-            self.create_preprod_artifact_size_metrics(base, min_install_size=1, max_install_size=1)
+        PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=base).delete()
+        self.create_preprod_artifact_size_metrics(base, min_install_size=1, max_install_size=1)
 
-            assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
+        assert get_size_status(artifact) == StatusCheckStatus.ACTION_REQUIRED
 
     def test_size_approval_of_no_quota_build_needs_new_approval_once_analyzed(self) -> None:
         artifact = self._size_build(
