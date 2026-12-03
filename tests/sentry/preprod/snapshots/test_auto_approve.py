@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, call, patch
 import orjson
 
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
+from sentry.preprod.approvals import snapshot_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodBuildConfiguration,
@@ -962,3 +963,21 @@ class TryAutoApproveSnapshotTest(TestCase):
         assert result is not None
         assert result.artifact_id == sibling.id
         assert call(comp_key) in session.get.call_args_list
+
+    def test_sibling_approved_without_base_does_not_seed_auto_approval(self) -> None:
+        images = {
+            "screen1.png": ComparisonImageResult(
+                status="changed", head_hash="abc", base_hash="old1"
+            ),
+        }
+        sibling, comp_key, comp_json = self._create_approved_sibling(
+            pr_number=42, comparison_images=images
+        )
+        PreprodComparisonApproval.objects.filter(preprod_artifact=sibling).update(
+            extras={"result": snapshot_approval_result(None)}
+        )
+
+        head_artifact = self._create_head_artifact()
+
+        session = _mock_session_with_manifests({comp_key: comp_json, **self._object_store})
+        assert _find_approved_sibling(head_artifact, session) is None

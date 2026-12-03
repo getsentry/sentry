@@ -23,12 +23,14 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
     SeerWorkflowRunExtras,
+    SeerWorkflowRunSource,
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
     WorkflowRunError,
 )
 from sentry.seer.workflows.schemas import WorkflowResult, WorkflowResultError, WorkflowRunExtras
 from sentry.utils import json
+from sentry.utils.safe import safe_execute
 
 logger = logging.getLogger(__name__)
 TERMINAL_STATUSES = {"complete", "partial", "failed"}
@@ -51,13 +53,19 @@ class SeerWorkflowRunLifecycle:
 
     @classmethod
     def create(
-        cls, config: SeerWorkflowConfig, *, trigger_key: str, extras: SeerWorkflowRunExtras
+        cls,
+        config: SeerWorkflowConfig,
+        *,
+        trigger_key: str,
+        source: SeerWorkflowRunSource,
+        extras: SeerWorkflowRunExtras,
     ) -> SeerWorkflowRunLifecycle:
         """Record a queued run of ``config``. Callers must hold the config's row lock."""
         run = SeerWorkflowRun.objects.using(router.db_for_write(SeerWorkflowRun)).create(
             organization_id=config.organization_id,
             workflow_config=config,
             trigger_key=trigger_key,
+            source=source,
             status=SeerWorkflowRunStatus.QUEUED,
             extras=json.loads(extras.json()),
         )
@@ -80,6 +88,19 @@ class SeerWorkflowRunLifecycle:
                 raise InvalidWorkflowTransition("Only queued workflow runs can start")
             run.status = SeerWorkflowRunStatus.RUNNING
             run.save(update_fields=["status", "date_updated"])
+            if self._parse_extras(run, SeerWorkflowRunExtras).snapshot.slack_destination:
+                # Importing Slack during Seer app startup cycles back through the workflow receivers.
+                from sentry.seer.workflows.slack import announce_workflow_run
+
+                transaction.on_commit(
+                    partial(
+                        safe_execute,
+                        announce_workflow_run.delay,
+                        organization_id=self.organization_id,
+                        run_id=self.run_id,
+                    ),
+                    using=router.db_for_write(SeerWorkflowRun),
+                )
         return run
 
     def create_executions(

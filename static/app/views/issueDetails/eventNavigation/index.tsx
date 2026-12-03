@@ -144,6 +144,8 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
   const TabName: Partial<Record<Tab, string>> = {
     [Tab.DETAILS]: issueTypeConfig.customCopy.eventUnits,
     [Tab.EVENTS]: issueTypeConfig.customCopy.eventUnits,
+    [Tab.CHECK_INS]: t('Check-Ins'),
+    [Tab.UPTIME_CHECKS]: t('Uptime Checks'),
     [Tab.REPLAYS]: t('Replays'),
     [Tab.ATTACHMENTS]: t('Attachments'),
     [Tab.USER_FEEDBACK]: t('Feedback'),
@@ -253,6 +255,7 @@ export function IssueEventNavigation({event, group}: IssueEventNavigationProps) 
         <Container maxWidth="100%">
           {props => (
             <LinkTabs
+              aria-label={t('Event details')}
               size="sm"
               value={selectedContentTab}
               onChange={trackContentSelected}

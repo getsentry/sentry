@@ -1,5 +1,7 @@
 import type {Theme} from '@emotion/react';
 
+import {resolveTheme} from '@sentry/scraps/theme';
+
 import {
   makeColorMapByApplicationFrame,
   makeColorMapByFrequency,
@@ -153,7 +155,8 @@ const LCH_LIGHT = {C_0: 0.35, C_d: 0.3, L_0: 0.8, L_d: 0.15};
 
 const SPAN_LCH_LIGHT = {C_0: 0.3, C_d: 0.25, L_0: 0.8, L_d: 0.15};
 
-export const makeLightFlamegraphTheme = (theme: Theme): FlamegraphTheme => {
+export const makeLightFlamegraphTheme = (emotionTheme: Theme): FlamegraphTheme => {
+  const theme = resolveTheme(emotionTheme);
   const chartColors = theme.chart.getColorPalette(12);
 
   return {
@@ -248,7 +251,8 @@ const LCH_DARK = {C_0: 0.35, C_d: 0.25, L_0: 0.25, L_d: 0.15};
 
 const SPANS_LCH_DARK = {C_0: 0.4, C_d: 0.25, L_0: 0.3, L_d: 0.2};
 
-export const makeDarkFlamegraphTheme = (theme: Theme): FlamegraphTheme => {
+export const makeDarkFlamegraphTheme = (emotionTheme: Theme): FlamegraphTheme => {
+  const theme = resolveTheme(emotionTheme);
   const chartColors = theme.chart.getColorPalette(12);
   return {
     LCH: LCH_DARK,

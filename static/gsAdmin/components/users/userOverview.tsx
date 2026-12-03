@@ -4,15 +4,14 @@ import moment from 'moment-timezone';
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
-import {Flex} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
 
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import type {UserIdentityConfig} from 'sentry/types/auth';
 import {UserIdentityCategory, UserIdentityStatus} from 'sentry/types/auth';
 import type {InternalAppApiToken, User} from 'sentry/types/user';
-import {ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
+import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
 
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer, DetailsHeading} from 'admin/components/detailsContainer';
@@ -26,13 +25,6 @@ type Props = {
   tokens: InternalAppApiToken[];
   user: User;
 };
-
-const USER_TOKEN_COLUMNS: TableColumnConfig[] = [
-  {key: 'token', width: 'auto'},
-  {key: 'created', width: 'auto'},
-  {key: 'scopes', width: 'auto'},
-  {key: 'actions', width: 'auto'},
-];
 
 function identityLabel(identity: UserIdentityConfig) {
   if (identity.category === UserIdentityCategory.ORG_IDENTITY) {
@@ -110,7 +102,7 @@ export function UserOverview({
           </DetailLabel>
         </DescriptionList>
       </div>
-      <div>
+      <Container minWidth={0}>
         <DetailsHeading>Identities</DetailsHeading>
         {identities?.length ? (
           <DescriptionList gap="md">
@@ -183,7 +175,8 @@ export function UserOverview({
         <DetailsHeading>Auth Tokens</DetailsHeading>
         {tokens.length ? (
           <SimpleTable
-            columns={USER_TOKEN_COLUMNS}
+            scrollable
+            columns={API_TOKEN_COLUMNS}
             header={
               <SimpleTable.HeaderRow>
                 <SimpleTable.HeaderCell>Token</SimpleTable.HeaderCell>
@@ -209,7 +202,7 @@ export function UserOverview({
             </em>
           </p>
         )}
-      </div>
+      </Container>
     </DetailsContainer>
   );
 }

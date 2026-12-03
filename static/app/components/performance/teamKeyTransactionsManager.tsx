@@ -175,6 +175,7 @@ export function Provider({
       } catch (err: any) {
         setState(previousState => ({
           ...previousState,
+          // oxlint-disable-next-line react/invariant
           error: err.responseJSON?.detail ?? null,
         }));
       }

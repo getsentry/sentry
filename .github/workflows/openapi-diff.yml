@@ -17,6 +17,8 @@ env:
   RPC_SCHEMA: .artifacts/rpc_method_schema.json
   BASELINE_DIR: .artifacts/openapi-baseline
 
+permissions: {}
+
 jobs:
   # Builds this PR's public spec and RPC schema, and fetches the ones on master
   # where the PR branched off, for the jobs below to compare.
@@ -34,6 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
       - name: Check for python file changes

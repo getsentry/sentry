@@ -7,11 +7,7 @@ import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingL
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {EventView} from 'sentry/utils/discover/eventView';
-import {
-  DiscoverDatasets,
-  DISPLAY_MODE_OPTIONS,
-  DisplayModes,
-} from 'sentry/utils/discover/types';
+import {DiscoverDatasets, DisplayModes} from 'sentry/utils/discover/types';
 
 import {ResultsChartContainer} from './resultsChart';
 
@@ -36,12 +32,16 @@ describe('Discover > ResultsChart', () => {
     });
   });
 
-  it('only allows default, daily, previous period, and bar display modes when multiple y axis are selected', async () => {
+  it('allows only Total Period, Previous Period, Total Daily and Bar Chart when more than one y-axis is charted', async () => {
+    const groupedLocation = LocationFixture({
+      pathname: '/',
+      query: {query: 'tag:value', field: ['transaction', 'count()', 'failure_count()']},
+    });
     render(
       <ResultsChartContainer
-        organization={organization}
-        eventView={eventView}
-        location={location}
+        organization={OrganizationFixture({features: [...features, 'discover-query']})}
+        eventView={EventView.fromSavedQueryOrLocation(undefined, groupedLocation)}
+        location={groupedLocation}
         onAxisChange={() => {}}
         onIntervalChange={() => {}}
         onDisplayChange={() => {}}
@@ -54,18 +54,18 @@ describe('Discover > ResultsChart', () => {
 
     await userEvent.click(screen.getByText(/Display/));
 
-    DISPLAY_MODE_OPTIONS.forEach(({value, label}) => {
-      if (
-        [
-          DisplayModes.DEFAULT,
-          DisplayModes.DAILY,
-          DisplayModes.PREVIOUS,
-          DisplayModes.BAR,
-        ].includes(value)
-      ) {
-        expect(screen.getByRole('option', {name: String(label)})).toBeEnabled();
-      }
-    });
+    for (const label of ['Total Period', 'Previous Period', 'Total Daily', 'Bar Chart']) {
+      expect(screen.getByRole('option', {name: label})).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    }
+    for (const label of ['Top Period', 'Top Daily']) {
+      expect(screen.getByRole('option', {name: label})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    }
   });
 
   it('does not display a chart if no y axis is selected', async () => {
@@ -158,7 +158,7 @@ describe('Discover > ResultsChart', () => {
     await waitFor(() => expect(dailyRequest).toHaveBeenCalled());
   });
 
-  describe('dropped data layer', () => {
+  describe('dropped data', () => {
     const droppedDataOrganization = OrganizationFixture({
       features: [...features, 'explore-data-fidelity-annotations'],
     });
@@ -246,9 +246,12 @@ describe('Discover > ResultsChart', () => {
     });
 
     it('keeps the drawn chart under the loading mask when the time range changes', async () => {
-      mockDroppedData();
+      const initialDroppedDataMock = mockDroppedData();
       const {rerender} = renderChart(DiscoverDatasets.ERRORS);
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
+      await waitFor(() => expect(initialDroppedDataMock).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(screen.queryByTestId('events-request-loading')).not.toBeInTheDocument()
+      );
 
       const droppedData = deferred();
       mockDroppedData({asyncDelay: droppedData.promise, statsPeriod: '7d'});
@@ -283,18 +286,20 @@ describe('Discover > ResultsChart', () => {
       expect(screen.queryByTestId('events-request-loading')).not.toBeInTheDocument();
     });
 
-    it('shows the Layers control when errors were dropped', async () => {
+    it('requests dropped errors without a Layers control', async () => {
       const droppedDataMock = mockDroppedData();
 
       renderChart(DiscoverDatasets.ERRORS);
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-      expect(droppedDataMock).toHaveBeenCalledWith(
-        '/organizations/org-slug/events-dropped/',
-        expect.objectContaining({
-          query: expect.objectContaining({dataset: 'errors', interval: '1h'}),
-        })
+      await waitFor(() =>
+        expect(droppedDataMock).toHaveBeenCalledWith(
+          '/organizations/org-slug/events-dropped/',
+          expect.objectContaining({
+            query: expect.objectContaining({dataset: 'errors', interval: '1h'}),
+          })
+        )
       );
+      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
 
     it('does not request dropped data for other datasets', async () => {
@@ -304,18 +309,6 @@ describe('Discover > ResultsChart', () => {
 
       expect(await screen.findByText(/Display/)).toBeInTheDocument();
       expect(droppedDataMock).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
-    });
-
-    it('keeps the Layers control after hiding the dropped data layer', async () => {
-      mockDroppedData();
-
-      renderChart(DiscoverDatasets.ERRORS);
-
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-      await userEvent.click(screen.getByRole('option', {name: 'Dropped Errors'}));
-
-      expect(screen.getByLabelText('Chart layers')).toBeInTheDocument();
     });
   });
 });

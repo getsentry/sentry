@@ -1,5 +1,4 @@
 import {Fragment, useCallback, useMemo, useRef} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import type {SeriesOption, YAXisComponentOption} from 'echarts';
@@ -9,6 +8,7 @@ import type {
 } from 'echarts/types/dist/shared';
 
 import {useRenderToString} from '@sentry/scraps/renderToString';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart, type BaseChartProps} from 'sentry/components/charts/baseChart';
 import {isChartHovered, truncationFormatter} from 'sentry/components/charts/utils';
@@ -75,7 +75,7 @@ export function CategoricalSeriesWidgetVisualization(
   }
 
   const chartRef = useRef<ReactEchartsRef | null>(null);
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
 
   // Determine data type from first plottable (all plottables expected to be same type)
@@ -363,7 +363,6 @@ export function CategoricalSeriesWidgetVisualization(
                   false
                 );
               },
-              // oxlint-disable-next-line react/refs
               selected: props.legendSelection,
             }
           : undefined

@@ -1,141 +1,138 @@
 import {useCallback, useMemo, useState} from 'react';
 
-import {
-  DROPPED_DATA_LAYER,
-  useDroppedDataLayer,
-} from 'sentry/components/droppedData/useDroppedDataLayer';
-import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
-import {defined} from 'sentry/utils/defined';
-import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useReleaseStats} from 'sentry/utils/useReleaseStats';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
+import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
-import type {AnnotationItem} from './annotations/types';
-import {useAnnotationFlagLog} from './annotations/useAnnotationFlagLog';
-import {annotationContextTab} from './contextDrawer/chartContextDrawer';
+import type {AnnotationItem, AnnotationKind} from './annotations/types';
+import {useAnnotationItems} from './annotations/useAnnotationItems';
+import type {AnnotationBucket} from './bands/bucketAnnotations';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
-const RELEASES_LAYER = 'releases';
-const FLAGS_LAYER = 'flags';
+const CONFIDENCE_LAYER = 'confidence';
+
+// Logs and Metrics charts don't show annotations yet.
+const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([DiscoverDatasets.SPANS]);
+
+// Only sampled, extrapolated datasets have low-confidence data points.
+const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
+  DiscoverDatasets.SPANS,
+  DiscoverDatasets.OURLOGS,
+  DiscoverDatasets.TRACEMETRICS,
+]);
 
 interface UseChartLayersParams {
   dataset: DiscoverDatasets;
   interval: string;
+  /**
+   * The chart's plotted data. The Confidence layer can only be selected when some of it is low confidence.
+   */
+  plottables: Plottable[];
   source: DroppedDataAnalyticsSource;
   enabled?: boolean;
   hidden?: boolean;
 }
 
 /**
- * The context layers drawn on a time series chart, and the single Layers
- * control that toggles them.
+ * The context layers drawn on a time series chart, and the Layers control for
+ * the ones people can turn off. The dataset and the organization's feature
+ * flags decide which layers the chart offers.
  */
 export function useChartLayers({
   dataset,
   interval,
+  plottables,
   source,
   enabled = true,
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const {selection} = usePageFilters();
   const areAnnotationsEnabled =
-    enabled && organization.features.includes('timeseries-annotations');
-  const droppedData = useDroppedDataLayer(
-    {dataset, interval},
-    {source, enabled, hidden, showAnnotationTabs: areAnnotationsEnabled}
+    enabled &&
+    ANNOTATION_DATASETS.has(dataset) &&
+    organization.features.includes('timeseries-annotations');
+  const {
+    release: releaseItems,
+    flag: flagItems,
+    timeseriesAnnotation: changeItems,
+  } = useAnnotationItems({dataset, interval, enabled: areAnnotationsEnabled});
+
+  const hasReleases = (releaseItems?.length ?? 0) > 0;
+  const hasFlags = (flagItems?.length ?? 0) > 0;
+  const hasChanges = (changeItems?.length ?? 0) > 0;
+
+  const annotationKinds = useMemo(
+    (): AnnotationKind[] => [
+      ...(hasReleases ? ['release' as const] : []),
+      ...(hasFlags ? ['flag' as const] : []),
+      ...(hasChanges ? ['timeseriesAnnotation' as const] : []),
+    ],
+    [hasReleases, hasFlags, hasChanges]
   );
 
-  const {releases: releaseStats} = useReleaseStats(selection, {
-    enabled: areAnnotationsEnabled,
-  });
-  const [isReleasesLayerOn, setIsReleasesLayerOn] = useState(true);
-  const hasReleases = (releaseStats?.length ?? 0) > 0;
-  const areReleasesShown = hasReleases && isReleasesLayerOn && !hidden;
+  const isConfidenceEnabled =
+    enabled &&
+    CONFIDENCE_DATASETS.has(dataset) &&
+    organization.features.includes('data-browsing-time-series-confidence');
+  const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
+  const hasLowConfidence = hasLowConfidencePlottables(plottables);
+  const isConfidenceLayerSelected = hasLowConfidence && isConfidenceLayerOn;
 
-  const {data: flagLog} = useAnnotationFlagLog({enabled: areAnnotationsEnabled});
-  const [isFlagsLayerOn, setIsFlagsLayerOn] = useState(true);
-  const hasFlags = (flagLog?.length ?? 0) > 0;
-  const areFlagsShown = hasFlags && isFlagsLayerOn && !hidden;
+  const droppedData = useDroppedDataLayer(
+    {dataset, interval},
+    {source, annotationKinds, enabled, hidden, showAnnotationTabs: areAnnotationsEnabled}
+  );
 
   const annotations = useMemo(() => {
-    const items: AnnotationItem[] = [
-      ...(areReleasesShown
-        ? (releaseStats ?? []).map(({date, version}): AnnotationItem => ({
-            id: `release:${version}`,
-            kind: 'release',
-            start: new Date(date).getTime(),
-            title: version,
-          }))
-        : []),
-      ...(areFlagsShown
-        ? (flagLog ?? []).map(({id, createdAt, flag}): AnnotationItem => ({
-            id: `flag:${id}`,
-            kind: 'flag',
-            start: new Date(createdAt).getTime(),
-            title: flag,
-          }))
-        : []),
-    ];
+    const items: AnnotationItem[] = hidden
+      ? []
+      : [...(releaseItems ?? []), ...(flagItems ?? []), ...(changeItems ?? [])];
     return items.length > 0 ? items : undefined;
-  }, [areReleasesShown, releaseStats, areFlagsShown, flagLog]);
+  }, [hidden, releaseItems, flagItems, changeItems]);
 
-  const releasesLayer: ChartLayer | undefined =
-    areAnnotationsEnabled && defined(releaseStats)
-      ? {
-          value: RELEASES_LAYER,
-          label: t('Releases'),
-          selected: hasReleases && isReleasesLayerOn,
-          disabled: !hasReleases,
-          tooltip: hasReleases ? undefined : t('No releases in this time range'),
-        }
-      : undefined;
-
-  const flagsLayer: ChartLayer | undefined =
-    areAnnotationsEnabled && defined(flagLog)
-      ? {
-          value: FLAGS_LAYER,
-          label: t('Flags'),
-          selected: hasFlags && isFlagsLayerOn,
-          disabled: !hasFlags,
-          tooltip: hasFlags ? undefined : t('No flag changes in this time range'),
-        }
-      : undefined;
-
-  const layers = [
-    ...(droppedData.layerControl?.layers ?? []),
-    releasesLayer,
-    flagsLayer,
-  ].filter(defined);
+  const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
+    ? {
+        value: CONFIDENCE_LAYER,
+        label: t('Confidence'),
+        selected: isConfidenceLayerSelected,
+        disabled: !hasLowConfidence,
+        tooltip: hasLowConfidence ? undefined : t('No low-confidence data in this chart'),
+      }
+    : undefined;
 
   function onLayerChange(value: string, selected: boolean) {
-    if (value === DROPPED_DATA_LAYER) {
-      droppedData.layerControl?.onChange(value, selected);
-    } else if (value === RELEASES_LAYER) {
-      setIsReleasesLayerOn(selected);
-      trackAnalytics('releases.bubbles_legend', {organization, selected});
-    } else if (value === FLAGS_LAYER) {
-      setIsFlagsLayerOn(selected);
-      trackAnalytics('flags.layer_toggled', {organization, selected});
+    if (value === CONFIDENCE_LAYER) {
+      setIsConfidenceLayerOn(selected);
+      trackAnalytics('explore.confidence.layer_toggled', {
+        organization,
+        dataset,
+        source,
+        selected,
+      });
     }
   }
 
-  const layerControl: ChartLayersControlProps | undefined =
-    layers.length > 0 ? {layers, onChange: onLayerChange} : undefined;
+  const layerControl: ChartLayersControlProps | undefined = confidenceLayer
+    ? {layers: [confidenceLayer], onChange: onLayerChange}
+    : undefined;
 
   const {openContextDrawer} = droppedData;
   const onAnnotationClick = useCallback(
-    (items: AnnotationItem[]) => {
-      const tab = annotationContextTab(items);
-      if (tab) {
-        openContextDrawer(tab);
-      }
-    },
+    ({start, end}: AnnotationBucket) =>
+      openContextDrawer({tab: 'annotations', focus: {start, end}}),
     [openContextDrawer]
   );
 
-  return {droppedData, annotations, layerControl, onAnnotationClick};
+  return {
+    droppedData,
+    annotations,
+    layerControl,
+    onAnnotationClick,
+    showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
+  };
 }

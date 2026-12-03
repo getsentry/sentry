@@ -32,6 +32,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.constants import EXTENSION_LANGUAGE_MAP, ObjectStatus
 from sentry.identity.services.identity.service import identity_service
+from sentry.integrations.analytics import IntegrationInstallationReposAddedEvent
 from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.github.client import GitHubApiClient, GitHubBaseClient
 from sentry.integrations.github.webhook_types import (
@@ -47,6 +48,11 @@ from sentry.integrations.services.integration.model import (
 )
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.services.repository.service import repository_service
+from sentry.integrations.source_code_management.repo_rename import get_repo_rename
+from sentry.integrations.source_code_management.repo_sync_status import (
+    RepoSyncTrigger,
+    record_sync_requested,
+)
 from sentry.integrations.source_code_management.webhook import SCMWebhook
 from sentry.integrations.types import (
     ExternalActorSource,
@@ -382,17 +388,10 @@ class GitHubWebhook(SCMWebhook, ABC):
         name_from_event = event["repository"]["full_name"]
         url_from_event = event["repository"]["html_url"]
 
-        if (
-            repo.name != name_from_event
-            or repo.config.get("name") != name_from_event
-            or repo.url != url_from_event
-        ):
+        rename = get_repo_rename(repo, name=name_from_event, url=url_from_event)
+        if rename is not None:
             try:
-                repo.update(
-                    name=name_from_event,
-                    url=url_from_event,
-                    config=dict(repo.config, name=name_from_event),
-                )
+                repo.update(**rename)
             except IntegrityError:
                 logger.warning(
                     "github.webhook.update_repo_data.integrity_error",
@@ -676,6 +675,11 @@ class InstallationRepositoriesEventWebhook(GitHubWebhook):
 
         from .tasks.sync_repos_on_install_change import sync_repos_on_install_change
 
+        if repos_added:
+            for org_integration in result.organization_integrations:
+                record_sync_requested(
+                    org_integration.organization_id, integration.id, RepoSyncTrigger.WEBHOOK
+                )
         sync_repos_on_install_change.apply_async(
             kwargs={
                 "integration_id": integration.id,
@@ -685,6 +689,27 @@ class InstallationRepositoriesEventWebhook(GitHubWebhook):
                 "repository_selection": repository_selection,
             }
         )
+
+        if not repos_added:
+            return
+        for organization_integration in result.organization_integrations:
+            try:
+                analytics.record(
+                    IntegrationInstallationReposAddedEvent(
+                        provider=self.provider,
+                        integration_id=integration.id,
+                        organization_id=organization_integration.organization_id,
+                        repos_added=len(repos_added),
+                    )
+                )
+            except Exception:
+                logger.exception(
+                    "github.installation_repositories.analytics_failed",
+                    extra={
+                        "organization_id": organization_integration.organization_id,
+                        "integration_id": integration.id,
+                    },
+                )
 
 
 class PushEventWebhook(GitHubWebhook):

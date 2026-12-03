@@ -128,6 +128,24 @@ export const SERVICE_ACCOUNT_SENTRY_APP_PERMISSION: PermissionObj = {
   },
 };
 
+// Only offered on personal tokens: it covers state Sentry keeps about the
+// token's user, which integrations and service accounts don't have. The
+// backend doesn't make `user_preference:write` imply read, so Read & Write
+// requests both.
+export const USER_PREFERENCE_SENTRY_APP_PERMISSION: PermissionObj = {
+  resource: 'UserPreference',
+  label: 'User Preferences',
+  help: "Your recent searches, and the dashboards, saved queries, issue views, and transactions you've starred",
+  choices: {
+    'no-access': {label: 'No Access', scopes: []},
+    read: {label: 'Read', scopes: ['user_preference:read']},
+    write: {
+      label: 'Read & Write',
+      scopes: ['user_preference:read', 'user_preference:write'],
+    },
+  },
+};
+
 export const CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION: SpecialPermissionObj = {
   fieldName: 'ContinuousIntegration--permission',
   label: 'Continuous Integration (CI)',
@@ -308,9 +326,11 @@ export const GRANULAR_SENTRY_APP_PERMISSIONS: GranularPermissionObj[] = [
     ],
   },
   {
-    resource: 'user_preferences',
+    resource: 'user_preference',
     label: t('User Preferences'),
-    help: t('Your personal settings and preferences'),
+    help: t(
+      "Your recent searches, and the dashboards, saved queries, issue views, and transactions you've starred"
+    ),
     levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
   },
   // CI and integrations
@@ -592,9 +612,9 @@ export const DATA_CATEGORY_INFO = {
     name: DataCategoryExact.USER_REPORT_V2,
     plural: DataCategory.USER_REPORT_V2,
     singular: 'feedback',
-    displayName: 'user feedback',
-    titleName: t('User Feedback'),
-    productName: t('User Feedback'),
+    displayName: 'feedback',
+    titleName: t('Feedback'),
+    productName: t('Feedback'),
     uid: 14,
     isBilledCategory: false,
     docsUrl: 'https://docs.sentry.io/product/user-feedback/',
@@ -686,7 +706,7 @@ export const DATA_CATEGORY_INFO = {
     uid: 17,
     isBilledCategory: true,
     docsUrl:
-      'https://docs.sentry.io/product/explore/profiling/getting-started/#continuous-profiling',
+      'https://docs.sentry.io/product/profiling/getting-started/#continuous-profiling',
     statsInfo: {...DEFAULT_STATS_INFO, showExternalStats: true},
     formatting: DURATION_HOURS_FORMATTING,
   },
@@ -711,8 +731,7 @@ export const DATA_CATEGORY_INFO = {
     productName: t('UI Profiling'),
     uid: 25,
     isBilledCategory: true,
-    docsUrl:
-      'https://docs.sentry.io/product/explore/profiling/getting-started/#ui-profiling',
+    docsUrl: 'https://docs.sentry.io/product/profiling/getting-started/#ui-profiling',
     statsInfo: {...DEFAULT_STATS_INFO, showExternalStats: true},
     formatting: DURATION_HOURS_FORMATTING,
   },
@@ -763,7 +782,7 @@ export const DATA_CATEGORY_INFO = {
     productName: t('Logging'),
     uid: 24,
     isBilledCategory: true,
-    docsUrl: 'https://docs.sentry.io/product/explore/logs/getting-started/',
+    docsUrl: 'https://docs.sentry.io/product/logs/getting-started/',
     statsInfo: {
       ...DEFAULT_STATS_INFO,
       showExternalStats: true,

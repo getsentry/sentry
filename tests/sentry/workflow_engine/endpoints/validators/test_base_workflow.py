@@ -8,7 +8,9 @@ from rest_framework.exceptions import ErrorDetail
 from rest_framework.serializers import ValidationError
 
 from sentry.auth.access import SystemAccess
+from sentry.auth.services.auth import AuthenticatedToken
 from sentry.notifications.models.notificationaction import ActionTarget
+from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
 from sentry.testutils.cases import TestCase
 from sentry.utils import json
 from sentry.workflow_engine.endpoints.serializers.workflow_serializer import (
@@ -32,6 +34,8 @@ from sentry.workflow_engine.models import (
     Workflow,
     WorkflowDataConditionGroup,
 )
+from sentry.workflow_engine.types import WorkflowSettings, WorkflowType
+from tests.sentry.workflow_engine.endpoints.test_helpers import override_workflow_api_availability
 from tests.sentry.workflow_engine.test_base import MockActionHandler, MockActionValidatorTranslator
 
 
@@ -412,6 +416,25 @@ class TestWorkflowValidatorCreate(TestCase):
         assert workflow.config == self.valid_data["config"]
         assert workflow.organization_id == self.organization.id
         assert workflow.created_by_id == self.user.id
+        assert workflow.created_by_service_account_id is None
+        assert workflow.created_by_org_auth_token_id is None
+
+    @mock.patch("sentry.workflow_engine.endpoints.validators.base.workflow.create_audit_entry")
+    def test_create__service_account(self, mock_audit: mock.MagicMock) -> None:
+        service_account = self.create_service_account(organization=self.organization)
+        auth = AuthenticatedToken(
+            kind=SERVICE_ACCOUNT_TOKEN_KIND,
+            entity_id=service_account.id,
+            organization_id=self.organization.id,
+        )
+        context = {**self.context, "request": self.make_request(auth=auth)}
+        validator = WorkflowValidator(data=self.valid_data, context=context)
+        assert validator.is_valid() is True
+        workflow = validator.create(validator.validated_data)
+
+        assert workflow.created_by_id is None
+        assert workflow.created_by_service_account_id == service_account.id
+        assert workflow.created_by_org_auth_token_id is None
 
     def test_create__without_config(self) -> None:
         del self.valid_data["config"]
@@ -720,21 +743,15 @@ class TestWorkflowValidatorCreate(TestCase):
         assert action_group.action.type == Action.Type.SLACK
         assert action_group.condition_group.logic_type == "any"
 
-    def test_create_workflow_ignores_type_field(self) -> None:
-        validator = WorkflowValidator(
-            data={**self.valid_data, "type": Workflow.Type.INBOX}, context=self.context
-        )
+    def test_create_workflow_limit_only_counts_alerts(self) -> None:
+        self.create_workflow(organization=self.organization, type=WorkflowType.INBOX)
 
-        assert validator.is_valid() is True
-
-        workflow = validator.create(validator.validated_data)
-
-        assert workflow.type == Workflow.Type.ALERT
-
-    def test_create_workflow_limit_ignores_hidden_workflows(self) -> None:
-        self.create_workflow(organization=self.organization, type=Workflow.Type.INBOX)
-
-        with self.options({"workflow_engine.max_workflows_per_org": 1}):
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            self.options({"workflow_engine.max_workflows_per_org": 1}),
+        ):
             validator = WorkflowValidator(data=self.valid_data, context=self.context)
 
             assert validator.is_valid() is True
@@ -922,18 +939,18 @@ class TestWorkflowValidatorUpdate(TestCase):
         assert workflow.id == self.workflow.id
         assert workflow.name == "Update Test"
 
-    def test_update_workflow_ignores_type_field(
-        self, mock_action_validator: mock.MagicMock
-    ) -> None:
-        self.valid_data["type"] = Workflow.Type.INBOX
-
+    def test_update_never_writes_type(self, mock_action_validator: mock.MagicMock) -> None:
         validator = WorkflowValidator(data=self.valid_data, context=self.context)
 
         assert validator.is_valid() is True
 
-        workflow = validator.update(self.workflow, validator.validated_data)
+        workflow = validator.update(
+            self.workflow, {**validator.validated_data, "type": WorkflowType.INBOX}
+        )
 
-        assert workflow.type == Workflow.Type.ALERT
+        workflow.refresh_from_db()
+
+        assert workflow.type == WorkflowType.ALERT
 
     def test_update__remove_trigger_conditions(self, mock_action_validator: mock.MagicMock) -> None:
         assert self.workflow.when_condition_group

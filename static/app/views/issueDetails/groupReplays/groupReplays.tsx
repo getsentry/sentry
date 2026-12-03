@@ -108,7 +108,7 @@ function GroupReplaysContent({group}: Props) {
       organization,
     });
     // we only want to fire this event once
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const {getReplayCountForIssue} = useReplayCountForIssues({statsPeriod: '90d'});

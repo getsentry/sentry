@@ -23,11 +23,13 @@ import {
   getAutofixArtifactFromSection,
   getOrderedAutofixSections,
   getOutOfCreditsStep,
+  getSingleRunStop,
   isCodeChangesArtifact,
   isPullRequestsArtifact,
   isPullRequestsSection,
   isCodeChangesSection,
   isRootCauseArtifact,
+  isRootCauseSection,
   isSingleRunAutofix,
   isSolutionArtifact,
   useExplorerAutofix,
@@ -37,6 +39,7 @@ import {
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {useRefreshAutofixProgressQueries} from 'sentry/components/events/autofix/useRefreshAutofixProgressQueries';
 import {ArtifactDetails} from 'sentry/components/events/autofix/v3/artifactDetails';
+import {SingleRunStopNotice} from 'sentry/components/events/autofix/v3/singleRunStopNotice';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   useAutofixChat,
@@ -44,15 +47,16 @@ import {
 } from 'sentry/components/seer/autofixChatContext';
 import {defineSeerEmbed} from 'sentry/components/seer/markdown/embeds/utils';
 import {
-  getOutOfCreditsPRsMessage,
-  OUT_OF_CREDITS_RETRY_TOOLTIP,
-  OUT_OF_CREDITS_STEP_MESSAGE,
+  getRefusedRetryTooltip,
+  getStoppedPRsMessage,
+  getStoppedStepMessage,
 } from 'sentry/components/seer/outOfCredits/messages';
 import {SeerOutOfCreditsCta} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {useOutOfCreditsRetry} from 'sentry/components/seer/outOfCredits/useOutOfCreditsRetry';
 import {t, tn} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import {defined} from 'sentry/utils/defined';
+import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useAutoScroll} from 'sentry/utils/useAutoScroll';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
@@ -355,7 +359,9 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
     !!codeChangesSection &&
     getOutOfCreditsStep(codeChangesSection) === 'pr_iteration';
 
-  return (
+  const stop = section && isRootCauseSection(section) ? getSingleRunStop(section) : null;
+
+  const block = (
     <AutofixBlock id={id} shortId={shortId} step={step}>
       <Stack gap="lg">
         <AutofixRefBody
@@ -363,6 +369,7 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
           section={section}
           step={step}
           iterationOutOfCredits={iterationOutOfCredits}
+          iterationCreditDenialReason={codeChangesSection?.creditDenialReason}
         />
         {section?.status === 'error' && (
           <Flex>
@@ -395,7 +402,7 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
                 tooltipProps={{
                   title:
                     prFailedForCredits && !creditCheck.hasEnoughCredits
-                      ? OUT_OF_CREDITS_RETRY_TOOLTIP
+                      ? getRefusedRetryTooltip(creditCheck.denialReason)
                       : undefined,
                 }}
               >
@@ -417,17 +424,30 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
       </Stack>
     </AutofixBlock>
   );
+
+  if (!stop || !section) {
+    return block;
+  }
+
+  return (
+    <Stack gap="md">
+      {defined(getAutofixArtifactFromSection(section)) && block}
+      <SingleRunStopNotice stop={stop} />
+    </Stack>
+  );
 }
 
 interface AutofixRefBodyProps {
   isLoading: boolean;
   step: AutofixExplorerStep;
+  iterationCreditDenialReason?: SeerCreditDenialReason | null;
   iterationOutOfCredits?: boolean;
   section?: AutofixSection;
 }
 
 function AutofixRefBody({
   isLoading,
+  iterationCreditDenialReason,
   iterationOutOfCredits,
   section,
   step,
@@ -460,13 +480,13 @@ function AutofixRefBody({
     let outOfCreditsStatus: ReactNode = null;
     if (outOfCreditsPullRequests.length > 0) {
       outOfCreditsStatus = (
-        <Text variant="danger">
-          {getOutOfCreditsPRsMessage(outOfCreditsPullRequests)}
-        </Text>
+        <Text variant="danger">{getStoppedPRsMessage(outOfCreditsPullRequests)}</Text>
       );
     } else if (iterationOutOfCredits) {
       outOfCreditsStatus = (
-        <Text variant="danger">{OUT_OF_CREDITS_STEP_MESSAGE.pr_iteration}</Text>
+        <Text variant="danger">
+          {getStoppedStepMessage('pr_iteration', iterationCreditDenialReason)}
+        </Text>
       );
     }
 
@@ -600,7 +620,9 @@ function OutOfCreditsStepBody({
     <Stack gap="lg">
       <StoppedStepText blocks={getStoppedStepBlocks(section)} />
       {patchesByRepo.size > 0 && <CodeChangesBody patchesByRepo={patchesByRepo} />}
-      <Text variant="danger">{OUT_OF_CREDITS_STEP_MESSAGE[stoppedStep]}</Text>
+      <Text variant="danger">
+        {getStoppedStepMessage(stoppedStep, section.creditDenialReason)}
+      </Text>
     </Stack>
   );
 }

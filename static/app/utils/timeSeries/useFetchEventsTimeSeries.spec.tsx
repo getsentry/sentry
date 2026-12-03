@@ -67,6 +67,34 @@ describe('useFetchEventsTimeSeries', () => {
     expect(request).toHaveBeenCalledTimes(0);
   });
 
+  it('adds skipCache only when requested', async () => {
+    const request = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+    });
+
+    const {result, unmount} = renderHookWithProviders(() =>
+      useFetchEventsTimeSeries(DiscoverDatasets.SPANS, {yAxis: ['count()']}, REFERRER)
+    );
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(request.mock.calls[0][1].query).not.toHaveProperty('skipCache');
+    unmount();
+
+    request.mockClear();
+    const {result: skipped} = renderHookWithProviders(() =>
+      useFetchEventsTimeSeries(
+        DiscoverDatasets.SPANS,
+        {yAxis: ['count()'], skipCache: true},
+        REFERRER
+      )
+    );
+    await waitFor(() => expect(skipped.current.isPending).toBe(false));
+    expect(request).toHaveBeenCalledWith(
+      '/organizations/org-slug/events-timeseries/',
+      expect.objectContaining({query: expect.objectContaining({skipCache: '1'})})
+    );
+  });
+
   it('encodes ordered transformations at their original axis index', async () => {
     const request = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events-timeseries/',
