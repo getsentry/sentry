@@ -137,6 +137,7 @@ export const backend: PlatformKey[] = [
   'ruby-rack',
   'rust',
   'rust-laravel',
+  'rust-tracing',
 ];
 
 // Mirrors `SERVERLESS` in src/sentry/utils/platform_categories.py
