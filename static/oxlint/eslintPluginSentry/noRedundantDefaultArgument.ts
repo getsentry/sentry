@@ -973,7 +973,7 @@ export const noRedundantDefaultArgument = defineRule({
         defaultValue: DefaultValue;
         index: number;
         name: string;
-        property: ESTree.ObjectProperty;
+        property: ESTree.ObjectProperty | ESTree.ObjectMethodProperty;
       }> = [];
 
       for (let index = node.properties.length - 1; index >= 0; index--) {

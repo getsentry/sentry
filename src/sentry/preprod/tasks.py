@@ -32,6 +32,7 @@ from sentry.preprod.quotas import (
     has_installable_quota,
     has_size_quota,
 )
+from sentry.preprod.retention import get_artifact_expiry
 from sentry.preprod.size_analysis.models import SizeAnalysisResults
 from sentry.preprod.size_analysis.monitors import maybe_emit_issues_from_absolute_size_results
 from sentry.preprod.size_analysis.tasks import compare_preprod_artifact_size_analysis
@@ -276,12 +277,19 @@ def create_preprod_artifact(
                 if install_groups:
                     extras["install_groups"] = install_groups
 
+            # `date_added` is set by Django on insert, so it is a few milliseconds
+            # later than this.
+            expiry = get_artifact_expiry(organization, timezone.now())
             preprod_artifact, _ = PreprodArtifact.objects.get_or_create(
                 project=project,
                 build_configuration=build_config,
                 state=PreprodArtifact.ArtifactState.UPLOADING,
                 commit_comparison=commit_comparison,
                 extras=extras,
+                defaults={
+                    "date_expires": expiry.date_expires,
+                    "date_size_analysis_expires": expiry.date_size_analysis_expires,
+                },
             )
 
             PreprodArtifactSizeMetrics.objects.get_or_create(
@@ -923,8 +931,14 @@ def detect_expired_preprod_artifacts(**kwargs: Any) -> None:
         date_updated__lte=timeout_threshold,
     )
 
+    size_metrics_artifact_ids: set[int] = set()
+
     try:
         with transaction.atomic(router.db_for_write(PreprodArtifactSizeMetrics)):
+            size_metrics_artifact_ids = set(
+                expired_size_metrics.values_list("preprod_artifact_id", flat=True)
+            )
+
             expired_size_metrics_count = expired_size_metrics.update(
                 state=PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED,
                 error_code=PreprodArtifactSizeMetrics.ErrorCode.TIMEOUT,
@@ -943,6 +957,18 @@ def detect_expired_preprod_artifacts(**kwargs: Any) -> None:
             "preprod.tasks.detect_expired_preprod_artifacts.failed_to_batch_update_expired_size_metrics",
         )
         expired_size_metrics_count = 0
+        size_metrics_artifact_ids = set()
+
+    for artifact_id in size_metrics_artifact_ids:
+        try:
+            create_preprod_status_check_task.apply_async(
+                kwargs={"preprod_artifact_id": artifact_id, "caller": "expired_size_metrics"}
+            )
+        except Exception:
+            logger.exception(
+                "preprod.tasks.detect_expired_preprod_artifacts.failed_to_trigger_size_metrics_status_check",
+                extra={"preprod_artifact_id": artifact_id},
+            )
 
     # Find expired PreprodArtifactSizeComparisons (those in PROCESSING state for more than 30 minutes)
     # Note: ignore size comparisons in a pending state

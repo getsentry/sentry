@@ -82,11 +82,10 @@ export const AdminAuditFields = withFieldGroup({
 
 /**
  * Props for an admin action modal that owns its form. The modal calls
- * `onConfirm` with its params and the audit params, then closes.
+ * `onConfirm` with its params and the audit params, then closes once it resolves.
  */
 export type AdminActionModalProps = ModalRenderProps & {
-  onConfirm: (params: AdminConfirmParams) => void;
-  header?: React.ReactNode;
+  onConfirm: (params: AdminConfirmParams) => Promise<unknown>;
 };
 
 type AdminConfirmCallback = (params: AdminConfirmParams) => void;

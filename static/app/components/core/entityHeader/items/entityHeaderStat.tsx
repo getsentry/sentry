@@ -1,7 +1,7 @@
 import {Fragment} from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 
-import {ROW_HEIGHT, STAT_VALUE_HEIGHT} from '@sentry/scraps/entityHeader/constants';
+import {ROW_HEIGHT, TITLE_HEIGHT} from '@sentry/scraps/entityHeader/constants';
 import {Flex} from '@sentry/scraps/layout';
 import type {LinkDestination} from '@sentry/scraps/link';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
@@ -160,7 +160,7 @@ export function EntityHeaderStat(props: EntityHeaderStatProps) {
   if (props.isLoading) {
     return (
       <Flex as="li" align="center" height={ROW_HEIGHT} flexShrink={0}>
-        <Placeholder width="80px" height={STAT_VALUE_HEIGHT} />
+        <Placeholder width="80px" height={TITLE_HEIGHT} />
       </Flex>
     );
   }

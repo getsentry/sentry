@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-11-26",
-  "commit": "d37c6d45649da5f8e7e8d5a1ad26449e9ecea205",
+  "generated": "2026-12-02",
+  "commit": "2a597227d31d4d268049411978e9a86e98b9aa11",
   "entries": [
     {
       "rule": "S026",
@@ -1046,6 +1046,18 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
       "first_seen": "2026-11-19"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/api/endpoints/organization_events_facets.py",
+      "scope": "OrganizationEventsFacetsEndpoint.get",
+      "key": "query:dataset",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-02"
     },
     {
       "rule": "S026",
@@ -4253,42 +4265,6 @@
     },
     {
       "rule": "S026",
-      "path": "src/sentry/integrations/api/endpoints/organization_integration_request.py",
-      "scope": "OrganizationIntegrationRequestEndpoint.post",
-      "key": "body:message",
-      "count": 1,
-      "owner": "integration-platform",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/integrations/api/endpoints/organization_integration_request.py",
-      "scope": "OrganizationIntegrationRequestEndpoint.post",
-      "key": "body:providerSlug",
-      "count": 1,
-      "owner": "integration-platform",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/integrations/api/endpoints/organization_integration_request.py",
-      "scope": "OrganizationIntegrationRequestEndpoint.post",
-      "key": "body:providerType",
-      "count": 1,
-      "owner": "integration-platform",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S026",
       "path": "src/sentry/integrations/api/endpoints/organization_integrations_index.py",
       "scope": "OrganizationIntegrationsEndpoint.get",
       "key": "query:features",
@@ -4922,6 +4898,30 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
       "first_seen": "2026-11-26"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/investigations/endpoints/organization_investigation_start.py",
+      "scope": "OrganizationInvestigationStartEndpoint.post",
+      "key": "query:version",
+      "count": 1,
+      "owner": "machine-learning-ai",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-01"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/investigations/endpoints/workflow_runs.py",
+      "scope": "OrganizationWorkflowRunEndpoint.get",
+      "key": "query:activity",
+      "count": 1,
+      "owner": "machine-learning-ai",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-01"
     },
     {
       "rule": "S026",

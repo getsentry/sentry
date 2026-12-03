@@ -286,7 +286,7 @@ function ScmCreateProjectWizard({
   };
 
   return (
-    <SentryDocumentTitle title={t('Create a new project')}>
+    <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canUserCreateProject ? ['project:read'] : ['project:admin']}>
         <form onSubmit={handleSubmit}>
           <Stack padding="3xl" gap="2xl" align="center">
@@ -298,13 +298,13 @@ function ScmCreateProjectWizard({
                 padding="2xl"
                 maxWidth={CREATE_PROJECT_MAX_WIDTH}
                 width="100%"
-                border="primary"
+                borderColor="primary"
                 radius="lg"
                 layout
               >
                 <TopBar.Slot
                   name="breadcrumbs"
-                  title={{type: 'page-title', label: t('Create a new project')}}
+                  title={{type: 'page-title', label: t('Create a project')}}
                 />
 
                 <MotionStack gap="md" paddingBottom="2xl" layout="position">

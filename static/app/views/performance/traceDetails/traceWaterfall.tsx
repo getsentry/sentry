@@ -142,6 +142,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const traceState = useTraceState();
 
   const traceStateRef = useRef(traceState);
+  // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
 
   const {viewManager, traceScheduler, traceView} = useTraceWaterfallModels();
@@ -154,6 +155,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const [forceRender, rerender] = useReducer(x => (x + 1) % Number.MAX_SAFE_INTEGER, 0);
 
   const projectsRef = useRef(projects);
+  // oxlint-disable-next-line react/refs
   projectsRef.current = projects;
 
   const scrollQueueRef = useTraceScrollToPath({
@@ -192,7 +194,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     });
 
     return () => cleanup();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [props.tree, props.replayTraces]);
 
   // Initialize the tabs reducer when the tree initializes
@@ -215,7 +217,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       },
     });
     // We only want to update the tabs when the tree changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [props.tree]);
 
   const searchingRaf = useRef<{id: number | null} | null>(null);
@@ -587,6 +589,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     };
   }, [
     props.tree,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     onTraceSearch,
     traceStateEmitter,
     traceDispatch,
@@ -604,6 +607,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
   const onLoadScrollStatus = useTraceOnLoad({
     onTraceLoad,
+    // oxlint-disable-next-line react/refs
     pathToNodeOrEventId: scrollQueueRef.current,
     tree: props.tree,
   });

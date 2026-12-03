@@ -324,7 +324,7 @@ class TestBuildShimEventData:
 
         assert event["sdk"] == {"name": "sentry.python", "version": "4.15.13"}
 
-    def test_sdk_fields_are_all_or_none(self) -> None:
+    def test_sdk_fields_only_kept_if_name_and_version_present(self) -> None:
         # The `sdk` dict must have both `name` and `version` or the event data on the occurrence
         # will fail schema validation, so we only include it if we have both
         no_version_segment_span = build_segment_span(
@@ -339,14 +339,29 @@ class TestBuildShimEventData:
         no_name_event = build_shim_event_data(no_name_segment_span, [no_name_segment_span])
         assert "sdk" not in no_name_event
 
+        only_integrations_segment_span = build_segment_span(
+            attributes={
+                "sentry.sdk.integrations": {"value": ["fetch_integration"], "type": "array"}
+            }
+        )
+        only_integrations_event = build_shim_event_data(
+            only_integrations_segment_span, [only_integrations_segment_span]
+        )
+        assert "sdk" not in only_integrations_event
+
         with_both_segment_span = build_segment_span(
             attributes={
                 "sentry.sdk.name": {"value": "sentry.python", "type": "string"},
                 "sentry.sdk.version": {"value": "4.15.13", "type": "string"},
+                "sentry.sdk.integrations": {"value": ["fetch_integration"], "type": "array"},
             }
         )
         with_both_event = build_shim_event_data(with_both_segment_span, [with_both_segment_span])
-        assert with_both_event["sdk"] == {"name": "sentry.python", "version": "4.15.13"}
+        assert with_both_event["sdk"] == {
+            "name": "sentry.python",
+            "version": "4.15.13",
+            "integrations": ["fetch_integration"],
+        }
 
     def test_reconstructs_request(self) -> None:
         segment_span = build_segment_span(

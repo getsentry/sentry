@@ -394,7 +394,7 @@ function BigNumberComponent({
       !result.data?.length ||
       selectedField === 'equation|' ||
       selectedField === '' ||
-      !defined(value) ||
+      typeof value !== 'number' ||
       !Number.isFinite(value) ||
       Number.isNaN(value)
     ) {

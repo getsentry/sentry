@@ -411,6 +411,41 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             == SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
         )
 
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_only_to_linked_projects(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        linked = self.create_project(organization=self.organization, teams=[self.team])
+        unlinked = self.create_project(organization=self.organization, teams=[self.team])
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "project:read"],
+            project_ids=[linked.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 200, response.content
+        projects = {int(project["id"]): project for project in response.data["projects"]}
+        assert projects[linked.id]["hasAccess"] is True
+        assert projects[linked.id]["isMember"] is False
+        assert projects[linked.id]["access"] == ["org:read", "project:read"]
+        assert projects[unlinked.id]["hasAccess"] is False
+        assert projects[unlinked.id]["access"] == []
+        assert [team["hasAccess"] for team in response.data["teams"]] == [False]
+        assert response.data["teams"][0]["access"] == []
+
 
 @cell_silo_test(cells=cells)
 class OrganizationUpdateTest(OrganizationDetailsTestBase):
@@ -1203,6 +1238,43 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         self.get_success_response(self.organization.slug, **data)
 
         mock_cleanup_task.assert_called_once_with(self.organization.id, [])
+
+    def test_agentic_triage_cohort_default_none(self) -> None:
+        response = self.get_success_response(self.organization.slug)
+        assert response.data["storedAgenticTriageCohort"] is None
+
+    def test_agentic_triage_cohort_no_staff_member(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, status_code=400, storedAgenticTriageCohort="free"
+        )
+        assert response.data["storedAgenticTriageCohort"] == [
+            "Only staff members can change the agentic triage cohort."
+        ]
+        assert self.organization.get_option("sentry:agentic-triage-cohort") is None
+
+    def test_agentic_triage_cohort_staff_can_set_and_clear(self) -> None:
+        staff_user = self.create_user(is_staff=True)
+        self.create_member(organization=self.organization, user=staff_user, role="owner")
+        self.login_as(user=staff_user, staff=True)
+
+        response = self.get_success_response(
+            self.organization.slug, storedAgenticTriageCohort="seat"
+        )
+        assert response.data["storedAgenticTriageCohort"] == "seat"
+        assert self.organization.get_option("sentry:agentic-triage-cohort") == "seat"
+
+        response = self.get_success_response(self.organization.slug, storedAgenticTriageCohort=None)
+        assert response.data["storedAgenticTriageCohort"] is None
+        assert self.organization.get_option("sentry:agentic-triage-cohort") is None
+
+    def test_agentic_triage_cohort_invalid_value(self) -> None:
+        staff_user = self.create_user(is_staff=True)
+        self.create_member(organization=self.organization, user=staff_user, role="owner")
+        self.login_as(user=staff_user, staff=True)
+
+        self.get_error_response(
+            self.organization.slug, status_code=400, storedAgenticTriageCohort="enterprise"
+        )
 
     def test_enable_seer_coding_default_true(self) -> None:
         response = self.get_success_response(self.organization.slug)
