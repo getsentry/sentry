@@ -129,13 +129,21 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
     def test_all_sources_empty_at_sampling_completes_without_querying_snuba(self) -> None:
         first = self.create_group()
         second = self.create_group()
+        unrelated = self.create_group()
         operation = self.create_issue_merge_operation(
             [first.id, second.id],
             self.create_group().id,
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
             historical_cutoff=before_now(),
-            sample_event_ids_by_source={str(first.id): None, str(second.id): None},
+            sample_event_ids_by_source={
+                str(first.id): None,
+                str(second.id): None,
+                str(unrelated.id): {
+                    "event_id": uuid4().hex,
+                    "event_day": before_now().date().isoformat(),
+                },
+            },
         )
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
             assert advance_if_events_moved(operation)
@@ -143,24 +151,30 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
 
-    def test_missing_sampling_result_needs_attention_on_first_poll(self) -> None:
+    def test_missing_sampling_result_waits_until_the_normal_timeout(self) -> None:
         unsampled = self.create_group()
         empty = self.create_group()
         destination = self.create_group()
-        for samples in ({}, {str(empty.id): None}):
+        cutoff = before_now()
+        for samples in ({}, {str(empty.id): None, str(destination.id): None}):
             operation = self.create_issue_merge_operation(
                 [empty.id, unsampled.id],
                 destination.id,
                 status=OperationStatus.RUNNING,
                 step=OperationStep.WAIT_FOR_SNUBA,
-                historical_cutoff=before_now(),
+                historical_cutoff=cutoff,
                 sample_event_ids_by_source=samples,
             )
             with patch("sentry.issues.merge_completion.raw_snql_query") as query:
-                assert not advance_if_events_moved(operation)
+                with freeze_time(cutoff + timedelta(hours=25, seconds=-1)):
+                    assert not advance_if_events_moved(operation)
+                operation.refresh_from_db()
+                assert operation.status == OperationStatus.RUNNING
+                assert operation.step == OperationStep.WAIT_FOR_SNUBA
+                with freeze_time(cutoff + timedelta(hours=25)):
+                    assert not advance_if_events_moved(operation)
                 operation.refresh_from_db()
                 assert operation.status == OperationStatus.NEEDS_ATTENTION
-                assert not advance_if_events_moved(operation)
             query.assert_not_called()
 
     def test_sample_still_on_source_needs_attention_after_25_hours(self) -> None:

@@ -10,7 +10,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
     OperationStep,
-    SnubaCompletion,
 )
 from sentry.models.project import Project
 from sentry.snuba.dataset import Dataset
@@ -32,13 +31,9 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
     ):
         return False
 
-    result = operation.check_for_snuba_completion()
-    if result is SnubaCompletion.CONFIRMED:
+    if operation.check_for_snuba_completion():
         return operation.on_snuba_completion()
-    if (
-        result is SnubaCompletion.PENDING
-        and datetime.now(UTC) < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA
-    ):
+    if datetime.now(UTC) < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
         return False
 
     if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
