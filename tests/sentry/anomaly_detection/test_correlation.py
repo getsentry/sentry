@@ -26,13 +26,11 @@ from sentry.anomaly_detection.correlation.footprint import (
     service_slice_of,
 )
 from sentry.anomaly_detection.correlation.shared_dependencies import (
+    DependencySlice,
+    SharedDependencies,
     SharedDependencyConfig,
     SharedDependencyEvidence,
     learn_shared_dependencies,
-    DependencySlice,
-    PairStats,
-    SharedConfig,
-    learn,
 )
 from sentry.anomaly_detection.evaluation.distributions import poisson_sf
 from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, Novelty
@@ -336,7 +334,7 @@ def test_same_issue_matches_structured_issue_ids(
     assert opened.anomaly.driving_issues == [123]
 
 
-def test_shared_dependency_learning_links_repeated_co_onsets_without_traces() -> None:
+def test_shared_dependency_learning_links_repeated_coinciding_onsets_without_traces() -> None:
     replica = SeriesKey(3, "production", Signal.OUTBOUND_DB, LATENCY, "orders")
     varied_onsets = [START + timedelta(hours=i * 9, minutes=i * 7) for i in range(6)]
     history = {
@@ -347,7 +345,7 @@ def test_shared_dependency_learning_links_repeated_co_onsets_without_traces() ->
     observed_hours = {START + timedelta(hours=i): (1 << 60) - 1 for i in range(72)}
     coverage = {key: observed_hours for key in history}
     correlator = Correlator()
-    correlator.shared = learn(history, now, coverage=coverage)
+    correlator.shared = learn_shared_dependencies(history, now, coverage=coverage)
     actions = correlator.step(
         now, [("open", _episode(ORDERS, now)), ("open", _episode(replica, now))]
     )
@@ -356,12 +354,13 @@ def test_shared_dependency_learning_links_repeated_co_onsets_without_traces() ->
     assert all(action.independent_count == 1 for action in actions)
     localization = actions[-1].anomaly.localization
     assert localization is not None and "shared with" in localization
-    # Co-onsets that each slice's minute-of-hour activity explains, such as an hourly
-    # job, are not a shared dependency, however often they coincide.
+    # Coinciding onsets that each slice's minute-of-hour activity explains, such as an
+    # hourly job, are not a shared dependency, however often they coincide.
     hourly = {
         key: [_episode(key, START + timedelta(hours=hour)) for hour in range(72)] for key in history
     }
-    assert learn(hourly, now, coverage=coverage).get(ORDERS, replica) is None
+    shared = learn_shared_dependencies(hourly, now, coverage=coverage)
+    assert shared.evidence_for(ORDERS, replica) is None
 
 
 def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() -> None:
@@ -549,13 +548,14 @@ class _SharedRoutine:
         support_slice = DependencySlice(
             service_of(support_key), support_key.signal, support_key.dim_value
         )
-        config = SharedConfig(
-            force=[
-                (support_slice, DependencySlice(service_of(key), key.signal, key.dim_value))
+        self.learned = SharedDependencies(
+            {
+                frozenset(
+                    (support_slice, DependencySlice(service_of(key), key.signal, key.dim_value))
+                ): SharedDependencyEvidence(coinciding_onsets=3, expected_by_chance=0.01)
                 for key in (ORDERS, replica)
-            ]
+            }
         )
-        self.learned = learn({}, START, config, coverage={})
         self.correlator = Correlator()
         self.first, self.second = _episode(ORDERS), _episode(replica)
         self.support = _episode(support_key)

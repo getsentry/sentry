@@ -19,7 +19,10 @@ from sentry.anomaly_detection.correlation.footprint import (
     service_of,
     service_slice_of,
 )
-from sentry.anomaly_detection.correlation.shared_dependencies import PairStats, SharedDeps
+from sentry.anomaly_detection.correlation.shared_dependencies import (
+    SharedDependencies,
+    SharedDependencyEvidence,
+)
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.correlation.correlator import CorrelateConfig, MemberState
@@ -45,7 +48,7 @@ class _Evidence(Protocol):
     def series(self) -> Mapping[SeriesKey, Mapping[datetime, float | None]]: ...
 
     @property
-    def shared(self) -> SharedDeps: ...
+    def shared(self) -> SharedDependencies: ...
 
     def footprint(
         self, member: MemberState, observation_minute: datetime, /
@@ -142,7 +145,7 @@ def link(
                 )
             return None
 
-    if pair := evidence.shared.get(incoming_key, existing_key):
+    if shared_evidence := evidence.shared.evidence_for(incoming_key, existing_key):
         if (
             onset_gap <= tolerance
             or abs(incoming.start - existing.start) <= tolerance
@@ -156,7 +159,7 @@ def link(
                 )
             )
         ):
-            return Link(existing_member, "shared", 1.0, shared_detail(pair))
+            return Link(existing_member, "shared", 1.0, shared_detail(shared_evidence))
         return None
 
     trace_share = _trace_share(
@@ -408,10 +411,11 @@ def _family(key: SeriesKey, error_signals: frozenset[Signal]) -> Family:
     return key.signal
 
 
-def shared_detail(pair: PairStats) -> str:
-    if not pair.co:
-        return "configured shared dependency"
-    return f"shared dependency: {pair.co} co-onsets ({pair.expected:.1f} expected by chance)"
+def shared_detail(evidence: SharedDependencyEvidence) -> str:
+    return (
+        f"shared dependency: {evidence.coinciding_onsets} coinciding onsets"
+        f" ({evidence.expected_by_chance:.1f} expected by chance)"
+    )
 
 
 def _log_bins(

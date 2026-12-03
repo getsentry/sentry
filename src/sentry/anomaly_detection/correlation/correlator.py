@@ -33,7 +33,7 @@ from sentry.anomaly_detection.correlation.footprint import (
     service_of,
     service_slice_of,
 )
-from sentry.anomaly_detection.correlation.shared_dependencies import SharedDeps
+from sentry.anomaly_detection.correlation.shared_dependencies import SharedDependencies
 from sentry.anomaly_detection.evaluation.novelty import mask_dim, size_of
 from sentry.utils import json
 
@@ -108,7 +108,7 @@ class CorrelationState:
     routine: dict[EpisodeKey, Episode] = field(default_factory=dict)
     edges: Counter[CallEdge] = field(default_factory=Counter)
     edge_seen_at: dict[CallEdge, datetime] = field(default_factory=dict)
-    shared: SharedDeps = field(default_factory=SharedDeps)
+    shared: SharedDependencies = field(default_factory=SharedDependencies)
 
 
 @dataclass
@@ -150,11 +150,11 @@ class Correlator:
         return [*self.state.open_anomalies.values(), *self.state.closed_anomalies.values()]
 
     @property
-    def shared(self) -> SharedDeps:
+    def shared(self) -> SharedDependencies:
         return self.state.shared
 
     @shared.setter
-    def shared(self, value: SharedDeps) -> None:
+    def shared(self, value: SharedDependencies) -> None:
         self.state.shared = value
 
     def step(self, t: datetime, actions: Sequence[EpisodeAction]) -> list[AnomalyAction]:
@@ -548,7 +548,7 @@ class Correlator:
         routine: Episode,
         emit: _Emit,
     ) -> MemberState | None:
-        if self.shared.get(routine.key, source.episode.key) is None:
+        if self.shared.evidence_for(routine.key, source.episode.key) is None:
             return None
         support = MemberState(routine, routine.open_ratio, routine=True)
         link = linking.link(self, t, support, source, error_signals=ERROR_SIGNALS)
@@ -668,7 +668,7 @@ class Correlator:
                 {
                     service_of(other.episode.key)
                     for other in members
-                    if self.shared.get(member.episode.key, other.episode.key)
+                    if self.shared.evidence_for(member.episode.key, other.episode.key)
                 }
             )
 
@@ -687,7 +687,11 @@ class Correlator:
         key = best.episode.key
         localization = _localize(key)
         shared = sorted(
-            {service_of(m.episode.key) for m in members if self.shared.get(key, m.episode.key)}
+            {
+                service_of(m.episode.key)
+                for m in members
+                if self.shared.evidence_for(key, m.episode.key)
+            }
         )
         if shared:
             localization += f" (shared with {', '.join(map(str, shared))})"
