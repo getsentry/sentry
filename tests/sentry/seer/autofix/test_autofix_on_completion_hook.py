@@ -1354,7 +1354,7 @@ class TestPrIterationCompletionHook(TestCase):
 
         mock_consume.assert_not_called()
 
-    @patch("sentry.tasks.seer.pr_iteration.consume_queued_autofix_feedback.apply_async")
+    @patch(f"{COMPLETION_PATH}.consume_queued_autofix_feedback.apply_async")
     def test_the_hand_back_to_the_queue_schedules_the_drain(self, mock_apply: MagicMock) -> None:
         state = self._synced()
 

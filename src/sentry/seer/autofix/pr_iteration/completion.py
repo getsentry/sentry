@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from enum import Enum
 from typing import TYPE_CHECKING, Any, assert_never
+from uuid import uuid4
 
 from sentry_sdk import traces
 
@@ -55,7 +56,7 @@ from sentry.seer.autofix.pr_ready_for_review import format_pull_requests_payload
 from sentry.seer.autofix.single_run import is_single_run
 from sentry.seer.autofix.steps import AutofixStep
 from sentry.seer.credits import OUT_OF_CREDITS, get_pr_denial_reason, get_run_denial_reason
-from sentry.tasks.seer.pr_iteration import schedule_consume_queued_feedback
+from sentry.tasks.seer.pr_iteration import consume_queued_autofix_feedback
 from sentry.utils import metrics
 
 if TYPE_CHECKING:
@@ -429,10 +430,14 @@ def consume_queued_feedback(
     organization: Organization,
     run_id: int,
 ) -> None:
-    trigger_id = schedule_consume_queued_feedback(
-        run_id=run_id,
-        organization_id=organization.id,
-        trigger_source=ConsumeTriggerSource.COMPLETION,
+    trigger_id = uuid4().hex
+    consume_queued_autofix_feedback.apply_async(
+        kwargs={
+            "run_id": run_id,
+            "organization_id": organization.id,
+            "trigger_id": trigger_id,
+            "trigger_source": ConsumeTriggerSource.COMPLETION,
+        }
     )
     log_ctx.info(
         "autofix.pr_iteration.feedback.trigger",

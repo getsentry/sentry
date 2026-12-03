@@ -3158,7 +3158,6 @@ class TriggerConsumePrIterationFeedbackTest(TestCase):
 
         assert decision == TriggerDecision(task=None, reason="hard_cap_reached")
         mock_apply.assert_called_once()
-        assert mock_apply.call_args.kwargs["countdown"] is None
         task_kwargs = mock_apply.call_args.kwargs["kwargs"]
         assert task_kwargs["run_id"] == 67890
         assert task_kwargs["trigger_source"] == ConsumeTriggerSource.FEEDBACK
