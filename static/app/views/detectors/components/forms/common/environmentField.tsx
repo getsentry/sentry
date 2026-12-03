@@ -9,10 +9,13 @@ import {t} from 'sentry/locale';
 import {useProjects} from 'sentry/utils/useProjects';
 
 type SelectProps = React.ComponentProps<typeof SelectField>;
-type EnvironmentSelectProps = Partial<
-  Omit<SelectProps, 'openMenuOnFocus' | 'searchable'>
-> &
-  DistributedPick<SelectProps, 'openMenuOnFocus' | 'searchable'>;
+type LinkedSelectProps =
+  | 'menuFooter'
+  | 'menuPortalTarget'
+  | 'openMenuOnFocus'
+  | 'searchable';
+type EnvironmentSelectProps = Partial<Omit<SelectProps, LinkedSelectProps>> &
+  DistributedPick<SelectProps, LinkedSelectProps>;
 
 export interface EnvironmentConfig {
   fieldProps?: EnvironmentSelectProps;

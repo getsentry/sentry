@@ -15,10 +15,7 @@ import {convertFromSelect2Choices} from 'sentry/utils/convertFromSelect2Choices'
 // XXX(epurkhiser): This is wrong, it should not be inheriting these props
 import type {InputFieldProps} from './inputField';
 
-interface BaseSelectFieldProps<
-  TValue,
-  TOption extends SelectValue<TValue> = SelectValue<TValue>,
->
+interface BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>>
   extends
     Omit<InputFieldProps, 'value'>,
     Omit<
@@ -38,6 +35,8 @@ interface BaseSelectFieldProps<
       | 'placeholder'
       | 'searchable'
       | 'tabIndex'
+      | 'menuFooter'
+      | 'menuPortalTarget'
     > {
   /**
    * Should the select be clearable?
@@ -68,7 +67,10 @@ export type SelectFieldProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
 > = BaseSelectFieldProps<TValue, TOption> &
-  DistributedPick<BaseSelectProps<TValue, TOption>, 'openMenuOnFocus' | 'searchable'>;
+  DistributedPick<
+    BaseSelectProps<TValue, TOption>,
+    'menuFooter' | 'menuPortalTarget' | 'openMenuOnFocus' | 'searchable'
+  >;
 
 function getChoices<TValue, TOption extends SelectValue<TValue>>(
   props: SelectFieldProps<TValue, TOption>
