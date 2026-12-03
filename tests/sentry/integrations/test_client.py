@@ -1,7 +1,7 @@
 import errno
 import os
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import TestCase, mock
 
@@ -509,7 +509,6 @@ class ApiClientTest(TestCase):
 
 
 AWS_TEST_ENCRYPT_KEY = Fernet.generate_key().decode()
-AWS_TEST_EXPIRATION = datetime(2030, 1, 1, tzinfo=UTC)
 AWS_TEST_ROLE_ARN = "arn:aws:iam::123456789012:role/sentry-seer/SentrySeer"
 AWS_TEST_PRINCIPAL_ARN = "arn:aws:iam::987654321098:role/SeerWorkload"
 AWS_TEST_EXTERNAL_ID = "11111111-1111-4111-8111-111111111111"
@@ -609,7 +608,7 @@ def _aws_assume(sts: Stubber) -> None:
                 "AccessKeyId": "ASIATEMPORARYEXAMPLE1",
                 "SecretAccessKey": "synthetic-secret-key",
                 "SessionToken": "synthetic-session-token",
-                "Expiration": AWS_TEST_EXPIRATION,
+                "Expiration": datetime.now(UTC) + timedelta(minutes=15),
             }
         },
         {
@@ -816,14 +815,14 @@ def test_aws_requires_sentry_workload_configuration(
             issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
 
 
-@freeze_time("2030-01-01T00:00:00Z")
+@freeze_time()
 def test_aws_issues_seer_an_encrypted_mcp_token(
     aws_sts: Stubber, aws_signin: responses.RequestsMock
 ) -> None:
     _aws_caller(aws_sts)
     _aws_assume(aws_sts)
     token = issue_seer_token(AWS_TEST_ROLE_ARN, AWS_TEST_EXTERNAL_ID, "us-east-1")
-    assert token["expires"] == int(AWS_TEST_EXPIRATION.timestamp()) + 880
+    assert token["expires"] == int(datetime.now(UTC).timestamp()) + 880
     assert _aws_decrypt(token["encrypted_authorization"]) == "Bearer synthetic-mcp-token"
 
 
