@@ -91,6 +91,7 @@ class OrganizationProjectsTestBase(APITestCase):
 
         assert response.status_code == 200, response.content
         assert [int(project["id"]) for project in response.data] == [linked.id]
+        assert response.data[0]["hasAccess"] is True
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature("organizations:service-accounts")
