@@ -56,15 +56,14 @@ type Props = {
 
 /**
  * The section that shows the usage table of the period that a receipt billed.
- * Renders nothing without the invoice-usage-downloads feature, and nothing
- * when the API has no usage table for the receipt, unless a usage request
- * failed first: then the section says that usage details are not available.
+ * Renders nothing when the API has no usage table for the receipt, unless a
+ * usage request failed first: then the section says that usage details are
+ * not available.
  */
 export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
   const organization = useOrganization();
-  const hasFeature = organization.features.includes('invoice-usage-downloads');
-  const {data, error, failureCount, isError, isPending, refetch} = useQuery({
-    ...apiOptions.as<InvoiceUsage>()(
+  const {data, error, failureCount, isError, isPending, refetch} = useQuery(
+    apiOptions.as<InvoiceUsage>()(
       '/customers/$organizationIdOrSlug/invoices/$invoiceId/usage/',
       {
         path: {organizationIdOrSlug: organization.slug, invoiceId},
@@ -72,14 +71,13 @@ export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
         // Infinity, also keeps invalidateQueries() from refetching it.
         staleTime: 'static',
       }
-    ),
-    enabled: hasFeature,
-  });
+    )
+  );
   // True after you click Retry. The page mounts this component again for each
   // receipt, so a Retry does not carry over to the next receipt.
   const [retried, setRetried] = useState(false);
 
-  if (!hasFeature || isReceiptLoading) {
+  if (isReceiptLoading) {
     return null;
   }
   if (isPending) {

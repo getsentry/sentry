@@ -188,11 +188,13 @@ function InvoiceDetails() {
         )}
       </Panel>
       {/* Not in the loaded branch: the usage request must not wait for the receipt. */}
-      <InvoiceDetailsUsage
-        key={invoiceGuid}
-        invoiceId={invoiceGuid}
-        isReceiptLoading={isReceiptLoading}
-      />
+      {organization.features.includes('invoice-usage-downloads') && (
+        <InvoiceDetailsUsage
+          key={invoiceGuid}
+          invoiceId={invoiceGuid}
+          isReceiptLoading={isReceiptLoading}
+        />
+      )}
     </SubscriptionPageContainer>
   );
 }
