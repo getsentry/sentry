@@ -292,7 +292,6 @@ export function StorySearch() {
 const StorySearchContainer = styled('div')`
   position: relative;
   width: 320px;
-  flex-grow: 1;
+  max-width: 100%;
   z-index: ${p => p.theme.zIndex.header};
-  margin-left: -${p => p.theme.space.xl};
 `;
