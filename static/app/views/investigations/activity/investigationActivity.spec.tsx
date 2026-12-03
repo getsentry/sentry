@@ -127,7 +127,7 @@ describe('InvestigationActivity', () => {
 
     const activity = await findActivity();
     expect(within(activity).getByRole('listitem')).toHaveTextContent(
-      'Investigation started by Breached metrics automation'
+      'Investigation started by Breached Metrics automation'
     );
   });
 
