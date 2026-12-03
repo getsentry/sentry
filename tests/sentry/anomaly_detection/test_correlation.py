@@ -379,7 +379,7 @@ def test_same_issue_matches_structured_issue_ids(
 
     actions = correlator.step(second.start, [("open", second)])
 
-    assert actions[0].kind == expected_action
+    assert [(action.kind, action.episode) for action in actions] == [(expected_action, second)]
     assert len(correlator.anomalies) == anomaly_count
     assert opened.anomaly.driving_issues == [123]
 

@@ -440,7 +440,8 @@ class Correlator:
         else:
             anomaly = self._create_anomaly(t, member)
             if same_issue := self._same_issue(t, anomaly):
-                self._merge(t, same_issue, anomaly, emit_close=False)
+                # The new anomaly was never reported, so it merges silently.
+                self._merge(t, same_issue, anomaly, announced=False)
                 anomaly = same_issue
                 self._emit(t, anomaly, "join", episode, "same driving issue")
             else:
@@ -477,9 +478,9 @@ class Correlator:
         anomaly.members[key] = member
         self.by_episode[key] = anomaly
 
-    def _merge(
-        self, t: datetime, into: Anomaly, other: Anomaly, *, emit_close: bool = True
-    ) -> None:
+    def _merge(self, t: datetime, into: Anomaly, other: Anomaly, *, announced: bool = True) -> None:
+        """Move `other`'s members into `into`. Unless `other` is `announced`, the caller
+        reports the merge."""
         for member in other.members.values():
             self._add_member(into, member)
         into.opened_at = min(into.opened_at, other.opened_at)
@@ -487,8 +488,8 @@ class Correlator:
             into.urgency = other.urgency
         del self.state.open_anomalies[other.id]
         other.closed_at = t
-        self._emit(t, into, "join", detail="merged structurally linked anomalies")
-        if emit_close:
+        if announced:
+            self._emit(t, into, "join", detail="merged structurally linked anomalies")
             self._emit(t, other, "close", detail="merged into another anomaly", merged_into=into.id)
 
     def _continued(self, member: MemberState) -> tuple[Anomaly, MemberState] | None:
