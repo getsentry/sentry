@@ -138,7 +138,8 @@ def record_custom_filter_change_as_annotation(
         scope,
         title=f"{filter_name} {action}",
         description=(
-            f"{data_type.value} filter {action} for {dataset} with {condition_count} {conditions}"
+            f"Custom filter '{filter_name}' for {dataset} "
+            f"with {condition_count} {conditions} {action}"
         ),
         tags={"filter_id": str(filter_id), "data_type": data_type.value},
         principal=principal,
