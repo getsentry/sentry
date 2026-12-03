@@ -202,6 +202,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
                 organization_id=organization.id,
                 project_id=project_id,
                 annotation_type=data["annotationType"],
+                title=data["title"],
                 description=data["description"],
                 start_timestamp=data["startTimestamp"],
                 end_timestamp=end,
@@ -248,6 +249,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
             annotation = update_timeseries_annotation(
                 matches[0],
                 updated_by=_creating_actor(request),
+                title=data.get("title"),
                 description=data.get("description"),
                 severity=data.get("severity"),
                 end_timestamp=data.get("endTimestamp"),

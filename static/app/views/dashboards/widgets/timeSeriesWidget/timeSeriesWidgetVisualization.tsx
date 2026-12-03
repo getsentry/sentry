@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
@@ -14,6 +13,7 @@ import unescape from 'lodash/unescape';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
@@ -248,7 +248,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const {start, end, period, utc} =
     props.pageFilters?.datetime || pageFilters.selection.datetime;
 
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const navigate = useNavigate();
   const location = useLocation();
@@ -560,10 +560,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
     buckets: bandBuckets,
     chartRef,
     items: props.annotations,
+    onClick: props.onAnnotationClick,
     utc,
   });
   const annotationMarkerSeries = annotationMarkers
-    ? {...annotationMarkers, yAxisIndex: yAxes.length}
+    ? {...annotationMarkers.series, yAxisIndex: yAxes.length}
     : null;
   if (annotationMarkerSeries) {
     yAxes.push(BAND_Y_AXIS);
@@ -843,6 +844,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   };
 
   const handleClick: EChartClickHandler = event => {
+    if (annotationMarkers && event.seriesId === annotationMarkers.series.id) {
+      annotationMarkers.onClick(event.dataIndex);
+      return;
+    }
     runHandler(event, 'onClick');
   };
 

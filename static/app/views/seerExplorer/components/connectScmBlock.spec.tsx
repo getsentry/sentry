@@ -22,9 +22,12 @@ import {
 } from '@sentry/scraps/pictureInPicture';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import type {PendingUserInput} from 'sentry/views/seerExplorer/types';
 
 import {ConnectScmBlock} from './connectScmBlock';
+
+jest.mock('sentry/utils/analytics');
 
 const REPO_ACCESS_URL = '/organizations/org-slug/seer/repo-access/';
 const REPOS_LINK = '/settings/org-slug/repos/';
@@ -141,6 +144,10 @@ describe('ConnectScmBlock', () => {
       expect(
         screen.queryByRole('button', {name: 'Add Bitbucket'})
       ).not.toBeInTheDocument();
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'seer.explorer.connect_scm_modal.opened',
+        expect.objectContaining({source: 'chat', has_repo: true, input_id: 'input-id'})
+      );
     });
 
     it('lists the connected accounts when the repo is under another one', async () => {
@@ -290,6 +297,7 @@ describe('ConnectScmBlock', () => {
           message:
             "Seer can't access acme/app. This repo's account isn't connected to this organization. Connected: acme-labs.",
           repoName: 'acme/app',
+          seerInputId: 'input-id',
         },
       })
     );
@@ -898,6 +906,7 @@ describe('ConnectScmBlock', () => {
             providerSlug: 'source code management',
             message:
               "Seer can't see this organization's repos. No source control is connected to this organization.",
+            seerInputId: 'input-id',
           },
         })
       );

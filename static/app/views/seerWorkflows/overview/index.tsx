@@ -474,6 +474,7 @@ function AutofixOverviewContent({organization}: {organization: Organization}) {
             <Fragment>
               <Flex justify="between" align="center" gap="md">
                 <Tabs
+                  aria-label={t('Autofix runs')}
                   value={view}
                   onChange={next => {
                     trackFilterChanged('view_tab', next);
