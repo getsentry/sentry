@@ -60,6 +60,7 @@ class IgnoredStatusDetails(TypedDict, total=False):
 class PreparedIgnore:
     """An archive's unsaved snoozes and its response details."""
 
+    group_ids: list[int]
     has_condition: bool
     snoozes: list[GroupSnooze]
     status_details: IgnoredStatusDetails
@@ -116,7 +117,7 @@ def prepare_ignored(
     status_details: dict[str, Any],
     acting_user: RpcUser | User | None,
 ) -> PreparedIgnore:
-    """Snoozes for archiving `group_list`; calls other services, so run before the transaction."""
+    group_ids = [group.id for group in group_list]
     ignore_duration = _pop_condition(status_details, "ignoreDuration")
     if ignore_duration is None:
         ignore_duration = _pop_condition(status_details, "snoozeDuration")
@@ -125,7 +126,9 @@ def prepare_ignored(
     ignore_user_count = _pop_condition(status_details, "ignoreUserCount")
     ignore_user_window = _pop_condition(status_details, "ignoreUserWindow")
     if not (ignore_duration or ignore_count or ignore_user_count):
-        return PreparedIgnore(has_condition=False, snoozes=[], status_details={})
+        return PreparedIgnore(
+            group_ids=group_ids, has_condition=False, snoozes=[], status_details={}
+        )
 
     if ignore_duration:
         ignore_until = timezone.now() + timedelta(minutes=ignore_duration)
@@ -175,21 +178,18 @@ def prepare_ignored(
         ignoreWindow=ignore_window,
         actor=actor,
     )
-    return PreparedIgnore(has_condition=True, snoozes=snoozes, status_details=new_status_details)
+    return PreparedIgnore(
+        group_ids=group_ids,
+        has_condition=True,
+        snoozes=snoozes,
+        status_details=new_status_details,
+    )
 
 
-def handle_ignored(
-    group_list: Sequence[Group],
-    prepared: PreparedIgnore,
-    acting_user: RpcUser | User | None,
-) -> IgnoredStatusDetails:
-    """The archive's database writes for snoozes built by `prepare_ignored`."""
+def handle_ignored(prepared: PreparedIgnore) -> IgnoredStatusDetails:
     metrics.incr("group.ignored", skip_internal=True)
-    group_ids = [group.id for group in group_list]
-    groups = Group.objects.filter(id__in=group_ids)
-
     if not prepared.has_condition:
-        GroupSnooze.objects.filter(group__in=group_list).delete()
+        GroupSnooze.objects.filter(group_id__in=prepared.group_ids).delete()
         return prepared.status_details
 
     # Same row order in every request, so concurrent archives of the same issues can't deadlock.
@@ -212,7 +212,7 @@ def handle_ignored(
             using=database,
         )
 
-    groups.filter(status=GroupStatus.UNRESOLVED).update(
+    Group.objects.filter(id__in=prepared.group_ids, status=GroupStatus.UNRESOLVED).update(
         substatus=GroupSubStatus.UNTIL_CONDITION_MET, status=GroupStatus.IGNORED
     )
     return prepared.status_details

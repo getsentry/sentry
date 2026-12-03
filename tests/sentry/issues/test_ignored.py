@@ -38,7 +38,7 @@ class HandleIgnoredTest(TestCase):
         if user is None:
             user = self.user
         prepared = prepare_ignored(group_list, status_details, user)
-        return handle_ignored(group_list, prepared, user)
+        return handle_ignored(prepared)
 
     def test_ignored_forever(self) -> None:
         status_details = self.archive(self.group_list, {})
@@ -68,7 +68,7 @@ class HandleIgnoredTest(TestCase):
         prepared = prepare_ignored(group_list, {"ignoreUserCount": 10}, self.user)
 
         with CaptureQueriesContext(connections[router.db_for_write(GroupSnooze)]) as queries:
-            handle_ignored(group_list, prepared, self.user)
+            handle_ignored(prepared)
 
         statements = [query["sql"] for query in queries.captured_queries]
         assert not [sql for sql in statements if sql.startswith("SAVEPOINT")]

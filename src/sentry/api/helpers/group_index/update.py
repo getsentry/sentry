@@ -760,13 +760,12 @@ def handle_other_status_updates(
                 relationship=GroupLink.Relationship.resolves,
             ).delete()
         if new_status == GroupStatus.IGNORED:
-            if is_archive_until_escalating:
+            if prepared_ignore is None:
                 result["statusDetails"] = handle_archived_until_escalating(
                     group_list, acting_user, projects, sender=update_groups
                 )
             else:
-                assert prepared_ignore is not None
-                result["statusDetails"] = handle_ignored(group_list, prepared_ignore, acting_user)
+                result["statusDetails"] = handle_ignored(prepared_ignore)
         else:
             result["statusDetails"] = {}
 
