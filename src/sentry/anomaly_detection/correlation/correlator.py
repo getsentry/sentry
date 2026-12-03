@@ -209,6 +209,18 @@ class Correlator:
                 emit(owner, "update", episode)
                 self._update_anomaly(t, owner, emit)
 
+        # Record closes before opens, so a series that ends and restarts in the same minute
+        # continues its anomaly instead of opening another one.
+        for action, episode in actions:
+            if action not in ("close", "expire"):
+                continue
+            key = episode_key(episode)
+            self.state.routine.pop(key, None)
+            owner = self.by_episode.get(key)
+            if owner is not None and owner.members[key].closed_at is None:
+                owner.members[key].closed_at = t
+                owner.last_activity = t
+
         if len(opened) > 1 or (opened and self.state.open_anomalies):
             for member in opened:
                 self.footprint(member, t)
@@ -227,18 +239,12 @@ class Correlator:
             if episode_key(episode) in self.state.routine:
                 self._attach_new_routine(t, episode, emit)
 
-        for action, episode in actions:
-            if action not in ("close", "expire"):
-                continue
-            key = episode_key(episode)
-            self.state.routine.pop(key, None)
-            owner = self.by_episode.get(key)
-            if owner is not None and owner.members[key].closed_at is None:
-                owner.members[key].closed_at = t
-                owner.last_activity = t
-
         for anomaly in list(self.state.open_anomalies.values()):
-            if self._promote_slow(t, anomaly):
+            # Peaks move without escalating (a failure share can't triple past 100%), so
+            # re-check urgency every minute, not only on membership changes and escalations.
+            if self._update_urgency(anomaly):
+                emit(anomaly, "urgency")
+            elif self._promote_slow(t, anomaly):
                 emit(anomaly, "urgency", detail="sustained slowdown")
             if t - anomaly.last_activity >= self.cfg.quiet and all(
                 m.closed_at is not None for m in anomaly.members.values()
@@ -258,17 +264,14 @@ class Correlator:
 
     def prune(self, t: datetime) -> None:
         """Discard closed anomalies that can't be continued, and age out stale call paths."""
-        routine_by_series: dict[SeriesKey, list[Episode]] = defaultdict(list)
-        for routine in self.state.routine.values():
-            routine_by_series[routine.key].append(routine)
+        routine_by_series = self._routine_by_series()
         for anomaly_id, anomaly in list(self.state.closed_anomalies.items()):
             closed_at = anomaly.closed_at
             if closed_at is None or t - closed_at <= self.cfg.tolerance:
                 continue
             if any(
-                routine.start <= closed_at and linking.restart(routine, member, self.cfg.tolerance)
+                self._awaits_routine_restart(anomaly, member, routine_by_series)
                 for member in anomaly.members.values()
-                for routine in routine_by_series.get(member.episode.key, ())
             ):
                 continue
             for key in anomaly.members:
@@ -286,12 +289,18 @@ class Correlator:
         A continuous anomaly can contain arbitrarily many completed episodes. Keep its root,
         ongoing members and recent context, preserving alias classes of retained members.
         """
+        routine_by_series = self._routine_by_series()
         for anomaly in self.anomalies:
             root_key = episode_key(anomaly.root)
+            # Keep members a pending routine episode would restart: `prune` and `_continued`
+            # need them to continue the anomaly when that episode opens.
             expired = {
                 key
                 for key, member in anomaly.members.items()
-                if key != root_key and member.closed_at is not None and member.closed_at < floor
+                if key != root_key
+                and member.closed_at is not None
+                and member.closed_at < floor
+                and not self._awaits_routine_restart(anomaly, member, routine_by_series)
             }
             if not expired:
                 continue
@@ -317,6 +326,25 @@ class Correlator:
             # retained root without relocalizing (which may query trace evidence).
             if services - set(anomaly.blast_radius):
                 anomaly.localization = _localize(anomaly.root.key)
+
+    def _routine_by_series(self) -> dict[SeriesKey, list[Episode]]:
+        routine_by_series: dict[SeriesKey, list[Episode]] = defaultdict(list)
+        for routine in self.state.routine.values():
+            routine_by_series[routine.key].append(routine)
+        return routine_by_series
+
+    def _awaits_routine_restart(
+        self,
+        anomaly: Anomaly,
+        member: MemberState,
+        routine_by_series: Mapping[SeriesKey, Sequence[Episode]],
+    ) -> bool:
+        """Whether a pending routine episode would continue `anomaly` by restarting `member`."""
+        return any(
+            (anomaly.closed_at is None or routine.start <= anomaly.closed_at)
+            and linking.restart(routine, member, self.cfg.tolerance)
+            for routine in routine_by_series.get(member.episode.key, ())
+        )
 
     def drop_projects(
         self, keep: set[int], owners: Mapping[AnomalyKey, int]
@@ -512,33 +540,42 @@ class Correlator:
     def _attach_routine_causes(
         self, t: datetime, anomaly: Anomaly, source: MemberState, emit: _Emit
     ) -> None:
-        episode = source.episode
         for routine in list(self.state.routine.values()):
-            support = self._attach_shared_support(t, anomaly, source, routine, emit)
-            if support is None:
-                if routine.key == episode.key and linking.overlap(
-                    episode, routine, self.cfg.tolerance
-                ):
-                    support = self._attach_support(
-                        anomaly, routine, emit, "same series", alias_of=source
-                    )
-                else:
-                    support = self._attach_downstream_support(t, anomaly, source, routine, emit)
+            support = self._attach_routine(t, anomaly, source, routine, emit)
             if support is not None:
                 self._bridge_support(t, anomaly, support, emit)
 
     def _attach_new_routine(self, t: datetime, routine: Episode, emit: _Emit) -> None:
         for anomaly in self.state.open_anomalies.values():
             for source in self._live_members(t, anomaly):
-                support = self._attach_shared_support(t, anomaly, source, routine, emit)
-                if support is None and not source.routine:
-                    support = self._attach_downstream_support(t, anomaly, source, routine, emit)
+                support = self._attach_routine(t, anomaly, source, routine, emit)
                 if support is None:
                     continue
                 self._bridge_support(t, anomaly, support, emit)
                 anomaly.last_activity = t
                 self._update_anomaly(t, anomaly, emit)
                 return
+
+    def _attach_routine(
+        self,
+        t: datetime,
+        anomaly: Anomaly,
+        source: MemberState,
+        routine: Episode,
+        emit: _Emit,
+    ) -> MemberState | None:
+        """Attach `routine` as support for `source`, whichever of the two arrived first."""
+        support = self._attach_shared_support(t, anomaly, source, routine, emit)
+        if support is not None or source.routine:
+            return support
+        # A restart stays pending: if it opens, it continues the anomaly as the same series.
+        if (
+            routine.key == source.episode.key
+            and linking.overlap(source.episode, routine, self.cfg.tolerance)
+            and not linking.restart(routine, source, self.cfg.tolerance)
+        ):
+            return self._attach_support(anomaly, routine, emit, "same series", alias_of=source)
+        return self._attach_downstream_support(t, anomaly, source, routine, emit)
 
     def _attach_shared_support(
         self,
@@ -704,9 +741,7 @@ class Correlator:
         return True
 
     def _update_urgency(self, anomaly: Anomaly) -> bool:
-        members = [
-            (m.episode, m.ratio, m.escalated) for m in anomaly.members.values() if not m.routine
-        ]
+        members = [(m.episode, m.escalated) for m in anomaly.members.values() if not m.routine]
         new = urgency(members, self.cfg.high_users)
         if new.rank > anomaly.urgency.rank:
             anomaly.urgency = new
@@ -785,25 +820,27 @@ class _Emit(Protocol):
     ) -> None: ...
 
 
-def urgency(members: Sequence[tuple[Episode, float, bool]], high_users: float = 50.0) -> Urgency:
-    """Classify the anomaly from observed failure, affected-user and escalation evidence."""
+def urgency(members: Sequence[tuple[Episode, bool]], high_users: float = 50.0) -> Urgency:
+    """Classify the anomaly from observed failure, affected-user and escalation evidence.
+
+    Detectors keep an episode's `actual` and `expected` at its peak. Its ratios include a
+    detector prior, so they can't recover the observed level.
+    """
     has_failure = False
-    for episode, ratio, escalated in members:
+    for episode, escalated in members:
         key = episode.key
-        level = episode.expected * ratio if episode.expected else episode.actual
+        increase = episode.actual - episode.expected
         if key.signal not in ERROR_SIGNALS and (
-            key.metric != Metric.FAILURE_RATE or level - episode.expected < FAILING_SHARE
+            key.metric != Metric.FAILURE_RATE or increase < FAILING_SHARE
         ):
             continue
-        if escalated or (
-            key.metric == Metric.COUNT_UNIQUE_USER and level - episode.expected >= high_users
-        ):
+        if escalated or (key.metric == Metric.COUNT_UNIQUE_USER and increase >= high_users):
             return Urgency.HIGH
         has_failure = True
     if (
         has_failure
-        or any(esc for _, _, esc in members)
-        or len({episode.key.project_id for episode, _, _ in members}) > 1
+        or any(escalated for _, escalated in members)
+        or len({episode.key.project_id for episode, _ in members}) > 1
     ):
         return Urgency.MEDIUM
     return Urgency.LOW

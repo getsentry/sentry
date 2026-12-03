@@ -253,6 +253,44 @@ def test_new_failure_mode_requires_nearby_change_in_its_own_service(
     assert len(correlator.anomalies) == anomaly_count
 
 
+def _failure_rate_spike(actual: float, expected: float, ratio: float) -> Episode:
+    return Episode(
+        CHECKOUT._replace(metric=Metric.FAILURE_RATE),
+        ChangeType.SPIKE,
+        START,
+        actual,
+        expected,
+        0.9,
+        open_ratio=ratio,
+        peak_ratio=ratio,
+    )
+
+
+def test_failure_urgency_uses_the_observed_failure_rate() -> None:
+    # The detector ratio includes a prior, so a jump from 0.1% to 100% failures opens at a
+    # ratio far below the observed change.
+    outage = _failure_rate_spike(actual=1.0, expected=0.001, ratio=9)
+    actions = Correlator().step(START, [("open", outage)])
+
+    assert actions[0].anomaly.urgency == Urgency.MEDIUM
+
+
+def test_failure_urgency_follows_a_rising_failure_rate_that_cannot_escalate() -> None:
+    episode = _failure_rate_spike(actual=0.15, expected=0.01, ratio=8)
+    correlator = Correlator()
+    (opened,) = correlator.step(START, [("open", episode)])
+    assert opened.anomaly.urgency == Urgency.LOW
+
+    # Detectors update the episode's peak in place; a share capped at 100% can't triple.
+    episode.peak_ratio, episode.actual = 20, 0.45
+    actions = correlator.step(START + MINUTE, [])
+
+    (raised,) = actions
+    assert raised.kind == "urgency"
+    assert raised.anomaly is opened.anomaly
+    assert raised.anomaly.urgency == Urgency.MEDIUM
+
+
 def test_routine_escalation_sets_urgency_when_opening_without_an_anomaly() -> None:
     rate = SeriesKey(1, "production", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
     episode = _episode(rate, change_type=ChangeType.SPIKE)
@@ -623,6 +661,59 @@ def test_pruning_keeps_a_closed_anomaly_needed_by_a_routine_restart() -> None:
     assert actions[0].kind == "reopen"
     assert actions[0].anomaly.id == opened.anomaly.id
     assert actions[0].independent_count == 1
+
+
+def test_pruning_members_keeps_restart_evidence_of_a_closed_anomaly() -> None:
+    correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
+    checkout, orders = _episode(CHECKOUT), _episode(ORDERS, START + MINUTE)
+    (opened,) = correlator.step(checkout.start, [("open", checkout)])
+    correlator.step(orders.start, [("open", orders)])
+    assert opened.anomaly.root is orders
+    checkout.ended_at = START + 5 * MINUTE
+    correlator.step(checkout.ended_at, [("close", checkout)])
+    orders.ended_at = START + 6 * MINUTE
+    correlator.step(orders.ended_at, [("close", orders)])
+    restarted = _episode(CHECKOUT, START + 10 * MINUTE)
+    correlator.step(restarted.start, [("routine", restarted)])
+    assert [action.kind for action in correlator.step(START + 21 * MINUTE, [])] == ["close"]
+
+    later = START + 80 * MINUTE
+    correlator.prune_members(later)
+    correlator.prune(later)
+    actions = correlator.step(later, [("open", restarted)])
+
+    assert actions[0].kind == "reopen"
+    assert actions[0].anomaly.id == opened.anomaly.id
+
+
+def test_series_ending_and_restarting_in_one_minute_continues_its_anomaly() -> None:
+    correlator = Correlator()
+    original = _episode(ORDERS)
+    (opened,) = correlator.step(original.start, [("open", original)])
+    restarted = _episode(ORDERS, START + timedelta(hours=3))
+    original.ended_at = restarted.start
+    actions = correlator.step(restarted.start, [("close", original), ("open", restarted)])
+
+    assert len(correlator.anomalies) == 1
+    assert actions[0].kind == "join"
+    assert actions[0].anomaly is opened.anomaly
+    assert actions[0].independent_count == 1
+
+
+@pytest.mark.parametrize("order", ARRIVAL_ORDERS)
+def test_same_series_routine_change_supports_an_open_change(order: tuple[int, int]) -> None:
+    unusual = _episode(CHECKOUT)
+    routine = _episode(CHECKOUT, START + MINUTE, ChangeType.SPIKE)
+    arrivals: list[EpisodeAction] = [("routine", routine), ("open", unusual)]
+    correlator = Correlator()
+    correlator.step(START, [arrivals[order[0]]])
+    correlator.step(START + MINUTE, [arrivals[order[1]]])
+
+    (anomaly,) = correlator.anomalies
+    assert anomaly.episodes == [unusual, routine]
+    assert anomaly.members[episode_key(routine)].routine
+    assert correlator.independent(anomaly) == 1
+    assert episode_key(routine) not in correlator.state.routine
 
 
 def _service(project_id: int) -> Service:
