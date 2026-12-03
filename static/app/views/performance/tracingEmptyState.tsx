@@ -43,7 +43,7 @@ const TRACING_BENEFITS = [
 ];
 
 const TRACING_AGENT_STEPS = [
-  t('Install or update the Sentry SDK with tracing'),
+  t('Install or update the Sentry CLI with tracing'),
   t('Set the sample rate and SDK options'),
   t('Send a test request and check traces in Sentry'),
 ];
