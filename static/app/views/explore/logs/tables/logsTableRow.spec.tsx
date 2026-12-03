@@ -1675,7 +1675,6 @@ describe('logsTableRow', () => {
         'inbound-filters-v2',
         'inbound-filters-v2-ui',
         'inbound-filters-in-product-flows',
-        'inbound-filters-log-message-menu',
       ],
       access: [...OrganizationFixture().access, 'project:write'],
     });
@@ -1806,7 +1805,6 @@ describe('logsTableRow', () => {
       'inbound-filters-v2',
       'inbound-filters-v2-ui',
       'inbound-filters-in-product-flows',
-      'inbound-filters-log-message-menu',
       'ourlogs-ingestion',
     ])('is hidden without the %s feature', async feature => {
       const orgWithoutFeature = OrganizationFixture({

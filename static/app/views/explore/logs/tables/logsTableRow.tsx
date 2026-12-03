@@ -463,14 +463,11 @@ export const LogRowContent = memo(function LogRowContentImpl({
   });
 
   // Filters on logs need logs ingestion as well as the shared inbound filter
-  // gating, otherwise the API rejects the `log` data type. The action has its
-  // own flag so it can roll out separately from the other in-product flows.
-  // Unlike the issue and release menus, the logs table hides the action
-  // instead of disabling it when the plan or the user's access rules it out.
+  // gating, otherwise the API rejects the `log` data type. Unlike the issue and
+  // release menus, the logs table hides the action instead of disabling it when
+  // the plan or the user's access rules it out.
   const addInboundFilterAvailability =
-    project &&
-    organization.features.includes('ourlogs-ingestion') &&
-    organization.features.includes('inbound-filters-log-message-menu')
+    project && organization.features.includes('ourlogs-ingestion')
       ? getAddInboundFilterAvailability(organization, project)
       : undefined;
   const canAddInboundFilter =
