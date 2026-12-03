@@ -111,7 +111,11 @@ function TrackHasDataAnalytics({
   return children;
 }
 
-type TransactionData = {name: string; threshold: number};
+type TransactionData = {
+  metric: TransactionThresholdMetric;
+  name: string;
+  threshold: number;
+};
 
 type ProjectThreshold = [metric: TransactionThresholdMetric, threshold: number];
 
@@ -207,7 +211,7 @@ export function Table({
                   threshold !== project_threshold[1] ||
                   metric !== project_threshold[0]
                 ) {
-                  setTransactionData({name: transactionName, threshold});
+                  setTransactionData({name: transactionName, threshold, metric});
                 }
                 toast.success(
                   tct('[transactionName] updated successfully', {transactionName})
@@ -450,6 +454,7 @@ export function Table({
               referrer="api.insights.landing-table"
               transactionName={transactionData?.name}
               transactionThreshold={transactionData?.threshold}
+              transactionThresholdMetric={transactionData?.metric}
               queryExtras={value ? getMEPQueryParams(value) : undefined}
             >
               {({pageLinks, isLoading, tableData}) => {
