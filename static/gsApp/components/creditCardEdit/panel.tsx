@@ -9,7 +9,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 
 import {CreditCardSetup} from 'getsentry/components/creditCardEdit/setup';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
