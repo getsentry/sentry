@@ -1,25 +1,15 @@
-"""Learn which same-named dependencies of different services are really one dependency.
+"""Learn which same-named dependencies of different services are one shared dependency.
 
-Two services can both query a database named `orders`, or both call `api.example.com`.
-Sometimes that is one dependency they share, and its trouble shows up in both services
-at once. Sometimes the two only have the name in common. The name can't tell these
-apart, so this module looks at history: a pair is shared when its episodes have started
-together more often than chance explains.
-
-Chance is estimated per minute of the hour, because unrelated services often run on the
-same schedule: two hourly jobs that both slow down at :05 start together every hour
-without sharing anything.
+Two services calling a database named `orders` may share it, or only share the name. A
+pair is shared when its onsets coincide more often than chance explains. Chance is
+estimated per minute of the hour, so services on the same schedule don't look shared.
 
 Terms:
-    dependency slice: one service's calls to one database or HTTP domain
-        (`DependencySlice`).
-    onset: the start of an incident on a dependency slice. Episodes on different metrics
-        of the slice that start close together are one onset (see `_distinct_onsets`).
-    coinciding onsets: one onset on each of two slices, no more than
-        `SharedDependencyConfig.onset_tolerance_minutes` apart. Each onset coincides
-        with at most one onset of the other slice.
-    coverage: the minutes a series was observed (`HourlyCoverage`). A pair is only
-        compared over its joint coverage, the minutes both slices were observed.
+    dependency slice: one service's calls to one database or HTTP domain.
+    onset: the start of an incident on a slice. Episodes on several of its metrics that
+        start together are one onset.
+    coinciding onsets: one onset on each slice, within the tolerance, each matched once.
+    joint coverage: the minutes both slices were observed. Pairs are compared only there.
 """
 
 import math
@@ -36,12 +26,7 @@ from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, coverage
 
 
 class DependencySlice(NamedTuple):
-    """One service's calls to one database or HTTP domain, e.g. checkout's queries to
-    the `orders` database.
-
-    Every series of those calls (p95 duration, failure rate, ...) belongs to the same
-    `DependencySlice`. Slices of different services with the same `signal` and
-    `dim_value` are the candidates for being one shared dependency.
+    """One service's calls to one database or HTTP domain, across all its metrics.
 
     A NamedTuple because it is a dict key; append fields, never reorder them.
     """
@@ -55,18 +40,14 @@ class DependencySlice(NamedTuple):
 class SharedDependencyConfig:
     """Settings for deciding which same-named dependency slices are one dependency."""
 
-    # How far back, in days, episodes are compared.
+    # Days of episodes to compare.
     lookback_days: float = 14.0
-    # How far apart, in minutes, onsets on two slices can be and still coincide. Also
-    # how close episodes on different metrics of one slice must start to be one onset.
+    # Max minutes between coinciding onsets, and between episodes merged into one onset.
     onset_tolerance_minutes: int = 3
-    # How many times a pair's onsets must coincide before it is considered at all. A
-    # slice with fewer episodes than this is skipped.
+    # Fewest coinciding onsets for a pair to be considered.
     min_coinciding_onsets: int = 3
-    # The most likely it may be that chance alone gets any pair called shared in one
-    # run. Every pair is held to this divided by the number of same-named pairs
-    # compared, so the more pairs there are, the more evidence each one needs. Lower
-    # means fewer pairs are called shared.
+    # Chance that any pair is called shared by coincidence in one run. Split evenly
+    # across the compared pairs (Bonferroni).
     max_chance_probability: float = 1e-4
 
 
@@ -74,31 +55,21 @@ class SharedDependencyConfig:
 class SharedDependencyEvidence:
     """Why two dependency slices are treated as one dependency."""
 
-    # How many times an onset on one slice was within the tolerance of an onset on the
-    # other.
+    # Onsets on one slice within the tolerance of an onset on the other.
     coinciding_onsets: int
-    # How many coinciding onsets chance alone would produce, given how often each slice
-    # has onsets at each minute of the hour.
+    # Coinciding onsets expected by chance, from each slice's onsets per minute of the hour.
     expected_by_chance: float
 
 
 @dataclass
 class SharedDependencies:
-    """Every pair of dependency slices currently treated as one dependency.
+    """Shared dependency pairs, rebuilt whole by `learn_shared_dependencies`."""
 
-    Built by `learn_shared_dependencies`, which replaces the whole set each time.
-    """
-
-    # The evidence for each shared pair. Keyed by the pair's two slices as a frozenset,
-    # so a lookup doesn't depend on their order.
+    # Keyed by frozenset so lookups don't depend on order.
     pairs: dict[frozenset[DependencySlice], SharedDependencyEvidence] = field(default_factory=dict)
 
     def evidence_for(self, key: SeriesKey, other_key: SeriesKey) -> SharedDependencyEvidence | None:
-        """The evidence that two series measure one dependency from different services.
-
-        None if either series doesn't measure a dependency, if both measure the same
-        slice, or if their slices aren't a shared pair.
-        """
+        """Evidence that two series measure one dependency shared by different services."""
         dependency, other_dependency = _dependency_slice_of(key), _dependency_slice_of(other_key)
         if dependency is None or other_dependency is None or dependency == other_dependency:
             return None
@@ -126,16 +97,11 @@ def learn_shared_dependencies(
     complete_since: Mapping[SeriesKey, datetime] | None = None,
     config: SharedDependencyConfig | None = None,
 ) -> SharedDependencies:
-    """Find the shared dependencies among the episodes of the `lookback_days` before
-    `until`.
+    """Find shared dependencies among episodes in the `lookback_days` before `until`.
 
-    `history`, `coverage` and `complete_since` are the fields of `NoveltyState`: each
-    series' recorded episodes, the minutes it was observed, and, for a series whose older
-    episodes were dropped, the start of the earliest one left.
-
-    A slice is only compared from the latest `complete_since` of its series onwards. Its
-    coverage before then would count chances to coincide without the onsets that
-    happened in them, and so understate chance.
+    `history`, `coverage` and `complete_since` come from `NoveltyState`. A slice is only
+    compared from the latest `complete_since` of its series: earlier coverage has lost its
+    onsets and would understate chance.
     """
     config = config or SharedDependencyConfig()
     complete_since = complete_since or {}
@@ -145,8 +111,7 @@ def learn_shared_dependencies(
         if (dependency := _dependency_slice_of(key)) is not None:
             series_by_slice[dependency].append(key)
 
-    # Per slice: the episodes of all its series, each with its metric, and the minutes
-    # any of its series was observed.
+    # Per slice: its series' episodes tagged with metric, and the union of their coverage.
     episodes_by_slice: dict[DependencySlice, list[tuple[Metric, Episode]]] = defaultdict(list)
     coverage_by_slice: dict[DependencySlice, HourlyCoverage] = defaultdict(dict)
     for dependency, keys in series_by_slice.items():
@@ -165,8 +130,7 @@ def learn_shared_dependencies(
             )
             for hour, mask in series_coverage.items():
                 slice_coverage[hour] = slice_coverage.get(hour, 0) | mask
-        # Sorted once here: `_distinct_onsets` reads them in this order for every pair
-        # the slice is in.
+        # Sorted once; `_distinct_onsets` reads them for every pair.
         slice_episodes.sort(key=lambda item: (item[1].start, item[0]))
 
     # Only slices with the same signal and name can be the same dependency.
@@ -175,9 +139,7 @@ def learn_shared_dependencies(
         if len(episodes_by_slice[dependency]) >= config.min_coinciding_onsets:
             slices_by_name[dependency.signal, dependency.dim_value].append(dependency)
 
-    # Each pair compared is one more chance for a coincidence to look like a shared
-    # dependency, so the threshold is split evenly between them (a Bonferroni
-    # correction).
+    # Bonferroni: split the threshold across every compared pair.
     compared_pairs = sum(math.comb(len(slices), 2) for slices in slices_by_name.values())
     max_pair_chance_probability = config.max_chance_probability / max(compared_pairs, 1)
 
@@ -208,16 +170,10 @@ def _pairs_with_close_starts(
     tolerance: timedelta,
     min_close_starts: int,
 ) -> list[tuple[DependencySlice, DependencySlice]]:
-    """The pairs of `slices` that could reach `min_close_starts` coinciding onsets, in
-    the order of `slices`.
+    """Pairs of `slices` with at least `min_close_starts` episode starts within `tolerance`.
 
-    Coinciding onsets are distinct pairs of episode starts, one from each slice, within
-    `tolerance` of each other. A pair of slices with fewer such pairs of starts than
-    `min_close_starts` can't be shared, and is ruled out here without being measured.
-
-    One pass over every start in time order finds them. Its cost grows with the number
-    of starts that are close together, not with the number of pairs of slices, which
-    matters when hundreds of services call a dependency of the same name.
+    Other pairs can't be shared, so they're skipped unmeasured. One sweep over the sorted
+    starts costs in proportion to close starts, not to pairs of slices.
     """
     starts = sorted(
         {
@@ -262,17 +218,15 @@ def _observed_at(coverage: HourlyCoverage, minute: datetime) -> bool:
 def _distinct_onsets(
     episodes: Sequence[tuple[Metric, Episode]], joint_coverage: HourlyCoverage, tolerance: timedelta
 ) -> list[datetime]:
-    """The onsets of one slice within `joint_coverage`, sorted, with each incident
-    counted once. `episodes` must be sorted by start, then metric.
+    """Sorted onsets of one slice within `joint_coverage`. `episodes` must be sorted by
+    start, then metric.
 
-    One incident often opens an episode on each metric of a slice: its latency rises,
-    then its failure rate. Counting both would make one incident coincide twice with
-    the other slice. So an episode is left out when it starts within `tolerance` after
-    an episode on another metric of the slice that is still open.
+    One incident often opens episodes on several metrics (latency, then failures). An
+    episode starting within `tolerance` of an open episode on another metric is the same
+    onset.
     """
     onsets: set[datetime] = set()
-    # Episodes counted as an onset that are still open, started within `tolerance`, and
-    # haven't yet been paired with an episode on another metric.
+    # Open onset episodes within `tolerance`, not yet paired with another metric.
     unpaired: list[tuple[Metric, Episode]] = []
     for metric, episode in episodes:
         if not _observed_at(joint_coverage, episode.start):
@@ -283,8 +237,8 @@ def _distinct_onsets(
             if episode.start - other.start <= tolerance
             and ((end := other.ended_at) is None or episode.start < end)
         ]
-        # Pair the nearest overlapping cross-metric start once; a long episode
-        # must not hide repeated starts on the other metric.
+        # Pair with the nearest other-metric episode only once, so a long episode can't
+        # absorb repeated starts.
         for index in reversed(range(len(unpaired))):
             if unpaired[index][0] != metric:
                 unpaired.pop(index)
@@ -301,13 +255,11 @@ def _measure_pair(
     joint_coverage: HourlyCoverage,
     config: SharedDependencyConfig,
 ) -> SharedDependencyEvidence | None:
-    """Count how many times the onsets of two slices coincide, and how many times
-    chance alone would make them.
+    """Count coinciding onsets of two sorted onset lists, and the number chance explains.
 
-    None if they coincide fewer than `min_coinciding_onsets` times. Both onset lists
-    must be sorted.
+    None if fewer than `min_coinciding_onsets`.
     """
-    # Match each onset at most once, even if one slice flaps around the other's onset.
+    # Match each onset at most once.
     tolerance = timedelta(minutes=config.onset_tolerance_minutes)
     first_index = second_index = coinciding_onsets = 0
     while first_index < len(first_onsets) and second_index < len(second_onsets):
@@ -323,9 +275,7 @@ def _measure_pair(
     if coinciding_onsets < config.min_coinciding_onsets:
         return None
 
-    # For each minute of the hour (0-59) at which either slice has an onset, the number
-    # of hours in which both slices were observed at that minute. The other minutes of
-    # the hour are never looked up.
+    # Hours of joint coverage at each minute of the hour that has an onset.
     observed_hours_by_minute_of_hour = {
         minute_of_hour: sum(1 for mask in joint_coverage.values() if mask & (1 << minute_of_hour))
         for minute_of_hour in {onset.minute for onset in (*first_onsets, *second_onsets)}
@@ -334,8 +284,7 @@ def _measure_pair(
         timedelta(minutes=offset)
         for offset in range(-config.onset_tolerance_minutes, config.onset_tolerance_minutes + 1)
     ]
-    # The estimate depends on which slice's onsets are held fixed. Take the larger one,
-    # which makes a pair harder to call shared.
+    # The estimate depends on which slice is held fixed; take the larger, stricter one.
     expected_by_chance = max(
         _expected_by_chance(
             first_onsets,
@@ -362,15 +311,12 @@ def _expected_by_chance(
     joint_coverage: HourlyCoverage,
     observed_hours_by_minute_of_hour: Mapping[int, int],
 ) -> float:
-    """How many of `onsets` would have one of `other_onsets` within the tolerance if the
-    two slices were unrelated.
+    """Expected number of `onsets` with one of `other_onsets` within tolerance, if the two
+    slices were unrelated.
 
-    Unrelated means the other slice keeps its onsets at the same minutes of the hour,
-    but in hours that have nothing to do with `onsets`. Then the chance of it having an
-    onset at a given minute is its onsets at that minute of the hour, divided by the
-    hours observed at that minute of the hour. For each of `onsets`, add up that chance
-    over the observed minutes within the tolerance, to at most 1 because an onset is
-    matched at most once.
+    The other slice's chance of an onset at a minute is its onsets at that minute of the
+    hour over the hours observed then. Each onset sums that over its tolerance window,
+    capped at 1 because it matches at most once.
     """
     other_onsets_by_minute_of_hour = Counter(onset.minute for onset in other_onsets)
 
@@ -380,8 +326,7 @@ def _expected_by_chance(
             return 0.0
         return other_onsets_at_minute / observed_hours_by_minute_of_hour[minute.minute]
 
-    # Datetime offsets carry the window across hour boundaries; each neighbor uses the
-    # observed hours of its own minute of the hour.
+    # Offsets cross hour boundaries; each minute uses its own observed-hour count.
     return sum(
         min(1.0, sum(chance_of_other_onset_at(onset + offset) for offset in tolerance_offsets))
         for onset in onsets

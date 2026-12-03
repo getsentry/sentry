@@ -189,8 +189,7 @@ def test_shared_learning_ignores_coverage_before_capped_history() -> None:
         complete_since=novelty.state.complete_since,
     )
 
-    # Counting the dropped onsets' hours as quiet opportunities would make 64 scheduled
-    # coinciding onsets look far beyond chance.
+    # Coverage from before the cap, without its onsets, would make these look beyond chance.
     assert shared.evidence_for(job, other_job) is None
 
 
@@ -209,14 +208,12 @@ def test_shared_learning_needs_more_evidence_when_more_pairs_are_compared() -> N
 
     evidence = learned_evidence()
     assert evidence is not None
-    # A threshold the pair passes with room to spare while it is the only pair compared.
+    # Passes with margin while it is the only pair compared.
     chance = poisson_sf(evidence.coinciding_onsets, evidence.expected_by_chance)
     config = SharedDependencyConfig(max_chance_probability=2 * chance)
     assert learned_evidence(config) is not None
 
-    # Two more services have a database of the same name, with episodes at unrelated
-    # times. Six pairs are compared instead of one, and each is held to a sixth of the
-    # threshold.
+    # Two namesakes with unrelated episodes make six pairs, each held to a sixth of this.
     for project_id in (4, 5):
         namesake = ORDERS._replace(project_id=project_id)
         history[namesake] = [
