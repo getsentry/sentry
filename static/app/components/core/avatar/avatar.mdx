@@ -241,3 +241,54 @@ export function Display() {
 ```jsx
 <AvatarList users={users} avatarSize={48} maxVisibleAvatars={10} />
 ```
+
+export const PEOPLE = [
+  {
+    id: '1',
+    name: 'Alice Chen',
+    email: 'alice@example.com',
+    username: 'alice',
+    ip_address: '',
+  },
+  {id: '2', name: 'Bob Diaz', email: 'bob@example.com', username: 'bob', ip_address: ''},
+  {
+    id: '3',
+    name: 'Carol Evans',
+    email: 'carol@example.com',
+    username: 'carol',
+    ip_address: '',
+  },
+  {id: '4', name: 'Dan Fox', email: 'dan@example.com', username: 'dan', ip_address: ''},
+];
+
+export const VIEWING_NOW = new Set(['1']);
+
+### Emphasis
+
+Pass `getAvatarVariant` when some users matter more than others right now, such as who is viewing beside who viewed earlier. It's called with each visible user and returns `'default'` or `'muted'`. A muted avatar fades its image or initials on a solid backing, so overlapping avatars never show through, and returns to full opacity on hover. Teams always use the default look.
+
+Fading alone says nothing to a screen reader, or to anyone who can't see the difference. Pair muting with text that explains it, as `EntityHeader`'s `people` slot does with `getUserDescription`.
+
+<Storybook.Demo>
+  <AvatarList
+    users={PEOPLE}
+    getAvatarVariant={user => (VIEWING_NOW.has(user.id) ? 'default' : 'muted')}
+  />
+</Storybook.Demo>
+```jsx
+<AvatarList
+  users={viewers}
+  getAvatarVariant={user => (isViewingNow(user) ? 'default' : 'muted')}
+/>
+```
+
+### Server total
+
+When `users` is only the first page, pass `total` with how many people there are in all. The overflow chip counts everyone who isn't drawn, loaded or not. A `total` below the number of loaded users is ignored, so the chip never undercounts.
+
+<Storybook.Demo>
+  <AvatarList users={PEOPLE.slice(0, 3)} maxVisibleAvatars={3} total={12} />
+</Storybook.Demo>
+```jsx
+<AvatarList users={firstPage} total={totalCount} />
+```

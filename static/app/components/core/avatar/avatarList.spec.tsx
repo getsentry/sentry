@@ -1,7 +1,7 @@
 import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {AvatarList} from '@sentry/scraps/avatar';
 
@@ -90,5 +90,100 @@ describe('AvatarList', () => {
     expect(screen.getByText('A')).toBeInTheDocument();
     expect(screen.getByText('B')).toBeInTheDocument();
     expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
+  });
+
+  it('counts people the client has not loaded when total is set', () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+      {...user, id: '3', name: 'CD'},
+    ];
+
+    render(<AvatarList users={users} maxVisibleAvatars={2} total={10} />);
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+    expect(screen.queryByText('C')).not.toBeInTheDocument();
+    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+8');
+  });
+
+  it('keeps a +1 chip when the one hidden person is only on the server', () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+    ];
+
+    render(<AvatarList users={users} maxVisibleAvatars={2} total={3} />);
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+1');
+  });
+
+  it('folds a single loaded hidden person when total equals the loaded count', () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+      {...user, id: '3', name: 'CD'},
+    ];
+
+    render(<AvatarList users={users} maxVisibleAvatars={2} total={3} />);
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+    expect(screen.getByText('C')).toBeInTheDocument();
+    expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
+  });
+
+  it('ignores a total below the loaded count', () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+      {...user, id: '3', name: 'CD'},
+      {...user, id: '4', name: 'DE'},
+    ];
+
+    render(<AvatarList users={users} maxVisibleAvatars={2} total={1} />);
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+    expect(screen.queryByText('C')).not.toBeInTheDocument();
+    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+2');
+  });
+
+  it('asks for the variant of each visible user only', () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+      {...user, id: '3', name: 'CD'},
+      {...user, id: '4', name: 'DE'},
+    ];
+    const getAvatarVariant = jest.fn((u: {id: string}) =>
+      u.id === '1' ? 'default' : 'muted'
+    );
+
+    render(
+      <AvatarList
+        users={users}
+        maxVisibleAvatars={2}
+        getAvatarVariant={getAvatarVariant}
+      />
+    );
+    expect(getAvatarVariant).toHaveBeenCalledWith(users[0]);
+    expect(getAvatarVariant).toHaveBeenCalledWith(users[1]);
+    expect(getAvatarVariant).not.toHaveBeenCalledWith(users[2]);
+    expect(getAvatarVariant).not.toHaveBeenCalledWith(users[3]);
+    expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+2');
+    for (const avatar of screen.getAllByTestId('letter_avatar-avatar')) {
+      expect(avatar).not.toHaveAttribute('variant');
+    }
+  });
+
+  it('describes the collapsed avatars in the overflow tooltip', async () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+      {...user, id: '3', name: 'CD'},
+    ];
+
+    render(<AvatarList users={users} maxVisibleAvatars={2} total={10} />);
+    await userEvent.hover(screen.getByTestId('avatarList-collapsedavatars'));
+    expect(await screen.findByText('8 other users')).toBeInTheDocument();
   });
 });

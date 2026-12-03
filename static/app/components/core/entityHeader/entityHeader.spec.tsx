@@ -1018,6 +1018,125 @@ describe('EntityHeader', () => {
       expect(screen.queryByText(/Viewed by/)).not.toBeInTheDocument();
     });
 
+    it('reads each description after its name', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+            ],
+            label: 'Viewed by',
+            getUserDescription: user =>
+              user.id === '1' ? 'viewing now' : 'viewed 2 hours ago',
+          }}
+        />
+      );
+
+      // Muted avatars must not carry meaning on their own, so the difference is
+      // read out as text.
+      expect(
+        screen.getByText('Viewed by: Alice (viewing now), Bob (viewed 2 hours ago)')
+      ).toBeInTheDocument();
+    });
+
+    it('reads out the people who are not loaded', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+
+      const {rerender} = render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', total: 5}}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob, and 3 others')).toBeInTheDocument();
+
+      rerender(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', total: 3}}
+        />
+      );
+
+      expect(screen.getByText('Viewed by: Alice, Bob, and 1 other')).toBeInTheDocument();
+    });
+
+    it('counts the people who are not loaded in the overflow chip', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [
+              UserFixture({id: '1', name: 'Alice'}),
+              UserFixture({id: '2', name: 'Bob'}),
+              UserFixture({id: '3', name: 'Carol'}),
+            ],
+            label: 'Viewed by',
+            maxVisibleAvatars: 2,
+            total: 10,
+          }}
+        />
+      );
+
+      expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+8');
+    });
+
+    it('asks for the variant of each person it draws', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+      const getUserVariant = jest.fn(() => 'muted' as const);
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', getUserVariant}}
+        />
+      );
+
+      expect(getUserVariant).toHaveBeenCalledWith(users[0]);
+      expect(getUserVariant).toHaveBeenCalledWith(users[1]);
+    });
+
+    it('keeps the label header above a custom tooltip', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            renderTooltip: user => (
+              <Tooltip.Row>{`${user.name}, viewing now`}</Tooltip.Row>
+            ),
+          }}
+        />
+      );
+
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('Alice, viewing now')).toBeInTheDocument();
+      expect(screen.getByText('Viewed by')).toBeInTheDocument();
+      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
+    });
+
+    it('renders nothing for people when only the total is known', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users: [], label: 'Viewed by', total: 4}}
+          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
+        />
+      );
+
+      expect(screen.queryByText(/Viewed by/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
+    });
+
     it('names a metadata link from its key and its value', () => {
       render(
         <EntityHeader
