@@ -37,7 +37,7 @@ async function extractDiffMutations({
   let hasFinishedVisiting = false;
   let lastFrame: null | RecordingFrame = null;
 
-  const startTimestampMs = replay.getReplay().started_at.getTime() ?? 0;
+  const startTimestampMs = replay.getReplay().started_at.getTime();
 
   const results = await replayerStepper<RecordingFrame, DiffMutation>({
     frames: replay.getRRWebFrames(),

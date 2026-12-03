@@ -43,7 +43,6 @@ import {
   isDeadRageClick,
   isMetaFrame,
   isMemoryFrame,
-  isPaintFrame,
   isSlowClickFrame,
   isTouchEndFrame,
   isTouchMoveFrame,
@@ -783,26 +782,6 @@ export class ReplayReader {
     )
   );
 
-  getDOMFrames = memoize(() =>
-    [
-      ...removeDuplicateClicks(
-        this._sortedBreadcrumbFrames
-          .filter(frame => 'nodeId' in (frame.data ?? {}))
-          .filter(
-            frame =>
-              !(
-                (frame.category === 'ui.slowClickDetected' &&
-                  !(isSlowClickFrame(frame) && isDeadClick(frame))) ||
-                frame.category === 'ui.multiClick'
-              )
-          )
-      ),
-      ...this._sortedSpanFrames.filter(
-        frame => 'nodeId' in (frame.data ?? {}) || 'nodeIds' in (frame.data ?? {})
-      ),
-    ].sort(sortFrames)
-  );
-
   getMemoryFrames = memoize(() => this._sortedSpanFrames.filter(isMemoryFrame));
 
   getCustomFrames = memoize(() =>
@@ -897,8 +876,6 @@ export class ReplayReader {
   });
 
   getVideoEvents = () => this._videoEvents;
-
-  getPaintFrames = memoize(() => this._sortedSpanFrames.filter(isPaintFrame));
 
   getSDKOptions = () => this._optionFrame;
 

@@ -9,7 +9,6 @@ import {
 } from 'react';
 import * as Sentry from '@sentry/react';
 import {Replayer, ReplayerEvents} from '@sentry/rrweb';
-import type {Mirror} from '@sentry/rrweb-snapshot';
 import isEqual from 'lodash/isEqual';
 
 import {useResolvedTheme} from '@sentry/scraps/theme';
@@ -66,16 +65,6 @@ interface ReplayPlayerContextProps extends HighlightCallbacks {
   fastForwardSpeed: number;
 
   /**
-   * Returns the replay DOM mirror
-   */
-  getMirror: () => Mirror | null;
-
-  /**
-   * Set to true while the library is reconstructing the DOM
-   */
-  isBuffering: boolean;
-
-  /**
    * Is the data inside the `replay` complete, or are we waiting for more.
    */
   isFetching: any;
@@ -92,7 +81,7 @@ interface ReplayPlayerContextProps extends HighlightCallbacks {
 
   /**
    * Set to true while the current video is loading (this is used
-   * only for video replays and in lieu of `isBuffering`)
+   * only for video replays)
    */
   isVideoBuffering: boolean;
 
@@ -138,7 +127,6 @@ const ReplayPlayerContext = createContext<ReplayPlayerContextProps>({
   dimensions: {height: 0, width: 0},
   fastForwardSpeed: 0,
   addHighlight: () => {},
-  isBuffering: false,
   isVideoBuffering: false,
   isFetching: false,
   isFinished: false,
@@ -149,7 +137,6 @@ const ReplayPlayerContext = createContext<ReplayPlayerContextProps>({
   setCurrentTime: () => {},
   setRoot: () => {},
   togglePlayPause: () => {},
-  getMirror: () => null,
 });
 
 type Props = {
@@ -693,7 +680,6 @@ export function Provider({
           fastForwardSpeed,
           addHighlight,
           setRoot,
-          isBuffering: isBuffering && !isVideoReplay,
           isVideoBuffering,
           isFetching,
           isVideoReplay,
@@ -703,7 +689,6 @@ export function Provider({
           restart,
           setCurrentTime,
           togglePlayPause,
-          getMirror: () => replayerRef.current?.getMirror() ?? null,
         }}
       >
         {children}
