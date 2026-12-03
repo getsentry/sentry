@@ -494,11 +494,20 @@ def test_shared_learning_does_not_depend_on_project_order() -> None:
 def test_shared_learning_counts_staggered_cross_metric_incidents_once() -> None:
     rate = ORDERS._replace(metric=Metric.FAILED_PER_REQUEST)
     replica_rate = REPLICA._replace(metric=Metric.FAILED_PER_REQUEST)
+    count = ORDERS._replace(metric=Metric.COUNT)
+    replica_count = REPLICA._replace(metric=Metric.COUNT)
     end = START + timedelta(days=14)
     starts = [START + timedelta(hours=hour, minutes=minute) for hour, minute in ((1, 10), (4, 30))]
     observed = _two_weeks_of_coverage(EVERY_MINUTE)
-    # The failure-rate metric of each slice starts one minute after its latency metric.
-    lags = {ORDERS: timedelta(), REPLICA: timedelta(), rate: MINUTE, replica_rate: MINUTE}
+    # Each slice's failure rate starts one minute after its latency, and its count one more.
+    lags = {
+        ORDERS: timedelta(),
+        REPLICA: timedelta(),
+        rate: MINUTE,
+        replica_rate: MINUTE,
+        count: 2 * MINUTE,
+        replica_count: 2 * MINUTE,
+    }
     history: dict[SeriesKey, list[Episode]] = {}
     for key, lag in lags.items():
         history[key] = []
