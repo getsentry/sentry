@@ -1,3 +1,5 @@
+from itertools import product
+
 from django.http import HttpRequest, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 
 from sentry.utils import metrics
@@ -13,14 +15,7 @@ V4_DOWNLOAD_URLS = {
         platform,
         arch,
     ): f"{RELEASE_REGISTRY_URL}/sentry/latest?response=download&arch={arch}&platform={platform}&package=sentry"
-    for platform, arch in (
-        ("darwin", "arm64"),
-        ("darwin", "x64"),
-        ("linux", "arm64"),
-        ("linux", "x64"),
-        ("windows", "arm64"),
-        ("windows", "x64"),
-    )
+    for platform, arch in product(("darwin", "linux", "windows"), ("arm64", "x64"))
 }
 
 # v3 (`uname -m`) and v4 arch names, mapped to v4 names.
