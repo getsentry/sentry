@@ -71,6 +71,7 @@ import {Tab} from 'sentry/views/explore/hooks/useTab';
 
 import {traceAnalytics} from './traceDetails/traceAnalytics';
 import {useFirstTrace} from './useFirstTrace';
+import {useTrackTracingOnboardingViewed} from './useTrackTracingOnboardingViewed';
 
 const performanceSetupUrl =
   'https://docs.sentry.io/performance-monitoring/getting-started/';
@@ -444,27 +445,14 @@ export function Onboarding({
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
 
-  useEffect(() => {
-    if (isLoading || !currentPlatform || !dsn || !projectKeyId) {
-      return;
-    }
-
-    traceAnalytics.trackTracingOnboarding(organization, {
-      platform: currentPlatform.id,
-      project_id: project.id,
-      supports_onboarding_checklist: withPerformanceOnboarding.has(currentPlatform.id),
-      supports_performance: !noPerformanceSupport,
-      variant: 'legacy',
-    });
-  }, [
+  useTrackTracingOnboardingViewed({
     currentPlatform,
-    isLoading,
-    dsn,
-    projectKeyId,
+    isReady: !isLoading && !!dsn && !!projectKeyId,
     organization,
-    noPerformanceSupport,
-    project.id,
-  ]);
+    project,
+    supportsPerformance: !noPerformanceSupport,
+    variant: 'legacy',
+  });
 
   const performanceDocs = docs?.performanceOnboarding;
 

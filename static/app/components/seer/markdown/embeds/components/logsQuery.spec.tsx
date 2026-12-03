@@ -1,3 +1,5 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
+
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {SeerMarkdown} from 'sentry/components/seer/markdown';
@@ -24,6 +26,62 @@ function ExampleLogsQueryEmbed({data}: {data: Record<string, unknown>}) {
 }
 
 describe('logs query embed', () => {
+  it('forwards log transformations and the interval to events-timeseries', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: TIME_SERIES},
+    });
+
+    render(
+      <ExampleLogsQueryEmbed
+        data={{
+          mode: 'aggregate',
+          query: 'severity:error',
+          interval: '5m',
+          transformations: [['fill(locf)', 'smooth(sma,3)']],
+        }}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-interpolation-and-smoothing'],
+        }),
+      }
+    );
+
+    expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
+    expect(timeseries).toHaveBeenCalledWith(
+      '/organizations/org-slug/events-timeseries/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          dataset: 'ourlogs',
+          yAxis: ['count(message)'],
+          query: 'severity:error',
+          interval: '5m',
+          'transformations[0]': ['fill(locf)', 'smooth(sma,3)'],
+        }),
+      })
+    );
+  });
+
+  it('warns without fetching a chart when log transformations are unavailable', async () => {
+    const timeseries = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: TIME_SERIES},
+    });
+
+    render(
+      <ExampleLogsQueryEmbed
+        data={{mode: 'aggregate', transformations: [['fill(zero)']]}}
+      />,
+      {organization: OrganizationFixture({features: []})}
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Chart transformations are not available for this organization'
+    );
+    expect(timeseries).not.toHaveBeenCalled();
+  });
+
   it('builds a logs query using the logs-prefixed params', () => {
     const href = getEmbedLinkHref('logsQuery', 'Error logs', {
       query: 'severity:error',

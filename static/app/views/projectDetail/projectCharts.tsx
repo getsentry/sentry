@@ -1,9 +1,9 @@
 import {Fragment, useCallback, useMemo, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import type {Location} from 'history';
 import {useQueryStates} from 'nuqs';
 
 import type {SelectValue} from '@sentry/scraps/select';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BarChart} from 'sentry/components/charts/barChart';
 import {LoadingPanel} from 'sentry/components/charts/loadingPanel';
@@ -83,7 +83,7 @@ export function ProjectCharts({
 }: Props) {
   const api = useApi();
   const {selection} = usePageFilters();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const [totalValues, setTotalValues] = useState<number | null>(null);
   const chartParsers = useMemo(
     () => Object.fromEntries(visibleCharts.map(key => [key, parseAsScalar])),

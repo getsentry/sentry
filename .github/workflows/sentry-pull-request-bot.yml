@@ -12,13 +12,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   # TODO(billy): Move this into an external action as we add more functionality
   test-getsentry:
     permissions:
       contents: read
     name: test getsentry
-    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-26.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-26.04-arm
 
     # Ensure this bot only responds for pull requests and only for the main repository
     if: >-

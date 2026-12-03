@@ -13,6 +13,8 @@ import type {Location, Query} from 'history';
 import isEqual from 'lodash/isEqual';
 import {parseAsString, useQueryState} from 'nuqs';
 
+import {resolveTheme} from '@sentry/scraps/theme';
+
 import type {Client} from 'sentry/api';
 import {useDroppedDataBand} from 'sentry/components/droppedData/band/useDroppedDataBand';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
@@ -105,7 +107,7 @@ type ChartProps = {
 };
 
 function Chart({
-  theme,
+  theme: themeProp,
   loading: _loading,
   reloading: _reloading,
   yAxis,
@@ -133,6 +135,7 @@ function Chart({
   droppedData,
   ...props
 }: ChartProps) {
+  const theme = resolveTheme(themeProp);
   const [seriesSelection, setSeriesSelection] = useState<Record<string, boolean>>({});
   const chartRef = useRef<ReactEchartsRef>(null);
   const droppedDataBand = useDroppedDataBand({droppedData});

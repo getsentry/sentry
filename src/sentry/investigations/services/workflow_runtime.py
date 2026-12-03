@@ -42,7 +42,8 @@ def public_workflow_launch(notebook: Notebook) -> dict[str, str] | None:
     return {"status": status, "detail": attempt.get("detail", "")}
 
 
-def metric_workflow_request_id(notebook_id: int) -> UUID:
+def workflow_launch_request_id(notebook_id: int) -> UUID:
+    """Keep the original UUID namespace so existing monitor launches can be retried."""
     return uuid5(NAMESPACE_URL, f"sentry:metric-investigation-v2:{notebook_id}")
 
 
@@ -103,6 +104,7 @@ def _breach_source(
     """Read the breach identity from Seer's normalized input when the caller chose no notebook."""
     if (
         definition["name"] != "breached_metrics"
+        or workflow_input.get("type") == "manual"
         or not definition.get("notebook")
         or destination is None
         or destination.get("notebookId") is not None
@@ -147,6 +149,15 @@ def _breach_notebook(
     )
 
 
+def run_owner(actor: ActorId) -> dict[str, int | None]:
+    """The owner columns of a run started by a user or a service account."""
+    if actor.type == ActorType.SERVICE_ACCOUNT:
+        return {"user_id": None, "service_account_id": actor.id}
+    if actor.type == ActorType.USER:
+        return {"user_id": actor.id, "service_account_id": None}
+    raise PermissionDenied
+
+
 def create_run(
     organization: Organization,
     checkpoint: dict[str, Any],
@@ -158,12 +169,14 @@ def create_run(
     if (
         identity["organization_id"] != organization.id
         or checkpoint["organization_id"] != organization.id
-        or not identity["actor_id"]
-        or identity["actor_type"] != "user"
+        or identity["actor_type"] not in (ActorType.USER, ActorType.SERVICE_ACCOUNT)
+        or type(identity["actor_id"]) is not int
+        or identity["actor_id"] <= 0
     ):
         raise serializers.ValidationError("Invalid workflow owner.")
     source = _breach_source(definition, checkpoint["input"], destination)
-    creator = ActorId(ActorType.USER, identity["actor_id"])
+    creator = ActorId(ActorType(identity["actor_type"]), identity["actor_id"])
+    owner = run_owner(creator)
     if source is not None and not actor_can_investigate(
         organization=organization, actor=creator, project_ids=[]
     ):
@@ -176,7 +189,7 @@ def create_run(
                 "uuid": UUID(checkpoint["id"]),
                 "checkpoint": checkpoint,
                 "definition": definition,
-                "user_id": identity["actor_id"],
+                **owner,
             },
         )
         if created:
@@ -216,16 +229,22 @@ def create_run(
                         generate_placeholder_title=new_breach_notebook
                         or (
                             target is not None
-                            and target.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
-                            and (target.source_key or "").startswith("v2:")
-                            and run.request_id == metric_workflow_request_id(target.id)
+                            and (
+                                (target.workflow_launch or {}).get("requestId")
+                                == str(run.request_id)
+                                or (
+                                    target.source_type == NotebookSourceType.METRIC_OPEN_PERIOD
+                                    and (target.source_key or "").startswith("v2:")
+                                    and run.request_id == workflow_launch_request_id(target.id)
+                                )
+                            )
                         ),
                         title=definition["name"],
                         project_ids=destination["projectIds"],
                         creator={
                             "created_by_id": run.user_id,
                             "created_by_org_auth_token_id": None,
-                            "created_by_service_account_id": None,
+                            "created_by_service_account_id": run.service_account_id,
                         },
                     )
                 except NotebookSourceNotFound as exc:

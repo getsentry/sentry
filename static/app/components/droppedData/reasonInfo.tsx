@@ -294,7 +294,7 @@ const REASON_INFO: Record<string, ReasonInfo> = {
     docsAnchor: 'legacy-user-feedback-too-large',
   },
   'too_large:user_report_v2': {
-    title: t('User feedback too large'),
+    title: t('Feedback too large'),
     docsAnchor: 'user-feedback-too-large',
   },
   'too_large:security': {

@@ -6,7 +6,12 @@ import {defaultLogFields} from 'sentry/views/explore/contexts/logs/fields';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 import {getLogsUrl} from 'sentry/views/explore/logs/utils';
 
-import {toAggregateFields, toMode, toPageFilters} from './queryEmbedParams';
+import {
+  hasQueryTransformations,
+  toAggregateFields,
+  toMode,
+  toPageFilters,
+} from './queryEmbedParams';
 
 export type LogsQueryData = EmbedOutput<'logsQuery'>;
 
@@ -102,15 +107,23 @@ export function getLogsQueryHref(
   data: LogsQueryData,
   organization: Organization
 ): string {
-  const {query, mode, sort, fields, groupBy, yAxes} = data;
+  const {query, mode, sort, fields, groupBy, yAxes, transformations, interval} = data;
 
   return getLogsUrl({
     organization,
     selection: toPageFilters(data),
     query,
+    interval,
     mode: toMode(mode),
     field: fields,
     sortBy: sort,
-    aggregateFields: toAggregateFields({groupBy, yAxes}),
+    aggregateFields: toAggregateFields({
+      groupBy,
+      yAxes:
+        !yAxes?.length && hasQueryTransformations(transformations)
+          ? resolveLogsYAxes(data)
+          : yAxes,
+      transformations,
+    }),
   });
 }

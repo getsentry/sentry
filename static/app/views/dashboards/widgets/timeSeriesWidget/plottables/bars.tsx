@@ -17,6 +17,7 @@ import {
 import type {Plottable} from './plottable';
 
 interface BarsConfig extends ContinuousTimeSeriesConfig {
+  barWidth?: BarSeriesOption['barWidth'];
   /**
    * Stack name. If provided, bar plottables with the same stack will be stacked visually.
    */
@@ -38,6 +39,7 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
       createBarSeries({
         name: this.name,
         stack: config.stack,
+        barWidth: config.barWidth,
         yAxisIndex: plottingOptions.yAxisPosition === 'left' ? 0 : 1,
         color: colorValue,
         emphasis: {

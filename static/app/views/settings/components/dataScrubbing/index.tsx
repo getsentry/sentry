@@ -75,10 +75,10 @@ export function DataScrubbing({
   }, [navigate, organization.slug, project]);
 
   useEffect(() => {
-    if (
-      !defined(params.scrubbingId) ||
-      !rules.some(rule => String(rule.id) === params.scrubbingId)
-    ) {
+    const rule = defined(params.scrubbingId)
+      ? rules.find(({id}) => String(id) === params.scrubbingId)
+      : undefined;
+    if (!rule) {
       return;
     }
 
@@ -86,8 +86,7 @@ export function DataScrubbing({
       modalProps => (
         <Edit
           {...modalProps}
-          // @ts-expect-error TS(7015): Element implicitly has an 'any' type because index... Remove this comment to see the full error message
-          rule={rules[params.scrubbingId!]}
+          rule={rule}
           projectId={project?.id}
           savedRules={rules}
           api={api}

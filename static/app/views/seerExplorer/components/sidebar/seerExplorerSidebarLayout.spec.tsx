@@ -447,10 +447,7 @@ describe('SeerExplorerSidebarLayout', () => {
 
     expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
     await waitFor(() =>
-      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith(
-        'find the bug',
-        expect.any(Number)
-      )
+      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith('find the bug')
     );
   });
 

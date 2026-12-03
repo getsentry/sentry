@@ -82,6 +82,7 @@ def _create_filter_change_annotation(
                 scope=scope,
                 description=description,
                 start_timestamp=timezone.now(),
+                pinned=True,
                 tags=tags,
                 created_by=_actor(principal),
             )

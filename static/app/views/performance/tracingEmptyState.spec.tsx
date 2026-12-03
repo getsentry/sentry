@@ -131,9 +131,11 @@ describe('TracingEmptyState', () => {
       );
       expect(await screen.findByText(settledText)).toBeInTheDocument();
 
-      // Polling for the first trace replaces the project object. The same project
-      // must not count as a second view.
-      rerender(<TracingEmptyState organization={organization} project={{...project}} />);
+      // Polling for the first trace replaces the project object, and store updates
+      // replace the organization object. Neither is a second view.
+      rerender(
+        <TracingEmptyState organization={{...organization}} project={{...project}} />
+      );
 
       expect(await screen.findByText(settledText)).toBeInTheDocument();
       expect(countTracked('trace.tracing_onboarding')).toBe(1);
