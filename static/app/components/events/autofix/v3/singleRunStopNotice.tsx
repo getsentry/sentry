@@ -36,7 +36,7 @@ export function SingleRunStopNotice({stop}: SingleRunStopNoticeProps) {
   const hasMore = headline !== reason;
 
   return (
-    <Stack gap="sm" data-test-id="autofix-single-run-stop">
+    <Stack gap="lg" data-test-id="autofix-single-run-stop">
       <Flex align="center" gap="md">
         <Container flex="1">
           <Separator orientation="horizontal" />
