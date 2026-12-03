@@ -118,11 +118,7 @@ export function generateShadcnRegistry() {
   };
 }
 
-/**
- * The Scraps components in the registry. Each one installs a re-export of the
- * component and its props type, which `shadcnUiFiles()` writes to
- * `src/shadcn/ui/`. Run `pnpm build:registry` after changing this list.
- */
+// Run `pnpm build:registry` after changing this list.
 const COMPONENTS = [
   {
     component: 'Backdrop',
@@ -255,11 +251,6 @@ function uiItem(entry: Component) {
   };
 }
 
-/**
- * The files the registry items install, as paths relative to the package.
- * `scripts/buildRegistry.mjs` writes them, and the spec checks that the
- * committed files match.
- */
 export function shadcnUiFiles() {
   return COMPONENTS.map(entry => ({
     path: uiFilePath(entry),

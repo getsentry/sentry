@@ -5,18 +5,15 @@ import {writeFile} from 'node:fs/promises';
 
 import {generateShadcnRegistry, shadcnUiFiles} from '../dist/shadcn/index.js';
 
-const packageDir = new URL('../', import.meta.url);
-const registry = new URL('registry.json', packageDir);
-
-await writeFile(registry, JSON.stringify(generateShadcnRegistry()));
-const uiFiles = shadcnUiFiles().map(({path, content}) => ({
-  url: new URL(path, packageDir),
+const files = [
+  {path: 'registry.json', content: JSON.stringify(generateShadcnRegistry())},
+  ...shadcnUiFiles(),
+].map(({path, content}) => ({
+  path: new URL(path, new URL('../', import.meta.url)).pathname,
   content,
 }));
-await Promise.all(uiFiles.map(({url, content}) => writeFile(url, content)));
 
-execFileSync(
-  'pnpm',
-  ['exec', 'oxfmt', registry.pathname, ...uiFiles.map(({url}) => url.pathname)],
-  {stdio: 'inherit'}
-);
+await Promise.all(files.map(({path, content}) => writeFile(path, content)));
+execFileSync('pnpm', ['exec', 'oxfmt', ...files.map(({path}) => path)], {
+  stdio: 'inherit',
+});
