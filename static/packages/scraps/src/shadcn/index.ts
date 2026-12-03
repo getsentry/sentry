@@ -55,8 +55,8 @@ function colors() {
  * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
  * colors for shadcn and Scraps components alike.
  *
- * Every file in `src/shadcn/ui/`, passed in as `uiFiles`, becomes a component
- * item.
+ * Every file in `src/shadcn/ui/` except tests, passed in as `uiFiles`, becomes
+ * a component item.
  */
 export function generateShadcnRegistry(uiFiles: UiFile[]) {
   const shadcnColors = colors();
@@ -117,7 +117,11 @@ export function generateShadcnRegistry(uiFiles: UiFile[]) {
 
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, ...uiFiles.map(componentItem), themeProvider] as const,
+    items: [
+      item,
+      ...uiFiles.filter(({name}) => !name.includes('.spec.')).map(componentItem),
+      themeProvider,
+    ] as const,
   };
 }
 
@@ -132,13 +136,13 @@ interface UiFile {
  * whitespace allows for oxfmt wrapping a long export.
  */
 const COMPONENT_FILE =
-  /^\/\/ (?<summary>.+)\nexport \{\s*(?<component>\w+),\s*type \k<component>Props,?\s*\} from '@sentry\/scraps\/[\w/]+';\n$/;
+  /^\/\/ (?<summary>.+\.)\nexport \{\s*(?<component>\w+),\s*type \k<component>Props,?\s*\} from '@sentry\/scraps\/[\w/]+';\n$/;
 
 function componentItem({name, source}: UiFile) {
   const {summary, component} = source.match(COMPONENT_FILE)?.groups ?? {};
   if (!summary || !component) {
     throw new Error(
-      `src/shadcn/ui/${name} must be a summary comment and an export of a Scraps component and its props type.`
+      `src/shadcn/ui/${name} must be a summary comment ending in a period and an export of a Scraps component and its props type.`
     );
   }
   const itemName = component

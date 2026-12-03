@@ -35,15 +35,36 @@ describe('generateShadcnRegistry', () => {
     }
   });
 
-  it('rejects a component file that is not one export with its props type', () => {
-    const flex = {
-      name: 'flex.tsx',
-      source: "export {Flex} from '@sentry/scraps/layout';\n",
-    };
-
-    expect(() => generateShadcnRegistry([flex])).toThrow(
+  it.each([
+    [
+      'without its props type',
+      "// A flexbox layout.\nexport {Flex} from '@sentry/scraps/layout';\n",
+    ],
+    [
+      'whose summary has no period',
+      "// A flexbox layout\nexport {Flex, type FlexProps} from '@sentry/scraps/layout';\n",
+    ],
+  ])('rejects a component file %s', (_, source) => {
+    expect(() => generateShadcnRegistry([{name: 'flex.tsx', source}])).toThrow(
       'src/shadcn/ui/flex.tsx must be a summary comment'
     );
+  });
+
+  it('skips tests next to the component files', () => {
+    const files = [
+      {
+        name: 'flex.tsx',
+        source:
+          "// A flexbox layout.\nexport {Flex, type FlexProps} from '@sentry/scraps/layout';\n",
+      },
+      {name: 'flex.spec.tsx', source: "it('renders', () => {});\n"},
+    ];
+
+    expect(generateShadcnRegistry(files).items.map(entry => entry.name)).toEqual([
+      'scraps',
+      'scraps/flex',
+      'scraps/theme-provider',
+    ]);
   });
 
   it('installs each component at its own target', () => {
