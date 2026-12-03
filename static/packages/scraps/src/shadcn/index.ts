@@ -131,6 +131,68 @@ export function generateShadcnRegistry() {
 
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button, themeProvider] as const,
+    items: [item, button, ...COMPONENTS.map(uiItem), themeProvider] as const,
+  };
+}
+
+/**
+ * Components that install as a re-export from `src/shadcn/ui/<file>.tsx`, as
+ * `[component, file, what it adds]`.
+ */
+const COMPONENTS = [
+  ['Backdrop', 'backdrop', 'an animated scrim behind drawers and modals'],
+  ['Badge', 'badge', 'a status label with a required color variant'],
+  [
+    'Chip',
+    'chip',
+    'a property, operator, and value pill with an optional dismiss button',
+  ],
+  [
+    'Container',
+    'container',
+    'a box with token-based padding, background, border, and radius',
+  ],
+  ['DescriptionList', 'descriptionList', 'term and details pairs on a grid'],
+  [
+    'EmptyState',
+    'emptyState',
+    'a title, description, illustration, and action for empty views',
+  ],
+  ['Flex', 'flex', 'a flexbox layout with token-based gaps and responsive props'],
+  ['Grid', 'grid', 'a CSS grid layout with token-based gaps and responsive props'],
+  ['Hotkey', 'hotkey', 'platform-aware keyboard shortcut labels'],
+  ['Image', 'image', 'an img with aspect ratio, fit, and token-based radius'],
+  [
+    'IndeterminateLoader',
+    'indeterminateLoader',
+    'a labeled progress bar for work of unknown length',
+  ],
+  ['InlineCode', 'inlineCode', 'an inline code fragment'],
+  ['Kbd', 'kbd', 'a single key cap'],
+  ['Prose', 'prose', 'typography and spacing for rich text'],
+  ['Quote', 'quote', 'a blockquote with an optional attribution'],
+  ['Separator', 'separator', 'a horizontal or vertical rule'],
+  ['Spinner', 'spinner', 'a circular loading indicator'],
+  ['Stack', 'stack', 'a vertical or horizontal stack with optional separators'],
+  ['StatusIndicator', 'statusIndicator', 'a pulsing status dot'],
+  ['Surface', 'surface', 'layered backgrounds and overlay elevation'],
+] as const;
+
+function uiItem([component, file, summary]: (typeof COMPONENTS)[number]) {
+  const name = file.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+
+  return {
+    name: `scraps/${name}`,
+    type: 'registry:ui',
+    title: `Scraps ${component}`,
+    description: `The ${component} component from Sentry's Scraps design system: ${summary}. Render it inside ScrapsProvider from @sentry/scraps/provider.`,
+    dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: `src/shadcn/ui/${file}.tsx`,
+        type: 'registry:ui',
+        target: `components/ui/scraps/${name}.tsx`,
+      },
+    ],
   };
 }

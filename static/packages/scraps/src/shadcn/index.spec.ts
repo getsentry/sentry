@@ -31,6 +31,26 @@ describe('generateShadcnRegistry', () => {
     }
   });
 
+  it('installs each component item as a re-export of its component', async () => {
+    const uiItems = registry.items.flatMap(entry =>
+      'files' in entry && entry.type === 'registry:ui' ? [entry] : []
+    );
+    const targets = uiItems.flatMap(entry => entry.files.map(file => file.target));
+
+    expect(new Set(targets).size).toBe(targets.length);
+
+    for (const entry of uiItems) {
+      const component = entry.title.replace(/^Scraps /, '');
+
+      for (const file of entry.files) {
+        const module = await import(path.join(__dirname, '../..', file.path));
+
+        expect(file.target).toBe(`components/ui/${entry.name}.tsx`);
+        expect(module).toHaveProperty(component);
+      }
+    }
+  });
+
   it('points Tailwind colors at the same variables as the shadcn aliases', () => {
     const {radius: _radius, ...colors} = item.cssVars.light;
 
