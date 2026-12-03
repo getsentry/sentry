@@ -383,11 +383,7 @@ function FunctionTrendsChart({func, trendFunction}: FunctionTrendsChartProps) {
   const series: Series[] = useMemo(() => {
     const trendSeries = {
       data: func.stats.data.map(([timestamp, data]) => {
-        return {
-          name: timestamp * 1e3,
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          value: data[0].count / 1e6,
-        };
+        return {name: timestamp * 1e3, value: data[0].count / 1e6};
       }),
       seriesName: trendFunction,
       color: getTrendLineColor(func.change, theme),
