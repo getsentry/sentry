@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from django.db.models import QuerySet
+from rest_framework.request import Request
+
 from sentry import roles
 from sentry.constants import ObjectStatus
 from sentry.inbox.event_data import (
@@ -17,7 +20,7 @@ from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_typ
 from sentry.inbox.response_types import InboxIssueSubjectResponse
 from sentry.inbox.types import InboxEventType, InboxItemType, InboxNotifier, InboxSubject
 from sentry.models.activity import Activity, ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
@@ -74,6 +77,22 @@ class IssueItemType(InboxItemType[Group]):
             )
             for group in groups
         }
+
+    def get_visible_subjects(
+        self, *, request: Request, organization: Organization
+    ) -> QuerySet[Group]:
+        issues = Group.objects.filter(
+            project__organization=organization, project__status=ObjectStatus.ACTIVE
+        ).exclude(
+            status__in=(
+                GroupStatus.PENDING_DELETION,
+                GroupStatus.DELETION_IN_PROGRESS,
+                GroupStatus.PENDING_MERGE,
+            )
+        )
+        if not request.access.has_global_access:
+            issues = issues.filter(project_id__in=request.access.accessible_project_ids)
+        return issues
 
     def get_url(self, *, organization: Organization, subject_id: str) -> str:
         return organization.absolute_url(

@@ -9,13 +9,11 @@ from sentry.apidocs import constants
 from sentry.apidocs.examples.inbox_examples import InboxExamples
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.constants import ObjectStatus
 from sentry.inbox.endpoints.base import PAGINATION_PARAMETERS, OrganizationInboxEndpoint
 from sentry.inbox.paginator import InboxPaginator
 from sentry.inbox.response_types import InboxItemEventResponse
 from sentry.inbox.serializers import InboxItemEventSerializer
 from sentry.models.organization import Organization
-from sentry.notifications.models.inboxitem import InboxItem
 from sentry.utils.auth import AuthenticatedHttpRequest
 from sentry.utils.cursors import StringCursor
 
@@ -52,13 +50,7 @@ class OrganizationInboxItemEventsEndpoint(OrganizationInboxEndpoint):
     ) -> Response[list[InboxItemEventResponse]]:
         """Return events for an inbox item, ordered from newest to oldest."""
         user = request.user
-        item = get_object_or_404(
-            InboxItem,
-            id=item_id,
-            organization=organization,
-            user_id=user.id,
-            status=ObjectStatus.ACTIVE,
-        )
+        item = get_object_or_404(self.get_visible_items(request, organization), id=item_id)
         return self.paginate(
             request,
             queryset=item.events.select_related("inbox_item"),

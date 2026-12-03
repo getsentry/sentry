@@ -1,13 +1,14 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from threading import Barrier
-from typing import Any, assert_type
+from typing import Any, Never, assert_type
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import pytest
 from django.db import connections, router, transaction
 from openapi_schema_validator import OAS30Validator
+from rest_framework.request import Request
 
 from sentry.apidocs.spectacular_ports import resolve_type_hint
 from sentry.constants import ObjectStatus
@@ -62,6 +63,9 @@ class StubItemType[SubjectT](InboxItemType[SubjectT]):
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> Mapping[str, InboxSubject]:
+        raise NotImplementedError
+
+    def get_visible_subjects(self, *, request: Request, organization: Organization) -> Never:
         raise NotImplementedError
 
     def get_url(self, *, organization: Organization, subject_id: str) -> str:

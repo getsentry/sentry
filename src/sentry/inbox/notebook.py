@@ -1,6 +1,9 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from django.db.models import QuerySet
+from rest_framework.request import Request
+
 from sentry.inbox.event_data import (
     InboxEventData,
     NotebookCompletedDataResponse,
@@ -41,6 +44,13 @@ class NotebookItemType(InboxItemType[Notebook]):
             str(notebook.id): NotebookSubject(id=notebook.id, title=notebook.title)
             for notebook in notebooks
         }
+
+    def get_visible_subjects(
+        self, *, request: Request, organization: Organization
+    ) -> QuerySet[Notebook]:
+        if not has_notebooks_access(organization, actor=request.user):
+            return Notebook.objects.none()
+        return Notebook.objects.filter(organization=organization)
 
     def get_url(self, *, organization: Organization, subject_id: str) -> str:
         return organization.absolute_url(

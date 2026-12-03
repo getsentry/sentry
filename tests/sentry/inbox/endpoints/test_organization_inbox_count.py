@@ -1,4 +1,9 @@
+from unittest.mock import patch
+
 from sentry.constants import ObjectStatus
+from sentry.db.models import BoundedBigIntegerField
+from sentry.inbox.registry import inbox_item_type_registry
+from sentry.models.group import GroupStatus
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
@@ -13,14 +18,20 @@ class OrganizationInboxCountTest(APITestCase):
         self.login_as(self.user)
 
     def test_counts_only_the_viewers_active_items(self) -> None:
-        self.create_inbox_item(subject_id="unread")
-        self.create_inbox_item(subject_id="newer", last_read_at=before_now(minutes=1))
         read_at = before_now(minutes=1)
-        self.create_inbox_item(subject_id="read", last_activity_at=read_at, last_read_at=read_at)
-        self.create_inbox_item(subject_id="removed", status=ObjectStatus.PENDING_DELETION)
-        self.create_inbox_item(subject_id="archived", is_archived=True)
-        self.create_inbox_item(user=self.create_user())
-        self.create_inbox_item(organization=self.create_organization())
+        subject_id = str(self.group.id)
+        self.create_inbox_item(subject_id=subject_id)
+        self.create_inbox_item(subject_id=str(self.create_group().id), last_read_at=read_at)
+        self.create_inbox_item(
+            subject_id=str(self.create_group().id), last_activity_at=read_at, last_read_at=read_at
+        )
+        self.create_inbox_item(
+            subject_id=str(self.create_group().id), status=ObjectStatus.PENDING_DELETION
+        )
+        self.create_inbox_item(subject_id=str(self.create_group().id), is_archived=True)
+        self.create_inbox_item(subject_type="other", subject_id=subject_id)
+        self.create_inbox_item(subject_id=subject_id, user=self.create_user())
+        self.create_inbox_item(subject_id=subject_id, organization=self.create_organization())
 
         response = self.get_success_response(self.organization.slug)
 
@@ -39,10 +50,29 @@ class OrganizationInboxCountTest(APITestCase):
         )
         assert response.data == {"count": 0}
 
+    def test_omits_issues_being_deleted_or_merged(self) -> None:
+        for status in (
+            GroupStatus.PENDING_DELETION,
+            GroupStatus.DELETION_IN_PROGRESS,
+            GroupStatus.PENDING_MERGE,
+        ):
+            group = self.create_group(status=status)
+            self.create_inbox_item(subject_id=str(group.id))
+
+        response = self.get_success_response(self.organization.slug)
+        assert response.data == {"count": 0}
+
+    @patch.dict(inbox_item_type_registry.registrations, clear=True)
+    def test_no_registered_types(self) -> None:
+        self.create_inbox_item(subject_id=str(self.group.id))
+        response = self.get_success_response(self.organization.slug)
+        assert response.data == {"count": 0}
+
     def test_subject_event_and_id_filters(self) -> None:
-        first = self.create_inbox_item(subject_id="1")
-        second = self.create_inbox_item(subject_id="2")
-        self.create_inbox_item(subject_type="other", subject_id="1")
+        group = self.create_group(id=BoundedBigIntegerField.MAX_VALUE)
+        first = self.create_inbox_item(subject_id=str(group.id))
+        second = self.create_inbox_item(subject_id=str(self.create_group().id))
+        self.create_inbox_item(subject_type="other", subject_id=first.subject_id)
         self.create_inbox_item_event(
             inbox_item=first, type="issue.user_pr_ready_for_review", data={"summary": "PR ready"}
         )
@@ -56,7 +86,7 @@ class OrganizationInboxCountTest(APITestCase):
         assert response.data == {"count": 2}
 
         response = self.get_success_response(
-            self.organization.slug, subject_type="issue", subject_id="1"
+            self.organization.slug, subject_type="issue", subject_id=first.subject_id
         )
         assert response.data == {"count": 1}
 
@@ -72,10 +102,10 @@ class OrganizationInboxCountTest(APITestCase):
         assert response.data == {"count": 2}
 
     def test_recipient_filter(self) -> None:
-        team = self.create_inbox_item(subject_id="team")
+        team = self.create_inbox_item(subject_id=str(self.group.id))
         self.create_inbox_item_event(inbox_item=team, type="issue.team_assigned")
         self.create_inbox_item_event(inbox_item=team, type="issue.team_mentioned")
-        user = self.create_inbox_item(subject_id="user")
+        user = self.create_inbox_item(subject_id=str(self.create_group().id))
         self.create_inbox_item_event(inbox_item=user, type="issue.user_pr_ready_for_review")
 
         response = self.get_success_response(self.organization.slug, recipient="team")
