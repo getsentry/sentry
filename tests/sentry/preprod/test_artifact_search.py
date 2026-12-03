@@ -317,9 +317,9 @@ class SnapshotApprovalTestCase(TestCase):
     def _add_snapshot_comparison(
         self, artifact: PreprodArtifact, state: int = PreprodSnapshotComparison.State.SUCCESS
     ) -> PreprodSnapshotComparison:
-        head_metrics, _ = PreprodSnapshotMetrics.objects.get_or_create(
-            preprod_artifact=artifact, defaults={"image_count": 5}
-        )
+        head_metrics = PreprodSnapshotMetrics.objects.filter(
+            preprod_artifact=artifact
+        ).first() or self.create_preprod_snapshot_metrics(preprod_artifact=artifact, image_count=5)
         base_artifact = self.create_preprod_artifact(project=self.project)
         base_metrics = self.create_preprod_snapshot_metrics(
             preprod_artifact=base_artifact, image_count=5
