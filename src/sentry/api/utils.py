@@ -81,6 +81,7 @@ from sentry.utils.snuba_rpc import (
     SnubaRPCRateLimitExceeded,
     SnubaRPCTooManySimultaneous,
     SnubaRPCUnavailable,
+    SnubaRPCUnsupportedArrayGroupBy,
 )
 from sentry.utils.validators import INVALID_ID_DETAILS, INVALID_SPAN_ID
 
@@ -447,6 +448,10 @@ def handle_query_errors() -> Iterator[None]:
         sentry_sdk.set_tag("query.error_reason", "InvalidRegex")
         sentry_sdk.set_attribute("query.error_reason", "InvalidRegex")
         raise ParseError(detail=INVALID_REGEX_ERROR_MESSAGE)
+    except SnubaRPCUnsupportedArrayGroupBy as error:
+        sentry_sdk.set_tag("query.error_reason", "UnsupportedArrayGroupBy")
+        sentry_sdk.set_attribute("query.error_reason", "UnsupportedArrayGroupBy")
+        raise ParseError(detail=str(error))
     except SnubaRPCRateLimitExceeded:
         sentry_sdk.set_tag("query.error_reason", "RateLimitExceeded")
         sentry_sdk.set_attribute("query.error_reason", "RateLimitExceeded")

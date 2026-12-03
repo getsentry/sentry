@@ -99,6 +99,10 @@ class SnubaRPCInvalidRegex(SnubaRPCBadRequest):
     pass
 
 
+class SnubaRPCUnsupportedArrayGroupBy(SnubaRPCBadRequest):
+    """The query grouped by an attribute that Snuba stores as an array."""
+
+
 class SnubaRPCTimeout(SnubaRPCError):
     pass
 
@@ -497,6 +501,8 @@ def _make_rpc_request(
                     if http_resp.status == 400:
                         if "CANNOT_COMPILE_REGEXP" in error.message:
                             raise SnubaRPCInvalidRegex(error.message)
+                        if "not supported on array attributes" in error.message:
+                            raise SnubaRPCUnsupportedArrayGroupBy(error.message)
                         raise SnubaRPCBadRequest(error.message)
                     raise SnubaRPCError(error)
                 return http_resp

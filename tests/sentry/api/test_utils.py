@@ -55,6 +55,7 @@ from sentry.utils.snuba_rpc import (
     SnubaRPCInvalidRegex,
     SnubaRPCTooManySimultaneous,
     SnubaRPCUnavailable,
+    SnubaRPCUnsupportedArrayGroupBy,
 )
 
 
@@ -398,6 +399,21 @@ class HandleQueryErrorsTest(APITestCase):
 
         assert raised.value.status_code == 500
         mock_capture_exception.assert_called_once_with(error)
+
+    @patch("sentry.api.utils.sentry_sdk.capture_exception")
+    def test_handle_snuba_rpc_unsupported_array_group_by(
+        self, mock_capture_exception: MagicMock
+    ) -> None:
+        message = (
+            "group_by is not supported on array attributes: http.request.header.cf-connecting-ip"
+        )
+        with pytest.raises(ParseError) as raised:
+            with handle_query_errors():
+                raise SnubaRPCUnsupportedArrayGroupBy(message)
+
+        assert raised.value.status_code == 400
+        assert raised.value.detail == message
+        mock_capture_exception.assert_not_called()
 
 
 class IsMemberDisabledFromLimitTest(APITestCase):
