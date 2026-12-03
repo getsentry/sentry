@@ -21,8 +21,7 @@ interface UseReleaseStatsParams {
 }
 
 /**
- * This is intended to fetch "all" releases, we have a default limit of
- * 10 pages (of 1000 results) to be slightly cautious.
+ * Fetches every release in the time range, one page of 1000 at a time.
  */
 export function useReleaseStats(
   {datetime, environments, projects}: UseReleaseStatsParams,
@@ -72,10 +71,8 @@ export function useReleaseStats(
   );
 
   const {isLoading, isPending, isError, error, data} = result;
-  const currentNumberPages = data?.pages.length ?? 0;
 
-  // Auto-fetch each page, one at a time
-  useFetchAllPages({result, enabled: currentNumberPages + 1 < 10});
+  useFetchAllPages({result});
 
   return {
     isLoading,

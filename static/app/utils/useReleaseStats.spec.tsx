@@ -70,4 +70,32 @@ describe('useReleaseStats', () => {
       )
     );
   });
+
+  it('fetches every page of releases', async () => {
+    const pageCount = 12;
+    for (let page = 0; page < pageCount; page++) {
+      const nextCursor = `0:${(page + 1) * 1000}:0`;
+      MockApiClient.addMockResponse({
+        url,
+        body: [{version: `release-${page}`, date: '2017-10-16T00:00:00Z'}],
+        headers: {
+          Link: `<${url}>; rel="next"; results="${page < pageCount - 1}"; cursor="${nextCursor}"`,
+        },
+        match: page ? [MockApiClient.matchQuery({cursor: `0:${page * 1000}:0`})] : [],
+        asyncDelay: 1,
+      });
+    }
+
+    const {result} = renderHookWithProviders(
+      () =>
+        useReleaseStats({
+          datetime: {period: '14d', start: null, end: null, utc: null},
+          environments: [],
+          projects: [1],
+        }),
+      {organization}
+    );
+
+    await waitFor(() => expect(result.current.releases).toHaveLength(pageCount));
+  });
 });
