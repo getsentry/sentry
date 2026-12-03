@@ -183,10 +183,6 @@ export function collectTraceMeasurements(
   return indicators;
 }
 
-/**
- * Span measurements without the web vitals, for when the trace view reads
- * those from trace metrics instead.
- */
 export function omitWebVitalMeasurements(
   measurements: Record<string, Measurement> | undefined
 ): Record<string, Measurement> | undefined {
@@ -199,9 +195,7 @@ export function omitWebVitalMeasurements(
 }
 
 /**
- * Adds the web vitals read from trace metrics to the spans they were measured
- * on, or to the trace when a metric has no span in it. Rows come newest first
- * and only the newest row per vital is used.
+ * Matches web vital metric samples to trace tree nodes for anchoring onto the trace waterfall.
  */
 export function collectWebVitalMetrics(
   tree: TraceTree,
@@ -215,7 +209,6 @@ export function collectWebVitalMetrics(
   const measurements = new Map<BaseNode, Record<string, Measurement>>();
   const seen = new Set<string>();
   for (const row of rows) {
-    // Relay writes the span id to `sentry.span_id`; `span_id` is empty.
     const spanId =
       row[TraceMetricKnownFieldKey.OLD_SPAN_ID] ?? row[TraceMetricKnownFieldKey.SPAN_ID];
     const node = (spanId && nodes.get(spanId)) || traceNode;
