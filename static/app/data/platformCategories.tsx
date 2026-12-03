@@ -811,6 +811,7 @@ export const feedbackWebApiPlatforms: readonly PlatformKey[] = [
   'ruby-rack',
   'ruby',
   'rust',
+  'rust-axum',
   'native',
   'native-qt',
   'node-awslambda',
