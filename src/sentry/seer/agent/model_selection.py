@@ -87,14 +87,27 @@ def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSe
 
 
 def set_last_chat_model_selection(
-    organization_id: int, user_id: int, selection: ModelSelection
+    organization_id: int, user_id: int, selection: ModelSelection | None
 ) -> None:
-    user_option_service.set_option(
-        user_id=user_id,
-        organization_id=organization_id,
-        key=LAST_CHAT_MODEL_SELECTION_KEY,
-        value=selection,
+    """Store the user's pick in the organization, or clear it with None so their new chats
+    start on the default again."""
+    if selection is not None:
+        user_option_service.set_option(
+            user_id=user_id,
+            organization_id=organization_id,
+            key=LAST_CHAT_MODEL_SELECTION_KEY,
+            value=selection,
+        )
+        return
+    options = user_option_service.get_many(
+        filter={
+            "user_ids": [user_id],
+            "organization_id": organization_id,
+            "keys": [LAST_CHAT_MODEL_SELECTION_KEY],
+        }
     )
+    if options:
+        user_option_service.delete_options(option_ids=[option.id for option in options])
 
 
 def get_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection:
