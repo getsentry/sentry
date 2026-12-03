@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema
@@ -11,11 +12,15 @@ from sentry.api.base import Endpoint
 from sentry.api.serializers.base import Serializer
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_NO_CONTENT
 from sentry.apidocs.deprecated_responses import declared_responses, deprecated_response_fields
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.apidocs.utils import inline_sentry_response_serializer
 
 
-@sentry_schema_serializer(deprecate={"role": "Use orgRole."})
+@sentry_schema_serializer(
+    deprecate={
+        "role": DeprecatedField("Use orgRole.", replacement="orgRole", date=date(2027, 3, 1))
+    }
+)
 class MemberBase(TypedDict):
     orgRole: str
     role: str
@@ -26,7 +31,9 @@ class Member(MemberBase):
     email: str
 
 
-@sentry_schema_serializer(deprecate={"teams": "Use teamRoles."})
+@sentry_schema_serializer(
+    deprecate={"teams": DeprecatedField("Use teamRoles.", replacement="teamRoles")}
+)
 class Team(TypedDict):
     teams: list[str]
     teamRoles: list[str]
