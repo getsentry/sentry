@@ -16,19 +16,27 @@ from sentry.utils.snuba import parse_snuba_datetime, raw_query
 
 
 @instrumented_task(
-    name="sentry.tasks.refresh_unmerge_source",
+    name="sentry.tasks.refresh_unmerge_source_group_records",
     namespace=issues_merge_tasks,
     processing_deadline_duration=300,
     silo_mode=SiloMode.CELL,
 )
-def refresh_unmerge_source(project_id: int, source_id: int) -> None:
-    source = Group.objects.select_related("project").get_or_none(
+def refresh_unmerge_source_group_records(project_id: int, source_id: int) -> None:
+    """Rebuild the source issue's summary, environment records, and release records after an unmerge.
+
+    The legacy worker updates the source as it scans all its events. The resumable worker
+    only reads events being moved. Run this refresh after Snuba confirms the move, when
+    querying the source returns the events that stayed behind.
+    """
+    source_group = Group.objects.select_related("project").get_or_none(
         project_id=project_id, id=source_id
     )
-    if source is None:
+    if source_group is None:
         return
-    org_id = source.project.organization_id
-    # A group can span more releases than fit in one result page.
+    org_id = source_group.project.organization_id
+
+    # Snuba returns a count and first/last seen for each environment and release pair.
+    # Fetch every page before deciding which pairs no longer exist on the source.
     rows: list[dict[str, Any]] = []
     page_size = 1000
     while True:
@@ -53,6 +61,9 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
         row["first_seen"] = parse_snuba_datetime(row["first_seen"]).replace(tzinfo=UTC)
         row["last_seen"] = parse_snuba_datetime(row["last_seen"]).replace(tzinfo=UTC)
     rows.sort(key=lambda row: row["first_seen"])
+
+    # Snuba returns environment names and release versions. GroupEnvironment uses environment
+    # IDs, and both GroupEnvironment and GroupRelease refer to releases by ID.
     releases = dict(
         Release.objects.filter(
             organization_id=org_id,
@@ -67,18 +78,25 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
     )
 
     # Only the newest remaining event supplies the issue's title, message and culprit.
-    latest = source.get_latest_event() if rows else None
+    latest_event = source_group.get_latest_event() if rows else None
     fields = {}
-    if latest is not None and latest.data:
-        fields = get_group_event_fields(latest)
-        fields["data"] = {**(source.data or {}), **fields["data"], "title": latest.title}
+    if latest_event is not None and latest_event.data:
+        fields = get_group_event_fields(latest_event)
+        fields["data"] = {
+            **(source_group.data or {}),
+            **fields["data"],
+            "title": latest_event.title,
+        }
+
+    # Keep the environment and release records that still have events. Remove the others
+    # after all remaining pairs have been accounted for.
     with transaction.atomic(using=router.db_for_write(Group)):
         seen_environments: set[int] = set()
         seen_releases: list[int] = []
         first_release_id = None
         for row in rows:
-            name = Environment.get_name_or_default(row["environment"])
-            env_id = environments.get(name)
+            env_name = Environment.get_name_or_default(row["environment"])
+            env_id = environments.get(env_name)
             release_id = releases.get(row["release"])
             if env_id is not None and env_id not in seen_environments:
                 GroupEnvironment.objects.update_or_create(
@@ -92,7 +110,7 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
                 release, _ = GroupRelease.objects.update_or_create(
                     project_id=project_id,
                     group_id=source_id,
-                    environment=name,
+                    environment=env_name,
                     release_id=release_id,
                     defaults={"first_seen": row["first_seen"], "last_seen": row["last_seen"]},
                 )
@@ -103,6 +121,8 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
         GroupRelease.objects.filter(project_id=project_id, group_id=source_id).exclude(
             id__in=seen_releases
         ).delete()
+
+        # Combine the per-pair counts and dates into the summary on the source issue.
         fields.update(
             times_seen=sum(row["times_seen"] for row in rows), first_release_id=first_release_id
         )
@@ -110,4 +130,4 @@ def refresh_unmerge_source(project_id: int, source_id: int) -> None:
             fields.update(
                 first_seen=rows[0]["first_seen"], last_seen=max(row["last_seen"] for row in rows)
             )
-        source.update(**fields)
+        source_group.update(**fields)

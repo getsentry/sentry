@@ -39,7 +39,7 @@ from sentry.services.eventstore.models import GroupEvent
 from sentry.similarity import _make_index_backend, features
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import poll_issue_merge_operation
 from sentry.tasks.merge import merge_groups
-from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.tasks.unmerge import (
     get_caches,
@@ -202,12 +202,12 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         )
         assert Group.objects.get(id=first.destination_group_id).times_seen == 1
         assert Group.objects.get(id=second.destination_group_id).times_seen == 1
-        with patch.object(refresh_unmerge_source, "delay") as refresh:
+        with patch.object(refresh_unmerge_source_group_records, "delay") as refresh:
             poll_issue_merge_operation("unmerge", first.id, self.project.id)
             poll_issue_merge_operation("unmerge", first.id, self.project.id)
         refresh.assert_called_once_with(self.project.id, source.id)
         with (
-            patch.object(refresh_unmerge_source, "delay", side_effect=RuntimeError),
+            patch.object(refresh_unmerge_source_group_records, "delay", side_effect=RuntimeError),
             pytest.raises(RuntimeError),
         ):
             poll_issue_merge_operation("unmerge", second.id, self.project.id)
@@ -393,6 +393,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             operation.refresh_from_db()
             assert operation.step == OperationStep.WAIT_FOR_SNUBA
             assert operation.historical_cutoff == send.call_args.kwargs["cutoff"]
+            assert operation.batch_cursor == {}
             assert operation.worker_token is None
             assert operation.lease_expires_at is None
             run_unmerge_operation(self.project.id, operation.id)
@@ -439,7 +440,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             data=None,
             level=logging.ERROR,
         )
-        refresh_unmerge_source(self.project.id, source.id)
+        refresh_unmerge_source_group_records(self.project.id, source.id)
         source.refresh_from_db()
         assert source.times_seen == 2
         assert source.first_seen == first.datetime

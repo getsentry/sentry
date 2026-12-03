@@ -15,7 +15,7 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
-from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
@@ -111,4 +111,4 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             sample_rate=1.0,
         )
         if isinstance(operation, IssueUnmergeOperation):
-            refresh_unmerge_source.delay(project_id, operation.source_group_id)
+            refresh_unmerge_source_group_records.delay(project_id, operation.source_group_id)
