@@ -4,6 +4,7 @@ import {createLoader, parseAsString} from 'nuqs';
 
 import {DEFAULT_LOCALE_DATA, setLocale} from 'sentry/locale';
 import type {Config} from 'sentry/types/system';
+import type {Catalog} from 'sentry/utils/gettext';
 
 // zh-cn => zh_CN
 function convertToDjangoLocaleFormat(language: string) {
@@ -11,7 +12,7 @@ function convertToDjangoLocaleFormat(language: string) {
   return left + (right ? '_' + right.toUpperCase() : '');
 }
 
-async function getTranslations(language: string) {
+async function getTranslations(language: string): Promise<Catalog> {
   language = convertToDjangoLocaleFormat(language);
 
   // No need to load the english locale
