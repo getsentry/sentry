@@ -64,7 +64,10 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
     <ClassNames>
       {({css}) => (
         <ListItem
-          data-test-id={option?.value == null ? undefined : String(option.value)}
+          data-test-id={
+            option?.['data-test-id'] ??
+            (option?.value == null ? undefined : String(option.value))
+          }
           {...mergeProps(optionProps, {
             onClick: (event: React.MouseEvent) => event.preventDefault(),
           })}
