@@ -370,10 +370,11 @@ def get_eligible_actions(
     """Return eligible actions, their dispatch attribution, and all workflows due for history."""
     workflows_by_action = _get_eligible_action_workflows(filtered_action_groups, event_data)
     actions = list(Action.objects.filter(id__in=workflows_by_action.keys()))
-    action_to_workflow_id = {}
+    action_to_workflow_id: dict[ActionId, WorkflowId] = {}
     eligible_workflow_ids: set[WorkflowId] = set()
     for action in actions:
         workflow_ids = workflows_by_action[action.id]
+        # Attribute a shared action to the lowest eligible workflow ID for dispatch.
         action_to_workflow_id[action.id] = min(workflow_ids)
         eligible_workflow_ids.update(workflow_ids)
 

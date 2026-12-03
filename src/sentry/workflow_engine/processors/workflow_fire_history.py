@@ -31,9 +31,11 @@ def create_workflow_fire_histories(
 ) -> list[WorkflowFireHistory]:
     """Record one fire per eligible workflow in the event's organization."""
     organization = event_data.get_organization()
-    workflow_ids = Workflow.objects.filter(
-        id__in=eligible_workflow_ids, organization_id=organization.id
-    ).values_list("id", flat=True)
+    workflow_ids = set(
+        Workflow.objects.filter(
+            id__in=eligible_workflow_ids, organization_id=organization.id
+        ).values_list("id", flat=True)
+    )
     event_id = event_data.event_id
 
     if start_timestamp:

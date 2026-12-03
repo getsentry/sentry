@@ -168,9 +168,10 @@ class TestGetEligibleActions(BaseWorkflowTest):
         )
         status.update(date_updated=timezone.now() - timedelta(hours=1))
 
-        triggered_actions, action_to_workflow_id, _ = get_eligible_actions(
+        triggered_actions, action_to_workflow_id, eligible_workflow_ids = get_eligible_actions(
             set(DataConditionGroup.objects.all()), self.event_data
         )
+        assert eligible_workflow_ids == {self.workflow.id}
         # fires one action for the workflow that can fire it
         assert set(triggered_actions) == {self.action}
         assert set(action_to_workflow_id.values()) == {self.workflow.id}
