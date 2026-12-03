@@ -110,7 +110,6 @@ export function UsageCharts({
   return (
     <Container padding="xl">
       <ProductUsageChart
-        useDisplayModeTitle={false}
         usageStats={usageStats}
         subscription={subscription}
         category={category}
