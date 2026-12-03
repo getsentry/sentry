@@ -474,7 +474,7 @@ describe('TraceTree', () => {
               'sentry.span_id': 'eap-span-1',
               'metric.name': 'browser.web_vital.lcp',
               value: 200,
-              'tags[score.ratio.lcp,number]': 0.9,
+              'tags[score.ratio.lcp,percentage]': 0.9,
             },
           ],
         }
@@ -515,7 +515,7 @@ describe('TraceTree', () => {
               span_id: null,
               'metric.name': 'browser.web_vital.lcp',
               value: 200,
-              'tags[score.ratio.lcp,number]': 0.9,
+              'tags[score.ratio.lcp,percentage]': 0.9,
             },
             {span_id: 'missing', 'metric.name': 'browser.web_vital.cls', value: 0.1},
             {span_id: null, 'metric.name': 'browser.web_vital.lcp', value: 300},

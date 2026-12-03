@@ -6,8 +6,11 @@ import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
-import {webVitalMetricName} from 'sentry/views/explore/metrics/virtualMetricNames';
-import {ORDER, type WebVitals} from 'sentry/views/insights/browser/webVitals/types';
+import {
+  webVitalMetricName,
+  webVitalScoreAttribute,
+} from 'sentry/views/explore/metrics/virtualMetricNames';
+import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
 import {getDateTimeQuery} from 'sentry/views/performance/traceDetails/useTraceOverviewData';
 import type {TraceViewQueryParams} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
 
@@ -18,13 +21,6 @@ export type WebVitalMetricRow = Record<string, string | number | null> & {
   [TraceMetricKnownFieldKey.OLD_SPAN_ID]?: string | null;
 };
 
-/**
- * The score ratio (0 to 1) each web vital metric carries as an attribute.
- */
-export function webVitalScoreRatioField(vital: WebVitals) {
-  return `tags[score.ratio.${vital},number]`;
-}
-
 const NO_ROWS: WebVitalMetricRow[] = [];
 
 const FIELDS = [
@@ -32,7 +28,7 @@ const FIELDS = [
   TraceMetricKnownFieldKey.OLD_SPAN_ID,
   TraceMetricKnownFieldKey.METRIC_NAME,
   TraceMetricKnownFieldKey.METRIC_VALUE,
-  ...ORDER.map(webVitalScoreRatioField),
+  ...ORDER.map(webVitalScoreAttribute),
 ];
 
 /**

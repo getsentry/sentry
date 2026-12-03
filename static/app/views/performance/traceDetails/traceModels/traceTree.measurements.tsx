@@ -1,12 +1,12 @@
 import type {Measurement} from 'sentry/types/event';
 import {MobileVital, WebVital} from 'sentry/utils/fields';
 import {TraceMetricKnownFieldKey} from 'sentry/views/explore/metrics/types';
-import {webVitalMetricName} from 'sentry/views/explore/metrics/virtualMetricNames';
-import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
 import {
-  webVitalScoreRatioField,
-  type WebVitalMetricRow,
-} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
+  webVitalMetricName,
+  webVitalScoreAttribute,
+} from 'sentry/views/explore/metrics/virtualMetricNames';
+import {ORDER} from 'sentry/views/insights/browser/webVitals/types';
+import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 
 import type {BaseNode} from './traceTreeNode/baseNode';
 import type {TraceTree} from './traceTree';
@@ -226,7 +226,7 @@ export function collectWebVitalMetrics(
       continue;
     }
     nodeMeasurements[vital] = {value: Number(row[TraceMetricKnownFieldKey.METRIC_VALUE])};
-    const ratio = row[webVitalScoreRatioField(vital)];
+    const ratio = row[webVitalScoreAttribute(vital)];
     if (typeof ratio === 'number') {
       nodeMeasurements[`score.ratio.${vital}`] = {value: ratio};
     }
