@@ -499,7 +499,9 @@ export const useSeerExplorer = () => {
     runId,
     runIsChat: apiData?.is_chat,
     runSelection: apiData?.session?.model_selection,
+    runSelectionReplaced: apiData?.model_selection_replaced,
   });
+  const replacedSelection = chatModelSelection?.replacedSelection;
 
   /** Switches to a different run and fetches its latest state. */
   const switchToRun = useCallback(
@@ -595,6 +597,14 @@ export const useSeerExplorer = () => {
         sentAt: new Date().toISOString(),
       });
 
+      // Seer runs a chat on its retired model until a message carries the one that
+      // replaced it, so we send that like a pick.
+      const sentModelChoice: ChatModelChoice | null =
+        modelChoice ??
+        (replacedSelection && effectiveRunId === runId
+          ? {selection: replacedSelection, followsDefault: false}
+          : null);
+
       // Send POST request
       sendMessageMutate({
         query,
@@ -605,7 +615,7 @@ export const useSeerExplorer = () => {
         retryBlockId: retry?.blockId,
         retryInputRevision: retry?.inputRevision,
         runId: effectiveRunId,
-        modelChoice,
+        modelChoice: sentModelChoice,
         orgSlug,
         pageName,
         pageLocation: snapshot?.location,
@@ -630,6 +640,7 @@ export const useSeerExplorer = () => {
       apiData,
       capturePageContext,
       modelChoice,
+      replacedSelection,
       dispatch,
       getPageReferrer,
       organization,

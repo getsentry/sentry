@@ -3,6 +3,7 @@ import {skipToken, useMutation, useQuery, useQueryClient} from '@tanstack/react-
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
+import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -15,9 +16,7 @@ import {
 } from './seerExplorerChatStateContext';
 import type {SeerExplorerRunId} from './types';
 
-const ALL_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-
-export type ReasoningEffort = (typeof ALL_EFFORTS)[number];
+export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /** The model and reasoning effort a chat message runs on, as the chat endpoint takes it. */
 export interface ChatModelSelection {
@@ -25,41 +24,49 @@ export interface ChatModelSelection {
   reasoning_effort: ReasoningEffort;
 }
 
-interface ChatModel {
+export interface ChatModel {
   /** The alias Seer maps to a model. */
   alias: string;
-  defaultEffort: ReasoningEffort;
-  efforts: readonly ReasoningEffort[];
+  /** The effort a pick of this model starts on. */
+  default_effort: ReasoningEffort;
+  efforts: ReasoningEffort[];
   label: string;
 }
 
-/**
- * The models Seer chat offers. The backend validates picks against the same aliases and
- * efforts (src/sentry/seer/agent/model_selection.py), and Seer rejects aliases it
- * doesn't know, so a model goes here only after both accept it.
- */
-export const CHAT_MODELS: readonly ChatModel[] = [
-  {alias: 'opus-5.5', label: 'Opus 5.5', efforts: ALL_EFFORTS, defaultEffort: 'medium'},
-  {
-    alias: 'sonnet-5.5',
-    label: 'Sonnet 5.5',
-    efforts: ALL_EFFORTS,
-    defaultEffort: 'medium',
-  },
-  {alias: 'haiku-5.5', label: 'Haiku 5.5', efforts: ALL_EFFORTS, defaultEffort: 'medium'},
-];
+/** The models Seer chat offers, from the seer.chat.models option. */
+export interface ChatModels {
+  /** What chats run on until the organization sets its own default. */
+  default_selection: ChatModelSelection;
+  models: ChatModel[];
+}
+
+function chatModelsApiOptions(orgSlug: string | null) {
+  return apiOptions.as<ChatModels>()(
+    '/organizations/$organizationIdOrSlug/seer/chat-models/',
+    {
+      path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
+      // The list changes only when the option does, and a pick of a model the list
+      // dropped fails with a message.
+      staleTime: 5 * 60_000,
+    }
+  );
+}
 
 /**
- * What chats and Slack conversations run on until the organization sets its own default.
- * The backend falls back to the same selection.
+ * The models Seer chat offers, for organizations on token billing. Undefined until they
+ * load, and for other organizations.
  */
-export const DEFAULT_CHAT_MODEL_SELECTION: ChatModelSelection = {
-  model: 'sonnet-5.5',
-  reasoning_effort: 'medium',
-};
+export function useChatModels(organization: Organization | null): ChatModels | undefined {
+  const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
+  const {data} = useQuery(chatModelsApiOptions(canPickModel ? organization.slug : null));
+  return data;
+}
 
-export function getChatModel(alias: string): ChatModel | undefined {
-  return CHAT_MODELS.find(model => model.alias === alias);
+export function getChatModel(
+  models: readonly ChatModel[],
+  alias: string
+): ChatModel | undefined {
+  return models.find(model => model.alias === alias);
 }
 
 export function getReasoningEffortLabel(effort: ReasoningEffort): string {
@@ -118,7 +125,14 @@ interface ChatModelSelectionState {
   defaultSelection: ChatModelSelection | undefined;
   /** Whether the picker shows its default entry as chosen. */
   followsDefault: boolean;
-  /** What the picker shows. Undefined until the user's last pick loads. */
+  /** The models the picker offers. Empty until they load. */
+  models: readonly ChatModel[];
+  /**
+   * The open chat's model and effort when they replaced the chat's retired ones. Seer runs
+   * the chat on the retired model until a message carries these.
+   */
+  replacedSelection: ChatModelSelection | undefined;
+  /** What the picker shows. Undefined until the models and the user's last pick load. */
   selection: ChatModelSelection | undefined;
   /**
    * Applies a hand pick to the chat from its next message and stores it as the user's
@@ -137,17 +151,21 @@ export function useChatModelSelection({
   runId,
   runIsChat,
   runSelection,
+  runSelectionReplaced,
 }: {
   runId: SeerExplorerRunId | null;
   /** Whether the open run is a chat. Undefined until it loads. */
   runIsChat: boolean | undefined;
   /** The open chat's model and effort, from its run state. */
   runSelection: ChatModelSelection | null | undefined;
+  /** Whether runSelection replaced the chat's retired model or effort. */
+  runSelectionReplaced: boolean | undefined;
 }): ChatModelSelectionState | null {
   const organization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
   const {modelChoice} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
+  const chatModels = useChatModels(organization);
   const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
@@ -181,7 +199,12 @@ export function useChatModelSelection({
   const startingSelection =
     data && (data.last_model_selection ?? data.default_model_selection);
   return {
-    selection: modelChoice?.selection ?? openChatSelection ?? startingSelection,
+    selection: chatModels
+      ? (modelChoice?.selection ?? openChatSelection ?? startingSelection)
+      : undefined,
+    models: chatModels?.models ?? [],
+    replacedSelection:
+      runSelectionReplaced && openChatSelection ? openChatSelection : undefined,
     defaultSelection: data?.default_model_selection,
     followsDefault: modelChoice
       ? modelChoice.followsDefault

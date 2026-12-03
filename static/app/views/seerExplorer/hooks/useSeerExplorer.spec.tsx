@@ -1,6 +1,7 @@
 import {useQueryClient, type QueryClient} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 
 import {
   act,
@@ -2263,6 +2264,13 @@ describe('useSeerExplorer', () => {
       },
     };
 
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/chat-models/`,
+        body: SeerChatModelsFixture(),
+      });
+    });
+
     it('sends a model only after the user changes it in the chat', async () => {
       const tokenBilledOrg = OrganizationFixture({
         features: ['seer-explorer', 'token-billed-seer-enabled'],
@@ -2357,6 +2365,63 @@ describe('useSeerExplorer', () => {
         expect(postMock).toHaveBeenCalledTimes(3);
       });
       expect(postMock.mock.calls[2][1].data.model_selection).toBeUndefined();
+    });
+
+    it("sends the model that replaced the chat's retired one", async () => {
+      const tokenBilledOrg = OrganizationFixture({
+        features: ['seer-explorer', 'token-billed-seer-enabled'],
+        hideAiFeatures: false,
+        openMembership: true,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/chat-model-selection/`,
+        body: {
+          last_model_selection: null,
+          default_model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            ...sessionBody.session,
+            model_selection: {model: 'opus-6', reasoning_effort: 'high'},
+          },
+          is_chat: true,
+          model_selection_replaced: true,
+        },
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.replacedSelection).toEqual({
+          model: 'opus-6',
+          reasoning_effort: 'high',
+        });
+      });
+
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toEqual({
+        model: 'opus-6',
+        reasoning_effort: 'high',
+      });
     });
 
     it('keeps the pick for the next message when a send fails', async () => {

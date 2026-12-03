@@ -1,4 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 
 import {
   render,
@@ -16,7 +17,12 @@ import {useChatModelSelection} from 'sentry/views/seerExplorer/chatModels';
 import {DefaultChatModelField} from 'getsentry/views/seerAutomation/components/defaultChatModelField';
 
 function ChatModelSelectionReader() {
-  useChatModelSelection({runId: null, runIsChat: undefined, runSelection: undefined});
+  useChatModelSelection({
+    runId: null,
+    runIsChat: undefined,
+    runSelection: undefined,
+    runSelectionReplaced: undefined,
+  });
   return null;
 }
 
@@ -30,9 +36,13 @@ describe('DefaultChatModelField', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     OrganizationsStore.load([organization]);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerChatModelsFixture(),
+    });
   });
 
-  it("shows the organization's default", () => {
+  it("shows the organization's default", async () => {
     render(
       <FieldGroup>
         <DefaultChatModelField organization={organization} />
@@ -40,12 +50,12 @@ describe('DefaultChatModelField', () => {
       {organization}
     );
 
-    expect(screen.getByRole('button', {name: /Default Chat Model/})).toHaveTextContent(
-      'Opus 5.5 · High'
-    );
+    expect(
+      await screen.findByRole('button', {name: /Default Chat Model/})
+    ).toHaveTextContent('Opus 5.5 · High');
   });
 
-  it('shows the default when chat no longer offers the stored model', () => {
+  it('shows the default when chat no longer offers the stored model', async () => {
     const staleOrganization = OrganizationFixture({
       ...organization,
       defaultSeerChatModelSelection: {model: 'sonnet-4.6', reasoning_effort: 'medium'},
@@ -58,9 +68,44 @@ describe('DefaultChatModelField', () => {
       {organization: staleOrganization}
     );
 
-    expect(screen.getByRole('button', {name: /Default Chat Model/})).toHaveTextContent(
-      'Sonnet 5.5 · Medium'
+    expect(
+      await screen.findByRole('button', {name: /Default Chat Model/})
+    ).toHaveTextContent('Sonnet 5.5 · Medium');
+  });
+
+  it('offers the models and efforts chat serves', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerChatModelsFixture({
+        models: [
+          {
+            alias: 'opus-6',
+            label: 'Opus 6',
+            efforts: ['medium', 'high'],
+            default_effort: 'high',
+          },
+        ],
+        default_selection: {model: 'opus-6', reasoning_effort: 'high'},
+      }),
+    });
+
+    render(
+      <FieldGroup>
+        <DefaultChatModelField organization={organization} />
+      </FieldGroup>,
+      {organization}
     );
+
+    const button = await screen.findByRole('button', {name: /Default Chat Model/});
+    expect(button).toHaveTextContent('Opus 6 · High');
+    await userEvent.click(button);
+    const opus = screen.getByRole('group', {name: 'Opus 6'});
+    expect(
+      within(opus)
+        .getAllByRole('option')
+        .map(option => option.textContent)
+    ).toEqual(['Medium', 'High']);
+    expect(screen.queryByRole('group', {name: 'Opus 5.5'})).not.toBeInTheDocument();
   });
 
   it('saves the picked model and effort', async () => {
@@ -80,7 +125,9 @@ describe('DefaultChatModelField', () => {
       {organization}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: /Default Chat Model/}));
+    await userEvent.click(
+      await screen.findByRole('button', {name: /Default Chat Model/})
+    );
     const haiku = screen.getByRole('group', {name: 'Haiku 5.5'});
     await userEvent.click(within(haiku).getByRole('option', {name: 'Low'}));
 
@@ -120,14 +167,16 @@ describe('DefaultChatModelField', () => {
     );
     await waitFor(() => expect(selectionMock).toHaveBeenCalledTimes(1));
 
-    await userEvent.click(screen.getByRole('button', {name: /Default Chat Model/}));
+    await userEvent.click(
+      await screen.findByRole('button', {name: /Default Chat Model/})
+    );
     const haiku = screen.getByRole('group', {name: 'Haiku 5.5'});
     await userEvent.click(within(haiku).getByRole('option', {name: 'Low'}));
 
     await waitFor(() => expect(selectionMock).toHaveBeenCalledTimes(2));
   });
 
-  it('is read-only without org:write', () => {
+  it('is read-only without org:write', async () => {
     const readOnlyOrganization = OrganizationFixture({
       ...organization,
       access: ['org:read'],
@@ -140,7 +189,9 @@ describe('DefaultChatModelField', () => {
       {organization: readOnlyOrganization}
     );
 
-    expect(screen.getByRole('button', {name: /Default Chat Model/})).toBeDisabled();
+    expect(
+      await screen.findByRole('button', {name: /Default Chat Model/})
+    ).toBeDisabled();
   });
 
   it('is hidden without token-billed Seer', () => {

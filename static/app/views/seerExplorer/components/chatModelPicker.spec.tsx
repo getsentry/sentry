@@ -1,10 +1,11 @@
-import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 
-import {getChatModel} from 'sentry/views/seerExplorer/chatModels';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
 import {ChatModelPicker} from './chatModelPicker';
 
 const SONNET_MEDIUM = {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const;
+const MODELS = SeerChatModelsFixture().models;
 
 describe('ChatModelPicker', () => {
   it('shows the model and effort in one button', () => {
@@ -13,6 +14,7 @@ describe('ChatModelPicker', () => {
         selection={{model: 'opus-5.5', reasoning_effort: 'medium'}}
         defaultSelection={SONNET_MEDIUM}
         followsDefault={false}
+        models={MODELS}
         onChange={jest.fn()}
       />
     );
@@ -29,6 +31,7 @@ describe('ChatModelPicker', () => {
         selection={{model: 'opus-5.5', reasoning_effort: 'max'}}
         defaultSelection={SONNET_MEDIUM}
         followsDefault={false}
+        models={MODELS}
         onChange={onChange}
       />
     );
@@ -38,7 +41,7 @@ describe('ChatModelPicker', () => {
 
     expect(onChange).toHaveBeenCalledWith({
       model: 'haiku-5.5',
-      reasoning_effort: getChatModel('haiku-5.5')!.defaultEffort,
+      reasoning_effort: 'medium',
     });
   });
 
@@ -49,6 +52,7 @@ describe('ChatModelPicker', () => {
         selection={SONNET_MEDIUM}
         defaultSelection={SONNET_MEDIUM}
         followsDefault={false}
+        models={MODELS}
         onChange={onChange}
       />
     );
@@ -69,6 +73,7 @@ describe('ChatModelPicker', () => {
         selection={{model: 'opus-5.5', reasoning_effort: 'high'}}
         defaultSelection={SONNET_MEDIUM}
         followsDefault={false}
+        models={MODELS}
         onChange={onChange}
       />
     );
@@ -87,6 +92,7 @@ describe('ChatModelPicker', () => {
         selection={SONNET_MEDIUM}
         defaultSelection={SONNET_MEDIUM}
         followsDefault
+        models={MODELS}
         onChange={jest.fn()}
       />
     );
@@ -111,6 +117,7 @@ describe('ChatModelPicker', () => {
         selection={{model: 'opus-5.5', reasoning_effort: 'high'}}
         defaultSelection={SONNET_MEDIUM}
         followsDefault={false}
+        models={MODELS}
         onChange={onChange}
       />
     );
@@ -128,6 +135,7 @@ describe('ChatModelPicker', () => {
         selection={SONNET_MEDIUM}
         defaultSelection={SONNET_MEDIUM}
         followsDefault
+        models={MODELS}
         onChange={onChange}
       />
     );
@@ -145,6 +153,7 @@ describe('ChatModelPicker', () => {
         selection={SONNET_MEDIUM}
         defaultSelection={SONNET_MEDIUM}
         followsDefault
+        models={MODELS}
         onChange={onChange}
       />
     );
@@ -161,6 +170,7 @@ describe('ChatModelPicker', () => {
         selection={{model: 'haiku-5.5', reasoning_effort: 'low'}}
         defaultSelection={SONNET_MEDIUM}
         followsDefault={false}
+        models={MODELS}
         onChange={jest.fn()}
       />
     );
@@ -179,5 +189,42 @@ describe('ChatModelPicker', () => {
       'aria-selected',
       'true'
     );
+  });
+
+  it('offers only the models and efforts it gets', async () => {
+    const onChange = jest.fn();
+    render(
+      <ChatModelPicker
+        selection={{model: 'opus-6', reasoning_effort: 'high'}}
+        defaultSelection={{model: 'opus-6', reasoning_effort: 'high'}}
+        followsDefault={false}
+        models={[
+          {
+            alias: 'opus-6',
+            label: 'Opus 6',
+            efforts: ['medium', 'high'],
+            default_effort: 'high',
+          },
+          {alias: 'tiny-1', label: 'Tiny 1', efforts: ['low'], default_effort: 'low'},
+        ]}
+        onChange={onChange}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Model: Opus 6/}));
+
+    const models = within(screen.getByRole('listbox', {name: 'Model'}));
+    expect(models.getAllByRole('option').map(option => option.textContent)).toEqual([
+      expect.stringContaining('Org default'),
+      'Opus 6',
+      'Tiny 1',
+    ]);
+    const efforts = within(screen.getByRole('listbox', {name: 'Effort'}));
+    expect(efforts.getAllByRole('option').map(option => option.textContent)).toEqual([
+      'Medium',
+      'High',
+    ]);
+    await userEvent.click(models.getByRole('option', {name: 'Tiny 1'}));
+    expect(onChange).toHaveBeenCalledWith({model: 'tiny-1', reasoning_effort: 'low'});
   });
 });

@@ -4,6 +4,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
+import {SeerChatModelsFixture} from 'sentry-fixture/seerChatModels';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
@@ -1139,6 +1140,8 @@ describe('SeerExplorerContent', () => {
       selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       defaultSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
       followsDefault: true,
+      models: SeerChatModelsFixture().models,
+      replacedSelection: undefined,
       setSelection: jest.fn(),
     };
 
@@ -2756,6 +2759,10 @@ describe('SeerExplorerContent', () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${creditsOrganization.slug}/seer/chat-model-selection/`,
         body: {model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'}},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/chat-models/`,
+        body: SeerChatModelsFixture(),
       });
       const runId = 42;
       const url = `/organizations/${creditsOrganization.slug}/seer/explorer-chat/${runId}/`;

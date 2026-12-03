@@ -5,22 +5,26 @@ import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {
-  CHAT_MODELS,
   getChatModel,
   getReasoningEffortLabel,
+  type ChatModel,
   type ChatModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 
 const DEFAULT_OPTION = 'default';
 
-function getModelLabel(selection: ChatModelSelection): string {
-  return getChatModel(selection.model)?.label ?? selection.model;
+function getModelLabel(
+  models: readonly ChatModel[],
+  selection: ChatModelSelection
+): string {
+  return getChatModel(models, selection.model)?.label ?? selection.model;
 }
 
 interface ChatModelPickerProps {
   defaultSelection: ChatModelSelection | undefined;
   /** Whether the default entry is chosen rather than a model. */
   followsDefault: boolean;
+  models: readonly ChatModel[];
   /** Called with a hand pick, or with null when the user picks the default. */
   onChange: (selection: ChatModelSelection | null) => void;
   selection: ChatModelSelection;
@@ -34,10 +38,11 @@ export function ChatModelPicker({
   selection,
   defaultSelection,
   followsDefault,
+  models,
   onChange,
 }: ChatModelPickerProps) {
-  const model = getChatModel(selection.model);
-  const modelLabel = getModelLabel(selection);
+  const model = getChatModel(models, selection.model);
+  const modelLabel = getModelLabel(models, selection);
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
   const chosenModelOption = followsDefault ? DEFAULT_OPTION : selection.model;
 
@@ -71,9 +76,9 @@ export function ChatModelPicker({
             onChange(null);
             return;
           }
-          const picked = getChatModel(option.value);
+          const picked = getChatModel(models, option.value);
           if (picked) {
-            onChange({model: picked.alias, reasoning_effort: picked.defaultEffort});
+            onChange({model: picked.alias, reasoning_effort: picked.default_effort});
           }
         }}
         options={[
@@ -81,13 +86,10 @@ export function ChatModelPicker({
             value: DEFAULT_OPTION,
             label: t('Org default'),
             details: defaultSelection
-              ? `${getModelLabel(defaultSelection)} · ${getReasoningEffortLabel(defaultSelection.reasoning_effort)}`
+              ? `${getModelLabel(models, defaultSelection)} · ${getReasoningEffortLabel(defaultSelection.reasoning_effort)}`
               : undefined,
           },
-          ...CHAT_MODELS.map(chatModel => ({
-            value: chatModel.alias,
-            label: chatModel.label,
-          })),
+          ...models.map(chatModel => ({value: chatModel.alias, label: chatModel.label})),
         ]}
       />
       <CompositeSelect.Region

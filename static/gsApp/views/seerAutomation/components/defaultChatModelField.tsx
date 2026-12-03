@@ -12,11 +12,11 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {
-  CHAT_MODELS,
   chatModelSelectionQueryFilter,
-  DEFAULT_CHAT_MODEL_SELECTION,
   getChatModel,
   getReasoningEffortLabel,
+  useChatModels,
+  type ChatModel,
   type ChatModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 
@@ -27,25 +27,11 @@ function toKey(selection: {model: string; reasoning_effort: string}): string {
   return `${selection.model}:${selection.reasoning_effort}`;
 }
 
-const SELECTIONS: ChatModelSelection[] = CHAT_MODELS.flatMap(model =>
-  model.efforts.map(effort => ({model: model.alias, reasoning_effort: effort}))
-);
-
-const SELECTION_BY_KEY = new Map(
-  SELECTIONS.map(selection => [toKey(selection), selection] as const)
-);
-
-const OPTIONS = CHAT_MODELS.map(model => ({
-  key: model.alias,
-  label: model.label,
-  options: model.efforts.map(effort => ({
-    value: toKey({model: model.alias, reasoning_effort: effort}),
-    label: getReasoningEffortLabel(effort),
-  })),
-}));
-
-function getSelectionLabel(selection: ChatModelSelection): string {
-  const modelLabel = getChatModel(selection.model)?.label ?? selection.model;
+function getSelectionLabel(
+  models: readonly ChatModel[],
+  selection: ChatModelSelection
+): string {
+  const modelLabel = getChatModel(models, selection.model)?.label ?? selection.model;
   return `${modelLabel} · ${getReasoningEffortLabel(selection.reasoning_effort)}`;
 }
 
@@ -60,10 +46,29 @@ interface Props {
 export function DefaultChatModelField({organization}: Props) {
   const canWrite = useCanWriteSettings();
   const queryClient = useQueryClient();
+  const chatModels = useChatModels(organization);
 
-  if (!isTokenBilledSeerEnabled(organization)) {
+  if (!isTokenBilledSeerEnabled(organization) || !chatModels) {
     return null;
   }
+
+  const {models} = chatModels;
+  const selectionByKey = new Map(
+    models.flatMap(model =>
+      model.efforts.map(effort => {
+        const selection = {model: model.alias, reasoning_effort: effort};
+        return [toKey(selection), selection] as const;
+      })
+    )
+  );
+  const options = models.map(model => ({
+    key: model.alias,
+    label: model.label,
+    options: model.efforts.map(effort => ({
+      value: toKey({model: model.alias, reasoning_effort: effort}),
+      label: getReasoningEffortLabel(effort),
+    })),
+  }));
 
   const orgEndpoint = getApiUrl('/organizations/$organizationIdOrSlug/', {
     path: {organizationIdOrSlug: organization.slug},
@@ -74,7 +79,7 @@ export function DefaultChatModelField({organization}: Props) {
         method: 'PUT',
         url: orgEndpoint,
         data: {
-          defaultSeerChatModelSelection: SELECTION_BY_KEY.get(
+          defaultSeerChatModelSelection: selectionByKey.get(
             data.defaultSeerChatModelSelection
           ),
         },
@@ -88,14 +93,14 @@ export function DefaultChatModelField({organization}: Props) {
     },
   });
 
-  // When chat no longer offers the stored default, chats run on
-  // DEFAULT_CHAT_MODEL_SELECTION, so we show that instead.
+  // The organization loads separately from the models, so its default may name a model
+  // chat no longer offers. Chats then run on the models' default, so we show that.
   const stored = organization.defaultSeerChatModelSelection;
   const storedKey = stored ? toKey(stored) : undefined;
   const initialKey =
-    storedKey && SELECTION_BY_KEY.has(storedKey)
+    storedKey && selectionByKey.has(storedKey)
       ? storedKey
-      : toKey(DEFAULT_CHAT_MODEL_SELECTION);
+      : toKey(chatModels.default_selection);
 
   return (
     <AutoSaveForm
@@ -105,7 +110,7 @@ export function DefaultChatModelField({organization}: Props) {
       mutationOptions={mutationOpts}
     >
       {field => {
-        const selection = SELECTION_BY_KEY.get(field.state.value);
+        const selection = selectionByKey.get(field.state.value);
         return (
           <field.Layout.Row
             label={t('Default Chat Model')}
@@ -116,11 +121,11 @@ export function DefaultChatModelField({organization}: Props) {
             <field.CompactSelect
               value={field.state.value}
               onChange={field.handleChange}
-              options={OPTIONS}
+              options={options}
               disabled={!canWrite}
               trigger={triggerProps => (
                 <OverlayTrigger.Button {...triggerProps}>
-                  {selection ? getSelectionLabel(selection) : field.state.value}
+                  {selection ? getSelectionLabel(models, selection) : field.state.value}
                 </OverlayTrigger.Button>
               )}
             />
