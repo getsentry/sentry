@@ -849,6 +849,30 @@ describe('MessagesPanel', () => {
       expect(loadRemainingPages).toHaveBeenCalledWith(expect.any(AbortSignal));
     });
 
+    it('loads again when a trace is picked again after a load that did not reach it', async () => {
+      const loadRemainingPages = jest.fn(() => Promise.resolve(0));
+      const first = turn('span-1', 1000, {text: 'First question'});
+
+      render(
+        <MessagesPanel
+          nodes={[first] as any}
+          nodeTraceMap={traceMap([[traceA, [first]]])}
+          traceNavigation={navigation([summary(traceA), summary(traceB)], {
+            loadRemainingPages,
+          })}
+          selectedNodeId={null}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await userEvent.click(screen.getByRole('button', {name: 'Trace 1 of 2'}));
+        await userEvent.click(screen.getByRole('option', {name: /Trace bbbbbbbb/}));
+      }
+
+      expect(loadRemainingPages).toHaveBeenCalledTimes(2);
+    });
+
     it('splits an event run at a trace boundary', () => {
       const firstTraceNodes = [
         turn('span-1', 1000, {text: 'Let me check'}),

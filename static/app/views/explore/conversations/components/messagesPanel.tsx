@@ -435,7 +435,9 @@ function useJumpToTrace(
   loadRemainingPages: TraceNavigation['loadRemainingPages']
 ) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [pendingTraceId, setPendingTraceId] = useState<string | null>(null);
+  // A new object per jump, so picking the same trace again restarts loading,
+  // such as after a load that didn't reach it.
+  const [pendingJump, setPendingJump] = useState<{traceId: string} | null>(null);
 
   const scrollToSection = useCallback((traceId: string) => {
     const section = listRef.current?.querySelector(
@@ -448,24 +450,24 @@ function useJumpToTrace(
   const jump = useCallback(
     (traceId: string) => {
       if (scrollToSection(traceId)) {
-        setPendingTraceId(null);
+        setPendingJump(null);
       } else if (loadRemainingPages) {
-        setPendingTraceId(traceId);
+        setPendingJump({traceId});
       }
     },
     [loadRemainingPages, scrollToSection]
   );
 
   const hasPendingSection =
-    pendingTraceId !== null &&
-    sections.some(section => section.trace?.traceId === pendingTraceId);
+    pendingJump !== null &&
+    sections.some(section => section.trace?.traceId === pendingJump.traceId);
   useEffect(() => {
-    if (pendingTraceId && hasPendingSection) {
-      scrollToSection(pendingTraceId);
+    if (pendingJump && hasPendingSection) {
+      scrollToSection(pendingJump.traceId);
       // oxlint-disable-next-line react/set-state-in-effect
-      setPendingTraceId(null);
+      setPendingJump(null);
     }
-  }, [hasPendingSection, pendingTraceId, scrollToSection]);
+  }, [hasPendingSection, pendingJump, scrollToSection]);
 
   const loadUntilAborted = useEffectEvent((signal: AbortSignal) => {
     loadRemainingPages?.(signal).catch(error => Sentry.captureException(error));
@@ -473,13 +475,13 @@ function useJumpToTrace(
 
   // Loading stops once the trace renders, when the pending jump clears.
   useEffect(() => {
-    if (!pendingTraceId) {
+    if (!pendingJump) {
       return;
     }
     const controller = new AbortController();
     loadUntilAborted(controller.signal);
     return () => controller.abort();
-  }, [pendingTraceId]);
+  }, [pendingJump]);
 
   return {listRef, jump};
 }
@@ -1364,7 +1366,8 @@ const TraceSection = styled('section')<{stickyTop: number}>`
   scroll-margin-top: ${p => p.stickyTop}px;
 
   /* Rows scrolled into view, such as a selected span, land below the pinned header. */
-  [data-node-id] {
+  [data-node-id],
+  [data-selected] {
     scroll-margin-top: ${p => p.stickyTop + TRACE_SECTION_HEADER_HEIGHT}px;
   }
 `;
