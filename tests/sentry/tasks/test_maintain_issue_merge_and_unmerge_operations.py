@@ -3,7 +3,6 @@ from unittest.mock import call, patch
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     maintain_issue_merge_and_unmerge_operations,
@@ -15,15 +14,15 @@ from sentry.types.cell import get_local_cell
 
 
 class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
-    def create_merge_at_poll_step(
-        self, status: OperationStatus = OperationStatus.RUNNING
+    def create_merge_for_polling(
+        self, status: OperationStatus = OperationStatus.WAITING_FOR_SNUBA
     ) -> IssueMergeOperation:
         return self.create_issue_merge_operation(
-            [1], 2, status=status, step=OperationStep.WAIT_FOR_SNUBA, historical_cutoff=before_now()
+            [1], 2, status=status, historical_cutoff=before_now()
         )
 
     def test_poll_skips_completion_timing_if_another_worker_completed_the_move(self) -> None:
-        operation = self.create_merge_at_poll_step()
+        operation = self.create_merge_for_polling()
 
         def complete_during_check(merge: IssueMergeOperation) -> bool:
             merge.update(status=OperationStatus.COMPLETE)
@@ -44,19 +43,18 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         timing.assert_not_called()
 
     def test_pages_each_table_and_revisits_pending_rows(self) -> None:
-        older = self.create_merge_at_poll_step()
-        newer = self.create_merge_at_poll_step()
+        older = self.create_merge_for_polling()
+        newer = self.create_merge_for_polling()
         unmerge = self.create_issue_unmerge_operation(
             5,
             ["a" * 32],
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(),
         )
         self.create_issue_merge_operation([6], 7)
-        self.create_issue_unmerge_operation(8, ["b" * 32], status=OperationStatus.RUNNING)
+        self.create_issue_unmerge_operation(8, ["b" * 32], status=OperationStatus.MOVING)
         for status in (OperationStatus.COMPLETE, OperationStatus.NEEDS_ATTENTION):
-            self.create_merge_at_poll_step(status)
+            self.create_merge_for_polling(status)
 
         with (
             self.options({"issues.merge-completion.poll-batch-size": 1}),
@@ -68,7 +66,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
                 call("unmerge", unmerge.id, unmerge.project_id),
             ]
             dispatch.reset_mock()
-            newest = self.create_merge_at_poll_step()
+            newest = self.create_merge_for_polling()
             maintain_issue_merge_and_unmerge_operations()
             assert dispatch.call_args_list == [
                 call("merge", older.id, older.project_id),
@@ -82,9 +80,9 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             ]
 
     def test_reports_all_operations_even_when_the_poll_batch_is_full(self) -> None:
-        self.create_merge_at_poll_step()
-        self.create_merge_at_poll_step()
-        self.create_issue_merge_operation([3], 4, status=OperationStatus.RUNNING)
+        self.create_merge_for_polling()
+        self.create_merge_for_polling()
+        self.create_issue_merge_operation([3], 4, status=OperationStatus.MOVING)
         self.create_issue_unmerge_operation(5, ["a" * 32], status=OperationStatus.NEEDS_ATTENTION)
         cell = get_local_cell().name
         with (
@@ -132,7 +130,7 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         )
 
     def test_disabled_schedule_dispatches_nothing(self) -> None:
-        self.create_merge_at_poll_step()
+        self.create_merge_for_polling()
         with (
             self.options({"issues.merge-completion.poll-batch-size": 0}),
             patch.object(poll_issue_merge_operation, "delay") as dispatch,

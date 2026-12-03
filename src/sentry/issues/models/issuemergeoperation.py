@@ -21,25 +21,23 @@ from sentry.models.grouphash import GroupHash
 
 class OperationStatus(models.TextChoices):
     QUEUED = "queued"
-    RUNNING = "running"
+    MOVING = "moving"
+    WAITING_FOR_SNUBA = "waiting_for_snuba"
+    REFRESHING_SOURCE = "refreshing_source"
     COMPLETE = "complete"
     NEEDS_ATTENTION = "needs_attention"
 
 
-class OperationStep(models.TextChoices):
-    MOVE = "move"
-    WAIT_FOR_SNUBA = "wait_for_snuba"
-    REFRESH_SOURCE = "refresh_source"
-
-
-REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.RUNNING, step=OperationStep.REFRESH_SOURCE) & (
+REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.REFRESHING_SOURCE) & (
     Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lte=Now())
 )
 
 
 UNFINISHED_STATUSES = (
     OperationStatus.QUEUED,
-    OperationStatus.RUNNING,
+    OperationStatus.MOVING,
+    OperationStatus.WAITING_FOR_SNUBA,
+    OperationStatus.REFRESHING_SOURCE,
     OperationStatus.NEEDS_ATTENTION,
 )
 
@@ -59,7 +57,6 @@ class BaseIssueOperation(DefaultFieldsModel):
     status = models.CharField(
         max_length=32, choices=OperationStatus, default=OperationStatus.QUEUED
     )
-    step = models.CharField(max_length=32, choices=OperationStep, default=OperationStep.MOVE)
     worker_token = models.UUIDField(null=True)
     lease_expires_at = models.DateTimeField(null=True, db_index=True)
     retries_without_progress = models.PositiveIntegerField(default=0)
@@ -76,24 +73,24 @@ class BaseIssueOperation(DefaultFieldsModel):
         ]
 
     def claim(
-        self, *, lease_duration: timedelta, step: OperationStep = OperationStep.MOVE
+        self, *, lease_duration: timedelta, status: OperationStatus = OperationStatus.MOVING
     ) -> UUID | None:
-        """Claim an available worker lease for the expected step."""
+        """Claim an available worker lease for the requested status."""
         token = uuid4()
-        if step == OperationStep.MOVE:
+        if status == OperationStatus.MOVING:
             eligible = Q(status=OperationStatus.QUEUED) | Q(
-                status=OperationStatus.RUNNING, lease_expires_at__lte=Now()
+                status=OperationStatus.MOVING, lease_expires_at__lte=Now()
             )
-        elif step == OperationStep.REFRESH_SOURCE:
+        elif status == OperationStatus.REFRESHING_SOURCE:
             eligible = REFRESH_READY_TO_CLAIM
         else:
             return None
         claimed = (
             type(self)
-            .objects.filter(eligible, id=self.id, step=step)
+            .objects.filter(eligible, id=self.id)
             .update(
                 worker_token=token,
-                status=OperationStatus.RUNNING,
+                status=status,
                 lease_expires_at=Now() + lease_duration,
                 date_updated=Now(),
             )
@@ -101,7 +98,7 @@ class BaseIssueOperation(DefaultFieldsModel):
         return token if claimed else None
 
     def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
-        """Update the operation only if it is still running in WAIT_FOR_SNUBA.
+        """Update the operation only if it is still waiting for Snuba.
 
         Return True if the row was updated, or False if it is no longer waiting.
         """
@@ -110,8 +107,7 @@ class BaseIssueOperation(DefaultFieldsModel):
             .objects.filter(
                 project_id=self.project_id,
                 id=self.id,
-                status=OperationStatus.RUNNING,
-                step=OperationStep.WAIT_FOR_SNUBA,
+                status=OperationStatus.WAITING_FOR_SNUBA,
             )
             .update(worker_token=None, lease_expires_at=None, date_updated=Now(), **fields)
             == 1
@@ -127,15 +123,14 @@ class BaseIssueOperation(DefaultFieldsModel):
     ) -> Iterator[Self]:
         """Apply a batch only if the stored cursor still matches this instance.
 
-        Omit next_cursor when another field, such as destination_group_id or step,
+        Omit next_cursor when another field, such as destination_group_id or status,
         records the progress.
         """
         cls = type(self)
         with transaction.atomic(using=router.db_for_write(cls)):
             operation = cls.objects.select_for_update().get_or_none(
                 id=self.id,
-                status=OperationStatus.RUNNING,
-                step=OperationStep.MOVE,
+                status=OperationStatus.MOVING,
                 worker_token=worker_token,
                 lease_expires_at__gt=Now(),
                 batch_cursor=self.batch_cursor,
@@ -214,7 +209,7 @@ class IssueUnmergeOperation(BaseIssueOperation):
     def on_snuba_completion(self) -> bool:
         from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 
-        if not self.update_if_waiting_for_snuba(step=OperationStep.REFRESH_SOURCE):
+        if not self.update_if_waiting_for_snuba(status=OperationStatus.REFRESHING_SOURCE):
             return False
         refresh_unmerge_source_group_records.delay(self.project_id, self.id)
         return True

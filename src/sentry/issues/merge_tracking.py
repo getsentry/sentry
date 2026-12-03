@@ -12,7 +12,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.group import Group, bulk_get_latest_event_samples
 from sentry.models.grouphash import GroupHash
@@ -79,7 +78,7 @@ def record_progress(
     project_id: int,
     operation_id: int | None,
     *,
-    status: OperationStatus = OperationStatus.RUNNING,
+    status: OperationStatus = OperationStatus.MOVING,
     **fields: Any,
 ) -> None:
     if operation_id is None:
@@ -87,8 +86,7 @@ def record_progress(
     model.objects.filter(
         id=operation_id,
         project_id=project_id,
-        step=OperationStep.MOVE,
-        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+        status__in=(OperationStatus.QUEUED, OperationStatus.MOVING),
     ).update(status=status, date_updated=Now(), **fields)
 
 
@@ -111,7 +109,7 @@ def record_local_move_completion(
             project_id,
             operation_id,
             historical_cutoff=cutoff,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             # All local batches have finished, so there is no cursor to resume or claim to hold.
             batch_cursor={},
             worker_token=None,
@@ -127,8 +125,7 @@ def record_merge_sample_events(operation_id: int) -> None:
     """
     unsampled = IssueMergeOperation.objects.filter(
         id=operation_id,
-        step=OperationStep.MOVE,
-        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+        status__in=(OperationStatus.QUEUED, OperationStatus.MOVING),
         sample_event_ids_by_source={},
     )
     operation = unsampled.values_list("project_id", "source_group_ids").get_or_none()

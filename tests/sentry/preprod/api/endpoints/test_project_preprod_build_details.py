@@ -252,6 +252,13 @@ class ProjectPreprodBuildDetailsEndpointTest(APITestCase):
         )
         passing = self.create_preprod_artifact(project=self.project)
         self.create_preprod_artifact_size_metrics(passing, max_install_size=1024)
+        no_quota = self.create_preprod_artifact(project=self.project)
+        self.create_preprod_artifact_size_metrics(
+            no_quota,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA,
+            error_message="No quota",
+        )
 
         def approval_status(artifact_id: int) -> str | None:
             response = self.client.get(
@@ -264,6 +271,7 @@ class ProjectPreprodBuildDetailsEndpointTest(APITestCase):
 
         assert approval_status(self.preprod_artifact.id) == "requires_approval"
         assert approval_status(passing.id) is None
+        assert approval_status(no_quota.id) == "requires_approval"
 
         self.create_preprod_comparison_approval(
             preprod_artifact=self.preprod_artifact,

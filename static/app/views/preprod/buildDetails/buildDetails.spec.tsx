@@ -727,6 +727,38 @@ describe('BuildDetails', () => {
       );
     });
 
+    it('approves size when a build without size analysis requires approval', async () => {
+      MockApiClient.addMockResponse({
+        url: BUILD_DETAILS_URL,
+        method: 'GET',
+        body: PreprodBuildDetailsWithSizeInfoFixture({
+          state: BuildDetailsSizeAnalysisState.NOT_RAN,
+          error_code: 4,
+          error_message: 'No quota',
+          approval_status: 'requires_approval',
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: SIZE_ANALYSIS_URL,
+        method: 'GET',
+        body: createMockSizeAnalysisData(),
+      });
+      const approveMock = MockApiClient.addMockResponse({
+        url: APPROVE_URL,
+        method: 'POST',
+        body: {},
+      });
+
+      render(<BuildDetails />, {organization, initialRouterConfig});
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Build Actions'}));
+      await userEvent.click(
+        await screen.findByRole('menuitemradio', {name: 'Approve size'})
+      );
+
+      await waitFor(() => expect(approveMock).toHaveBeenCalled());
+    });
+
     it('disables the action when the build does not need approval', async () => {
       MockApiClient.addMockResponse({
         url: BUILD_DETAILS_URL,

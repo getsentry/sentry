@@ -23,7 +23,10 @@ function colors() {
     'muted-foreground': content.secondary,
     accent: background.tertiary,
     'accent-foreground': content.primary,
-    destructive: button.danger.background,
+    // shadcn uses `destructive` as text too (`text-destructive`, form errors,
+    // destructive menu items), and dims it for dark buttons, so it needs the
+    // text token: the danger fill is under 4.5:1 as text on dark surfaces.
+    destructive: content.danger,
     'destructive-foreground': button.danger.content,
     border: border.primary,
     input: border.primary,
@@ -63,13 +66,18 @@ export function generateShadcnRegistry() {
   // shadcn writes `light` to `:root` and `dark` to `.dark`. Both get the same
   // references, so the `.dark` block from `shadcn init` doesn't override them.
   const cssVars = {radius: 'var(--scraps-radius-lg)', ...shadcnColors};
+  // Tailwind reads breakpoints in media queries, where `var()` doesn't work, so
+  // these are the values. `2xs` is 0px, which no breakpoint needs.
+  const breakpoints = Object.entries(baseTheme.breakpoints).filter(
+    ([, value]) => value !== '0px'
+  );
 
   const item = {
     name: 'scraps',
     type: 'registry:theme',
     title: 'Scraps',
     description:
-      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
+      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and fonts from @sentry/scraps/theme.css.",
     // 0.8.0 is the first release whose `theme.css` loads the fonts.
     dependencies: ['@sentry/scraps@>=0.8.0'],
     // shadcn writes this after `@import "tailwindcss"`, so without `layer(base)`
@@ -81,6 +89,9 @@ export function generateShadcnRegistry() {
         'font-mono': 'var(--scraps-font-family-mono)',
         ...Object.fromEntries(
           radii.map(name => [`radius-${name}`, `var(--scraps-radius-${name})`])
+        ),
+        ...Object.fromEntries(
+          breakpoints.map(([name, value]) => [`breakpoint-${name}`, value])
         ),
         // Utilities read the Scraps variables directly, so a nested
         // `data-color-scheme` switches them too.
@@ -131,6 +142,68 @@ export function generateShadcnRegistry() {
 
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button, themeProvider] as const,
+    items: [item, button, ...COMPONENTS.map(uiItem), themeProvider] as const,
+  };
+}
+
+/**
+ * Components that install as a re-export from `src/shadcn/ui/<file>.tsx`, as
+ * `[component, file, what it adds]`.
+ */
+const COMPONENTS = [
+  ['Backdrop', 'backdrop', 'an animated scrim behind drawers and modals'],
+  ['Badge', 'badge', 'a status label with a required color variant'],
+  [
+    'Chip',
+    'chip',
+    'a property, operator, and value pill with an optional dismiss button',
+  ],
+  [
+    'Container',
+    'container',
+    'a box with token-based padding, background, border, and radius',
+  ],
+  ['DescriptionList', 'descriptionList', 'term and details pairs on a grid'],
+  [
+    'EmptyState',
+    'emptyState',
+    'a title, description, illustration, and action for empty views',
+  ],
+  ['Flex', 'flex', 'a flexbox layout with token-based gaps and responsive props'],
+  ['Grid', 'grid', 'a CSS grid layout with token-based gaps and responsive props'],
+  ['Hotkey', 'hotkey', 'platform-aware keyboard shortcut labels'],
+  ['Image', 'image', 'an img with aspect ratio, fit, and token-based radius'],
+  [
+    'IndeterminateLoader',
+    'indeterminateLoader',
+    'a labeled progress bar for work of unknown length',
+  ],
+  ['InlineCode', 'inlineCode', 'an inline code fragment'],
+  ['Kbd', 'kbd', 'a single key cap'],
+  ['Prose', 'prose', 'typography and spacing for rich text'],
+  ['Quote', 'quote', 'a blockquote with an optional attribution'],
+  ['Separator', 'separator', 'a horizontal or vertical rule'],
+  ['Spinner', 'spinner', 'a circular loading indicator'],
+  ['Stack', 'stack', 'a vertical or horizontal stack with optional separators'],
+  ['StatusIndicator', 'statusIndicator', 'a pulsing status dot'],
+  ['Surface', 'surface', 'layered backgrounds and overlay elevation'],
+] as const;
+
+function uiItem([component, file, summary]: (typeof COMPONENTS)[number]) {
+  const name = file.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+
+  return {
+    name: `scraps/${name}`,
+    type: 'registry:ui',
+    title: `Scraps ${component}`,
+    description: `The ${component} component from Sentry's Scraps design system: ${summary}. Render it inside ScrapsProvider from @sentry/scraps/provider.`,
+    dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: `src/shadcn/ui/${file}.tsx`,
+        type: 'registry:ui',
+        target: `components/ui/scraps/${name}.tsx`,
+      },
+    ],
   };
 }

@@ -13,7 +13,6 @@ from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
     StaleOperationBatch,
 )
 from sentry.killswitches import killswitch_matches_context
@@ -106,8 +105,7 @@ def run_unmerge_operation(
     operation = IssueUnmergeOperation.objects.get_or_none(
         project_id=project_id,
         id=operation_id,
-        step=OperationStep.MOVE,
-        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+        status__in=(OperationStatus.QUEUED, OperationStatus.MOVING),
     )
     if operation is None:
         return
@@ -120,7 +118,7 @@ def run_unmerge_operation(
             return
         # The previous owner may have committed a batch between our read and the claim.
         operation.refresh_from_db()
-        if operation.step != OperationStep.MOVE:
+        if operation.status != OperationStatus.MOVING:
             return
     else:
         token = UUID(worker_token)
@@ -148,8 +146,7 @@ def release_unmerge_claim(
     IssueUnmergeOperation.objects.filter(
         project_id=operation.project_id,
         id=operation.id,
-        status=OperationStatus.RUNNING,
-        step=OperationStep.MOVE,
+        status=OperationStatus.MOVING,
         worker_token=token,
         lease_expires_at__gt=Now(),
         batch_cursor=operation.batch_cursor,
@@ -250,7 +247,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             return False
         cutoff = timezone.now()
         locked.update(
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=cutoff,
             worker_token=None,
             lease_expires_at=None,
