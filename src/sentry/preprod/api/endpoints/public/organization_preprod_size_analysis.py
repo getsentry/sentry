@@ -127,7 +127,8 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
 
         The response `status` field is this build's size rule result, using the project's current
         rules and the commit's default base (`baseArtifactId` doesn't change it). It's null when
-        status checks are off, or the build has no size results, was skipped, or had no quota.
+        status checks are off, or the build has no size results, was skipped, or had no quota,
+        unless the build was approved, which makes it `success`.
         """
 
         try:
