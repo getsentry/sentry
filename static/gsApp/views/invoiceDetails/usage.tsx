@@ -63,19 +63,18 @@ type Props = {
 export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
   const organization = useOrganization();
   const hasFeature = organization.features.includes('invoice-usage-downloads');
-  const {data, error, failureCount, isError, isFetchedAfterMount, isPending, refetch} =
-    useQuery({
-      ...apiOptions.as<InvoiceUsage>()(
-        '/customers/$organizationIdOrSlug/invoices/$invoiceId/usage/',
-        {
-          path: {organizationIdOrSlug: organization.slug, invoiceId},
-          // The usage of a billed period does not change. Static, unlike
-          // Infinity, also keeps invalidateQueries() from refetching it.
-          staleTime: 'static',
-        }
-      ),
-      enabled: hasFeature,
-    });
+  const {data, error, failureCount, isError, isPending, refetch} = useQuery({
+    ...apiOptions.as<InvoiceUsage>()(
+      '/customers/$organizationIdOrSlug/invoices/$invoiceId/usage/',
+      {
+        path: {organizationIdOrSlug: organization.slug, invoiceId},
+        // The usage of a billed period does not change. Static, unlike
+        // Infinity, also keeps invalidateQueries() from refetching it.
+        staleTime: 'static',
+      }
+    ),
+    enabled: hasFeature,
+  });
   // True after you click Retry. The page mounts this component again for each
   // receipt, so a Retry does not carry over to the next receipt.
   const [retried, setRetried] = useState(false);
@@ -86,11 +85,9 @@ export function InvoiceDetailsUsage({invoiceId, isReceiptLoading}: Props) {
   if (isPending) {
     // The first request shows no spinner: for a receipt without usage, the
     // spinner would only go away again. A request after a failure shows the
-    // section with a spinner: failureCount counts the failures before an
-    // automatic retry, and isFetchedAfterMount is true after Retry. Not
-    // errorUpdateCount: the query cache keeps it, so a second visit to a 404
-    // receipt would show a spinner.
-    return failureCount > 0 || isFetchedAfterMount ? (
+    // section with a spinner: after Retry, or while the query retries a
+    // failed request (failureCount counts its failed attempts).
+    return retried || failureCount > 0 ? (
       <UsageSection>
         <LoadingIndicator />
       </UsageSection>
