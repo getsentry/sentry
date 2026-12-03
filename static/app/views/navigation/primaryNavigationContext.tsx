@@ -209,9 +209,8 @@ function useActiveNavigationGroup(): NavigationGroup {
   }
 
   for (const key in PRIMARY_NAVIGATION_GROUP_CONFIG) {
-    const {paths}: NavigationGroupConfig =
-      PRIMARY_NAVIGATION_GROUP_CONFIG[key as NavigationGroup];
-    if (paths.includes(primaryPath)) {
+    const {paths} = PRIMARY_NAVIGATION_GROUP_CONFIG[key as NavigationGroup];
+    if ((paths as readonly string[]).includes(primaryPath)) {
       return key as NavigationGroup;
     }
   }

@@ -38,10 +38,10 @@ const componentCategoryConfig = {
 
 export type ComponentCategory = keyof typeof componentCategoryConfig;
 
-export const COMPONENT_CATEGORY_CONFIG: Record<
+export const COMPONENT_CATEGORY_CONFIG = componentCategoryConfig as Record<
   ComponentCategory,
   ComponentCategoryConfig
-> = componentCategoryConfig;
+>;
 
 export const COMPONENT_CATEGORY_ORDER = Object.keys(
   COMPONENT_CATEGORY_CONFIG
