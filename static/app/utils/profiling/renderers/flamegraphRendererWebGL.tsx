@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react';
 import type {vec2} from 'gl-matrix';
 import {mat3} from 'gl-matrix';
 
@@ -15,7 +14,7 @@ import {
   makeProjectionMatrix,
   pointToAndEnableVertexAttribute,
   resizeCanvasToDisplaySize,
-  safeGetContext,
+  safeGetWebGLContext,
 } from 'sentry/utils/profiling/gl/utils';
 import {Rect} from 'sentry/utils/profiling/speedscope';
 
@@ -91,7 +90,6 @@ export class FlamegraphRendererWebGL extends FlamegraphRenderer {
 
     const initialized = this.initCanvasContext();
     if (!initialized) {
-      Sentry.logger.info('WebGL not supported');
       return;
     }
 
@@ -154,7 +152,7 @@ export class FlamegraphRendererWebGL extends FlamegraphRenderer {
       throw new Error('Cannot initialize context from null canvas');
     }
     // Setup webgl canvas context
-    this.ctx = safeGetContext(this.canvas, 'webgl');
+    this.ctx = safeGetWebGLContext(this.canvas, 'flamegraph');
 
     if (!this.ctx) {
       return false;

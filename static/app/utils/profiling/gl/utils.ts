@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react';
+import * as Sentry from '@sentry/react';
 import type {RangeTuple} from 'fuse.js/basic';
 import {mat3, vec2} from 'gl-matrix';
 
@@ -297,22 +298,29 @@ export function getContext(canvas: HTMLCanvasElement, context: string): Renderin
   return ctx;
 }
 
-export function safeGetContext(
+export function safeGetWebGLContext(
   canvas: HTMLCanvasElement,
-  context: '2d'
-): CanvasRenderingContext2D;
-export function safeGetContext(
-  canvas: HTMLCanvasElement,
-  context: 'webgl'
-): WebGLRenderingContext;
-export function safeGetContext(
-  canvas: HTMLCanvasElement,
-  context: string
-): RenderingContext | null {
-  const ctx =
-    context === 'webgl'
-      ? canvas.getContext(context, {antialias: false})
-      : canvas.getContext(context);
+  renderer: 'flamegraph' | 'ui_frames'
+): WebGLRenderingContext | null {
+  // Browsers report why context creation failed only through this event, which
+  // fires synchronously inside getContext.
+  let creationError: string | undefined;
+  const onCreationError = (event: Event) => {
+    creationError = (event as WebGLContextEvent).statusMessage;
+  };
+
+  canvas.addEventListener('webglcontextcreationerror', onCreationError);
+  const ctx = canvas.getContext('webgl', {antialias: false});
+  canvas.removeEventListener('webglcontextcreationerror', onCreationError);
+
+  if (!ctx) {
+    Sentry.logger.info('WebGL not supported', {
+      'profiling.renderer': renderer,
+      'url.path': window.location.pathname,
+      ...(creationError ? {'webgl.creation_error': creationError} : {}),
+    });
+  }
+
   return ctx;
 }
 

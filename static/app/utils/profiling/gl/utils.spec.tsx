@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react';
 import type {RangeTuple} from 'fuse.js/basic';
 import {mat3, vec2} from 'gl-matrix';
 
@@ -11,6 +12,7 @@ import {
   getCenterScaleMatrixFromConfigPosition,
   getContext,
   makeProjectionMatrix,
+  safeGetWebGLContext,
 } from './utils';
 
 describe('makeProjectionMatrix', () => {
@@ -40,6 +42,55 @@ describe('getContext', () => {
       // @ts-expect-error partial canvas mock
       getContext({getContext: jest.fn().mockImplementationOnce(() => ctx)}, 'webgl')
     ).toBe(ctx);
+  });
+});
+
+describe('safeGetWebGLContext', () => {
+  let logSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    logSpy = jest.spyOn(Sentry.logger, 'info').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+  });
+
+  it('returns the context without logging', () => {
+    const ctx = {};
+    const canvas = document.createElement('canvas');
+    jest.spyOn(canvas, 'getContext').mockReturnValue(ctx as RenderingContext);
+
+    expect(safeGetWebGLContext(canvas, 'flamegraph')).toBe(ctx);
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
+  it('logs the creation error reported by the browser', () => {
+    const canvas = document.createElement('canvas');
+    jest.spyOn(canvas, 'getContext').mockImplementation(() => {
+      const event = new Event('webglcontextcreationerror');
+      Object.assign(event, {statusMessage: 'Hardware acceleration is disabled'});
+      canvas.dispatchEvent(event);
+      return null;
+    });
+
+    expect(safeGetWebGLContext(canvas, 'ui_frames')).toBeNull();
+    expect(logSpy).toHaveBeenCalledWith('WebGL not supported', {
+      'profiling.renderer': 'ui_frames',
+      'url.path': window.location.pathname,
+      'webgl.creation_error': 'Hardware acceleration is disabled',
+    });
+  });
+
+  it('logs without a creation error when the browser reports none', () => {
+    const canvas = document.createElement('canvas');
+    jest.spyOn(canvas, 'getContext').mockReturnValue(null);
+
+    expect(safeGetWebGLContext(canvas, 'flamegraph')).toBeNull();
+    expect(logSpy).toHaveBeenCalledWith('WebGL not supported', {
+      'profiling.renderer': 'flamegraph',
+      'url.path': window.location.pathname,
+    });
   });
 });
 

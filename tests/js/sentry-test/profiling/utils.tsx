@@ -44,6 +44,8 @@ export const makeCanvasMock = (
 ): HTMLCanvasElement => {
   const canvas: Partial<HTMLCanvasElement> = {
     getContext: jest.fn().mockReturnValue(makeContextMock()),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
     height: 1000,
     width: 1000,
     ...partialMock,
