@@ -522,6 +522,12 @@ function SmoothingSettings({
     transformation_index: index,
   };
   const windowSetting = WINDOW_SETTINGS[transformation.method];
+  const windowDisabledReason =
+    transformation.method === 'ema' && transformation.factor !== undefined
+      ? t(
+          'A manual Smoothing Weight overrides Window Size. Clear the weight to return to Auto.'
+        )
+      : undefined;
   return (
     <Flex gap="md" wrap="wrap">
       <Flex
@@ -541,11 +547,14 @@ function SmoothingSettings({
           value={transformation.window}
           clearable={transformation.method === 'asap'}
           multiple={false}
-          disabled={
-            transformation.method === 'ema' && transformation.factor !== undefined
-          }
+          disabled={windowDisabledReason !== undefined}
           trigger={props => (
-            <OverlayTrigger.Button {...props} aria-label={windowSetting.label}>
+            <OverlayTrigger.Button
+              {...props}
+              aria-label={windowSetting.label}
+              onKeyDown={windowDisabledReason ? undefined : props.onKeyDown}
+              tooltipProps={{title: windowDisabledReason}}
+            >
               {transformation.window === undefined ? t('Auto') : props.children}
             </OverlayTrigger.Button>
           )}

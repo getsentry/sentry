@@ -193,14 +193,26 @@ describe('VisualizeTransformations', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       '["fill(locf)","smooth(ema,1,0.75)"]'
     );
-    expect(screen.getByRole('button', {name: 'Window Size'})).toBeDisabled();
+    const windowSize = screen.getByRole('button', {name: 'Window Size'});
+    expect(windowSize).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.hover(windowSize);
+    expect(
+      await screen.findByText(/manual smoothing weight overrides window size/i)
+    ).toHaveTextContent('Clear the weight to return to Auto.');
+    await userEvent.click(windowSize);
+    expect(windowSize).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(windowSize).toHaveAttribute('aria-expanded', 'false');
 
     await userEvent.click(screen.getByRole('button', {name: 'Smoothing Weight'}));
     await userEvent.click(screen.getByRole('button', {name: 'Clear'}));
     expect(screen.getByRole('button', {name: 'Smoothing Weight'})).toHaveTextContent(
       'Auto'
     );
-    expect(screen.getByRole('button', {name: 'Window Size'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Window Size'})).toHaveAttribute(
+      'aria-disabled',
+      'false'
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       '["fill(locf)","smooth(ema,1)"]'
     );
