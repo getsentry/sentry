@@ -24,6 +24,7 @@ import {
   useLLMContext,
 } from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 import {
   toLLMContextProjectFields,
   useSelectedProjectsForLLMContext,
@@ -73,6 +74,7 @@ function formatAutomationRows(automations: Automation[]): string {
 
 function AutomationsListInner() {
   const getPaginationCaption = useGetPaginationCaption();
+  useAutoOpenSeerExplorer();
   const [, setCursor] = useQueryState('cursor', {history: 'push'});
 
   const {queryOptions, enabled, cursor, sort, query} = useAutomationListQueryOptions();

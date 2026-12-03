@@ -1,6 +1,6 @@
-import {Fragment} from 'react';
-import {useTheme} from '@emotion/react';
+import {Fragment, useState} from 'react';
 import {IconSort} from '@sentry/icons/sort';
+import {useQueryStates} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect} from '@sentry/scraps/compactSelect';
@@ -8,18 +8,26 @@ import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {getAnnotationCategoryColors} from './annotationCategoryColors';
-import {AnnotationsChart} from './annotationsChart';
+import {
+  ANNOTATION_FOCUS_PARSERS,
+  AnnotationsChart,
+  getAnnotationBucket,
+} from './annotationsChart';
 import {AnnotationsList} from './annotationsList';
 import {
   useAnnotationListRows,
@@ -40,8 +48,21 @@ export function AnnotationsPanel({
   interval,
   source,
 }: AnnotationsPanelProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const organization = useOrganization();
+  const {since, until} = usePageFilterDates();
+  const timeRange = {start: since.getTime(), end: until.getTime()};
+  const [hoveredBucket, setHoveredBucket] = useState<number | null>(null);
+  const bucketOf = (item: AnnotationItem) =>
+    getAnnotationBucket(item.start, intervalToMilliseconds(interval), timeRange);
+  const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
+  const isSelected =
+    defined(contextStart) && defined(contextEnd)
+      ? (item: AnnotationItem) => {
+          const bucket = bucketOf(item);
+          return bucket >= contextStart && bucket < contextEnd;
+        }
+      : undefined;
   const {
     filteredItems,
     rows,
@@ -54,7 +75,7 @@ export function AnnotationsPanel({
     setPage,
     setTypes,
     setSort,
-  } = useAnnotationListRows(items);
+  } = useAnnotationListRows(items, isSelected);
 
   const categories = categoryCounts.map(({category}) => category);
   const selectedCategories = selectedTypes
@@ -97,6 +118,8 @@ export function AnnotationsPanel({
           items={filteredItems}
           colors={categoryColors}
           interval={interval}
+          timeRange={timeRange}
+          hoveredBucket={hoveredBucket}
         />
       </Container>
       <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
@@ -167,6 +190,8 @@ export function AnnotationsPanel({
             page={page}
             pageCount={pageCount}
             onPageChange={setPage}
+            isRowSelected={isSelected}
+            onRowHover={item => setHoveredBucket(item ? bucketOf(item) : null)}
           />
         )}
       </Stack>

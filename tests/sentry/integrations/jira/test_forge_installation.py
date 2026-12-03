@@ -1,19 +1,29 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import orjson
 import pytest
 import responses
 from cryptography.fernet import Fernet
+from django.core.cache import cache
 from django.urls import reverse
 
+from sentry.constants import ObjectStatus
 from sentry.integrations.jira.forge.client import CONNECT_CLIENT_KEY_PROPERTY
 from sentry.integrations.jira.forge.invocation_token import (
     ForgeInvocation,
     ForgeInvocationTokenError,
+    ForgeSigningKeysUnavailableError,
 )
-from sentry.integrations.jira.tasks import sync_forge_installation
+from sentry.integrations.jira.tasks import (
+    FORGE_SYSTEM_TOKEN_MIN_TTL,
+    FORGE_UNINSTALLED_AT_KEY,
+    _uninstalled_cache_key,
+    record_forge_uninstall,
+    sync_forge_installation,
+)
 from sentry.integrations.models.integration import Integration
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.testutils.cases import APITestCase, TestCase
@@ -105,10 +115,25 @@ class JiraForgeInstallationWebhookTest(APITestCase):
         # Two hours from receipt, the token's guaranteed minimum lifetime.
         assert payload["system_token_expires_at"] == 1735689600 + 2 * 60 * 60
 
+    @patch("sentry.integrations.jira.webhooks.forge_installation.record_forge_uninstall")
+    def test_records_pre_uninstall(
+        self, mock_uninstall: MagicMock, mock_verify: MagicMock, mock_task: MagicMock
+    ) -> None:
+        mock_verify.return_value = _invocation(module_key="pre-uninstall")
+
+        # preUninstall calls carry no system token.
+        response = self.client.post(self.url, headers={"Authorization": "Bearer fit"})
+
+        assert response.status_code == 202
+        mock_uninstall.assert_called_once_with(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
+        assert not mock_task.delay.called
+
     def test_rejects_bad_requests(self, mock_verify: MagicMock, mock_task: MagicMock) -> None:
         mock_verify.side_effect = ForgeInvocationTokenError("bad")
         assert self.client.post(self.url, headers=self.headers).status_code == 401
         assert self.client.post(self.url).status_code == 401
+        mock_verify.side_effect = ForgeSigningKeysUnavailableError("down")
+        assert self.client.post(self.url, headers=self.headers).status_code == 503
 
         mock_verify.side_effect = None
         # The system token is sent to api_base_url, so it must be Atlassian's API for the site.
@@ -222,6 +247,124 @@ class SyncForgeInstallationTest(TestCase):
 
         integration = Integration.objects.get(provider="jira", external_id=CLOUD_ID)
         assert integration.metadata["forge"] == self.forge_metadata()
+
+    @responses.activate
+    @override_options({"jira.forge.native-app-ids": [APP_ID]})
+    def test_uninstall_then_reinstall(self) -> None:
+        responses.get(
+            self.server_info_url,
+            json={"baseUrl": "https://example.atlassian.net", "serverTitle": "Example"},
+        )
+        self.sync()
+        integration = Integration.objects.get(provider="jira", external_id=CLOUD_ID)
+
+        # Another installation on the site can't uninstall it.
+        record_forge_uninstall(
+            cloud_id=CLOUD_ID, installation_id="ari:cloud:ecosystem::installation/other"
+        )
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.ACTIVE
+
+        # The installed token was received 2 hours before it expires.
+        received = SYSTEM_TOKEN_EXPIRES_AT - FORGE_SYSTEM_TOKEN_MIN_TTL
+        with freeze_time(datetime.fromtimestamp(received + 60, UTC)):
+            record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.DISABLED
+        assert "forge" not in integration.metadata
+
+        # A sync for the uninstalled installation that was already queued is ignored, even
+        # once the cache entry is gone: its token arrived before the uninstall.
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
+        cache_key = _uninstalled_cache_key(INSTALLATION_ID)
+        uninstalled_at = cache.get(cache_key)
+        cache.delete(cache_key)
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 30)
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.DISABLED
+        assert "forge" not in integration.metadata
+
+        # A reinstall afterwards turns it back on, even with the same installation ID and
+        # while the uninstall is still cached.
+        cache.set(cache_key, uninstalled_at, 60)
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 120)
+        integration.refresh_from_db()
+        assert integration.status == ObjectStatus.ACTIVE
+        assert integration.metadata["forge"]["installation_id"] == INSTALLATION_ID
+        assert FORGE_UNINSTALLED_AT_KEY not in integration.metadata
+
+    @override_options({"jira.forge.native-app-ids": [APP_ID]})
+    def test_uninstall_while_the_install_sync_calls_jira(self) -> None:
+        def uninstall_then_answer(*args: object) -> dict[str, str]:
+            record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
+            return {"baseUrl": "https://example.atlassian.net", "serverTitle": "Example"}
+
+        received = SYSTEM_TOKEN_EXPIRES_AT - FORGE_SYSTEM_TOKEN_MIN_TTL
+        with (
+            patch(
+                "sentry.integrations.jira.tasks.ForgeInstallationClient.get_server_info",
+                side_effect=uninstall_then_answer,
+            ),
+            freeze_time(datetime.fromtimestamp(received + 60, UTC)),
+        ):
+            self.sync()
+
+        integration = Integration.objects.get(provider="jira", external_id=CLOUD_ID)
+        assert "forge" not in integration.metadata
+
+    @responses.activate
+    @override_options({"jira.forge.native-app-ids": [APP_ID]})
+    def test_uninstall_before_the_install_sync_runs(self) -> None:
+        # Uninstalled while the install's sync was still queued or retrying.
+        received = SYSTEM_TOKEN_EXPIRES_AT - FORGE_SYSTEM_TOKEN_MIN_TTL
+        with freeze_time(datetime.fromtimestamp(received + 60, UTC)):
+            record_forge_uninstall(cloud_id=CLOUD_ID, installation_id=INSTALLATION_ID)
+
+        self.sync()
+
+        assert not Integration.objects.filter(provider="jira", external_id=CLOUD_ID).exists()
+        assert len(responses.calls) == 0
+
+    @responses.activate
+    @override_options({"jira.forge.native-app-ids": [APP_ID]})
+    @patch("sentry.integrations.jira.tasks.metrics")
+    def test_records_the_interval_between_refreshes(self, mock_metrics: MagicMock) -> None:
+        responses.get(
+            self.server_info_url,
+            json={"baseUrl": "https://example.atlassian.net", "serverTitle": "Example"},
+        )
+
+        self.sync()
+        # A repeated delivery of the same token, then the next hourly refresh.
+        self.sync()
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 3600)
+        # A reinstall isn't a refresh.
+        self.sync(
+            installation_id="ari:cloud:ecosystem::installation/reinstalled",
+            system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 7200,
+        )
+
+        mock_metrics.distribution.assert_called_once_with(
+            "jira.forge.token_refresh_interval",
+            3600,
+            tags={"kind": "forge"},
+            unit="second",
+        )
+
+    @responses.activate
+    @patch("sentry.integrations.jira.tasks.metrics")
+    def test_tags_refreshes_of_connect_integrations(self, mock_metrics: MagicMock) -> None:
+        self.create_integration(
+            organization=self.organization,
+            external_id="connect-client-key",
+            provider="jira",
+            metadata={"shared_secret": "secret", "forge": self.forge_metadata()},
+        )
+        responses.get(self.property_url, json={"value": "connect-client-key"})
+
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 3600)
+
+        assert mock_metrics.distribution.call_args.kwargs["tags"] == {"kind": "connect"}
 
     @responses.activate
     def test_does_not_record_unless_the_site_matches(self) -> None:

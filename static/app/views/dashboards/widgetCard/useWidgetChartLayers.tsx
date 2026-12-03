@@ -48,7 +48,6 @@ export function useWidgetChartLayers({
 }: UseWidgetChartLayersParams) {
   const organization = useOrganization();
   const [isReleasesLayerOn, setIsReleasesLayerOn] = useState(true);
-  const [isDroppedDataLayerOn, setIsDroppedDataLayerOn] = useState(true);
   const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
 
   // The band reflects the page filters, not this widget's own projects/query, so
@@ -66,7 +65,7 @@ export function useWidgetChartLayers({
         enabled &&
         defined(droppedDataDataset) &&
         organization.features.includes('dashboards-data-fidelity-annotations'),
-      hidden: hidden || !isDroppedDataLayerOn,
+      hidden,
     }
   );
 
@@ -84,14 +83,6 @@ export function useWidgetChartLayers({
           source: 'dashboards',
           selected,
         });
-      } else {
-        setIsDroppedDataLayerOn(selected);
-        trackAnalytics('explore.dropped_data.layer_toggled', {
-          organization,
-          dataset,
-          source: 'dashboards',
-          selected,
-        });
       }
     },
     [organization, dataset]
@@ -102,18 +93,11 @@ export function useWidgetChartLayers({
     defined(widget.widgetType) &&
     CONFIDENCE_WIDGET_TYPES.has(widget.widgetType) &&
     organization.features.includes('data-browsing-time-series-confidence');
-  const droppedDataLayers = hidden
-    ? []
-    : (droppedData.layerControl?.layers ?? []).map(layer => ({
-        ...layer,
-        selected: layer.selected && isDroppedDataLayerOn,
-      }));
   const layers: ChartLayer[] = enabled
     ? [
         ...(supportsReleases
           ? [{value: RELEASES_LAYER, label: t('Releases'), selected: isReleasesLayerOn}]
           : []),
-        ...droppedDataLayers,
         ...(supportsConfidence
           ? [
               {

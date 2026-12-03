@@ -25,6 +25,7 @@ class OrganizationAvatar(AvatarBase, ReplicatedCellModel):
     """
 
     category = OutboxCategory.ORGANIZATION_AVATAR_UPDATE
+    default_flush = False
 
     AVATAR_TYPES = ((0, "letter_avatar"), (1, "upload"))
 

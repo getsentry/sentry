@@ -203,7 +203,7 @@ describe('OrganizationCreate', () => {
 
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'Data Storage Location'}),
-      '🇺🇸 United States of America (US)'
+      'United States of America (US)'
     );
     await userEvent.click(screen.getByText('Create Organization'));
 
@@ -240,7 +240,7 @@ describe('OrganizationCreate', () => {
     await userEvent.type(screen.getByPlaceholderText('e.g. My Company'), 'Good Burger');
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'Data Storage Location'}),
-      '🇪🇺 European Union (EU)'
+      'European Union (EU)'
     );
     await userEvent.click(screen.getByText('Create Organization'));
 
@@ -288,7 +288,7 @@ describe('OrganizationCreate', () => {
     await userEvent.type(screen.getByPlaceholderText('e.g. My Company'), 'Good Burger');
     await selectEvent.select(
       screen.getByRole('combobox', {name: 'Data Storage Location'}),
-      '🇪🇺 European Union (EU)'
+      'European Union (EU)'
     );
     await userEvent.click(screen.getByText('Create Organization'));
 
