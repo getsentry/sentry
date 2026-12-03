@@ -96,11 +96,7 @@ export function getUtcToLocalDateObject(date: moment.MomentInput): Date {
  *
  * @param timeStr Time in 24hr format (HH:mm)
  */
-export function setDateToTime(
-  dateObj: string | Date,
-  timeStr: string,
-  {local}: {local?: boolean} = {}
-): Date {
+export function setDateToTime(dateObj: string | Date, timeStr: string): Date {
   const [hours, minutes, seconds] = timeStr.split(':').map(t => parseInt(t, 10)) as [
     number,
     number,
@@ -109,11 +105,7 @@ export function setDateToTime(
 
   const date = new Date(+dateObj);
 
-  if (local) {
-    date.setHours(hours, minutes);
-  } else {
-    date.setUTCHours(hours, minutes);
-  }
+  date.setHours(hours, minutes);
 
   if (seconds !== undefined) {
     date.setSeconds(seconds);

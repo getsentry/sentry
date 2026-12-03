@@ -1,6 +1,4 @@
 import ReactEchartsCore from 'echarts-for-react/lib/core';
-import type {Location} from 'history';
-import {DashboardFixture} from 'sentry-fixture/dashboard';
 import {MetricsTotalCountByReleaseIn24h} from 'sentry-fixture/metrics';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
@@ -30,7 +28,6 @@ import type {
   WidgetQuery,
 } from 'sentry/views/dashboards/types';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
-import {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 
 import DataWidgetViewerModal from './dataWidgetViewerModal';
 
@@ -66,19 +63,6 @@ async function renderModal({
 }) {
   const routerLocation = initialRouterConfig.location;
   const routerConfig: RouterConfig = {...initialRouterConfig, location: routerLocation};
-  const widgetLegendLocation = {
-    ...routerLocation,
-    hash: '',
-    search: '',
-    state: undefined,
-    key: 'initial',
-  } as Location;
-  const widgetLegendState = new WidgetLegendSelectionState({
-    location: widgetLegendLocation,
-    dashboard: DashboardFixture([widget], {id: 'new', title: 'Dashboard'}),
-    organization,
-    navigate: jest.fn(),
-  });
   const rendered = render(
     <DataWidgetViewerModal
       Header={stubEl}
@@ -91,7 +75,6 @@ async function renderModal({
       onEdit={() => {}}
       dashboardFilters={dashboardFilters}
       queryPriority={queryPriority}
-      widgetLegendState={widgetLegendState}
     />,
     {organization, initialRouterConfig: routerConfig}
   );

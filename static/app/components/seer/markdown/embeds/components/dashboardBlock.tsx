@@ -110,7 +110,6 @@ function DashboardWidgetPreview({
         <WidgetCard
           disableFullscreen
           disableTableActions
-          disableZoom
           dashboardFilters={dashboard.filters}
           selection={selection}
           showContextMenu={false}
