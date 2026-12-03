@@ -5,7 +5,9 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+const ALL_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+export type ReasoningEffort = (typeof ALL_EFFORTS)[number];
 
 /** The model and reasoning effort a chat message runs on, as the chat endpoint takes it. */
 export interface ChatModelSelection {
@@ -20,8 +22,6 @@ interface ChatModel {
   efforts: readonly ReasoningEffort[];
   label: string;
 }
-
-const ALL_EFFORTS: readonly ReasoningEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /**
  * The models Seer chat offers. The backend validates picks against the same aliases and
@@ -60,16 +60,20 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
   }
 }
 
-const chatModelSelectionApiOptions = (orgSlug: string | null) =>
-  apiOptions.as<{model_selection: ChatModelSelection}>()(
+function chatModelSelectionApiOptions(orgSlug: string | null) {
+  return apiOptions.as<{model_selection: ChatModelSelection}>()(
     '/organizations/$organizationIdOrSlug/seer/chat-model-selection/',
     // A pick goes into this cache, and the server stores it with the next message, so the
     // two only differ when another tab picks.
     {path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken, staleTime: Infinity}
   );
+}
 
 interface ChatModelSelectionState {
-  /** Undefined until the user's last pick loads. */
+  /**
+   * Undefined until the user's last pick loads. Messages sent before then carry none, so
+   * a new chat starts on the last pick and an open chat keeps its model.
+   */
   selection: ChatModelSelection | undefined;
   setSelection: (selection: ChatModelSelection) => void;
 }
@@ -91,7 +95,6 @@ export function useChatModelSelection(): ChatModelSelectionState | null {
   if (!canPickModel) {
     return null;
   }
-  // Until the last pick loads, messages go without one and the server applies it.
   return {
     selection: data?.model_selection,
     setSelection: selection =>
