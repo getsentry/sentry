@@ -121,6 +121,7 @@ function SheetContent({children, state, ...label}: BottomSheetProps) {
     // the page, which overflow: hidden does not stop.
     <Container
       {...underlayProps}
+      data-overlay
       data-test-id="bottom-sheet-backdrop"
       position="fixed"
       inset="0"
@@ -137,7 +138,6 @@ function SheetContent({children, state, ...label}: BottomSheetProps) {
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
-        data-overlay
         position="fixed"
         bottom={`max(0px, calc(100% - ${height}px))`}
         left="0"

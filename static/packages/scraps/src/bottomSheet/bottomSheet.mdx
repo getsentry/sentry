@@ -13,6 +13,8 @@ import * as Storybook from 'sentry/stories';
 
 import {
   BasicDemo,
+  DrawerDemo,
+  ModalDemo,
   ScrollingDemo,
 } from 'sentry/components/core/bottomSheet/__stories__/demos';
 
@@ -71,6 +73,15 @@ Long content scrolls inside the sheet while the page stays in place. The sheet's
   </Stack>
 </BottomSheet>
 ```
+
+## Inside a Modal or Drawer
+
+A sheet can open from inside the global modal or drawer. Escape, backdrop presses, and drags close only the sheet. Focus returns to the button that opened the sheet.
+
+<Storybook.Demo>
+  <ModalDemo />
+  <DrawerDemo />
+</Storybook.Demo>
 
 ## Accessibility
 

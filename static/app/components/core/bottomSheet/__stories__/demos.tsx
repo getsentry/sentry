@@ -3,7 +3,9 @@ import {useOverlayTriggerState} from '@react-stately/overlays';
 
 import {BottomSheet} from '@sentry/scraps/bottomSheet';
 import {Button} from '@sentry/scraps/button';
+import {DrawerBody, DrawerHeader, useDrawer} from '@sentry/scraps/drawer';
 import {Stack} from '@sentry/scraps/layout';
+import {useModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
 export function BasicDemo() {
@@ -44,5 +46,56 @@ export function ScrollingDemo() {
         </Stack>
       </BottomSheet>
     </Fragment>
+  );
+}
+
+export function ModalDemo() {
+  const {openModal} = useModal();
+
+  return (
+    <Button
+      onClick={() =>
+        openModal(({Header, Body}) => (
+          <Fragment>
+            <Header closeButton>Project settings</Header>
+            <Body>
+              <Stack gap="lg" align="start">
+                <Text>Open a bottom sheet from inside this modal.</Text>
+                <BasicDemo />
+              </Stack>
+            </Body>
+          </Fragment>
+        ))
+      }
+    >
+      Open modal
+    </Button>
+  );
+}
+
+export function DrawerDemo() {
+  const {openDrawer} = useDrawer();
+
+  return (
+    <Button
+      onClick={() =>
+        openDrawer(
+          () => (
+            <Fragment>
+              <DrawerHeader>Project settings</DrawerHeader>
+              <DrawerBody>
+                <Stack gap="lg" align="start">
+                  <Text>Open a bottom sheet from inside this drawer.</Text>
+                  <BasicDemo />
+                </Stack>
+              </DrawerBody>
+            </Fragment>
+          ),
+          {ariaLabel: 'Project settings'}
+        )
+      }
+    >
+      Open drawer
+    </Button>
   );
 }
