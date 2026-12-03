@@ -129,8 +129,24 @@ export function generateShadcnRegistry() {
     ],
   };
 
+  const heading = {
+    name: 'scraps/heading',
+    type: 'registry:ui',
+    title: 'Scraps Heading',
+    description:
+      "The Heading from Sentry's Scraps design system: h1-h6 with Scraps type sizes, weights, and colors. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+    dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
+    files: [
+      {
+        path: 'src/shadcn/ui/heading.tsx',
+        type: 'registry:ui',
+        target: 'components/ui/scraps/heading.tsx',
+      },
+    ],
+  };
+
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button, themeProvider] as const,
+    items: [item, button, heading, themeProvider] as const,
   };
 }
