@@ -10,7 +10,7 @@ The source code is open, but the system is designed for Sentry and is not intend
 pnpm add @sentry/scraps @sentry/icons @emotion/react react react-dom @tanstack/react-form @tanstack/react-query zod
 ```
 
-`react`, `react-dom` (19), `@emotion/react`, `@tanstack/react-form`, `@tanstack/react-query`, and `zod` are peer dependencies. Install them in your app so Scraps shares your copies. `@sentry/icons` is a regular dependency of Scraps; add it to your app only if you import icons yourself.
+`react`, `react-dom` (19), `@emotion/react`, `@tanstack/react-form`, `@tanstack/react-query`, and `zod` are peer dependencies. Install them in your app so Scraps shares your copies. `@sentry/icons` is a regular dependency of Scraps. It's in the command because the examples below import icons; leave it out if your app doesn't.
 
 ## Set up
 
@@ -24,9 +24,9 @@ Import the theme stylesheet once. It loads the fonts, the theme variables, and a
 Wrap your app once in `ScrapsProvider`:
 
 ```tsx
+// main.tsx
 import './main.css';
 
-// main.tsx
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 
