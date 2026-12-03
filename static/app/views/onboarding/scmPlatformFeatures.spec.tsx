@@ -337,10 +337,14 @@ describe('ScmPlatformFeatures', () => {
     await screen.findByText('Search');
 
     // Type into the Select to search and pick a base language
-    await userEvent.type(screen.getByRole('combobox'), 'JavaScript');
+    const search = screen.getByRole('combobox');
+    await userEvent.type(search, 'JavaScript');
     await userEvent.click(await screen.findByText('Browser JavaScript'));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Configure SDK'})).toBeInTheDocument();
+    // The search should not keep focus after the modal opens.
+    expect(search).not.toHaveFocus();
   });
 
   it('opens console modal when selecting a disabled gaming platform', async () => {

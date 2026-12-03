@@ -158,18 +158,21 @@ describe('useScrollLock', () => {
     expect(container).toHaveStyle({overflow: 'auto'});
   });
 
+  // A fixed body gives back the width of the root scrollbar.
+  function mockRootScrollbar(scrollbarWidth: number) {
+    jest
+      .spyOn(document.documentElement, 'clientWidth', 'get')
+      .mockImplementation(() =>
+        document.body.style.position === 'fixed' ? 1200 : 1200 - scrollbarWidth
+      );
+  }
+
   it('locks document scroll without changing html overflow', () => {
     const scrollX = 100;
     const scrollY = 240;
-    const originalInnerWidth = window.innerWidth;
-    const originalClientWidth = document.body.clientWidth;
     const originalScrollX = window.scrollX;
     const originalScrollY = window.scrollY;
-    Object.defineProperty(window, 'innerWidth', {configurable: true, value: 1200});
-    Object.defineProperty(document.body, 'clientWidth', {
-      configurable: true,
-      value: 1180,
-    });
+    mockRootScrollbar(20);
     Object.defineProperty(window, 'scrollX', {configurable: true, value: scrollX});
     Object.defineProperty(window, 'scrollY', {configurable: true, value: scrollY});
     const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
@@ -199,14 +202,6 @@ describe('useScrollLock', () => {
     jest.runAllTimers();
     expect(scrollToSpy).toHaveBeenCalledWith(scrollX, scrollY);
 
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: originalInnerWidth,
-    });
-    Object.defineProperty(document.body, 'clientWidth', {
-      configurable: true,
-      value: originalClientWidth,
-    });
     Object.defineProperty(window, 'scrollX', {
       configurable: true,
       value: originalScrollX,
@@ -219,14 +214,8 @@ describe('useScrollLock', () => {
   });
 
   it('preserves existing body paddingRight when locking document scroll', () => {
-    const originalInnerWidth = window.innerWidth;
-    const originalClientWidth = document.body.clientWidth;
     const originalScrollY = window.scrollY;
-    Object.defineProperty(window, 'innerWidth', {configurable: true, value: 1200});
-    Object.defineProperty(document.body, 'clientWidth', {
-      configurable: true,
-      value: 1180,
-    });
+    mockRootScrollbar(20);
     Object.defineProperty(window, 'scrollY', {configurable: true, value: 0});
     const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
@@ -246,18 +235,25 @@ describe('useScrollLock', () => {
     expect(document.body).toHaveStyle({paddingRight: '10px'});
 
     document.body.style.paddingRight = '';
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: originalInnerWidth,
-    });
-    Object.defineProperty(document.body, 'clientWidth', {
-      configurable: true,
-      value: originalClientWidth,
-    });
     Object.defineProperty(window, 'scrollY', {
       configurable: true,
       value: originalScrollY,
     });
     scrollToSpy.mockRestore();
+  });
+
+  it('measures the scrollbar from layout widths, not innerWidth', () => {
+    // On iOS a pinch zoom shrinks innerWidth to the visual viewport.
+    jest.spyOn(window, 'innerWidth', 'get').mockReturnValue(195);
+    mockRootScrollbar(0);
+    const {result} = renderHook(() => useScrollLock(document.body));
+
+    result.current.acquire();
+
+    expect(document.body).toHaveStyle({paddingRight: '0px'});
+    expect(document.documentElement.style.getPropertyValue('--scrollbar-size')).toBe(
+      '0px'
+    );
+    result.current.release();
   });
 });

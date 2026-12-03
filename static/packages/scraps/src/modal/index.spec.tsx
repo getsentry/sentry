@@ -19,12 +19,15 @@ function wrapper({children}: React.PropsWithChildren) {
   return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
 }
 
+const originalMatchMedia = window.matchMedia;
+
 beforeAll(() => {
   jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
 afterEach(() => {
   closeModal();
+  window.matchMedia = originalMatchMedia;
 });
 
 afterAll(() => {
@@ -163,6 +166,101 @@ it('preserves a healthy modal when opened again', async () => {
   act(() => openModal(renderer));
 
   expect(screen.getByRole('textbox', {name: 'Modal draft'})).toHaveValue('Unsaved');
+});
+
+function mockPointer(pointer: 'coarse' | 'fine') {
+  window.matchMedia = jest.fn((query: string) => ({
+    matches: query === `(pointer: ${pointer})`,
+    media: query,
+    onchange: null,
+    addListener: jest.fn(),
+    removeListener: jest.fn(),
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+    dispatchEvent: jest.fn(),
+  }));
+}
+
+it('leaves the portal and container unsized on desktop', () => {
+  mockPointer('fine');
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: {
+      offsetTop: 0,
+      offsetLeft: 0,
+      height: 800,
+      width: 1280,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    },
+  });
+  try {
+    render(<GlobalModal />, {wrapper});
+
+    act(() => openModal(({Body}) => <Body>Desktop</Body>));
+    const dialog = screen.getByRole('dialog');
+    // oxlint-disable-next-line testing-library/no-node-access -- Check the portal's own styles.
+    const portal = dialog.closest<HTMLElement>('[data-overlay="modal"]');
+    expect(portal).not.toHaveStyle({position: 'fixed'});
+    expect(screen.getByTestId('modal-backdrop')).not.toHaveStyle({width: '1280px'});
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport');
+  }
+});
+
+it('sizes the portal to the viewport only while a modal is open', () => {
+  mockPointer('coarse');
+  render(<GlobalModal />, {wrapper});
+
+  act(() => openModal(({Body}) => <Body>Sized</Body>));
+  const dialog = screen.getByRole('dialog');
+  // oxlint-disable-next-line testing-library/no-node-access -- Check the portal's own styles.
+  const portal = dialog.closest<HTMLElement>('[data-overlay="modal"]');
+  expect(portal).toHaveStyle({
+    position: 'fixed',
+    inset: '0',
+    zIndex: String(lightTheme.zIndex.modal),
+  });
+
+  act(() => closeModal());
+  expect(portal?.style.position).toBe('');
+  expect(portal?.style.inset).toBe('');
+  expect(portal?.style.zIndex).toBe('');
+});
+
+it('sizes the modal container to the visual viewport', () => {
+  mockPointer('coarse');
+  const listeners = new Map<string, () => void>();
+  const visualViewport = {
+    offsetTop: 120,
+    offsetLeft: 0,
+    height: 300,
+    width: 390,
+    addEventListener: (type: string, listener: () => void) =>
+      listeners.set(type, listener),
+    removeEventListener: (type: string) => listeners.delete(type),
+  };
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: visualViewport,
+  });
+  try {
+    render(<GlobalModal />, {wrapper});
+
+    act(() => openModal(({Body}) => <Body>Keyboard open</Body>));
+    const container = screen.getByTestId('modal-backdrop');
+    expect(container).toHaveStyle({top: '120px', height: '300px', width: '390px'});
+
+    visualViewport.height = 500;
+    act(() => listeners.get('resize')?.());
+    expect(container).toHaveStyle({height: '500px'});
+
+    act(() => closeModal());
+    expect(container).not.toHaveStyle({height: '500px'});
+    expect(listeners.size).toBe(0);
+  } finally {
+    Reflect.deleteProperty(window, 'visualViewport');
+  }
 });
 
 it('opens and closes through package actions', async () => {
