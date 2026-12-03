@@ -244,8 +244,9 @@ export function ReleaseIssues({
 
     const {statsPeriod} = getReleaseParams({location, releaseBounds});
 
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    const selectedTimePeriod = statsPeriod ? DEFAULT_RELATIVE_PERIODS[statsPeriod] : null;
+    const selectedTimePeriod = statsPeriod
+      ? DEFAULT_RELATIVE_PERIODS[statsPeriod as keyof typeof DEFAULT_RELATIVE_PERIODS]
+      : null;
     const displayedPeriod = selectedTimePeriod
       ? selectedTimePeriod.toLowerCase()
       : t('given timeframe');

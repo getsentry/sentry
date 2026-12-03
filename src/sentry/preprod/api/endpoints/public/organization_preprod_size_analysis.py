@@ -30,6 +30,7 @@ from sentry.preprod.api.models.public.size_analysis import (
     AppleInsightsResponseDict,
     SizeAnalysisResponseDict,
     SizeAnalysisStateName,
+    SizeStatusName,
     build_comparison_data,
 )
 from sentry.preprod.models import (
@@ -37,6 +38,7 @@ from sentry.preprod.models import (
     PreprodArtifactSizeMetrics,
 )
 from sentry.preprod.size_analysis.models import SizeAnalysisResults
+from sentry.preprod.size_analysis.status import get_size_status
 from sentry.utils import json
 
 logger = logging.getLogger(__name__)
@@ -61,6 +63,7 @@ def _base_response(
         "baseBuildId": None,
         "baseAppInfo": None,
         "comparisons": None,
+        "status": None,
     }
 
 
@@ -121,6 +124,11 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
         - `PROCESSING`: Analysis is currently running.
         - `FAILED` / `NOT_RAN`: Analysis did not complete; `errorCode` and `errorMessage` are included.
         - `COMPLETED`: Analysis finished successfully with full size data.
+
+        The response `status` field is this build's size rule result, using the project's current
+        rules and the commit's default base (`baseArtifactId` doesn't change it). It's null when
+        status checks are off, or the build has no size results, was skipped, or had no quota,
+        unless the build was approved, which makes it `success`.
         """
 
         try:
@@ -162,6 +170,8 @@ class OrganizationPreprodPublicSizeAnalysisEndpoint(OrganizationEndpoint):
             )
 
         response_data["state"] = cast(SizeAnalysisStateName, state_enum.name)
+        size_status = get_size_status(head_artifact)
+        response_data["status"] = cast(SizeStatusName, size_status.value) if size_status else None
 
         match state_enum:
             case (

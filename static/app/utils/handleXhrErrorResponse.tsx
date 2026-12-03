@@ -3,9 +3,10 @@ import * as Sentry from '@sentry/react';
 import type {RequestError} from './requestError/requestError';
 
 export function handleXhrErrorResponse(message: string, err: RequestError): void {
+  const detail = err?.responseJSON?.detail;
+
   // Sudo errors are handled separately elsewhere
-  // @ts-expect-error TS(2339): Property 'code' does not exist on type 'string | {... Remove this comment to see the full error message
-  if (!err || err.responseJSON?.detail?.code === 'sudo-required') {
+  if (!err || (typeof detail !== 'string' && detail?.code === 'sudo-required')) {
     return;
   }
 

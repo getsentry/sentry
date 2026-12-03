@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-01",
-  "commit": "cf1783ef4869f2a6b4067632a3b7cb6b269114be",
+  "generated": "2026-12-02",
+  "commit": "2a597227d31d4d268049411978e9a86e98b9aa11",
   "entries": [
     {
       "rule": "S026",
@@ -1046,6 +1046,18 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
       "first_seen": "2026-11-19"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/api/endpoints/organization_events_facets.py",
+      "scope": "OrganizationEventsFacetsEndpoint.get",
+      "key": "query:dataset",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-02"
     },
     {
       "rule": "S026",

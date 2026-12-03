@@ -30,7 +30,6 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.conf.types.sentry_config import SentryMode
 from sentry.debug_files.upload import find_missing_chunks
-from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.orgauthtoken import is_org_auth_token_auth, update_org_auth_token_last_used
 from sentry.models.project import Project
 from sentry.preprod.analytics import PreprodArtifactApiAssembleEvent
@@ -42,14 +41,6 @@ from sentry.preprod.vcs.status_checks.size.tasks import create_preprod_status_ch
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.tasks.assemble import ChunkFileState
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
-
-SUPPORTED_VCS_PROVIDERS = [
-    IntegrationProviderSlug.GITHUB,
-    IntegrationProviderSlug.GITLAB,
-    IntegrationProviderSlug.GITHUB_ENTERPRISE,
-    IntegrationProviderSlug.BITBUCKET,
-    IntegrationProviderSlug.BITBUCKET_SERVER,
-]
 
 MAX_INSTALL_GROUPS = 16
 
@@ -232,8 +223,7 @@ class ProjectPreprodArtifactAssembleEndpoint(ProjectEndpoint):
 
         Don't resend a request that succeeded: each successful request creates a build.
         Empty strings in optional fields count as not set. The VCS fields `head_sha`,
-        `head_repo_name` and `provider` must be set together. `provider` must be one of
-        `github`, `github_enterprise`, `gitlab`, `bitbucket` or `bitbucket_server`.
+        `head_repo_name` and `provider` must be set together.
         """
 
         if settings.SENTRY_MODE == SentryMode.SINGLE_TENANT:
@@ -256,17 +246,6 @@ class ProjectPreprodArtifactAssembleEndpoint(ProjectEndpoint):
             data, error_message = validate_preprod_artifact_schema(request.body)
             if error_message:
                 return Response({"error": error_message}, status=400)
-
-            # Support a limited subset of providers
-            provider = data.get("provider")
-            if provider is not None and provider not in SUPPORTED_VCS_PROVIDERS:
-                supported_providers = ", ".join(SUPPORTED_VCS_PROVIDERS)
-                return Response(
-                    {
-                        "error": f"Unsupported VCS provider '{provider}'. Supported providers are: {supported_providers}"
-                    },
-                    status=400,
-                )
 
             checksum = str(data.get("checksum", ""))
             chunks = data.get("chunks", [])
