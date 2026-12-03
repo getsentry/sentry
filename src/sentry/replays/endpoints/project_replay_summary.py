@@ -44,8 +44,6 @@ class ReplaySummaryPermission(ProjectPermission):
     scope_map = {
         "GET": ["event:read", "event:write", "event:admin", "replay:read"],
         "POST": ["event:write", "event:admin"],
-        "PUT": [],
-        "DELETE": [],
     }
 
 

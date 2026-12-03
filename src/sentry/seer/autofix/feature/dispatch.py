@@ -55,7 +55,12 @@ from sentry.seer.autofix.utils import (
     get_event_matched_project_repo_ids,
     is_free_cohort_org,
 )
-from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_reason
+from sentry.seer.credits import (
+    SeerOperation,
+    billing_feature_label,
+    check_seer_operation,
+    get_denial_reason,
+)
 from sentry.seer.models.run import SeerAgentRun, SeerRun
 from sentry.seer.models.seer_api_models import UNKNOWN_RUN_ID_FOR_GROUP, SeerPermissionError
 from sentry.users.models.user import User
@@ -239,13 +244,6 @@ def continue_single_run(
     user: User | RpcUser,
     can_publish: bool,
 ) -> SeerRun:
-    check_autofix_billing(
-        group.organization,
-        billing_feature,
-        SeerOperation.AUTOFIX_SINGLE_RUN_REPLY,
-        is_new_run=False,
-    )
-
     # A run handing off to the project's coding agent never gets code tools, so Seer doesn't
     # write a fix the agent is also writing.
     enable_coding = not hands_off_to_coding_agent(agent_run) and _org_allows_coding(group)
@@ -260,6 +258,8 @@ def continue_single_run(
             _single_run_pr_internal_settings(group, referrer) if open_pr else None
         ),
         referrer=referrer,
+        billing_feature=billing_feature,
+        operation=SeerOperation.AUTOFIX_SINGLE_RUN_REPLY,
     )
 
 
@@ -274,12 +274,6 @@ def continue_single_run_from_pr_feedback(
     referrer: AutofixReferrer,
     billing_feature: int,
 ) -> SeerRun:
-    check_autofix_billing(
-        group.organization,
-        billing_feature,
-        SeerOperation.AUTOFIX_PR_ITERATION,
-        is_new_run=False,
-    )
     enable_coding = _org_allows_coding(group)
     return _continue_single_run(
         agent_run,
@@ -293,6 +287,8 @@ def continue_single_run_from_pr_feedback(
             else None
         ),
         referrer=referrer,
+        billing_feature=billing_feature,
+        operation=SeerOperation.AUTOFIX_PR_ITERATION,
         pr_feedback=PrIterationStepArgs(
             iteration_index=iteration_index,
             iteration_id=iteration_id,
@@ -310,9 +306,28 @@ def _continue_single_run(
     enable_coding: bool,
     pr_internal_settings: AutofixSingleRunPrInternalSettings | None,
     referrer: AutofixReferrer,
+    billing_feature: int,
+    operation: SeerOperation,
     pr_feedback: PrIterationStepArgs | None = None,
 ) -> SeerRun:
     from sentry.seer.autofix.on_completion_hook import AutofixOnCompletionHook
+
+    try:
+        check_autofix_billing(group.organization, billing_feature, operation, is_new_run=False)
+    except SeerOutOfCreditsException as e:
+        logger.info(
+            "autofix_feature.dispatch.out_of_credits",
+            extra={
+                "group_id": group.id,
+                "organization_id": group.organization.id,
+                "run_id": agent_run.run.seer_run_state_id,
+                "operation": operation.value,
+                "referrer": referrer.value,
+                "billing_feature": billing_feature_label(billing_feature),
+                "denial_reason": e.denial_reason,
+            },
+        )
+        raise
 
     payload = AutofixSingleRunFeaturePayload(
         group_id=group.id,
@@ -407,8 +422,10 @@ def trigger_autofix_feature(
             extra={
                 "group_id": group.id,
                 "organization_id": group.organization.id,
+                "run_id": args.existing_run_id,
                 "operation": args.step.seer_operation.value,
                 "referrer": args.referrer.value,
+                "billing_feature": billing_feature_label(billing_feature),
                 "denial_reason": e.denial_reason,
             },
         )
