@@ -1,14 +1,25 @@
 import type * as React from 'react';
-import {useState} from 'react';
+import {Fragment, useState} from 'react';
 import {ThemeProvider} from '@emotion/react';
 import {render, screen} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
+import {expectTypeOf} from 'expect-type';
 
 import {lightTheme} from '@sentry/scraps/theme';
 
 import {SegmentedControl} from './';
 
 describe('SegmentedControl', () => {
+  it('requires an accessible group name', () => {
+    const element = (
+      // @ts-expect-error The group requires aria-label or aria-labelledby.
+      <SegmentedControl value="1" onChange={() => {}}>
+        <SegmentedControl.Item key="1">Option 1</SegmentedControl.Item>
+      </SegmentedControl>
+    );
+    expectTypeOf(element).not.toBeAny();
+  });
+
   it('renders with uncontrolled value', async () => {
     const onChange = jest.fn();
     render(
@@ -44,13 +55,17 @@ describe('SegmentedControl', () => {
 
   it('renders with controlled value', () => {
     const {rerender} = render(
-      <SegmentedControl aria-label="Test" value="2" onChange={jest.fn()}>
-        <SegmentedControl.Item key="1">Option 1</SegmentedControl.Item>
-        <SegmentedControl.Item key="2">Option 2</SegmentedControl.Item>
-        <SegmentedControl.Item key="3">Option 3</SegmentedControl.Item>
-      </SegmentedControl>,
+      <Fragment>
+        <span id="option-label">Test options</span>
+        <SegmentedControl aria-labelledby="option-label" value="2" onChange={jest.fn()}>
+          <SegmentedControl.Item key="1">Option 1</SegmentedControl.Item>
+          <SegmentedControl.Item key="2">Option 2</SegmentedControl.Item>
+          <SegmentedControl.Item key="3">Option 3</SegmentedControl.Item>
+        </SegmentedControl>
+      </Fragment>,
       {wrapper: ThemeWrapper}
     );
+    expect(screen.getByRole('radiogroup', {name: 'Test options'})).toBeInTheDocument();
     // Second option is selected
     expect(screen.getByRole('radio', {name: 'Option 2'})).toBeChecked();
 
