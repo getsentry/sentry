@@ -491,6 +491,50 @@ describe('ReplayReader', () => {
       expect(replay?.hasTimelineData()).toBe(false);
     });
 
+    it('reports nested arrays encoded as strings', () => {
+      // Every nested array becomes a JSON string, as in the malformed recordings.
+      const stringifyNestedArrays = (frame: unknown) =>
+        JSON.parse(
+          JSON.stringify(frame, (key, value) =>
+            key && Array.isArray(value) ? JSON.stringify(value) : value
+          )
+        );
+      const snapshot = RRWebFullSnapshotFrameEventFixture({
+        timestamp,
+        childNodes: [RRWebDOMFrameFixture({tagName: 'canvas'})],
+      });
+      const mutation = RRWebIncrementalSnapshotFrameEventFixture({
+        timestamp,
+        data: {
+          source: IncrementalSource.Mutation,
+          adds: [
+            {node: RRWebDOMFrameFixture({tagName: 'canvas'}), parentId: 0, nextId: null},
+          ],
+          removes: [],
+          texts: [],
+          attributes: [],
+        },
+      });
+
+      const replay = ReplayReader.factory({
+        attachments: [
+          ...RRWebInitFrameEventsFixture({timestamp}),
+          stringifyNestedArrays(snapshot),
+          stringifyNestedArrays(mutation),
+        ],
+        errors: [],
+        fetching: false,
+        replayRecord,
+      });
+
+      expect(replay?.processingErrors()).toEqual([
+        'Recording Arrays Serialized As Strings',
+      ]);
+      expect(replay?.isRecordingStringified()).toBe(true);
+      expect(replay?.hasTimelineData()).toBe(true);
+      expect(replay?.hasCanvasElementInReplay()).toBe(false);
+    });
+
     it('reports no missing full snapshot when the replay is a video replay', () => {
       const replay = ReplayReader.factory({
         attachments: [

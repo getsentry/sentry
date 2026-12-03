@@ -1,5 +1,5 @@
 import {FieldGroup} from '@sentry/scraps/form';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
@@ -44,9 +44,10 @@ export default function LegalAndCompliance() {
                 })}
               </Text>
             </Stack>
-            <Container flexGrow={1}>
-              <Text>{localityData.label}</Text>
-            </Container>
+            <Flex flexGrow={1} align="center" gap="xs">
+              {localityData.flag}
+              <Text>{localityData.displayName}</Text>
+            </Flex>
           </Flex>
         </FieldGroup>
       )}

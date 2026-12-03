@@ -94,9 +94,19 @@ class ServiceAccountService(RpcService):
     @abstractmethod
     def delete_service_account(self, *, organization_id: int, service_account_id: int) -> None:
         """
-        Soft-delete the account: keep the row, turn it off for good and remove its project
-        links. Does nothing when the account isn't in `organization_id` or was already
-        deleted. Callers must write the audit log.
+        Soft-delete the account: keep the row, turn it off for good, remove its project
+        links and deactivate its tokens. Does nothing when the account isn't in
+        `organization_id` or was already deleted. Callers must write the audit log.
+        """
+
+    @rpc_method
+    @abstractmethod
+    def record_token_used(
+        self, *, organization_id: int, token_id: int, date_last_used: datetime
+    ) -> None:
+        """
+        Set the token's `date_last_used`. Does nothing when the token isn't in
+        `organization_id`, or when it already records a later use.
         """
 
 

@@ -24,7 +24,6 @@ import type {
   InvestigationOrchestration,
   InvestigationOrchestrationCommandResponse,
   InvestigationOrchestrationCommandVariables,
-  InvestigationTitleGeneration,
   InvestigationViewer,
   ManualInvestigationSource,
   MetricOpenPeriodInvestigationSource,
@@ -45,6 +44,16 @@ export function investigationListQueryOptions({
       staleTime: 0,
     }
   );
+}
+
+export function workflowPollInterval(detail?: InvestigationDetail): number | false {
+  if (detail?.workflowReport?.active) {
+    return detail.workflowReport.status === 'awaiting_input' ? 30_000 : 2_000;
+  }
+  if (detail?.workflowLaunch?.status === 'starting') {
+    return 2_000;
+  }
+  return detail?.workflowLaunch?.status === 'unconfirmed' ? 30_000 : false;
 }
 
 export function getInvestigationDetailQueryOptions(
@@ -262,19 +271,6 @@ export function investigationExecutionDetailQueryOptions({
   );
 }
 
-export function investigationTitleGenerationQueryOptions(
-  organizationSlug: string,
-  investigationId: string
-) {
-  return apiOptions.as<InvestigationTitleGeneration>()(
-    '/organizations/$organizationIdOrSlug/notebooks/$notebookId/title-generation/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, notebookId: investigationId},
-      staleTime: 0,
-    }
-  );
-}
-
 /**
  * Records a presence heartbeat and returns the other viewers, active ones first,
  * up to `limit`. `total` counts all of them.
@@ -434,7 +430,8 @@ function useInvestigationMutation<TData, TVariables>(
 
 export function useLaunchInvestigationMutation(
   organizationSlug: string,
-  options?: MutationOptions<InvestigationDetail, MetricOpenPeriodInvestigationSource>
+  options?: MutationOptions<InvestigationDetail, MetricOpenPeriodInvestigationSource>,
+  version?: 2
 ) {
   return useInvestigationMutation(
     organizationSlug,
@@ -445,9 +442,10 @@ export function useLaunchInvestigationMutation(
         }),
         method: 'POST',
         data: {source},
+        options: version ? {query: {version}} : undefined,
       }),
     options,
-    {invalidateCandidates: true}
+    {invalidateCandidates: !version}
   );
 }
 

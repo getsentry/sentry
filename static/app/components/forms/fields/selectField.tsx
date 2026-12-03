@@ -1,8 +1,8 @@
-import {Component, createContext, useContext} from 'react';
+import {Component, Fragment} from 'react';
+import type {DistributedPick} from 'type-fest';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
-import {Flex} from '@sentry/scraps/layout';
-import type {ControlProps, SelectValue} from '@sentry/scraps/select';
+import type {BaseSelectProps, ControlProps, SelectValue} from '@sentry/scraps/select';
 import {Select} from '@sentry/scraps/select';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -15,22 +15,7 @@ import {convertFromSelect2Choices} from 'sentry/utils/convertFromSelect2Choices'
 // XXX(epurkhiser): This is wrong, it should not be inheriting these props
 import type {InputFieldProps} from './inputField';
 
-const SelectFieldControlStateContext = createContext<React.ReactNode>(null);
-
-function SelectFieldIndicators({children}: {children: React.ReactNode}) {
-  const controlState = useContext(SelectFieldControlStateContext);
-  return (
-    <Flex align="center" paddingRight="sm">
-      {controlState}
-      {children}
-    </Flex>
-  );
-}
-
-export interface SelectFieldProps<
-  TValue,
-  TOption extends SelectValue<TValue> = SelectValue<TValue>,
->
+interface BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>>
   extends
     Omit<InputFieldProps, 'value'>,
     Omit<
@@ -41,12 +26,17 @@ export interface SelectFieldProps<
       | 'value'
       | 'options'
       | 'disabled'
+      | 'creatable'
       | 'name'
       | 'onBlur'
       | 'onFocus'
       | 'onKeyDown'
+      | 'openMenuOnFocus'
       | 'placeholder'
+      | 'searchable'
       | 'tabIndex'
+      | 'menuFooter'
+      | 'menuPortalTarget'
     > {
   /**
    * Should the select be clearable?
@@ -68,9 +58,19 @@ export interface SelectFieldProps<
    * not correctly reflect this so be careful!
    */
   confirm?: Record<string, React.ReactNode>;
+  creatable?: boolean;
   options?: ControlProps<TValue, TOption>['options'];
   value?: ControlProps<TValue, TOption>['value'];
 }
+
+export type SelectFieldProps<
+  TValue,
+  TOption extends SelectValue<TValue> = SelectValue<TValue>,
+> = BaseSelectFieldProps<TValue, TOption> &
+  DistributedPick<
+    BaseSelectProps<TValue, TOption>,
+    'menuFooter' | 'menuPortalTarget' | 'openMenuOnFocus' | 'searchable'
+  >;
 
 function getChoices<TValue, TOption extends SelectValue<TValue>>(
   props: SelectFieldProps<TValue, TOption>
@@ -165,73 +165,74 @@ export class SelectField<
                 : [props.value]
             : (props.value ?? null);
           return (
-            <SelectFieldControlStateContext
-              value={
-                !hideControlState && <FormFieldControlState model={model} name={name} />
-              }
-            >
-              <Tooltip title={disabledReason} disabled={!disabled}>
-                <Select
-                  {...props}
-                  options={
-                    options ??
-                    convertFromSelect2Choices(
-                      typeof choices === 'function' ? choices(fieldProps) : choices
-                    ) ??
-                    []
+            <Tooltip title={disabledReason} disabled={!disabled}>
+              <Select
+                {...props}
+                options={
+                  options ??
+                  convertFromSelect2Choices(
+                    typeof choices === 'function' ? choices(fieldProps) : choices
+                  ) ??
+                  []
+                }
+                value={value}
+                placeholder={placeholder}
+                disabled={disabled}
+                id={id}
+                clearable={allowClear}
+                multiple={multiple}
+                trailingItems={
+                  <Fragment>
+                    {!hideControlState && (
+                      <FormFieldControlState model={model} name={name} />
+                    )}
+                    {props.trailingItems}
+                  </Fragment>
+                }
+                styles={{
+                  control: (provided: any) => ({...provided, height: 'auto'}),
+                  ...props.styles,
+                }}
+                onChange={(val: any) => {
+                  try {
+                    if (!confirm) {
+                      this.handleChange(onBlur, onChange, val);
+                      return;
+                    }
+
+                    // Support 'confirming' selections. This only works with
+                    // `val` objects that use the new-style options format
+                    const previousValue = props.value?.toString();
+                    // `val` may be null if clearing the select for an optional field
+                    const newValue = val?.value?.toString();
+
+                    // Value not marked for confirmation, or hasn't changed
+                    if (!confirm[newValue] || previousValue === newValue) {
+                      this.handleChange(onBlur, onChange, val);
+                      return;
+                    }
+
+                    openConfirmModal({
+                      onConfirm: () => this.handleChange(onBlur, onChange, val),
+                      message: confirm[val?.value] ?? t('Continue with these changes?'),
+                    });
+                  } catch (e: any) {
+                    // Swallow expected error to prevent bubbling up.
+                    if (e.message === 'Invalid selection. Field cannot be empty.') {
+                      return;
+                    }
+                    throw e;
                   }
-                  value={value}
-                  placeholder={placeholder}
-                  disabled={disabled}
-                  id={id}
-                  clearable={allowClear}
-                  multiple={multiple}
-                  components={{Indicators: SelectFieldIndicators, ...props.components}}
-                  styles={{
-                    control: (provided: any) => ({...provided, height: 'auto'}),
-                    ...props.styles,
-                  }}
-                  onChange={(val: any) => {
-                    try {
-                      if (!confirm) {
-                        this.handleChange(onBlur, onChange, val);
-                        return;
-                      }
-
-                      // Support 'confirming' selections. This only works with
-                      // `val` objects that use the new-style options format
-                      const previousValue = props.value?.toString();
-                      // `val` may be null if clearing the select for an optional field
-                      const newValue = val?.value?.toString();
-
-                      // Value not marked for confirmation, or hasn't changed
-                      if (!confirm[newValue] || previousValue === newValue) {
-                        this.handleChange(onBlur, onChange, val);
-                        return;
-                      }
-
-                      openConfirmModal({
-                        onConfirm: () => this.handleChange(onBlur, onChange, val),
-                        message: confirm[val?.value] ?? t('Continue with these changes?'),
-                      });
-                    } catch (e: any) {
-                      // Swallow expected error to prevent bubbling up.
-                      if (e.message === 'Invalid selection. Field cannot be empty.') {
-                        return;
-                      }
-                      throw e;
-                    }
-                  }}
-                  onBlur={() => {
-                    // For multiple selects, trigger onBlur when the component actually loses focus
-                    // (as opposed to on every selection which would close the menu)
-                    if (multiple) {
-                      onBlur?.(props.value, {});
-                    }
-                  }}
-                />
-              </Tooltip>
-            </SelectFieldControlStateContext>
+                }}
+                onBlur={() => {
+                  // For multiple selects, trigger onBlur when the component actually loses focus
+                  // (as opposed to on every selection which would close the menu)
+                  if (multiple) {
+                    onBlur?.(props.value, {});
+                  }
+                }}
+              />
+            </Tooltip>
           );
         }}
       </FormField>

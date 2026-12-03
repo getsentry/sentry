@@ -94,22 +94,24 @@ const DragHandleLine = styled('div')<{$cursor: CSS['cursor']}>`
   touch-action: none;
   pointer-events: none;
 
-  /* Invisible wider hit area for dragging, and the only part that takes pointer events.
-     One below the drawer z-index: above pane content, but below global drawers, which render
-     before the app in the DOM and so lose a z-index tie. */
+  /* Keep the hit area above pane content and below dropdowns and drawers. */
   &::before {
     content: '';
     position: absolute;
-    z-index: ${p => p.theme.zIndex.drawer - 1};
+    z-index: ${p => p.theme.zIndex.dropdown - 1};
     pointer-events: auto;
     cursor: ${p => p.$cursor};
   }
 
-  /* Accent bar that lights up on hover/drag */
+  /*
+   * Accent bar that lights up on hover/drag. It overhangs the sized pane by 2px,
+   * so it sits above sticky page headers there (the app top bar is
+   * sidebarPanel - 1), or they clip its edge. It takes no pointer events.
+   */
   &::after {
     content: '';
     position: absolute;
-    z-index: ${p => p.theme.zIndex.drawer - 1};
+    z-index: ${p => p.theme.zIndex.sidebarPanel};
     opacity: 0.8;
     background: transparent;
     transition: background ${p => p.theme.motion.smooth.slow};

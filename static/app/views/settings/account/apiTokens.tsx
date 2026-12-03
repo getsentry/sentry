@@ -4,7 +4,6 @@ import {useQuery, useMutation, useQueryClient} from '@tanstack/react-query';
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -17,17 +16,10 @@ import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {useApi} from 'sentry/utils/useApi';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
-import {ApiTokenRow} from './apiTokenRow';
+import {API_TOKEN_COLUMNS, ApiTokenRow} from './apiTokenRow';
 import {apiTokensOptions} from './apiTokensOptions';
 
 const PAGE_TITLE = t('Personal Tokens');
-
-const API_TOKEN_COLUMNS: TableColumnConfig[] = [
-  {key: 'token'},
-  {key: 'created'},
-  {key: 'scopes'},
-  {key: 'actions', width: 'min-content'},
-];
 
 function ApiTokens() {
   const api = useApi();
@@ -119,6 +111,7 @@ function ApiTokens() {
         }
       />
       <SimpleTable
+        scrollable
         columns={API_TOKEN_COLUMNS}
         header={
           <SimpleTable.HeaderRow>

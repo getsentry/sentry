@@ -152,8 +152,7 @@ therefore use the stateful handler's default `OK` priority. A missing trigger gr
 invalid and produces no transition.
 
 Detectors that decide without the trigger condition group inherit `BaseDetectorHandler` and
-implement `evaluate`. Detectors that extend the condition evaluation override `evaluate` and
-call `super().evaluate()`, then own the orchestration they add.
+implement `evaluate`.
 
 ### 5. Produce detector output
 
@@ -167,6 +166,13 @@ assign another supported outcome dispatcher or override `on_complete` for custom
 Supported outcome implementations register their `DetectorOutcomeHandler` class with
 `@detector_outcome_registry.add(DetectorOutcome.<KEY>)`. The closed, typed set of keys
 lives in `supported_outcomes.py`; the registry maps each key to its handler implementation.
+
+`DetectorOutcome.SEER_INVESTIGATION` starts a Seer investigation for each occurrence instead
+of creating an issue, and ignores status changes. Each occurrence is one trigger: its UUID
+(`IssueOccurrence.id`) keys the investigation, so task retries reuse it and every new
+occurrence, priority changes included, starts another. The detector's config names the
+service account that creates it (`service_account_id`). Pair it with a detector that only
+produces an occurrence when a group triggers; the anomaly detector does this.
 
 Issue Platform ingestion creates or updates a group. The detector ID in occurrence
 evidence allows ingestion to create a
@@ -376,8 +382,8 @@ deduplicated or an external handler failed.
 
 ### Event-level deduplication
 
-`get_unique_active_actions` first removes actions whose status is not active, then keeps
-one concrete action for each `Action.get_dedup_key()`. This is an implementation key,
+`get_unique_active_actions` keeps one active action that supports the event for each
+`Action.get_dedup_key()`. This is an implementation key,
 not a guarantee that every semantically equivalent external side effect is recognized.
 Invocation attribution comes from the concrete action retained for the key and does not
 imply Workflow execution order.
@@ -386,7 +392,7 @@ imply Workflow execution order.
 
 The processor updates frequency statuses and creates
 [`WorkflowFireHistory`](../models/workflow_fire_history.py) rows before `fire_actions`
-removes inactive actions and deduplicates by key. It then schedules
+removes unsupported or inactive actions and deduplicates by key. It then schedules
 [`trigger_action`](../tasks/actions.py) for retained actions. Fire-history rows describe
 scheduling, not successful external delivery, and can exist for actions that are later
 filtered or deduplicated.
@@ -396,8 +402,8 @@ The action task:
 1. Requires exactly one event ID or activity ID.
 2. Rebuilds `WorkflowEventData`.
 3. Loads the action and preferred detector.
-4. Creates an [`ActionInvocation`](../types.py).
-5. Calls the handler registered for the action type.
+4. Validates handler compatibility and detector/event organization consistency.
+5. Creates an [`ActionInvocation`](../types.py) and calls the registered handler.
 
 External integration calls therefore run outside the workflow evaluation task. Action
 handlers must handle deleted integrations and other expected external-state changes.

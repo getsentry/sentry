@@ -345,6 +345,7 @@ function FlamegraphSearch({
       return;
     }
 
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     if (!search.query) {
       return;
     }

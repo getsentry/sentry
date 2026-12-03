@@ -48,6 +48,7 @@ import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import {
   searchInTraceTreeText,
   searchInTraceTreeTokens,
+  type TraceSearchResults,
 } from './traceSearch/traceSearchEvaluator';
 import {TraceSearchInput} from './traceSearch/traceSearchInput';
 import {parseTraceSearch} from './traceSearch/traceTokenConverter';
@@ -142,6 +143,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const traceState = useTraceState();
 
   const traceStateRef = useRef(traceState);
+  // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
 
   const {viewManager, traceScheduler, traceView} = useTraceWaterfallModels();
@@ -154,6 +156,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const [forceRender, rerender] = useReducer(x => (x + 1) % Number.MAX_SAFE_INTEGER, 0);
 
   const projectsRef = useRef(projects);
+  // oxlint-disable-next-line react/refs
   projectsRef.current = projects;
 
   const scrollQueueRef = useTraceScrollToPath({
@@ -192,7 +195,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     });
 
     return () => cleanup();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [props.tree, props.replayTraces]);
 
   // Initialize the tabs reducer when the tree initializes
@@ -215,7 +218,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
       },
     });
     // We only want to update the tabs when the tree changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [props.tree]);
 
   const searchingRaf = useRef<{id: number | null} | null>(null);
@@ -230,8 +233,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
         searchingRaf.current = null;
       }
 
-      // @ts-expect-error TS(7031): Binding element 'matches' implicitly has an 'any' ... Remove this comment to see the full error message
-      function done([matches, lookup, activeNodeSearchResult]) {
+      function done([matches, lookup, activeNodeSearchResult]: TraceSearchResults) {
         // If the previous node is still in the results set, we want to keep it
         if (activeNodeSearchResult) {
           traceDispatch({
@@ -261,7 +263,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
         const resultIndex: number | undefined = matches?.[0]?.index;
         const resultIteratorIndex: number | undefined = matches?.[0] ? 0 : undefined;
-        const node: BaseNode | null = matches?.[0]?.value;
+        const node: BaseNode | null = matches?.[0]?.value ?? null;
 
         traceDispatch({
           type: 'set results',
@@ -587,6 +589,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
     };
   }, [
     props.tree,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     onTraceSearch,
     traceStateEmitter,
     traceDispatch,
@@ -604,6 +607,7 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
 
   const onLoadScrollStatus = useTraceOnLoad({
     onTraceLoad,
+    // oxlint-disable-next-line react/refs
     pathToNodeOrEventId: scrollQueueRef.current,
     tree: props.tree,
   });
@@ -854,7 +858,9 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
           ) : props.tree.type === 'error' ? (
             <TraceWaterfallState.Error trace={props.trace} />
           ) : props.tree.type === 'empty' ? (
-            <TraceWaterfallState.Empty />
+            <TraceWaterfallState.Empty
+              showCrossEventHelp={props.source === 'performance'}
+            />
           ) : null}
 
           <TraceDrawer

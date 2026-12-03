@@ -77,7 +77,6 @@ export type GroupListProps = {
   source?: string;
   staleTime?: number;
   useFilteredStats?: boolean;
-  useTintRow?: boolean;
   withChart?: boolean;
   withColumns?: GroupListColumn[];
   withHeader?: boolean;
@@ -118,7 +117,6 @@ export function GroupList({
   withPagination = true,
   canSelectGroups = true,
   useFilteredStats = true,
-  useTintRow = true,
   withHeader = true,
 }: GroupListProps) {
   const organization = useOrganization();
@@ -147,6 +145,7 @@ export function GroupList({
   const handleCursorChange = useCallback(
     (cursor: string | undefined, pageDiff: -1 | 1) => {
       const {pathname: path, query: queryParam} = location;
+      // oxlint-disable-next-line unicorn/prefer-math-trunc -- Missing and empty query parameters must reach the NaN fallback.
       const queryPageInt = parseInt(String(queryParam.page), 10);
       let nextPage: number | undefined = isNaN(queryPageInt)
         ? pageDiff
@@ -331,7 +330,7 @@ export function GroupList({
         <PanelBody>{emptyStateWarning}</PanelBody>
       </Panel>
     ) : (
-      <Container borderTop={border === 'top' ? 'primary' : undefined}>
+      <Container borderTopColor={border === 'top' ? 'primary' : undefined}>
         {emptyStateWarning}
       </Container>
     );
@@ -368,7 +367,6 @@ export function GroupList({
                     withColumns={withColumns}
                     memberList={members}
                     useFilteredStats={useFilteredStats}
-                    useTintRow={useTintRow}
                     statsPeriod={statsPeriod}
                     queryFilterDescription={queryFilterDescription}
                     source={source}

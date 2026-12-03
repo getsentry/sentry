@@ -180,6 +180,25 @@ describe('Markdown', () => {
       render(<Markdown raw="[x](vbscript:foo)" />);
       expect(screen.queryByRole('link')).not.toBeInTheDocument();
     });
+
+    it('renders internal paths as router links', () => {
+      render(<Markdown raw="[issues](/issues/)" />);
+      expect(screen.getByRole('link', {name: 'issues'})).toHaveAttribute(
+        'href',
+        '/issues/'
+      );
+    });
+
+    it.each([
+      ['protocol-relative', '[x](//example.com)'],
+      ['backslash', '[x](/\\\\example.com)'],
+      ['encoded backslash', '[x](/%5Cexample.com)'],
+      ['tab between slashes', '[x](</\t/example.com>)'],
+    ])('rejects %s paths that browsers resolve to another host', (_, raw) => {
+      render(<Markdown raw={raw} />);
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.getByText('x')).toBeInTheDocument();
+    });
   });
 
   describe('images', () => {

@@ -129,7 +129,9 @@ describe('SeerDrawerNextStep', () => {
     jest
       .mocked(useSeerExplorerContext)
       .mockReturnValue({
+        autoOpenSeerExplorer: jest.fn(),
         closeSeerExplorer: jest.fn(),
+        hideSidebar: jest.fn(),
         isOpen: false,
         openChatPrompt,
         openSeerExplorer: jest.fn(),
@@ -137,6 +139,7 @@ describe('SeerDrawerNextStep', () => {
         sidebarContainerRef: {current: null},
         setSidebarPosition: jest.fn(),
         sidebarAppendInitialQuery: false,
+        sidebarAutoFocus: true,
         sidebarInitialQuery: undefined,
         sidebarKey: 0,
         sidebarPosition: 'auto',
@@ -1377,13 +1380,12 @@ describe('SeerDrawerNextStep', () => {
 
       expect(screen.getByRole('button', {name: 'Yes, make a plan'})).toBeDisabled();
       expect(screen.getByRole('button', {name: 'No'})).toBeDisabled();
-      // Nothing else on screen waits on the check.
       expect(
         await screen.findByRole('button', {name: 'More code fix options'})
-      ).toBeEnabled();
+      ).toBeDisabled();
     });
 
-    it('leaves the coding agent hand-off available', async () => {
+    it('disables the coding agent hand-off when the step is unaffordable', async () => {
       mockCreditCheck('autofix_solution');
 
       await renderAndWaitForCheck(
@@ -1396,12 +1398,9 @@ describe('SeerDrawerNextStep', () => {
       );
 
       expect(screen.getByRole('button', {name: 'Yes, make a plan'})).toBeDisabled();
-      await userEvent.click(
-        await screen.findByRole('button', {name: 'More code fix options'})
-      );
       expect(
-        await screen.findByRole('menuitemradio', {name: 'Send to Copilot'})
-      ).toBeInTheDocument();
+        await screen.findByRole('button', {name: 'More code fix options'})
+      ).toBeDisabled();
     });
 
     it('disables Ask Seer in code mode', async () => {

@@ -6,6 +6,8 @@ from typing import Any
 from unittest import mock
 from uuid import uuid4
 
+import pytest
+from django.db import router, transaction
 from snuba_sdk import Column, Condition, DeleteQuery, Entity, Function, Op, Query, Request
 
 from sentry import deletions, nodestore
@@ -30,6 +32,7 @@ from sentry.models.groupredirect import GroupRedirect
 from sentry.models.userreport import UserReport
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
+from sentry.seer.supergroups.deletion import batch_seer_embedding_deletions
 from sentry.services.eventstore.models import Event
 from sentry.snuba.dataset import Dataset, EntityKey
 from sentry.snuba.referrer import Referrer
@@ -37,6 +40,13 @@ from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.types.activity import ActivityType
 from sentry.utils.snuba import bulk_snuba_queries
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+    viewer_context_scope,
+)
 from tests.sentry.issues.test_utils import OccurrenceTestMixin
 
 
@@ -508,6 +518,160 @@ class DeleteGroupTest(TestCase, SnubaTestCase):
         assert not GroupHash.objects.filter(id=orphan_2.id).exists()
         assert not GroupHashMetadata.objects.filter(id=metadata_id).exists()
         assert GroupHash.objects.filter(project=self.project).count() == 0
+
+
+class SeerEmbeddingDeletionTest(TestCase):
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_bulk_deletion_batches_embedding_cleanup(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        groups = [self.create_group() for _ in range(2)]
+        group_ids = [group.id for group in groups]
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            mock.patch.dict(os.environ, {"_SENTRY_CLEANUP": "1"}),
+            self.tasks(),
+            self.capture_on_commit_callbacks(execute=True),
+        ):
+            deletions.exec_sync_many(groups)
+
+        assert not Group.objects.filter(id__in=group_ids).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, group_ids
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_defers_embedding_cleanup_until_commit(self, mock_delete_embeddings: mock.Mock) -> None:
+        group = self.create_group()
+        group_id = group.id
+        origin_context = ViewerContext(actor=Actor(type=ActorType.USER, actor_id=1))
+
+        def assert_viewer_context(*_args: object) -> None:
+            assert get_viewer_context() == origin_context
+
+        mock_delete_embeddings.side_effect = assert_viewer_context
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            self.capture_on_commit_callbacks(execute=True),
+        ):
+            with transaction.atomic(using=router.db_for_write(Group)):
+                with viewer_context_scope(origin_context):
+                    group.delete()
+                mock_delete_embeddings.assert_not_called()
+
+        assert not Group.objects.filter(id=group_id).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, [group_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_batch_excludes_rolled_back_deletions(self, mock_delete_embeddings: mock.Mock) -> None:
+        deleted_group = self.create_group()
+        retained_group = self.create_group()
+        deleted_id, retained_id = deleted_group.id, retained_group.id
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            batch_seer_embedding_deletions(self.project),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            deleted_group.delete()
+            with pytest.raises(RuntimeError, match="abort"):
+                with transaction.atomic(using=router.db_for_write(Group)):
+                    retained_group.delete()
+                    raise RuntimeError("abort")
+
+        assert not Group.objects.filter(id=deleted_id).exists()
+        assert Group.objects.filter(id=retained_id).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, [deleted_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_commit_after_batch_closes_uses_individual_tasks(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        groups = [self.create_group() for _ in range(2)]
+        group_ids = [group.id for group in groups]
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            with transaction.atomic(using=router.db_for_write(Group)):
+                with batch_seer_embedding_deletions(self.project):
+                    Group.objects.filter(id__in=group_ids).delete()
+                mock_delete_embeddings.assert_not_called()
+
+        assert not Group.objects.filter(id__in=group_ids).exists()
+        assert mock_delete_embeddings.call_count == 2
+        mock_delete_embeddings.assert_has_calls(
+            [
+                mock.call(self.organization.id, self.project.id, [group_id])
+                for group_id in group_ids
+            ],
+            any_order=True,
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_batch_flushes_committed_deletions_on_error(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        group = self.create_group()
+        group_id = group.id
+
+        with self.feature("organizations:supergroups-embedding-deletion"):
+            with pytest.raises(RuntimeError, match="abort"):
+                with (
+                    batch_seer_embedding_deletions(self.project),
+                    self.capture_on_commit_callbacks(
+                        execute=True, using=router.db_for_write(Group)
+                    ),
+                ):
+                    group.delete()
+                    raise RuntimeError("abort")
+
+        assert not Group.objects.filter(id=group_id).exists()
+        mock_delete_embeddings.assert_called_once_with(
+            self.organization.id, self.project.id, [group_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_other_projects_are_not_added_to_the_batch(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+        group = self.create_group(project=other_project)
+        group_id = group.id
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            batch_seer_embedding_deletions(self.project),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            group.delete()
+
+        mock_delete_embeddings.assert_called_once_with(
+            other_project.organization_id, other_project.id, [group_id]
+        )
+
+    @mock.patch("sentry.seer.supergroups.deletion.delete_seer_supergroup_embeddings.delay")
+    def test_project_cascade_captures_scope_before_commit(
+        self, mock_delete_embeddings: mock.Mock
+    ) -> None:
+        group = self.create_group()
+        group_id, project_id, organization_id = group.id, self.project.id, self.organization.id
+
+        with (
+            self.feature("organizations:supergroups-embedding-deletion"),
+            self.capture_on_commit_callbacks(execute=True, using=router.db_for_write(Group)),
+        ):
+            self.project.delete()
+
+        assert not Group.objects.filter(id=group_id).exists()
+        mock_delete_embeddings.assert_called_once_with(organization_id, project_id, [group_id])
 
 
 class DeleteIssuePlatformTest(TestCase, SnubaTestCase, OccurrenceTestMixin):
