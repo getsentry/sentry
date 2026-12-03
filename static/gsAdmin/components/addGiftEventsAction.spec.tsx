@@ -75,7 +75,7 @@ describe('AddGiftEventsAction', () => {
   it('disables confirm button when no number is entered', () => {
     triggerGiftModal();
     renderGlobalModal();
-    expect(screen.getByTestId('confirm-button')).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
   });
 
   it('allows gifts of any size', async () => {

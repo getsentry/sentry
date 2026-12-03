@@ -21,7 +21,7 @@ describe('TrialSubscriptionAction', () => {
 
     await userEvent.clear(daysInput);
     await userEvent.type(daysInput, days);
-    await userEvent.click(screen.getByTestId('confirm-button'));
+    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
   }
 
   it('can pass trialDays onConfirm', async () => {
