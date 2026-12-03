@@ -1444,6 +1444,77 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         )
         assert response.data["defaultCodingAgentIntegrationId"] is None
 
+    @with_feature("organizations:investigations-first-class-slack")
+    def test_seer_investigation_slack_channel_can_be_set_and_cleared(self) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="slack_staging", external_id="T123"
+        )
+        channel = {"integrationId": integration.id, "channelId": "C123"}
+
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannel=channel
+        )
+
+        assert response.data["seerInvestigationSlackChannel"] == {
+            "integrationId": str(integration.id),
+            "channelId": "C123",
+        }
+        assert self.organization.get_option("sentry:first_class_slack_seer_channel") == {
+            "integration_id": integration.id,
+            "channel_id": "C123",
+        }
+
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannel=None
+        )
+
+        assert response.data["seerInvestigationSlackChannel"] is None
+
+    @with_feature("organizations:investigations-first-class-slack")
+    def test_seer_investigation_slack_channel_needs_a_staging_workspace_and_a_channel(
+        self,
+    ) -> None:
+        github = self.create_integration(
+            organization=self.organization, provider="github", external_id="gh-1"
+        )
+        slack = self.create_integration(
+            organization=self.organization, provider="slack", external_id="T123"
+        )
+        staging = self.create_integration(
+            organization=self.organization, provider="slack_staging", external_id="T123"
+        )
+
+        for channel in (
+            {"integrationId": github.id, "channelId": "C123"},
+            {"integrationId": slack.id, "channelId": "C123"},
+            {"integrationId": staging.id},
+        ):
+            self.get_error_response(
+                self.organization.slug, status_code=400, seerInvestigationSlackChannel=channel
+            )
+
+    def test_seer_investigation_slack_channel_needs_the_feature_but_can_always_be_cleared(
+        self,
+    ) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="slack_staging", external_id="T123"
+        )
+        self.organization.update_option(
+            "sentry:first_class_slack_seer_channel",
+            {"integration_id": integration.id, "channel_id": "C123"},
+        )
+
+        self.get_error_response(
+            self.organization.slug,
+            status_code=400,
+            seerInvestigationSlackChannel={"integrationId": integration.id, "channelId": "C456"},
+        )
+        response = self.get_success_response(
+            self.organization.slug, seerInvestigationSlackChannel=None
+        )
+
+        assert response.data["seerInvestigationSlackChannel"] is None
+
     def test_granular_replay_permissions_flag_set(self) -> None:
         with assume_test_silo_mode_of(AuditLogEntry):
             AuditLogEntry.objects.filter(organization_id=self.organization.id).delete()

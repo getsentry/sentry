@@ -663,6 +663,22 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         }
 
 
+class SeerInvestigationSlackChannel(TypedDict):
+    integrationId: str
+    channelId: Annotated[str, ApiDescription("ID of the Slack channel, as it was entered")]
+
+
+def _get_seer_investigation_slack_channel(
+    organization: Organization,
+) -> SeerInvestigationSlackChannel | None:
+    channel = organization.get_option("sentry:first_class_slack_seer_channel")
+    if not channel:
+        return None
+    return SeerInvestigationSlackChannel(
+        integrationId=str(channel["integration_id"]), channelId=channel["channel_id"]
+    )
+
+
 class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerResponse, total=False):
     # TODO: replace with enum/literal
     role: Annotated[str, ApiDescription("Deprecated, use orgRole")]
@@ -844,6 +860,10 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
     ]
     defaultCodingAgentIntegrationId: Annotated[
         str | None, ApiDescription("Integration ID of the default coding agent, or null")
+    ]
+    seerInvestigationSlackChannel: Annotated[
+        SeerInvestigationSlackChannel | None,
+        ApiDescription("Slack channel Seer announces investigations in, or null"),
     ]
     defaultAutomatedRunStoppingPoint: Annotated[
         str, ApiDescription("Step where automated Autofix runs on new projects stop by default")
@@ -1035,6 +1055,7 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "defaultCodingAgentIntegrationId": (
                     str(coding_agent_integration_id) if coding_agent_integration_id else None
                 ),
+                "seerInvestigationSlackChannel": _get_seer_investigation_slack_channel(obj),
                 "defaultAutomatedRunStoppingPoint": self._get_default_automated_run_stopping_point(
                     obj
                 ),

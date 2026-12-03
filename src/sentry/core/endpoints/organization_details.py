@@ -17,7 +17,7 @@ from rest_framework.exceptions import PermissionDenied
 from sentry_sdk import capture_exception
 
 from bitfield.types import BitHandler
-from sentry import analytics, audit_log, roles
+from sentry import analytics, audit_log, features, roles
 from sentry.analytics.events.organization_removed import OrganizationRemoved
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ONE_DAY, cell_silo_endpoint
@@ -81,6 +81,7 @@ from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.rpc import IDEMPOTENCY_KEY_LENGTH
 from sentry.hybridcloud.rpc.service import RpcValidationException
 from sentry.integrations.services.integration import integration_service
+from sentry.integrations.types import IntegrationProviderSlug
 from sentry.lang.native.utils import (
     STORE_CRASH_REPORTS_DEFAULT,
     STORE_CRASH_REPORTS_MAX,
@@ -246,6 +247,12 @@ ORG_OPTIONS = (
         AUTO_ENABLE_CODE_REVIEW,
     ),
     (
+        "seerInvestigationSlackChannel",
+        "sentry:first_class_slack_seer_channel",
+        dict,
+        None,
+    ),
+    (
         "defaultCodeReviewTriggers",
         "sentry:default_code_review_triggers",
         list,
@@ -296,6 +303,11 @@ CONSOLE_PLATFORMS = {
 
 UNSAVED = object()
 DEFERRED = object()
+
+
+class SeerInvestigationSlackChannelSerializer(serializers.Serializer):
+    integrationId = serializers.IntegerField(min_value=1)
+    channelId = serializers.CharField(max_length=255)
 
 
 class OrganizationSerializer(BaseOrganizationSerializer):
@@ -362,6 +374,9 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         allow_null=True,
     )
     defaultCodingAgentIntegrationId = serializers.IntegerField(required=False, allow_null=True)
+    seerInvestigationSlackChannel = SeerInvestigationSlackChannelSerializer(
+        required=False, allow_null=True
+    )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
     autoOpenPrs = serializers.BooleanField(required=False)
     autoEnableCodeReview = serializers.BooleanField(required=False)
@@ -409,6 +424,28 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         ):
             raise serializers.ValidationError("Integration does not exist.")
         return value
+
+    def validate_seerInvestigationSlackChannel(
+        self, value: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        organization = self.context["organization"]
+        if not features.has(
+            "organizations:investigations-first-class-slack",
+            organization,
+            actor=self.context["user"],
+        ):
+            raise serializers.ValidationError("This organization can't choose a channel yet.")
+        # A partial update makes the nested fields optional, so they are checked here.
+        if "integrationId" not in value or "channelId" not in value:
+            raise serializers.ValidationError("Provide integrationId and channelId.")
+        active = integration_service.organization_context(
+            organization_id=organization.id, integration_id=value["integrationId"]
+        ).active()
+        if active is None or active[0].provider != IntegrationProviderSlug.SLACK_STAGING:
+            raise serializers.ValidationError("Choose an active Slack (Staging) workspace.")
+        return {"integration_id": active[0].id, "channel_id": value["channelId"]}
 
     def validate_defaultAutomatedRunStoppingPoint(self, value: str) -> str:
         organization = self.context["organization"]
