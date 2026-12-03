@@ -213,6 +213,8 @@ export function AnnotationsChart({
             onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
+            cursor="crosshair"
+            yAxisMinInterval={1}
           />
         ) : (
           <Flex height="100%" align="center">
