@@ -6,6 +6,7 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
+import {usePageRouteString} from 'sentry/views/seerExplorer/utils';
 
 const AUTO_OPEN_DISMISSED_KEY = 'seer-explorer-sidebar-auto-open-dismissed';
 
@@ -40,7 +41,8 @@ function isSeerExplorerAutoOpenDismissed() {
 export function useAutoOpenSeerExplorer() {
   const organization = useOrganization();
   const isSidebarMode = useIsSeerExplorerSidebarEnabled();
-  const {isOpen, openSeerExplorer} = useSeerExplorerContext();
+  const {isOpen, autoOpenSeerExplorer} = useSeerExplorerContext();
+  const routeString = usePageRouteString();
   const theme = useTheme();
   const hasAutoOpen = organization.features.includes('seer-explorer-auto-open');
 
@@ -58,7 +60,15 @@ export function useAutoOpenSeerExplorer() {
     if (!window.matchMedia?.(`(min-width: ${theme.breakpoints.lg})`).matches) {
       return;
     }
-    openSeerExplorer();
+    autoOpenSeerExplorer({referrer: routeString});
     trackAnalytics('seer.explorer.global_panel.auto_opened', {organization});
-  }, [hasAutoOpen, isSidebarMode, isOpen, openSeerExplorer, organization, theme]);
+  }, [
+    hasAutoOpen,
+    isSidebarMode,
+    isOpen,
+    autoOpenSeerExplorer,
+    organization,
+    routeString,
+    theme,
+  ]);
 }
