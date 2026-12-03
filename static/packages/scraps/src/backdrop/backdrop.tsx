@@ -18,7 +18,6 @@ export function Backdrop({onClick, zIndex, ...props}: BackdropProps) {
   const background = theme.type === 'light' ? '#10082845' : '#10082080';
   return (
     <motion.div
-      id="backdrop"
       onClick={onClick}
       data-overlay
       {...props}
