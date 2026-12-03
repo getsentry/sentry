@@ -105,10 +105,14 @@ how they render yet.
 ## shadcn/ui theme
 
 The repository root `registry.json` makes getsentry/sentry a shadcn GitHub
-registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css` into
-Tailwind's `base` layer so utilities still override it, and points the CSS variables that stock shadcn/ui components read at `--scraps-*`
-variables. It also adds `success`, `warning`, and `promotion` colors, Scraps
-radii, and the Rubik and Roboto Mono font stacks.
+registry. Its `scraps` item is tokens only: it installs `@sentry/scraps`,
+imports `fonts.css` and `variables.css` (not `theme.css` and its reset) into
+Tailwind's `base` layer so utilities still override them, and points the CSS
+variables that stock shadcn/ui components read at plain `--scraps-*` palette
+colors, so shadcn components keep their own look. Borders use the translucent
+`border.transparent.neutral.muted`, like shadcn's default border. It also adds
+`success`, `warning`, and `promotion` colors, Scraps radii, and the Rubik and
+Roboto Mono font stacks.
 
 ```sh
 pnpm dlx shadcn@latest add getsentry/sentry/scraps
@@ -127,7 +131,7 @@ works unchanged.
 pnpm dlx shadcn@latest add getsentry/sentry/scraps/theme-provider
 ```
 
-The theme loads the bundled Rubik and Roboto Mono fonts through `theme.css`.
+The theme loads the bundled Rubik and Roboto Mono fonts through `fonts.css`.
 
 [registry.json](./registry.json) is generated from `themeVariables`, and a test
 fails when it is stale or names a variable that theme.css doesn't declare.

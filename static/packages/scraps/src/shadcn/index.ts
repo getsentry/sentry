@@ -6,7 +6,10 @@ import {baseTheme, themeVariables} from '@sentry/scraps/theme';
  */
 function colors() {
   const {background, border, content, dataviz, focus} = themeVariables.tokens;
-  const button = themeVariables.tokens.interactive.chonky.embossed;
+  // Plain palette colors, not the Scraps button tokens, so shadcn components
+  // keep their own look. A translucent neutral border reads like shadcn's
+  // default; `border.primary` is near black in dark mode and looks heavy.
+  const subtleBorder = border.transparent.neutral.muted;
 
   return {
     background: background.primary,
@@ -15,43 +18,43 @@ function colors() {
     'card-foreground': content.primary,
     popover: background.overlay,
     'popover-foreground': content.primary,
-    primary: button.accent.background,
-    'primary-foreground': button.accent.content,
+    primary: background.accent.vibrant,
+    'primary-foreground': content.onVibrant.light,
     secondary: background.tertiary,
     'secondary-foreground': content.primary,
     muted: background.secondary,
     'muted-foreground': content.secondary,
     accent: background.tertiary,
     'accent-foreground': content.primary,
-    destructive: button.danger.background,
-    'destructive-foreground': button.danger.content,
-    border: border.primary,
-    input: border.primary,
+    destructive: background.danger.vibrant,
+    'destructive-foreground': content.onVibrant.light,
+    border: subtleBorder,
+    input: subtleBorder,
     ring: focus.default,
     ...Object.fromEntries(
       dataviz.categorical[4].map((color, index) => [`chart-${index + 1}`, color])
     ),
     sidebar: background.secondary,
     'sidebar-foreground': content.primary,
-    'sidebar-primary': button.accent.background,
-    'sidebar-primary-foreground': button.accent.content,
+    'sidebar-primary': background.accent.vibrant,
+    'sidebar-primary-foreground': content.onVibrant.light,
     'sidebar-accent': background.tertiary,
     'sidebar-accent-foreground': content.primary,
-    'sidebar-border': border.primary,
+    'sidebar-border': subtleBorder,
     'sidebar-ring': focus.default,
-    success: button.success.background,
-    'success-foreground': button.success.content,
-    warning: button.warning.background,
-    'warning-foreground': button.warning.content,
-    promotion: button.promotion.background,
-    'promotion-foreground': button.promotion.content,
+    success: background.success.vibrant,
+    'success-foreground': content.onVibrant.dark,
+    warning: background.warning.vibrant,
+    'warning-foreground': content.onVibrant.dark,
+    promotion: background.promotion.vibrant,
+    'promotion-foreground': content.onVibrant.dark,
   };
 }
 
 /**
  * Builds the shadcn registry in `static/packages/scraps/registry.json`, which
  * the repository's root `registry.json` includes. Its `scraps` item installs
- * `@sentry/scraps`, imports `theme.css`, and points shadcn's variables at the
+ * `@sentry/scraps`, imports its fonts and variables, and points shadcn's variables at the
  * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
  * colors for shadcn and Scraps components alike.
  */
@@ -69,12 +72,17 @@ export function generateShadcnRegistry() {
     type: 'registry:theme',
     title: 'Scraps',
     description:
-      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
-    // 0.8.0 is the first release whose `theme.css` loads the fonts.
+      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps.",
+    // 0.8.0 is the first release that ships `fonts.css`.
     dependencies: ['@sentry/scraps@>=0.8.0'],
     // shadcn writes this after `@import "tailwindcss"`, so without `layer(base)`
     // the `scraps` layers would sort above Tailwind's utilities and beat them.
-    css: {'@import "@sentry/scraps/theme.css" layer(base)': {}},
+    // Tokens only: not `theme.css`, whose reset would override shadcn's base
+    // typography.
+    css: {
+      '@import "@sentry/scraps/fonts.css" layer(base)': {},
+      '@import "@sentry/scraps/variables.css" layer(base)': {},
+    },
     cssVars: {
       theme: {
         'font-sans': 'var(--scraps-font-family-sans)',
