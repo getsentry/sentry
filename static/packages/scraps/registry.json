@@ -445,7 +445,7 @@
       "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
       "files": [
         {
-          "path": "src/shadcn/ui/themeProvider.tsx",
+          "path": "src/shadcn/themeProvider.tsx",
           "type": "registry:component",
           "target": "components/theme-provider.tsx"
         }

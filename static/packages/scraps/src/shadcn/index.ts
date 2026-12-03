@@ -55,8 +55,8 @@ function colors() {
  * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
  * colors for shadcn and Scraps components alike.
  *
- * Every other file in `src/shadcn/ui/`, passed in as `uiFiles`, becomes a
- * component item.
+ * Every file in `src/shadcn/ui/`, passed in as `uiFiles`, becomes a component
+ * item.
  */
 export function generateShadcnRegistry(uiFiles: UiFile[]) {
   const shadcnColors = colors();
@@ -106,7 +106,7 @@ export function generateShadcnRegistry(uiFiles: UiFile[]) {
     dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
     files: [
       {
-        path: 'src/shadcn/ui/themeProvider.tsx',
+        path: 'src/shadcn/themeProvider.tsx',
         type: 'registry:component',
         // The path from shadcn's Vite dark mode guide, so its ModeToggle keeps
         // working.
@@ -117,11 +117,7 @@ export function generateShadcnRegistry(uiFiles: UiFile[]) {
 
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [
-      item,
-      ...uiFiles.filter(isComponentFile).map(componentItem),
-      themeProvider,
-    ] as const,
+    items: [item, ...uiFiles.map(componentItem), themeProvider] as const,
   };
 }
 
@@ -129,12 +125,6 @@ interface UiFile {
   /** The file name in `src/shadcn/ui/`. */
   name: string;
   source: string;
-}
-
-const HAND_WRITTEN = ['themeProvider.tsx', 'themeProvider.spec.tsx'];
-
-function isComponentFile({name}: UiFile) {
-  return !HAND_WRITTEN.includes(name);
 }
 
 /**
