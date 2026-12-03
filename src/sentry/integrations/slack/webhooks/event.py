@@ -34,7 +34,10 @@ from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.slack.unfurl.handlers import link_handlers, match_link
 from sentry.integrations.slack.unfurl.types import LinkType, UnfurlableUrl
 from sentry.integrations.slack.views.link_identity import build_linking_url
-from sentry.integrations.slack.work_objects.entities import get_work_object_entities
+from sentry.integrations.slack.work_objects.entities import (
+    get_work_object_details,
+    get_work_object_entities,
+)
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.entrypoints.slack.analytics import SlackSeerAgentConversation
@@ -414,6 +417,43 @@ class SlackEventEndpoint(SlackDMEndpoint):
 
         return True
 
+    def on_entity_details_requested(self, slack_request: SlackEventRequest) -> Response:
+        """Fill the Work Object flexpane a user opened from one of our unfurls."""
+        with MessagingInteractionEvent(
+            interaction_type=MessagingInteractionType.PRESENT_ENTITY_DETAILS,
+            spec=SlackMessagingSpec(),
+        ).capture() as lifecycle:
+            data = slack_request.dm_data
+            trigger_id = data.get("trigger_id")
+            lifecycle.add_extras(
+                {
+                    "integration_id": slack_request.integration.id,
+                    "external_ref": data.get("external_ref"),
+                    "channel_id": slack_request.channel_id,
+                }
+            )
+            if not trigger_id:
+                lifecycle.record_halt(SeerSlackHaltReason.MISSING_EVENT_DATA)
+                return self.respond()
+
+            details = get_work_object_details(
+                integration=slack_request.integration,
+                external_ref=data.get("external_ref"),
+                user=slack_request.get_identity_user(),
+                user_auth_url=build_linking_url(
+                    integration=slack_request.integration,
+                    slack_id=slack_request.user_id,
+                    channel_id=slack_request.channel_id or None,
+                    response_url=None,
+                ),
+            )
+            client = SlackSdkClient(integration_id=slack_request.integration.id)
+            try:
+                client.entity_presentDetails(trigger_id=trigger_id, **details)
+            except SlackApiError as e:
+                lifecycle.record_failure(e)
+        return self.respond()
+
     def _handle_seer_prompt(
         self,
         slack_request: SlackEventRequest,
@@ -662,6 +702,9 @@ class SlackEventEndpoint(SlackDMEndpoint):
         if slack_request.type == "link_shared":
             if self.on_link_shared(request, slack_request):
                 return self.respond()
+
+        if slack_request.type == "entity_details_requested":
+            return self.on_entity_details_requested(slack_request)
 
         if slack_request.type == "app_mention":
             return self.on_app_mention(slack_request)
