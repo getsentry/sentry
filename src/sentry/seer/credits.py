@@ -71,8 +71,8 @@ SEER_OPERATION_ESTIMATES: dict[SeerOperation, Callable[[], int]] = {
     SeerOperation.AUTOFIX_CODE_CHANGES: lambda: 75,
     SeerOperation.AUTOFIX_OPEN_PR: lambda: 15,
     SeerOperation.AUTOFIX_PR_ITERATION: lambda: 90,
-    # TODO(CW-3067): Single-run estimates are guesses until we have real cost data. A run sums root
-    # cause, code changes and open PR; a reply is one more turn on a run with code, like a PR iteration.
+    # TODO(CW-3067): Single-run estimates are guesses until we have real cost data. A run sums
+    # root cause, code changes and open PR; a reply is one more turn, like a PR iteration.
     SeerOperation.AUTOFIX_SINGLE_RUN: lambda: 165,
     SeerOperation.AUTOFIX_SINGLE_RUN_REPLY: lambda: 90,
 }

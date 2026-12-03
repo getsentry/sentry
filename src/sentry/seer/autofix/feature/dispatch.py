@@ -407,9 +407,19 @@ def trigger_autofix_feature(
         if single_run
         else args.stopping_point
     )
+    if single_run:
+        # Only automated runs, which pass the project's stopping point, hand off to the coding
+        # agent. A manual run names none, so Seer writes the fix and follows the project's Open PRs.
+        hand_off = will_hand_off_to_coding_agent(group, args.stopping_point)
+        enable_coding = (
+            stopping_point in _CODING_STOPPING_POINTS and not hand_off and _org_allows_coding(group)
+        )
+    else:
+        hand_off = False
+        enable_coding = args.step in (AutofixStep.CODE_CHANGES, AutofixStep.PR_ITERATION)
     operation = (
         SeerOperation.AUTOFIX_SINGLE_RUN
-        if single_run and stopping_point in _CODING_STOPPING_POINTS
+        if single_run and enable_coding
         else args.step.seer_operation
     )
     try:
@@ -469,12 +479,6 @@ def trigger_autofix_feature(
             user_context=args.user_context,
             should_run_repo_checks=True,
         )
-        # Only automated runs, which pass the project's stopping point, hand off to the coding
-        # agent. A manual run names none, so Seer writes the fix and follows the project's Open PRs.
-        hand_off = will_hand_off_to_coding_agent(group, args.stopping_point)
-        enable_coding = (
-            stopping_point in _CODING_STOPPING_POINTS and not hand_off and _org_allows_coding(group)
-        )
         payload.coding_agent_handoff = hand_off
         open_pr = enable_coding and stopping_point == AutofixStoppingPoint.OPEN_PR
         if open_pr:
@@ -494,9 +498,7 @@ def trigger_autofix_feature(
             stopping_point=(args.stopping_point.value if args.stopping_point is not None else None),
             step_args=args.step_args,
         )
-        enable_coding = args.step in (AutofixStep.CODE_CHANGES, AutofixStep.PR_ITERATION)
         open_pr = False
-        hand_off = False
 
     client = SeerAgentClient(
         organization=group.organization,
