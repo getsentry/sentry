@@ -116,7 +116,9 @@ export function SnapshotStatusChecks() {
       ) : (
         <Container padding="md">
           <Text align="center" variant="muted" italic>
-            {t('Turn on Snapshot Status Checks & Approval to configure failure conditions')}
+            {t(
+              'Turn on Snapshot Status Checks & Approval to configure failure conditions'
+            )}
           </Text>
         </Container>
       )}
