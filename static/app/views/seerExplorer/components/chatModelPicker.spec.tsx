@@ -102,25 +102,6 @@ describe('ChatModelPicker', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('disables the default until its value loads', async () => {
-    render(
-      <ChatModelPicker
-        selection={{model: 'opus-5.5', reasoning_effort: 'high'}}
-        defaultSelection={undefined}
-        followsDefault={false}
-        onChange={jest.fn()}
-        readOnly={false}
-      />
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: /Model: Opus 5.5/}));
-
-    expect(screen.getByRole('option', {name: /Org default/})).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-  });
-
   it('marks the default as chosen while the user follows it', async () => {
     render(
       <ChatModelPicker

@@ -87,8 +87,6 @@ export function ChatModelPicker({
           {
             value: DEFAULT_OPTION,
             label: t('Org default'),
-            // Picking the default needs its value, which loads with the user's picks.
-            disabled: !defaultSelection,
             details: defaultSelection
               ? `${getModelLabel(defaultSelection)} · ${getReasoningEffortLabel(defaultSelection.reasoning_effort)}`
               : undefined,
