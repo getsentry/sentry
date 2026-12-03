@@ -1,10 +1,8 @@
 import {WidgetType} from 'sentry/views/dashboards/types';
 import type {PrebuiltDashboard} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {FRONTEND_OVERVIEW_PREBUILT_CONFIG} from 'sentry/views/dashboards/utils/prebuiltConfigs/frontendOverview/frontendOverview';
 
-import {
-  FRONTEND_OVERVIEW_PREBUILT_CONFIG,
-  FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG,
-} from './frontendOverview';
+import {FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG} from './frontendOverview';
 
 const SCORE_COLUMN = 'performance_score(measurements.score.total)';
 
@@ -35,6 +33,7 @@ describe('FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG', () => {
     expect(wheel?.widgetType).toBe(WidgetType.TRACEMETRICS);
     expect(wheel?.layout).toEqual(wheelOf(FRONTEND_OVERVIEW_PREBUILT_CONFIG)?.layout);
     expect(query.fields).not.toContain(SCORE_COLUMN);
+    expect(query.aggregates).not.toContain(SCORE_COLUMN);
     expect(query.conditions).not.toMatch(/ui\.webvital|ui\.interaction/);
     expect(query.fieldAliases).toHaveLength(query.fields!.length);
     expect(table?.tableWidths).toHaveLength(query.fields!.length);
