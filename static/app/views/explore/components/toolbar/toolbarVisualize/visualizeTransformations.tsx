@@ -4,6 +4,7 @@ import {IconSettings} from '@sentry/icons/settings';
 
 import {Button} from '@sentry/scraps/button';
 import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
+import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
@@ -82,6 +83,26 @@ const SMOOTH_OPTIONS = [
     ),
   },
 ] satisfies Array<SelectOption<SmoothMethod>>;
+const WINDOW_SETTINGS = {
+  sma: {
+    label: t('Window Size'),
+    description: t(
+      'A window of 3 averages values in the current time bucket and the two before it. Larger windows smooth out more variation.'
+    ),
+  },
+  ema: {
+    label: t('Window Size'),
+    description: t(
+      'A larger window gives each new value less weight. This setting applies when Smoothing Weight is Auto.'
+    ),
+  },
+  asap: {
+    label: t('Max Window Size'),
+    description: t(
+      'The largest number of time buckets that ASAP can average. Auto uses one fifth of each stretch of data without gaps, rounded down.'
+    ),
+  },
+} satisfies Record<SmoothMethod, {description: string; label: string}>;
 const WINDOW_OPTIONS = Array.from({length: 10}, (_, index) => ({
   value: index + 1,
   label: String(index + 1),
@@ -500,8 +521,7 @@ function SmoothingSettings({
     traceItemDataset,
     transformation_index: index,
   };
-  const windowLabel =
-    transformation.method === 'asap' ? t('Max Window Size') : t('Window Size');
+  const windowSetting = WINDOW_SETTINGS[transformation.method];
   return (
     <Flex gap="md" wrap="wrap">
       <Flex
@@ -509,9 +529,12 @@ function SmoothingSettings({
         align={layout === 'inline' ? 'center' : 'stretch'}
         gap="xs"
       >
-        <Text size="sm" wrap="nowrap">
-          {windowLabel}
-        </Text>
+        <Flex align="center" gap="xs">
+          <Text size="sm" wrap="nowrap">
+            {windowSetting.label}
+          </Text>
+          <InfoTip size="xs" title={windowSetting.description} />
+        </Flex>
         <CompactSelect
           size={size}
           options={WINDOW_OPTIONS}
@@ -522,7 +545,7 @@ function SmoothingSettings({
             transformation.method === 'ema' && transformation.factor !== undefined
           }
           trigger={props => (
-            <OverlayTrigger.Button {...props} aria-label={windowLabel}>
+            <OverlayTrigger.Button {...props} aria-label={windowSetting.label}>
               {transformation.window === undefined ? t('Auto') : props.children}
             </OverlayTrigger.Button>
           )}
@@ -550,9 +573,17 @@ function SmoothingSettings({
           align={layout === 'inline' ? 'center' : 'stretch'}
           gap="xs"
         >
-          <Text size="sm" wrap="nowrap">
-            {t('Smoothing Weight')}
-          </Text>
+          <Flex align="center" gap="xs">
+            <Text size="sm" wrap="nowrap">
+              {t('Smoothing Weight')}
+            </Text>
+            <InfoTip
+              size="xs"
+              title={t(
+                'The share of each new average that comes from the current value. Auto uses Window Size to set the weight.'
+              )}
+            />
+          </Flex>
           <CompactSelect
             size={size}
             options={FACTOR_OPTIONS}

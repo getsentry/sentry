@@ -51,12 +51,25 @@ describe('VisualizeTransformations', () => {
     );
   });
 
-  it('explains the selected smoothing method', async () => {
+  it('explains the selected method and its settings', async () => {
     render(<Example initial={['smooth(ema,4,0.75)']} />, {organization});
 
     await userEvent.hover(screen.getByRole('button', {name: 'Smoothing method'}));
     expect(
       await screen.findByText(/blends each new value with the previous average/i)
+    ).toBeVisible();
+    await userEvent.unhover(screen.getByRole('button', {name: 'Smoothing method'}));
+
+    const [windowTip, weightTip] = screen.getAllByRole('img', {name: 'More information'});
+    await userEvent.hover(windowTip!);
+    expect(
+      await screen.findByText(/applies when smoothing weight is auto/i)
+    ).toBeVisible();
+    await userEvent.unhover(windowTip!);
+
+    await userEvent.hover(weightTip!);
+    expect(
+      await screen.findByText(/auto uses window size to set the weight/i)
     ).toBeVisible();
   });
 
