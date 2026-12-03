@@ -1121,8 +1121,8 @@ describe('Dashboards > WidgetCard', () => {
       ]);
     });
 
-    it('adds Dropped data to the Layers menu with the flag', async () => {
-      MockApiClient.addMockResponse({
+    it('offers only Releases in the Layers menu with the dropped data flag', async () => {
+      const droppedDataRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events-dropped/',
         body: {
           droppedEvents: [OutcomeRowFixture({count: 10})],
@@ -1142,12 +1142,12 @@ describe('Dashboards > WidgetCard', () => {
         ['explore-data-fidelity-annotations', 'dashboards-data-fidelity-annotations']
       );
 
+      await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
       await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
 
-      expect(
-        await screen.findByRole('option', {name: 'Dropped Spans'})
-      ).toBeInTheDocument();
-      expect(screen.getByRole('option', {name: 'Releases'})).toBeInTheDocument();
+      expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+        'Releases',
+      ]);
     });
   });
 });
