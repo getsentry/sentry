@@ -104,7 +104,7 @@ function IntegrationTabs({
   }
 
   return (
-    <Tabs value={activeTab} onChange={onTabChange}>
+    <Tabs aria-label={t('Integration details')} value={activeTab} onChange={onTabChange}>
       {({TabList}) => (
         <TabList>
           {tabs.map(tab => (
@@ -162,13 +162,7 @@ function EmptyConfigurations({action}: {action: React.ReactElement}) {
 }
 
 const DisabledNotice = styled(({reason, ...p}: {reason: React.ReactNode}) => (
-  <div
-    style={{
-      display: 'flex',
-      alignItems: 'center',
-    }}
-    {...p}
-  >
+  <div style={{display: 'flex', alignItems: 'center'}} {...p}>
     <IconCloseCircle />
     <span>{reason}</span>
   </div>

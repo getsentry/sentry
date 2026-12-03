@@ -207,6 +207,7 @@ function removeDuplicateNavCrumbs(
 
 const MISSING_META_ERROR = 'Missing Meta Frame';
 const MISSING_FULL_SNAPSHOT_ERROR = 'Missing Full Snapshot Frame';
+const STRINGIFIED_ARRAYS_ERROR = 'Recording Arrays Serialized As Strings';
 
 export class ReplayReader {
   static factory({
@@ -349,14 +350,8 @@ export class ReplayReader {
       frame => frame.type === EventType.FullSnapshot
     );
     if (firstMeta && firstSnapshot && firstMeta.timestamp > startTimestampMs) {
-      this._sortedRRWebEvents.unshift({
-        ...firstSnapshot,
-        timestamp: startTimestampMs,
-      });
-      this._sortedRRWebEvents.unshift({
-        ...firstMeta,
-        timestamp: startTimestampMs,
-      });
+      this._sortedRRWebEvents.unshift({...firstSnapshot, timestamp: startTimestampMs});
+      this._sortedRRWebEvents.unshift({...firstMeta, timestamp: startTimestampMs});
     }
 
     this._sortedRRWebEvents.push(recordingEndFrame(this._replayRecord));
@@ -470,10 +465,7 @@ export class ReplayReader {
       const updateVideoFrameOffsets = <T extends {offsetMs: number}>(frames: T[]) => {
         const offset = clipStartTimestampMs - this._replayRecord.started_at.getTime();
 
-        return frames.map(frame => ({
-          ...frame,
-          offsetMs: frame.offsetMs - offset,
-        }));
+        return frames.map(frame => ({...frame, offsetMs: frame.offsetMs - offset}));
       };
 
       this._errors = updateVideoFrameOffsets(
@@ -557,6 +549,7 @@ export class ReplayReader {
       this.getRRWebFrames().some(frame => frame.type === EventType.FullSnapshot)
         ? null
         : MISSING_FULL_SNAPSHOT_ERROR,
+      this.getRRWebFrames().some(hasStringifiedArrays) ? STRINGIFIED_ARRAYS_ERROR : null,
     ].filter(defined);
   });
   hasProcessingErrors = () => {
@@ -579,6 +572,9 @@ export class ReplayReader {
     this.processingErrors().includes(MISSING_FULL_SNAPSHOT_ERROR);
 
   isMissingMeta = () => this.processingErrors().includes(MISSING_META_ERROR);
+
+  isRecordingStringified = () =>
+    this.processingErrors().includes(STRINGIFIED_ARRAYS_ERROR);
 
   domQuery = () => {
     if (this._replayerQuery) {
@@ -688,18 +684,13 @@ export class ReplayReader {
                   type: NodeType.Element,
                   id: 2,
                   tagName: 'html',
-                  attributes: {
-                    lang: 'en',
-                  },
+                  attributes: {lang: 'en'},
                   childNodes: [],
                 },
               ],
               id: 0,
             },
-            initialOffset: {
-              top: 0,
-              left: 0,
-            },
+            initialOffset: {top: 0, left: 0},
           },
           timestamp: e.timestamp,
         });
@@ -734,24 +725,11 @@ export class ReplayReader {
               ...e.data,
               adds: e.data.adds.map(add => {
                 if (add.node.type === 3 && add.node.isStyle) {
-                  return {
-                    ...add,
-                    node: {
-                      ...add.node,
-                      textContent: '',
-                    },
-                  };
+                  return {...add, node: {...add.node, textContent: ''}};
                 }
 
                 if (add.node.type === 2 && add.node.tagName === 'style') {
-                  return {
-                    ...add,
-                    node: {
-                      ...add.node,
-                      attributes: {},
-                      childNodes: [],
-                    },
-                  };
+                  return {...add, node: {...add.node, attributes: {}, childNodes: []}};
                 }
 
                 return add;
@@ -970,8 +948,30 @@ function findCanvas(event: RecordingFrame) {
   return false;
 }
 
+/**
+ * Some recordings arrive with their nested rrweb arrays encoded as JSON strings,
+ * likely because a script on the recorded page changes how `JSON.stringify`
+ * serializes arrays.
+ */
+function hasStringifiedArrays(frame: RecordingFrame) {
+  if (frame.type === EventType.FullSnapshot) {
+    const {node} = frame.data;
+    return 'childNodes' in node && typeof node.childNodes === 'string';
+  }
+  if (
+    frame.type === EventType.IncrementalSnapshot &&
+    frame.data.source === IncrementalSource.Mutation
+  ) {
+    return typeof frame.data.adds === 'string' || typeof frame.data.removes === 'string';
+  }
+  return false;
+}
+
 function findCanvasInMutation(event: incrementalSnapshotEvent) {
-  if (event.data.source !== IncrementalSource.Mutation) {
+  if (
+    event.data.source !== IncrementalSource.Mutation ||
+    !Array.isArray(event.data.adds)
+  ) {
     return false;
   }
 
@@ -982,6 +982,11 @@ function findCanvasInMutation(event: incrementalSnapshotEvent) {
 
 // @ts-expect-error TS(7023): 'findCanvasInChildNodes' implicitly has return typ... Remove this comment to see the full error message
 function findCanvasInChildNodes(nodes: serializedNodeWithId[]) {
+  // Malformed recordings can have a non-array `childNodes`, and this runs while
+  // segments are still loading, before processing errors hide the player.
+  if (!Array.isArray(nodes)) {
+    return false;
+  }
   return nodes.find(
     node =>
       node.type === 2 &&

@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {Suspense, use, useEffect, useState, type ReactNode} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
@@ -12,6 +12,7 @@ import {
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {
   LLMContextProvider,
@@ -35,7 +36,10 @@ const ISSUE_FALLBACK_SUGGESTIONS = [
 
 const IssueDetailNode = registerLLMContext(
   'issue-detail',
-  ({children}: {children?: ReactNode}) => children
+  ({children}: {children?: ReactNode}) => {
+    useLLMContext({shortId: 'ISSUE'});
+    return children;
+  }
 );
 
 function IssueDetailPage({children}: {children?: ReactNode}) {
@@ -68,21 +72,13 @@ function makeSlowIssueDetailPage(loadAfterMs: number) {
 }
 
 describe('useChatSuggestions', () => {
-  const organization = OrganizationFixture({
-    features: ['seer-chat-suggestions'],
-  });
+  const organization = OrganizationFixture({features: ['seer-chat-suggestions']});
   const url = `/organizations/${organization.slug}/seer/chat-suggestions/`;
   const issuePageRouterConfig = {
-    location: {
-      pathname: `/organizations/${organization.slug}/issues/1/`,
-    },
+    location: {pathname: `/organizations/${organization.slug}/issues/1/`},
     route: '/organizations/:orgId/',
     children: [
-      {
-        path: 'issues/:groupId/',
-        element: null,
-        handle: {path: '/issues/:groupId/'},
-      },
+      {path: 'issues/:groupId/', element: null, handle: {path: '/issues/:groupId/'}},
     ],
   };
 
@@ -92,18 +88,11 @@ describe('useChatSuggestions', () => {
   });
 
   it('returns legacy suggestions when the flag is off', () => {
-    const request = MockApiClient.addMockResponse({
-      url,
-      method: 'POST',
-      body: {},
-    });
+    const request = MockApiClient.addMockResponse({url, method: 'POST', body: {}});
 
     const {result} = renderHookWithProviders(
       () => useChatSuggestions({enabled: true, allowStructuredContext: false}),
-      {
-        organization: OrganizationFixture(),
-        additionalWrapper: LLMContextProvider,
-      }
+      {organization: OrganizationFixture(), additionalWrapper: LLMContextProvider}
     );
 
     expect(result.current).toEqual({
@@ -112,20 +101,14 @@ describe('useChatSuggestions', () => {
       suggestions: [
         {text: 'Which of my open issues are getting worse, not better?'},
         {text: 'What are my slowest DB queries?'},
-        {
-          text: "Walk me through what's on my screen and what I can focus on next.",
-        },
+        {text: "Walk me through what's on my screen and what I can focus on next."},
       ],
     });
     expect(request).not.toHaveBeenCalled();
   });
 
   it('does not generate suggestions when disabled', () => {
-    const request = MockApiClient.addMockResponse({
-      url,
-      method: 'POST',
-      body: {},
-    });
+    const request = MockApiClient.addMockResponse({url, method: 'POST', body: {}});
 
     renderHookWithProviders(
       () => useChatSuggestions({enabled: false, allowStructuredContext: false}),
@@ -137,10 +120,7 @@ describe('useChatSuggestions', () => {
 
   it('returns generated suggestions when the request succeeds', async () => {
     const suggestions = [
-      {
-        text: 'Which of these issues started after the last release?',
-        kind: 'question',
-      },
+      {text: 'Which of these issues started after the last release?', kind: 'question'},
       {
         text: 'Email me when this issue regresses',
         kind: 'action',
@@ -160,11 +140,7 @@ describe('useChatSuggestions', () => {
 
     expect(result.current).toEqual({isLoading: true});
     await waitFor(() =>
-      expect(result.current).toEqual({
-        isLoading: false,
-        source: 'generated',
-        suggestions,
-      })
+      expect(result.current).toEqual({isLoading: false, source: 'generated', suggestions})
     );
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith(
@@ -181,11 +157,7 @@ describe('useChatSuggestions', () => {
   });
 
   it('returns fallback suggestions when the response is empty', async () => {
-    MockApiClient.addMockResponse({
-      url,
-      method: 'POST',
-      body: {suggestions: []},
-    });
+    MockApiClient.addMockResponse({url, method: 'POST', body: {suggestions: []}});
 
     const {result} = renderHookWithProviders(
       () => useChatSuggestions({enabled: true, allowStructuredContext: false}),
@@ -219,6 +191,67 @@ describe('useChatSuggestions', () => {
         isLoading: false,
         source: 'fallback',
         suggestions: DEFAULT_FALLBACK_SUGGESTIONS,
+      })
+    );
+  });
+
+  it('waits for the issue list context after the project selection changes', async () => {
+    const projectReady = Promise.withResolvers<void>();
+    const ProjectIssueList = registerLLMContext('issue-list', () => {
+      const {selection} = usePageFilters();
+      const projectId = selection.projects[0];
+      if (projectId === 2) {
+        use(projectReady.promise);
+      }
+      useLLMContext({shortId: `PROJECT-${projectId}`});
+      return null;
+    });
+    const request = MockApiClient.addMockResponse({
+      url,
+      method: 'POST',
+      body: {suggestions: [{text: 'Generated'}]},
+    });
+    const {result} = renderHookWithProviders(
+      () => useChatSuggestions({enabled: true, allowStructuredContext: true}),
+      {
+        organization,
+        initialRouterConfig: {
+          ...issuePageRouterConfig,
+          location: {pathname: `/organizations/${organization.slug}/issues/`},
+          children: [{path: 'issues/', element: null, handle: {path: '/issues/'}}],
+        },
+        additionalWrapper: ({children}) => (
+          <LLMContextProvider>
+            {children}
+            <Suspense fallback={null}>
+              <ProjectIssueList />
+            </Suspense>
+          </LLMContextProvider>
+        ),
+      }
+    );
+
+    await waitFor(() => expect(result.current).toMatchObject({source: 'generated'}));
+    expect(request).toHaveBeenCalledTimes(1);
+
+    await act(() => {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [2]}));
+      return Promise.resolve();
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+
+    await act(() => {
+      projectReady.resolve();
+      return projectReady.promise;
+    });
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request).toHaveBeenLastCalledWith(
+      url,
+      expect.objectContaining({
+        data: expect.objectContaining({
+          project_ids: [2],
+          page_context: expect.stringContaining('PROJECT-2'),
+        }),
       })
     );
   });
@@ -331,11 +364,7 @@ describe('useChatSuggestions', () => {
   });
 
   it('returns issue fallback suggestions when on an issue page', async () => {
-    MockApiClient.addMockResponse({
-      url,
-      method: 'POST',
-      body: {suggestions: []},
-    });
+    MockApiClient.addMockResponse({url, method: 'POST', body: {suggestions: []}});
 
     const {result} = renderHookWithProviders(
       () => useChatSuggestions({enabled: true, allowStructuredContext: false}),
@@ -501,11 +530,7 @@ describe('useChatSuggestions', () => {
     async ({selected, projects, expected}) => {
       ProjectsStore.loadInitialData(projects);
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: selected}));
-      MockApiClient.addMockResponse({
-        url,
-        method: 'POST',
-        body: {suggestions: []},
-      });
+      MockApiClient.addMockResponse({url, method: 'POST', body: {suggestions: []}});
 
       const {result} = renderHookWithProviders(
         () => useChatSuggestions({enabled: true, allowStructuredContext: false}),

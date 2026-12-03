@@ -117,11 +117,7 @@ const EAP_AGGREGATIONS = ALLOWED_EXPLORE_VISUALIZE_AGGREGATES.reduce(
     ) {
       acc[aggregate] = AGGREGATIONS[aggregate];
     } else if (NO_ARGUMENT_SPAN_AGGREGATES.includes(aggregate)) {
-      acc[aggregate] = {
-        isSortable: true,
-        outputType: null,
-        parameters: [],
-      };
+      acc[aggregate] = {isSortable: true, outputType: null, parameters: []};
     } else {
       acc[aggregate] = {
         isSortable: true,
@@ -390,6 +386,12 @@ function renderTransactionAsLinkable(data: EventData, baggage: RenderFunctionBag
   if (data[SpanFields.REQUEST_METHOD]) {
     filters.addFilterValue('request.method', data[SpanFields.REQUEST_METHOD]);
   }
+  if (data[SpanFields.HTTP_REQUEST_METHOD]) {
+    filters.addFilterValue(
+      SpanFields.HTTP_REQUEST_METHOD,
+      data[SpanFields.HTTP_REQUEST_METHOD]
+    );
+  }
 
   const target = transactionSummaryRouteWithQuery({
     organization,
@@ -434,10 +436,7 @@ function renderInternalErrorCount(
     errorQuery.addStringFilter('span.status:[internal_error,error]');
     const widgetWithErrorFilter: Widget = {
       ...widget,
-      queries: widget.queries.map(q => ({
-        ...q,
-        conditions: errorQuery.formatString(),
-      })),
+      queries: widget.queries.map(q => ({...q, conditions: errorQuery.formatString()})),
     };
 
     const selectedQueryIndex = 0;

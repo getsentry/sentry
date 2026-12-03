@@ -16,11 +16,11 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {AnnotatedText} from 'sentry/components/events/meta/annotatedText';
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {StrictClick} from 'sentry/components/strictClick';
 import {SLOW_TOOLTIP_DELAY} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
-import type {ImageWithCombinedStatus} from 'sentry/types/debugImage';
+import type {Image} from 'sentry/types/debugImage';
 import type {Event, Frame} from 'sentry/types/event';
 import type {SentryAppSchemaStacktraceLink} from 'sentry/types/integrations';
 import type {PlatformKey} from 'sentry/types/platform';
@@ -57,7 +57,7 @@ type Props = {
   frame: Frame;
   frameMeta: Record<any, any>;
   hiddenFrameCount: number | undefined;
-  image: ImageWithCombinedStatus;
+  image: Image | null;
   isFirstInAppFrame: boolean;
   /**
    * Is the stack trace being previewed in a hovercard?
@@ -195,17 +195,11 @@ export function NativeFrame({
 
   function getFunctionName() {
     if (functionNameHiddenDetails && fullFunctionName && frame.rawFunction) {
-      return {
-        value: frame.rawFunction,
-        meta: frameMeta?.rawFunction?.[''],
-      };
+      return {value: frame.rawFunction, meta: frameMeta?.rawFunction?.['']};
     }
 
     if (frame.function) {
-      return {
-        value: frame.function,
-        meta: frameMeta?.function?.[''],
-      };
+      return {value: frame.function, meta: frameMeta?.function?.['']};
     }
 
     return;
@@ -294,10 +288,7 @@ export function NativeFrame({
         >
           {expandable ? <InteractionStateLayer /> : null}
           <Container
-            row={{
-              zero: hiddenFrameCount ? '1 / 5' : '1 / 4',
-              xl: '1',
-            }}
+            row={{zero: hiddenFrameCount ? '1 / 5' : '1 / 4', xl: '1'}}
             width="14px"
           >
             {status === 'error' ? (
@@ -375,10 +366,7 @@ export function NativeFrame({
           </Flex>
           <Container
             alignSelf="center"
-            column={{
-              zero: '2 / 5',
-              xl: '4',
-            }}
+            column={{zero: '2 / 5', xl: '4'}}
             minWidth="0"
             row={{zero: '3', xl: '1'}}
           >
@@ -422,10 +410,7 @@ export function NativeFrame({
           </Container>
           {hiddenFrameCount ? (
             <Flex
-              column={{
-                zero: '2 / 4',
-                xl: '6',
-              }}
+              column={{zero: '2 / 4', xl: '6'}}
               justify="end"
               minWidth="0"
               row={{zero: '4', xl: '1'}}
@@ -451,15 +436,7 @@ export function NativeFrame({
               </Button>
             </Flex>
           ) : null}
-          <Flex
-            align="center"
-            column={{
-              zero: '3',
-              xl: '7',
-            }}
-            gap="sm"
-            justify="end"
-          >
+          <Flex align="center" column={{zero: '3', xl: '7'}} gap="sm" justify="end">
             {showStacktraceLink && (
               <ErrorBoundary>
                 <StacktraceLink

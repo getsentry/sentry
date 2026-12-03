@@ -84,11 +84,7 @@ export function RelocationOnboarding() {
   const [publicKeysState, setPublicKeysState] = useState(LoadingState.FETCHING);
   const [relocationState, setRelocationState] = useSessionStorage(
     'relocationOnboarding',
-    {
-      orgSlugs: '',
-      localityName: '',
-      promoCode: '',
-    }
+    {orgSlugs: '', localityName: '', promoCode: ''}
   );
   const localityOptions = getSignupLocalities();
 
@@ -96,10 +92,7 @@ export function RelocationOnboarding() {
     setExistingRelocationState(LoadingState.FETCHING);
     return Promise.all(
       localityOptions.map(option => {
-        return api.requestPromise('/relocations/', {
-          method: 'GET',
-          host: option.url,
-        });
+        return api.requestPromise('/relocations/', {method: 'GET', host: option.url});
       })
     )
       .then(responses => {
@@ -144,18 +137,16 @@ export function RelocationOnboarding() {
       });
   }, [api, navigate, localityOptions, relocationState, stepId]);
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchExistingRelocation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const fetchPublicKeys = useCallback(() => {
     setPublicKeysState(LoadingState.FETCHING);
     return Promise.all(
       localityOptions.map(option =>
-        api.requestPromise('/publickeys/relocations/', {
-          method: 'GET',
-          host: option.url,
-        })
+        api.requestPromise('/publickeys/relocations/', {method: 'GET', host: option.url})
       )
     )
       .then(responses => {
@@ -175,8 +166,9 @@ export function RelocationOnboarding() {
       });
   }, [api, localityOptions]);
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchPublicKeys();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   // Called onExitComplete
@@ -214,8 +206,7 @@ export function RelocationOnboarding() {
               numSteps={onboardingSteps.length}
               currentStepIndex={stepIndex}
               onClick={i => {
-                // @ts-expect-error TS(2538): Type 'MouseEvent<HTMLDivElement, MouseEvent>' cann... Remove this comment to see the full error message
-                goToStep(onboardingSteps[i]);
+                goToStep(onboardingSteps[i]!);
               }}
             />
           </Container>
@@ -233,9 +224,7 @@ export function RelocationOnboarding() {
           visible: {
             opacity: 1,
             transition: {delay: 1},
-            transitionEnd: {
-              visibility: 'visible',
-            },
+            transitionEnd: {visibility: 'visible'},
           },
         }}
       >
@@ -382,9 +371,7 @@ const OnboardingStep = styled((props: React.ComponentProps<typeof motion.div>) =
     animate="animate"
     exit="exit"
     variants={{animate: {}}}
-    transition={{
-      staggerChildren: 0.2,
-    }}
+    transition={{staggerChildren: 0.2}}
     {...props}
   />
 ))`

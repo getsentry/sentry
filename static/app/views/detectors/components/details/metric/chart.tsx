@@ -62,10 +62,7 @@ function shiftSeriesToBucketEnd(seriesList: Series[], intervalSeconds: number): 
   const offsetMs = intervalSeconds * 1000;
   return seriesList.map(s => ({
     ...s,
-    data: s.data.map(point => ({
-      ...point,
-      name: (point.name as number) + offsetMs,
-    })),
+    data: s.data.map(point => ({...point, name: (point.name as number) + offsetMs})),
   }));
 }
 
@@ -91,6 +88,7 @@ interface UseMetricDetectorChartProps {
    * Called when clicking an open period's marker or anywhere within its time range.
    */
   onOpenPeriodClick?: (openPeriod: GroupOpenPeriod) => void;
+  onZoom?: (range: {end: number; start: number}) => void;
   start?: string | null;
   statsPeriod?: string | null;
 }
@@ -157,12 +155,7 @@ type UseMetricDetectorChartResult =
       isLoading: false;
     }
   | {chartProps: null; error: null; isAnomalyThresholdCutOff: false; isLoading: true}
-  | {
-      chartProps: null;
-      error: Error;
-      isAnomalyThresholdCutOff: false;
-      isLoading: false;
-    };
+  | {chartProps: null; error: Error; isAnomalyThresholdCutOff: false; isLoading: false};
 
 export function useMetricDetectorChart({
   statsPeriod,
@@ -173,6 +166,7 @@ export function useMetricDetectorChart({
   openPeriods,
   highlightedOpenPeriodId,
   onOpenPeriodClick,
+  onZoom,
   height = CHART_HEIGHT,
 }: UseMetricDetectorChartProps): UseMetricDetectorChartResult {
   const detectionType = detector.config.detectionType;
@@ -255,10 +249,7 @@ export function useMetricDetectorChart({
     }
 
     return openPeriods.flatMap<IncidentPeriod>(period => [
-      createTriggerIntervalMarkerData({
-        period,
-        intervalMs: snubaQuery.timeWindow * 1000,
-      }),
+      createTriggerIntervalMarkerData({period, intervalMs: snubaQuery.timeWindow * 1000}),
       ...createOpenPeriodMarkerData({chartEndTimestampMs, period}),
     ]);
   }, [chartSeries, end, openPeriods, snubaQuery.timeWindow]);
@@ -285,9 +276,7 @@ export function useMetricDetectorChart({
     onClick: handleIncidentMarkerClick,
   });
 
-  const chartZoomProps = useChartZoom({
-    usePageDate: true,
-  });
+  const chartZoomProps = useChartZoom({usePageDate: true, onZoom});
 
   const {maxValue, minValue} = useDetectorChartAxisBounds({
     series,
@@ -494,21 +483,11 @@ export function useMetricDetectorChart({
   ]);
 
   if (chartProps) {
-    return {
-      chartProps,
-      error: null,
-      isAnomalyThresholdCutOff,
-      isLoading: false,
-    };
+    return {chartProps, error: null, isAnomalyThresholdCutOff, isLoading: false};
   }
 
   if (error) {
-    return {
-      chartProps: null,
-      error,
-      isAnomalyThresholdCutOff: false,
-      isLoading: false,
-    };
+    return {chartProps: null, error, isAnomalyThresholdCutOff: false, isLoading: false};
   }
 
   return {
@@ -579,7 +558,7 @@ function ChartContainer({
   overflow?: 'hidden';
 }) {
   return (
-    <Container border="muted" radius="md" overflow={overflow}>
+    <Container borderColor="secondary" radius="md" overflow={overflow}>
       {children}
     </Container>
   );
@@ -597,7 +576,7 @@ function ChartFooter({
   isAnomalyThresholdCutOff?: boolean;
 }) {
   return (
-    <Flex justify="between" align="center" padding="lg" borderTop="muted">
+    <Flex justify="between" align="center" padding="lg" borderTopColor="secondary">
       {isAnomalyThresholdCutOff ? (
         <Flex align="center" gap="xs">
           <IconInfo size="xs" variant="muted" />

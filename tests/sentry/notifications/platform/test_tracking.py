@@ -218,6 +218,19 @@ class RecordEngagementTest(TestCase):
         ("https://acme.sentry.io/issues/1/?seerDrawer=true", NotificationLink.ISSUE_WITH_SEER),
         ("https://acme.sentry.io/issues/inbox/?project=2&preview=1", NotificationLink.ISSUE),
         ("https://sentry.io/organizations/acme/issues/?project=2", NotificationLink.ISSUE_LIST),
+        (
+            "https://sentry.io/organizations/acme/feedback/?feedbackSlug=backend%3A1&project=2",
+            NotificationLink.FEEDBACK,
+        ),
+        ("https://acme.sentry.io/feedback/?feedbackSlug=backend%3A1", NotificationLink.FEEDBACK),
+        (
+            "https://sentry.io/organizations/acme/issues/feedback/?feedbackSlug=backend%3A1&project=2",
+            NotificationLink.FEEDBACK,
+        ),
+        (
+            "https://acme.sentry.io/issues/feedback/?feedbackSlug=backend%3A1",
+            NotificationLink.FEEDBACK,
+        ),
         ("https://acme.sentry.io/monitors/alerts/3/", NotificationLink.ALERT),
         ("https://acme.sentry.io/monitors/3/", NotificationLink.ALERT),
         ("https://acme.sentry.io/alerts/rules/details/3/", NotificationLink.ALERT),
@@ -239,8 +252,17 @@ class RecordEngagementTest(TestCase):
             NotificationLink.SEER_AGENT_RUN,
         ),
         (
+            "https://sentry.io/organizations/org-slug/seer/automations/42/runs/",
+            NotificationLink.SEER_AUTOMATION_RUNS,
+        ),
+        (
             "https://acme.sentry.io/seer/investigations/1/",
             NotificationLink.INVESTIGATION,
+        ),
+        ("https://acme.sentry.io/inbox/issue/1/", NotificationLink.INBOX_ITEM),
+        (
+            "https://sentry.io/organizations/acme/inbox/notebook/1/?referrer=activity-assigned-email",
+            NotificationLink.INBOX_ITEM,
         ),
     ],
 )

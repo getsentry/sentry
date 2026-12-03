@@ -40,9 +40,7 @@ describe('IssuesSecondaryNavigation', () => {
   }
 
   it('shows the inbox count for Seer progress sections assigned or suggested to the user or their teams', async () => {
-    const request = mockInboxCount({
-      [inboxCountQuery]: 12,
-    });
+    const request = mockInboxCount({[inboxCountQuery]: 12});
 
     renderNavigation();
 
@@ -62,22 +60,23 @@ describe('IssuesSecondaryNavigation', () => {
   });
 
   it('caps the count at 99+ since the endpoint stops counting at 100', async () => {
-    mockInboxCount({
-      [inboxCountQuery]: 100,
-    });
+    mockInboxCount({[inboxCountQuery]: 100});
 
     renderNavigation();
 
     expect(await screen.findByText('99+')).toBeInTheDocument();
   });
 
-  it('does not render Inbox or request its count without the inbox feature', async () => {
+  it.each([
+    {when: 'the issue inbox is disabled', features: ['seat-based-seer-enabled']},
+    {
+      when: 'the universal inbox is enabled',
+      features: [...organization.features, 'universal-inbox'],
+    },
+  ])('hides Inbox and skips its count when $when', async ({features}) => {
     const request = mockInboxCount({});
-    const organizationWithoutAutofix = OrganizationFixture({
-      features: ['seat-based-seer-enabled'],
-    });
 
-    renderNavigation(organizationWithoutAutofix);
+    renderNavigation(OrganizationFixture({features}));
 
     expect(await screen.findByRole('link', {name: 'Feed'})).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: /Inbox/})).not.toBeInTheDocument();

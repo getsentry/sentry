@@ -29,9 +29,7 @@ import {useReleaseMenuItems} from './useReleaseMenuItems';
 
 const releaseFeedbackOptions = {
   messagePlaceholder: t('How can we improve the Releases experience?'),
-  tags: {
-    'feedback.source': 'release-detail',
-  },
+  tags: {'feedback.source': 'release-detail'},
 };
 
 type Props = {
@@ -57,7 +55,7 @@ export function ReleaseHeader({
 
   const menuItems = useReleaseMenuItems({
     organization,
-    projectSlug: project.slug,
+    project,
     refetchData,
     release,
     releaseMeta,
@@ -239,7 +237,11 @@ export function ReleaseHeader({
       <TopBar.Slot name="feedback" feedbackOptions={releaseFeedbackOptions} />
       <Stack column="1 / -1">
         {tabsRootProps => (
-          <LinkTabs value={getActiveTabTo()} {...tabsRootProps}>
+          <LinkTabs
+            aria-label={t('Release details')}
+            value={getActiveTabTo()}
+            {...tabsRootProps}
+          >
             {({TabList}) => (
               <TabList>
                 {tabs.map(tab => (

@@ -2,11 +2,13 @@ from enum import StrEnum
 from typing import Any, Literal, Protocol, TypedDict
 
 from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.issues.action_log.types import ActionSource
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.utils import CodingAgentProviderType
+from sentry.seer.credits import SeerCreditDenialReason
 from sentry.sentry_apps.event_types import SentryAppEventType
 
 
@@ -48,10 +50,13 @@ class SeerAutofixEntrypoint[CachePayloadT](Protocol):
         """
         ...
 
-    def on_trigger_autofix_out_of_credits(self, *, started: bool) -> None:
+    def on_trigger_autofix_out_of_credits(
+        self, *, started: bool, denial_reason: SeerCreditDenialReason | None
+    ) -> None:
         """
         Called when the organization doesn't have enough Seer credits for the requested step.
         `started` is False when the run itself was refused, True when a later step of a run was.
+        `denial_reason` tells a daily usage limit apart from running out of credits.
 
         Example Usage: Sending a message with a link to add credits, etc.
         """
@@ -170,6 +175,8 @@ class SeerInvestigationEntrypoint[CachePayloadT](Protocol):
     """
 
     key: SeerEntrypointKey
+    # Recorded as the source of the start on the issue's action log.
+    action_source: ActionSource
 
     @staticmethod
     def has_access(organization: Organization) -> bool:

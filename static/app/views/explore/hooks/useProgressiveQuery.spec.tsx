@@ -1,7 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
-import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {defined} from 'sentry/utils/defined';
@@ -32,35 +32,25 @@ function useMockHookImpl({
     enabled,
   });
 
-  return {
-    result,
-  };
+  return {result};
 }
 
 describe('useProgressiveQuery', () => {
   describe('normal sampling mode', () => {
     let mockNormalRequestUrl: jest.Mock;
     beforeEach(() => {
-      mockNormalRequestUrl = MockApiClient.addMockResponse({
-        url: '/test',
-        body: 'test',
-      });
+      mockNormalRequestUrl = MockApiClient.addMockResponse({url: '/test', body: 'test'});
 
       PageFiltersStore.onInitializeUrlState(
         PageFiltersFixture({
-          datetime: {
-            period: '14d',
-            start: null,
-            end: null,
-            utc: false,
-          },
+          datetime: {period: '14d', start: null, end: null, utc: false},
           projects: [2],
         })
       );
     });
 
     afterEach(() => {
-      PageFiltersStore.reset();
+      act(() => PageFiltersStore.reset());
     });
 
     it('takes in a callback that determines if we can trigger the high accuracy request', async () => {
@@ -211,11 +201,7 @@ const getMockResponse = ({
   data: [[1745371800, [{count: 0}]]],
   meta: {
     dataScanned: dataScanned ?? 'full',
-    accuracy: {
-      confidence: [],
-      sampleCount: [],
-      samplingRate: [],
-    },
+    accuracy: {confidence: [], sampleCount: [], samplingRate: []},
     fields: fields ?? {},
   },
 });

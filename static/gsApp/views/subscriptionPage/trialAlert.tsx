@@ -15,10 +15,7 @@ import {getTrialDaysLeft, isTrial} from 'getsentry/utils/billing';
 import {TrialBadge} from './trial/badge';
 import {ButtonWrapper, SubscriptionBody} from './styles';
 
-type Props = {
-  organization: Organization;
-  subscription: Subscription;
-};
+type Props = {organization: Organization; subscription: Subscription};
 
 export function TrialAlert({organization, subscription}: Props) {
   if (!isTrial(subscription)) {
@@ -42,7 +39,7 @@ export function TrialAlert({organization, subscription}: Props) {
     <Container
       data-test-id="trial-alert"
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
     >
       <SubscriptionBody>

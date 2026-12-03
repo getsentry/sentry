@@ -186,7 +186,7 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
   const shortInterval = utils.getShortInterval(activePlan.billingInterval);
 
   return (
-    <Stack gap="2xl" padding="xl" borderTop="primary">
+    <Stack gap="2xl" padding="xl" borderTopColor="primary">
       <Stack gap="md" data-test-id="summary-item-plan">
         <ItemWithPrice
           item={tct('[name] Plan', {name: activePlan.name})}
@@ -212,9 +212,7 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
                     buckets: activePlan.planCategories[category],
                   });
             const price = eventBucket ? eventBucket.price : 0;
-            const formattedPrice = displayPrice({
-              cents: price,
-            });
+            const formattedPrice = displayPrice({cents: price});
             const formattedReserved = formatReservedWithUnits(reserved, category);
             const hasPaygForCategory =
               formData.onDemandBudget?.budgetMode === OnDemandBudgetMode.PER_CATEGORY
@@ -311,20 +309,14 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
               data-test-id={`summary-item-product-${apiName}`}
             >
               <ItemWithPrice
-                item={toTitleCase(productName, {
-                  allowInnerUpperCase: true,
-                })}
-                price={`${displayPrice({
-                  cents: price,
-                })}/${shortInterval}`}
+                item={toTitleCase(productName, {allowInnerUpperCase: true})}
+                price={`${displayPrice({cents: price})}/${shortInterval}`}
                 shouldBoldItem
               />
               {includedBudget && (
                 <div>
                   {tct('Includes [formattedIncludedBudget] monthly credits', {
-                    formattedIncludedBudget: displayPrice({
-                      cents: includedBudget,
-                    }),
+                    formattedIncludedBudget: displayPrice({cents: includedBudget}),
                   })}
                 </div>
               )}
@@ -361,7 +353,13 @@ function SubtotalSummary({
   );
 
   return (
-    <Stack borderTop="primary" background="primary" width="100%" padding="xl" gap="md">
+    <Stack
+      borderTopColor="primary"
+      background="primary"
+      width="100%"
+      padding="xl"
+      gap="md"
+    >
       <Flex data-test-id="summary-item-plan-total" justify="between" align="center">
         <Text size="lg" bold>
           {t('Plan Total')}
@@ -385,9 +383,7 @@ function SubtotalSummary({
             <Stack gap="sm" align="end">
               <Text align="right" variant="muted">
                 {tct('up to [pricePerMonth]', {
-                  pricePerMonth: `${displayPrice({
-                    cents: formData.onDemandMaxSpend,
-                  })}/mo`,
+                  pricePerMonth: `${displayPrice({cents: formData.onDemandMaxSpend})}/mo`,
                 })}
               </Text>
               <AnimatePresence>
@@ -396,11 +392,7 @@ function SubtotalSummary({
                     initial={{opacity: 0, y: -10}}
                     animate={{opacity: 1, y: 0}}
                     exit={{opacity: 0, y: -10}}
-                    transition={{
-                      type: 'spring',
-                      duration: 0.4,
-                      bounce: 0.1,
-                    }}
+                    transition={{type: 'spring', duration: 0.4, bounce: 0.1}}
                   >
                     <Tag icon={<IconSentry size="xs" />} variant="info">
                       <Text size="xs">{t('Default Amount')}</Text>
@@ -430,9 +422,7 @@ function SubtotalSummary({
                     category: category as DataCategory,
                   })}
                   price={tct('up to [pricePerMonth]', {
-                    pricePerMonth: `${displayPrice({
-                      cents: budget,
-                    })}/mo`,
+                    pricePerMonth: `${displayPrice({cents: budget})}/mo`,
                   })}
                   isVariableCost
                   shouldBoldItem={false}
@@ -564,16 +554,12 @@ function TotalSummary({
             effectiveDateSubtext,
             longInterval,
             renewalDate: moment(renewalDate).format('MMM D, YYYY'),
-            onDemandMaxSpend: displayPrice({
-              cents: totalOnDemandBudget,
-            }),
+            onDemandMaxSpend: displayPrice({cents: totalOnDemandBudget}),
           }
         );
       }
     } else {
-      subtext = tct('Plan renews [longInterval].', {
-        longInterval,
-      });
+      subtext = tct('Plan renews [longInterval].', {longInterval});
     }
     return subtext;
   };
@@ -593,7 +579,7 @@ function TotalSummary({
       : t('Confirm');
 
   return (
-    <Stack border="primary" radius="lg" background="secondary" overflow="hidden">
+    <Stack borderColor="primary" radius="lg" background="secondary" overflow="hidden">
       <Stack padding="xl xl 0" gap="md">
         <Fragment>
           {!previewDataLoading && (
@@ -677,9 +663,7 @@ function TotalSummary({
           <Text bold size="lg">
             {isDueToday
               ? t('Due today')
-              : tct('Due on [date]', {
-                  date: moment(effectiveDate).format('MMM D, YYYY'),
-                })}
+              : tct('Due on [date]', {date: moment(effectiveDate).format('MMM D, YYYY')})}
           </Text>
           {previewDataLoading ? (
             <Placeholder height="16px" width={PRICE_PLACEHOLDER_WIDTH} />
@@ -689,22 +673,16 @@ function TotalSummary({
                 <Fragment>
                   {originalBilledTotal > billedTotal && (
                     <Text strikethrough variant="muted" size="xl">
-                      {displayPrice({
-                        cents: originalBilledTotal,
-                      })}{' '}
+                      {displayPrice({cents: originalBilledTotal})}{' '}
                     </Text>
                   )}
                   <Text size="xl" bold>
-                    {displayPrice({
-                      cents: billedTotal,
-                    })}
+                    {displayPrice({cents: billedTotal})}
                   </Text>
                 </Fragment>
               ) : (
                 <Text size="xl" bold>
-                  {displayPrice({
-                    cents: billedTotal,
-                  })}
+                  {displayPrice({cents: billedTotal})}
                 </Text>
               )}
               <Flex align="end" paddingBottom="2xs">
@@ -784,6 +762,7 @@ export function Cart({
   const fetchPreview = useCallback(
     async () => {
       if (shouldDisableCheckout) {
+        // oxlint-disable-next-line react/memo-dependencies
         resetPreviewState();
         return;
       }
@@ -793,11 +772,7 @@ export function Cart({
         formDataForPreview,
         () => setPreviewState(prev => ({...prev, isLoading: true})),
         (data: PreviewData | null) => {
-          setPreviewState(prev => ({
-            ...prev,
-            previewData: data,
-            isLoading: false,
-          }));
+          setPreviewState(prev => ({...prev, previewData: data, isLoading: false}));
           setErrorMessage(null);
 
           if (data) {
@@ -845,6 +820,7 @@ export function Cart({
   );
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect
     fetchPreview();
   }, [fetchPreview]);
 
@@ -892,6 +868,7 @@ export function Cart({
       return;
     }
     if (applyNow) {
+      // oxlint-disable-next-line react/immutability
       formData.applyNow = true;
     }
     setIsSubmitting(true);
@@ -914,7 +891,7 @@ export function Cart({
         onToggle={setChangesIsOpen}
         organization={organization}
       />
-      <Stack border="primary" radius="lg" background="primary" overflow="hidden">
+      <Stack borderColor="primary" radius="lg" background="primary" overflow="hidden">
         <Stack align="start" width="100%" height="100%">
           <Stack
             direction="row"
@@ -961,9 +938,7 @@ export function Cart({
           subscription.isSuspended
             ? tct(
                 'Your account has been suspended. Please contact [mailto:support@sentry.io] if you have any questions or need assistance.',
-                {
-                  mailto: <a href="mailto:support@sentry.io" />,
-                }
+                {mailto: <a href="mailto:support@sentry.io" />}
               )
             : t(
                 'Please provide your billing information, including your business address and payment method.'

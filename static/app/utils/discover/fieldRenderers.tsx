@@ -135,9 +135,7 @@ export type RenderFunctionBaggage = {
   unit?: string;
 };
 
-type RenderFunctionOptions = {
-  enableOnClick?: boolean;
-};
+type RenderFunctionOptions = {enableOnClick?: boolean};
 
 type FieldFormatterRenderFunction = (
   field: string,
@@ -150,9 +148,7 @@ export type FieldFormatterRenderFunctionPartial = (
   baggage: RenderFunctionBaggage
 ) => React.ReactNode;
 
-type FieldFormatter = {
-  renderFunc: FieldFormatterRenderFunction;
-};
+type FieldFormatter = {renderFunc: FieldFormatterRenderFunction};
 
 type FieldFormatters = Record<FieldFormatterType, FieldFormatter>;
 
@@ -238,8 +234,7 @@ export const FIELD_FORMATTERS: FieldFormatters = {
         <NumberContainer>
           {typeof data[field] === 'number' ? (
             <Duration
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              seconds={(data[field] * ((unit && DURATION_UNITS[unit]) ?? 1)) / 1000}
+              seconds={(data[field] * Number((unit && DURATION_UNITS[unit]) ?? 1)) / 1000}
               fixedDigits={2}
               abbreviation
             />
@@ -300,11 +295,9 @@ export const FIELD_FORMATTERS: FieldFormatters = {
       const {unit} = baggage ?? {};
       return (
         <NumberContainer>
-          {unit &&
-          SIZE_UNITS[unit as keyof typeof SIZE_UNITS] &&
-          typeof data[field] === 'number' ? (
+          {unit && SIZE_UNITS[unit] && typeof data[field] === 'number' ? (
             <FileSize
-              bytes={data[field] * SIZE_UNITS[unit as keyof typeof SIZE_UNITS]}
+              bytes={data[field] * SIZE_UNITS[unit]}
               base={ABYTE_UNITS.includes(unit) ? 10 : 2}
             />
           ) : (
@@ -363,9 +356,7 @@ type SpecialFieldRenderFunc = (
   baggage: RenderFunctionBaggage
 ) => React.ReactNode;
 
-type SpecialField = {
-  renderFunc: SpecialFieldRenderFunc;
-};
+type SpecialField = {renderFunc: SpecialFieldRenderFunc};
 
 const RightAlignedContainer = styled('span')`
   margin-left: auto;
@@ -655,9 +646,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
         );
       }
 
-      const target = {
-        pathname: `/organizations/${organization.slug}/issues/${issueID}/`,
-      };
+      const target = {pathname: `/organizations/${organization.slug}/issues/${issueID}/`};
 
       return (
         <QuickContextHoverWrapper
@@ -731,9 +720,8 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
           email: '',
           username: '',
           ip_address: '',
+          [key]: value,
         };
-        // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        userObj[key] = value;
 
         const badge = <UserBadge user={userObj} hideEmail avatarSize={16} />;
         return <Container>{badge}</Container>;
@@ -1259,10 +1247,7 @@ export const spanOperationRelativeBreakdownRenderer = (
                   });
                   navigate({
                     pathname: location.pathname,
-                    query: {
-                      ...location.query,
-                      ...filterToLocationQuery(filter),
-                    },
+                    query: {...location.query, ...filterToLocationQuery(filter)},
                   });
                 }}
               />
@@ -1307,10 +1292,7 @@ const StyledTooltip = styled(Tooltip)`
 `;
 
 function renderReplayIdAsLink(replayId: string, {organization}: RenderFunctionBaggage) {
-  const target = makeReplaysPathname({
-    path: `/${replayId}/`,
-    organization,
-  });
+  const target = makeReplaysPathname({path: `/${replayId}/`, organization});
 
   return (
     <Container>
@@ -1332,6 +1314,10 @@ export function getFieldRenderer(
   return wrapFieldRendererInDashboardLink(baseRenderer, field, widget, dashboardFilters);
 }
 
+function isFieldFormatterType(type: string): type is FieldFormatterType {
+  return Object.hasOwn(FIELD_FORMATTERS, type);
+}
+
 /**
  * Get the field renderer for the named field and metadata
  *
@@ -1346,15 +1332,13 @@ function getFieldRendererBase(
   isAlias = true
 ): FieldFormatterRenderFunctionPartial {
   if (Object.hasOwn(SPECIAL_FIELDS, field)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return SPECIAL_FIELDS[field].renderFunc;
+    return SPECIAL_FIELDS[field]!.renderFunc;
   }
 
   if (isEquation(field)) {
     const strippedField = stripEquationPrefix(field);
     if (Object.hasOwn(SPECIAL_FIELDS, strippedField)) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      const specialRenderer = SPECIAL_FIELDS[strippedField].renderFunc;
+      const specialRenderer = SPECIAL_FIELDS[strippedField]!.renderFunc;
       return (data: EventData, baggage: RenderFunctionBaggage) =>
         specialRenderer({...data, [strippedField]: data[field]}, baggage);
     }
@@ -1367,15 +1351,13 @@ function getFieldRendererBase(
   const fieldName = isAlias ? getAggregateAlias(field) : field;
   const fieldType = meta[fieldName] || meta.fields?.[fieldName];
 
-  for (const alias in SPECIAL_FUNCTIONS) {
+  for (const [alias, specialFunction] of Object.entries(SPECIAL_FUNCTIONS)) {
     if (fieldName.startsWith(alias)) {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      return SPECIAL_FUNCTIONS[alias](fieldName);
+      return specialFunction(fieldName);
     }
   }
 
-  if (Object.hasOwn(FIELD_FORMATTERS, fieldType)) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
+  if (isFieldFormatterType(fieldType)) {
     return partial(FIELD_FORMATTERS[fieldType].renderFunc, fieldName);
   }
   return partial(FIELD_FORMATTERS.string.renderFunc, fieldName);

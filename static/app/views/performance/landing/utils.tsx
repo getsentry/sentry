@@ -1,6 +1,7 @@
 import type {Location} from 'history';
 
 import {t} from 'sentry/locale';
+import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {decodeScalar} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
@@ -17,26 +18,14 @@ export enum LandingDisplayField {
 // TODO Abdullah Khan: Remove code for Web Vitals tab in performance landing
 // page when new starfish web vitals module is mature.
 const LANDING_DISPLAYS = [
-  {
-    label: t('All Transactions'),
-    field: LandingDisplayField.ALL,
-  },
-  {
-    label: t('Frontend'),
-    field: LandingDisplayField.FRONTEND_OTHER,
-  },
-  {
-    label: t('Backend'),
-    field: LandingDisplayField.BACKEND,
-  },
-  {
-    label: t('Mobile'),
-    field: LandingDisplayField.MOBILE,
-  },
+  {label: t('All Transactions'), field: LandingDisplayField.ALL},
+  {label: t('Frontend'), field: LandingDisplayField.FRONTEND_OTHER},
+  {label: t('Backend'), field: LandingDisplayField.BACKEND},
+  {label: t('Mobile'), field: LandingDisplayField.MOBILE},
 ];
 
 export function excludeTransaction(
-  transaction: string | number,
+  transaction: TableDataRow[string],
   props: {eventView: EventView; location: Location; navigate: ReactRouter3Navigate}
 ) {
   const {eventView, location, navigate} = props;
@@ -46,11 +35,7 @@ export function excludeTransaction(
 
   navigate({
     pathname: location.pathname,
-    query: {
-      ...location.query,
-      cursor: undefined,
-      query: searchConditions.formatString(),
-    },
+    query: {...location.query, cursor: undefined, query: searchConditions.formatString()},
   });
 }
 

@@ -1,6 +1,5 @@
-import {useTheme} from '@emotion/react';
-
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {markLine as createMarkLine} from 'sentry/components/charts/components/markLine';
 import {t} from 'sentry/locale';
@@ -24,7 +23,7 @@ export function useReleaseMarkLineSeries({
   onReleaseClick?: (release: ReleaseMetaBasic) => void;
 }) {
   const navigate = useNavigate();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const formatDateTime = useDateTimeFormatter();
   const eventView = useIssueDetailsEventView({group});
   const organization = useOrganization();
@@ -35,14 +34,8 @@ export function useReleaseMarkLineSeries({
 
   const markLine = createMarkLine({
     animation: false,
-    lineStyle: {
-      color: theme.tokens.graphics.accent.vibrant,
-      opacity: 0.3,
-      type: 'solid',
-    },
-    label: {
-      show: false,
-    },
+    lineStyle: {color: theme.tokens.graphics.accent.vibrant, opacity: 0.3, type: 'solid'},
+    label: {show: false},
     data: releases.map(release => ({
       xAxis: +new Date(release.date),
       name: formatVersion(release.version, true),
@@ -59,9 +52,7 @@ export function useReleaseMarkLineSeries({
           })
         );
       },
-      label: {
-        formatter: () => formatVersion(release.version, true),
-      },
+      label: {formatter: () => formatVersion(release.version, true)},
     })),
     tooltip: {
       trigger: 'item',

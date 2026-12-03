@@ -28,7 +28,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
+import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import {
   getSearchInExploreTarget,
@@ -130,17 +131,11 @@ function EventTagsTreeRowDropdown({
     highlightTagSet.has(originalTag.key);
   const query = generateQueryWithTag(
     {referrer},
-    {
-      ...originalTag,
-      key: escapeIssueTagKey(originalTag.key),
-    }
+    {...originalTag, key: escapeIssueTagKey(originalTag.key)}
   );
   const globalSelectionParams = extractSelectionParameters(location.query);
 
-  const isProjectAdmin = hasEveryAccess(['project:admin'], {
-    organization,
-    project,
-  });
+  const isProjectAdmin = hasEveryAccess(['project:admin'], {organization, project});
   const isIssueDetailsRoute = location.pathname.includes(`issues/${event.groupID}/`);
   const isFeedback = Boolean(event.contexts.feedback);
 
@@ -149,10 +144,7 @@ function EventTagsTreeRowDropdown({
       key: 'tag-details',
       label: t('Tag breakdown'),
       hidden: !isIssueDetailsRoute,
-      to: {
-        pathname: `/organizations/${organization.slug}/issues/${event.groupID}/${TabPaths[Tab.DISTRIBUTIONS]}${encodeURIComponent(originalTag.key)}/`,
-        query: location.query,
-      },
+      to: makeDistributionsDrawerLocation({location, tagKey: originalTag.key}),
     },
     {
       key: 'view-events',
@@ -177,7 +169,7 @@ function EventTagsTreeRowDropdown({
       label: t('Search feedback with this tag value'),
       hidden: !isFeedback,
       to: {
-        pathname: `/organizations/${organization.slug}/issues/feedback/`,
+        pathname: makeFeedbackPathname({path: '/', organization}),
         query: {...globalSelectionParams, ...query},
       },
     },
@@ -215,9 +207,7 @@ function EventTagsTreeRowDropdown({
       hidden: hideAddHighlightsOption || !isProjectAdmin || isFeedback,
       onAction: () => {
         saveTag(
-          {
-            highlightTags: [...(project?.highlightTags ?? []), originalTag.key],
-          },
+          {highlightTags: [...(project?.highlightTags ?? []), originalTag.key]},
           {
             onError: () => {
               toast.error(
@@ -257,11 +247,7 @@ function EventTagsTreeRowDropdown({
         originalTag.key === 'transaction'
           ? {
               pathname: `${getTransactionSummaryBaseUrl(organization)}/`,
-              query: {
-                project: event.projectID,
-                transaction: content.value,
-                referrer,
-              },
+              query: {project: event.projectID, transaction: content.value, referrer},
             }
           : undefined,
     },
@@ -283,15 +269,7 @@ function EventTagsTreeRowDropdown({
     visitExternalLinkAction(content.value),
   ];
 
-  return (
-    <KeyValueTreeRowActions
-      ariaLabel={t('Tag Actions Menu')}
-      items={items}
-      // Inline, the menu is trapped in the focused row's stacking context and
-      // renders under positioned content further down the page.
-      usePortal
-    />
-  );
+  return <KeyValueTreeRowActions ariaLabel={t('Tag Actions Menu')} items={items} />;
 }
 
 function EventTagsTreeValue({
@@ -353,14 +331,7 @@ function EventTagsTreeValue({
       });
       tagValue = (
         <TagLinkText>
-          <Link
-            to={{
-              pathname: replayPath,
-              query: {referrer},
-            }}
-          >
-            {content.value}
-          </Link>
+          <Link to={{pathname: replayPath, query: {referrer}}}>{content.value}</Link>
         </TagLinkText>
       );
       break;

@@ -32,7 +32,7 @@ export function StackTraceMiniFrame({frame, event, projectId}: Props) {
     <Flex
       align="center"
       background="secondary"
-      borderTop="secondary"
+      borderTopColor="secondary"
       gap="xs"
       justify="between"
       padding="md lg"
@@ -65,10 +65,7 @@ export function StackTraceMiniFrame({frame, event, projectId}: Props) {
   );
 }
 
-type MissingFrameProps = {
-  source?: 'dateRange' | 'span';
-  system?: string;
-};
+type MissingFrameProps = {source?: 'dateRange' | 'span'; system?: string};
 
 export function MissingFrame({source = 'dateRange', system}: MissingFrameProps) {
   const documentation = <ExternalLink href={`${MODULE_DOC_LINK}#query-sources`} />;
@@ -90,7 +87,7 @@ export function MissingFrame({source = 'dateRange', system}: MissingFrameProps) 
           );
 
   return (
-    <Flex background="secondary" borderTop="secondary" padding="md lg">
+    <Flex background="secondary" borderTopColor="secondary" padding="md lg">
       <Text variant="muted">{errorMessage}</Text>
     </Flex>
   );

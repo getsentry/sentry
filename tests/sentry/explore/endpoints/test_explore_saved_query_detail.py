@@ -13,8 +13,11 @@ from sentry.explore.models import (
     ExploreSavedQueryStarred,
 )
 from sentry.search.eap.constants import QueryPriorities
+from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
@@ -299,6 +302,22 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
         assert response.data["query"] == [
             {"caseInsensitive": False, "fields": [], "mode": "samples"}
         ]
+
+    def test_put_prebuilt_query(self) -> None:
+        self.model.prebuilt_id = 1
+        self.model.prebuilt_version = 1
+        self.model.save(update_fields=["prebuilt_id", "prebuilt_version"])
+        url = reverse(
+            "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
+        )
+
+        with self.feature(self.feature_name):
+            response = self.client.put(url, {"name": "Updated query"})
+
+        assert response.status_code == 400, response.content
+        assert response.data == {"detail": "Cannot modify prebuilt queries"}
+        self.model.refresh_from_db()
+        assert self.model.name == "Test query"
 
     def test_put_transformations(self) -> None:
         queries: list[tuple[str, QueryResponseType]] = [
@@ -701,6 +720,21 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
 
             assert self.client.get(url).status_code == 404
 
+    def test_delete_prebuilt_query(self) -> None:
+        self.model.prebuilt_id = 1
+        self.model.prebuilt_version = 1
+        self.model.save(update_fields=["prebuilt_id", "prebuilt_version"])
+        url = reverse(
+            "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
+        )
+
+        with self.feature(self.feature_name):
+            response = self.client.delete(url)
+
+        assert response.status_code == 400, response.content
+        assert response.data == {"detail": "Cannot delete prebuilt queries"}
+        assert ExploreSavedQuery.objects.filter(id=self.query_id).exists()
+
     def test_delete_removes_projects(self) -> None:
         with self.feature(self.feature_name):
             url = reverse(
@@ -830,7 +864,7 @@ class OrganizationExploreQueryVisitTest(APITestCase, SnubaTestCase):
     @with_feature("organizations:service-accounts")
     def test_visit_query_as_service_account(self) -> None:
         service_account = self.create_service_account(
-            organization=self.org, project_ids=self.project_ids
+            organization=self.org, scope_list=["saved_query:read"], project_ids=self.project_ids
         )
         viewer_context = encode_viewer_context(
             ViewerContext(
@@ -850,6 +884,41 @@ class OrganizationExploreQueryVisitTest(APITestCase, SnubaTestCase):
         assert not ExploreSavedQueryLastVisited.objects.filter(
             explore_saved_query=self.query
         ).exists()
+
+    def _use_token(self, scope_list: list[str]) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    @with_feature("organizations:granular-permission-scopes")
+    def test_saved_query_read_can_record_visit(self) -> None:
+        self._use_token(["saved_query:read"])
+        with self.feature(self.feature_name):
+            response = self.client.post(self.url(str(self.query.id)))
+        assert response.status_code == 204, response.content
+        assert ExploreSavedQuery.objects.get(id=self.query.id).visits == 2
+        assert ExploreSavedQueryLastVisited.objects.filter(
+            user_id=self.user.id, explore_saved_query=self.query
+        ).exists()
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_org_read_token_is_translated(self) -> None:
+        self._use_token(["org:read"])
+        with self.feature(self.feature_name):
+            response = self.client.post(self.url(str(self.query.id)))
+        assert response.status_code == 204, response.content
+        assert ExploreSavedQuery.objects.get(id=self.query.id).visits == 2
+
+    @with_feature("organizations:granular-permission-scopes")
+    def test_saved_query_write_cannot_record_visit(self) -> None:
+        # Write does not imply read.
+        self._use_token(["saved_query:write", "user_preference:read", "user_preference:write"])
+        with self.feature(self.feature_name):
+            response = self.client.post(self.url(str(self.query.id)))
+        assert response.status_code == 403
+        assert ExploreSavedQuery.objects.get(id=self.query.id).visits == 1
 
     def test_visit_query_no_access(self) -> None:
         last_visited = self.query.last_visited

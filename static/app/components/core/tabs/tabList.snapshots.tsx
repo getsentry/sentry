@@ -21,7 +21,7 @@ describe('TabList', () => {
         'horizontal',
         () => (
           <Wrapper>
-            <Tabs size={size} defaultValue="activity">
+            <Tabs aria-label="Issue details" size={size} defaultValue="activity">
               {({TabList}) => (
                 <TabList variant={variant}>
                   {TABS.map(tab => (
@@ -32,9 +32,7 @@ describe('TabList', () => {
             </Tabs>
           </Wrapper>
         ),
-        {
-          tags: {variant: String(variant), size: String(size), area: 'core'},
-        }
+        {tags: {variant: String(variant), size: String(size), area: 'core'}}
       );
     });
   });
@@ -44,7 +42,7 @@ describe('TabList', () => {
       'vertical',
       () => (
         <Wrapper>
-          <Tabs orientation="vertical" defaultValue="activity">
+          <Tabs aria-label="Issue details" orientation="vertical" defaultValue="activity">
             {({TabList}) => (
               <TabList variant={variant}>
                 {TABS.map(tab => (
@@ -55,9 +53,7 @@ describe('TabList', () => {
           </Tabs>
         </Wrapper>
       ),
-      {
-        tags: {variant: String(variant), orientation: 'vertical', area: 'core'},
-      }
+      {tags: {variant: String(variant), orientation: 'vertical', area: 'core'}}
     );
   });
 
@@ -65,7 +61,7 @@ describe('TabList', () => {
     'disabled',
     () => (
       <Wrapper>
-        <Tabs disabled defaultValue="activity">
+        <Tabs aria-label="Issue details" disabled defaultValue="activity">
           {({TabList}) => (
             <TabList>
               {TABS.map(tab => (
@@ -76,16 +72,14 @@ describe('TabList', () => {
         </Tabs>
       </Wrapper>
     ),
-    {
-      tags: {state: 'disabled', area: 'core'},
-    }
+    {tags: {state: 'disabled', area: 'core'}}
   );
 
   it.snapshot(
     'single disabled tab',
     () => (
       <Wrapper>
-        <Tabs defaultValue="details">
+        <Tabs aria-label="Issue details" defaultValue="details">
           {({TabList}) => (
             <TabList>
               {TABS.map(tab => (
@@ -98,8 +92,6 @@ describe('TabList', () => {
         </Tabs>
       </Wrapper>
     ),
-    {
-      tags: {state: 'single-disabled', area: 'core'},
-    }
+    {tags: {state: 'single-disabled', area: 'core'}}
   );
 });

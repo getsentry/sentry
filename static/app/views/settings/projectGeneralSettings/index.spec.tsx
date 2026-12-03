@@ -40,9 +40,7 @@ describe('projectGeneralSettings', () => {
   const mockOnChangeSlug = jest.fn();
 
   const initialRouterConfig = {
-    location: {
-      pathname: `/settings/${organization.slug}/projects/${project.slug}/`,
-    },
+    location: {pathname: `/settings/${organization.slug}/projects/${project.slug}/`},
     route: '/settings/:orgId/projects/:projectId/',
   };
 
@@ -82,10 +80,7 @@ describe('projectGeneralSettings', () => {
     render(
       <ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />,
 
-      {
-        organization,
-        initialRouterConfig,
-      }
+      {organization, initialRouterConfig}
     );
 
     expect(await screen.findByRole('textbox', {name: 'Slug'})).toHaveValue(
@@ -130,10 +125,7 @@ describe('projectGeneralSettings', () => {
 
     expect(putMock).toHaveBeenCalledWith(
       `/projects/${organization.slug}/${project.slug}/`,
-      expect.objectContaining({
-        method: 'PUT',
-        data: {allowedDomains: ['changed.com']},
-      })
+      expect.objectContaining({method: 'PUT', data: {allowedDomains: ['changed.com']}})
     );
   });
 
@@ -164,18 +156,13 @@ describe('projectGeneralSettings', () => {
     await waitFor(() =>
       expect(putMock).toHaveBeenCalledWith(
         `/projects/${organization.slug}/${project.slug}/`,
-        expect.objectContaining({
-          method: 'PUT',
-          data: {enableAutoReleaseCreation: false},
-        })
+        expect.objectContaining({method: 'PUT', data: {enableAutoReleaseCreation: false}})
       )
     );
   });
 
   it('disables scrapeJavaScript when equivalent org setting is false', async () => {
-    const orgWithoutScrapeJavaScript = OrganizationFixture({
-      scrapeJavaScript: false,
-    });
+    const orgWithoutScrapeJavaScript = OrganizationFixture({scrapeJavaScript: false});
 
     render(<ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />, {
       organization: orgWithoutScrapeJavaScript,
@@ -201,9 +188,7 @@ describe('projectGeneralSettings', () => {
       {
         organization,
         initialRouterConfig: {
-          location: {
-            pathname: `/${project.slug}/`,
-          },
+          location: {pathname: `/${project.slug}/`},
           route: '/:projectId/',
         },
       }
@@ -231,26 +216,44 @@ describe('projectGeneralSettings', () => {
       initialRouterConfig,
     });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
-
-    // Click confirmation button
     renderGlobalModal();
+    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
     await userEvent.type(getField('textbox', 'Organization Owner'), 'billy@sentry.io');
-    await userEvent.click(screen.getByTestId('confirm-button'));
+    await userEvent.click(screen.getByRole('button', {name: 'Transfer project'}));
 
     await waitFor(() =>
       expect(deleteMock).toHaveBeenCalledWith(
         `/projects/${organization.slug}/${project.slug}/transfer/`,
-        expect.objectContaining({
-          method: 'POST',
-          data: {
-            email: 'billy@sentry.io',
-          },
-        })
+        expect.objectContaining({method: 'POST', data: {email: 'billy@sentry.io'}})
       )
     );
 
     expect(toast.success).toHaveBeenCalled();
+  });
+
+  it.each(['', 'invalid-email'])('rejects invalid transfer email %j', async email => {
+    const transferMock = MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/transfer/`,
+      method: 'POST',
+    });
+
+    render(<ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    renderGlobalModal();
+    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
+    if (email) {
+      await userEvent.type(
+        screen.getByRole('textbox', {name: 'Organization Owner'}),
+        email
+      );
+    }
+    await userEvent.click(screen.getByRole('button', {name: 'Transfer project'}));
+
+    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument();
+    expect(transferMock).not.toHaveBeenCalled();
   });
 
   it('handles errors on transfer project', async () => {
@@ -266,12 +269,10 @@ describe('projectGeneralSettings', () => {
       initialRouterConfig,
     });
 
-    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
-
-    // Click confirmation button
     renderGlobalModal();
+    await userEvent.click(await screen.findByRole('button', {name: 'Transfer Project'}));
     await userEvent.type(getField('textbox', 'Organization Owner'), 'billy@sentry.io');
-    await userEvent.click(screen.getByTestId('confirm-button'));
+    await userEvent.click(screen.getByRole('button', {name: 'Transfer project'}));
 
     await waitFor(() => expect(deleteMock).toHaveBeenCalled());
 
@@ -290,9 +291,7 @@ describe('projectGeneralSettings', () => {
   });
 
   it('displays transfer/remove message for non-admins', async () => {
-    const nonAdminOrg = OrganizationFixture({
-      access: ['org:read'],
-    });
+    const nonAdminOrg = OrganizationFixture({access: ['org:read']});
 
     render(<ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />, {
       organization: nonAdminOrg,
@@ -368,23 +367,17 @@ describe('projectGeneralSettings', () => {
     putMock = MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
       method: 'PUT',
-      body: {
-        ...project,
-        platform: 'javascript',
-      },
+      body: {...project, platform: 'javascript'},
     });
 
     render(
       <ProjectRouteProvider projectSlug={project.slug}>
         <ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />
       </ProjectRouteProvider>,
-      {
-        organization,
-        initialRouterConfig,
-      }
+      {organization, initialRouterConfig}
     );
 
-    const platformSelect = await screen.findByRole('textbox', {name: 'Platform'});
+    const platformSelect = await screen.findByRole('combobox', {name: 'Platform'});
     await selectEvent.select(platformSelect, ['React']);
 
     expect(putMock).toHaveBeenCalled();
@@ -398,20 +391,14 @@ describe('projectGeneralSettings', () => {
     putMock = MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
       method: 'PUT',
-      body: {
-        ...project,
-        slug: 'new-project',
-      },
+      body: {...project, slug: 'new-project'},
     });
 
     render(
       <ProjectRouteProvider projectSlug={project.slug}>
         <ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />
       </ProjectRouteProvider>,
-      {
-        organization,
-        initialRouterConfig,
-      }
+      {organization, initialRouterConfig}
     );
 
     await userEvent.type(
@@ -439,10 +426,7 @@ describe('projectGeneralSettings', () => {
       putMock = MockApiClient.addMockResponse({
         url: `/projects/${organization.slug}/${project.slug}/`,
         method: 'PUT',
-        body: {
-          ...project,
-          slug: 'new-project',
-        },
+        body: {...project, slug: 'new-project'},
       });
     });
 
@@ -451,10 +435,7 @@ describe('projectGeneralSettings', () => {
         <ProjectRouteProvider projectSlug={project.slug}>
           <ProjectGeneralSettings project={project} onChangeSlug={mockOnChangeSlug} />
         </ProjectRouteProvider>,
-        {
-          organization,
-          initialRouterConfig,
-        }
+        {organization, initialRouterConfig}
       );
     }
 
@@ -503,11 +484,7 @@ describe('projectGeneralSettings', () => {
       await waitFor(() => {
         expect(putMock).toHaveBeenCalledWith(
           expect.anything(),
-          expect.objectContaining({
-            data: {
-              resolveAge: 12,
-            },
-          })
+          expect.objectContaining({data: {resolveAge: 12}})
         );
       });
 
@@ -542,13 +519,10 @@ describe('projectGeneralSettings', () => {
           project={projectWithPlatform}
           onChangeSlug={mockOnChangeSlug}
         />,
-        {
-          organization: orgWithGamingAccess,
-          initialRouterConfig: routerConfig,
-        }
+        {organization: orgWithGamingAccess, initialRouterConfig: routerConfig}
       );
 
-      const platformSelect = await screen.findByRole('textbox', {name: 'Platform'});
+      const platformSelect = await screen.findByRole('combobox', {name: 'Platform'});
       await userEvent.click(platformSelect);
 
       // Should also show non-console platforms
@@ -581,13 +555,10 @@ describe('projectGeneralSettings', () => {
 
       render(
         <ProjectGeneralSettings project={baseProject} onChangeSlug={mockOnChangeSlug} />,
-        {
-          organization: orgWithoutGamingFeature,
-          initialRouterConfig: routerConfig,
-        }
+        {organization: orgWithoutGamingFeature, initialRouterConfig: routerConfig}
       );
 
-      const platformSelect = await screen.findByRole('textbox', {name: 'Platform'});
+      const platformSelect = await screen.findByRole('combobox', {name: 'Platform'});
       await userEvent.click(platformSelect);
 
       // Should not show console platforms except nintendo

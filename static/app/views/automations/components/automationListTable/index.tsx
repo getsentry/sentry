@@ -21,6 +21,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {AUTOMATION_LIST_PAGE_LIMIT} from 'sentry/views/automations/constants';
 import {hasOrganizationAutomationWriteAccess} from 'sentry/views/automations/utils/permissions';
 import {makeMonitorBasePathname} from 'sentry/views/detectors/pathnames';
+import {useSeerSelectionContext} from 'sentry/views/seerExplorer/contexts/seerSelection';
 
 import {AutomationsTableActions, AutomationsTableActionsBanner} from './actions';
 import {AutomationListRow, AutomationListRowSkeleton} from './row';
@@ -90,6 +91,15 @@ export function AutomationListTable({
   const [query] = useQueryState('query', parseAsString);
   const [selected, setSelectedIds] = useState(new Set<string>());
   const [allInQuerySelected, setAllInQuerySelected] = useState(false);
+  useSeerSelectionContext({
+    itemType: 'alert',
+    rows: automations,
+    selectedIds: selected,
+    allSelected: allInQuerySelected,
+    toSummary: automationToSeerSummary,
+    // queryCount reads like "1234", or "100+" once capped, which makes 100 a floor.
+    total: Number.parseInt(queryCount, 10) || undefined,
+  });
 
   // Selecting every match only holds while something is selected, so emptying the
   // selection has to clear it too.
@@ -203,10 +213,7 @@ export function AutomationListTable({
             <LinkButton
               icon={<IconSearch />}
               variant="primary"
-              to={{
-                pathname: makeMonitorBasePathname(organization.slug),
-                query: {query},
-              }}
+              to={{pathname: makeMonitorBasePathname(organization.slug), query: {query}}}
             >
               {t('Search Monitors')}
             </LinkButton>
@@ -235,11 +242,7 @@ const StyledFlex = styled(Flex)`
 
 const AUTOMATION_COLUMNS: TableColumnConfig[] = [
   {key: 'name', width: {zero: '1fr', sm: '2.5fr', '4xl': 'minmax(0, 3fr)'}},
-  {
-    key: 'last-triggered',
-    visible: {'3xl': true},
-    width: 'minmax(160px, 1fr)',
-  },
+  {key: 'last-triggered', visible: {'3xl': true}, width: 'minmax(160px, 1fr)'},
   {key: 'action', visible: {xl: true}, width: '1fr'},
   {key: 'projects', visible: {sm: true}, width: '1fr'},
   {key: 'connected-monitors', visible: {'4xl': true}, width: '1fr'},
@@ -248,3 +251,7 @@ const AUTOMATION_COLUMNS: TableColumnConfig[] = [
 const AutomationsSimpleTable = styled(SimpleTable)`
   margin-bottom: ${p => p.theme.space.xl};
 `;
+
+function automationToSeerSummary(automation: Automation) {
+  return {id: automation.id, name: automation.name, enabled: automation.enabled};
+}

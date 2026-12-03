@@ -2,7 +2,6 @@ import type {ComponentType} from 'react';
 import {IconClock} from '@sentry/icons/clock';
 import {IconGlobe} from '@sentry/icons/globe';
 import {IconGraph} from '@sentry/icons/graph';
-import {IconSiren} from '@sentry/icons/siren';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {useQuery} from '@tanstack/react-query';
 
@@ -16,6 +15,7 @@ import {MetricMonitor} from 'sentry/components/seer/markdown/embeds/components/m
 import {UptimeMonitor} from 'sentry/components/seer/markdown/embeds/components/monitor/monitorTypes/uptime';
 import {ResourceLink} from 'sentry/components/seer/markdown/embeds/components/resourceLink';
 import {SeerEmbedBlock} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
+import {SEER_EMBED_ICONS} from 'sentry/components/seer/markdown/embeds/embedIcons';
 import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import {t} from 'sentry/locale';
 import type {
@@ -40,10 +40,7 @@ type PreviewableDetector = MetricDetector | UptimeDetector | CronDetector;
 function detectorAlertApiOptions(organizationSlug: string, detectorId: string) {
   return apiOptions.as<Detector>()(
     '/organizations/$organizationIdOrSlug/detectors/$detectorId/',
-    {
-      path: {organizationIdOrSlug: organizationSlug, detectorId},
-      staleTime: 30_000,
-    }
+    {path: {organizationIdOrSlug: organizationSlug, detectorId}, staleTime: 30_000}
   );
 }
 
@@ -75,12 +72,7 @@ function DetectorAlertActions({detectorId}: {detectorId: string}) {
     data: automations,
     isError,
     isPending,
-  } = useQuery(
-    automationsApiOptions(organization, {
-      detector: [detectorId],
-      limit: 3,
-    })
-  );
+  } = useQuery(automationsApiOptions(organization, {detector: [detectorId], limit: 3}));
 
   if (isPending) {
     return <LoadingIndicator />;
@@ -99,7 +91,7 @@ function DetectorAlertActions({detectorId}: {detectorId: string}) {
       {automations.map(automation => (
         <Flex key={automation.id} align="center" justify="between" gap="md" wrap="wrap">
           <ResourceLink
-            icon={IconSiren}
+            icon={SEER_EMBED_ICONS.alert}
             href={makeAutomationDetailsPathname(organization.slug, automation.id)}
             title={automation.name}
           />
@@ -146,10 +138,7 @@ export function DetectorAlertBlock({id, kind, name}: EmbedOutput<'alert'>) {
     data: detector,
     isError,
     isPending,
-  } = useQuery({
-    ...detectorAlertApiOptions(organization.slug, id),
-    retry: false,
-  });
+  } = useQuery({...detectorAlertApiOptions(organization.slug, id), retry: false});
   const Icon = getDetectorAlertIcon(kind as DetectorAlertKind);
 
   return (

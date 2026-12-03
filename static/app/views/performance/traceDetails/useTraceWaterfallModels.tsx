@@ -26,9 +26,10 @@ export function useTraceWaterfallModels() {
       theme
     );
     // We only care about initial state when we initialize the view manager
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/memo-dependencies
   }, []);
 
+  // oxlint-disable-next-line react/immutability
   viewManager.navigate = navigate;
 
   return {traceView, traceScheduler, viewManager};

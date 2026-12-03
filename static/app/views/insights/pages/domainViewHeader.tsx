@@ -77,9 +77,7 @@ export function DomainViewHeader<T extends string = string>({
   const isAgentMonitoring = view === 'ai-agents';
   const isSessionsInsights = selectedModule === ModuleName.SESSIONS;
 
-  const globalQuery = {
-    ...extractSelectionParameters(location?.query),
-  };
+  const globalQuery = {...extractSelectionParameters(location?.query)};
 
   // The domain link is only useful when there is a deeper page below it;
   // otherwise the domain itself is the current page title.
@@ -150,11 +148,20 @@ export function DomainViewHeader<T extends string = string>({
         <Container column="1 / -1">
           {tabsRootProps =>
             hideDefaultTabs && tabs ? (
-              <Tabs value={tabs.value} onChange={tabs.onTabChange} {...tabsRootProps}>
+              <Tabs
+                aria-label={domainTitle}
+                value={tabs.value}
+                onChange={tabs.onTabChange}
+                {...tabsRootProps}
+              >
                 {({TabList}) => tabs.renderTabList(TabList)}
               </Tabs>
             ) : (
-              <LinkTabs value={selectedModule ?? OVERVIEW_PAGE_TITLE} {...tabsRootProps}>
+              <LinkTabs
+                aria-label={domainTitle}
+                value={selectedModule ?? OVERVIEW_PAGE_TITLE}
+                {...tabsRootProps}
+              >
                 {({TabList}) =>
                   !hideDefaultTabs && (
                     <TabList>

@@ -62,15 +62,14 @@ import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
+import {useOrganizationSwitcher} from 'sentry/utils/organization/useOrganizationSwitcher';
 import {sortProjects} from 'sentry/utils/project/sortProjects';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {resolveRoute} from 'sentry/utils/resolveRoute';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useMutateUserOptions} from 'sentry/utils/useMutateUserOptions';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -85,6 +84,7 @@ import {
   useGetSavedQueries,
 } from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {getSavedQueryTraceItemUrl} from 'sentry/views/explore/utils';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import {AGENTS_LANDING_SUB_PATH} from 'sentry/views/insights/pages/agents/settings';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
 import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/settings';
@@ -158,16 +158,8 @@ function renderAsyncResult(item: CommandPaletteAction, index: number) {
 }
 
 type ResolvedIdentifier =
-  | (ShortIdResponse & {
-      kind: 'issue';
-      project: AvatarProject;
-      details?: string;
-    })
-  | (EventIdResponse & {
-      kind: 'event';
-      project: AvatarProject;
-      details?: string;
-    });
+  | (ShortIdResponse & {kind: 'issue'; project: AvatarProject; details?: string})
+  | (EventIdResponse & {kind: 'event'; project: AvatarProject; details?: string});
 
 function ResolvedIdentifierCommandPaletteAction() {
   const organization = useOrganization();
@@ -299,7 +291,7 @@ async function openCurrentReplay() {
  */
 export function GlobalCommandPaletteActions() {
   const organization = useOrganization();
-  const navigate = useNavigate();
+  const {switchTo} = useOrganizationSwitcher();
   const user = useUser();
   const isSentryEmployee = useIsSentryEmployee();
   const {projects} = useProjects();
@@ -314,15 +306,12 @@ export function GlobalCommandPaletteActions() {
   const settingsV3 = useSettingsV3();
   const params = useParams();
   const location = useLocation();
-  const {mutateAsync: mutateUserOptions} = useMutateUserOptions();
+  const {mutateAsync: mutateUserOptions} = useMutation(useUserOptionsMutationOptions());
   const {starredViews} = useStarredIssueViews();
   const {data: starredDashboards = []} = useGetStarredDashboards();
   const {mutate: exitSuperuser} = useMutation({
     mutationFn: () =>
-      fetchMutation({
-        url: getApiUrl('/auth/superuser/'),
-        method: 'DELETE',
-      }),
+      fetchMutation({url: getApiUrl('/auth/superuser/'), method: 'DELETE'}),
     onSuccess: () => window.location.reload(),
   });
 
@@ -349,10 +338,7 @@ export function GlobalCommandPaletteActions() {
       features: new Set(organization.features),
       organization,
     };
-    return getNavigationConfiguration({
-      organization,
-      settingsV3,
-    })
+    return getNavigationConfiguration({organization, settingsV3})
       .flatMap(section =>
         section.items.filter(navItem =>
           isNavItemVisible(navItem, {...context, ...section})
@@ -423,8 +409,8 @@ export function GlobalCommandPaletteActions() {
               />
             ))}
           <CMDKAction
-            display={{label: t('User Feedback')}}
-            to={`${prefix}/issues/feedback/`}
+            display={{label: t('Feedback')}}
+            to={makeFeedbackPathname({path: '/', organization})}
           />
           <CMDKAction display={{label: t('All Views')}} to={`${prefix}/issues/views/`} />
           {starredViews.map(starredView => (
@@ -458,12 +444,7 @@ export function GlobalCommandPaletteActions() {
             />
           )}
           {/* TODO(nikki): I removed the errors on eap UI here so it wouldn't get confused with discover errors, add it back before launch */}
-          <CMDKAction
-            display={{
-              label: t('Errors'),
-            }}
-            to={`${prefix}/explore/errors/`}
-          />
+          <CMDKAction display={{label: t('Errors')}} to={`${prefix}/explore/errors/`} />
           {organization.features.includes('profiling') && (
             <CMDKAction
               display={{label: t('Profiles')}}
@@ -531,9 +512,7 @@ export function GlobalCommandPaletteActions() {
             limit={5}
             resource={query =>
               cmdkQueryOptions({
-                ...dashboardsApiOptions(organization, {
-                  query: {query, per_page: 20},
-                }),
+                ...dashboardsApiOptions(organization, {query: {query, per_page: 20}}),
                 enabled: query.length >= 1,
                 select: data =>
                   data.json.map(dashboard => ({
@@ -555,10 +534,7 @@ export function GlobalCommandPaletteActions() {
             is active; Crons and Uptime now live under the Monitors section. */}
         {!hasInsightsRollout && (
           <CMDKAction
-            display={{
-              label: t('Insights'),
-              icon: <IconGraph type="area" />,
-            }}
+            display={{label: t('Insights'), icon: <IconGraph type="area" />}}
             limit={4}
           >
             {!hasInsightsRollout && (
@@ -703,12 +679,7 @@ export function GlobalCommandPaletteActions() {
                         `/settings/${organization.slug}/`,
                         `/settings/${org.slug}/`
                       );
-                    const url = resolveRoute(newPath, null, org);
-                    if (url.startsWith('http')) {
-                      window.location.assign(url);
-                    } else {
-                      navigate(url);
-                    }
+                    switchTo(org, newPath);
                   };
 
                   return [
@@ -1022,10 +993,7 @@ export function GlobalCommandPaletteActions() {
                   icon: <ProjectAvatar project={project} size={16} />,
                 },
                 keywords: [project.name, project.slug],
-                to: makeProjectsPathname({
-                  path: `/${project.slug}/`,
-                  organization,
-                }),
+                to: makeProjectsPathname({path: `/${project.slug}/`, organization}),
               })),
           });
         }}

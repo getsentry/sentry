@@ -1,6 +1,5 @@
 import {Fragment, useRef, useState} from 'react';
 import moment from 'moment-timezone';
-// @ts-expect-error TS(7016): Could not find a declaration file for module 'spri... Remove this comment to see the full error message
 import {sprintf} from 'sprintf-js';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -13,9 +12,7 @@ import {Text} from '@sentry/scraps/text';
 import {t} from 'sentry/locale';
 import type {IgnoredStatusDetails} from 'sentry/types/group';
 
-type Props = ModalRenderProps & {
-  onSelected: (details: IgnoredStatusDetails) => void;
-};
+type Props = ModalRenderProps & {onSelected: (details: IgnoredStatusDetails) => void};
 
 export function CustomIgnoreDurationModal(props: Props) {
   const [dateWarning, setDateWarning] = useState(false);

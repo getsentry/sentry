@@ -25,14 +25,9 @@ export enum SavedQueryType {
   EXPLORE = 'explore',
 }
 
-export type SavedQueryRef = {
-  queryId: number;
-  queryType: SavedQueryType;
-};
+export type SavedQueryRef = {queryId: number; queryType: SavedQueryType};
 
-export type RawGroupBy = {
-  groupBy: string;
-};
+export type RawGroupBy = {groupBy: string};
 
 function isRawGroupBy(value: any): value is RawGroupBy {
   return typeof value === 'object' && typeof value.groupBy === 'string';
@@ -41,6 +36,7 @@ function isRawGroupBy(value: any): value is RawGroupBy {
 export type RawVisualize = {
   yAxes: string[];
   chartType?: number;
+  transformations?: string[];
 };
 
 export function isRawVisualize(value: any): value is RawVisualize {
@@ -263,11 +259,7 @@ function combinedSavedQueriesApiOptions(
 ) {
   return apiOptions.as<CombinedSavedQueryResponse[]>()(
     '/organizations/$organizationIdOrSlug/explore/all-queries/',
-    {
-      path: {organizationIdOrSlug: organization.slug},
-      query,
-      staleTime: 0,
-    }
+    {path: {organizationIdOrSlug: organization.slug}, query, staleTime: 0}
   );
 }
 

@@ -20,7 +20,7 @@ export function StoryFooter() {
   const organization = useOrganization();
 
   return (
-    <Flex align="center" justify="between" gap="xl">
+    <Flex align="center" justify="between" gap="xl" wrap="wrap" marginBottom="3xl">
       {pagination?.prev && (
         <Card
           to={{
@@ -63,10 +63,7 @@ export function StoryFooter() {
 function findPreviousAndNextStory(
   story: StoryDescriptor,
   stories: StoryTreeNode[]
-): {
-  next?: StoryTreeNode;
-  prev?: StoryTreeNode;
-} | null {
+): {next?: StoryTreeNode; prev?: StoryTreeNode} | null {
   const currentIndex = stories.findIndex(s => s.filesystemPath === story.filename);
 
   if (currentIndex === -1) {
@@ -84,7 +81,6 @@ const Card = styled(LinkButton)`
   flex-direction: column;
   flex: 1;
   height: 80px;
-  margin-bottom: ${p => p.theme.space['3xl']};
   && > [data-button-label] {
     width: 100%;
     display: grid;

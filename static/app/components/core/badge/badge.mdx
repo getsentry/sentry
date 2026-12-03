@@ -103,7 +103,7 @@ it sits beside.
 
 ## FeatureBadge
 
-The `FeatureBadge` component should be used to annotate new features as they move through the various stages of rollout. Each badge includes a tooltip with a standard message describing the rollout stage.
+Use `FeatureBadge` to label a feature's product stage next to its name. Each badge includes a tooltip with a standard message for its label. The `type` prop accepts only `alpha`, `beta`, `new`, `experimental`, and `debug`.
 
 <Storybook.Demo>
   <FeatureBadge type="alpha" />
@@ -120,6 +120,37 @@ The `FeatureBadge` component should be used to annotate new features as they mov
 <FeatureBadge type="experimental" />
 <FeatureBadge type="debug" />
 ```
+
+### Labels and rollout
+
+The badge label is a product decision, separate from who can access the feature. A feature flag controls access. The badge tells users how settled the feature is. Releasing a feature to everyone doesn't remove its `beta` or `new` badge; remove or change the label only when the product owner decides the stage has changed.
+
+For example, a feature can be available to every organization and keep a `beta` badge while its behavior may still change:
+
+<Storybook.Demo>
+  <Flex gap="sm" align="center">
+    <Text>Example feature</Text>
+    <FeatureBadge
+      type="beta"
+      tooltipProps={{
+        title: 'Available to everyone. Still in beta while we finish the layout.',
+      }}
+    />
+  </Flex>
+</Storybook.Demo>
+```jsx
+<Flex gap="sm" align="center">
+  <Text>Example feature</Text>
+  <FeatureBadge
+    type="beta"
+    tooltipProps={{
+      title: 'Available to everyone. Still in beta while we finish the layout.',
+    }}
+  />
+</Flex>
+```
+
+In review, don't ask to change or remove a badge because a flag rolled out. Ask the product owner whether the product stage changed.
 
 ### Nested interactive controls
 

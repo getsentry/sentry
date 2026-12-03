@@ -36,9 +36,7 @@ function TransactionOverview() {
   useEffect(() => {
     loadOrganizationTags(api, organization.slug, selection, addAlert);
     addRoutePerformanceContext(selection);
-    trackAnalytics('performance_views.transaction_summary.view', {
-      organization,
-    });
+    trackAnalytics('performance_views.transaction_summary.view', {organization});
   }, [selection, organization, api, addAlert]);
 
   return (
@@ -49,13 +47,7 @@ function TransactionOverview() {
 }
 
 function EAPOverviewContentWrapper() {
-  const {
-    organization,
-    projectId,
-    transactionName,
-    transactionThreshold,
-    transactionThresholdMetric,
-  } = useTransactionSummaryContext();
+  const {organization, projectId, transactionName} = useTransactionSummaryContext();
 
   const location = useLocation();
   const eventView = useMemo(
@@ -68,12 +60,8 @@ function EAPOverviewContentWrapper() {
     eventView: getEAPTotalsEventView(organization, eventView),
     orgSlug: organization.slug,
     location,
-    transactionThreshold,
-    transactionThresholdMetric,
     referrer: 'api.insights.transaction-summary',
-    options: {
-      refetchOnWindowFocus: false,
-    },
+    options: {refetchOnWindowFocus: false},
   });
 
   // Count has to be total indexed events count because it's only used
@@ -82,8 +70,6 @@ function EAPOverviewContentWrapper() {
     eventView: getTotalCountEventView(organization, eventView),
     orgSlug: organization.slug,
     location,
-    transactionThreshold,
-    transactionThresholdMetric,
     referrer: 'api.insights.transaction-summary',
   });
 
@@ -136,10 +122,7 @@ function getEAPTotalsEventView(
   eventView: EventView
 ): EventView {
   const totalsColumns: QueryFieldValue[] = [
-    {
-      kind: 'function',
-      function: ['p95', '', undefined, undefined],
-    },
+    {kind: 'function', function: ['p95', '', undefined, undefined]},
   ];
 
   return eventView.withColumns(totalsColumns);
