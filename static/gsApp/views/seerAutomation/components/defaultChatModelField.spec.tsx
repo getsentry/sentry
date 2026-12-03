@@ -16,7 +16,7 @@ import {useChatModelSelection} from 'sentry/views/seerExplorer/chatModels';
 import {DefaultChatModelField} from 'getsentry/views/seerAutomation/components/defaultChatModelField';
 
 function ChatModelSelectionReader() {
-  useChatModelSelection();
+  useChatModelSelection({runId: null, runSelection: undefined});
   return null;
 }
 
@@ -97,10 +97,13 @@ describe('DefaultChatModelField', () => {
     });
   });
 
-  it('refreshes the selection a new chat starts on', async () => {
+  it("refreshes the chat picker's organization default", async () => {
     const selectionMock = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-model-selection/`,
-      body: {model_selection: {model: 'opus-5.5', reasoning_effort: 'high'}},
+      body: {
+        last_model_selection: null,
+        default_model_selection: {model: 'opus-5.5', reasoning_effort: 'high'},
+      },
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/`,

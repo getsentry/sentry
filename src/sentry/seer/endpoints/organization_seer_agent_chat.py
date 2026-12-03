@@ -39,7 +39,6 @@ from sentry.seer.agent.model_selection import (
     ModelSelection,
     ModelSelectionSerializer,
     get_chat_model_selection,
-    set_last_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
     record_scm_connect_new_message,
@@ -295,22 +294,6 @@ def _get_starting_model_selection(organization_id: int, user_id: int | None) -> 
         return DEFAULT_CHAT_MODEL_SELECTION
 
 
-def _remember_model_selection(
-    organization_id: int, user_id: int | None, picked: ModelSelection
-) -> None:
-    """Store the pick as the user's last one in the organization, so their next chat starts on it."""
-    if user_id is None:
-        return
-    try:
-        set_last_chat_model_selection(organization_id, user_id, picked)
-    except Exception:
-        # The message already reached Seer, so failing the request would invite a resend.
-        logger.exception(
-            "seer.agent_chat.remember_model_selection_failed",
-            extra={"organization_id": organization_id, "user_id": user_id},
-        )
-
-
 def _maybe_reply_to_single_run(
     request: Request, organization: Organization, resolved: ResolvedSeerRun, reply: str
 ) -> Response | None:
@@ -557,11 +540,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
 
         # Token-billed organizations pay for the model they pick, so only they pick one. A new
         # chat without a pick starts on the user's last pick, else the default, and a follow-up
-        # without one stays on the chat's model. Other organizations, and the unbilled dashboard
-        # generation, keep Seer's default model.
-        user_id = acting_user_id(request.user)
+        # without one stays on the chat's model, which Seer keeps. Other organizations, and the
+        # unbilled dashboard generation, keep Seer's default model.
         model_selection: ModelSelection | None = None
-        new_last_model_selection: ModelSelection | None = None
         if (
             (requested_model_selection is not None or run_id is None)
             and not is_dashboard_generate_run
@@ -569,15 +550,9 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 "organizations:token-billed-seer-enabled", organization, actor=request.user
             )
         ):
-            starting_model_selection = _get_starting_model_selection(organization.id, user_id)
-            model_selection = requested_model_selection or starting_model_selection
-            # The chat picker shows what a chat starts on until the user changes it, so a pick
-            # equal to that is no choice of the user's, and we store only picks that differ.
-            if (
-                requested_model_selection is not None
-                and requested_model_selection != starting_model_selection
-            ):
-                new_last_model_selection = requested_model_selection
+            model_selection = requested_model_selection or _get_starting_model_selection(
+                organization.id, acting_user_id(request.user)
+            )
 
         try:
             # Seer only exposes write_pull_request when coding is also on.
@@ -629,8 +604,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 record_scm_connect_new_message(
                     organization, acting_user_id(request.user), resolved.seer_run_state_id
                 )
-                if new_last_model_selection is not None:
-                    _remember_model_selection(organization.id, user_id, new_last_model_selection)
                 return Response(
                     {"run_id": resolved.seer_run_state_id, "sentry_run_id": resolved.uuid}
                 )
@@ -653,8 +626,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 request=request,
                 model_selection=model_selection,
             )
-            if new_last_model_selection is not None:
-                _remember_model_selection(organization.id, user_id, new_last_model_selection)
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e

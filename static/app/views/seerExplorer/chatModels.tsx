@@ -1,9 +1,19 @@
-import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
+import {skipToken, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+
+import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {fetchMutation} from 'sentry/utils/queryClient';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
+
+import {
+  useSeerExplorerChatDispatch,
+  useSeerExplorerChatState,
+} from './seerExplorerChatStateContext';
+import type {SeerExplorerRunId} from './types';
 
 const ALL_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
@@ -69,20 +79,33 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
   }
 }
 
+/** A model the user picked by hand in one chat. */
+export interface ChatModelChoice {
+  /** Whether the user picked the default rather than a model, so their new chats follow it. */
+  followsDefault: boolean;
+  selection: ChatModelSelection;
+}
+
+interface ChatModelPicks {
+  /** What chats start on when the user has no last pick. */
+  default_model_selection: ChatModelSelection;
+  /** The model and effort the user last picked by hand, which their new chats start on. */
+  last_model_selection: ChatModelSelection | null;
+}
+
 const CHAT_MODEL_SELECTION_URL =
   '/organizations/$organizationIdOrSlug/seer/chat-model-selection/';
 
-function chatModelSelectionApiOptions(orgSlug: string | null) {
-  return apiOptions.as<{model_selection: ChatModelSelection}>()(
-    CHAT_MODEL_SELECTION_URL,
-    // A pick goes into this cache and the server stores it with the next message. The two
-    // differ only after another tab picks or changes the organization's default, because
-    // saving the default in this tab invalidates this query.
-    {path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken, staleTime: Infinity}
-  );
+function chatModelPicksApiOptions(orgSlug: string | null) {
+  return apiOptions.as<ChatModelPicks>()(CHAT_MODEL_SELECTION_URL, {
+    path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
+    // A pick updates this cache as we store it, and saving the organization's default in
+    // this tab invalidates it, so only another tab makes it stale.
+    staleTime: Infinity,
+  });
 }
 
-/** Matches the query for the selection a new chat starts on. */
+/** Matches the query for the user's last pick and the organization's default. */
 export function chatModelSelectionQueryFilter(orgSlug: string) {
   return apiOptions.queryFilter(CHAT_MODEL_SELECTION_URL, {
     path: {organizationIdOrSlug: orgSlug},
@@ -90,38 +113,92 @@ export function chatModelSelectionQueryFilter(orgSlug: string) {
 }
 
 interface ChatModelSelectionState {
-  /**
-   * Undefined until the user's last pick loads. Messages sent before then carry none, so
-   * a new chat starts on the last pick, else the organization's default, and an open chat
-   * keeps its model.
-   */
+  /** The organization's default, which the picker offers as its own entry. Undefined until it loads. */
+  defaultSelection: ChatModelSelection | undefined;
+  /** Whether the picker shows its default entry as chosen. */
+  followsDefault: boolean;
+  /** What the picker shows. Undefined until the user's last pick loads. */
   selection: ChatModelSelection | undefined;
-  setSelection: (selection: ChatModelSelection) => void;
+  /**
+   * Applies a hand pick to the chat from its next message and stores it as the user's
+   * last pick. Null picks the default and clears the last pick.
+   */
+  setSelection: (selection: ChatModelSelection | null) => void;
 }
 
 /**
- * The model and effort the chat sends with each message, for organizations on token
- * billing. It starts on the user's last pick in the organization, else the
- * organization's default, and a change applies from the next message. Null for other
- * organizations, which keep Seer's default model.
+ * The model and effort of the chat on screen, for organizations on token billing. An
+ * open chat shows its own, and a new chat the user's last pick, else the
+ * organization's default. Null for
+ * other organizations, which keep Seer's default model.
  */
-export function useChatModelSelection(): ChatModelSelectionState | null {
+export function useChatModelSelection({
+  runId,
+  runSelection,
+}: {
+  runId: SeerExplorerRunId | null;
+  /** The open chat's model and effort, from its run state. */
+  runSelection: ChatModelSelection | null | undefined;
+}): ChatModelSelectionState | null {
   const organization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
+  const {modelChoice} = useSeerExplorerChatState();
+  const dispatch = useSeerExplorerChatDispatch();
   const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
-  // Every chat in the page shares the pick, so it survives a chat remounting or popping out.
-  const options = chatModelSelectionApiOptions(canPickModel ? organization.slug : null);
+  const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
+  const {mutate: storePick} = useMutation({
+    mutationFn: (params: {orgSlug: string; selection: ChatModelSelection | null}) =>
+      fetchMutation<ChatModelPicks>({
+        method: 'PUT',
+        url: getApiUrl(CHAT_MODEL_SELECTION_URL, {
+          path: {organizationIdOrSlug: params.orgSlug},
+        }),
+        data: {model_selection: params.selection},
+      }),
+    onSuccess: picks =>
+      queryClient.setQueryData(options.queryKey, previous => ({
+        json: picks,
+        headers: previous?.headers ?? {},
+      })),
+    onError: () => {
+      // The chat still gets the pick from its next message. Only new chats miss it.
+      toast.error(t('Failed to save your model pick for new chats'));
+      queryClient.invalidateQueries({queryKey: options.queryKey});
+    },
+  });
 
   if (!canPickModel) {
     return null;
   }
+  const startingSelection =
+    data && (data.last_model_selection ?? data.default_model_selection);
   return {
-    selection: data?.model_selection,
-    setSelection: selection =>
-      queryClient.setQueryData(options.queryKey, previous => ({
-        json: {model_selection: selection},
-        headers: previous?.headers ?? {},
-      })),
+    selection:
+      modelChoice?.selection ??
+      (runId === null ? undefined : (runSelection ?? undefined)) ??
+      startingSelection,
+    defaultSelection: data?.default_model_selection,
+    followsDefault: modelChoice
+      ? modelChoice.followsDefault
+      : runId === null && data?.last_model_selection === null,
+    setSelection: selection => {
+      if (!data) {
+        return;
+      }
+      dispatch({
+        type: 'set model choice',
+        payload: {
+          selection: selection ?? data.default_model_selection,
+          followsDefault: selection === null,
+        },
+      });
+      queryClient.setQueryData(options.queryKey, previous =>
+        previous
+          ? {...previous, json: {...previous.json, last_model_selection: selection}}
+          : previous
+      );
+      storePick({orgSlug: organization.slug, selection});
+    },
   };
 }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -7,31 +8,80 @@ from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.auth.principal import require_user
 from sentry.models.organization import Organization
-from sentry.seer.agent.model_selection import get_chat_model_selection
+from sentry.seer.agent.model_selection import (
+    DEFAULT_CHAT_MODEL_SELECTION,
+    ModelSelectionSerializer,
+    get_last_chat_model_selection,
+    set_last_chat_model_selection,
+)
+
+
+class ChatModelSelectionPermission(OrganizationPermission):
+    # Members store their own pick, so they don't need org:write.
+    scope_map = {
+        "GET": ["org:read"],
+        "PUT": ["org:read"],
+    }
+
+
+class ChatModelSelectionPutSerializer(serializers.Serializer):
+    model_selection = ModelSelectionSerializer(
+        allow_null=True,
+        help_text="The model and reasoning effort the user picked, or null to follow the default.",
+    )
 
 
 @cell_silo_endpoint
 class OrganizationSeerChatModelSelectionEndpoint(OrganizationEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
+        "PUT": ApiPublishStatus.PRIVATE,
     }
     owner = ApiOwner.ML_AI
+    permission_classes = (ChatModelSelectionPermission,)
     requires_user = True
+
+    def _response(self, organization: Organization, user_id: int) -> Response:
+        return Response(
+            {
+                "last_model_selection": get_last_chat_model_selection(organization.id, user_id),
+                "default_model_selection": DEFAULT_CHAT_MODEL_SELECTION,
+            }
+        )
+
+    def _can_pick_model(self, request: Request, organization: Organization) -> bool:
+        return features.has(
+            "organizations:token-billed-seer-enabled", organization, actor=request.user
+        )
 
     def get(self, request: Request, organization: Organization) -> Response:
         """
-        The model and reasoning effort the requesting user's next Seer chat starts on: their
-        last pick in this organization, else the default.
+        The model and reasoning effort the requesting user last picked for Seer chat in this
+        organization, and the default that their new chats start on without a pick.
         """
-        if not features.has(
-            "organizations:token-billed-seer-enabled", organization, actor=request.user
-        ):
+        if not self._can_pick_model(request, organization):
             return Response(
                 {"detail": "This organization can't pick the Seer chat model."}, status=404
             )
+        return self._response(organization, require_user(request).id)
 
+    def put(self, request: Request, organization: Organization) -> Response:
+        """
+        Store the requesting user's pick, which their new chats in this organization start on.
+        Null clears it, so their new chats start on the default again.
+        """
+        if not self._can_pick_model(request, organization):
+            return Response(
+                {"detail": "This organization can't pick the Seer chat model."}, status=404
+            )
         user = require_user(request)
-        return Response({"model_selection": get_chat_model_selection(organization.id, user.id)})
+        serializer = ChatModelSelectionPutSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
+        set_last_chat_model_selection(
+            organization.id, user.id, serializer.validated_data["model_selection"]
+        )
+        return self._response(organization, user.id)

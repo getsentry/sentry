@@ -4,18 +4,22 @@ import {getChatModel} from 'sentry/views/seerExplorer/chatModels';
 
 import {ChatModelPicker} from './chatModelPicker';
 
+const SONNET_MEDIUM = {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const;
+
 describe('ChatModelPicker', () => {
-  it('shows the picked model and effort', () => {
+  it('shows the model and effort in one button', () => {
     render(
       <ChatModelPicker
-        selection={{model: 'sonnet-5.5', reasoning_effort: 'medium'}}
+        selection={{model: 'opus-5.5', reasoning_effort: 'medium'}}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault={false}
         onChange={jest.fn()}
       />
     );
 
-    expect(
-      screen.getByRole('button', {name: 'Model: Sonnet 5.5, effort: Medium'})
-    ).toHaveTextContent('Sonnet 5.5 · Medium');
+    const button = screen.getByRole('button', {name: 'Model: Opus 5.5, effort: Medium'});
+    expect(within(button).getByText('Opus 5.5')).toBeInTheDocument();
+    expect(within(button).getByText('Medium')).toBeInTheDocument();
   });
 
   it("starts a newly picked model on that model's default effort", async () => {
@@ -23,6 +27,8 @@ describe('ChatModelPicker', () => {
     render(
       <ChatModelPicker
         selection={{model: 'opus-5.5', reasoning_effort: 'max'}}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault={false}
         onChange={onChange}
       />
     );
@@ -40,7 +46,9 @@ describe('ChatModelPicker', () => {
     const onChange = jest.fn();
     render(
       <ChatModelPicker
-        selection={{model: 'sonnet-5.5', reasoning_effort: 'medium'}}
+        selection={SONNET_MEDIUM}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault={false}
         onChange={onChange}
       />
     );
@@ -54,10 +62,54 @@ describe('ChatModelPicker', () => {
     });
   });
 
+  it('offers the default with its current value', async () => {
+    const onChange = jest.fn();
+    render(
+      <ChatModelPicker
+        selection={{model: 'opus-5.5', reasoning_effort: 'high'}}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault={false}
+        onChange={onChange}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Model: Opus 5.5/}));
+    const defaultOption = screen.getByRole('option', {name: /Org default/});
+    expect(defaultOption).toHaveTextContent('Sonnet 5.5 · Medium');
+    await userEvent.click(defaultOption);
+
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it('marks the default as chosen while the user follows it', async () => {
+    render(
+      <ChatModelPicker
+        selection={SONNET_MEDIUM}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault
+        onChange={jest.fn()}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
+
+    const models = within(screen.getByRole('listbox', {name: 'Model'}));
+    expect(models.getByRole('option', {name: /Org default/})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(models.getByRole('option', {name: 'Sonnet 5.5'})).toHaveAttribute(
+      'aria-selected',
+      'false'
+    );
+  });
+
   it('offers the efforts the picked model supports', async () => {
     render(
       <ChatModelPicker
         selection={{model: 'haiku-5.5', reasoning_effort: 'low'}}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault={false}
         onChange={jest.fn()}
       />
     );

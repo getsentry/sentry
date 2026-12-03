@@ -1138,6 +1138,8 @@ describe('SeerExplorerContent', () => {
   describe('Model picker', () => {
     const chatModelSelection = {
       selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      defaultSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      followsDefault: true,
       setSelection: jest.fn(),
     };
 
