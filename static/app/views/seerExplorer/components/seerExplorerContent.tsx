@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import styled from '@emotion/styled';
+import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
@@ -788,7 +789,11 @@ export function SeerExplorerContent({
   }, [chatPrompt, pendingRestart, revealChatPrompt]);
 
   // Auto-scroll to bottom when blocks are added or the transcript resizes, unless scrolled up
-  const {height: transcriptHeight} = useDimensions({elementRef: scrollContainerRef});
+  const {ref: measureScrollContainerRef, height: transcriptHeight} = useDimensions();
+  const mergedScrollContainerRef = useMemo(
+    () => mergeRefs<HTMLDivElement>(scrollContainerRef, measureScrollContainerRef),
+    [scrollContainerRef, measureScrollContainerRef]
+  );
   useEffect(() => {
     if (!userScrolledUpRef.current && scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
@@ -918,7 +923,7 @@ export function SeerExplorerContent({
           <SidebarHeaderShell onClose={handleClose}>{headerContent}</SidebarHeaderShell>
         )}
         {menu}
-        <BlocksContainer ref={scrollContainerRef} onClick={handleBlocksClick}>
+        <BlocksContainer ref={mergedScrollContainerRef} onClick={handleBlocksClick}>
           {showEmptyState ? (
             <EmptyState
               composerRef={composerRef}
