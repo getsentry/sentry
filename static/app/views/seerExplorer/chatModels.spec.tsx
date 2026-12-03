@@ -5,12 +5,7 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 
 import {toast} from '@sentry/scraps/toast';
 
-import {type ChatModelSelection, useChatModelSelection} from './chatModels';
-import {
-  SeerExplorerChatStateProvider,
-  useSeerExplorerChatDispatch,
-} from './seerExplorerChatStateContext';
-import type {SeerExplorerRunId} from './types';
+import {useChatModelSelection} from './chatModels';
 
 const SONNET_MEDIUM = {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const;
 const OPUS_HIGH = {model: 'opus-5.5', reasoning_effort: 'high'} as const;
@@ -22,7 +17,6 @@ describe('useChatModelSelection', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
-    sessionStorage.clear();
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/chat-models/`,
       body: SeerChatModelsFixture(),
@@ -42,16 +36,18 @@ describe('useChatModelSelection', () => {
           runIsChat: undefined,
           runSelection: undefined,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
 
     await waitFor(() => expect(result.current?.selection).toEqual(SONNET_MEDIUM));
     expect(result.current?.followsDefault).toBe(true);
     expect(result.current?.defaultSelection).toEqual(SONNET_MEDIUM);
+    expect(result.current?.readOnly).toBe(false);
   });
 
-  it("shows an open chat's own model instead of the last pick", async () => {
+  it("shows a started chat's own model read-only", async () => {
     MockApiClient.addMockResponse({
       url,
       body: {last_model_selection: HAIKU_LOW, default_model_selection: SONNET_MEDIUM},
@@ -64,16 +60,18 @@ describe('useChatModelSelection', () => {
           runIsChat: true,
           runSelection: OPUS_HIGH,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
 
     await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
     expect(result.current?.selection).toEqual(OPUS_HIGH);
     expect(result.current?.followsDefault).toBe(false);
+    expect(result.current?.readOnly).toBe(true);
   });
 
-  it('stores a hand pick and applies it to the chat', async () => {
+  it('stores a hand pick, which the new chat starts on', async () => {
     MockApiClient.addMockResponse({
       url,
       body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
@@ -87,18 +85,19 @@ describe('useChatModelSelection', () => {
     const {result} = renderHookWithProviders(
       () =>
         useChatModelSelection({
-          runId: 'run-1',
-          runIsChat: true,
-          runSelection: HAIKU_LOW,
+          runId: null,
+          runIsChat: undefined,
+          runSelection: undefined,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
     await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
 
     act(() => result.current?.setSelection(OPUS_HIGH));
 
-    expect(result.current?.selection).toEqual(OPUS_HIGH);
+    await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
     expect(result.current?.followsDefault).toBe(false);
     await waitFor(() =>
       expect(store).toHaveBeenCalledWith(
@@ -108,7 +107,7 @@ describe('useChatModelSelection', () => {
     );
   });
 
-  it('picking the default clears the last pick and applies the default', async () => {
+  it('picking the default clears the last pick', async () => {
     MockApiClient.addMockResponse({
       url,
       body: {last_model_selection: HAIKU_LOW, default_model_selection: SONNET_MEDIUM},
@@ -122,18 +121,19 @@ describe('useChatModelSelection', () => {
     const {result} = renderHookWithProviders(
       () =>
         useChatModelSelection({
-          runId: 'run-1',
-          runIsChat: true,
-          runSelection: OPUS_HIGH,
+          runId: null,
+          runIsChat: undefined,
+          runSelection: undefined,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
-    await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
+    await waitFor(() => expect(result.current?.selection).toEqual(HAIKU_LOW));
 
     act(() => result.current?.setSelection(null));
 
-    expect(result.current?.selection).toEqual(SONNET_MEDIUM);
+    await waitFor(() => expect(result.current?.selection).toEqual(SONNET_MEDIUM));
     expect(result.current?.followsDefault).toBe(true);
     await waitFor(() =>
       expect(store).toHaveBeenCalledWith(
@@ -143,126 +143,77 @@ describe('useChatModelSelection', () => {
     );
   });
 
-  it('applies a pick in an open chat before the picks load', async () => {
-    MockApiClient.addMockResponse({url, statusCode: 500});
-    MockApiClient.addMockResponse({url, method: 'PUT', statusCode: 500});
-
-    const {result} = renderHookWithProviders(
-      () =>
-        useChatModelSelection({
-          runId: 'run-1',
-          runIsChat: true,
-          runSelection: HAIKU_LOW,
-          runSelectionReplaced: undefined,
-        }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
-    );
-    await waitFor(() => expect(result.current?.models).not.toHaveLength(0));
-
-    act(() => result.current?.setSelection(OPUS_HIGH));
-
-    expect(result.current?.selection).toEqual(OPUS_HIGH);
-  });
-
-  it('keeps the pick for the chat when storing it fails', async () => {
+  it('goes back to the stored pick when storing a pick fails', async () => {
     jest.spyOn(toast, 'error');
     MockApiClient.addMockResponse({
       url,
-      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+      body: {last_model_selection: HAIKU_LOW, default_model_selection: SONNET_MEDIUM},
     });
     MockApiClient.addMockResponse({url, method: 'PUT', statusCode: 500});
 
     const {result} = renderHookWithProviders(
       () =>
         useChatModelSelection({
-          runId: 'run-1',
-          runIsChat: true,
-          runSelection: HAIKU_LOW,
+          runId: null,
+          runIsChat: undefined,
+          runSelection: undefined,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
-    await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
+    await waitFor(() => expect(result.current?.selection).toEqual(HAIKU_LOW));
 
     act(() => result.current?.setSelection(OPUS_HIGH));
 
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Failed to save your model pick for new chats'
-      )
+      expect(toast.error).toHaveBeenCalledWith('Failed to save your model pick')
     );
-    expect(result.current?.selection).toEqual(OPUS_HIGH);
+    await waitFor(() => expect(result.current?.selection).toEqual(HAIKU_LOW));
   });
 
-  describe('when the chat on screen changes', () => {
-    interface ChatOnScreen {
-      runId: SeerExplorerRunId | null;
-      runSelection: ChatModelSelection | undefined;
-    }
+  it("locks a new chat's model once its first message is on its way", async () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: OPUS_HIGH, default_model_selection: SONNET_MEDIUM},
+    });
 
-    function useSelectionAndDispatch({runId, runSelection}: ChatOnScreen) {
-      return {
-        selection: useChatModelSelection({
-          runId,
-          runIsChat: runId === null ? undefined : true,
-          runSelection,
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatModelSelection({
+          runId: null,
+          runIsChat: undefined,
+          runSelection: undefined,
           runSelectionReplaced: undefined,
+          isSending: true,
         }),
-        dispatch: useSeerExplorerChatDispatch(),
-      };
-    }
+      {organization}
+    );
 
-    beforeEach(() => {
-      MockApiClient.addMockResponse({
-        url,
-        body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
-      });
-      MockApiClient.addMockResponse({
-        url,
-        method: 'PUT',
-        body: {last_model_selection: OPUS_HIGH, default_model_selection: SONNET_MEDIUM},
-      });
+    await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
+    expect(result.current?.readOnly).toBe(true);
+  });
+
+  it('shows what a chat it just created started on until its state loads', async () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: OPUS_HIGH, default_model_selection: SONNET_MEDIUM},
     });
 
-    it('drops an unsent pick when the user opens another chat', async () => {
-      const {result, rerender} = renderHookWithProviders<
-        ReturnType<typeof useSelectionAndDispatch>,
-        ChatOnScreen
-      >(useSelectionAndDispatch, {
-        organization,
-        additionalWrapper: SeerExplorerChatStateProvider,
-        initialProps: {runId: 'run-1', runSelection: HAIKU_LOW},
-      });
-      await waitFor(() =>
-        expect(result.current.selection?.defaultSelection).toBeDefined()
-      );
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatModelSelection({
+          runId: 'run-9',
+          runIsChat: true,
+          runSelection: undefined,
+          runSelectionReplaced: undefined,
+          isSending: false,
+        }),
+      {organization}
+    );
 
-      act(() => result.current.selection?.setSelection(OPUS_HIGH));
-      act(() => result.current.dispatch({type: 'set run id', payload: 'run-2'}));
-      rerender({runId: 'run-2', runSelection: SONNET_MEDIUM});
-
-      expect(result.current.selection?.selection).toEqual(SONNET_MEDIUM);
-    });
-
-    it('keeps a pick made in a new chat once the server creates it', async () => {
-      const {result, rerender} = renderHookWithProviders<
-        ReturnType<typeof useSelectionAndDispatch>,
-        ChatOnScreen
-      >(useSelectionAndDispatch, {
-        organization,
-        additionalWrapper: SeerExplorerChatStateProvider,
-        initialProps: {runId: null, runSelection: undefined},
-      });
-      await waitFor(() =>
-        expect(result.current.selection?.defaultSelection).toBeDefined()
-      );
-
-      act(() => result.current.selection?.setSelection(OPUS_HIGH));
-      act(() => result.current.dispatch({type: 'set created run id', payload: 'run-9'}));
-      rerender({runId: 'run-9', runSelection: undefined});
-
-      expect(result.current.selection?.selection).toEqual(OPUS_HIGH);
-    });
+    await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
+    expect(result.current?.readOnly).toBe(true);
   });
 
   it('shows nothing until the models load', async () => {
@@ -282,22 +233,23 @@ describe('useChatModelSelection', () => {
     const {result} = renderHookWithProviders(
       () =>
         useChatModelSelection({
-          runId: 'run-1',
-          runIsChat: true,
-          runSelection: OPUS_HIGH,
+          runId: null,
+          runIsChat: undefined,
+          runSelection: undefined,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
 
     expect(result.current?.selection).toBeUndefined();
     expect(result.current?.models).toEqual([]);
-    await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
+    await waitFor(() => expect(result.current?.selection).toEqual(SONNET_MEDIUM));
     expect(chatModels).toHaveBeenCalledTimes(1);
     expect(result.current?.models.map(model => model.alias)).toEqual(['opus-6']);
   });
 
-  it("reports an open chat's model that replaced its retired one", async () => {
+  it("shows the model that replaced an open chat's retired one", async () => {
     MockApiClient.addMockResponse({
       url,
       body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
@@ -310,12 +262,56 @@ describe('useChatModelSelection', () => {
           runIsChat: true,
           runSelection: OPUS_HIGH,
           runSelectionReplaced: true,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
 
     await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
     expect(result.current?.replacedSelection).toEqual(OPUS_HIGH);
+    expect(result.current?.readOnly).toBe(true);
+  });
+
+  it('is null for a chat Seer stored no model for', () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+    });
+
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatModelSelection({
+          runId: 'run-1',
+          runIsChat: true,
+          runSelection: null,
+          runSelectionReplaced: undefined,
+          isSending: false,
+        }),
+      {organization}
+    );
+
+    expect(result.current).toBeNull();
+  });
+
+  it('is null while the open run loads', () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+    });
+
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatModelSelection({
+          runId: 'run-1',
+          runIsChat: undefined,
+          runSelection: undefined,
+          runSelectionReplaced: undefined,
+          isSending: false,
+        }),
+      {organization}
+    );
+
+    expect(result.current).toBeNull();
   });
 
   it('is null for an open run that is not a chat', () => {
@@ -331,8 +327,9 @@ describe('useChatModelSelection', () => {
           runIsChat: false,
           runSelection: OPUS_HIGH,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      {organization}
     );
 
     expect(result.current).toBeNull();
@@ -346,11 +343,9 @@ describe('useChatModelSelection', () => {
           runIsChat: undefined,
           runSelection: undefined,
           runSelectionReplaced: undefined,
+          isSending: false,
         }),
-      {
-        organization: OrganizationFixture(),
-        additionalWrapper: SeerExplorerChatStateProvider,
-      }
+      {organization: OrganizationFixture()}
     );
 
     expect(result.current).toBeNull();

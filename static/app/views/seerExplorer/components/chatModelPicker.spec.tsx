@@ -16,6 +16,7 @@ describe('ChatModelPicker', () => {
         followsDefault={false}
         models={MODELS}
         onChange={jest.fn()}
+        readOnly={false}
       />
     );
 
@@ -33,6 +34,7 @@ describe('ChatModelPicker', () => {
         followsDefault={false}
         models={MODELS}
         onChange={onChange}
+        readOnly={false}
       />
     );
 
@@ -54,6 +56,7 @@ describe('ChatModelPicker', () => {
         followsDefault={false}
         models={MODELS}
         onChange={onChange}
+        readOnly={false}
       />
     );
 
@@ -75,6 +78,7 @@ describe('ChatModelPicker', () => {
         followsDefault={false}
         models={MODELS}
         onChange={onChange}
+        readOnly={false}
       />
     );
 
@@ -86,6 +90,44 @@ describe('ChatModelPicker', () => {
     expect(onChange).toHaveBeenCalledWith(null);
   });
 
+  it("shows a started chat's model without letting the user change it", async () => {
+    render(
+      <ChatModelPicker
+        selection={{model: 'opus-5.5', reasoning_effort: 'high'}}
+        defaultSelection={SONNET_MEDIUM}
+        followsDefault={false}
+        models={MODELS}
+        onChange={jest.fn()}
+        readOnly
+      />
+    );
+
+    const button = screen.getByRole('button', {name: 'Model: Opus 5.5, effort: High'});
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(button);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('disables the default until its value loads', async () => {
+    render(
+      <ChatModelPicker
+        selection={{model: 'opus-5.5', reasoning_effort: 'high'}}
+        defaultSelection={undefined}
+        followsDefault={false}
+        models={MODELS}
+        onChange={jest.fn()}
+        readOnly={false}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: /Model: Opus 5.5/}));
+
+    expect(screen.getByRole('option', {name: /Org default/})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
+
   it('marks the default as chosen while the user follows it', async () => {
     render(
       <ChatModelPicker
@@ -94,6 +136,7 @@ describe('ChatModelPicker', () => {
         followsDefault
         models={MODELS}
         onChange={jest.fn()}
+        readOnly={false}
       />
     );
 
@@ -119,6 +162,7 @@ describe('ChatModelPicker', () => {
         followsDefault={false}
         models={MODELS}
         onChange={onChange}
+        readOnly={false}
       />
     );
 
@@ -137,6 +181,7 @@ describe('ChatModelPicker', () => {
         followsDefault
         models={MODELS}
         onChange={onChange}
+        readOnly={false}
       />
     );
 
@@ -155,6 +200,7 @@ describe('ChatModelPicker', () => {
         followsDefault
         models={MODELS}
         onChange={onChange}
+        readOnly={false}
       />
     );
 
@@ -172,6 +218,7 @@ describe('ChatModelPicker', () => {
         followsDefault={false}
         models={MODELS}
         onChange={jest.fn()}
+        readOnly={false}
       />
     );
 
@@ -208,6 +255,7 @@ describe('ChatModelPicker', () => {
           {alias: 'tiny-1', label: 'Tiny 1', efforts: ['low'], default_effort: 'low'},
         ]}
         onChange={onChange}
+        readOnly={false}
       />
     );
 

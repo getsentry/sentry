@@ -10,10 +10,6 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {
-  useSeerExplorerChatDispatch,
-  useSeerExplorerChatState,
-} from './seerExplorerChatStateContext';
 import type {SeerExplorerRunId} from './types';
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -86,13 +82,6 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
   }
 }
 
-/** A model the user picked by hand in one chat. */
-export interface ChatModelChoice {
-  /** Whether the user picked the default rather than a model, so their new chats follow it. */
-  followsDefault: boolean;
-  selection: ChatModelSelection;
-}
-
 interface ChatModelPicks {
   /** What chats start on when the user has no last pick. */
   default_model_selection: ChatModelSelection;
@@ -128,43 +117,53 @@ interface ChatModelSelectionState {
   /** The models the picker offers. Empty until they load. */
   models: readonly ChatModel[];
   /**
+   * Whether the chat has started, which locks its model. Changing the model or effort
+   * mid-chat would bill most of the cached conversation again.
+   */
+  readOnly: boolean;
+  /**
    * The open chat's model and effort when they replaced the chat's retired ones. Seer runs
    * the chat on the retired model until a message carries these.
    */
   replacedSelection: ChatModelSelection | undefined;
-  /** What the picker shows. Undefined until the models and the user's last pick load. */
+  /**
+   * What the picker shows, and what a new chat's first message sends. Undefined until the
+   * models load.
+   */
   selection: ChatModelSelection | undefined;
   /**
-   * Applies a hand pick to the chat from its next message and stores it as the user's
-   * last pick. Null picks the default and clears the last pick.
+   * Stores a hand pick as the user's last pick, which new chats start on. Null picks the
+   * default and clears the last pick.
    */
   setSelection: (selection: ChatModelSelection | null) => void;
 }
 
 /**
- * The model and effort of the chat on screen, for organizations on token billing. An
- * open chat shows its own, and a new chat the user's last pick, else the organization's
- * default. Null for other organizations, which keep Seer's default model, and for runs that
- * aren't chats, which keep their feature's model.
+ * The model and effort of the chat on screen, for organizations on token billing. A new
+ * chat shows the user's last pick, else the organization's default, and takes a pick until
+ * its first message goes out. A started chat shows its own model read-only. Null for other
+ * organizations, which keep Seer's default model, for runs that aren't chats, which keep
+ * their feature's model, for chats Seer stored no model for, and while the open run loads.
  */
 export function useChatModelSelection({
   runId,
   runIsChat,
   runSelection,
   runSelectionReplaced,
+  isSending,
 }: {
+  /** Whether a message is on its way. A new chat's first message locks its model. */
+  isSending: boolean;
   runId: SeerExplorerRunId | null;
   /** Whether the open run is a chat. Undefined until it loads. */
   runIsChat: boolean | undefined;
-  /** The open chat's model and effort, from its run state. */
+  /** The open chat's model and effort, from its run state. Undefined until it loads. */
   runSelection: ChatModelSelection | null | undefined;
   /** Whether runSelection replaced the chat's retired model or effort. */
   runSelectionReplaced: boolean | undefined;
 }): ChatModelSelectionState | null {
   const organization = useOrganization({allowNull: true});
   const queryClient = useQueryClient();
-  const {modelChoice} = useSeerExplorerChatState();
-  const dispatch = useSeerExplorerChatDispatch();
   const chatModels = useChatModels(organization);
   const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
@@ -186,38 +185,29 @@ export function useChatModelSelection({
         headers: previous?.headers ?? {},
       })),
     onError: () => {
-      // The chat still gets the pick from its next message. Only new chats miss it.
-      toast.error(t('Failed to save your model pick for new chats'));
+      toast.error(t('Failed to save your model pick'));
       queryClient.invalidateQueries({queryKey: options.queryKey});
     },
   });
 
-  if (!canPickModel || (runId !== null && runIsChat === false)) {
+  if (
+    !canPickModel ||
+    (runId !== null && (runIsChat !== true || runSelection === null))
+  ) {
     return null;
   }
-  const openChatSelection = runId === null ? undefined : runSelection;
-  const startingSelection =
-    data && (data.last_model_selection ?? data.default_model_selection);
   return {
+    // A chat this panel just created shows what its first message sent until its state loads.
     selection: chatModels
-      ? (modelChoice?.selection ?? openChatSelection ?? startingSelection)
+      ? ((runId === null ? undefined : runSelection) ??
+        (data && (data.last_model_selection ?? data.default_model_selection)))
       : undefined,
     models: chatModels?.models ?? [],
-    replacedSelection:
-      runSelectionReplaced && openChatSelection ? openChatSelection : undefined,
+    replacedSelection: runSelectionReplaced && runSelection ? runSelection : undefined,
     defaultSelection: data?.default_model_selection,
-    followsDefault: modelChoice
-      ? modelChoice.followsDefault
-      : runId === null && data?.last_model_selection === null,
+    followsDefault: runId === null && data?.last_model_selection === null,
+    readOnly: runId !== null || isSending,
     setSelection: selection => {
-      const chosen = selection ?? data?.default_model_selection;
-      if (!chosen) {
-        return;
-      }
-      dispatch({
-        type: 'set model choice',
-        payload: {selection: chosen, followsDefault: selection === null},
-      });
       queryClient.setQueryData(options.queryKey, previous =>
         previous
           ? {...previous, json: {...previous.json, last_model_selection: selection}}

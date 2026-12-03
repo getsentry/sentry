@@ -14,7 +14,7 @@ import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ComposerValue} from '@sentry/scraps/composer';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {toast} from '@sentry/scraps/toast';
 
@@ -987,13 +987,16 @@ export function SeerExplorerContent({
                 hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
               />
               {chatModelSelection?.selection ? (
-                <ChatModelPicker
-                  selection={chatModelSelection.selection}
-                  defaultSelection={chatModelSelection.defaultSelection}
-                  followsDefault={chatModelSelection.followsDefault}
-                  models={chatModelSelection.models}
-                  onChange={chatModelSelection.setSelection}
-                />
+                <Container paddingRight="xs">
+                  <ChatModelPicker
+                    selection={chatModelSelection.selection}
+                    defaultSelection={chatModelSelection.defaultSelection}
+                    followsDefault={chatModelSelection.followsDefault}
+                    models={chatModelSelection.models}
+                    onChange={chatModelSelection.setSelection}
+                    readOnly={chatModelSelection.readOnly}
+                  />
+                </Container>
               ) : null}
             </Fragment>
           }

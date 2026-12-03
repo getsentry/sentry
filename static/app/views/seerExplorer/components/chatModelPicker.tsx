@@ -27,12 +27,14 @@ interface ChatModelPickerProps {
   models: readonly ChatModel[];
   /** Called with a hand pick, or with null when the user picks the default. */
   onChange: (selection: ChatModelSelection | null) => void;
+  /** Whether the chat has started, so the picker only shows its model and effort. */
+  readOnly: boolean;
   selection: ChatModelSelection;
 }
 
 /**
- * Picks the model and reasoning effort for the chat's next message. The effort choices,
- * and the effort a newly picked model starts on, come from that model.
+ * Picks the model and reasoning effort for a new chat. The effort choices, and the effort
+ * a newly picked model starts on, come from that model.
  */
 export function ChatModelPicker({
   selection,
@@ -40,6 +42,7 @@ export function ChatModelPicker({
   followsDefault,
   models,
   onChange,
+  readOnly,
 }: ChatModelPickerProps) {
   const model = getChatModel(models, selection.model);
   const modelLabel = getModelLabel(models, selection);
@@ -51,11 +54,15 @@ export function ChatModelPicker({
       size="sm"
       position="top-end"
       preventOverflowOptions={{boundary: document.body}}
+      disabled={readOnly}
       trigger={triggerProps => (
         <OverlayTrigger.Button
           {...triggerProps}
-          size="xs"
+          size="zero"
           aria-label={t('Model: %s, effort: %s', modelLabel, effortLabel)}
+          tooltipProps={
+            readOnly ? {title: t('A chat keeps its model once it starts')} : undefined
+          }
         >
           <Flex as="span" gap="sm" align="center">
             <Text bold>{modelLabel}</Text>
@@ -85,6 +92,8 @@ export function ChatModelPicker({
           {
             value: DEFAULT_OPTION,
             label: t('Org default'),
+            // Picking the default needs its value, which loads with the user's picks.
+            disabled: !defaultSelection,
             details: defaultSelection
               ? `${getModelLabel(models, defaultSelection)} · ${getReasoningEffortLabel(defaultSelection.reasoning_effort)}`
               : undefined,
