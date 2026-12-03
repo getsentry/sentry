@@ -1480,9 +1480,19 @@ function setAllExpanded(tree: TraceTree, expanding: boolean): boolean {
     visited.add(node);
 
     if (isParentAutogroupedNode(node)) {
-      // The spans from head to tail must stay expanded: an expanded group shows
-      // the chain and a collapsed one shows the tail's children, so a collapsed
-      // span in the chain drops rows when the group is toggled.
+      // The spans from head to tail must stay expanded either way: an expanded
+      // group shows the chain and a collapsed one shows the tail's children, so
+      // a collapsed span in the chain drops rows when the group is toggled.
+      let chainNode: BaseNode | undefined = node.head;
+      while (chainNode && !visited.has(chainNode)) {
+        visited.add(chainNode);
+        changed = chainNode.setExpanded(true) || changed;
+        if (chainNode === node.tail) {
+          break;
+        }
+        chainNode = chainNode.children[0];
+      }
+
       for (const child of node.tail.children) {
         queue.push(child);
       }

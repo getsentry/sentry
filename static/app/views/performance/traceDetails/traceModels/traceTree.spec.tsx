@@ -584,6 +584,22 @@ describe('TraceTree', () => {
         expect(tree.list.map(node => node.id)).toContain('next-sibling');
       });
 
+      it('re-expands collapsed spans inside a parent autogroup', () => {
+        const tree = makeParentAutogroupTrace();
+        TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
+        tree.build();
+
+        const autogroup = tree.root.findChild(isParentAutogroupedNode)!;
+        tree.root.findChild(node => node.id === 'parent')!.expand(true, tree);
+        autogroup.expand(true, tree);
+        autogroup.head.expand(false, tree);
+
+        expect(TraceTree.ExpandAll(tree)).toBe(true);
+        expect(autogroup.head.expanded).toBe(true);
+        expectListMatchesBuild(tree);
+        expect(tree.list.map(node => node.id)).toContain('after-ag');
+      });
+
       it('expands below a collapsed parent autogroup and leaves it collapsed', () => {
         const tree = makeParentAutogroupTrace();
         TraceTree.AutogroupDirectChildrenSpanNodes(tree.root);
