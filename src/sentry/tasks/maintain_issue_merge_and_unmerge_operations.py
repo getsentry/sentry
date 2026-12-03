@@ -7,8 +7,9 @@ from django.db.models.functions import Now
 from django.utils import timezone
 
 from sentry import options
-from sentry.issues.merge_completion import complete_if_events_moved
+from sentry.issues.merge_completion import advance_if_events_moved
 from sentry.issues.models.issuemergeoperation import (
+    REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
     IssueUnmergeOperation,
     MergePhase,
@@ -17,7 +18,7 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
-from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
@@ -88,13 +89,21 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
         # Start with the newest operations, then work back to older ones even as new ones arrive.
         key = f"issue-merge-poll:before-id:{kind}"
         before_id = cache.get(key)
-        waiting = model.objects.filter(WAITING_FOR_SNUBA)
+        eligible = WAITING_FOR_SNUBA
+        if model is IssueUnmergeOperation:
+            eligible |= REFRESH_READY_TO_CLAIM
+        waiting = model.objects.filter(eligible)
         if before_id is not None:
             waiting = waiting.filter(id__lt=before_id)
-        rows = list(waiting.order_by("-id").values_list("id", "project_id")[: batch_size + 1])
+        rows = list(
+            waiting.order_by("-id").values_list("id", "project_id", "step")[: batch_size + 1]
+        )
         batch = rows[:batch_size]
-        for operation_id, project_id in batch:
-            poll_issue_merge_operation.delay(kind, operation_id, project_id)
+        for operation_id, project_id, step in batch:
+            if step == OperationStep.REFRESH_SOURCE:
+                refresh_unmerge_source_group_records.delay(project_id, operation_id)
+            else:
+                poll_issue_merge_operation.delay(kind, operation_id, project_id)
 
         if len(rows) > batch_size:
             cache.set(key, batch[-1][0], timeout=86400)
@@ -118,7 +127,8 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
     if operation is None or operation.historical_cutoff is None:
         return
 
-    if complete_if_events_moved(operation):
+    if advance_if_events_moved(operation):
+        # This timer measures the historical event move. An unmerge still has to refresh its source.
         metrics.timing(
             "issue_merge.completion_check.time_to_completion",
             (timezone.now() - operation.historical_cutoff).total_seconds(),
@@ -126,4 +136,4 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             sample_rate=1.0,
         )
         if isinstance(operation, IssueUnmergeOperation):
-            refresh_unmerge_source.delay(project_id, operation.source_group_id)
+            refresh_unmerge_source_group_records.delay(project_id, operation.id)

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from django.db.models import Q
+
 from sentry.preprod.models import PreprodArtifact, PreprodBuildConfiguration
 from sentry.preprod.snapshots.models import (
     PreprodSnapshotComparison,
@@ -47,9 +49,13 @@ def find_head_snapshot_artifacts_awaiting_base(
     """
     return list(
         PreprodArtifact.objects.filter(
+            Q(commit_comparison__base_repo_name=base_repo_name)
+            | Q(
+                commit_comparison__base_repo_name__isnull=True,
+                commit_comparison__head_repo_name=base_repo_name,
+            ),
             commit_comparison__organization_id=organization_id,
             commit_comparison__base_sha=base_sha,
-            commit_comparison__base_repo_name=base_repo_name,
             project_id=project_id,
             preprodsnapshotmetrics__isnull=False,
             app_id=app_id,

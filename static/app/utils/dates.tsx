@@ -37,7 +37,7 @@ export function getUtcDateString(dateObj: moment.MomentInput): string {
  * returns: 1712002518
  */
 export function getTimeStampFromTableDateField(
-  date: keyof TableDataRow | undefined
+  date: TableDataRow[string] | undefined
 ): number | undefined {
   if (!date) {
     return undefined;
@@ -47,7 +47,7 @@ export function getTimeStampFromTableDateField(
     return date;
   }
 
-  const timestamp = new Date(date).getTime();
+  const timestamp = new Date(Array.isArray(date) ? String(date) : date).getTime();
 
   if (isNaN(timestamp)) {
     throw new Error('Invalid timestamp: NaN');

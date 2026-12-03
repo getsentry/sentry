@@ -24,8 +24,10 @@ logger = logging.getLogger(__name__)
 MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 
 
-def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
-    """Return True only when this call marks the operation complete.
+def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
+    """Return True when this poll confirms the historical move and advances the row.
+
+    A merge is then complete. An unmerge must still refresh its source issue.
 
     False can mean the operation is still waiting, needs attention, or has already
     been updated by another worker. Missing sampling results or a move still
@@ -48,6 +50,12 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
             return False
         status = OperationStatus.NEEDS_ATTENTION
 
+    moved = status == OperationStatus.COMPLETE
+    next_step = OperationStep.WAIT_FOR_SNUBA
+    if moved and isinstance(operation, IssueUnmergeOperation):
+        status = OperationStatus.RUNNING
+        next_step = OperationStep.REFRESH_SOURCE
+
     updated = (
         type(operation)
         .objects.filter(
@@ -56,7 +64,13 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
             status=OperationStatus.RUNNING,
             step=OperationStep.WAIT_FOR_SNUBA,
         )
-        .update(status=status, date_updated=Now())
+        .update(
+            status=status,
+            step=next_step,
+            worker_token=None,
+            lease_expires_at=None,
+            date_updated=Now(),
+        )
     )
     if updated and status == OperationStatus.NEEDS_ATTENTION:
         logger.warning(
@@ -68,7 +82,7 @@ def complete_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperat
                 "historical_cutoff": operation.historical_cutoff.isoformat(),
             },
         )
-    return updated == 1 and status == OperationStatus.COMPLETE
+    return updated == 1 and moved
 
 
 def _merge_poll_status(operation: IssueMergeOperation) -> OperationStatus:

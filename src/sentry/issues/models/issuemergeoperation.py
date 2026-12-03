@@ -28,6 +28,12 @@ class OperationStatus(models.TextChoices):
 class OperationStep(models.TextChoices):
     MOVE = "move"
     WAIT_FOR_SNUBA = "wait_for_snuba"
+    REFRESH_SOURCE = "refresh_source"
+
+
+REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.RUNNING, step=OperationStep.REFRESH_SOURCE) & (
+    Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lte=Now())
+)
 
 
 class MergePhase(StrEnum):
@@ -75,17 +81,22 @@ class BaseIssueOperation(DefaultFieldsModel):
             ),
         ]
 
-    def claim(self, *, lease_duration: timedelta) -> UUID | None:
-        """Claim a queued move or replace an expired worker. Only one claimant wins."""
+    def claim(
+        self, *, lease_duration: timedelta, step: OperationStep = OperationStep.MOVE
+    ) -> UUID | None:
+        """Claim an available worker lease for the expected step."""
         token = uuid4()
+        if step == OperationStep.MOVE:
+            eligible = Q(status=OperationStatus.QUEUED) | Q(
+                status=OperationStatus.RUNNING, lease_expires_at__lte=Now()
+            )
+        elif step == OperationStep.REFRESH_SOURCE:
+            eligible = REFRESH_READY_TO_CLAIM
+        else:
+            return None
         claimed = (
             type(self)
-            .objects.filter(
-                Q(status=OperationStatus.QUEUED)
-                | Q(status=OperationStatus.RUNNING, lease_expires_at__lte=Now()),
-                id=self.id,
-                step=OperationStep.MOVE,
-            )
+            .objects.filter(eligible, id=self.id, step=step)
             .update(
                 worker_token=token,
                 status=OperationStatus.RUNNING,

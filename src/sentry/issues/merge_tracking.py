@@ -71,8 +71,8 @@ def record_unmerge_request(
     ):
         return None
 
-    # MinHash can only delete a whole issue's index. The legacy worker rebuilds it
-    # from the remaining events, which the resumable worker doesn't scan.
+    # Rebuilding legacy MinHash similarity requires all source events, including the ones
+    # that stay behind. The resumable worker only reads events for the selected hashes.
     if uses_legacy_similarity(source.project):
         return None
     return IssueUnmergeOperation.objects.create(
@@ -107,7 +107,6 @@ def record_local_move_completion(
     project_id: int,
     operation_id: int | None,
     cutoff: datetime | None,
-    **completed_fields: Any,
 ) -> None:
     """Record that the worker finished its Postgres batches.
 
@@ -123,7 +122,10 @@ def record_local_move_completion(
             operation_id,
             historical_cutoff=cutoff,
             step=OperationStep.WAIT_FOR_SNUBA,
-            **completed_fields,
+            # All local batches have finished, so there is no cursor to resume or claim to hold.
+            batch_cursor={},
+            worker_token=None,
+            lease_expires_at=None,
         )
 
 

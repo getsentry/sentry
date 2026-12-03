@@ -37,9 +37,12 @@ from sentry.models.release import Release
 from sentry.models.userreport import UserReport
 from sentry.services.eventstore.models import GroupEvent
 from sentry.similarity import _make_index_backend, features
-from sentry.tasks.maintain_issue_merge_and_unmerge_operations import poll_issue_merge_operation
+from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
+    maintain_issue_merge_and_unmerge_operations,
+    poll_issue_merge_operation,
+)
 from sentry.tasks.merge import merge_groups
-from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
 from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.tasks.unmerge import (
     get_caches,
@@ -202,16 +205,29 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         )
         assert Group.objects.get(id=first.destination_group_id).times_seen == 1
         assert Group.objects.get(id=second.destination_group_id).times_seen == 1
-        with patch.object(refresh_unmerge_source, "delay") as refresh:
+        with patch.object(refresh_unmerge_source_group_records, "delay") as refresh:
             poll_issue_merge_operation("unmerge", first.id, self.project.id)
             poll_issue_merge_operation("unmerge", first.id, self.project.id)
-        refresh.assert_called_once_with(self.project.id, source.id)
+        refresh.assert_called_once_with(self.project.id, first.id)
         with (
-            patch.object(refresh_unmerge_source, "delay", side_effect=RuntimeError),
+            patch.object(refresh_unmerge_source_group_records, "delay", side_effect=RuntimeError),
             pytest.raises(RuntimeError),
         ):
             poll_issue_merge_operation("unmerge", second.id, self.project.id)
         second.refresh_from_db()
+        assert second.status == OperationStatus.RUNNING
+        assert second.step == OperationStep.REFRESH_SOURCE
+        assert second.worker_token is None
+        with (
+            self.options({"issues.merge-completion.poll-batch-size": 5}),
+            self.tasks(),
+            patch("sentry.issues.merge_completion.raw_snql_query") as historical_check,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+        historical_check.assert_not_called()
+        first.refresh_from_db()
+        second.refresh_from_db()
+        assert first.status == OperationStatus.COMPLETE
         assert second.status == OperationStatus.COMPLETE
 
     def test_requeued_unmerge_must_lock_every_selected_hash(self) -> None:
@@ -393,6 +409,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             operation.refresh_from_db()
             assert operation.step == OperationStep.WAIT_FOR_SNUBA
             assert operation.historical_cutoff == send.call_args.kwargs["cutoff"]
+            assert operation.batch_cursor == {}
             assert operation.worker_token is None
             assert operation.lease_expires_at is None
             run_unmerge_operation(self.project.id, operation.id)
@@ -439,7 +456,29 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             data=None,
             level=logging.ERROR,
         )
-        refresh_unmerge_source(self.project.id, source.id)
+        operation = self.create_issue_unmerge_operation(
+            source.id,
+            ["a" * 32],
+            status=OperationStatus.RUNNING,
+            step=OperationStep.REFRESH_SOURCE,
+        )
+        with (
+            patch.object(Group, "update", side_effect=RuntimeError("write failed")),
+            pytest.raises(RuntimeError, match="write failed"),
+        ):
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+        operation.refresh_from_db()
+        source.refresh_from_db()
+        assert operation.status == OperationStatus.RUNNING
+        assert source.times_seen == 100
+        assert GroupEnvironment.objects.filter(group=source, environment=old_env).exists()
+        operation.update(lease_expires_at=before_now(minutes=1))
+        with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
+            maintain_issue_merge_and_unmerge_operations()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.COMPLETE
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
         source.refresh_from_db()
         assert source.times_seen == 2
         assert source.first_seen == first.datetime
@@ -454,6 +493,52 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             GroupEnvironment.objects.get(group=source).first_release_id == source.first_release_id
         )
         assert GroupRelease.objects.filter(group_id=source.id).count() == 2
+
+    def test_replaced_refresh_worker_discards_its_results(self) -> None:
+        source = self.create_group(times_seen=15)
+        operation = self.create_issue_unmerge_operation(
+            source.id,
+            ["a" * 32],
+            status=OperationStatus.RUNNING,
+            step=OperationStep.REFRESH_SOURCE,
+        )
+
+        def take_over(**kwargs: Any) -> dict[str, Any]:
+            operation.update(lease_expires_at=before_now(minutes=1))
+            assert operation.claim(
+                step=OperationStep.REFRESH_SOURCE, lease_duration=timedelta(minutes=10)
+            )
+            return {"data": []}
+
+        with patch("sentry.tasks.refresh_unmerge_source.raw_query", side_effect=take_over):
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+        source.refresh_from_db()
+        operation.refresh_from_db()
+        assert source.times_seen == 15
+        assert operation.status == OperationStatus.RUNNING
+        assert operation.worker_token is not None
+        with (
+            self.options({"issues.merge-completion.poll-batch-size": 1}),
+            patch.object(refresh_unmerge_source_group_records, "delay") as dispatch,
+            patch("sentry.tasks.refresh_unmerge_source.raw_query") as query,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+        dispatch.assert_not_called()
+        query.assert_not_called()
+
+    def test_missing_refresh_source_needs_attention(self) -> None:
+        operation = self.create_issue_unmerge_operation(
+            555,
+            ["a" * 32],
+            status=OperationStatus.RUNNING,
+            step=OperationStep.REFRESH_SOURCE,
+        )
+        refresh_unmerge_source_group_records(self.project.id, operation.id)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
 
     def store_group_event(self, data: dict[str, Any]) -> GroupEvent:
         event = self.store_event(data=data, project_id=self.project.id)

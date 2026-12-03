@@ -115,9 +115,6 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
                 project_id,
                 operation.id,
                 confirmed_cutoff,
-                batch_cursor={},
-                worker_token=None,
-                lease_expires_at=None,
             )
         return False
 
