@@ -497,6 +497,47 @@ describe('TraceTree', () => {
       );
     });
 
+    it('anchors web vital metrics without a span in the trace to the trace', () => {
+      const tree = TraceTree.FromTrace(
+        makeEAPTrace([
+          makeEAPSpan({
+            event_id: 'eap-span-1',
+            start_timestamp: start,
+            end_timestamp: start + 2,
+            is_transaction: true,
+            children: [],
+          }),
+        ]),
+        {
+          ...traceOptions,
+          webVitalMetrics: [
+            {
+              span_id: null,
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+              'tags[score.ratio.lcp,number]': 0.9,
+            },
+            {span_id: 'missing', 'metric.name': 'browser.web_vital.cls', value: 0.1},
+            {span_id: null, 'metric.name': 'browser.web_vital.lcp', value: 300},
+          ],
+        }
+      );
+
+      const traceNode = tree.root.children[0]!;
+      expect(tree.vitals.get(traceNode)).toEqual([
+        expect.objectContaining({
+          key: 'lcp',
+          measurement: {value: 200},
+          score: 90,
+          timestamp: start * 1e3 + 200,
+        }),
+        expect.objectContaining({key: 'cls', measurement: {value: 0.1}}),
+      ]);
+      expect(tree.indicators).toEqual([
+        expect.objectContaining({type: 'lcp', start: start * 1e3 + 200, score: 90}),
+      ]);
+    });
+
     it('ignores span web vitals when trace metrics are provided', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
