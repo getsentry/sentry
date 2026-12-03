@@ -9,11 +9,7 @@ from sentry.preprod.models import (
     PreprodComparisonApproval,
 )
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison
-from sentry.preprod.vcs.status_checks.size.rules import (
-    get_status_check_rules,
-    get_status_checks_enabled,
-)
-from sentry.preprod.vcs.status_checks.size.types import StatusCheckRule
+from sentry.preprod.vcs.status_checks.size.rules import get_status_checks_enabled
 
 
 def can_approve(
@@ -28,10 +24,22 @@ def can_approve(
             StatusCheckStatus.SUCCESS,
         )
     elif feature_type == PreprodComparisonApproval.FeatureType.SIZE:
-        return (
+        if not (
             get_status_checks_enabled(artifact.project)
             and artifact.preprodartifactsizemetrics_set.exists()
             and get_size_status(artifact) in (StatusCheckStatus.ACTION_REQUIRED, None)
+        ):
+            return False
+        base_artifact = PreprodArtifact.get_base_artifacts_for_commit([artifact]).get(artifact.id)
+        return (
+            base_artifact is None
+            or not PreprodArtifactSizeMetrics.objects.filter(
+                preprod_artifact=base_artifact,
+                state__in=(
+                    PreprodArtifactSizeMetrics.SizeAnalysisState.PENDING,
+                    PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+                ),
+            ).exists()
         )
     else:
         assert_never(feature_type)
@@ -44,21 +52,9 @@ def snapshot_approval_result(comparison: PreprodSnapshotComparison | None) -> di
     return {"comparison_id": comparison.id, "state": comparison.state}
 
 
-def size_approval_result(
-    size_metrics: list[PreprodArtifactSizeMetrics],
-    base_size_metrics: list[PreprodArtifactSizeMetrics] | None,
-    rules: list[StatusCheckRule],
-) -> dict[str, object]:
-    """The size result an approval covers; includes the base only if a rule compares to it."""
-    uses_base = any(rule.measurement in ("absolute_diff", "relative_diff") for rule in rules)
-    return {
-        "size_analysis": sorted([m.id, m.state] for m in size_metrics),
-        "base_size_analysis": (
-            sorted([m.id, m.state] for m in base_size_metrics)
-            if uses_base and base_size_metrics is not None
-            else None
-        ),
-    }
+def size_approval_result(size_metrics: list[PreprodArtifactSizeMetrics]) -> dict[str, object]:
+    """The size result an approval covers: the build's size analyses and their states."""
+    return {"size_analysis": sorted([m.id, m.state] for m in size_metrics)}
 
 
 def get_approval_result(
@@ -74,15 +70,8 @@ def get_approval_result(
             .first()
         )
     elif feature_type == PreprodComparisonApproval.FeatureType.SIZE:
-        base_artifact = PreprodArtifact.get_base_artifacts_for_commit([artifact]).get(artifact.id)
         return size_approval_result(
-            list(PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=artifact)),
-            (
-                list(PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=base_artifact))
-                if base_artifact
-                else None
-            ),
-            get_status_check_rules(artifact.project),
+            list(PreprodArtifactSizeMetrics.objects.filter(preprod_artifact=artifact))
         )
     else:
         assert_never(feature_type)
