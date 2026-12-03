@@ -184,10 +184,10 @@ const publicSentryAppSchema = sentryAppBaseSchema.superRefine((data, ctx) => {
 
 function getResourceFromScope(scope: string): PermissionResource | undefined {
   for (const permObj of SENTRY_APP_PERMISSIONS) {
-    const allScopes: string[] = Object.values(permObj.choices).flatMap(
+    const allScopes = Object.values(permObj.choices).flatMap(
       choice => choice?.scopes ?? []
     );
-    if (allScopes.includes(scope)) {
+    if ((allScopes as readonly string[]).includes(scope)) {
       return permObj.resource;
     }
   }

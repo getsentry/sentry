@@ -304,8 +304,9 @@ export function usePipeline<
   const view = useMemo(() => {
     // Render completion view when the pipeline is complete and one is defined
     if (state.status === 'complete' && definition.completionView) {
-      const CompletionView: React.ComponentType<PipelineCompletionProps<any>> =
-        definition.completionView;
+      const CompletionView = definition.completionView as React.ComponentType<
+        PipelineCompletionProps<any>
+      >;
       return <CompletionView data={state.data} finish={finish} />;
     }
 

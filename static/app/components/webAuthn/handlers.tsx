@@ -45,7 +45,7 @@ export async function handleEnroll(challengeData: ChallengeData) {
   }
 
   const binaryChallenge = base64urlToUint8(challengeData.webAuthnRegisterData);
-  const {publicKey}: CredentialCreationOptions = decode(binaryChallenge);
+  const {publicKey} = decode<CredentialCreationOptions>(binaryChallenge);
   const credential = await navigator.credentials.create({publicKey});
 
   if (!isPublicKeyCredential(credential)) {

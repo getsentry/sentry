@@ -7,14 +7,13 @@ import type {FieldValue} from 'sentry/views/discover/table/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {generateFieldOptions} from 'sentry/views/discover/utils';
 
-import type {ColumnType} from './fields';
 import {ISSUE_AGGREGATIONS, ISSUE_SERIES_FIELDS, ISSUE_TABLE_FIELDS} from './fields';
 
 export function generateIssueWidgetFieldOptions(
   organization: Organization,
   displayType: DisplayType = DisplayType.TABLE
 ): Record<string, SelectValue<FieldValue>> {
-  const issueFields: Record<string, ColumnType> = usesTimeSeriesData(displayType)
+  const issueFields = usesTimeSeriesData(displayType)
     ? ISSUE_SERIES_FIELDS
     : ISSUE_TABLE_FIELDS;
   const fieldKeys = Object.keys(issueFields).sort();
@@ -25,7 +24,7 @@ export function generateIssueWidgetFieldOptions(
       label: field,
       value: {
         kind: FieldValueKind.FIELD,
-        meta: {name: field, dataType: issueFields[field]!},
+        meta: {name: field, dataType: issueFields[field as keyof typeof issueFields]!},
       },
     };
   });

@@ -33,7 +33,7 @@ type CombinedReducer<M extends ReducersObject> = Reducer<
 export function makeCombinedReducers<M extends ReducersObject>(
   reducers: M
 ): CombinedReducer<M> {
-  const keys: Array<keyof M> = Object.keys(reducers);
+  const keys = Object.keys(reducers) as Array<keyof M>;
 
   return (state, action) => {
     const nextState = {} as ReducersState<M>;

@@ -19,7 +19,7 @@ export function useRoutes(): PlainRoute[] {
       matches.map<PlainRoute>(match => {
         // We put things like `name` (for breadcrumbs) in the handle. Extract
         // it out here
-        const extra: any = match.handle;
+        const extra = match.handle as {path?: string} | undefined;
 
         // React Router matches return a `pathname`, but the route is
         // resolved, so it does not include the parameter slug (like

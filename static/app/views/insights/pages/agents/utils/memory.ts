@@ -29,14 +29,15 @@ export const MemoryOperation = {
   DELETE_STORE: 'delete_memory_store',
 } as const;
 
-const MEMORY_OPERATION_NAMES: ReadonlySet<string> = new Set(
-  Object.values(MemoryOperation)
-);
+const MEMORY_OPERATION_NAMES = new Set(Object.values(MemoryOperation));
 
 export function isMemoryOperation(
   operationName: string | undefined
 ): operationName is string {
-  return operationName !== undefined && MEMORY_OPERATION_NAMES.has(operationName);
+  return (
+    operationName !== undefined &&
+    (MEMORY_OPERATION_NAMES as ReadonlySet<string>).has(operationName)
+  );
 }
 
 /**

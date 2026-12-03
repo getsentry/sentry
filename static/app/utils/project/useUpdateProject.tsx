@@ -76,12 +76,12 @@ export function useUpdateProjectMutationOptions(project: Project) {
         (isDetailedProject(storeProject) ? storeProject : undefined) ||
         (isDetailedProject(project) ? project : undefined);
 
-      const previousProject: ProjectWithOptions =
+      const previousProject =
         (isValidProjectWithOptions(previousDetailedProject)
           ? previousDetailedProject
           : null) ||
         (isValidProjectWithOptions(storeProject) ? storeProject : null) ||
-        project;
+        (project as ProjectWithOptions);
 
       if (!previousProject) {
         return {error: new Error('Previous project not found')};
