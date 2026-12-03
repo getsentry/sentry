@@ -10,7 +10,15 @@ import {
 
 import {FieldGroup} from '@sentry/scraps/form';
 
+import {OrganizationsStore} from 'sentry/stores/organizationsStore';
+import {useChatModelSelection} from 'sentry/views/seerExplorer/chatModels';
+
 import {DefaultChatModelField} from 'getsentry/views/seerAutomation/components/defaultChatModelField';
+
+function ChatModelSelectionReader() {
+  useChatModelSelection();
+  return null;
+}
 
 describe('DefaultChatModelField', () => {
   const organization = OrganizationFixture({
@@ -21,6 +29,7 @@ describe('DefaultChatModelField', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    OrganizationsStore.load([organization]);
   });
 
   it("shows the organization's default", () => {
@@ -86,6 +95,49 @@ describe('DefaultChatModelField', () => {
         })
       );
     });
+  });
+
+  it('refreshes the selection a new chat starts on', async () => {
+    const selectionMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-model-selection/`,
+      body: {model_selection: {model: 'opus-5.5', reasoning_effort: 'high'}},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/`,
+      method: 'PUT',
+      body: organization,
+    });
+
+    render(
+      <FieldGroup>
+        <DefaultChatModelField organization={organization} />
+        <ChatModelSelectionReader />
+      </FieldGroup>,
+      {organization}
+    );
+    await waitFor(() => expect(selectionMock).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(screen.getByRole('button', {name: /Default Chat Model/}));
+    const haiku = screen.getByRole('group', {name: 'Haiku 5.5'});
+    await userEvent.click(within(haiku).getByRole('option', {name: 'Low'}));
+
+    await waitFor(() => expect(selectionMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('is read-only without org:write', () => {
+    const readOnlyOrganization = OrganizationFixture({
+      ...organization,
+      access: ['org:read'],
+    });
+
+    render(
+      <FieldGroup>
+        <DefaultChatModelField organization={readOnlyOrganization} />
+      </FieldGroup>,
+      {organization: readOnlyOrganization}
+    );
+
+    expect(screen.getByRole('button', {name: /Default Chat Model/})).toBeDisabled();
   });
 
   it('is hidden without token-billed Seer', () => {

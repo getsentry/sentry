@@ -9,6 +9,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {
   CHAT_MODELS,
@@ -87,7 +88,7 @@ export function DefaultChatModelField({organization}: Props) {
     },
   });
 
-  if (!organization.features.includes('token-billed-seer-enabled')) {
+  if (!isTokenBilledSeerEnabled(organization)) {
     return null;
   }
 
