@@ -285,7 +285,7 @@ def _distinct_onsets(
         ]
         # Pair the nearest overlapping cross-metric start once; a long episode
         # must not hide repeated starts on the other metric.
-        for index in range(len(unpaired) - 1, -1, -1):
+        for index in reversed(range(len(unpaired))):
             if unpaired[index][0] != metric:
                 unpaired.pop(index)
                 break

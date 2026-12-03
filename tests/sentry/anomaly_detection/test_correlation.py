@@ -21,12 +21,15 @@ from sentry.anomaly_detection.correlation.shared_dependencies import (
     learn_shared_dependencies,
 )
 from sentry.anomaly_detection.evaluation.distributions import poisson_sf
-from sentry.anomaly_detection.evaluation.novelty import Novelty
+from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, Novelty
 
 START = datetime(2024, 1, 1, tzinfo=UTC)
 MINUTE = timedelta(minutes=1)
 LATENCY = Metric.P95_DURATION
 ORDERS = SeriesKey(2, "production", Signal.OUTBOUND_DB, LATENCY, "orders")
+# The same-named database of another service.
+REPLICA = ORDERS._replace(project_id=3)
+EVERY_MINUTE = (1 << 60) - 1
 
 
 def _episode(
@@ -40,17 +43,20 @@ def _observe_window(novelty: Novelty, key: SeriesKey, start: datetime, end: date
         novelty.observe(key, start + offset * MINUTE)
 
 
+def _two_weeks_of_coverage(mask: int) -> HourlyCoverage:
+    return {START + timedelta(hours=hour): mask for hour in range(14 * 24)}
+
+
 def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() -> None:
-    replica = ORDERS._replace(project_id=3)
     now = START + timedelta(days=3)
     novelty = Novelty()
-    for key in (ORDERS, replica):
+    for key in (ORDERS, REPLICA):
         _observe_window(novelty, key, START, now)
         _observe_window(novelty, key._replace(metric=Metric.FAILURE_RATE), START, now)
 
     def record_incident(onset: datetime) -> None:
         # Failures follow the slowdown within the coincidence tolerance, while it's open.
-        for key in (ORDERS, replica):
+        for key in (ORDERS, REPLICA):
             slowdown = _episode(key, onset)
             failures = _episode(
                 key._replace(metric=Metric.FAILURE_RATE), onset + 2 * MINUTE, ChangeType.SPIKE
@@ -63,7 +69,7 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
     def learned_evidence() -> SharedDependencyEvidence | None:
         return learn_shared_dependencies(
             novelty.state.history, now, coverage=novelty.state.coverage
-        ).evidence_for(ORDERS, replica)
+        ).evidence_for(ORDERS, REPLICA)
 
     incidents = [START + timedelta(hours=9 * i, minutes=7 * i) for i in range(1, 4)]
     for onset in incidents[:2]:
@@ -77,23 +83,21 @@ def test_shared_learning_counts_staggered_incidents_in_novelty_history_once() ->
 
 
 def test_shared_learning_uses_joint_coverage_not_unobserved_history() -> None:
-    replica = ORDERS._replace(project_id=3)
     novelty = Novelty()
     end = START + timedelta(hours=5)
     _observe_window(novelty, ORDERS, START, end)
-    _observe_window(novelty, replica, START - timedelta(days=13), end)
+    _observe_window(novelty, REPLICA, START - timedelta(days=13), end)
     for offset in range(3):
         onset = START + timedelta(hours=offset)
         novelty.record(_episode(ORDERS, onset))
-        novelty.record(_episode(replica, onset))
+        novelty.record(_episode(REPLICA, onset))
 
     shared = learn_shared_dependencies(novelty.state.history, end, coverage=novelty.state.coverage)
 
-    assert shared.evidence_for(ORDERS, replica) is None
+    assert shared.evidence_for(ORDERS, REPLICA) is None
 
 
 def test_shared_learning_does_not_depend_on_project_order() -> None:
-    replica = ORDERS._replace(project_id=3)
     end = START + timedelta(days=14)
     dense = [
         START + timedelta(hours=hour, minutes=minute) for hour in range(336) for minute in (10, 16)
@@ -101,7 +105,7 @@ def test_shared_learning_does_not_depend_on_project_order() -> None:
     sparse = [START + timedelta(hours=hour, minutes=13) for hour in range(10)]
     same_onsets = [START + timedelta(hours=hour, minutes=40) for hour in range(22)]
 
-    for dense_key, sparse_key in ((ORDERS, replica), (replica, ORDERS)):
+    for dense_key, sparse_key in ((ORDERS, REPLICA), (REPLICA, ORDERS)):
         novelty = Novelty()
         _observe_window(novelty, dense_key, START, end)
         _observe_window(novelty, sparse_key, START, end)
@@ -112,18 +116,17 @@ def test_shared_learning_does_not_depend_on_project_order() -> None:
         shared = learn_shared_dependencies(
             novelty.state.history, end, coverage=novelty.state.coverage
         )
-        assert shared.evidence_for(ORDERS, replica) is None
+        assert shared.evidence_for(ORDERS, REPLICA) is None
 
 
 def test_shared_learning_counts_staggered_cross_metric_incidents_once() -> None:
-    replica = ORDERS._replace(project_id=3)
     rate = ORDERS._replace(metric=Metric.FAILED_PER_REQUEST)
-    replica_rate = replica._replace(metric=Metric.FAILED_PER_REQUEST)
+    replica_rate = REPLICA._replace(metric=Metric.FAILED_PER_REQUEST)
     end = START + timedelta(days=14)
     starts = [START + timedelta(hours=hour, minutes=minute) for hour, minute in ((1, 10), (4, 30))]
-    observed = {START + timedelta(hours=hour): (1 << 60) - 1 for hour in range(336)}
+    observed = _two_weeks_of_coverage(EVERY_MINUTE)
     # The failure-rate metric of each slice starts one minute after its latency metric.
-    lags = {ORDERS: timedelta(), replica: timedelta(), rate: MINUTE, replica_rate: MINUTE}
+    lags = {ORDERS: timedelta(), REPLICA: timedelta(), rate: MINUTE, replica_rate: MINUTE}
     history: dict[SeriesKey, list[Episode]] = {}
     for key, lag in lags.items():
         history[key] = []
@@ -134,38 +137,37 @@ def test_shared_learning_counts_staggered_cross_metric_incidents_once() -> None:
     coverage = dict.fromkeys(history, observed)
 
     shared = learn_shared_dependencies(history, end, coverage=coverage)
-    assert shared.evidence_for(ORDERS, replica) is None
+    assert shared.evidence_for(ORDERS, REPLICA) is None
 
     # A nearby start after the preceding episode ends is a distinct incident.
     for key in (rate, replica_rate):
         history[key].append(_episode(key, starts[-1] + 3 * MINUTE))
 
     evidence = learn_shared_dependencies(history, end, coverage=coverage).evidence_for(
-        ORDERS, replica
+        ORDERS, REPLICA
     )
     assert evidence is not None
     assert evidence.coinciding_onsets == 3
 
 
 def test_shared_learning_counts_chances_in_joint_coverage_across_hour_boundary() -> None:
-    replica = ORDERS._replace(project_id=3)
     end = START + timedelta(days=14)
     mostly_observed = ((1 << 59) - 1) & ~1  # Minutes 1-58, not the minutes of the incidents.
-    sparse = {START + timedelta(hours=hour): mostly_observed for hour in range(336)}
-    dense = {hour: (1 << 60) - 1 for hour in sparse}
-    history: dict[SeriesKey, list[Episode]] = {ORDERS: [], replica: []}
+    sparse = _two_weeks_of_coverage(mostly_observed)
+    dense = _two_weeks_of_coverage(EVERY_MINUTE)
+    history: dict[SeriesKey, list[Episode]] = {ORDERS: [], REPLICA: []}
     for hour in range(3):
         left = START + timedelta(hours=hour, minutes=59)
         right = left + MINUTE
         sparse[left.replace(minute=0)] |= 1 << 59
         sparse[right] |= 1
         history[ORDERS].append(_episode(ORDERS, left))
-        history[replica].append(_episode(replica, right))
+        history[REPLICA].append(_episode(REPLICA, right))
 
-    both_dense = learn_shared_dependencies(history, end, coverage={ORDERS: dense, replica: dense})
-    assert both_dense.evidence_for(ORDERS, replica) is not None
-    one_sparse = learn_shared_dependencies(history, end, coverage={ORDERS: dense, replica: sparse})
-    assert one_sparse.evidence_for(ORDERS, replica) is None
+    both_dense = learn_shared_dependencies(history, end, coverage={ORDERS: dense, REPLICA: dense})
+    assert both_dense.evidence_for(ORDERS, REPLICA) is not None
+    one_sparse = learn_shared_dependencies(history, end, coverage={ORDERS: dense, REPLICA: sparse})
+    assert one_sparse.evidence_for(ORDERS, REPLICA) is None
 
 
 def test_shared_learning_ignores_coverage_before_capped_history() -> None:
@@ -193,18 +195,17 @@ def test_shared_learning_ignores_coverage_before_capped_history() -> None:
 
 
 def test_shared_learning_needs_more_evidence_when_more_pairs_are_compared() -> None:
-    replica = ORDERS._replace(project_id=3)
     until = START + timedelta(days=14)
-    observed = {START + timedelta(hours=hour): (1 << 60) - 1 for hour in range(336)}
+    observed = _two_weeks_of_coverage(EVERY_MINUTE)
     incidents = [START + timedelta(hours=9 * i, minutes=7 * i) for i in range(1, 4)]
-    history = {key: [_episode(key, onset) for onset in incidents] for key in (ORDERS, replica)}
+    history = {key: [_episode(key, onset) for onset in incidents] for key in (ORDERS, REPLICA)}
 
     def learned_evidence(
         config: SharedDependencyConfig | None = None,
     ) -> SharedDependencyEvidence | None:
         return learn_shared_dependencies(
             history, until, coverage=dict.fromkeys(history, observed), config=config
-        ).evidence_for(ORDERS, replica)
+        ).evidence_for(ORDERS, REPLICA)
 
     evidence = learned_evidence()
     assert evidence is not None
