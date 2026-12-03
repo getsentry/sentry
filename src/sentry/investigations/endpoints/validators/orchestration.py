@@ -71,7 +71,7 @@ class ManualSourceSchema(StrictContractSerializer):
         required=False,
         allow_blank=True,
         max_length=20_000,
-        help_text="Investigation question. A manual source without a non-blank prompt waits for input.",
+        help_text="Investigation question. Required for version 2. In the legacy engine a blank prompt waits for input.",
     )
     timeRange = InvestigationTimeRangeField(
         required=False,

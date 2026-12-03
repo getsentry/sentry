@@ -1,10 +1,25 @@
-import {Fragment, lazy, useEffect, useLayoutEffect, useRef} from 'react';
+import {
+  Fragment,
+  lazy,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {createPortal} from 'react-dom';
 import createCache from '@emotion/cache';
 import {CacheProvider, ThemeProvider} from '@emotion/react';
 import {useStore} from 'zustand';
 
-import {darkTheme, lightTheme} from '@sentry/scraps/theme';
+import {
+  darkTheme,
+  darkVariableTheme,
+  lightTheme,
+  lightVariableTheme,
+  resolveTheme,
+  type Theme,
+} from '@sentry/scraps/theme';
 
 import {printConsoleBanner} from 'sentry/bootstrap/printConsoleBanner';
 import {NODE_ENV} from 'sentry/constants';
@@ -33,6 +48,20 @@ type Props = {children: React.ReactNode};
 const cache = createCache({key: 'app', stylisPlugins: []});
 // Compat disables :nth-child warning
 cache.compat = true;
+
+function getTheme(
+  colorMode: 'light' | 'dark',
+  withThemeVariables: boolean,
+  themeDark: Theme['themeDark']
+): Theme {
+  if (!withThemeVariables) {
+    return colorMode === 'dark' ? darkTheme : lightTheme;
+  }
+  const theme = colorMode === 'light' ? lightVariableTheme : darkVariableTheme;
+  // theme.css already applies the variant; resolveTheme and useInvertedTheme read
+  // themeDark for literals, so light themes carry it too.
+  return themeDark ? {...theme, themeDark} : theme;
+}
 
 /**
  * Wraps children with emotions ThemeProvider reactively set a theme.
@@ -65,10 +94,22 @@ export function ThemeAndStyleProvider({children}: Props) {
     }
   }, [colorScheme, hasThemeVariants, organizationLoading]);
 
+  // The stylesheet stays in the document once it loads.
+  const [themeCssLoaded, setThemeCssLoaded] = useState(false);
+
   useEffect(() => {
-    if (hasThemeVariants) {
-      loadThemeCss();
+    if (!hasThemeVariants) {
+      return;
     }
+    let active = true;
+    loadThemeCss().then(() => {
+      if (active) {
+        setThemeCssLoaded(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [hasThemeVariants]);
 
   const themeVariantDark = useStore(
@@ -87,13 +128,24 @@ export function ThemeAndStyleProvider({children}: Props) {
     }
   }, [themeDark, organizationLoading]);
 
-  const theme = colorMode === 'dark' ? darkTheme : lightTheme;
+  // Tokens read the theme.css variables only once they exist, so no frame renders
+  // an unresolved var(). Everyone else keeps the literal theme objects.
+  const withThemeVariables = hasThemeVariants && themeCssLoaded;
+  const theme = useMemo(
+    () => getTheme(colorMode, withThemeVariables, themeDark),
+    [colorMode, withThemeVariables, themeDark]
+  );
+  // The meta tag and the console banner need colors outside CSS.
+  const resolvedTheme = resolveTheme(theme);
 
   const didPrintBanner = useRef(false);
   // oxlint-disable-next-line react/refs
   if (!didPrintBanner.current && NODE_ENV !== 'development' && NODE_ENV !== 'test') {
     didPrintBanner.current = true;
-    printConsoleBanner(theme.tokens.content.accent, theme.font.family.mono);
+    printConsoleBanner(
+      resolvedTheme.tokens.content.accent,
+      resolvedTheme.font.family.mono
+    );
   }
 
   return (
@@ -103,7 +155,7 @@ export function ThemeAndStyleProvider({children}: Props) {
       {createPortal(
         <Fragment>
           <meta name="color-scheme" content={colorMode} />
-          <meta name="theme-color" content={theme.tokens.background.primary} />
+          <meta name="theme-color" content={resolvedTheme.tokens.background.primary} />
         </Fragment>,
         document.head
       )}

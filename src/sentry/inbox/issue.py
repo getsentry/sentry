@@ -21,6 +21,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
+from sentry.models.pullrequest import parse_pull_request_url
 from sentry.models.team import TeamStatus
 from sentry.notifications.platform.templates.activity.base import build_activity_notification_data
 from sentry.notifications.types import NotificationSettingEnum
@@ -156,9 +157,9 @@ class IssueMentionedData(InboxEventData):
 @dataclass(frozen=True, kw_only=True)
 class IssueMentionedEventType(InboxEventType[Group, IssueMentionedData]):
     def get_summary(self, *, data: IssueMentionedData, actor_name: str | None) -> str:
-        if self.recipient == "team":
-            return "Mentioned your team in a comment"
-        return "Mentioned you in a comment"
+        recipient = "your team" if self.recipient == "team" else "you"
+        action = f"{actor_name} mentioned" if actor_name else "Mentioned"
+        return f"{action} {recipient}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -181,6 +182,10 @@ class IssuePRReadyForReviewData(InboxEventData):
 @dataclass(frozen=True, kw_only=True)
 class IssuePRReadyForReviewEventType(InboxEventType[Group, IssuePRReadyForReviewData]):
     def get_summary(self, *, data: IssuePRReadyForReviewData, actor_name: str | None) -> str:
+        if len(data.pr_urls) > 1:
+            return f"{len(data.pr_urls)} pull requests ready for review"
+        if data.pr_urls and (pr := parse_pull_request_url(data.pr_urls[0])):
+            return f"{pr.repo_full_name}#{pr.number} ready for review"
         return "Pull request ready for review"
 
 
