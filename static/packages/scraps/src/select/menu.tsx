@@ -194,7 +194,15 @@ function EmptyMessage({
   }
 
   return (
-    <div role="status" css={style}>
+    <div
+      role="status"
+      css={style}
+      onMouseDown={event => {
+        if (event.target === event.currentTarget) {
+          event.preventDefault();
+        }
+      }}
+    >
       {message}
     </div>
   );

@@ -144,6 +144,28 @@ it('provides a native input ref and forwards validation attributes', () => {
   expect(inputRef.current).toBeNull();
 });
 
+it('keeps focus and the menu open when clicking No options', async () => {
+  const onBlur = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={[]}
+      value={null}
+      onChange={jest.fn()}
+      onBlur={onBlur}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  const input = screen.getByRole('combobox', {name: 'Fruit'});
+  await userEvent.click(input);
+  await userEvent.click(screen.getByText('No options'));
+
+  expect(input).toHaveFocus();
+  expect(input).toHaveAttribute('aria-expanded', 'true');
+  expect(onBlur).not.toHaveBeenCalled();
+});
+
 it('renders disabled selections without an onChange handler', async () => {
   render(
     <Fragment>
