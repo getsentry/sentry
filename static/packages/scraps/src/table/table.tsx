@@ -139,10 +139,7 @@ export interface TableProps extends Omit<
 > {
   children: ReactNode;
   /**
-   * The table's column tracks, in the order rows render their cells. Without
-   * an entry per column the grid has no tracks and every cell stacks into a
-   * single column. Pass an empty array only when `style` supplies
-   * `gridTemplateColumns` itself.
+   * Pass an empty array only when `style` supplies `gridTemplateColumns`.
    */
   columns: TableColumnConfig[];
   flexibleLastColumn?: boolean;

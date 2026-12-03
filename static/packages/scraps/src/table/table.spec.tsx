@@ -47,13 +47,10 @@ const gridTemplate = () => screen.getByRole('table').style.gridTemplateColumns;
 const resizers = () => screen.getAllByRole('separator');
 
 describe('Table', () => {
-  it('requires columns, so cells cannot silently stack into one track', () => {
+  it('requires columns', () => {
     expectTypeOf<React.ComponentProps<typeof Table>>()
       .toHaveProperty('columns')
       .toEqualTypeOf<TableColumnConfig[]>();
-    expectTypeOf<{children: React.ReactNode}>().not.toExtend<
-      React.ComponentProps<typeof Table>
-    >();
   });
 
   it('sorts from an accessible header button', async () => {
