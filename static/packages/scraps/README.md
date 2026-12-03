@@ -151,12 +151,13 @@ the theme and a Scraps `Button` at `components/ui/scraps/button.tsx`.
 Scraps components read their theme from [`ScrapsProvider`](#scrapsprovider),
 so wrap the app in it before rendering them.
 
-## shadcn/ui components
+## Scraps components in the shadcn registry
 
 Each Scraps component item installs a file under `components/ui/scraps/` that
 re-exports the component from `@sentry/scraps`, so it doesn't replace shadcn's
 own `components/ui` files. Render them inside `ScrapsProvider`, for example
-through the `scraps/theme-provider` item.
+through the `scraps/theme-provider` item. With the hosted registry, install
+`@sentry/scraps/<name>` instead of `getsentry/sentry/scraps/<name>`.
 
 ### Backdrop
 
@@ -222,19 +223,21 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/container
 
 A `div` with token-based `padding`, `background`, `borderColor`, and `radius`.
 `containerType="inline-size"` makes it the query container for bare responsive
-keys such as `md` inside it. `screen:` keys follow the viewport instead.
+keys such as `md` on elements inside it, not on itself. `screen:` keys follow
+the viewport instead.
 
 ```tsx
 import {Container} from '@/components/ui/scraps/container';
 
-<Container
-  containerType="inline-size"
-  padding={{zero: 'md', md: 'xl'}}
-  background="secondary"
-  borderColor="primary"
-  radius="md"
->
-  Settings
+<Container containerType="inline-size">
+  <Container
+    padding={{zero: 'md', md: 'xl'}}
+    background="secondary"
+    borderColor="primary"
+    radius="md"
+  >
+    Settings
+  </Container>
 </Container>;
 ```
 
@@ -470,13 +473,13 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/spinner
 ```
 
 A circular loading indicator. It has no role or label of its own, so put it in
-a status region with text. `size` is in pixels, and `mini` is a small preset.
+a status region with text. `size` is in pixels.
 
 ```tsx
 import {Spinner} from '@/components/ui/scraps/spinner';
 
 <div role="status">
-  <Spinner mini />
+  <Spinner size={16} />
   <span className="sr-only">Loading issues</span>
 </div>;
 ```
