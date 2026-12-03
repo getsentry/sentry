@@ -1,6 +1,19 @@
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {ThemeFixture} from 'sentry-fixture/theme';
 
-import {annotationsToSeries, clipFocus, getAnnotationBucket} from './annotationsChart';
+import {render} from 'sentry-test/reactTestingLibrary';
+
+import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {BaseChart} from 'sentry/components/charts/baseChart';
+
+import {getAnnotationCategoryColors} from './annotationCategoryColors';
+import {
+  AnnotationsChart,
+  annotationsToSeries,
+  clipFocus,
+  getAnnotationBucket,
+} from './annotationsChart';
+
+jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() => null)}));
 
 function annotation(category: AnnotationItem['category'], start: number): AnnotationItem {
   return {
@@ -74,5 +87,27 @@ describe('getAnnotationBucket', () => {
     expect(getAnnotationBucket(150_000, 60_000, timeRange)).toBe(120_000);
     expect(getAnnotationBucket(-600_000, 60_000, timeRange)).toBe(0);
     expect(getAnnotationBucket(900_000, 60_000, timeRange)).toBe(240_000);
+  });
+});
+
+describe('AnnotationsChart', () => {
+  it('draws one bar per annotations band chip, on multiples of the chip duration', () => {
+    const MINUTE = 60_000;
+    // 120 one-minute bars make two-bar chips, and starting on an odd minute
+    // leaves a partial chip at each end
+    render(
+      <AnnotationsChart
+        items={[annotation('custom', MINUTE), annotation('custom', 120 * MINUTE)]}
+        colors={getAnnotationCategoryColors(ThemeFixture())}
+        interval="1m"
+        timeRange={{start: MINUTE, end: 121 * MINUTE}}
+      />
+    );
+
+    const [bars] = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat() as any[];
+    const points = bars.data.map(({value}: any) => value);
+    expect(points).toHaveLength(61);
+    expect(points[0]).toEqual([0, 1]);
+    expect(points.at(-1)).toEqual([120 * MINUTE, 1]);
   });
 });

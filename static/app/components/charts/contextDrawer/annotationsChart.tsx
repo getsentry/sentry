@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from 'react';
+import {useCallback, useMemo, useRef} from 'react';
 import clamp from 'lodash/clamp';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
@@ -13,6 +13,7 @@ import type {
   AnnotationCategory,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
+import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
@@ -28,7 +29,6 @@ import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
-const HOVER_AREA_NAME = 'hover';
 
 export const ANNOTATION_FOCUS_PARSERS = {
   contextStart: parseAsInteger,
@@ -121,7 +121,6 @@ export function annotationsToSeries(
 
 interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
-  hoveredBucket: number | null;
   interval: string;
   items: readonly AnnotationItem[];
   timeRange: TimeRange;
@@ -132,7 +131,6 @@ export function AnnotationsChart({
   colors,
   interval,
   timeRange,
-  hoveredBucket,
 }: AnnotationsChartProps) {
   const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
     {...ANNOTATION_FOCUS_PARSERS, contextPage: ANNOTATION_LIST_PARSERS.contextPage},
@@ -140,6 +138,12 @@ export function AnnotationsChart({
   );
   const {start: rangeStart, end: rangeEnd} = timeRange;
   const intervalMs = intervalToMilliseconds(interval);
+  const bounds = bucketedRange(intervalMs, timeRange);
+  const containerRef = useRef<HTMLDivElement>(null);
+  // One bar per annotations band chip, so the chart reads like the band
+  const chipDuration =
+    intervalMs *
+    useBarsPerAnnotationBucket(containerRef, (bounds.end - bounds.start) / intervalMs);
   const focusBucket = useCallback(
     ({start, end}: TimeRange) =>
       void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
@@ -148,7 +152,7 @@ export function AnnotationsChart({
 
   const plottables = useMemo((): Plottable[] => {
     const range = {start: rangeStart, end: rangeEnd};
-    const series = annotationsToSeries(items, intervalMs, range);
+    const series = annotationsToSeries(items, chipDuration, range);
 
     const bars = annotationCategoriesIn(items).map(
       category =>
@@ -159,7 +163,7 @@ export function AnnotationsChart({
           color: colors[category],
           alias: ANNOTATION_CATEGORIES[category].label,
           onClick: ({timestamp}) =>
-            focusBucket({start: timestamp, end: timestamp + intervalMs}),
+            focusBucket({start: timestamp, end: timestamp + chipDuration}),
         })
     );
     if (bars.length === 0) {
@@ -169,34 +173,25 @@ export function AnnotationsChart({
     const areas: FocusArea[] = [];
     const focus =
       defined(contextStart) && defined(contextEnd)
-        ? clipFocus({start: contextStart, end: contextEnd}, intervalMs, range)
+        ? clipFocus({start: contextStart, end: contextEnd}, chipDuration, range)
         : null;
     if (focus) {
       areas.push(
         new FocusArea(focus, {
           name: FOCUS_AREA_NAME,
           dataType: 'integer',
-          barInterval: intervalMs,
+          barInterval: chipDuration,
         })
-      );
-    }
-    if (defined(hoveredBucket)) {
-      areas.push(
-        new FocusArea(
-          {start: hoveredBucket, end: hoveredBucket + intervalMs},
-          {name: HOVER_AREA_NAME, dataType: 'integer', barInterval: intervalMs}
-        )
       );
     }
     return [...bars, ...areas];
   }, [
     items,
     colors,
-    intervalMs,
+    chipDuration,
     focusBucket,
     contextStart,
     contextEnd,
-    hoveredBucket,
     rangeStart,
     rangeEnd,
   ]);
@@ -204,7 +199,7 @@ export function AnnotationsChart({
 
   return (
     <Stack gap="md">
-      <Container height={CHART_HEIGHT}>
+      <Container ref={containerRef} height={CHART_HEIGHT}>
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}

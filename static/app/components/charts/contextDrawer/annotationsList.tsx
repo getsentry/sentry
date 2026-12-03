@@ -32,7 +32,6 @@ const COLUMNS: TableColumnConfig[] = [
 interface AnnotationsListProps {
   colors: AnnotationCategoryColors;
   onPageChange: (page: number) => void;
-  onRowHover: (item: AnnotationItem | null) => void;
   page: number;
   pageCount: number;
   rows: readonly AnnotationItem[];
@@ -44,7 +43,6 @@ export function AnnotationsList({
   page,
   pageCount,
   onPageChange,
-  onRowHover,
 }: AnnotationsListProps) {
   const {selection} = usePageFilters();
   const userTimezone = useTimezone();
@@ -57,15 +55,7 @@ export function AnnotationsList({
         {rows.map(item => {
           const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
           return (
-            <AnnotationRow
-              key={item.id}
-              pinned={item.pinned ?? false}
-              tabIndex={0}
-              onMouseEnter={() => onRowHover(item)}
-              onMouseLeave={() => onRowHover(null)}
-              onFocus={() => onRowHover(item)}
-              onBlur={() => onRowHover(null)}
-            >
+            <AnnotationRow key={item.id} pinned={item.pinned ?? false}>
               <SimpleTable.RowCell>
                 <Tooltip title={label} skipWrapper>
                   <CategoryIcon
@@ -136,8 +126,7 @@ const AnnotationRow = styled(SimpleTable.Row, {
       background: ${p.theme.tokens.background.transparent.accent.muted};
     `}
 
-  &:hover,
-  &:focus-visible {
+  &:hover {
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 `;

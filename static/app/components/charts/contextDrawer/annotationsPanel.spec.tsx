@@ -377,34 +377,6 @@ describe('AnnotationsPanel', () => {
     );
   });
 
-  it('shades the bucket of a hovered or focused row in the chart', async () => {
-    setSixHourRange();
-
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        items={[change('deploy', Date.parse('2026-01-01T02:30:00Z'))]}
-      />
-    );
-
-    const hoverArea = () =>
-      [jest.mocked(BaseChart).mock.calls.at(-1)![0].series]
-        .flat()
-        .find(({id}: any) => id === 'hover');
-    const row = within(screen.getByRole('table', {name: 'Annotations'})).getByRole('row');
-
-    await userEvent.hover(row);
-    expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
-
-    await userEvent.unhover(row);
-    expect(hoverArea()).toBeUndefined();
-
-    act(() => row.focus());
-    expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
-  });
-
   it('focuses the bucket of a clicked bar', () => {
     setSixHourRange();
 

@@ -1,4 +1,4 @@
-import {Fragment, useState} from 'react';
+import {Fragment} from 'react';
 import {IconSort} from '@sentry/icons/sort';
 import {useQueryStates} from 'nuqs';
 
@@ -52,7 +52,6 @@ export function AnnotationsPanel({
   const organization = useOrganization();
   const {since, until} = usePageFilterDates();
   const timeRange = {start: since.getTime(), end: until.getTime()};
-  const [hoveredBucket, setHoveredBucket] = useState<number | null>(null);
   const bucketOf = (item: AnnotationItem) =>
     getAnnotationBucket(item.start, intervalToMilliseconds(interval), timeRange);
   const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
@@ -127,7 +126,6 @@ export function AnnotationsPanel({
           colors={categoryColors}
           interval={interval}
           timeRange={timeRange}
-          hoveredBucket={hoveredBucket}
         />
       </Stack>
       <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
@@ -198,7 +196,6 @@ export function AnnotationsPanel({
             page={page}
             pageCount={pageCount}
             onPageChange={setPage}
-            onRowHover={item => setHoveredBucket(item ? bucketOf(item) : null)}
           />
         )}
       </Stack>
