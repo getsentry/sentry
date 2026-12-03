@@ -573,10 +573,32 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
       }
     });
 
-    // Line items without a data category have no category fields, so they're
-    // sent by uid. An untouched reserved field shows the package's default.
-    const lineItems = (this.state.provisionablePlans[postData.plan]?.lineItems ?? []).map(
-      lineItem => {
+    // The billing platform reads every line item by uid, while the legacy shadow
+    // write reads the category fields, so line items with a data category repeat
+    // their category's values. An untouched reserved field for a line item without
+    // a data category shows the package's default.
+    const planLineItems = this.state.provisionablePlans[postData.plan]?.lineItems ?? [];
+    const categoryLineItems = planLineItems.flatMap(lineItem => {
+      if (!lineItem.dataCategory) {
+        return [];
+      }
+      const suffix = this.capitalizeForApiName(lineItem.dataCategory);
+      const reserved = postData[`reserved${suffix}`];
+      const customPrice = postData[`customPrice${suffix}`];
+      if (typeof reserved !== 'number') {
+        return [];
+      }
+      return [
+        {
+          uid: lineItem.uid,
+          reserved,
+          customPrice: typeof customPrice === 'number' ? customPrice : undefined,
+        },
+      ];
+    });
+    const otherLineItems = planLineItems
+      .filter(lineItem => !lineItem.dataCategory)
+      .map(lineItem => {
         const {reserved, customPrice} = this.getLineItemValues(lineItem.uid);
         return {
           uid: lineItem.uid,
@@ -586,8 +608,8 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
               ? toCents(customPrice)
               : undefined,
         };
-      }
-    );
+      });
+    const lineItems = [...categoryLineItems, ...otherLineItems];
     if (lineItems.length > 0) {
       postData.lineItems = lineItems;
     } else {
@@ -596,7 +618,8 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
 
     if (postData.customPrice) {
       // For AM only: If customPrice is set, ensure that it is equal to sum of SKU prices
-      const lineItemPriceSum = lineItems.reduce(
+      // Prices of line items with a data category are already in its category field.
+      const lineItemPriceSum = otherLineItems.reduce(
         (acc, lineItem) => acc + (lineItem.customPrice ?? 0),
         0
       );
@@ -1083,29 +1106,31 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
                         </Fragment>
                       );
                     })}
-                    {selectedPlan.lineItems?.map(lineItem => (
-                      <FormFieldWrapper
-                        key={lineItem.uid}
-                        label={`Reserved ${lineItem.plural}`}
-                        name={`lineItemReserved-${lineItem.uid}`}
-                      >
-                        <Input
-                          id={`id-lineItemReserved-${lineItem.uid}`}
-                          type="number"
+                    {selectedPlan.lineItems
+                      ?.filter(lineItem => !lineItem.dataCategory)
+                      .map(lineItem => (
+                        <FormFieldWrapper
+                          key={lineItem.uid}
+                          label={`Reserved ${lineItem.plural}`}
                           name={`lineItemReserved-${lineItem.uid}`}
-                          required
-                          value={
-                            this.getLineItemValues(lineItem.uid).reserved ??
-                            lineItem.defaultReserved
-                          }
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                            this.handleLineItemChange(lineItem.uid, {
-                              reserved: e.target.value ? Number(e.target.value) : '',
-                            })
-                          }
-                        />
-                      </FormFieldWrapper>
-                    ))}
+                        >
+                          <Input
+                            id={`id-lineItemReserved-${lineItem.uid}`}
+                            type="number"
+                            name={`lineItemReserved-${lineItem.uid}`}
+                            required
+                            value={
+                              this.getLineItemValues(lineItem.uid).reserved ??
+                              lineItem.defaultReserved
+                            }
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                              this.handleLineItemChange(lineItem.uid, {
+                                reserved: e.target.value ? Number(e.target.value) : '',
+                              })
+                            }
+                          />
+                        </FormFieldWrapper>
+                      ))}
                     {this.isSettingSeerBudget() && (
                       <FormFieldWrapper
                         label="Seer Budget"
@@ -1204,30 +1229,32 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
                     </FormFieldWrapper>
                   );
                 })}
-                {selectedPlan?.lineItems?.map(lineItem => (
-                  <FormFieldWrapper
-                    key={lineItem.uid}
-                    label={`Price for ${lineItem.plural}`}
-                    name={`lineItemCustomPrice-${lineItem.uid}`}
-                  >
-                    <DollarsContainer>
-                      <span className="dollar-sign">$</span>
-                      <Input
-                        id={`id-lineItemCustomPrice-${lineItem.uid}`}
-                        type="number"
-                        name={`lineItemCustomPrice-${lineItem.uid}`}
-                        disabled={!hasCustomSkuPrices}
-                        required={hasCustomSkuPrices}
-                        value={this.getLineItemValues(lineItem.uid).customPrice ?? ''}
-                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                          this.handleLineItemChange(lineItem.uid, {
-                            customPrice: e.target.value ? Number(e.target.value) : '',
-                          })
-                        }
-                      />
-                    </DollarsContainer>
-                  </FormFieldWrapper>
-                ))}
+                {selectedPlan?.lineItems
+                  ?.filter(lineItem => !lineItem.dataCategory)
+                  .map(lineItem => (
+                    <FormFieldWrapper
+                      key={lineItem.uid}
+                      label={`Price for ${lineItem.plural}`}
+                      name={`lineItemCustomPrice-${lineItem.uid}`}
+                    >
+                      <DollarsContainer>
+                        <span className="dollar-sign">$</span>
+                        <Input
+                          id={`id-lineItemCustomPrice-${lineItem.uid}`}
+                          type="number"
+                          name={`lineItemCustomPrice-${lineItem.uid}`}
+                          disabled={!hasCustomSkuPrices}
+                          required={hasCustomSkuPrices}
+                          value={this.getLineItemValues(lineItem.uid).customPrice ?? ''}
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                            this.handleLineItemChange(lineItem.uid, {
+                              customPrice: e.target.value ? Number(e.target.value) : '',
+                            })
+                          }
+                        />
+                      </DollarsContainer>
+                    </FormFieldWrapper>
+                  ))}
                 <FormFieldWrapper label="Price for PCSS" name="customPricePcss">
                   <DollarsContainer>
                     <span className="dollar-sign">$</span>

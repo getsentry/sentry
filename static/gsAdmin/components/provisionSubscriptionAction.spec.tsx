@@ -581,7 +581,8 @@ describe('provisionSubscriptionAction', () => {
     expect(screen.getByDisplayValue('0.84')).toBeInTheDocument();
   });
 
-  it('provisions line items without a data category', async () => {
+  it('sends every line item by uid', async () => {
+    const errorsUid = '00000000-0000-4000-8000-000000000004';
     const seerCreditsUid = '00000000-0000-4000-8000-000000000002';
     const planId = '00000000-0000-4000-8000-000000000003-1';
     const legacyPlan = mockBillingConfig.planList.find(
@@ -595,7 +596,16 @@ describe('provisionSubscriptionAction', () => {
         name: 'Enterprise (Business), Seer Credits',
         lineItems: [
           {
+            uid: errorsUid,
+            dataCategory: DataCategory.ERRORS,
+            name: 'Error',
+            plural: 'Errors',
+            unit: 'count',
+            defaultReserved: 50_000,
+          },
+          {
             uid: seerCreditsUid,
+            dataCategory: null,
             name: 'Seer Credit',
             plural: 'Seer Credits',
             unit: 'credits',
@@ -629,11 +639,14 @@ describe('provisionSubscriptionAction', () => {
     await clickCheckbox('Apply Changes To Current Subscription');
 
     expect(getSpinbutton('Reserved Seer Credits')).toHaveValue(500);
+    expect(screen.getAllByLabelText('Reserved Errors')).toHaveLength(1);
 
+    typeNumForField('Reserved Errors', '500000');
     typeNumForField('Reserved Seer Credits', '20000');
     typeNumForMatchingFields('Price for', '0', false);
+    typeNumForField('Price for Errors', '1000');
     typeNumForField('Price for Seer Credits', '3000');
-    typeNumForField('Annual Contract Value', '3000');
+    typeNumForField('Annual Contract Value', '4000');
 
     const updateMock = MockApiClient.addMockResponse({
       url: `/customers/${mockOrg.slug}/provision-subscription/`,
@@ -650,8 +663,13 @@ describe('provisionSubscriptionAction', () => {
           method: 'POST',
           data: expect.objectContaining({
             plan: planId,
-            customPrice: 300000,
-            lineItems: [{uid: seerCreditsUid, reserved: 20000, customPrice: 300000}],
+            customPrice: 400000,
+            reservedErrors: 500000,
+            customPriceErrors: 100000,
+            lineItems: [
+              {uid: errorsUid, reserved: 500000, customPrice: 100000},
+              {uid: seerCreditsUid, reserved: 20000, customPrice: 300000},
+            ],
           }),
         })
       );

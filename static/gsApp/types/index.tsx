@@ -137,10 +137,15 @@ export type CheckoutAddOns = Partial<Record<AddOnCategory, Pick<AddOn, 'enabled'
 type RetentionSettings = {downsampled: number | null; standard: number | null};
 
 /**
- * A package line item with no data category, such as Seer credits. Plan
- * categories can't name these, so admin provisioning reads them from here.
+ * A billing platform package line item. Admin provisioning sends reservations
+ * and prices by uid, which also covers line items with no data category, such
+ * as Seer credits.
  */
 export type PlanLineItem = {
+  /**
+   * The line item's data category, if it has one
+   */
+  dataCategory: DataCategory | null;
   /**
    * Reserved amount the package includes, in the line item's display units
    */
