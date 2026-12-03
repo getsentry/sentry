@@ -77,7 +77,8 @@ class NodeCheckpoint(serializers.Serializer):
     next_check_at = serializers.DateTimeField(allow_null=True)
 
 
-_NODE_EVENT_FIELDS = ("id", "node_id", "item_index", "status", "attempt", "explorer_run_id")
+_NODE_EVENT_CHANGE_FIELDS = ("node_id", "item_index", "status", "attempt", "explorer_run_id")
+_NODE_EVENT_TIMING_FIELDS = ("created_at", "updated_at", "next_check_at", "attempt_started_at")
 
 
 def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -101,13 +102,19 @@ def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> list[dict[str,
             uuid=node.validated_data["id"],
             defaults={"checkpoint": value, "next_check_at": due},
         )
-        metadata = {key: value[key] for key in _NODE_EVENT_FIELDS}
-        # Use the validated UUID so a different spelling of the same ID isn't an update.
-        metadata["id"] = str(saved.uuid)
-        if created or any(
-            saved.checkpoint.get(key) != metadata[key] for key in _NODE_EVENT_FIELDS if key != "id"
-        ):
-            changes.append(metadata)
+        metadata = {key: value[key] for key in _NODE_EVENT_CHANGE_FIELDS}
+        if created or any(saved.checkpoint.get(key) != val for key, val in metadata.items()):
+            # Timing fields are useful context, but can change on heartbeat-only saves.
+            changes.append(
+                {
+                    **metadata,
+                    "id": str(saved.uuid),
+                    "organization_id": run.organization_id,
+                    "workflow_id": run.checkpoint.get("workflow_id"),
+                    "workflow_run_id": str(run.uuid),
+                    **{key: value.get(key) for key in _NODE_EVENT_TIMING_FIELDS},
+                }
+            )
         if not created:
             saved.checkpoint = value
             saved.next_check_at = due

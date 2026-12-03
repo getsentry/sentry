@@ -208,11 +208,24 @@ class WorkflowStorageTest(APITestCase):
         run = WorkflowRun.objects.get(uuid=self.run_id)
         assert not run.events.exists()
         metadata = {**self.leaf, "id": str(uuid4()), "node_id": "notebook/metadata"}
+        timing = {
+            "created_at": "2020-01-01T00:00:00Z",
+            "attempt_started_at": "2020-01-01T00:01:00Z",
+            "updated_at": "2020-01-01T00:02:00Z",
+            "next_check_at": "2020-01-01T00:03:00Z",
+        }
         update = {
             "version": 1,
             "run": {"status": "succeeded"},
             "nodes": [
-                {**self.leaf, "status": "succeeded", "state": {"output": "not in the event"}},
+                {
+                    **self.leaf,
+                    **timing,
+                    "status": "succeeded",
+                    "state": {"output": "not in the event"},
+                    "lease_token": str(uuid4()),
+                    "lease_expires_at": "2020-01-01T00:04:00Z",
+                },
                 {**metadata, "status": "succeeded"},
             ],
         }
@@ -235,6 +248,10 @@ class WorkflowStorageTest(APITestCase):
                     "attempt": 1,
                     "explorer_run_id": 100,
                     "item_index": None,
+                    "organization_id": self.organization.id,
+                    "workflow_id": self.checkpoint["workflow_id"],
+                    "workflow_run_id": self.run_id,
+                    **timing,
                 }
                 assert events[1].payload["node_id"] == "notebook/metadata"
                 assert events[2].payload == {"status": "succeeded", "report_ready": True}
@@ -249,7 +266,15 @@ class WorkflowStorageTest(APITestCase):
             heartbeat = {
                 **update,
                 "version": 2,
-                "nodes": [{**update["nodes"][0], "lease_token": str(uuid4())}],
+                "nodes": [
+                    {
+                        **update["nodes"][0],
+                        "updated_at": "2020-01-01T00:03:00Z",
+                        "next_check_at": "2020-01-01T00:04:00Z",
+                        "lease_token": str(uuid4()),
+                        "lease_expires_at": "2020-01-01T00:05:00Z",
+                    }
+                ],
             }
             assert (
                 self.client.put(self.url, heartbeat, format="json", **self.system).status_code
