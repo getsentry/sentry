@@ -2,10 +2,14 @@ import {
   Fragment,
   type PropsWithChildren,
   type RefObject,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
+import {getFocusableTreeWalker} from '@react-aria/focus';
+import {useFocusWithin, useHover} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconCompass} from '@sentry/icons/compass';
@@ -16,13 +20,13 @@ import {IconMail} from '@sentry/icons/mail';
 import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
+import {useQuery} from '@tanstack/react-query';
 import {motion, type MotionProps} from 'framer-motion';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack, Flex} from '@sentry/scraps/layout';
 import {SizeProvider} from '@sentry/scraps/sizeContext';
 
-import {Feature} from 'sentry/components/acl/feature';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Override} from 'sentry/components/override';
 import {t} from 'sentry/locale';
@@ -33,6 +37,7 @@ import {getReturnPath} from 'sentry/utils/useReturnPath';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {getDefaultExploreRoute} from 'sentry/views/explore/utils';
+import {inboxUnreadCountApiOptions} from 'sentry/views/inbox/inboxApiOptions';
 import {
   getInvestigationsPath,
   useInvestigationsEnabled,
@@ -57,6 +62,7 @@ import {PrimaryNavigationOnboarding} from './primary/onboarding';
 import {OrganizationDropdown} from './primary/organizationDropdown';
 import {PrimaryNavigationServiceIncidents} from './primary/serviceIncidents';
 import {useActivateNavigationGroupOnHover} from './primary/useActivateNavigationGroupOnHover';
+import {usePrimaryNavigationPreview} from './primary/usePrimaryNavigationPreview';
 import {UserDropdown} from './primary/userDropdown';
 import {PrimaryNavigationWhatsNew} from './primary/whatsNew';
 import {SecondaryNavigation} from './secondary/components';
@@ -83,19 +89,32 @@ function NavigationImpl() {
   const organization = useOrganization({allowNull: true});
   const isSettingsNavigation = useSettingsNavigation();
   const settingsV3 = useSettingsV3();
-  const collapsedNavigation = useCollapsedNavigation();
-  const {view} = useSecondaryNavigation();
+  const {layout, activeGroup, hoverBehavior} = usePrimaryNavigation();
+  const {view} = useCollapsedNavigation({enabled: hoverBehavior === 'activate'});
 
   const ref = useRef<HTMLUListElement | null>(null);
-
-  const {layout, activeGroup} = usePrimaryNavigation();
+  const expandTabRef = useRef<HTMLButtonElement | null>(null);
 
   useNavigationTourModal();
 
   const {currentStepId} = useNavigationTour();
   // The tour forces the sidebar open regardless of `view`, so this — not
   // `view !== 'expanded'` alone — is the actual collapsed state on screen.
-  const isCollapsed = currentStepId === null ? view !== 'expanded' : false;
+  const isCollapsed = currentStepId === null && view !== 'expanded';
+  // Previews replace the collapsed peek, so collapsing hides the sidebar fully.
+  const hideCollapsedSidebar = isCollapsed && hoverBehavior === 'preview';
+  const canExpandSidebar = hideCollapsedSidebar && hasSecondaryNavigation(activeGroup);
+  const {hoverProps, isHovered} = useHover({isDisabled: !canExpandSidebar});
+  const [isHeaderFocused, setHeaderFocused] = useState(false);
+  const {focusWithinProps} = useFocusWithin({onFocusWithinChange: setHeaderFocused});
+  // Expanding unmounts the Expand tab, so focus would otherwise fall to the body.
+  const focusSidebarOnExpandRef = useRef(false);
+  const focusSidebarOnExpand = useCallback((sidebar: HTMLDivElement | null) => {
+    if (sidebar && focusSidebarOnExpandRef.current) {
+      focusSidebarOnExpandRef.current = false;
+      (getFocusableTreeWalker(sidebar).firstChild() as HTMLElement | null)?.focus();
+    }
+  }, []);
 
   useLLMContext({
     contextHint: isSettingsNavigation
@@ -119,23 +138,20 @@ function NavigationImpl() {
 
   const sidebarAnimationProps = useMemo(
     () =>
-      makeCollapsedSecondaryWrapperAnimationProps(
-        collapsedNavigation.view === 'peek',
-        secondarySidebarWidth
-      ),
-    [collapsedNavigation.view, secondarySidebarWidth]
+      makeCollapsedSecondaryWrapperAnimationProps(view === 'peek', secondarySidebarWidth),
+    [view, secondarySidebarWidth]
   );
 
   const secondarySidebar = (
-    <SecondaryNavigation.Sidebar>
-      <SecondaryNavigationContent />
+    <SecondaryNavigation.Sidebar ref={focusSidebarOnExpand}>
+      <SecondaryNavigationContent group={activeGroup} />
     </SecondaryNavigation.Sidebar>
   );
 
   return (
     <Fragment>
       <PrimaryNavigation.Sidebar>
-        <PrimaryNavigation.SidebarHeader>
+        <PrimaryNavigation.SidebarHeader {...hoverProps} {...focusWithinProps}>
           {isSettingsNavigation && organization ? (
             <SettingsNavigationBackButton organizationSlug={organization.slug} />
           ) : organization ? (
@@ -143,12 +159,20 @@ function NavigationImpl() {
           ) : (
             <UserDropdown />
           )}
+          {canExpandSidebar && (isHovered || isHeaderFocused) && (
+            <PrimaryNavigation.ExpandTab
+              ref={expandTabRef}
+              onExpand={() => {
+                focusSidebarOnExpandRef.current = true;
+              }}
+            />
+          )}
         </PrimaryNavigation.SidebarHeader>
         <PrimaryNavigation.List ref={ref}>
           {isSettingsNavigation && organization ? (
             <SettingsPrimaryNavigationItems organizationSlug={organization.slug} />
           ) : (
-            <PrimaryNavigationItems listRef={ref} />
+            <PrimaryNavigationItems listRef={ref} expandTabRef={expandTabRef} />
           )}
         </PrimaryNavigation.List>
 
@@ -177,9 +201,10 @@ function NavigationImpl() {
       </PrimaryNavigation.Sidebar>
 
       {hasSecondaryNavigation(activeGroup) &&
+        !hideCollapsedSidebar &&
         (isCollapsed ? (
           <CollapsedSecondaryWrapper
-            data-visible={collapsedNavigation.view === 'peek'}
+            data-visible={view === 'peek'}
             data-test-id="collapsed-secondary-sidebar"
             height="100%"
             left={`${PRIMARY_SIDEBAR_WIDTH}px`}
@@ -277,11 +302,17 @@ export function SettingsPrimaryNavigationItems({
 }
 
 interface PrimaryNavigationItemsProps {
+  /** Interacting with the Expand tab keeps an open preview open. */
+  expandTabRef?: RefObject<HTMLButtonElement | null>;
   listRef?: RefObject<HTMLUListElement | null>;
 }
 
-export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
+export function PrimaryNavigationItems({
+  expandTabRef,
+  listRef,
+}: PrimaryNavigationItemsProps) {
   const organization = useOrganization({allowNull: true});
+  const {data: inboxUnreadCount} = useQuery(inboxUnreadCountApiOptions(organization));
   const investigationsEnabled = useInvestigationsEnabled();
   const automationsEnabled = useAutomationsEnabled();
   const classifiersEnabled = useClassifiersEnabled();
@@ -289,9 +320,19 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
 
   const fallbackRef = useRef<HTMLUListElement>(null);
 
-  const makeNavigationItemProps = useActivateNavigationGroupOnHover({
+  const makeActivateProps = useActivateNavigationGroupOnHover({
     ref: listRef ?? fallbackRef,
   });
+
+  const {hoverBehavior} = usePrimaryNavigation();
+  const {currentStepId} = useNavigationTour();
+  const {makePreviewProps, previewCard} = usePrimaryNavigationPreview({
+    enabled: hoverBehavior === 'preview' && currentStepId === null,
+    ignoreInteractOutsideRef: expandTabRef,
+  });
+
+  const makeNavigationItemProps =
+    hoverBehavior === 'preview' ? makePreviewProps : makeActivateProps;
 
   const settingsPath = organization
     ? `/settings/${organization.slug}/`
@@ -336,6 +377,7 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
             to={`/${prefix}/inbox/`}
             analyticsKey="inbox"
             label={t('Inbox')}
+            unreadCount={inboxUnreadCount?.count}
             {...makeNavigationItemProps('inbox', `/${prefix}/inbox/`)}
           >
             <IconMail />
@@ -423,33 +465,31 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
       </NavigationTourElement>
 
       {!organization.features.includes('insights-to-dashboards-ui-rollout') && (
-        <Feature features={['performance-view']}>
-          <NavigationTourElement
-            id={NavigationTour.INSIGHTS}
-            title={null}
-            description={null}
-          >
-            {tourProps => (
-              <PrimaryNavigation.ListItem>
-                <PrimaryNavigation.Link
-                  to={`/${prefix}/insights/`}
-                  analyticsKey="insights"
-                  label={t('Insights')}
-                  {...mergeProps(
-                    makeNavigationItemProps(
-                      'insights',
-                      `/${prefix}/insights/`,
-                      `/${prefix}/insights`
-                    ),
-                    tourProps
-                  )}
-                >
-                  <IconGraph type="area" />
-                </PrimaryNavigation.Link>
-              </PrimaryNavigation.ListItem>
-            )}
-          </NavigationTourElement>
-        </Feature>
+        <NavigationTourElement
+          id={NavigationTour.INSIGHTS}
+          title={null}
+          description={null}
+        >
+          {tourProps => (
+            <PrimaryNavigation.ListItem>
+              <PrimaryNavigation.Link
+                to={`/${prefix}/insights/`}
+                analyticsKey="insights"
+                label={t('Insights')}
+                {...mergeProps(
+                  makeNavigationItemProps(
+                    'insights',
+                    `/${prefix}/insights/`,
+                    `/${prefix}/insights`
+                  ),
+                  tourProps
+                )}
+              >
+                <IconGraph type="area" />
+              </PrimaryNavigation.Link>
+            </PrimaryNavigation.ListItem>
+          )}
+        </NavigationTourElement>
       )}
 
       <PrimaryNavigation.ListItem>
@@ -464,6 +504,7 @@ export function PrimaryNavigationItems({listRef}: PrimaryNavigationItemsProps) {
       </PrimaryNavigation.ListItem>
 
       {settingsV3 ? null : settingsItem}
+      {previewCard}
     </Fragment>
   );
 }
@@ -515,10 +556,7 @@ const makeCollapsedSecondaryWrapperAnimationProps = (
   return {
     initial: 'hidden',
     animate: open ? 'visible' : 'hidden',
-    variants: {
-      visible: {x: 0},
-      hidden: {x: -left - 10},
-    },
+    variants: {visible: {x: 0}, hidden: {x: -left - 10}},
     transition: {
       type: 'spring',
       damping: 50,

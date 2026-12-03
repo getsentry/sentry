@@ -17,7 +17,7 @@ import {Flex, type FlexProps} from '@sentry/scraps/layout';
 import {PanelProvider} from '@sentry/scraps/panelProvider';
 import {fullWidthCellStyle, Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import InteractionStateLayer from 'sentry/components/interactionStateLayer';
+import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {
   type ColumnAlign,
   HeaderCellContent,
@@ -98,7 +98,7 @@ export function SimpleTable({
   ...props
 }: TableProps) {
   // Most tables have fixed layouts, so their columns resize only when they opt in.
-  const resolvedColumns = columns?.map(column => ({resizable: false, ...column}));
+  const resolvedColumns = (columns ?? []).map(column => ({resizable: false, ...column}));
 
   return (
     <StyledTable columns={resolvedColumns} density={density} {...props}>
@@ -241,9 +241,9 @@ const StyledHeaderRow = styled(Table.Row, {
   align-items: center;
 `;
 
-const StyledRow = styled(Table.Row, {
-  shouldForwardProp: prop => prop !== 'variant',
-})<{variant?: 'default' | 'faded'}>`
+const StyledRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'variant'})<{
+  variant?: 'default' | 'faded';
+}>`
   align-items: center;
 
   ${p =>

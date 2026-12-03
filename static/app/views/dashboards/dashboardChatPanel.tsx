@@ -19,10 +19,7 @@ import {DashboardChatBlock} from './dashboardChatBlock';
 
 const MAX_CHAT_HISTORY_HEIGHT = 500;
 
-export type WidgetError = {
-  errorMessage: string;
-  widgetTitle: string;
-};
+export type WidgetError = {errorMessage: string; widgetTitle: string};
 
 interface DashboardChatPanelProps {
   blocks: Block[];
@@ -103,7 +100,7 @@ export function DashboardChatPanel({
     <Container
       position="sticky"
       bottom={0}
-      border="primary"
+      borderColor="primary"
       radius="md"
       maxWidth="800px"
       width="100%"
@@ -204,7 +201,7 @@ const ChatHistory = memo(function ChatHistoryInner({
       maxHeight={`${MAX_CHAT_HISTORY_HEIGHT}px`}
       overflowY="auto"
       overflowX="hidden"
-      borderTop="primary"
+      borderTopColor="primary"
     >
       <Stack>
         {blocks.map((block, index) => (

@@ -53,7 +53,7 @@ export function IntegrationServerlessFunctions({
         organization,
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [isSuccess]);
 
   return (
@@ -100,10 +100,7 @@ export function IntegrationServerlessFunctions({
                     return previous;
                   }
                   const newServerlessFunctions = [...existingServerlessFunctions];
-                  const updatedFunction = {
-                    ...newServerlessFunctions[i]!,
-                    ...update,
-                  };
+                  const updatedFunction = {...newServerlessFunctions[i]!, ...update};
                   newServerlessFunctions[i] = updatedFunction;
                   return {
                     ...previous,

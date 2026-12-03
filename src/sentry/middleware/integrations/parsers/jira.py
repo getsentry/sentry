@@ -12,10 +12,8 @@ from sentry.constants import ObjectStatus
 from sentry.hybridcloud.outbox.category import WebhookProviderIdentifier
 from sentry.integrations.jira.endpoints import JiraDescriptorEndpoint, JiraSearchEndpoint
 from sentry.integrations.jira.forge.invocation_token import (
-    ForgeInvocationTokenError,
-    ForgeSigningKeysUnavailableError,
-    jira_cloud_id,
-    verify_forge_request,
+    ForgeRequestError,
+    authenticate_forge_request,
 )
 from sentry.integrations.jira.views import (
     JiraConfigureRedirectView,
@@ -24,13 +22,18 @@ from sentry.integrations.jira.views import (
 )
 from sentry.integrations.jira.views.sentry_issue_details import JiraSentryIssueDetailsControlView
 from sentry.integrations.jira.webhooks import (
+    JiraForgeConfigureLinkWebhook,
     JiraForgeInstallationWebhook,
+    JiraForgeIssuePanelWebhook,
     JiraForgeIssueUpdatedWebhook,
     JiraIssueUpdatedWebhook,
     JiraSentryInstalledWebhook,
     JiraSentryUninstalledWebhook,
 )
-from sentry.integrations.jira.webhooks.forge_issue_updated import FORGE_ISSUE_UPDATED_MODULE_KEY
+from sentry.integrations.jira.webhooks.forge_issue_updated import (
+    FORGE_ISSUE_UPDATED_MODULE_KEY,
+    has_applied_change,
+)
 from sentry.integrations.middleware.hybrid_cloud.parser import BaseRequestParser
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.types import IntegrationProviderSlug
@@ -50,7 +53,9 @@ class JiraRequestParser(BaseRequestParser):
 
     control_classes = [
         JiraDescriptorEndpoint,
+        JiraForgeConfigureLinkWebhook,
         JiraForgeInstallationWebhook,
+        JiraForgeIssuePanelWebhook,
         JiraSentryInstallationView,
         JiraSentryInstalledWebhook,
         JiraSentryUninstalledWebhook,
@@ -114,24 +119,22 @@ class JiraRequestParser(BaseRequestParser):
             return shed_response
 
         try:
-            invocation = verify_forge_request(self.request)
-        except ForgeSigningKeysUnavailableError:
-            return HttpResponse(status=503)
-        except ForgeInvocationTokenError:
-            return HttpResponse(status=401)
-        if invocation.module_key != FORGE_ISSUE_UPDATED_MODULE_KEY:
-            return HttpResponse(status=403)
+            invocation, cloud_id = authenticate_forge_request(
+                self.request, module_key=FORGE_ISSUE_UPDATED_MODULE_KEY
+            )
+        except ForgeRequestError as e:
+            return HttpResponse(status=e.status)
 
-        cloud_id = jira_cloud_id(invocation)
-        if cloud_id is None:
-            return HttpResponse(status=400)
+        # Forge sends every issue edit, and most change nothing Sentry syncs.
+        if not has_applied_change(self.get_request_body()):
+            return HttpResponse(status=202)
 
         # Only Forge-native sites are keyed by cloud ID for now. Sites that moved from
         # Connect keep their clientKey, so their events are dropped here and they keep
         # getting the Connect issue-updated webhook until they're rekeyed to the cloud ID.
-        integration = Integration.objects.filter(
+        integration = Integration.objects.get_or_none(
             provider=self.provider, external_id=cloud_id, status=ObjectStatus.ACTIVE
-        ).first()
+        )
         forge = (integration.metadata.get("forge") or {}) if integration else {}
         # Only the installation that owns the integration may update its issues.
         if integration is None or forge.get("installation_id") != invocation.installation_id:

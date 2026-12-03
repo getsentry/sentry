@@ -13,7 +13,6 @@ import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
-import type {TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -55,7 +54,7 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
-import {ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
+import {API_TOKEN_COLUMNS, ApiTokenRow} from 'sentry/views/settings/account/apiTokenRow';
 import {displayNewToken} from 'sentry/views/settings/components/newTokenHandler';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
 
@@ -119,10 +118,7 @@ function SentryAppAvatarChooser({
       onSave={addAvatar}
       title={isColor ? t('Logo') : t('Small Icon')}
       help={styleProps.help.concat(isInternal ? '' : t(' Required for publishing.'))}
-      defaultChoice={{
-        label: styleProps.label,
-        description: styleProps.description,
-      }}
+      defaultChoice={{label: styleProps.label, description: styleProps.description}}
     />
   );
 }
@@ -146,20 +142,9 @@ const sentryAppBaseSchema = z.object({
 
 type SentryAppFormValues = z.infer<typeof sentryAppBaseSchema>;
 
-const APP_TOKEN_COLUMNS: TableColumnConfig[] = [
-  {key: 'token', width: 'auto'},
-  {key: 'created', width: 'auto'},
-  {key: 'scopes', width: 'auto'},
-  {key: 'actions', width: 'auto'},
-];
-
 function requireField(ctx: z.RefinementCtx, value: string, field: string) {
   if (!value.trim()) {
-    ctx.addIssue({
-      code: 'custom',
-      message: t('This field is required'),
-      path: [field],
-    });
+    ctx.addIssue({code: 'custom', message: t('This field is required'), path: [field]});
   }
 }
 
@@ -179,11 +164,7 @@ function requireValidSchemaJson(ctx: z.RefinementCtx, data: SentryAppFormValues)
     try {
       JSON.parse(data.schema);
     } catch {
-      ctx.addIssue({
-        code: 'custom',
-        message: t('Invalid JSON'),
-        path: ['schema'],
-      });
+      ctx.addIssue({code: 'custom', message: t('Invalid JSON'), path: ['schema']});
     }
   }
 }
@@ -267,9 +248,7 @@ type SaveSentryAppPayload = {
   webhookUrl?: string;
 };
 
-type RotateSecretResponse = {
-  clientSecret: string;
-};
+type RotateSecretResponse = {clientSecret: string};
 
 function getSchemaFieldValue(schema: SentryApp['schema'] | null | undefined) {
   const formattedSchema = JSON.stringify(schema ?? {}, null, 2);
@@ -484,9 +463,7 @@ function ClaudeRoutineTemplateForm() {
       events: CLAUDE_ROUTINE_EVENTS,
       isAlertable: true,
     },
-    validators: {
-      onDynamic: claudeRoutineSchema,
-    },
+    validators: {onDynamic: claudeRoutineSchema},
     onSubmit: ({value, formApi}) => {
       const payload = buildSentryAppPayload(value);
       payload.webhookHeaders = [
@@ -570,10 +547,7 @@ const TEMPLATE_FORMS: Record<string, React.ComponentType> = {
   'claude-routine': ClaudeRoutineTemplateForm,
 };
 
-const templateQueryParsers = {
-  template: parseAsString,
-  referrer: parseAsString,
-};
+const templateQueryParsers = {template: parseAsString, referrer: parseAsString};
 
 const serializeTemplateQuery = createSerializer(templateQueryParsers);
 
@@ -691,9 +665,7 @@ function InternalSentryAppCreationForm() {
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: emptySentryAppValues(organization.slug, true),
-    validators: {
-      onDynamic: internalSentryAppSchema,
-    },
+    validators: {onDynamic: internalSentryAppSchema},
     onSubmit: ({value, formApi}) =>
       saveSentryAppMutation
         .mutateAsync(buildSentryAppPayload(value))
@@ -757,9 +729,7 @@ function PublicSentryAppCreationForm() {
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: emptySentryAppValues(organization.slug, false),
-    validators: {
-      onDynamic: publicSentryAppSchema,
-    },
+    validators: {onDynamic: publicSentryAppSchema},
     onSubmit: ({value, formApi}) =>
       saveSentryAppMutation
         .mutateAsync(buildSentryAppPayload(value))
@@ -1039,10 +1009,7 @@ function SentryAppEditForm({
       onDynamic: (isInternal
         ? internalSentryAppSchema
         : publicSentryAppSchema
-      ).safeExtend({
-        clientId: z.string(),
-        clientSecret: z.string(),
-      }),
+      ).safeExtend({clientId: z.string(), clientSecret: z.string()}),
     },
     onSubmit: ({value, formApi}) =>
       saveSentryAppMutation
@@ -1122,7 +1089,8 @@ function SentryAppEditForm({
       <Stack gap="xl">
         {isInternal && (
           <SimpleTable
-            columns={APP_TOKEN_COLUMNS}
+            scrollable
+            columns={API_TOKEN_COLUMNS}
             header={
               <SimpleTable.HeaderRow>
                 <SimpleTable.HeaderCell>{t('Token')}</SimpleTable.HeaderCell>

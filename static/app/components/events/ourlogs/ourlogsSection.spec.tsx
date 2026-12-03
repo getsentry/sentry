@@ -5,10 +5,12 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
+  act,
   render,
   screen,
   userEvent,
   waitFor,
+  waitForDrawerToHide,
   within,
 } from 'sentry-test/reactTestingLibrary';
 
@@ -37,9 +39,7 @@ jest.mock('@tanstack/react-virtual', () => {
       ]),
       getTotalSize: jest.fn().mockReturnValue(150),
       scrollToIndex: jest.fn(),
-      options: {
-        scrollMargin: 0,
-      },
+      options: {scrollMargin: 0},
       scrollDirection: 'forward',
       scrollOffset: 0,
       isScrolling: false,
@@ -53,9 +53,7 @@ jest.mock('@tanstack/react-virtual', () => {
       getTotalSize: jest.fn().mockReturnValue(150),
       measure: jest.fn(),
       scrollToIndex: jest.fn(),
-      options: {
-        scrollMargin: 0,
-      },
+      options: {scrollMargin: 0},
       scrollDirection: 'forward',
       scrollOffset: 0,
       isScrolling: false,
@@ -63,9 +61,7 @@ jest.mock('@tanstack/react-virtual', () => {
   };
 });
 
-const organization = OrganizationFixture({
-  features: ['ourlogs-enabled'],
-});
+const organization = OrganizationFixture({features: ['ourlogs-enabled']});
 const project = ProjectFixture();
 const group = GroupFixture();
 const event = EventFixture({
@@ -131,18 +127,10 @@ describe('OurlogsSection', () => {
     PageFiltersStore.onInitializeUrlState({
       projects: [parseInt(project.id, 10)],
       environments: [],
-      datetime: {
-        period: '14d',
-        start: null,
-        end: null,
-        utc: null,
-      },
+      datetime: {period: '14d', start: null, end: null, utc: null},
     });
 
-    MockApiClient.addMockResponse({
-      url: '/projects/',
-      body: [project],
-    });
+    MockApiClient.addMockResponse({url: '/projects/', body: [project]});
 
     MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/`,
@@ -194,14 +182,9 @@ describe('OurlogsSection', () => {
   it('renders empty', async () => {
     const mockRequestEmpty = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/trace-logs/`,
-      body: {
-        data: [],
-        meta: {},
-      },
+      body: {data: [], meta: {}},
     });
-    render(<OurlogsSection event={event} group={group} />, {
-      organization,
-    });
+    render(<OurlogsSection event={event} group={group} />, {organization});
     await waitFor(() => {
       expect(mockRequestEmpty).toHaveBeenCalledTimes(1);
     });
@@ -229,9 +212,7 @@ describe('OurlogsSection', () => {
       initialRouterConfig: {
         location: {
           pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
-          query: {
-            project: project.id,
-          },
+          query: {project: project.id},
         },
       },
     });
@@ -257,7 +238,7 @@ describe('OurlogsSection', () => {
 
     await userEvent.click(screen.getByText(/i am a log/));
 
-    const aside = screen.getByRole('complementary', {name: 'logs drawer'});
+    const aside = await screen.findByRole('complementary', {name: 'logs drawer'});
     expect(aside).toBeInTheDocument();
 
     await waitFor(() => {
@@ -270,6 +251,73 @@ describe('OurlogsSection', () => {
 
     expect(within(aside).getByTestId('tree-key-severity')).toBeInTheDocument();
     expect(within(aside).getByTestId('tree-key-severity')).toHaveTextContent('severity');
+  });
+
+  it('keeps the drawer open after writing the clicked log to the URL and clears both keys on close', async () => {
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/trace-items/${logId}/`,
+      body: {itemId: logId, timestamp: '2025-04-03T15:50:10+00:00', attributes: []},
+    });
+
+    const {router} = render(<OurlogsSection event={event} group={group} />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
+          query: {project: project.id},
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByText(/i am a log/));
+    await waitFor(() =>
+      expect(router.location.query).toEqual({
+        project: project.id,
+        logsDrawer: 'true',
+        expandedLogId: logId,
+      })
+    );
+    expect(router.historyAction).toBe('REPLACE');
+    expect(
+      await screen.findByRole('complementary', {name: 'logs drawer'})
+    ).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(router.location.query).toEqual({project: project.id}));
+    await act(tick);
+    expect(
+      screen.queryByRole('complementary', {name: 'logs drawer'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('closes the drawer on back and reopens it on forward when logsDrawer is pushed', async () => {
+    const pathname = `/organizations/${organization.slug}/issues/${group.id}/`;
+
+    const {router} = render(<OurlogsSection event={event} group={group} />, {
+      organization,
+      initialRouterConfig: {location: {pathname, query: {project: project.id}}},
+    });
+    await screen.findByText(/i am a log/);
+
+    router.navigate(`${pathname}?project=${project.id}&logsDrawer=true`);
+    expect(
+      await screen.findByRole('complementary', {name: 'logs drawer'})
+    ).toBeInTheDocument();
+
+    router.navigate(-1);
+    await waitForDrawerToHide('logs drawer');
+    await act(tick);
+    expect(
+      screen.queryByRole('complementary', {name: 'logs drawer'})
+    ).not.toBeInTheDocument();
+    expect(router.location.query).toEqual({project: project.id});
+
+    router.navigate(1);
+    expect(
+      await screen.findByRole('complementary', {name: 'logs drawer'})
+    ).toBeInTheDocument();
+    expect(router.location.query).toEqual({project: project.id, logsDrawer: 'true'});
   });
 
   const rageClickGroup = GroupFixture({issueType: IssueType.REPLAY_RAGE_CLICK});
@@ -290,9 +338,7 @@ describe('OurlogsSection', () => {
   }
 
   const replayEvent = EventFixture({
-    contexts: {
-      replay: {type: 'default', replay_id: REPLAY_ID},
-    },
+    contexts: {replay: {type: 'default', replay_id: REPLAY_ID}},
   });
 
   it('renders logs for a rage-click issue when there is no trace context', async () => {
@@ -304,10 +350,7 @@ describe('OurlogsSection', () => {
     expect(mockRequest).toHaveBeenCalledWith(
       `/organizations/${organization.slug}/trace-logs/`,
       expect.objectContaining({
-        query: expect.objectContaining({
-          replayId: REPLAY_ID,
-          traceId: [REPLAY_TRACE_ID],
-        }),
+        query: expect.objectContaining({replayId: REPLAY_ID, traceId: [REPLAY_TRACE_ID]}),
       })
     );
   });
@@ -391,9 +434,7 @@ describe('OurlogsSection', () => {
   it('renders nothing when the event has neither a trace id nor a replay id', async () => {
     const bareEvent = EventFixture({contexts: {}});
 
-    render(<OurlogsSection event={bareEvent} group={group} />, {
-      organization,
-    });
+    render(<OurlogsSection event={bareEvent} group={group} />, {organization});
 
     await waitFor(() => {
       expect(screen.queryByText(/Logs/)).not.toBeInTheDocument();
@@ -409,9 +450,7 @@ describe('OurlogsSection', () => {
       initialRouterConfig: {
         location: {
           pathname: `/organizations/${organization.slug}/issues/${group.id}/`,
-          query: {
-            project: project.id,
-          },
+          query: {project: project.id},
         },
       },
     });
@@ -422,10 +461,10 @@ describe('OurlogsSection', () => {
 
     await userEvent.click(screen.getByText(/i am a log/));
 
-    const aside = screen.getByRole('complementary', {name: 'logs drawer'});
+    const aside = await screen.findByRole('complementary', {name: 'logs drawer'});
     expect(aside).toBeInTheDocument();
 
-    const openInExploreButton = within(aside).getByRole('button', {
+    const openInExploreButton = await within(aside).findByRole('button', {
       name: 'Open in Explore',
     });
     expect(openInExploreButton).toBeInTheDocument();

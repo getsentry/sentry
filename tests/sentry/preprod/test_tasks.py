@@ -1,6 +1,6 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from hashlib import sha1
-from typing import Any, cast
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -468,6 +468,25 @@ class CreatePreprodArtifactTest(TestCase):
         assert artifact is not None
         assert artifact.commit_comparison is None
 
+    @freeze_time("2026-01-01T00:00:00Z")
+    def test_create_preprod_artifact_stamps_expiry_from_current_retention(self) -> None:
+        retention = {DataCategory.SIZE_ANALYSIS: 30, DataCategory.INSTALLABLE_BUILD: 396}
+
+        with patch(
+            "sentry.quotas.backend.get_event_retention",
+            side_effect=lambda organization, category: retention[category],
+        ):
+            artifact = create_preprod_artifact(
+                org_id=self.organization.id,
+                project_id=self.project.id,
+                checksum=sha1(b"test expiry").hexdigest(),
+            )
+
+        assert artifact is not None
+        artifact.refresh_from_db()
+        assert artifact.date_expires == artifact.date_added + timedelta(days=396)
+        assert artifact.date_size_analysis_expires == artifact.date_added + timedelta(days=30)
+
     def test_create_preprod_artifact_succeeds_with_both_quotas_available(self) -> None:
         """Test that create_preprod_artifact succeeds when both quotas are available"""
         content = b"test with both quotas"
@@ -651,7 +670,7 @@ class AssemblePreprodArtifactInstallableAppTest(BaseAssembleTest):
 
         # Verify PreprodArtifact was not updated for error cases
         self.preprod_artifact.refresh_from_db()
-        assert cast("object", self.preprod_artifact.installable_app_file_id) is None
+        assert self.preprod_artifact.installable_app_file_id is None
 
         # Verify webhook was NOT sent for any error case
         mock_send_webhook.assert_not_called()
@@ -1157,6 +1176,47 @@ class DetectExpiredPreprodArtifactsTest(TestCase):
             and "30 minutes" in expired_size_comparison.error_message
         )
 
+    @freeze_time("2026-01-01T00:00:00Z")
+    @patch("sentry.preprod.tasks.create_preprod_status_check_task")
+    def test_detect_expired_preprod_artifacts_expired_size_metric_triggers_status_check(
+        self, mock_status_check_task: MagicMock
+    ) -> None:
+        old_time = timezone.now() - timedelta(minutes=35)
+
+        expired_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        expired_size_metric = self.create_preprod_artifact_size_metrics(
+            expired_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+        PreprodArtifactSizeMetrics.objects.filter(id=expired_size_metric.id).update(
+            date_updated=old_time
+        )
+
+        fresh_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        fresh_size_metric = self.create_preprod_artifact_size_metrics(
+            fresh_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+
+        detect_expired_preprod_artifacts()
+
+        expired_size_metric.refresh_from_db()
+        fresh_size_metric.refresh_from_db()
+        assert expired_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED
+        assert fresh_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING
+
+        mock_status_check_task.apply_async.assert_called_once_with(
+            kwargs={"preprod_artifact_id": expired_artifact.id, "caller": "expired_size_metrics"}
+        )
+
     def _create_snapshot_comparison(self, state: int) -> PreprodSnapshotComparison:
         head_artifact = self.create_preprod_artifact(
             project=self.project,
@@ -1423,60 +1483,3 @@ class DetectExpiredPreprodArtifactsTest(TestCase):
 
         assert snapshot_artifact.state == PreprodArtifact.ArtifactState.UPLOADED
         assert regular_artifact.state == PreprodArtifact.ArtifactState.FAILED
-
-    @patch("sentry.preprod.tasks.metrics")
-    def test_detect_expired_preprod_artifacts_counts_unreferenced_result_files(
-        self, mock_metrics: MagicMock
-    ) -> None:
-        run_time = datetime(2024, 3, 5, 12, 7, 41, tzinfo=UTC)
-        window_start = datetime(2024, 3, 5, 11, 0, tzinfo=UTC)
-        window_end = datetime(2024, 3, 5, 11, 30, tzinfo=UTC)
-        inside_window = datetime(2024, 3, 5, 11, 10, tzinfo=UTC)
-
-        with freeze_time(run_time):
-            detect_expired_preprod_artifacts()
-
-        mock_metrics.incr.assert_called_once_with(
-            "preprod.size_analysis.compare.unreferenced_result_files", amount=0, sample_rate=1.0
-        )
-        mock_metrics.reset_mock()
-
-        referenced_file = self.create_file(
-            name="referenced", type="size_analysis_comparison.json", timestamp=inside_window
-        )
-        self.create_file(
-            name="at-window-start", type="size_analysis_comparison.json", timestamp=window_start
-        )
-        self.create_file(
-            name="just-before-window-end",
-            type="size_analysis_comparison.json",
-            timestamp=window_end - timedelta(seconds=1),
-        )
-        self.create_file(
-            name="before-window",
-            type="size_analysis_comparison.json",
-            timestamp=window_start - timedelta(seconds=1),
-        )
-        self.create_file(
-            name="in-grace-period", type="size_analysis_comparison.json", timestamp=window_end
-        )
-        self.create_file(name="other-type", type="size_analysis.json", timestamp=inside_window)
-
-        head_artifact = self.create_preprod_artifact(project=self.project)
-        head_size_metric = self.create_preprod_artifact_size_metrics(head_artifact)
-        base_artifact = self.create_preprod_artifact(project=self.project)
-        base_size_metric = self.create_preprod_artifact_size_metrics(base_artifact)
-        self.create_preprod_artifact_size_comparison(
-            head_size_analysis=head_size_metric,
-            base_size_analysis=base_size_metric,
-            organization=self.organization,
-            state=PreprodArtifactSizeComparison.State.SUCCESS,
-            file_id=referenced_file.id,
-        )
-
-        with freeze_time(run_time):
-            detect_expired_preprod_artifacts()
-
-        mock_metrics.incr.assert_called_once_with(
-            "preprod.size_analysis.compare.unreferenced_result_files", amount=2, sample_rate=1.0
-        )

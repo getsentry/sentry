@@ -25,10 +25,7 @@ import {SubscriptionUpsellBanner} from './subscriptionUpsellBanner';
 import {TrialAlert} from './trialAlert';
 import {hasPermissions} from './utils';
 
-type Props = {
-  organization: Organization;
-  subscription: Subscription;
-};
+type Props = {organization: Organization; subscription: Subscription};
 
 /**
  * Header and Tab navigation common across subscription views.
@@ -43,7 +40,7 @@ export function SubscriptionHeader(props: Props) {
     <Stack gap="xl" background="secondary">
       <SentryDocumentTitle title={t('Subscription')} orgSlug={organization.slug} />
 
-      <Stack gap="md" background="primary" borderBottom="primary" padding="2xl 3xl">
+      <Stack gap="md" background="primary" borderBottomColor="primary" padding="2xl 3xl">
         <Flex
           justify="between"
           align={{zero: 'start', xl: 'center'}}
@@ -72,7 +69,7 @@ export function SubscriptionHeader(props: Props) {
           </Flex>
         </Flex>
       </Stack>
-      <Stack padding="0 2xl xl" gap="xl" borderBottom="primary">
+      <Stack padding="0 2xl xl" gap="xl" borderBottomColor="primary">
         <SubscriptionUpsellBanner
           organization={organization}
           subscription={subscription}

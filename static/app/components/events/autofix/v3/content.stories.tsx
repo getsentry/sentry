@@ -10,6 +10,7 @@ import type {
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import * as Storybook from 'sentry/stories';
 import type {Group} from 'sentry/types/group';
+import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {useAiConfig} from 'sentry/views/issueDetails/hooks/useAiConfig';
@@ -160,6 +161,73 @@ const PULL_REQUEST: RepoPRState = {
   title: 'fix(checkout): Total an empty cart to zero',
 };
 
+const OPEN_PR = {[PULL_REQUEST.repo_name]: PULL_REQUEST};
+
+/**
+ * A PR iteration driven by feedback typed in the drawer.
+ */
+function prIterationBlock(iterationIndex: number, text: string): Block {
+  return {
+    id: `pr-iteration-${iterationIndex}`,
+    timestamp: TIMESTAMP,
+    loading: false,
+    message: {
+      role: 'user',
+      content: text,
+      metadata: {
+        step: 'pr_iteration',
+        iteration_index: String(iterationIndex),
+        feedback: JSON.stringify({text, source: {type: 'user-ui'}}),
+      },
+    },
+  };
+}
+
+function replyBlock(id: string, content: string): Block {
+  return {
+    id,
+    timestamp: TIMESTAMP,
+    loading: false,
+    message: {role: 'assistant', content},
+  };
+}
+
+const PR_ITERATION_BLOCKS = [
+  ROOT_CAUSE,
+  SOLUTION,
+  CODE_CHANGES,
+  prIterationBlock(0, 'Add a regression test for an empty cart'),
+  replyBlock('pr-iteration-0-reply', 'Added a test for an empty cart.'),
+];
+
+// The iteration Seer stopped partway, ending with the block it appends for credits.
+const STOPPED_PR_ITERATION_BLOCKS = [
+  ...PR_ITERATION_BLOCKS,
+  prIterationBlock(1, 'Rename total to subtotal'),
+  replyBlock('pr-iteration-1-reply', 'Renaming `total` in `cartService.ts`.'),
+  {
+    id: 'error-out-of-credits-1',
+    timestamp: TIMESTAMP,
+    loading: false,
+    message: {
+      role: 'assistant' as const,
+      content:
+        "Your organization doesn't have enough Seer credits for this, so I stopped here. Add credits to continue.",
+    },
+  },
+];
+
+const STOPPED_RUN: Partial<ExplorerAutofixState> = {
+  status: 'error',
+  failure_reason: 'out_of_credits',
+  repo_pr_states: OPEN_PR,
+  pr_iteration_out_of_credits: {unfinished_action: 'agent_turn', denial_reason: null},
+};
+
+const QUEUED_FEEDBACK = [
+  {text: 'Also cover a cart with one free item', source: {type: 'user-ui' as const}},
+];
+
 function makeAutofix(
   runState: ExplorerAutofixState | null
 ): ReturnType<typeof useExplorerAutofix> {
@@ -185,14 +253,60 @@ function makeRun(
   blocks: Block[],
   overrides: Partial<ExplorerAutofixState> = {}
 ): ExplorerAutofixState {
-  return {
-    run_id: 123,
-    blocks,
-    status: 'completed',
-    updated_at: TIMESTAMP,
-    ...overrides,
-  };
+  return {run_id: 123, blocks, status: 'completed', updated_at: TIMESTAMP, ...overrides};
 }
+
+/**
+ * A single run that found the root cause and was one file into the fix when
+ * the organization ran out of credits.
+ */
+const SINGLE_RUN_STOPPED_FOR_CREDITS = makeRun(
+  [
+    // Seer adds this for the request that began the run.
+    {
+      id: 'request',
+      timestamp: TIMESTAMP,
+      loading: false,
+      message: {role: 'user', content: 'Fix issue', metadata: {step: 'single_run'}},
+    },
+    {
+      id: 'single-run',
+      timestamp: TIMESTAMP,
+      loading: false,
+      message: {
+        role: 'assistant',
+        content:
+          'Seeding the reduction with `0` in `cartService.ts`. Next I was going to cover the empty cart in `cartService.test.ts`.',
+        metadata: {step: 'single_run'},
+      },
+      artifacts: [
+        {
+          key: 'single_run_root_cause',
+          reason: 'Found the root cause',
+          data: {
+            headline:
+              '`CartService.total()` reduces the line items without an initial accumulator, so an empty cart throws.',
+            cause:
+              '`items.reduce((sum, item) => sum + item.price)` is called without a second argument.',
+          },
+        },
+      ],
+      merged_file_patches: [PATCH],
+    },
+    // Seer appends this when it stops a run for credits.
+    {
+      id: 'error-1',
+      timestamp: TIMESTAMP,
+      loading: false,
+      message: {
+        role: 'assistant',
+        content:
+          "Your organization doesn't have enough Seer credits for this, so I stopped here.",
+      },
+    },
+  ],
+  {feature_id: 'autofix_single_run', status: 'error', failure_reason: 'out_of_credits'}
+);
 
 /**
  * Answers the credit check with the given balance, and the other requests the
@@ -212,7 +326,7 @@ class SimulatedCreditsQueryClient extends QueryClient {
       return defaulted;
     }
 
-    const url = String(defaulted.queryKey[0]);
+    const url = safeParseQueryKey(defaulted.queryKey)?.url ?? '';
     let json: unknown = [];
     if (url.includes('/seer/credit-check/')) {
       json = {hasEnoughCredits: this.hasEnoughCredits};
@@ -253,16 +367,12 @@ function DrawerStory({
       <OrganizationContext.Provider
         value={{
           ...organization,
-          features: [
-            ...organization.features,
-            'seer-credit-checks',
-            'token-billed-seer-enabled',
-          ],
+          features: [...organization.features, 'token-billed-seer-enabled'],
         }}
       >
         <QueryClientProvider client={queryClient}>
           <Stack
-            border="primary"
+            borderColor="primary"
             radius="md"
             background="secondary"
             overflow="hidden"
@@ -284,7 +394,66 @@ function DrawerStory({
   );
 }
 
+const SINGLE_RUN_STOP = {
+  key: 'stop',
+  reason: 'stop',
+  data: {
+    reason:
+      'The `TypeError` comes from the payments provider returning an empty body during its outage window. Retries already succeed, and the checkout code handles the error correctly, so a code change would not prevent it.',
+    suggestion:
+      'Resolve the issue in Sentry and set an alert on the payments provider status instead.',
+  },
+};
+
+function makeStoppedSingleRun(withRootCause: boolean): ExplorerAutofixState {
+  return makeRun(
+    [
+      stepBlock('single_run', {
+        id: 'single-run',
+        message: {
+          role: 'assistant',
+          content: 'Seer stopped before changing code.',
+          metadata: {step: 'single_run'},
+        },
+        artifacts: [
+          ...(withRootCause
+            ? [
+                {
+                  key: 'single_run_root_cause',
+                  reason: 'found',
+                  data: {
+                    headline: 'The payments provider returned an empty body',
+                    cause:
+                      '`parseCharge()` reads `response.json()` on a 502 with no body, which throws `TypeError`.',
+                  },
+                },
+              ]
+            : []),
+          SINGLE_RUN_STOP,
+        ],
+      }),
+    ],
+    {feature_id: 'autofix_single_run'}
+  );
+}
+
 export default Storybook.story('SeerDrawerContent', story => {
+  story('Single run: stopped early after the root cause', () => (
+    <DrawerStory
+      description="A single run wrote a root cause, then stopped before changing code. Why it stopped sits in its own notice below the root cause card, with the next step right under the reason. Click the notice for the full reason."
+      runState={makeStoppedSingleRun(true)}
+      hasEnoughCredits
+    />
+  ));
+
+  story('Single run: stopped before a root cause', () => (
+    <DrawerStory
+      description="A single run stopped without naming a root cause. The drawer shows only the notice, instead of an empty root cause card."
+      runState={makeStoppedSingleRun(false)}
+      hasEnoughCredits
+    />
+  ));
+
   story('Out of credits: before a run', () => (
     <DrawerStory
       description="No run yet. The autofix-start alert sits at the top; the start card stays below it with Start Analysis disabled (autofix_root_cause)."
@@ -322,10 +491,104 @@ export default Storybook.story('SeerDrawerContent', story => {
     />
   ));
 
+  story('Out of credits: PR iteration feedback waiting', () => (
+    <DrawerStory
+      description="Feedback was refused for credits and waits in the queue. It shows as waiting, the card says how many items wait, and the feedback form is disabled."
+      runState={makeRun(PR_ITERATION_BLOCKS, {
+        repo_pr_states: OPEN_PR,
+        queued_feedback: QUEUED_FEEDBACK,
+        pr_iteration_out_of_credits: {unfinished_action: null, denial_reason: null},
+      })}
+    />
+  ));
+
+  story('Out of credits: PR iteration stopped partway', () => (
+    <DrawerStory
+      description="Seer ran out of credits partway through an iteration. The iteration fails with the card's stop line, and Add context & retry and the feedback form are disabled."
+      runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, STOPPED_RUN)}
+    />
+  ));
+
+  story('Out of credits: PR iteration stopped partway with feedback queued', () => (
+    <DrawerStory
+      description="The same stop with feedback queued behind it. The queued feedback shows as waiting, and the card shows only the stop line."
+      runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, {
+        ...STOPPED_RUN,
+        queued_feedback: QUEUED_FEEDBACK,
+      })}
+    />
+  ));
+
+  story('Out of credits: PR iteration push waiting', () => (
+    <DrawerStory
+      description="Sentry refused to push the latest iteration for credits. The iteration shows as waiting instead of pushed, and the next iteration pushes it."
+      runState={makeRun(PR_ITERATION_BLOCKS, {
+        repo_pr_states: OPEN_PR,
+        pr_iteration_out_of_credits: {unfinished_action: 'push', denial_reason: null},
+      })}
+    />
+  ));
+
+  story('Out of credits: PR iteration push failed', () => (
+    <DrawerStory
+      description="Seer's push failed for credits. The iteration shows as waiting, and the Pull Requests card offers Retry PR, disabled until the organization has credits."
+      runState={makeRun(PR_ITERATION_BLOCKS, {
+        repo_pr_states: {
+          [PULL_REQUEST.repo_name]: {
+            ...PULL_REQUEST,
+            pr_creation_status: 'error',
+            pr_creation_error_code: 'out_of_credits',
+            pr_creation_error: "Your organization doesn't have enough Seer credits.",
+          },
+        },
+        pr_iteration_out_of_credits: {unfinished_action: 'push', denial_reason: null},
+      })}
+    />
+  ));
+
+  story('Out of credits: PR iteration retry waiting', () => (
+    <DrawerStory
+      description="New commits landed on the PR, and the retry on top of them was refused for credits. The iteration shows as waiting, and the next iteration redoes it. The Pull Requests card still offers Retry PR, which isn't gated on credits and force-pushes over the newer commits."
+      runState={makeRun(PR_ITERATION_BLOCKS, {
+        repo_pr_states: {
+          [PULL_REQUEST.repo_name]: {
+            ...PULL_REQUEST,
+            pr_creation_status: 'error',
+            pr_creation_error_code: 'branch_moved',
+            pr_creation_error:
+              "The pull request's branch has commits newer than the code Seer edited, so pushing would have to force-push over them.",
+          },
+        },
+        pr_iteration_out_of_credits: {
+          unfinished_action: 'branch_moved_retry',
+          denial_reason: null,
+        },
+      })}
+    />
+  ));
+
   story('Out of credits: a step that stopped', () => (
     <DrawerStory
-      description="The plan step failed after the root cause. The autofix-continue alert covers the retry (autofix_solution); the card's own retry is left to the failure handling."
-      runState={makeRun([ROOT_CAUSE, SOLUTION], {status: 'error'})}
+      description="The plan step stopped for credits after the root cause. The autofix-continue alert sits at the top (autofix_solution), and the plan card says why it stopped, with Re-run disabled."
+      runState={makeRun([ROOT_CAUSE, SOLUTION], {
+        status: 'error',
+        failure_reason: 'out_of_credits',
+      })}
+    />
+  ));
+
+  story('Out of credits: a single run that stopped', () => (
+    <DrawerStory
+      description="A single run found the root cause and stopped part way through the fix. The autofix-continue alert sits at the top. The code changes card keeps the partial diff and says why the run stopped; its Re-run would start a new single run, so it waits on autofix_root_cause and is disabled (hover it for why)."
+      runState={SINGLE_RUN_STOPPED_FOR_CREDITS}
+    />
+  ));
+
+  story('With credits: a single run that stopped', () => (
+    <DrawerStory
+      description="For comparison: the same run once the org can afford a new one. No alert, and Re-run is enabled."
+      runState={SINGLE_RUN_STOPPED_FOR_CREDITS}
+      hasEnoughCredits
     />
   ));
 
@@ -333,6 +596,26 @@ export default Storybook.story('SeerDrawerContent', story => {
     <DrawerStory
       description="For comparison: no alert, and Start Analysis is enabled."
       runState={null}
+      hasEnoughCredits
+    />
+  ));
+
+  story('With credits: PR iteration feedback waiting', () => (
+    <DrawerStory
+      description="The waiting feedback after a top-up. It still shows as waiting, since nothing has drained yet, but the feedback form is enabled. Sending feedback drains the queue, so the waiting feedback runs with it."
+      runState={makeRun(PR_ITERATION_BLOCKS, {
+        repo_pr_states: OPEN_PR,
+        queued_feedback: QUEUED_FEEDBACK,
+        pr_iteration_out_of_credits: {unfinished_action: null, denial_reason: null},
+      })}
+      hasEnoughCredits
+    />
+  ));
+
+  story('With credits: PR iteration stopped partway', () => (
+    <DrawerStory
+      description="The stopped iteration after a top-up. Add context & retry and the feedback form are enabled. Either sends new feedback; neither resends the stopped feedback."
+      runState={makeRun(STOPPED_PR_ITERATION_BLOCKS, STOPPED_RUN)}
       hasEnoughCredits
     />
   ));

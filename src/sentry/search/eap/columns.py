@@ -26,6 +26,7 @@ from sentry.search.eap import constants
 from sentry.search.eap.extrapolation_mode import resolve_extrapolation_mode
 from sentry.search.eap.trace_metrics.types import TraceMetric, TraceMetricType
 from sentry.search.eap.types import EAPResponse, SearchResolverConfig
+from sentry.search.events.constants import NUMERIC_FIELD_TYPES
 from sentry.search.events.types import SnubaParams
 
 ResolvedArgument: TypeAlias = AttributeKey | str | int | float | TraceItemFilter
@@ -81,6 +82,10 @@ class ResolvedColumn:
     # Values are stored and searched in one canonical case, so case insensitive search is skipped:
     # wrapping an indexed column like trace_id in lower() stops ClickHouse from narrowing by it.
     canonical_case: bool = False
+    wildcard_allowed: bool = True
+    # The series depends on who is asking or on a formula body that is not in the request.
+    # The timeseries cache must not store it under a shared key.
+    externally_scoped: bool = False
     # Indicates this attribute is a secondary alias for the attribute.
     # It exists for compatibility or convenience reasons and should NOT be preferred.
     secondary_alias: bool = False
@@ -220,10 +225,7 @@ class NumericArgumentDefinition(AttributeArgumentDefinition):
     attribute_types: set[constants.SearchType] | None = field(
         default_factory=lambda: {
             "duration",
-            "number",
-            "percentage",
-            "integer",
-            "currency",
+            *NUMERIC_FIELD_TYPES,
             *constants.SIZE_TYPE,
             *constants.DURATION_TYPE,
         }
@@ -254,6 +256,8 @@ class VirtualColumnDefinition:
     sort_column: str | None = None
     # User-facing context (brief/examples) surfaced by the /attributes endpoint.
     context: AttributeContext | None = None
+    # The constructor reads the requesting user, so the resolved value is not shared.
+    externally_scoped: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -534,6 +538,7 @@ class FunctionDefinition:
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         raise NotImplementedError()
 
@@ -556,6 +561,7 @@ class AggregateDefinition(FunctionDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         if len(resolved_arguments) > len(self.arguments):
             raise InvalidSearchQuery(
@@ -593,6 +599,7 @@ class AggregateDefinition(FunctionDefinition):
                 ),
                 key=resolved_attribute,
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
         else:
             return ResolvedAggregate(
@@ -606,6 +613,7 @@ class AggregateDefinition(FunctionDefinition):
                 ),
                 argument=resolved_attribute,
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
 
 
@@ -620,6 +628,7 @@ class OrderedAggregationDefinition(AggregateDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         if len(resolved_arguments) > len(self.arguments):
             raise InvalidSearchQuery(
@@ -665,6 +674,7 @@ class OrderedAggregationDefinition(AggregateDefinition):
                 key=resolved_key,
                 ranked_by=RankedBy(key=resolved_order_by),
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
         else:
             return ResolvedAggregate(
@@ -679,6 +689,7 @@ class OrderedAggregationDefinition(AggregateDefinition):
                 argument=resolved_key,
                 ranked_by=RankedBy(key=resolved_order_by),
                 default_value=default_value,
+                externally_scoped=externally_scoped,
             )
 
 
@@ -699,6 +710,7 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         if not isinstance(resolved_arguments[self.offset], AttributeKey):
             raise InvalidSearchQuery(
@@ -713,12 +725,13 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
             resolved_arguments, offset=self.offset
         )
 
-        # The search type for the first argument is always going to be 'number', but
-        # the real unit for the metric is stored in the metric_unit field of the trace metric
+        # The unit in the metric_unit field belongs to the metric's value, so only
+        # aggregates of `value` take it. Other attributes keep their own search type.
         resolved_search_type = search_type
         if (
             trace_metric
             and trace_metric.metric_unit
+            and cast(AttributeKey, resolved_attribute).name == "sentry.value"
             and self.internal_function not in [Function.FUNCTION_COUNT, Function.FUNCTION_UNIQ]
         ):
             if (
@@ -744,6 +757,7 @@ class TraceMetricAggregateDefinition(AggregateDefinition):
                 else None
             ),
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -774,6 +788,7 @@ class ConditionalAggregateDefinition(AggregateDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         key, aggregate_filter = self.aggregate_resolver(resolved_arguments)
         return ResolvedConditionalAggregate(
@@ -788,6 +803,7 @@ class ConditionalAggregateDefinition(AggregateDefinition):
                 search_config, self.extrapolation_mode_override
             ),
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -812,6 +828,7 @@ class FormulaDefinition(FunctionDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         resolver_settings = ResolverSettings(
             extrapolation_mode=resolve_extrapolation_mode(
@@ -831,6 +848,7 @@ class FormulaDefinition(FunctionDefinition):
             internal_type=self.internal_type,
             processor=self.processor,
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -853,6 +871,7 @@ class TraceMetricFormulaDefinition(FormulaDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         resolver_settings = ResolverSettings(
             extrapolation_mode=resolve_extrapolation_mode(
@@ -880,6 +899,7 @@ class TraceMetricFormulaDefinition(FormulaDefinition):
             processor=self.processor,
             trace_metric=trace_metric,
             default_value=default_value,
+            externally_scoped=externally_scoped,
         )
 
 
@@ -908,6 +928,7 @@ class MultiTraceMetricFormulaDefinition(FormulaDefinition):
         query_result_cache: dict[str, EAPResponse],
         search_config: SearchResolverConfig,
         default_value: float | None = None,
+        externally_scoped: bool = False,
     ) -> ResolvedFunction:
         resolver_settings = ResolverSettings(
             extrapolation_mode=resolve_extrapolation_mode(
@@ -928,6 +949,7 @@ class MultiTraceMetricFormulaDefinition(FormulaDefinition):
             processor=self.processor,
             default_value=default_value,
             trace_metrics=self.trace_metrics_resolver(resolved_arguments),
+            externally_scoped=externally_scoped,
         )
 
 

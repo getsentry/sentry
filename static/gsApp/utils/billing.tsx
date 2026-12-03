@@ -25,6 +25,7 @@ import {
   BillingType,
   CREDIT_INVOICE_ITEM_TYPES,
   FEE_INVOICE_ITEM_TYPES,
+  LineItemTag,
   OnDemandBudgetMode,
   PlanName,
   ReservedBudgetCategoryType,
@@ -261,11 +262,7 @@ function formatMicroCents(microCents: number): string {
 export function formatReservedWithUnits(
   reservedQuantity: number | null,
   dataCategory: DataCategory,
-  options: FormatOptions = {
-    isAbbreviated: false,
-    useUnitScaling: false,
-    isGifted: false,
-  }
+  options: FormatOptions = {isAbbreviated: false, useUnitScaling: false, isGifted: false}
 ): string {
   if (
     options.unitType === 'microCents' &&
@@ -340,9 +337,7 @@ export function formatUsageWithUnits(
     }
     return options.isAbbreviated
       ? displayNumber(usageProfileHours, 1)
-      : usageProfileHours.toLocaleString(undefined, {
-          maximumFractionDigits: 1,
-        });
+      : usageProfileHours.toLocaleString(undefined, {maximumFractionDigits: 1});
   }
   return options.isAbbreviated
     ? displayNumber(usageQuantity)
@@ -623,9 +618,10 @@ export function getBestActionToIncreaseEventLimits(
   if (!isPaidPlan && subscription.canTrial) {
     return UsageAction.START_TRIAL;
   }
-  // paid plans should add events without changing plans
+  // paid plans should add events without changing plans. Seer credits don't
+  // count: more reserved volume doesn't add credits, auto-reload does.
   const hasAnyUsageExceeded = Object.values(subscription.categories).some(
-    category => category.usageExceeded
+    category => category.usageExceeded && !isTokenBilledSeer(category)
   );
   if (isPaidPlan && hasPerformance(subscription.planDetails) && hasAnyUsageExceeded) {
     return hasBillingPerms ? UsageAction.ADD_EVENTS : UsageAction.REQUEST_ADD_EVENTS;
@@ -753,6 +749,17 @@ export function getSoftCapType(metricHistory: BillingMetricHistory): string | nu
     }).replace(' ', metricHistory.softCapType === 'ON_DEMAND' ? '-' : ' ');
   }
   return null;
+}
+
+/**
+ * Whether the category bills Seer usage by LLM tokens (Seer credits). Running
+ * out of credits pauses Seer rather than dropping data, and auto-reload adds
+ * more, not a plan upgrade.
+ */
+export function isTokenBilledSeer(
+  metricHistory: BillingMetricHistory | undefined
+): boolean {
+  return !!metricHistory?.tags?.includes(LineItemTag.GEN_AI_USAGE);
 }
 
 /**

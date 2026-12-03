@@ -39,6 +39,7 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.project import Project
 from sentry.models.rule import Rule
 from sentry.models.team import Team
+from sentry.monitors.logic.checkin_config import get_checkin_config_id
 from sentry.monitors.models import (
     Monitor,
     MonitorCheckIn,
@@ -118,6 +119,7 @@ if TYPE_CHECKING:
         InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
     )
+    from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
     from sentry.models.apiapplication import ApiApplication
     from sentry.models.apidevicecode import ApiDeviceCode
     from sentry.models.apikey import ApiKey
@@ -601,6 +603,34 @@ class Fixtures:
             project = self.project
         return Factories.create_group(project, *args, **kwargs)
 
+    def create_issue_merge_operation(
+        self,
+        source_group_ids: list[int],
+        destination_group_id: int,
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueMergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_merge_operation(
+            project, source_group_ids, destination_group_id, **kwargs
+        )
+
+    def create_issue_unmerge_operation(
+        self,
+        source_group_id: int,
+        group_hashes: list[str],
+        *,
+        project: Project | None = None,
+        **kwargs: Any,
+    ) -> IssueUnmergeOperation:
+        if project is None:
+            project = self.project
+        return Factories.create_issue_unmerge_operation(
+            project, source_group_id, group_hashes, **kwargs
+        )
+
     def create_group_activity(
         self, group: Group | None = None, *args: Any, **kwargs: Any
     ) -> Activity:
@@ -849,6 +879,9 @@ class Fixtures:
         return MonitorIncident.objects.create(**kwargs)
 
     def create_monitor_checkin(self, **kwargs: Any) -> MonitorCheckIn:
+        if "checkin_config" not in kwargs and "checkin_config_id" not in kwargs:
+            monitor = kwargs["monitor_environment"].monitor
+            kwargs["checkin_config_id"] = get_checkin_config_id(monitor.config)
         return MonitorCheckIn.objects.create(**kwargs)
 
     def create_external_user(

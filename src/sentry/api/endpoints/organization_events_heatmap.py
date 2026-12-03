@@ -190,7 +190,9 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
             bucket_ranges = (
                 pinned_bounds
                 if pinned_bounds is not None
-                else self.query_y_bucket_ranges(snuba_params, dataset, query, yAxis)
+                # The timeseries query rounds the params it is given out to whole buckets, so
+                # give it a copy to keep the main query filtered on the requested range.
+                else self.query_y_bucket_ranges(snuba_params.copy(), dataset, query, yAxis)
             )
             use_log_scale: bool = bool(y_log_scale and bucket_ranges.range > 1)
             if bucket_ranges.min_value != bucket_ranges.max_value:

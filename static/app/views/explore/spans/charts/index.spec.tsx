@@ -33,10 +33,7 @@ jest.mock('echarts-for-react/lib/core', () => {
       string,
       (event: Record<string, unknown>, instance: Record<string, unknown>) => void
     >;
-    option: {
-      series: Array<{data?: Array<{value: [number, number]}>}>;
-      brush?: unknown;
-    };
+    option: {series: Array<{data?: Array<{value: [number, number]}>}>; brush?: unknown};
   }) {
     return (
       <div>
@@ -87,6 +84,10 @@ function timeseriesResultFixture(overrides: Partial<SortedTimeSeries> = {}) {
 }
 
 describe('ExploreCharts', () => {
+  beforeEach(() => {
+    PageFiltersStore.reset();
+  });
+
   describe('range selection', () => {
     const timeseriesResult = timeseriesResultFixture({
       data: {
@@ -126,10 +127,6 @@ describe('ExploreCharts', () => {
 
     beforeEach(() => {
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
-    });
-
-    afterEach(() => {
-      PageFiltersStore.reset();
     });
 
     it.each<Record<string, string>>([
@@ -350,9 +347,7 @@ describe('ExploreCharts', () => {
           />
         </ChartSelectionProvider>
       </SpansQueryParamsProvider>,
-      {
-        organization: OrganizationFixture(),
-      }
+      {organization: OrganizationFixture()}
     );
 
     expect(
@@ -643,9 +638,7 @@ describe('ExploreCharts', () => {
         <ControlledExploreCharts
           initialVisualizes={[{yAxes: ['count(span.duration)']}]}
         />,
-        {
-          organization: OrganizationFixture(),
-        }
+        {organization: OrganizationFixture()}
       );
 
       await userEvent.click(await screen.findByRole('button', {name: 'Chart type'}));
@@ -653,74 +646,65 @@ describe('ExploreCharts', () => {
       expect(screen.queryByRole('option', {name: 'Heatmap'})).not.toBeInTheDocument();
     });
 
-    it('defaults count to a heatmap', async () => {
+    function mockOutlierBound(count: number) {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events/',
+        match: [
+          MockApiClient.matchQuery({referrer: 'api.explore.spans-heatmap-outlier-bound'}),
+        ],
+        body: {
+          data: [
+            {
+              'min(span.duration)': 1,
+              'p95(span.duration)': 100,
+              'p99(span.duration)': 200,
+              'max(span.duration)': 100_000,
+              'count()': count,
+            },
+          ],
+        },
+      });
+    }
+
+    it('shows outliers when the selected cutoff has no bounds', async () => {
+      mockOutlierBound(10);
       render(
         <ControlledExploreCharts
-          initialVisualizes={[{yAxes: ['count(span.duration)']}]}
+          initialVisualizes={[{yAxes: ['heatmap(span.duration)']}]}
         />,
         {organization: OrganizationFixture({features: ['explore-dev-features']})}
       );
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Chart type'}));
-      expect(screen.getByRole('option', {name: 'Heatmap'})).toHaveAttribute(
-        'aria-selected',
-        'true'
-      );
+      expect(
+        await screen.findByRole('button', {name: 'Outliers: shown'})
+      ).toBeInTheDocument();
     });
 
-    it('switches count back to a heatmap', async () => {
-      const onSetVisualizes = jest.fn();
+    it('lets outliers be turned off for heatmap', async () => {
+      mockOutlierBound(5_000);
       render(
         <ControlledExploreCharts
-          initialVisualizes={[
-            {yAxes: ['count(span.duration)'], chartType: ChartType.BAR},
-          ]}
-          onSetVisualizes={onSetVisualizes}
+          initialVisualizes={[{yAxes: ['heatmap(span.duration)']}]}
         />,
         {organization: OrganizationFixture({features: ['explore-dev-features']})}
       );
 
-      await userEvent.click(await screen.findByRole('button', {name: 'Chart type'}));
-      await userEvent.click(screen.getByRole('option', {name: 'Heatmap'}));
+      await userEvent.click(await screen.findByRole('button', {name: 'Outliers: p99.9'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Show all'}));
 
-      expect(onSetVisualizes).toHaveBeenLastCalledWith([
-        {yAxes: ['count(span.duration)'], chartType: ChartType.HEATMAP},
-      ]);
+      expect(screen.getByRole('button', {name: 'Outliers: shown'})).toBeInTheDocument();
     });
 
-    it('disables the heatmap chart type for percentiles', async () => {
-      render(
-        <ControlledExploreCharts initialVisualizes={[{yAxes: ['p75(span.duration)']}]} />,
-        {
-          organization: OrganizationFixture({features: ['explore-dev-features']}),
-        }
-      );
-
-      await userEvent.click(await screen.findByRole('button', {name: 'Chart type'}));
-      expect(screen.getByRole('option', {name: 'Heatmap'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
-    });
-
-    it('draws unsupported heatmaps as line charts', async () => {
-      const useChartInfosPlottables = jest.spyOn(
-        chartVisualization,
-        'useChartInfosPlottables'
-      );
+    it('locks the chart type for heatmap', async () => {
       render(
         <ControlledExploreCharts
-          initialVisualizes={[
-            {yAxes: ['p75(span.duration)'], chartType: ChartType.HEATMAP},
-          ]}
+          initialVisualizes={[{yAxes: ['heatmap(span.duration)']}]}
         />,
         {organization: OrganizationFixture({features: ['explore-dev-features']})}
       );
 
-      expect(await screen.findByLabelText('Collapse chart')).toBeInTheDocument();
-      const chartInfos = useChartInfosPlottables.mock.lastCall![0];
-      expect(chartInfos.map(info => info.chartType)).toEqual([ChartType.LINE]);
-      useChartInfosPlottables.mockRestore();
+      expect(await screen.findByRole('button', {name: 'Chart type'})).toBeDisabled();
     });
 
     it('keeps the aggregates together when the chart is collapsed', async () => {
@@ -745,15 +729,11 @@ describe('ExploreCharts', () => {
     });
   });
 
-  describe('dropped data layer', () => {
+  describe('dropped data', () => {
     const features = ['explore-data-fidelity-annotations'];
 
     beforeEach(() => {
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
-    });
-
-    afterEach(() => {
-      PageFiltersStore.reset();
     });
 
     function renderCharts({
@@ -762,7 +742,11 @@ describe('ExploreCharts', () => {
       droppedEvents = [],
       organizationFeatures = features,
       query = '',
-      timeseriesResult = timeseriesResultFixture(),
+      timeseriesResult = timeseriesResultFixture({
+        data: {
+          'count(span.duration)': [TimeSeriesFixture({yAxis: 'count(span.duration)'})],
+        },
+      }),
     }: {
       acceptedEvents?: OutcomeRow[];
       asyncDelay?: Promise<void>;
@@ -836,29 +820,21 @@ describe('ExploreCharts', () => {
       );
     });
 
-    it('notes that dropped spans ignore the search while the layer is on', async () => {
+    it('notes that dropped spans ignore the search, without a Layers control', async () => {
       renderCharts({droppedEvents: [OutcomeRowFixture()], query: 'span.op:db'});
 
-      expect(
-        await screen.findByText('Dropped spans are not filtered by search')
-      ).toBeInTheDocument();
-
-      await userEvent.click(screen.getByLabelText('Chart layers'));
-      await userEvent.click(screen.getByRole('option', {name: 'Dropped Spans'}));
-
-      expect(
-        screen.queryByText('Dropped spans are not filtered by search')
-      ).not.toBeInTheDocument();
+      expect(await screen.findByText('Dropped spans ignore filters')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
 
     it('omits the filter note without a search or environment', async () => {
       renderCharts({droppedEvents: [OutcomeRowFixture()]});
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-      expect(screen.queryByText(/are not filtered by/)).not.toBeInTheDocument();
+      expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
+      expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
     });
 
-    it('hides the Layers control without the feature flag', async () => {
+    it('requests no dropped data without the feature flag', async () => {
       const request = renderCharts({
         organizationFeatures: [],
         droppedEvents: [OutcomeRowFixture()],
@@ -866,62 +842,16 @@ describe('ExploreCharts', () => {
 
       expect(await screen.findByLabelText('Collapse chart')).toBeInTheDocument();
       expect(request).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
 
-    it('disables the dropped-data layer when only accepted annotations are present', async () => {
-      renderCharts({
-        acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 8000})],
-      });
-
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-
-      const option = screen.getByRole('option', {name: 'Dropped Spans'});
-      expect(option).toHaveAttribute('aria-disabled', 'true');
-
-      await userEvent.hover(within(option).getByText('Dropped Spans'));
-      expect(
-        await screen.findByText('No significant dropped spans in this time range')
-      ).toBeInTheDocument();
-    });
-
-    it('disables the dropped-data layer when every drop is intentional', async () => {
+    it('omits the filter note when every drop is intentional', async () => {
       renderCharts({
         droppedEvents: [OutcomeRowFixture({tags: ['intentional']})],
         query: 'span.op:db',
       });
 
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-
-      expect(screen.getByRole('option', {name: 'Dropped Spans'})).toHaveAttribute(
-        'aria-disabled',
-        'true'
-      );
-      expect(screen.queryByText(/are not filtered by/)).not.toBeInTheDocument();
-    });
-
-    it('shows the Layers control when a drop ratio is below 5%', async () => {
-      renderCharts({
-        droppedEvents: [OutcomeRowFixture({count: 4})],
-        acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 96})],
-      });
-
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-    });
-
-    it('shows the Layers control and toggles the dropped-data layer', async () => {
-      renderCharts({droppedEvents: [OutcomeRowFixture()]});
-
-      await userEvent.click(await screen.findByLabelText('Chart layers'));
-
-      const option = await screen.findByRole('option', {name: 'Dropped Spans'});
-      expect(option).toHaveAttribute('aria-selected', 'true');
-
-      await userEvent.click(option);
-      expect(await screen.findByRole('option', {name: 'Dropped Spans'})).toHaveAttribute(
-        'aria-selected',
-        'false'
-      );
+      expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
+      expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
     });
   });
 

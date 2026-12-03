@@ -41,9 +41,7 @@ import {
 
 const PINNED_ATTRIBUTE_PARAM = 'pinnedAttribute';
 
-type PinnedAttributeResponse = {
-  data: Array<{[key: string]: unknown; span_id: string}>;
-};
+type PinnedAttributeResponse = {data: Array<{[key: string]: unknown; span_id: string}>};
 
 type PinnedAttributeState = {
   attribute: string | null;
@@ -179,7 +177,7 @@ export function TracePinnedAttributeHeader() {
       align="center"
       gap="xs"
       padding="xs md"
-      borderBottom="primary"
+      borderBottomColor="primary"
       overflow="hidden"
     >
       <Text bold ellipsis size="sm" title={pin.attribute}>

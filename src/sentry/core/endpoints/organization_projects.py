@@ -130,6 +130,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     permission_classes = (OrganizationProjectsPermission,)
     owner = ApiOwner.FOUNDATIONS
@@ -143,6 +144,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
             CursorQueryParam,
             VisibilityParams.PER_PAGE,
             OrganizationParams.PROJECT_QUERY,
+            OrganizationParams.PROJECT_COLLAPSE,
         ],
         request=None,
         responses={
@@ -266,7 +268,9 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
                 serialize(
                     list(queryset),
                     request.user,
-                    ProjectSummarySerializer(collapse=collapse, dataset=dataset),
+                    ProjectSummarySerializer(
+                        collapse=collapse, dataset=dataset, access=request.access
+                    ),
                 )
             )
         else:
@@ -289,6 +293,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
                     expand_context=expand_context,
                     collapse=collapse,
                     dataset=dataset,
+                    access=request.access,
                 )
                 return list(serialize(result, request.user, serializer))
 

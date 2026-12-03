@@ -70,9 +70,7 @@ export function ProductSelect({
           addOnCategory: apiName,
         });
 
-        const priceInDollars = formatPrice({
-          cents: priceInCents,
-        });
+        const priceInDollars = formatPrice({cents: priceInCents});
 
         const reservedBudgetCategory = getReservedBudgetCategoryForAddOn(apiName);
         let reservedBudgetInfo = null;
@@ -92,14 +90,7 @@ export function ProductSelect({
         const ariaLabel = t('Add %s to plan', productName);
 
         const toggleProductOption = () => {
-          onUpdate({
-            addOns: {
-              ...formData.addOns,
-              [apiName]: {
-                enabled: !isSelected,
-              },
-            },
-          });
+          onUpdate({addOns: {...formData.addOns, [apiName]: {enabled: !isSelected}}});
         };
 
         if (apiName === AddOnCategory.LEGACY_SEER) {
@@ -138,9 +129,7 @@ export function ProductSelect({
                     <ToggleCard.Indicator />
                     <Flex align="center" justify="between" gap="sm" flex="1">
                       <Heading as="h3" variant="primary">
-                        {toTitleCase(productName, {
-                          allowInnerUpperCase: true,
-                        })}
+                        {toTitleCase(productName, {allowInnerUpperCase: true})}
                       </Heading>
                       <Flex align="center" gap="md">
                         {formattedMonthlyBudget && (
@@ -164,7 +153,7 @@ export function ProductSelect({
                       </Flex>
                     </Flex>
                   </Flex>
-                  <Separator orientation="horizontal" border="primary" />
+                  <Separator orientation="horizontal" borderColor="primary" />
                   <Stack gap="xl" paddingTop="xl">
                     {Object.entries(SUBCATEGORY_TEXT).map(([category, info]) => {
                       const pricingInfo =
@@ -244,9 +233,7 @@ export function ProductSelect({
                     <ToggleCard.Indicator />
                     <Flex align="center" justify="between" gap="sm" flex="1" wrap="wrap">
                       <Heading as="h3" variant="primary">
-                        {toTitleCase(productName, {
-                          allowInnerUpperCase: true,
-                        })}
+                        {toTitleCase(productName, {allowInnerUpperCase: true})}
                       </Heading>
                       <Flex align="start" gap="xs" wrap="wrap">
                         {/* TODO(seer): serialize pricing info */}
@@ -259,7 +246,7 @@ export function ProductSelect({
                       </Flex>
                     </Flex>
                   </Flex>
-                  <Separator orientation="horizontal" border="primary" />
+                  <Separator orientation="horizontal" borderColor="primary" />
                   <Stack gap="lg" data-test-id="product-option-description">
                     <Text variant="muted">
                       {t(

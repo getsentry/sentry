@@ -45,7 +45,8 @@ class OrganizationNotebookBlockDetailsEndpoint(OrganizationNotebookBlockEndpoint
     idempotent_methods = frozenset()
 
     @extend_schema(
-        operation_id="Update a Notebook Block",
+        operation_id="updateOrganizationNotebookBlock",
+        summary="Update a Notebook Block",
         tags=["Notebooks"],
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -125,7 +126,8 @@ class OrganizationNotebookBlockDetailsEndpoint(OrganizationNotebookBlockEndpoint
         )
 
     @extend_schema(
-        operation_id="Delete a Notebook Block",
+        operation_id="deleteOrganizationNotebookBlock",
+        summary="Delete a Notebook Block",
         tags=["Notebooks"],
         parameters=[
             GlobalParams.ORG_ID_OR_SLUG,
@@ -173,6 +175,8 @@ class OrganizationNotebookBlockDetailsEndpoint(OrganizationNotebookBlockEndpoint
                 block=block,
                 expected_notebook_version=validator.validated_data["notebook_version"],
                 expected_block_version=validator.validated_data["version"],
+                workflow_run_id=validator.validated_data.get("workflow_run_id"),
+                writer_run_id=validator.validated_data.get("writer_run_id"),
             )
         except Exception as error:
             response = service_error(error)

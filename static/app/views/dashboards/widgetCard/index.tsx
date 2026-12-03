@@ -2,10 +2,11 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 import type {LegendComponentOption} from 'echarts';
 import {parseAsString, useQueryStates} from 'nuqs';
-import qs from 'query-string';
+
+import {DateTime} from '@sentry/scraps/dateTime';
 
 import {openWidgetViewerModal} from 'sentry/actionCreators/modal';
-import {DateTime} from 'sentry/components/dateTime';
+import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {
   isWidgetViewerPath,
@@ -27,6 +28,7 @@ import {getFieldDefinition} from 'sentry/utils/fields';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import * as qs from 'sentry/utils/url/qs';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
@@ -53,6 +55,7 @@ import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
+import {BreakdownTotal} from './breakdownTotal';
 import {useWidgetChartLayers} from './useWidgetChartLayers';
 import {VisualizationWidget} from './visualizationWidget';
 import {WidgetCardChartContainer} from './widgetCardChartContainer';
@@ -77,7 +80,9 @@ const SESSION_DURATION_INGESTION_STOP_DATE = new Date('2023-01-12');
 const SESSION_DURATION_ALERT_TEXT = tct(
   'session.duration is no longer being recorded as of [date]. Data in this widget may be incomplete.',
   {
-    date: <DateTime dateOnly year date={SESSION_DURATION_INGESTION_STOP_DATE} />,
+    date: (
+      <DateTime date={SESSION_DURATION_INGESTION_STOP_DATE} mode="date" year="always" />
+    ),
   }
 );
 
@@ -128,6 +133,7 @@ const widgetViewerParsers = Object.fromEntries(
 );
 
 type Data = {
+  breakdownTotal?: number | null;
   confidence?: Confidence;
   dataScanned?: 'full' | 'partial';
   isSampled?: boolean | null;
@@ -264,6 +270,9 @@ function WidgetCard(props: Props) {
   });
 
   const onDataFetchStart = useCallback(() => {
+    // Hide the previous period's total until the new one loads.
+    setData(prevData => prevData && {...prevData, breakdownTotal: undefined});
+
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
@@ -368,7 +377,8 @@ function WidgetCard(props: Props) {
         props.onDuplicate,
         props.onEdit,
         data?.timeseriesResults,
-        canAskSeer ? askSeer : undefined
+        canAskSeer ? askSeer : undefined,
+        dashboardQueryPriority
       )
     : [];
   const actions = props.onContextMenuAction
@@ -388,6 +398,20 @@ function WidgetCard(props: Props) {
       />
     );
   };
+
+  const breakdownTotalAggregate = widget.queries[0]?.aggregates[0];
+  const breakdownTotalMeta = data?.timeseriesResults?.[0]?.timeSeries.meta;
+  const breakdownTotal =
+    data?.breakdownTotal !== undefined &&
+    breakdownTotalAggregate &&
+    breakdownTotalMeta ? (
+      <BreakdownTotal
+        aggregate={breakdownTotalAggregate}
+        meta={breakdownTotalMeta}
+        selection={selection}
+        value={data.breakdownTotal}
+      />
+    ) : undefined;
 
   if (canUseTimeseriesVisualization) {
     // Legend state requires a stable widget ID to persist to the URL.
@@ -425,6 +449,12 @@ function WidgetCard(props: Props) {
             onFullScreenViewClick={disableFullscreen ? undefined : onFullScreenViewClick}
             borderless={props.borderless}
             revealTooltip={props.forceDescriptionTooltip ? 'always' : undefined}
+            headerActions={
+              chartLayers.layerControl && (
+                <ChartLayersControl triggerLabel="icon" {...chartLayers.layerControl} />
+              )
+            }
+            titleSummary={breakdownTotal}
           >
             <VisualizationWidget
               widget={widget}
@@ -438,6 +468,7 @@ function WidgetCard(props: Props) {
               legendSelection={legendSelectionForWidget}
               onLegendSelectionChange={handleLegendSelectionChange}
               showReleases={chartLayers.showReleases}
+              showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
             />
@@ -536,9 +567,7 @@ function useTimeRangeWarning({widget}: {widget: TWidget}) {
   ) {
     return tct(
       "You've selected a time range longer than the retention period for some datasets. Data older than [numDays] days may be unavailable.",
-      {
-        numDays: retentionLimitDays,
-      }
+      {numDays: retentionLimitDays}
     );
   }
 
