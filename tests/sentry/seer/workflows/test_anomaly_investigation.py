@@ -138,7 +138,7 @@ class StartAnomalyInvestigationTest(TestCase):
         assert request["viewer"].actor.actor_id == config.service_account_id
         assert request["viewer"].organization_id == self.organization.id
         body = request["data"]
-        assert body["workflow"] == "adv2_fast_then_full"
+        assert body["workflow"] == "anomaly_verification_then_full"
         assert body["input"]["detectorId"] == self.detector.id
         assert body["input"]["seed"]["evidence"] == EVIDENCE
         run = SeerWorkflowRun.objects.get(workflow_config=config)
@@ -173,7 +173,7 @@ class StartAnomalyInvestigationTest(TestCase):
 
         (request,) = self.requests
         body = request["data"]
-        assert body["workflow"] == "adv2_fast_then_full"
+        assert body["workflow"] == "anomaly_verification_then_full"
         assert body["input"]["projectIds"] == [self.project.id]
         assert body["input"]["detectorId"] == detector.id
         assert body["input"]["seed"]["groupKey"] == decision.group_key

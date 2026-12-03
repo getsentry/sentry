@@ -4,7 +4,7 @@ ADv2's detector calls `start_anomaly_investigation` for each anomaly it opens, i
 `create_detector_investigation`. The anomaly runs through the org's anomaly investigation
 automation, which is created the first time one is needed: the automation records the run,
 scopes it and owns the service account it runs as. The run hands the anomaly to Seer's
-`adv2_fast_then_full` workflow, which decides quickly whether it is real, alerts, and then
+`anomaly_verification_then_full` workflow, which decides quickly whether it is real, alerts, and then
 runs the full investigation.
 """
 
@@ -68,7 +68,7 @@ from sentry.workflow_engine.models import Detector
 logger = logging.getLogger(__name__)
 
 FEATURE = "organizations:seer-anomaly-fast-step"
-WORKFLOW_NAME = "adv2_fast_then_full"
+WORKFLOW_NAME = "anomaly_verification_then_full"
 AUTOMATION_NAME = "Anomaly investigations"
 # What the automation's investigations can read, as the automations UI grants by default.
 AUTOMATION_SCOPES = ("event:read", "member:read", "org:read", "project:read", "team:read")

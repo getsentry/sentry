@@ -177,7 +177,7 @@ occurrence. The detector's config names the service account that creates it
 (`service_account_id`).
 
 The anomaly detector uses its own `on_complete` callback. Each open or reopen enqueues
-`start_anomaly_investigation`, which starts the `adv2_fast_then_full` workflow under the
+`start_anomaly_investigation`, which starts the `anomaly_verification_then_full` workflow under the
 organization's anomaly automation service account. The occurrence ID deduplicates retries.
 
 Issue Platform ingestion creates or updates a group. The detector ID in occurrence
