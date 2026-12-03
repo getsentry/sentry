@@ -11,6 +11,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.endpoints.organization_events_timeseries import null_zero
 from sentry.api.utils import handle_query_errors
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
@@ -58,6 +59,8 @@ class HeatMap(TypedDict):
     yAxis: float
     zAxis: float
     confidence: Literal["low", "high"] | None
+    sampleCount: float
+    sampleRate: float | None
 
 
 class HeatmapResponse(TypedDict):
@@ -243,21 +246,27 @@ class OrganizationEventsHeatmapEndpoint(OrganizationEventsEndpointBase):
             )
 
             confidences = {}
+            sample_counts = {}
+            sampling_rates = {}
             if "processed_timeseries" in result.data:
                 processed_timeseries = result.data["processed_timeseries"]
-                for confidence in processed_timeseries.confidence:
-                    confidences[confidence["time"]] = confidence
+                confidences = {row["time"]: row for row in processed_timeseries.confidence}
+                sample_counts = {row["time"]: row for row in processed_timeseries.sample_count}
+                sampling_rates = {row["time"]: row for row in processed_timeseries.sampling_rate}
 
             heatmap = []
             for row in result.data["data"]:
+                time = row["time"]
                 for y, axis in yAxes.items():
                     # just like with timeseries, multiply times by 1000 so they're in ms
                     heatmap.append(
                         HeatMap(
-                            xAxis=row["time"] * 1000,
+                            xAxis=time * 1000,
                             yAxis=y,
                             zAxis=row.get(axis, 0),
-                            confidence=confidences.get(row["time"], {}).get(axis, None),
+                            confidence=confidences.get(time, {}).get(axis),
+                            sampleCount=sample_counts.get(time, {}).get(axis),
+                            sampleRate=null_zero(sampling_rates.get(time, {}).get(axis)),
                         )
                     )
 

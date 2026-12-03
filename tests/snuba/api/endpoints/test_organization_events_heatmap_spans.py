@@ -1,6 +1,7 @@
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from django.urls import reverse
 from rest_framework.response import Response
 
@@ -59,6 +60,8 @@ class OrganizationEventsHeatmapSpansEndpointTest(OrganizationEventsEndpointTestB
                         "yAxis": 100 + 500 / 6 * yAxis,
                         "zAxis": 1 if time == yAxis else 0,
                         "confidence": "high" if time == yAxis else None,
+                        "sampleCount": 1 if time == yAxis else 0,
+                        "sampleRate": 1.0 if time == yAxis else None,
                     }
                 )
         assert response.data["values"] == expected_response
@@ -146,21 +149,28 @@ class OrganizationEventsHeatmapSpansEndpointTest(OrganizationEventsEndpointTestB
                 "yAxis": 100 + 500 / 6 * yAxis,
                 "zAxis": 0,
                 "confidence": None,
+                "sampleCount": 0,
+                "sampleRate": None,
             }
             for time in range(6)
             for yAxis in range(6)
         ]
-        for hour, (z_value, confidence) in enumerate(
+        for hour, (z_value, confidence, sample_rate) in enumerate(
             [
-                (1, "high"),
-                (10, "low"),
-                (1, "high"),
-                (10, "low"),
-                (1, "high"),
-                (10, "low"),
+                (1, "high", 1.0),
+                (10, "low", 0.1),
+                (1, "high", 1.0),
+                (10, "low", 0.1),
+                (1, "high", 1.0),
+                (10, "low", 0.1),
             ]
         ):
-            expected_response[hour * 6 + hour].update(zAxis=z_value, confidence=confidence)
+            expected_response[hour * 6 + hour].update(
+                zAxis=z_value,
+                confidence=confidence,
+                sampleCount=1,
+                sampleRate=pytest.approx(sample_rate),
+            )
         assert response.data["values"] == expected_response
         assert response.data["meta"]["zAxis"] == {
             "name": "count()",
