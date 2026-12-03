@@ -32,7 +32,9 @@ import {
 } from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
+import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
 import type {WidgetType} from 'sentry/views/dashboards/types';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import {
@@ -41,10 +43,6 @@ import {
 } from 'sentry/views/discover/savedQuery/datasets';
 import type {TableColumn, TableColumnSort} from 'sentry/views/discover/table/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
-import {
-  loadQueryParamsFromLocation,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import type {SpanOperationBreakdownFilter} from 'sentry/views/performance/transactionSummary/filter';
 import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';

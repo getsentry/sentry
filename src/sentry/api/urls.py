@@ -493,9 +493,6 @@ from sentry.notebooks.endpoints.organization_notebook_index import (
 from sentry.notebooks.endpoints.organization_notebook_presence import (
     OrganizationNotebookPresenceEndpoint,
 )
-from sentry.notebooks.endpoints.organization_notebook_title_generation import (
-    OrganizationNotebookTitleGenerationEndpoint,
-)
 from sentry.notebooks.endpoints.organization_notebook_workflow import (
     OrganizationNotebookWorkflowEndpoint,
     OrganizationNotebookWorkflowWriterEndpoint,
@@ -2601,11 +2598,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/notebooks/(?P<notebook_id>[^/]+)/presence/$",
         OrganizationNotebookPresenceEndpoint.as_view(),
         name="sentry-api-0-organization-notebook-presence",
-    ),
-    re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/notebooks/(?P<notebook_id>[^/]+)/title-generation/$",
-        OrganizationNotebookTitleGenerationEndpoint.as_view(),
-        name="sentry-api-0-organization-notebook-title-generation",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/issue-view-title/generate/$",

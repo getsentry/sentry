@@ -72,7 +72,13 @@ from sentry.taskworker.namespaces import seer_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
 from sentry.utils.cache import cache
-from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
+from sentry.viewer_context import (
+    Actor,
+    ActorType,
+    ViewerContext,
+    get_viewer_context,
+    viewer_context_scope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -327,9 +333,13 @@ def _dispatch_viewer_scope(
         actor = command.requested_by_actor if command is not None else investigation.creator_actor
     except ValueError as error:
         raise PermissionDenied from error
-    # Human dispatch and missing creators retain the legacy ambient-context merging.
+    # Missing creators keep the caller's context, as do users unless a service account triggered it.
     # Actorless commands are already interpreted as system by requested_by_actor.
-    if actor is None or actor.type == ActorType.USER:
+    viewer = get_viewer_context()
+    if actor is None or (
+        actor.type == ActorType.USER
+        and (viewer is None or viewer.actor.type != ActorType.SERVICE_ACCOUNT)
+    ):
         return nullcontext()
     if actor.type == ActorType.SERVICE_ACCOUNT:
         try:

@@ -717,6 +717,27 @@ class TestSingleRunStart(TestCase):
         assert payload["group_id"] == self.group.id
         assert "step" not in payload
 
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_single_run_checks_credits_for_the_whole_run(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        self._start(single_run=True)
+        self._start(single_run=True, stopping_point=AutofixStoppingPoint.ROOT_CAUSE)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        self._start(single_run=True)
+        self.organization.update_option("sentry:enable_seer_coding", True)
+        self._set_handoff()
+        self._start(single_run=True, stopping_point=AutofixStoppingPoint.OPEN_PR)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75, 75, 75]
+
     def test_unflagged_org_starts_steps(self) -> None:
         mock_client_cls = self._start()
 
