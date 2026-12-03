@@ -84,7 +84,7 @@ export function SnapshotStatusChecks() {
           <field.Layout.Row
             label={t('Snapshot Status Checks & Approval')}
             hintText={t(
-              'Builds with the snapshot changes selected below fail until someone approves them. Applies to GitHub checks, the API and webhooks.'
+              'A build with any of the snapshot changes selected below fails its status check until someone approves it.'
             )}
           >
             <field.Switch checked={field.state.value} onChange={field.handleChange} />
@@ -116,9 +116,7 @@ export function SnapshotStatusChecks() {
       ) : (
         <Container padding="md">
           <Text align="center" variant="muted" italic>
-            {t(
-              'Turn on Snapshot Status Checks & Approval to configure failure conditions'
-            )}
+            {t('Turn this on to choose which snapshot changes need approval.')}
           </Text>
         </Container>
       )}

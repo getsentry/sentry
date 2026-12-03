@@ -44,11 +44,11 @@ export function StatusCheckRules() {
           },
           enabledLabel: t('Status Checks & Approval'),
           enabledDescription: t(
-            'Builds that break a rule below fail until someone approves them. Applies to GitHub checks, the API and webhooks.'
+            'A build that breaks one of these rules fails its status check until someone approves it.'
           ),
           toggleAriaLabel: t('Toggle status checks and approval'),
           disabledTooltip: tct(
-            "Builds aren't checked against these rules. Rules are still accessible via the [link:API]",
+            "Builds aren't checked against these rules. You can still manage rules through the [link:API].",
             {
               link: (
                 <ExternalLink href="https://docs.sentry.io/api/mobile-builds/retrieve-size-analysis-status-check-rules-for-a-project/" />
