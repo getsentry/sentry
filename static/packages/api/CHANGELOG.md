@@ -1,3 +1,86 @@
+## 3.15.0
+
+- deps(ui): Upgrade Oxlint and Oxfmt by @scttcper and @codex in [#132976](https://github.com/getsentry/sentry/pull/132976)
+
+## 3.14.1
+
+- No documented changes.
+
+## 3.14.0
+
+- No documented changes.
+
+## 3.13.0
+
+- No documented changes.
+
+## 3.12.0
+
+- No documented changes.
+
+## 3.11.0
+
+- No documented changes.
+
+## 3.10.0
+
+- No documented changes.
+
+## 3.9.0
+
+- No documented changes.
+
+## 3.8.0
+
+- No documented changes.
+
+## 3.7.0
+
+- No documented changes.
+
+## 3.6.0
+
+- No documented changes.
+
+## 3.5.0
+
+- No documented changes.
+
+## 3.4.1
+
+### Bug Fixes 🐛
+
+- (api) Add `errors` data source; document `discover` deprecation by @mjq in [#132793](https://github.com/getsentry/sentry/pull/132793)
+
+## 3.4.0
+
+- No documented changes.
+
+## 3.3.0
+
+### New Features ✨
+
+- (api) Carry x-sentry-project-scope as ApiOperation.projectScope by @BYK with @sentry-junior in [#132723](https://github.com/getsentry/sentry/pull/132723)
+
+## 3.2.0
+
+- No documented changes.
+
+## 3.1.0
+
+- No documented changes.
+
+## 3.0.0
+
+### Breaking Changes 🛠
+
+- (api) Move the response cache and retry policy out of @sentry/api/client by @BYK with @sentry-junior in [#132687](https://github.com/getsentry/sentry/pull/132687)
+
+### Internal Changes 🔧
+
+- (api) Read and write Objectstore batches with FormData by @BYK with @sentry-junior in [#131779](https://github.com/getsentry/sentry/pull/131779)
+- (frontend) Use tsrs for standalone type checks by @TkDodo in [#131670](https://github.com/getsentry/sentry/pull/131670)
+
 ## 2.16.0
 
 - No documented changes.

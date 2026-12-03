@@ -62,7 +62,7 @@ export function StackTraceFrames({
   if (view === 'raw') {
     return (
       <Container
-        border={borderless ? undefined : 'primary'}
+        borderColor={borderless ? undefined : 'primary'}
         radius={borderless ? undefined : 'md'}
       >
         <RawStackTraceText>
@@ -74,7 +74,7 @@ export function StackTraceFrames({
 
   if (allRows.length === 0) {
     return (
-      <Container border="primary" radius="md" padding="md">
+      <Container borderColor="primary" radius="md" padding="md">
         <Text variant="muted">{t('No stack trace available')}</Text>
       </Container>
     );

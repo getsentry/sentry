@@ -33,7 +33,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: null,
-  overrideBashModeEnabled: false,
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -41,7 +40,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
 };
 
 // Non-zero size so the SplitPanel isn't gated out (jsdom reports 0×0). Wide
@@ -53,7 +51,9 @@ const NARROW_CONTAINER_SIZE = {width: 700, height: 800};
 const PHONE_CONTAINER_SIZE = {width: 393, height: 615};
 
 function mockContainerSize(size: {height: number; width: number}) {
-  return jest.spyOn(useDimensionsModule, 'useDimensions').mockReturnValue(size);
+  return jest
+    .spyOn(useDimensionsModule, 'useDimensions')
+    .mockReturnValue({ref: jest.fn(), ...size});
 }
 
 // Drive matchMedia per-query so the short-landscape check can be toggled.
@@ -204,7 +204,7 @@ describe('SeerExplorerSidebarLayout', () => {
     // jsdom reports 0×0 until measured; the routed app must still be in the tree.
     jest
       .spyOn(useDimensionsModule, 'useDimensions')
-      .mockReturnValue({width: 0, height: 0});
+      .mockReturnValue({ref: jest.fn(), width: 0, height: 0});
 
     renderSidebar(orgWithSidebar);
 
@@ -218,12 +218,12 @@ describe('SeerExplorerSidebarLayout', () => {
     // be preserved (the SplitPanel is always rendered, never swapped in).
     const dims = jest
       .spyOn(useDimensionsModule, 'useDimensions')
-      .mockReturnValue({width: 0, height: 0});
+      .mockReturnValue({ref: jest.fn(), width: 0, height: 0});
 
     const {rerender} = render(sidebarTree(), {organization: orgWithSidebar});
     const before = await screen.findByText('main app content');
 
-    dims.mockReturnValue(CONTAINER_SIZE);
+    dims.mockReturnValue({ref: jest.fn(), ...CONTAINER_SIZE});
     rerender(sidebarTree());
 
     expect(screen.getByText('main app content')).toBe(before);
@@ -449,10 +449,7 @@ describe('SeerExplorerSidebarLayout', () => {
 
     expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
     await waitFor(() =>
-      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith(
-        'find the bug',
-        expect.any(Number)
-      )
+      expect(defaultHookReturn.sendMessage).toHaveBeenCalledWith('find the bug')
     );
   });
 

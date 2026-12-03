@@ -8,7 +8,7 @@ import {
   type WebVitals,
 } from 'sentry/views/insights/browser/webVitals/types';
 import {
-  addBrowserFilter,
+  getBrowserFilter,
   type DeviceType,
 } from 'sentry/views/insights/browser/webVitals/utils/deviceType';
 import type {BrowserType} from 'sentry/views/insights/browser/webVitals/utils/queryParameterDecoders/browserType';
@@ -60,7 +60,10 @@ export function useSpanSamplesWebVitalsQuery({
   if (transaction !== undefined) {
     mutableSearch.addFilterValue(SpanFields.TRANSACTION, transaction);
   }
-  addBrowserFilter(mutableSearch, browserTypes, deviceType);
+  const browserFilter = getBrowserFilter(browserTypes, deviceType);
+  if (browserFilter) {
+    mutableSearch.addFilterValueList(browserFilter.key, browserFilter.values);
+  }
   if (subregions?.length) {
     mutableSearch.addFilterValueList(SpanFields.USER_GEO_SUBREGION, subregions);
   }

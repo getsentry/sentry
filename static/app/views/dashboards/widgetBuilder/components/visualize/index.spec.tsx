@@ -2821,7 +2821,7 @@ describe('Visualize', () => {
 
     beforeEach(() => {
       unifiedOrganization = OrganizationFixture({
-        features: ['performance-view', 'dashboards-trace-metrics-unified-visualize'],
+        features: ['dashboards-trace-metrics-unified-visualize'],
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
@@ -2993,6 +2993,10 @@ describe('Visualize', () => {
           `equation|${SUM_ALPHA} + ${SUM_BETA}`,
         ]);
       });
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'dashboards_views.widget_builder.change',
+        expect.objectContaining({field: 'visualize.toggleRowVisibility', value: 'hide'})
+      );
       expect(
         await screen.findByRole('button', {name: 'Show series A'})
       ).toBeInTheDocument();
@@ -3006,6 +3010,10 @@ describe('Visualize', () => {
           `equation|${SUM_ALPHA} + ${SUM_BETA}`,
         ]);
       });
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'dashboards_views.widget_builder.change',
+        expect.objectContaining({field: 'visualize.toggleRowVisibility', value: 'show'})
+      );
     });
 
     it('explains why a hidden series cannot be deleted', async () => {

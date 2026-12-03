@@ -1,8 +1,9 @@
 import {useEffect, useImperativeHandle} from 'react';
+import {IconAdd} from '@sentry/icons/add';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
-import {LinkButton} from '@sentry/scraps/button';
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {
   defaultFormOptions,
@@ -11,14 +12,16 @@ import {
   useScrapsForm,
   useStore,
 } from '@sentry/scraps/form';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Select} from '@sentry/scraps/select';
 import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
-import {t, tct} from 'sentry/locale';
+import {timezoneOptions} from 'sentry/data/timezones';
+import {t, tct, tn} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
@@ -26,6 +29,7 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
+import type {WorkflowCronSchedule} from 'sentry/views/seerWorkflows/types';
 import {
   getAutomationDetailPath,
   getAutomationsPath,
@@ -37,7 +41,7 @@ import {
   type CreateAutomationFormProps,
   type EditAutomationFormProps,
 } from './baseForm';
-import {isValidCrontab, ScheduleField} from './scheduleField';
+import {hasDuplicateCrontabs, isValidCrontab, ScheduleField} from './scheduleField';
 import {
   DEFAULT_SERVICE_ACCOUNT_SCOPES,
   getServiceAccountProjectIds,
@@ -49,14 +53,31 @@ import {
   type ProjectSelection,
 } from './serviceAccountAccess';
 
+/**
+ * The most schedules one automation can run on. The backend supports storing
+ * multiple crons but we simplify to 1 cron per config for now.
+ */
+const MAX_SCHEDULES = 1;
+
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
   enabled: z.boolean(),
-  cronSchedule: z
-    .object({crontab: z.string().trim(), timezone: z.string()})
-    .refine(cron => isValidCrontab(cron.crontab), {
-      message: t('Enter a valid crontab schedule, e.g. 0 0 * * *'),
-    }),
+  crontabs: z
+    .array(
+      z
+        .string()
+        .trim()
+        .max(64, t('A crontab schedule can be at most 64 characters.'))
+        .refine(isValidCrontab, {
+          message: t('Enter a valid crontab schedule, e.g. 0 0 * * *'),
+        })
+    )
+    .min(1)
+    .max(MAX_SCHEDULES),
+  /**
+   * IANA name that every schedule is evaluated in
+   */
+  timezone: z.string(),
   projects: z
     .object({allProjects: z.boolean(), projectIds: z.array(z.string())})
     .refine(projects => projects.allProjects || projects.projectIds.length > 0, {
@@ -79,6 +100,24 @@ const schema = z.object({
  * Every day at midnight
  */
 const DEFAULT_CRONTAB = '0 0 * * *';
+
+const DEFAULT_TIMEZONE = 'UTC';
+
+/**
+ * The form's schedule fields for an automation's saved schedules. The form has one
+ * timezone for every crontab, so it uses the first schedule's. Returns undefined
+ * when there are no saved schedules.
+ */
+function getSavedSchedule(cronSchedules: WorkflowCronSchedule[] | null) {
+  const [first] = cronSchedules ?? [];
+  if (!cronSchedules || !first) {
+    return;
+  }
+  return {
+    crontabs: cronSchedules.slice(0, MAX_SCHEDULES).map(schedule => schedule.crontab),
+    timezone: first.timezone,
+  };
+}
 
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 
@@ -110,6 +149,10 @@ export function ScheduledInvestigationForm(
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
         };
 
+  // Nothing is saved yet when creating
+  const savedSchedule =
+    props.mode === 'edit' ? getSavedSchedule(props.config.cronSchedules) : undefined;
+
   // Keeps a saved environment outside the presets selectable
   const currEnvironment =
     props.mode === 'edit' ? (props.config.environments[0] ?? '') : '';
@@ -126,7 +169,7 @@ export function ScheduledInvestigationForm(
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
   const saveConfig = async (value: z.infer<typeof schema>) => {
     const fields = {
-      cronSchedule: value.cronSchedule,
+      cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
       projectIds: value.projects.allProjects
         ? [ALL_ACCESS_PROJECTS]
         : value.projects.projectIds.map(Number),
@@ -173,8 +216,8 @@ export function ScheduledInvestigationForm(
         props.mode === 'create'
           ? t('Scheduled Investigation')
           : (props.config.name ?? STRATEGY_META.scheduled_investigation.label),
-      // Timezone must be an IANA name.
-      cronSchedule: {crontab: DEFAULT_CRONTAB, timezone: 'UTC'},
+      crontabs: savedSchedule?.crontabs ?? [DEFAULT_CRONTAB],
+      timezone: savedSchedule?.timezone ?? DEFAULT_TIMEZONE,
       projects: defaultProjects,
       environment: currEnvironment,
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
@@ -184,13 +227,19 @@ export function ScheduledInvestigationForm(
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
+      if (hasDuplicateCrontabs(value.crontabs)) {
+        toast.error(t('Each crontab must be different. Remove the duplicates to save.'));
+        return;
+      }
       try {
         const config = await saveConfig(schema.parse(value));
         if (props.mode === 'edit') {
           formApi.reset({
             name: value.name,
             enabled: config.enabled,
-            cronSchedule: value.cronSchedule,
+            // Shows the schedules as they were saved
+            crontabs: getSavedSchedule(config.cronSchedules)?.crontabs ?? value.crontabs,
+            timezone: getSavedSchedule(config.cronSchedules)?.timezone ?? value.timezone,
             projects: getProjectSelection(config.projects),
             environment: config.environments[0] ?? '',
             serviceAccountProjects: getServiceAccountProjectSelection(
@@ -258,26 +307,86 @@ export function ScheduledInvestigationForm(
 
           <FormSection title={t('Trigger')}>
             <form.FieldGroup>
-              <form.AppField name="cronSchedule">
-                {field => (
-                  <field.Layout.Row
-                    label={t('Schedule')}
-                    hintText={tct('Runs on a schedule. Use [link:the crontab syntax].', {
-                      link: <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />,
-                    })}
-                  >
-                    <field.Base<HTMLInputElement>>
-                      {({disabled: _disabled, ...inputProps}) => (
-                        <ScheduleField
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                          disabled={readOnly}
-                          inputProps={inputProps}
-                        />
-                      )}
-                    </field.Base>
-                  </field.Layout.Row>
-                )}
+              <form.AppField name="crontabs" mode="array">
+                {field => {
+                  const atMax = field.state.value.length >= MAX_SCHEDULES;
+                  return (
+                    <Flex
+                      direction={{zero: 'column', md: 'row'}}
+                      align={{zero: 'stretch', md: 'start'}}
+                      justify="between"
+                      gap={{zero: 'md', md: 'xl'}}
+                    >
+                      <Stack gap="xs" width={{zero: '100%', md: '50%'}}>
+                        <field.Meta.Label>{t('Schedule')}</field.Meta.Label>
+                        <field.Meta.HintText>
+                          {tct('Runs on a schedule. Use [link:the crontab syntax].', {
+                            link: (
+                              <ExternalLink href="https://en.wikipedia.org/wiki/Cron" />
+                            ),
+                          })}
+                        </field.Meta.HintText>
+                      </Stack>
+                      <Stack gap="md" flexGrow={1}>
+                        {field.state.value.map((_, index) => (
+                          <form.AppField key={index} name={`crontabs[${index}]`}>
+                            {crontabField => (
+                              <crontabField.Base<HTMLInputElement>>
+                                {({disabled: _disabled, ...inputProps}) => (
+                                  <ScheduleField
+                                    value={crontabField.state.value}
+                                    onChange={crontabField.handleChange}
+                                    onRemove={() => field.removeValue(index)}
+                                    // An automation always has at least one schedule
+                                    canRemove={field.state.value.length > 1}
+                                    disabled={readOnly}
+                                    inputProps={inputProps}
+                                  />
+                                )}
+                              </crontabField.Base>
+                            )}
+                          </form.AppField>
+                        ))}
+                        <Grid columns="minmax(0, 1fr) max-content" gap="md">
+                          <form.AppField name="timezone">
+                            {timezoneField => (
+                              <timezoneField.Base>
+                                {() => (
+                                  <Stack width="100%">
+                                    <Select
+                                      aria-label={t('Timezone')}
+                                      value={timezoneField.state.value}
+                                      options={timezoneOptions}
+                                      disabled={readOnly}
+                                      onChange={option =>
+                                        timezoneField.handleChange(option.value)
+                                      }
+                                    />
+                                  </Stack>
+                                )}
+                              </timezoneField.Base>
+                            )}
+                          </form.AppField>
+                          <Button
+                            aria-label={t('Add schedule')}
+                            icon={<IconAdd />}
+                            disabled={readOnly || atMax}
+                            tooltipProps={{
+                              title: atMax
+                                ? tn(
+                                    'An automation can have up to %s crontab.',
+                                    'An automation can have up to %s crontabs.',
+                                    MAX_SCHEDULES
+                                  )
+                                : t('Add a crontab'),
+                            }}
+                            onClick={() => field.pushValue(DEFAULT_CRONTAB)}
+                          />
+                        </Grid>
+                      </Stack>
+                    </Flex>
+                  );
+                }}
               </form.AppField>
             </form.FieldGroup>
           </FormSection>
@@ -403,7 +512,7 @@ export function ScheduledInvestigationForm(
                           </field.Layout.Stack>
                         )}
                       </form.AppField>
-                      <Container borderTop="primary" paddingTop="2xl">
+                      <Container borderTopColor="primary" paddingTop="2xl">
                         <form.AppField name="scopes">
                           {field => (
                             <field.Layout.Stack label={t('Permissions')}>

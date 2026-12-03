@@ -2,7 +2,7 @@ import {useCallback} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
-import {parseAsString, useQueryState} from 'nuqs';
+import {createSerializer, parseAsString, useQueryStates} from 'nuqs';
 
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
@@ -35,9 +35,8 @@ import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {getReleaseNewIssuesUrl} from 'sentry/views/explore/releases/utils';
-import {makeReleaseDrawerPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
-import {cleanReleaseCursors, ReleasesDrawerFields} from './utils';
+import {RELEASES_DRAWER_PARSERS, ReleasesDrawerFields} from './utils';
 
 type ReleaseHealthItem = {
   date: string;
@@ -48,13 +47,17 @@ type ReleaseHealthItem = {
 };
 
 interface Props extends PageFilters {
-  onMouseOutRelease?: (release: string) => void;
-  onMouseOverRelease?: (release: string) => void;
-  releaseDrawerSource?: string;
+  onMouseOutRelease: (release: string) => void;
+  onMouseOverRelease: (release: string) => void;
 }
 
 type ReleaseHealthGridItem = Pick<ReleaseHealthItem, 'date' | 'release' | 'error_count'>;
 type Column = GridColumnHeader<keyof ReleaseHealthGridItem>;
+
+const serializeReleasesDrawerQuery = createSerializer({
+  ...RELEASES_DRAWER_PARSERS,
+  [ReleasesDrawerFields.ACTIVE_REPO]: parseAsString,
+});
 
 const BASE_COLUMNS: Array<GridColumnOrder<keyof ReleaseHealthGridItem>> = [
   {key: 'release', name: t('Release'), width: 320},
@@ -74,23 +77,19 @@ export function ReleasesDrawerTable({
   projects,
   onMouseOverRelease,
   onMouseOutRelease,
-  releaseDrawerSource,
 }: Props) {
   const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const organization = useOrganization();
-  const [rdListCursor, setRdListCursor] = useQueryState(
-    ReleasesDrawerFields.LIST_CURSOR,
-    parseAsString
-  );
+  const [drawerQuery, setDrawerQuery] = useQueryStates(RELEASES_DRAWER_PARSERS);
   const {data, isLoading, isError} = useQuery({
     ...apiOptions.as<Release[]>()('/organizations/$organizationIdOrSlug/releases/', {
       path: {organizationIdOrSlug: organization.slug},
       query: {
         project: projects,
         environment: environments,
-        cursor: rdListCursor ?? undefined,
+        cursor: drawerQuery[ReleasesDrawerFields.LIST_CURSOR] || undefined,
         ...normalizeDateTimeParams(datetime),
         per_page: 15,
       },
@@ -121,27 +120,21 @@ export function ReleasesDrawerTable({
         return (
           <ReleaseLink
             onMouseOver={() => {
-              onMouseOverRelease?.(dataRow.release);
+              onMouseOverRelease(dataRow.release);
             }}
             onMouseOut={() => {
-              onMouseOutRelease?.(dataRow.release);
+              onMouseOutRelease(dataRow.release);
             }}
-            to={
-              releaseDrawerSource
-                ? makeReleaseDrawerPathname({
-                    location,
-                    release: value,
-                    projectId: String(dataRow.project_id),
-                    source: releaseDrawerSource,
-                  })
-                : {
-                    query: {
-                      ...cleanReleaseCursors(location.query),
-                      [ReleasesDrawerFields.RELEASE]: value,
-                      [ReleasesDrawerFields.RELEASE_PROJECT_ID]: dataRow.project_id,
-                    },
-                  }
-            }
+            to={{
+              search: serializeReleasesDrawerQuery(location.search, {
+                [ReleasesDrawerFields.COMMIT_CURSOR]: null,
+                [ReleasesDrawerFields.FILES_CURSOR]: null,
+                [ReleasesDrawerFields.LIST_CURSOR]: null,
+                [ReleasesDrawerFields.ACTIVE_REPO]: null,
+                [ReleasesDrawerFields.RELEASE]: value,
+                [ReleasesDrawerFields.RELEASE_PROJECT_ID]: String(dataRow.project_id),
+              }),
+            }}
           >
             <ProjectBadge project={dataRow.project} disableLink hideName />
             <TextOverflow>{formatVersion(value)}</TextOverflow>
@@ -210,15 +203,7 @@ export function ReleasesDrawerTable({
         </CellWrapper>
       );
     },
-    [
-      organization,
-      location,
-      navigate,
-      onMouseOutRelease,
-      onMouseOverRelease,
-      releaseDrawerSource,
-      theme,
-    ]
+    [organization, location, navigate, onMouseOutRelease, onMouseOverRelease, theme]
   );
 
   const tableEmptyMessage = (
@@ -241,7 +226,12 @@ export function ReleasesDrawerTable({
       />
       <PaginationNoMargin
         {...getPaginationProps(pageLinks)}
-        onCursor={cursor => setRdListCursor(cursor ?? null)}
+        onCursor={cursor => {
+          setDrawerQuery(
+            {[ReleasesDrawerFields.LIST_CURSOR]: cursor ?? null},
+            {history: 'push'}
+          );
+        }}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 /**
- * Posts, updates, or deletes one PR comment listing the new API findings that
+ * Posts or updates one PR comment listing the new API findings that
  * `tools.api_guidelines.check_new` wrote to its findings file, or saying the
  * check couldn't run.
  *
@@ -8,12 +8,18 @@
  */
 import {readFileSync} from 'node:fs';
 
+// the PublishStatus values check_new writes. Keep in sync with PublishStatus in
+// tools/flake8_plugin.py, a literal union since node only runs erasable TS
+type PublishStatus = 'public' | 'public_experimental' | 'private';
+
 interface Finding {
   path: string;
   line: number;
   rule: string;
   title: string;
   fix: string;
+  docs_url: string;
+  publish_status: PublishStatus;
 }
 
 interface IssueComment {
@@ -42,11 +48,6 @@ interface SyncArgs {
           comment_id: number;
           body: string;
         }) => Promise<unknown>;
-        deleteComment: (params: {
-          owner: string;
-          repo: string;
-          comment_id: number;
-        }) => Promise<unknown>;
       };
     };
     paginate: <T>(route: unknown, params: Record<string, unknown>) => Promise<T[]>;
@@ -63,6 +64,12 @@ interface SyncArgs {
 }
 
 const NEW_API_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS -->';
+// read by the automations that track fixed PRs, so they don't depend on the wording
+const NEW_API_FINDINGS_FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
+// a clean run after a failed one has nothing it fixed
+const NEW_API_FINDINGS_FAILED_MARKER = '<!-- NEW_API_FINDINGS_FAILED -->';
+const APIS_ARE_PUBLIC_DOCS_URL =
+  'https://develop.sentry.dev/backend/api/design/#apis-are-public';
 
 // keeps the comment well under githubs character limit since a renamed file's
 // findings all show as new
@@ -93,31 +100,45 @@ function findingsBody(
   runUrl: string
 ): string {
   const blobUrl = `https://github.com/${owner}/${repo}/blob/${sha}`;
-  // rule -> path -> lines, in the check's path then line order
-  const byRule = new Map<string, Map<string, number[]>>();
-  const ruleInfo = new Map<string, {fix: string; title: string}>();
+  // rule -> path -> line links, in the check's path then line order
+  const byRule = new Map<string, Map<string, string[]>>();
+  const ruleInfo = new Map<string, Pick<Finding, 'title' | 'fix' | 'docs_url'>>();
   for (const finding of findings.slice(0, MAX_LISTED)) {
     if (!byRule.has(finding.rule)) {
       byRule.set(finding.rule, new Map());
-      ruleInfo.set(finding.rule, {title: finding.title, fix: finding.fix});
+      ruleInfo.set(finding.rule, {
+        title: finding.title,
+        fix: finding.fix,
+        docs_url: finding.docs_url,
+      });
     }
     const byPath = byRule.get(finding.rule)!;
-    const lines = byPath.get(finding.path) ?? [];
-    lines.push(finding.line);
-    byPath.set(finding.path, lines);
+    const links = byPath.get(finding.path) ?? [];
+    let link = `[L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
+    if (finding.publish_status !== 'public') {
+      link += ` (${finding.publish_status.replaceAll('_', ' ')})`;
+    }
+    links.push(link);
+    byPath.set(finding.path, links);
   }
 
   const sections: string[] = [];
   for (const [rule, byPath] of byRule) {
-    const {title, fix} = ruleInfo.get(rule)!;
+    const {title, fix, docs_url} = ruleInfo.get(rule)!;
     const files: string[] = [];
     let count = 0;
-    for (const [path, lines] of byPath) {
-      count += lines.length;
-      const links = lines.map(line => `[L${line}](${blobUrl}/${path}#L${line})`);
+    for (const [path, links] of byPath) {
+      count += links.length;
       files.push(`- [${path.split('/').pop()}](${blobUrl}/${path}) ${links.join(', ')}`);
     }
-    sections.push(`**${title}** · \`${rule}\` · ${count}`, '', fix, '', ...files, '');
+    sections.push(
+      `**${title}** · \`${rule}\` · ${count}`,
+      '',
+      `${fix} See [the docs on how you can fix it](${docs_url}).`,
+      '',
+      ...files,
+      ''
+    );
   }
   if (findings.length > MAX_LISTED) {
     sections.push(
@@ -126,25 +147,44 @@ function findingsBody(
     );
   }
 
-  const inputs = findings.length === 1 ? '1 API input' : `${findings.length} API inputs`;
-  return [
-    NEW_API_FINDINGS_MARKER,
-    '## New API findings',
-    '',
-    `This PR has ${inputs} our docs can't see. When an endpoint reads params that its schema doesn't declare, the public API docs end up wrong and changes can break customers without anyone noticing. Nothing blocks the merge, this is a heads-up.`,
-    '',
-    ...sections,
-    "Add `# api-exception: <rule> <status> - <reason>` next to the error if it's intentional. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.",
-  ].join('\n');
+  // the fix links go to the publishing docs, so say why a private endpoint is held to them too
+  const privateNote = findings.some(finding => finding.publish_status === 'private')
+    ? `Private endpoints count too: [every endpoint is public](${APIS_ARE_PUBLIC_DOCS_URL}), even if it isn't documented, so the same rules apply.\n\n`
+    : '';
+  return `${NEW_API_FINDINGS_MARKER}
+## New API findings
+
+This PR adds API inputs the schema doesn't declare, so the docs drift from what the code accepts and changes can break customers without anyone noticing. Heads-up only, doesn't block merge.
+
+${privateNote}${sections.join('\n')}
+If a method reads the same input more than once and we can't tell which read this PR added, every read is listed.
+
+Add \`# api-exception: <rule> <status> - <reason>\` next to the error if it's intentional. Use \`debt-breaking\` as the status if a fix would reject input that works today. Note: the comment doesn't silence anything yet but will be used in the future to bypass these checks.
+
+Is this accurate? React with 👍 or 👎. If it's 👎, please reply with which finding is wrong so that we know what edge case to fix in our tooling`;
 }
 
 function failedBody(runUrl: string): string {
-  return [
-    NEW_API_FINDINGS_MARKER,
-    '## New API findings',
-    '',
-    `Couldn't run the API findings check, see [the run](${runUrl}).`,
-  ].join('\n');
+  return `${NEW_API_FINDINGS_MARKER}
+${NEW_API_FINDINGS_FAILED_MARKER}
+## New API findings
+
+Couldn't run the API findings check, see [the run](${runUrl}).`;
+}
+
+/**
+ * Replaces the comment once nothing is found, so its reactions stay. `fixed`
+ * is false when the comment never listed findings since the check last failed.
+ */
+function resolvedBody(fixed: boolean): string {
+  const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
+  return `${NEW_API_FINDINGS_MARKER}
+${marker}
+## New API findings
+
+✅ No new API findings left, thanks!
+
+Was the earlier comment accurate (it's in the edit history)? React with 👍 or 👎.`;
 }
 
 export async function syncNewApiFindingsComment({
@@ -179,12 +219,16 @@ export async function syncNewApiFindingsComment({
   );
 
   if (body === null) {
-    if (existing) {
-      await github.rest.issues.deleteComment({owner, repo, comment_id: existing.id});
-      core.info(`Deleted the new API findings comment on #${pr.number}.`);
-    } else {
+    if (!existing) {
       core.info('No new API findings.');
+      return;
     }
+    body = resolvedBody(!existing.body?.includes(NEW_API_FINDINGS_FAILED_MARKER));
+  }
+
+  // every clean push would otherwise re-edit the resolved comment
+  if (existing?.body === body) {
+    core.info(`The new API findings comment on #${pr.number} is up to date.`);
     return;
   }
 

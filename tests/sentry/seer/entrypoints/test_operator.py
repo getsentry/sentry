@@ -854,6 +854,25 @@ class SeerOperatorTest(TestCase):
         assert SeerAutofixOperator.can_trigger_autofix(group=self.group) is False
         mock_check_seer_credits.assert_called_once()
 
+    @with_feature(
+        {"organizations:token-billed-seer-enabled": True, "organizations:autofix-single-run": True}
+    )
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_can_trigger_autofix_checks_single_run_estimate(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75]
+
     @patch("sentry.seer_credit.backend.check_seer_credits")
     @patch("sentry.quotas.backend.check_seer_quota", return_value=True)
     def test_can_trigger_autofix_skips_credit_check_when_not_token_billed(
@@ -1101,6 +1120,44 @@ class SeerOperatorTest(TestCase):
             activity.data["pull_requests"][0]["pull_request"]["pr_url"]
             == "https://github.com/owner/repo/pull/42"
         )
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    def test_create_seer_activity_pr_ready_records_each_pull_request_once(
+        self, _mock_has_access: MagicMock
+    ) -> None:
+        def report(run_id: int, pr_numbers: list[int]) -> None:
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+                event_payload={
+                    "run_id": run_id,
+                    "group_id": self.group.id,
+                    "pull_requests": [
+                        {"pull_request": {"pr_url": f"https://github.com/owner/repo/pull/{n}"}}
+                        for n in pr_numbers
+                    ],
+                },
+                organization_id=self.organization.id,
+            )
+
+        report(MOCK_RUN_ID, [1])
+        report(MOCK_RUN_ID, [1])
+        report(MOCK_RUN_ID, [1, 2])
+        report(MOCK_RUN_ID + 1, [1])
+
+        activities = Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+        ).order_by("id")
+        assert [
+            (
+                activity.data["run_id"],
+                [pr["pull_request"]["pr_url"] for pr in activity.data["pull_requests"]],
+            )
+            for activity in activities
+        ] == [
+            (MOCK_RUN_ID, ["https://github.com/owner/repo/pull/1"]),
+            (MOCK_RUN_ID, ["https://github.com/owner/repo/pull/2"]),
+            (MOCK_RUN_ID + 1, ["https://github.com/owner/repo/pull/1"]),
+        ]
 
     @patch.object(SeerAutofixOperator, "has_access", return_value=True)
     def test_create_seer_activity_iteration_completed(self, _mock_has_access: MagicMock) -> None:
@@ -1632,7 +1689,6 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["enable_coding"] is True
-        assert kwargs["enable_bash_mode"] is True
         assert kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")

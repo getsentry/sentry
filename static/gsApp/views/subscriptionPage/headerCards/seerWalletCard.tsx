@@ -42,7 +42,8 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
   // just the month's included credits, so the card counts against those.
   const hasPurchasedCredits = wallet.purchased.remaining > 0 || autoTopUp.enabled;
 
-  const openModal = () => openSeerAutoTopUpModal({organization});
+  const openModal = () =>
+    openSeerAutoTopUpModal({organization, source: 'subscription_page'});
 
   return (
     <SubscriptionHeaderCard
@@ -86,7 +87,7 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
           gap="lg"
           width="100%"
           paddingTop="lg"
-          borderTop="secondary"
+          borderTopColor="secondary"
         >
           <Stack gap="2xs">
             <Text size="xs" bold>

@@ -688,14 +688,21 @@ SERVICE_ACCOUNT_KNOWN_GAPS: dict[str, ServiceAccountGap] = {
     "TeamProjects": ServiceAccountGap.NO_TEAM_ACCESS,
 }
 
-# Rows that act on the caller as a person (saved views, stars, a personal team, a Sentry
-# App request that names the acting user, deleting a Sentry App), manage members
-# (including SCIM) or create a project, which service accounts can't do for now. A service
-# account is denied with user-required instead of matching the oracle.
+# Rows that act on the caller as a person (saved views, stars, personal inbox or team, a
+# Sentry App request that names the acting user, editing or deleting a Sentry App), manage members
+# (including SCIM), create a project or change org-wide settings, which service accounts
+# can't do for now. A service account is denied with user-required instead of matching the
+# oracle.
 SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
     {
         "OrganizationDashboardsStarred",
+        "OrganizationDetails_put",
         "OrganizationGroupSearchViews_post",
+        "OrganizationInboxCount",
+        "OrganizationInboxIndex",
+        "OrganizationInboxIndex_delete",
+        "OrganizationInboxIndex_put",
+        "OrganizationInboxItemEvents",
         "OrganizationMemberDetails",
         "OrganizationMemberDetails_delete",
         "OrganizationMemberDetails_put",
@@ -721,6 +728,7 @@ SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
         "OrganizationStarredServiceSpans_delete",
         "OrganizationStarredServiceSpans_post",
         "SentryAppDetails_delete",
+        "SentryAppDetails_put",
         "SentryAppInstallationExternalIssueActions_post",
         "SentryAppInstallationExternalRequests",
         "TeamProjects_post",
@@ -1302,6 +1310,12 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         elif name == "group_share":
             group = self._resource("group")
             resource = GroupShare.objects.create(project_id=group.project_id, group=group)
+        elif name == "inbox_item":
+            group = self.create_group(project=self.project)
+            resource = self.create_inbox_item(subject_id=str(group.id))
+            self.create_inbox_item_event(
+                inbox_item=resource, data={"assignment_source": None, "activity_id": 1}
+            )
         elif name == "integration":
             resource = self.create_integration(
                 organization=self.org,
@@ -1719,6 +1733,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             self._resource("preprod_snapshot")
             return "permission-matrix.png"
         if placeholder == "item_id":
+            if endpoint.endpoint_name == "OrganizationInboxItemEventsEndpoint":
+                return str(self._resource("inbox_item").id)
             return str(self._resource("trace_log")["item_id"])
         if placeholder == "resource_type_name":
             return "User"
@@ -1751,6 +1767,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         return path
 
     def _query_params(self, endpoint: PublicGetEndpoint | PublicMutationEndpoint) -> dict[str, Any]:
+        if endpoint.endpoint_name in {
+            "OrganizationInboxCountEndpoint",
+            "OrganizationInboxIndexEndpoint",
+        }:
+            return {"id": self._resource("inbox_item").id}
         if endpoint.endpoint_name == "ProjectStacktraceLinkEndpoint":
             return {"file": "src/matrix.py", "platform": "python"}
         if endpoint.endpoint_name == "OrganizationIntegrationChannelValidateEndpoint":
@@ -1878,7 +1899,6 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "ExternalUserEndpoint": "organizations:integrations-codeowners",
             "EventAttachmentDetailsEndpoint": "organizations:event-attachments",
             "GroupIntegrationDetailsEndpoint": "organizations:integrations-issue-basic",
-            "OrganizationDashboardsStarredEndpoint": "organizations:dashboards-starred",
             "OrganizationEventsEndpoint": "organizations:discover-basic",
             "OrganizationGroupSearchViewsEndpoint": "organizations:issue-views",
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
@@ -1898,6 +1918,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             flags["projects:custom-inbound-filters"] = True
         if "Replay" in endpoint.endpoint_name:
             flags["organizations:session-replay"] = True
+        if endpoint.endpoint_name.startswith("OrganizationInbox"):
+            flags["organizations:universal-inbox"] = True
         if endpoint.endpoint_name.startswith("OrganizationNotebook"):
             flags[NOTEBOOKS_FEATURE] = True
         return flags
@@ -2219,6 +2241,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "environments": [],
                 "timeFilters": {"period": "14d"},
             },
+            ("OrganizationInboxIndexEndpoint", "PUT"): {"isRead": True},
             ("OrganizationReleaseFileDetailsEndpoint", "PUT"): {"name": "updated-matrix.js"},
             ("OrganizationRepositorySettingsEndpoint", "PUT"): {
                 "repositoryIds": [self._resource("scm_repository").id],
@@ -2369,6 +2392,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 "checksum": "a" * 40,
                 "chunks": [],
             },
+            ("OrganizationPreprodArtifactApproveEndpoint", "POST"): {"feature_type": "snapshots"},
             ("ProjectPreprodSizeAnalysisSkipStatusCheckEndpoint", "POST"): {
                 "sha": "a" * 40,
                 "repository": "owner/not-integrated",
