@@ -286,6 +286,18 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
     ).exists()
 
 
+# The state response's fields about picking the model, which only token-billed organizations do.
+_MODEL_PICK_FIELDS: dict[int | str, Any] = {
+    "is_chat": True,
+    "model_selection_replaced": True,
+    "session": {"model_selection": True},
+}
+
+
+def _can_pick_model(request: Request, organization: Organization) -> bool:
+    return features.has("organizations:token-billed-seer-enabled", organization, actor=request.user)
+
+
 def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
     return resolved.source in CHAT_RUN_SOURCES
 
@@ -295,9 +307,8 @@ def _with_current_chat_model(session: SeerRunState) -> tuple[SeerRunState, bool]
     replaced the stored ones because chat retired its model or effort."""
     if session.model_selection is None:
         return session, False
-    stored = session.model_selection.dict()
-    current = get_chat_models().resolve(stored)
-    if current is None or current == stored:
+    current = get_chat_models().replacement(session.model_selection.dict())
+    if current is None:
         return session, False
     return session.copy(update={"model_selection": RunModelSelection(**current)}), True
 
@@ -436,20 +447,20 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 can_install_integrations=request.access.has_scope("org:integrations"),
             )
             session = state if has_elevated_mode(request) else redact_autofix_prompts(state)
+            can_pick_model = _can_pick_model(request, organization)
             is_chat = _is_chat_run(resolved)
             model_selection_replaced = False
-            if is_chat:
+            if can_pick_model and is_chat:
                 session, model_selection_replaced = _with_current_chat_model(session)
-            return Response(
-                SeerAgentChatStateResponse(
-                    session=session,
-                    sentry_run_id=resolved.uuid,
-                    owner_only=resolved.owner_only,
-                    is_chat=is_chat,
-                    feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
-                    model_selection_replaced=model_selection_replaced,
-                ).dict()
+            response = SeerAgentChatStateResponse(
+                session=session,
+                sentry_run_id=resolved.uuid,
+                owner_only=resolved.owner_only,
+                is_chat=is_chat,
+                feature_id=SINGLE_RUN_FEATURE_ID if is_single_run(state) else None,
+                model_selection_replaced=model_selection_replaced,
             )
+            return Response(response.dict(exclude=None if can_pick_model else _MODEL_PICK_FIELDS))
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:
@@ -490,7 +501,14 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        serializer = SeerAgentChatSerializer(data=request.data)
+        can_pick_model = _can_pick_model(request, organization)
+        data = request.data
+        if not can_pick_model and "model_selection" in data:
+            # We ignore a pick from an organization that can't pick, so we don't check it against
+            # models it can't pick either.
+            data = data.copy()
+            data.pop("model_selection")
+        serializer = SeerAgentChatSerializer(data=data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
 
@@ -575,10 +593,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         # Seer keeps. Other runs continued here, such as Autofix or dashboard generation, keep
         # their own model.
         model_selection: ModelSelection | None = None
-        if (
+        if can_pick_model and (
             resolved is None or (requested_model_selection is not None and _is_chat_run(resolved))
-        ) and features.has(
-            "organizations:token-billed-seer-enabled", organization, actor=request.user
         ):
             model_selection = requested_model_selection or _get_starting_model_selection(
                 organization, acting_user_id(request.user)
