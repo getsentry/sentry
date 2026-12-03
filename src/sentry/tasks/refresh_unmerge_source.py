@@ -1,8 +1,14 @@
-from datetime import UTC
+from datetime import UTC, timedelta
 from typing import Any
 
 from django.db import router, transaction
+from django.db.models.functions import Now
 
+from sentry.issues.models.issuemergeoperation import (
+    IssueUnmergeOperation,
+    OperationStatus,
+    OperationStep,
+)
 from sentry.models.environment import Environment
 from sentry.models.group import Group
 from sentry.models.groupenvironment import GroupEnvironment
@@ -21,17 +27,38 @@ from sentry.utils.snuba import parse_snuba_datetime, raw_query
     processing_deadline_duration=300,
     silo_mode=SiloMode.CELL,
 )
-def refresh_unmerge_source_group_records(project_id: int, source_id: int) -> None:
+def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> None:
     """Rebuild the source issue's summary, environment records, and release records after an unmerge.
 
     The legacy worker updates the source as it scans all its events. The resumable worker
     only reads events being moved. Run this refresh after Snuba confirms the move, when
     querying the source returns the events that stayed behind.
     """
+    operation = IssueUnmergeOperation.objects.get_or_none(id=operation_id, project_id=project_id)
+    if operation is None:
+        return
+    token = operation.claim(step=OperationStep.REFRESH_SOURCE, lease_duration=timedelta(minutes=10))
+    if token is None:
+        return
+    owned = IssueUnmergeOperation.objects.filter(
+        id=operation_id,
+        project_id=project_id,
+        step=OperationStep.REFRESH_SOURCE,
+        status=OperationStatus.RUNNING,
+        worker_token=token,
+        lease_expires_at__gt=Now(),
+    )
+    source_id = operation.source_group_id
     source_group = Group.objects.select_related("project").get_or_none(
         project_id=project_id, id=source_id
     )
     if source_group is None:
+        owned.update(
+            status=OperationStatus.NEEDS_ATTENTION,
+            worker_token=None,
+            lease_expires_at=None,
+            date_updated=Now(),
+        )
         return
     org_id = source_group.project.organization_id
 
@@ -91,6 +118,15 @@ def refresh_unmerge_source_group_records(project_id: int, source_id: int) -> Non
     # Keep the environment and release records that still have events. Remove the others
     # after all remaining pairs have been accounted for.
     with transaction.atomic(using=router.db_for_write(Group)):
+        # This update locks the operation and commits with the source writes below. A worker
+        # whose lease expired during the Snuba read must discard its results.
+        if not owned.update(
+            status=OperationStatus.COMPLETE,
+            worker_token=None,
+            lease_expires_at=None,
+            date_updated=Now(),
+        ):
+            return
         seen_environments: set[int] = set()
         seen_releases: list[int] = []
         first_release_id = None
@@ -130,4 +166,7 @@ def refresh_unmerge_source_group_records(project_id: int, source_id: int) -> Non
             fields.update(
                 first_seen=rows[0]["first_seen"], last_seen=max(row["last_seen"] for row in rows)
             )
-        source_group.update(**fields)
+        if not source_group.update(**fields):
+            # The source disappeared during the read. Roll back its related records and
+            # the completion marker; the next attempt will find the missing source.
+            raise Group.DoesNotExist(source_id)
