@@ -787,7 +787,8 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
                 "project_issue_defaults": {str(group.project_id): {"repo": "getsentry/sentry"}}
             },
         )
-        fields = self.install.get_create_issue_config(group, self.user)
+        install = cast(GitHubIntegration, self.integration.get_installation(self.organization.id))
+        fields = install.get_create_issue_config(group, self.user)
         for field in fields:
             if field["name"] == "repo":
                 repo_field = field
