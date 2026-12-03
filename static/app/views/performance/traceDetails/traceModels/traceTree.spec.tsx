@@ -586,7 +586,12 @@ describe('TraceTree', () => {
         {
           ...traceOptions,
           webVitalMetrics: [
-            {span_id: 'eap-span-1', 'metric.name': 'browser.web_vital.lcp', value: 200},
+            {
+              span_id: 'eap-span-1',
+              'sentry.span_id': '',
+              'metric.name': 'browser.web_vital.lcp',
+              value: 200,
+            },
           ],
         }
       );

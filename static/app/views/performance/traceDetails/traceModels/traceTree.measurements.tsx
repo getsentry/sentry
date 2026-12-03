@@ -210,7 +210,7 @@ export function collectWebVitalMetrics(
   const seen = new Set<string>();
   for (const row of rows) {
     const spanId =
-      row[TraceMetricKnownFieldKey.OLD_SPAN_ID] ?? row[TraceMetricKnownFieldKey.SPAN_ID];
+      row[TraceMetricKnownFieldKey.OLD_SPAN_ID] || row[TraceMetricKnownFieldKey.SPAN_ID];
     const node = (spanId && nodes.get(spanId)) || traceNode;
     const vital = ORDER.find(
       v => webVitalMetricName(v) === row[TraceMetricKnownFieldKey.METRIC_NAME]
