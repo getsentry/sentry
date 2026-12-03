@@ -1,7 +1,14 @@
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from sentry.seer.agent.client_models import RepoPRState, SeerRunState
+from sentry.seer.agent.client_models import (
+    AgentFilePatch,
+    FilePatch,
+    MemoryBlock,
+    Message,
+    RepoPRState,
+    SeerRunState,
+)
 from sentry.seer.autofix.pr_iteration.cap_exhausted import (
     CAP_EXHAUSTED_EXTRA,
     assign_user_for_exhausted_cap,
@@ -11,6 +18,7 @@ from sentry.seer.autofix.pr_iteration.check_suites import (
     GithubCheckSuiteEvent,
 )
 from sentry.seer.autofix.pr_iteration.constants import CAP_ASSIGN_FLAG
+from sentry.seer.autofix.pr_iteration.out_of_credits import StrandedAction, mark_out_of_credits
 from sentry.seer.autofix.pr_iteration.pause import PauseReason, pause_pr_iteration
 from sentry.seer.models.run import SeerRun
 from sentry.testutils.cases import TestCase
@@ -54,6 +62,20 @@ def _pull_request_result(
     }
 
 
+def _unpushed_block() -> MemoryBlock:
+    return MemoryBlock(
+        id="iter0",
+        message=Message(role="assistant"),
+        timestamp="2024-01-01T00:00:00Z",
+        merged_file_patches=[
+            AgentFilePatch(
+                repo_name=REPO_NAME,
+                patch=FilePatch(path="src/foo.py", type="M", added=1, removed=0),
+            )
+        ],
+    )
+
+
 @patch(f"{CAP_EXHAUSTED_PATH}.automated_streak_cap_reached", return_value=True)
 class AssignUserForExhaustedCapTest(TestCase):
     def setUp(self) -> None:
@@ -65,10 +87,12 @@ class AssignUserForExhaustedCapTest(TestCase):
             organization=self.organization, seer_run_state_id=RUN_ID, user_id=self.user.id
         )
 
-    def _resolved(self, *, commit_sha: str = HEAD_SHA) -> CheckSuiteAutofixRun:
+    def _resolved(
+        self, *, commit_sha: str = HEAD_SHA, blocks: list[MemoryBlock] | None = None
+    ) -> CheckSuiteAutofixRun:
         run_state = SeerRunState(
             run_id=RUN_ID,
-            blocks=[],
+            blocks=blocks or [],
             status="completed",
             updated_at="2024-01-01T00:00:00Z",
             repo_pr_states={
@@ -135,6 +159,33 @@ class AssignUserForExhaustedCapTest(TestCase):
         with self.feature(FLAG):
             assign_user_for_exhausted_cap(_event(), self._resolved(commit_sha="newer-sha"))
 
+        mock_actions.update_issue.assert_not_called()
+        mock_actions.create_pull_request_comment.assert_not_called()
+        assert self._marker() is None
+
+    @patch(f"{CAP_EXHAUSTED_PATH}.scm_actions")
+    @patch("sentry.scm.factory.new", return_value=MagicMock())
+    @patch(f"{CAP_EXHAUSTED_PATH}.get_github_username_for_user", return_value="octocat")
+    @patch(f"{CAP_EXHAUSTED_PATH}.GetPullRequestProtocol", object)
+    @patch(f"{CAP_EXHAUSTED_PATH}.UpdateIssueProtocol", object)
+    @patch(f"{CAP_EXHAUSTED_PATH}.CreatePullRequestCommentProtocol", object)
+    def test_skips_when_stranded_action_unpushed(
+        self,
+        _mock_username: MagicMock,
+        _mock_scm: MagicMock,
+        mock_actions: MagicMock,
+        _mock_cap: MagicMock,
+    ) -> None:
+        # The CI ran before Seer's latest fix, which credits left unpushed.
+        mock_actions.get_pull_request.return_value = _pull_request_result()
+        mark_out_of_credits(
+            run_id=RUN_ID, organization_id=self.organization.id, stranded_action=StrandedAction.PUSH
+        )
+
+        with self.feature(FLAG):
+            assign_user_for_exhausted_cap(_event(), self._resolved(blocks=[_unpushed_block()]))
+
+        mock_actions.get_pull_request.assert_not_called()
         mock_actions.update_issue.assert_not_called()
         mock_actions.create_pull_request_comment.assert_not_called()
         assert self._marker() is None

@@ -30,6 +30,7 @@ from sentry.seer.autofix.pr_iteration.feedback import (
     automated_streak_cap_reached,
     total_iteration_cap_reached,
 )
+from sentry.seer.autofix.pr_iteration.out_of_credits import has_stranded_action
 from sentry.seer.autofix.pr_iteration.pause import is_pr_iteration_paused, record_pause_blocked
 from sentry.seer.autofix.pr_iteration.run_markers import get_run_marker, record_run_marker
 from sentry.seer.models.run import SeerRun
@@ -139,6 +140,14 @@ def assign_user_for_exhausted_cap(
     if not head_match.matched or not head_match.head_sha or not head_match.repo_name:
         # A failure on an older commit says nothing about the current head.
         _skip("stale_head", {**log_extra, "head_sha": head_match.head_sha})
+        return
+
+    _, synced = resolved.run_state.has_code_changes()
+    if not synced and has_stranded_action(
+        run_id=resolved.run_state.run_id, organization_id=organization_id
+    ):
+        # Seer's latest fix isn't pushed yet, so this CI didn't test it.
+        _skip("stranded_action", log_extra)
         return
 
     if is_pr_iteration_paused(run_id=resolved.run_state.run_id, organization_id=organization_id):
