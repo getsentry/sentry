@@ -189,6 +189,14 @@ def will_hand_off_to_coding_agent(
     )
 
 
+def single_run_writes_code(group: Group, requested: AutofixStoppingPoint | None) -> bool:
+    return (
+        single_run_stopping_point(group.project, requested) in _CODING_STOPPING_POINTS
+        and not will_hand_off_to_coding_agent(group, requested)
+        and _org_allows_coding(group)
+    )
+
+
 def _org_allows_coding(group: Group) -> bool:
     return bool(
         group.organization.get_option(
@@ -411,9 +419,7 @@ def trigger_autofix_feature(
         # Only automated runs, which pass the project's stopping point, hand off to the coding
         # agent. A manual run names none, so Seer writes the fix and follows the project's Open PRs.
         hand_off = will_hand_off_to_coding_agent(group, args.stopping_point)
-        enable_coding = (
-            stopping_point in _CODING_STOPPING_POINTS and not hand_off and _org_allows_coding(group)
-        )
+        enable_coding = single_run_writes_code(group, args.stopping_point)
     else:
         hand_off = False
         enable_coding = args.step in (AutofixStep.CODE_CHANGES, AutofixStep.PR_ITERATION)
