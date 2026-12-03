@@ -597,7 +597,6 @@ describe('provisionSubscriptionAction', () => {
         lineItems: [
           {
             uid: errorsUid,
-            dataCategory: DataCategory.ERRORS,
             name: 'Error',
             plural: 'Errors',
             unit: 'count',
@@ -605,7 +604,6 @@ describe('provisionSubscriptionAction', () => {
           },
           {
             uid: seerCreditsUid,
-            dataCategory: null,
             name: 'Seer Credit',
             plural: 'Seer Credits',
             unit: 'credits',
@@ -664,8 +662,6 @@ describe('provisionSubscriptionAction', () => {
           data: expect.objectContaining({
             plan: planId,
             customPrice: 400000,
-            reservedErrors: 500000,
-            customPriceErrors: 100000,
             lineItems: [
               {uid: errorsUid, reserved: 500000, customPrice: 100000},
               {uid: seerCreditsUid, reserved: 20000, customPrice: 300000},
@@ -674,6 +670,9 @@ describe('provisionSubscriptionAction', () => {
         })
       );
     });
+    const [, {data}] = updateMock.mock.calls[0];
+    expect(data).not.toHaveProperty('reservedErrors');
+    expect(data).not.toHaveProperty('customPriceErrors');
   }, 15_000);
 
   it('select am enterprise enables custom prices', async () => {

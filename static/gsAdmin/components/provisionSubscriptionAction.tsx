@@ -324,6 +324,12 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
     return upperFirst(categoryString);
   };
 
+  /**
+   * Billing platform plans are reserved and priced by line item uid rather than
+   * by data category.
+   */
+  usesLineItems = (plan: Plan | undefined) => (plan?.lineItems?.length ?? 0) > 0;
+
   getLineItemValues = (uid: string): LineItemValues =>
     this.state.data.lineItems?.[uid] ?? {};
 
@@ -515,6 +521,18 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
       }
     });
 
+    const usesLineItems = this.usesLineItems(
+      this.state.provisionablePlans[postData.plan]
+    );
+    if (usesLineItems) {
+      allCategories.forEach(category => {
+        const categorySuffix = this.capitalizeForApiName(category);
+        delete postData[`reserved${categorySuffix}`];
+        delete postData[`customPrice${categorySuffix}`];
+        delete postData[`reservedCpe${categorySuffix}`];
+      });
+    }
+
     // remove PAYG fields if the plan is not invoiced
     if (postData.type !== 'invoiced') {
       delete postData.onDemandInvoicedManual;
@@ -573,32 +591,9 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
       }
     });
 
-    // The billing platform reads every line item by uid, while the legacy shadow
-    // write reads the category fields, so line items with a data category repeat
-    // their category's values. An untouched reserved field for a line item without
-    // a data category shows the package's default.
-    const planLineItems = this.state.provisionablePlans[postData.plan]?.lineItems ?? [];
-    const categoryLineItems = planLineItems.flatMap(lineItem => {
-      if (!lineItem.dataCategory) {
-        return [];
-      }
-      const suffix = this.capitalizeForApiName(lineItem.dataCategory);
-      const reserved = postData[`reserved${suffix}`];
-      const customPrice = postData[`customPrice${suffix}`];
-      if (typeof reserved !== 'number') {
-        return [];
-      }
-      return [
-        {
-          uid: lineItem.uid,
-          reserved,
-          customPrice: typeof customPrice === 'number' ? customPrice : undefined,
-        },
-      ];
-    });
-    const otherLineItems = planLineItems
-      .filter(lineItem => !lineItem.dataCategory)
-      .map(lineItem => {
+    // An untouched reserved field shows the package's default.
+    const lineItems = (this.state.provisionablePlans[postData.plan]?.lineItems ?? []).map(
+      lineItem => {
         const {reserved, customPrice} = this.getLineItemValues(lineItem.uid);
         return {
           uid: lineItem.uid,
@@ -608,8 +603,8 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
               ? toCents(customPrice)
               : undefined,
         };
-      });
-    const lineItems = [...categoryLineItems, ...otherLineItems];
+      }
+    );
     if (lineItems.length > 0) {
       postData.lineItems = lineItems;
     } else {
@@ -618,8 +613,7 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
 
     if (postData.customPrice) {
       // For AM only: If customPrice is set, ensure that it is equal to sum of SKU prices
-      // Prices of line items with a data category are already in its category field.
-      const lineItemPriceSum = otherLineItems.reduce(
+      const lineItemPriceSum = lineItems.reduce(
         (acc, lineItem) => acc + (lineItem.customPrice ?? 0),
         0
       );
@@ -673,7 +667,7 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
     }
 
     postData.reservedBudgets = [];
-    if (this.hasCompleteSeerBudget()) {
+    if (!usesLineItems && this.hasCompleteSeerBudget()) {
       postData.reservedBudgets.push({
         categories: [DataCategory.SEER_AUTOFIX, DataCategory.SEER_SCANNER],
         budget: postData.seerBudget,
@@ -701,6 +695,7 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
     const hasCustomSkuPrices = Boolean(data.plan);
     const hasCustomPrice = hasCustomSkuPrices || !!data.managed; // Refers to ACV
     const selectedPlan = this.state.provisionablePlans[data.plan];
+    const usesLineItems = this.usesLineItems(selectedPlan);
 
     if (this.state.isLoading) {
       return <LoadingIndicator />;
@@ -951,36 +946,38 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
                       );
                       return (
                         <Fragment key={categoryInfo.plural}>
-                          <FormFieldWrapper
-                            label={`Reserved ${titleName}${suffix}`}
-                            name={`reserved${capitalizedApiName}`}
-                          >
-                            <Input
-                              id={`id-reserved${capitalizedApiName}`}
-                              type="number"
+                          {!usesLineItems && (
+                            <FormFieldWrapper
+                              label={`Reserved ${titleName}${suffix}`}
                               name={`reserved${capitalizedApiName}`}
-                              required
-                              disabled={
-                                Number(
-                                  this.state.data[`reservedCpe${capitalizedApiName}`]
-                                ) > 0
-                              }
-                              value={
-                                this.state.data[`reserved${capitalizedApiName}`] ?? ''
-                              }
-                              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                                this.setState(state => ({
-                                  ...state,
-                                  data: {
-                                    ...state.data,
-                                    [`reserved${capitalizedApiName}`]: e.target.value
-                                      ? Number(e.target.value)
-                                      : '',
-                                  },
-                                }))
-                              }
-                            />
-                          </FormFieldWrapper>
+                            >
+                              <Input
+                                id={`id-reserved${capitalizedApiName}`}
+                                type="number"
+                                name={`reserved${capitalizedApiName}`}
+                                required
+                                disabled={
+                                  Number(
+                                    this.state.data[`reservedCpe${capitalizedApiName}`]
+                                  ) > 0
+                                }
+                                value={
+                                  this.state.data[`reserved${capitalizedApiName}`] ?? ''
+                                }
+                                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                                  this.setState(state => ({
+                                    ...state,
+                                    data: {
+                                      ...state.data,
+                                      [`reserved${capitalizedApiName}`]: e.target.value
+                                        ? Number(e.target.value)
+                                        : '',
+                                    },
+                                  }))
+                                }
+                              />
+                            </FormFieldWrapper>
+                          )}
                           <SoftCapTypeField
                             capitalizedApiName={capitalizedApiName}
                             titleName={titleName}
@@ -988,7 +985,7 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
                             value={this.state.data[`softCapType${capitalizedApiName}`]}
                             onChange={this.handleSoftCapTypeChange}
                           />
-                          {this.isReservedBudgetCategory(category) && (
+                          {!usesLineItems && this.isReservedBudgetCategory(category) && (
                             <FormFieldWrapper
                               label={`Reserved Cost-Per-Event ${titleName}`}
                               name={`reservedCpe${capitalizedApiName}`}
@@ -1106,32 +1103,30 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
                         </Fragment>
                       );
                     })}
-                    {selectedPlan.lineItems
-                      ?.filter(lineItem => !lineItem.dataCategory)
-                      .map(lineItem => (
-                        <FormFieldWrapper
-                          key={lineItem.uid}
-                          label={`Reserved ${lineItem.plural}`}
+                    {selectedPlan.lineItems?.map(lineItem => (
+                      <FormFieldWrapper
+                        key={lineItem.uid}
+                        label={`Reserved ${lineItem.plural}`}
+                        name={`lineItemReserved-${lineItem.uid}`}
+                      >
+                        <Input
+                          id={`id-lineItemReserved-${lineItem.uid}`}
+                          type="number"
                           name={`lineItemReserved-${lineItem.uid}`}
-                        >
-                          <Input
-                            id={`id-lineItemReserved-${lineItem.uid}`}
-                            type="number"
-                            name={`lineItemReserved-${lineItem.uid}`}
-                            required
-                            value={
-                              this.getLineItemValues(lineItem.uid).reserved ??
-                              lineItem.defaultReserved
-                            }
-                            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                              this.handleLineItemChange(lineItem.uid, {
-                                reserved: e.target.value ? Number(e.target.value) : '',
-                              })
-                            }
-                          />
-                        </FormFieldWrapper>
-                      ))}
-                    {this.isSettingSeerBudget() && (
+                          required
+                          value={
+                            this.getLineItemValues(lineItem.uid).reserved ??
+                            lineItem.defaultReserved
+                          }
+                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                            this.handleLineItemChange(lineItem.uid, {
+                              reserved: e.target.value ? Number(e.target.value) : '',
+                            })
+                          }
+                        />
+                      </FormFieldWrapper>
+                    ))}
+                    {!usesLineItems && this.isSettingSeerBudget() && (
                       <FormFieldWrapper
                         label="Seer Budget"
                         name="seerBudget"
@@ -1168,93 +1163,92 @@ class ProvisionSubscriptionModal extends Component<ModalProps, ModalState> {
                 <SectionHeaderDescription>
                   Annual prices for reserved volumes, in whole dollars.
                 </SectionHeaderDescription>
-                {selectedPlan?.categories.map(category => {
-                  const categoryInfo = getCategoryInfoFromPlural(category);
-                  if (!categoryInfo) {
-                    return null;
-                  }
-                  const titleName = getPlanCategoryName({
-                    plan: selectedPlan,
-                    category,
-                    title: true,
-                  });
-                  const settingReservedBudget = this.isSettingReservedBudget(category);
-                  const isDisabled =
-                    settingReservedBudget && category === DataCategory.SEER_SCANNER;
-                  const priceSuffix =
-                    settingReservedBudget && category === DataCategory.SEER_AUTOFIX
-                      ? ` (${toTitleCase(
-                          Object.values(
-                            selectedPlan?.availableReservedBudgetTypes ?? {}
-                          ).find(budgetInfo =>
-                            budgetInfo.dataCategories.includes(category)
-                          )?.productName ?? ''
-                        )} ARR)`
-                      : '';
-                  const capitalizedApiName = this.capitalizeForApiName(
-                    categoryInfo.plural
-                  );
-                  return (
-                    <FormFieldWrapper
-                      key={`customPrice${capitalizedApiName}`}
-                      label={`Price for ${titleName}${priceSuffix}`}
-                      name={`customPrice${capitalizedApiName}`}
-                    >
-                      <DollarsContainer>
-                        <span className="dollar-sign">$</span>
-                        <Input
-                          id={`id-customPrice${capitalizedApiName}`}
-                          type="number"
-                          name={`customPrice${capitalizedApiName}`}
-                          disabled={!hasCustomSkuPrices || isDisabled}
-                          required={hasCustomSkuPrices}
-                          value={
-                            isDisabled
-                              ? 0
-                              : (data[`customPrice${capitalizedApiName}`] ?? '')
-                          }
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                            this.setState(state => ({
-                              ...state,
-                              data: {
-                                ...state.data,
-                                [`customPrice${capitalizedApiName}`]: e.target.value
-                                  ? Number(e.target.value)
-                                  : '',
-                              },
-                            }))
-                          }
-                        />
-                      </DollarsContainer>
-                    </FormFieldWrapper>
-                  );
-                })}
-                {selectedPlan?.lineItems
-                  ?.filter(lineItem => !lineItem.dataCategory)
-                  .map(lineItem => (
-                    <FormFieldWrapper
-                      key={lineItem.uid}
-                      label={`Price for ${lineItem.plural}`}
-                      name={`lineItemCustomPrice-${lineItem.uid}`}
-                    >
-                      <DollarsContainer>
-                        <span className="dollar-sign">$</span>
-                        <Input
-                          id={`id-lineItemCustomPrice-${lineItem.uid}`}
-                          type="number"
-                          name={`lineItemCustomPrice-${lineItem.uid}`}
-                          disabled={!hasCustomSkuPrices}
-                          required={hasCustomSkuPrices}
-                          value={this.getLineItemValues(lineItem.uid).customPrice ?? ''}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                            this.handleLineItemChange(lineItem.uid, {
-                              customPrice: e.target.value ? Number(e.target.value) : '',
-                            })
-                          }
-                        />
-                      </DollarsContainer>
-                    </FormFieldWrapper>
-                  ))}
+                {!usesLineItems &&
+                  selectedPlan?.categories.map(category => {
+                    const categoryInfo = getCategoryInfoFromPlural(category);
+                    if (!categoryInfo) {
+                      return null;
+                    }
+                    const titleName = getPlanCategoryName({
+                      plan: selectedPlan,
+                      category,
+                      title: true,
+                    });
+                    const settingReservedBudget = this.isSettingReservedBudget(category);
+                    const isDisabled =
+                      settingReservedBudget && category === DataCategory.SEER_SCANNER;
+                    const priceSuffix =
+                      settingReservedBudget && category === DataCategory.SEER_AUTOFIX
+                        ? ` (${toTitleCase(
+                            Object.values(
+                              selectedPlan?.availableReservedBudgetTypes ?? {}
+                            ).find(budgetInfo =>
+                              budgetInfo.dataCategories.includes(category)
+                            )?.productName ?? ''
+                          )} ARR)`
+                        : '';
+                    const capitalizedApiName = this.capitalizeForApiName(
+                      categoryInfo.plural
+                    );
+                    return (
+                      <FormFieldWrapper
+                        key={`customPrice${capitalizedApiName}`}
+                        label={`Price for ${titleName}${priceSuffix}`}
+                        name={`customPrice${capitalizedApiName}`}
+                      >
+                        <DollarsContainer>
+                          <span className="dollar-sign">$</span>
+                          <Input
+                            id={`id-customPrice${capitalizedApiName}`}
+                            type="number"
+                            name={`customPrice${capitalizedApiName}`}
+                            disabled={!hasCustomSkuPrices || isDisabled}
+                            required={hasCustomSkuPrices}
+                            value={
+                              isDisabled
+                                ? 0
+                                : (data[`customPrice${capitalizedApiName}`] ?? '')
+                            }
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                              this.setState(state => ({
+                                ...state,
+                                data: {
+                                  ...state.data,
+                                  [`customPrice${capitalizedApiName}`]: e.target.value
+                                    ? Number(e.target.value)
+                                    : '',
+                                },
+                              }))
+                            }
+                          />
+                        </DollarsContainer>
+                      </FormFieldWrapper>
+                    );
+                  })}
+                {selectedPlan?.lineItems?.map(lineItem => (
+                  <FormFieldWrapper
+                    key={lineItem.uid}
+                    label={`Price for ${lineItem.plural}`}
+                    name={`lineItemCustomPrice-${lineItem.uid}`}
+                  >
+                    <DollarsContainer>
+                      <span className="dollar-sign">$</span>
+                      <Input
+                        id={`id-lineItemCustomPrice-${lineItem.uid}`}
+                        type="number"
+                        name={`lineItemCustomPrice-${lineItem.uid}`}
+                        disabled={!hasCustomSkuPrices}
+                        required={hasCustomSkuPrices}
+                        value={this.getLineItemValues(lineItem.uid).customPrice ?? ''}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                          this.handleLineItemChange(lineItem.uid, {
+                            customPrice: e.target.value ? Number(e.target.value) : '',
+                          })
+                        }
+                      />
+                    </DollarsContainer>
+                  </FormFieldWrapper>
+                ))}
                 <FormFieldWrapper label="Price for PCSS" name="customPricePcss">
                   <DollarsContainer>
                     <span className="dollar-sign">$</span>
