@@ -54,7 +54,7 @@ class Workflow(CreatorReferenceModel, DefaultFieldsModel, OwnerModel, JSONConfig
     Workflows are triggered by other systems. For example, alert workflows are triggered
     after detectors have been processed.
 
-    Not every workflow is user-facing. The `type` field says what the workflow is for, and a
+    Not every workflow is user-facing. The `type` field says what the workflow is for, and
     the `workflow_settings_registry` indicates the API availability for that type.
     """
 
