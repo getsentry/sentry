@@ -54,7 +54,7 @@ from sentry.grouping.enhancer.exceptions import InvalidEnhancerConfig
 from sentry.grouping.fingerprinting import FingerprintingConfig
 from sentry.grouping.fingerprinting.exceptions import InvalidFingerprintingConfig
 from sentry.ingest.inbound_filters import FilterTypes
-from sentry.ingest.legacy_filter_lists import clean_lines, set_list
+from sentry.ingest.legacy_filter_lists import clean_lines, get_lines, set_list
 from sentry.issues.highlights import HighlightContextField
 from sentry.lang.native.sources import (
     InvalidSourcesError,
@@ -74,8 +74,19 @@ from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
 from sentry.seer.similarity.utils import project_uses_seer_similarity
 from sentry.tasks.seer.delete_seer_grouping_records import call_seer_delete_project_grouping_records
 from sentry.tempest.utils import has_tempest_access
+from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
+
+# The legacy filter lists the project details API writes under `filters:*` options, each
+# with the ingestion feature its organization needs on top of
+# `projects:custom-inbound-filters`.
+_LEGACY_FILTER_LIST_INGESTION_FEATURES: dict[str, str | None] = {
+    FilterTypes.RELEASES: None,
+    FilterTypes.ERROR_MESSAGES: None,
+    FilterTypes.LOG_MESSAGES: "organizations:ourlogs-ingestion",
+    FilterTypes.TRACE_METRIC_NAMES: "organizations:tracemetrics-ingestion",
+}
 
 
 #: Maximum total number of characters in sensitiveFields.
@@ -1320,62 +1331,37 @@ class ProjectDetailsEndpoint(ProjectEndpoint):
                     "sentry:blacklisted_ips",
                     clean_newline_inputs(options["filters:blacklisted_ips"]),
                 )
-            if f"filters:{FilterTypes.RELEASES}" in options:
-                if features.has("projects:custom-inbound-filters", project, actor=request.user):
-                    set_list(
-                        project,
-                        FilterTypes.RELEASES,
-                        clean_lines(
-                            FilterTypes.RELEASES,
-                            options[f"filters:{FilterTypes.RELEASES}"].split("\n"),
-                        ),
-                    )
-                else:
-                    return Response({"detail": "You do not have that feature enabled"}, status=400)
-            if f"filters:{FilterTypes.ERROR_MESSAGES}" in options:
-                if features.has("projects:custom-inbound-filters", project, actor=request.user):
-                    set_list(
-                        project,
-                        FilterTypes.ERROR_MESSAGES,
-                        clean_lines(
-                            FilterTypes.ERROR_MESSAGES,
-                            options[f"filters:{FilterTypes.ERROR_MESSAGES}"].split("\n"),
-                        ),
-                    )
-                else:
-                    return Response({"detail": "You do not have that feature enabled"}, status=400)
-            if f"filters:{FilterTypes.LOG_MESSAGES}" in options:
-                if features.has(
+            for filter_type, ingestion_feature in _LEGACY_FILTER_LIST_INGESTION_FEATURES.items():
+                option_key = f"filters:{filter_type}"
+                if option_key not in options:
+                    continue
+                if not features.has(
                     "projects:custom-inbound-filters", project, actor=request.user
-                ) and features.has(
-                    "organizations:ourlogs-ingestion", project.organization, actor=request.user
-                ):
-                    set_list(
-                        project,
-                        FilterTypes.LOG_MESSAGES,
-                        clean_lines(
-                            FilterTypes.LOG_MESSAGES,
-                            options[f"filters:{FilterTypes.LOG_MESSAGES}"].split("\n"),
-                        ),
+                ) or (
+                    ingestion_feature
+                    and not features.has(
+                        ingestion_feature, project.organization, actor=request.user
                     )
-                else:
-                    return Response({"detail": "You do not have that feature enabled"}, status=400)
-            if f"filters:{FilterTypes.TRACE_METRIC_NAMES}" in options:
-                if features.has(
-                    "projects:custom-inbound-filters", project, actor=request.user
-                ) and features.has(
-                    "organizations:tracemetrics-ingestion", project.organization, actor=request.user
                 ):
-                    set_list(
-                        project,
-                        FilterTypes.TRACE_METRIC_NAMES,
-                        clean_lines(
-                            FilterTypes.TRACE_METRIC_NAMES,
-                            options[f"filters:{FilterTypes.TRACE_METRIC_NAMES}"].split("\n"),
-                        ),
-                    )
-                else:
                     return Response({"detail": "You do not have that feature enabled"}, status=400)
+                filter_lines = clean_lines(filter_type, options[option_key].split("\n"))
+                # The settings form sends every list on each save, so only a list whose
+                # lines differ counts as an update.
+                if filter_lines != get_lines(project, filter_type):
+                    metrics.incr(
+                        "project_details.legacy_filter_list.updated",
+                        tags={"filter_type": filter_type},
+                        sample_rate=1.0,
+                    )
+                    logger.info(
+                        "project_details.legacy_filter_list.updated",
+                        extra={
+                            "organization_id": project.organization_id,
+                            "project_id": project.id,
+                            "filter_type": filter_type,
+                        },
+                    )
+                set_list(project, filter_type, filter_lines)
             if "copy_from_project" in result:
                 if not project.copy_settings_from(result["copy_from_project"]):
                     return Response({"detail": "Copy project settings failed."}, status=409)

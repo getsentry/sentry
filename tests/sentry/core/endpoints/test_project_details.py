@@ -719,6 +719,24 @@ class ProjectUpdateTest(APITestCase):
             {"type": "error_message", "operator": "glob", "value": ["TypeError*", "# old"]}
         ]
 
+    @with_feature("projects:custom-inbound-filters")
+    @mock.patch("sentry.core.endpoints.project_details.metrics.incr")
+    def test_filter_list_update_is_counted_only_when_its_lines_change(
+        self, mock_incr: mock.MagicMock
+    ) -> None:
+        options = {"filters:error_messages": "TypeError*", "filters:releases": "1.*"}
+        self.get_success_response(self.org_slug, self.proj_slug, options=options)
+        self.get_success_response(
+            self.org_slug, self.proj_slug, options={**options, "filters:releases": "2.*"}
+        )
+
+        updated = [
+            call.kwargs["tags"]["filter_type"]
+            for call in mock_incr.call_args_list
+            if call.args[0] == "project_details.legacy_filter_list.updated"
+        ]
+        assert updated == ["releases", "error_messages", "releases"]
+
     def test_options(self) -> None:
         options: dict[str, Any] = {
             "sentry:resolve_age": 1,
