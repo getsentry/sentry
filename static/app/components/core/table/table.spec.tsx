@@ -14,7 +14,7 @@ it('accepts existing app sort destinations', () => {
 
 it('navigates through the app router when a sort link is clicked', async () => {
   const {router} = render(
-    <Table>
+    <Table columns={[{key: 'duration'}]}>
       <Table.Head>
         <Table.Row>
           <Table.HeadCell to="/sorted/">Duration</Table.HeadCell>

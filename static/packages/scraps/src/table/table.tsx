@@ -133,14 +133,18 @@ export function useTableElement() {
   return useTableContext()?.tableRef ?? DETACHED_TABLE_REF;
 }
 
-const EMPTY_COLUMNS: TableColumnConfig[] = [];
-
 export interface TableProps extends Omit<
   HTMLAttributes<HTMLTableElement>,
   'children' | 'onResize'
 > {
   children: ReactNode;
-  columns?: TableColumnConfig[];
+  /**
+   * The table's column tracks, in the order rows render their cells. Without
+   * an entry per column the grid has no tracks and every cell stacks into a
+   * single column. Pass an empty array only when `style` supplies
+   * `gridTemplateColumns` itself.
+   */
+  columns: TableColumnConfig[];
   flexibleLastColumn?: boolean;
   minimumColumnWidth?: number;
   onColumnResize?: (index: number, width: number) => void;
@@ -150,7 +154,7 @@ export interface TableProps extends Omit<
 
 export function Table({
   children,
-  columns = EMPTY_COLUMNS,
+  columns,
   flexibleLastColumn = true,
   minimumColumnWidth = COL_WIDTH_MINIMUM,
   onColumnResize,

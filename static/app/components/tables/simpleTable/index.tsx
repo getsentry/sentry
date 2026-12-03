@@ -98,7 +98,7 @@ export function SimpleTable({
   ...props
 }: TableProps) {
   // Most tables have fixed layouts, so their columns resize only when they opt in.
-  const resolvedColumns = columns?.map(column => ({resizable: false, ...column}));
+  const resolvedColumns = (columns ?? []).map(column => ({resizable: false, ...column}));
 
   return (
     <StyledTable columns={resolvedColumns} density={density} {...props}>
