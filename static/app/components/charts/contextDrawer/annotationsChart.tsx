@@ -14,7 +14,6 @@ import type {
   AnnotationCategory,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {t, tn} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
@@ -29,6 +28,7 @@ import type {AnnotationCategoryColors} from './annotationCategoryColors';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
+const HOVER_AREA_NAME = 'hover';
 
 export const ANNOTATION_FOCUS_PARSERS = {
   contextStart: parseAsInteger,
@@ -57,6 +57,19 @@ export function clipFocus(
   return start < end ? {start, end} : null;
 }
 
+export function getAnnotationBucket(
+  time: number,
+  interval: number,
+  timeRange: TimeRange
+): number {
+  const bounds = bucketedRange(interval, timeRange);
+  return clamp(
+    Math.floor(time / interval) * interval,
+    bounds.start,
+    bounds.end - interval
+  );
+}
+
 export function annotationsToSeries(
   items: readonly AnnotationItem[],
   interval: number,
@@ -66,13 +79,12 @@ export function annotationsToSeries(
     return {};
   }
 
-  const bucketOf = (time: number) => Math.floor(time / interval) * interval;
   const bounds = bucketedRange(interval, timeRange);
   const firstTimestamp = bounds.start;
   const lastTimestamp = bounds.end - interval;
   const countByCategoryAndTimestamp = new Map<AnnotationCategory, Map<number, number>>();
   for (const item of items) {
-    const timestamp = clamp(bucketOf(item.start), firstTimestamp, lastTimestamp);
+    const timestamp = getAnnotationBucket(item.start, interval, timeRange);
 
     const countByTimestamp =
       countByCategoryAndTimestamp.get(item.category) ?? new Map<number, number>();
@@ -109,20 +121,26 @@ export function annotationsToSeries(
 
 interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
+  hoveredBucket: number | null;
   interval: string;
   items: readonly AnnotationItem[];
+  timeRange: TimeRange;
 }
 
-export function AnnotationsChart({items, colors, interval}: AnnotationsChartProps) {
+export function AnnotationsChart({
+  items,
+  colors,
+  interval,
+  timeRange,
+  hoveredBucket,
+}: AnnotationsChartProps) {
   const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
-  const {since, until} = usePageFilterDates();
-  const rangeStart = since.getTime();
-  const rangeEnd = until.getTime();
+  const {start: rangeStart, end: rangeEnd} = timeRange;
+  const intervalMs = intervalToMilliseconds(interval);
 
   const plottables = useMemo((): Plottable[] => {
-    const intervalMs = intervalToMilliseconds(interval);
-    const timeRange = {start: rangeStart, end: rangeEnd};
-    const series = annotationsToSeries(items, intervalMs, timeRange);
+    const range = {start: rangeStart, end: rangeEnd};
+    const series = annotationsToSeries(items, intervalMs, range);
 
     const bars = annotationCategoriesIn(items).map(
       category =>
@@ -134,21 +152,43 @@ export function AnnotationsChart({items, colors, interval}: AnnotationsChartProp
           alias: ANNOTATION_CATEGORIES[category].label,
         })
     );
+    if (bars.length === 0) {
+      return bars;
+    }
+
+    const areas: FocusArea[] = [];
     const focus =
-      defined(contextStart) && defined(contextEnd) && bars.length > 0
-        ? clipFocus({start: contextStart, end: contextEnd}, intervalMs, timeRange)
+      defined(contextStart) && defined(contextEnd)
+        ? clipFocus({start: contextStart, end: contextEnd}, intervalMs, range)
         : null;
-    return focus
-      ? [
-          ...bars,
-          new FocusArea(focus, {
-            name: FOCUS_AREA_NAME,
-            dataType: 'integer',
-            barInterval: intervalMs,
-          }),
-        ]
-      : bars;
-  }, [items, colors, interval, contextStart, contextEnd, rangeStart, rangeEnd]);
+    if (focus) {
+      areas.push(
+        new FocusArea(focus, {
+          name: FOCUS_AREA_NAME,
+          dataType: 'integer',
+          barInterval: intervalMs,
+        })
+      );
+    }
+    if (defined(hoveredBucket)) {
+      areas.push(
+        new FocusArea(
+          {start: hoveredBucket, end: hoveredBucket + intervalMs},
+          {name: HOVER_AREA_NAME, dataType: 'integer', barInterval: intervalMs}
+        )
+      );
+    }
+    return [...bars, ...areas];
+  }, [
+    items,
+    colors,
+    intervalMs,
+    contextStart,
+    contextEnd,
+    hoveredBucket,
+    rangeStart,
+    rangeEnd,
+  ]);
 
   return (
     <Stack gap="md">

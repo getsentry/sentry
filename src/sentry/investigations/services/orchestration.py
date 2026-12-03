@@ -854,12 +854,33 @@ def start_investigation(
             filters=filters,
             use_workflow=use_workflow,
         )
-    if use_workflow:
-        raise NotebookValidationError({"source": "Version 2 requires a metric open period."})
     _require_accessible_projects(project_ids, accessible_project_ids)
+    actor = creator()
+    if use_workflow:
+        prompt = source.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise NotebookValidationError(
+                {"source": {"prompt": "Provide an investigation question."}}
+            )
+        _validate_creation_actor(organization=organization, creator=actor, project_ids=project_ids)
+        notebook = create_notebook(
+            organization=organization,
+            created_by_id=actor.id if actor.type == ActorType.USER else None,
+            created_by_service_account_id=actor.id
+            if actor.type == ActorType.SERVICE_ACCOUNT
+            else None,
+            title=title or default_notebook_title(NotebookSourceType.MANUAL),
+            source_type=NotebookSourceType.MANUAL,
+            source_key=None,
+            source=source,
+            source_revision=None,
+            filters=filters,
+            project_ids=project_ids,
+        )
+        return notebook, True
     investigation, _ = create_agentic_manual_investigation(
         organization=organization,
-        creator=creator(),
+        creator=actor,
         title=title,
         source=source,
         project_ids=project_ids,
