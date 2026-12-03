@@ -40,6 +40,8 @@ export const ALLOWED_SCOPES = [
   'event:admin',
   'event:read',
   'event:write',
+  'inbox:read',
+  'inbox:write',
   'member:admin',
   'member:invite',
   'member:read',
