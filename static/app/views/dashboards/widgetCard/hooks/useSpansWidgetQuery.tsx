@@ -448,7 +448,7 @@ export function useSpansTableQuery(
         }
       );
 
-      const baseQueryKey: ApiQueryKey = baseOptions.queryKey;
+      const baseQueryKey = baseOptions.queryKey as ApiQueryKey;
 
       // eslint-disable-next-line @tanstack/query/exhaustive-deps -- The queue schedules the request without changing its result.
       return queryOptions({

@@ -87,7 +87,7 @@ export function useDiscoverQuery({
       staleTime: 0,
     }
   );
-  const baseQueryKey: ApiQueryKey = tableOptions.queryKey;
+  const baseQueryKey = tableOptions.queryKey as ApiQueryKey;
   const res = useQuery({
     ...tableOptions,
     queryKey: [...baseQueryKey, ...additionalQueryKey] as const,

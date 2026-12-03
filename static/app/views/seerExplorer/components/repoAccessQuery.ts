@@ -54,7 +54,7 @@ export function repoAccessQueryOptions({
       staleTime: 0,
     }
   );
-  const baseKey: ApiQueryKey = options.queryKey;
+  const baseKey = options.queryKey as ApiQueryKey;
   const queryKey: ApiQueryKey = checkId ? [...baseKey, {checkId}] : baseKey;
   return {
     ...options,

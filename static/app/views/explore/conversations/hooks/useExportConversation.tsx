@@ -94,7 +94,7 @@ export function useExportConversation(
         return;
       }
 
-      const conversationQueryKey: InfiniteApiQueryKey = options.queryKey;
+      const conversationQueryKey = options.queryKey as InfiniteApiQueryKey;
       const exportQueryKey = [...conversationQueryKey, {export: true}] as const;
 
       await queryClient.cancelQueries({queryKey: exportQueryKey});
