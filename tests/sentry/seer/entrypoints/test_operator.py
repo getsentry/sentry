@@ -38,7 +38,6 @@ from sentry.seer.agent.client_models import (
     SeerRunState,
 )
 from sentry.seer.agent.model_selection import (
-    DEFAULT_CHAT_MODEL_SELECTION,
     ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
     set_last_chat_model_selection,
 )
@@ -1759,10 +1758,10 @@ class TestSeerAgentOperatorModelSelection(TestCase):
     ) -> None:
         mock_client = self._trigger(mock_client_cls)
 
-        assert (
-            mock_client.start_run.call_args.kwargs["model_selection"]
-            == DEFAULT_CHAT_MODEL_SELECTION
-        )
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "sonnet-5.5",
+            "reasoning_effort": "medium",
+        }
 
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
