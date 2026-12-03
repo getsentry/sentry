@@ -2,6 +2,7 @@ import type * as React from 'react';
 import {createPortal} from 'react-dom';
 import {type CSSObject, useTheme} from '@emotion/react';
 import type {useListBox} from '@react-aria/listbox';
+import {isFocusable} from '@react-aria/utils';
 import type {ListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
 
@@ -113,6 +114,33 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
           ? applyStyleSlot(styles, 'menuPortal', positionStyle, {})
           : positionStyle
       }
+      onMouseDown={event => {
+        const {currentTarget: menu, target} = event;
+        const focused = menu.ownerDocument.activeElement;
+        if (
+          event.button !== 0 ||
+          event.defaultPrevented ||
+          !(target instanceof Element) ||
+          !menu.contains(target) ||
+          (!controlRef.current?.contains(focused) && !menu.contains(focused))
+        ) {
+          return;
+        }
+
+        for (let element: Element | null = target; element !== menu && element;) {
+          if (
+            isFocusable(element) ||
+            (element instanceof HTMLLabelElement &&
+              element.control &&
+              isFocusable(element.control))
+          ) {
+            return;
+          }
+          element = element.parentElement;
+        }
+
+        event.preventDefault();
+      }}
       onBlur={event => {
         if (
           !event.currentTarget.contains(event.relatedTarget) &&
@@ -194,15 +222,7 @@ function EmptyMessage({
   }
 
   return (
-    <div
-      role="status"
-      css={style}
-      onMouseDown={event => {
-        if (event.target === event.currentTarget) {
-          event.preventDefault();
-        }
-      }}
-    >
+    <div role="status" css={style}>
       {message}
     </div>
   );

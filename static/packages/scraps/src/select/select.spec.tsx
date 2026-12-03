@@ -166,6 +166,54 @@ it('keeps focus and the menu open when clicking No options', async () => {
   expect(onBlur).not.toHaveBeenCalled();
 });
 
+it.each(['Fruit group', 'Footer text', 'Custom empty message'])(
+  'keeps focus in the Select when clicking %s',
+  async text => {
+    const onBlur = jest.fn();
+    render(
+      <Select
+        aria-label="Fruit"
+        options={text === 'Custom empty message' ? [] : [{label: 'Fruit group', options}]}
+        value={null}
+        onChange={jest.fn()}
+        onBlur={onBlur}
+        menuFooter={<span>Footer text</span>}
+        noOptionsMessage={() => <span>Custom empty message</span>}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    const input = screen.getByRole('combobox', {name: 'Fruit'});
+    await userEvent.click(input);
+    await userEvent.click(screen.getByText(text));
+
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(onBlur).not.toHaveBeenCalled();
+  }
+);
+
+it('allows a portaled footer button to take focus and run its action', async () => {
+  const onAction = jest.fn();
+  render(
+    <Select
+      aria-label="Fruit"
+      options={options}
+      value={null}
+      onChange={jest.fn()}
+      menuPortalTarget={document.body}
+      menuFooter={<Button onClick={onAction}>Manage fruit</Button>}
+    />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  await userEvent.click(screen.getByText('Manage fruit'));
+
+  expect(screen.getByRole('button', {name: 'Manage fruit'})).toHaveFocus();
+  expect(onAction).toHaveBeenCalledTimes(1);
+});
+
 it('renders disabled selections without an onChange handler', async () => {
   render(
     <Fragment>
