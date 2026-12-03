@@ -198,9 +198,6 @@ export type FetchLike = (
 
 /** The run of heimdall-review-trigger.yml that a workflow_run event reports. */
 interface ReviewTriggerRun {
-  head_branch: string | null;
-  // Null when the fork the PR came from has been deleted.
-  head_repository: {owner: {login: string}} | null;
   head_sha: string;
 }
 
@@ -258,9 +255,7 @@ interface ClassifierArgs {
       };
       pulls: {
         get: (params: RepoParams & {pull_number: number}) => Promise<{data: PullRequest}>;
-        list: (
-          params: RepoParams & {head: string; per_page: number; state: 'open'}
-        ) => Promise<{data: PullRequest[]}>;
+        list: unknown;
         listCommits: unknown;
         listFiles: unknown;
         listReviews: unknown;
@@ -950,14 +945,34 @@ async function unauthorizedApprovers(
 }
 
 /**
+ * The open PRs whose head is this commit, lowest number first. Walks every
+ * open PR, because nothing narrower is reliable: GitHub's `head` filter needs
+ * the fork owner's login, and a workflow_run event for a fork PR can report
+ * the base repository as the head repository instead.
+ */
+async function openPullsWithHead(
+  github: ClassifierArgs['github'],
+  {owner, repo}: RepoParams,
+  sha: string
+): Promise<PullRequest[]> {
+  const open = await github.paginate<PullRequest>(github.rest.pulls.list, {
+    owner,
+    repo,
+    state: 'open',
+    per_page: 100,
+  });
+  return open.filter(pr => pr.head.sha === sha).sort((a, b) => a.number - b.number);
+}
+
+/**
  * The workflow's entry point. Finds which PR the event is about, then
  * classifies it. Returns null when a review-triggered run has no open PR to
  * classify.
  *
  * A pull_request_target event names its PR. A workflow_run event, which
- * follows a review, only names the commit and branch the review was on, so
- * the PR is looked up from those. GitHub sets them, not the PR's workflow
- * file, so a PR can only ever cause its own re-classification.
+ * follows a review, only names the commit the review was on, so the PR is
+ * looked up from that. GitHub sets it, not the PR's workflow file, so a PR
+ * can only ever cause its own re-classification.
  */
 export async function classifyFromEvent(args: ClassifierArgs): Promise<Verdict | null> {
   const {github, context, core} = args;
@@ -965,26 +980,16 @@ export async function classifyFromEvent(args: ClassifierArgs): Promise<Verdict |
   if (context.payload.pull_request || !run) {
     return classifyPullRequest(args);
   }
-  if (!run.head_repository || !run.head_branch) {
-    core.info('The reviewed PR has no head repository or branch, skipping.');
-    return null;
-  }
-  const {owner, repo} = context.repo;
-  const {data: candidates} = await github.rest.pulls.list({
-    owner,
-    repo,
-    state: 'open',
-    head: `${run.head_repository.owner.login}:${run.head_branch}`,
-    per_page: 100,
-  });
+  const sameHead = await openPullsWithHead(github, context.repo, run.head_sha);
   // A push since the review moves the head. That push started its own run, so
   // there is nothing for this one to do.
-  const pr = candidates.find(candidate => candidate.head.sha === run.head_sha);
+  const [pr] = sameHead;
   if (!pr) {
     core.info(`No open PR has head ${run.head_sha}, skipping.`);
     return null;
   }
-  return classifyPullRequest({...args, pullNumber: pr.number});
+  // If several PRs have this head, classifying any one of them reports that.
+  return classifyPullRequest({...args, pullNumber: pr.number, sameHead});
 }
 
 export async function classifyPullRequest({
@@ -996,7 +1001,12 @@ export async function classifyPullRequest({
   model = process.env.OPENROUTER_MODEL || DEFAULT_MODEL,
   fetchImpl = fetch,
   pullNumber = context.payload.pull_request?.number,
-}: ClassifierArgs & {pullNumber?: number}): Promise<Verdict> {
+  sameHead,
+}: ClassifierArgs & {
+  pullNumber?: number;
+  // The open PRs with this PR's head commit, when the caller already has them.
+  sameHead?: PullRequest[];
+}): Promise<Verdict> {
   if (pullNumber === undefined) {
     throw new Error('heimdall-risk-classifier must run on a pull request event.');
   }
@@ -1015,6 +1025,37 @@ export async function classifyPullRequest({
     head_sha: pr.head.sha,
     status: 'in_progress',
   });
+
+  // A check run belongs to a commit, not a PR. When several open PRs have the
+  // same head commit they share this one check, but each has its own base,
+  // diff, author, and reviews, so a pass for one says nothing about the
+  // others. Fail them all rather than let the safest one speak for the rest.
+  const sharing = (
+    sameHead ?? (await openPullsWithHead(github, context.repo, pr.head.sha))
+  ).filter(other => other.number !== pr.number);
+  if (sharing.length > 0) {
+    const shared: Verdict = {
+      conclusion: 'failure',
+      title: 'Several PRs share this commit',
+    };
+    const numbers = [pr.number, ...sharing.map(other => other.number)]
+      .sort((a, b) => a - b)
+      .map(number => `#${number}`)
+      .join(', ');
+    await github.rest.checks.update({
+      owner,
+      repo,
+      check_run_id: check.id,
+      status: 'completed',
+      conclusion: shared.conclusion,
+      output: {
+        title: shared.title,
+        summary: `${numbers} have the same head commit. This check is attached to the commit, so it can't give each of them its own result, and it fails for all of them. Close all but one, or push a commit to one of them, then push or review the one that remains to run this check again.\n\n${FEEDBACK_NOTE}`,
+      },
+    });
+    core.info(`#${pr.number}: head ${pr.head.sha} is shared by ${numbers}, failing.`);
+    return shared;
+  }
 
   const files = await github.paginate<PullRequestFile>(github.rest.pulls.listFiles, {
     owner,

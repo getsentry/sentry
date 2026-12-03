@@ -539,7 +539,7 @@ interface Calls {
   listCommits: number;
   permissionChecks: string[];
   pullGets: number;
-  pullLists: string[];
+  pullLists: number;
   removeLabels: string[];
   updateComments: Array<{body: string; comment_id: number}>;
   updates: CheckUpdate[];
@@ -556,11 +556,7 @@ const FILES: PullRequestFile[] = [
 
 interface Payload {
   pull_request?: {number: number};
-  workflow_run?: {
-    head_branch: string | null;
-    head_repository: {owner: {login: string}} | null;
-    head_sha: string;
-  };
+  workflow_run?: {head_sha: string};
 }
 
 function httpError(status: number) {
@@ -593,6 +589,7 @@ function setup({
   labelExists?: boolean;
   // What the PR's head or base has become by the end of the run.
   latest?: {base?: {ref: string}; head?: {sha: string}};
+  // The repository's open PRs. The PR under test is #7.
   openPulls?: Array<{head: {sha: string}; number: number}>;
   payload?: Payload;
   // Repository permission by login. Unlisted logins have `write`, and null
@@ -613,7 +610,7 @@ function setup({
     listCommits: 0,
     permissionChecks: [],
     pullGets: 0,
-    pullLists: [],
+    pullLists: 0,
     removeLabels: [],
     updateComments: [],
     updates: [],
@@ -631,6 +628,7 @@ function setup({
     listReviews: Symbol('listReviews'),
     listComments: Symbol('listComments'),
     listCommits: Symbol('listCommits'),
+    listPulls: Symbol('listPulls'),
   };
   const github = {
     graphql: async <T>(_query: string, variables: Record<string, unknown>) => {
@@ -645,6 +643,10 @@ function setup({
       if (route === routes.listCommits) {
         calls.listCommits += 1;
         return commits as T[];
+      }
+      if (route === routes.listPulls) {
+        calls.pullLists += 1;
+        return openPulls.map(open => ({...pr, ...open})) as T[];
       }
       throw new Error('unexpected route');
     },
@@ -695,10 +697,7 @@ function setup({
           // The first read is the snapshot; later ones see any change.
           return {data: calls.pullGets === 1 ? pr : {...pr, ...latest}};
         },
-        list: async ({head}: {head: string}) => {
-          calls.pullLists.push(head);
-          return {data: openPulls.map(open => ({...pr, ...open}))};
-        },
+        list: routes.listPulls,
         listCommits: routes.listCommits,
         listFiles: routes.listFiles,
         listReviews: routes.listReviews,
@@ -1278,20 +1277,17 @@ describe('classifyPullRequest', () => {
 });
 
 describe('classifyFromEvent', () => {
-  const run = {
-    head_branch: 'feature',
-    head_repository: {owner: {login: 'forker'}},
-    head_sha: 'headsha',
-  };
+  const run = {head_sha: 'headsha'};
 
   it('classifies the PR a pull_request_target event names', async () => {
-    const {calls, args} = setup({reply: LOW});
+    const {args} = setup({reply: LOW});
 
     assert.equal((await classifyFromEvent(args))?.conclusion, 'success');
-    assert.deepEqual(calls.pullLists, []);
   });
 
-  it('finds the reviewed PR from the review run and classifies it', async () => {
+  it('finds the reviewed PR by its head commit and classifies it', async () => {
+    // Nothing but the commit identifies the PR: for a fork PR, GitHub can
+    // report the base repository as the review run's head repository.
     const {calls, args} = setup({
       reply: HIGH,
       payload: {workflow_run: run},
@@ -1305,9 +1301,9 @@ describe('classifyFromEvent', () => {
     const verdict = await classifyFromEvent(args);
 
     assert.equal(verdict?.conclusion, 'success');
-    // A fork's branch is looked up under the fork's owner.
-    assert.deepEqual(calls.pullLists, ['forker:feature']);
     assert.equal(calls.creates[0]!.head_sha, 'headsha');
+    // The open PRs are listed once, not again to look for a shared head.
+    assert.equal(calls.pullLists, 1);
   });
 
   it('does nothing when no open PR has the reviewed commit as its head', async () => {
@@ -1323,14 +1319,57 @@ describe('classifyFromEvent', () => {
     assert.match(infos[0]!, /No open PR has head headsha/);
   });
 
-  it('does nothing when the fork the PR came from is gone', async () => {
+  it('fails the shared check when a review lands on a commit two PRs share', async () => {
     const {calls, args} = setup({
       reply: LOW,
-      payload: {workflow_run: {...run, head_repository: null}},
+      payload: {workflow_run: run},
+      openPulls: [
+        {number: 12, head: {sha: 'headsha'}},
+        {number: 7, head: {sha: 'headsha'}},
+      ],
     });
 
-    assert.equal(await classifyFromEvent(args), null);
-    assert.deepEqual(calls.pullLists, []);
-    assert.equal(calls.creates.length, 0);
+    const verdict = await classifyFromEvent(args);
+
+    assert.equal(verdict?.title, 'Several PRs share this commit');
+    assert.equal(calls.fetches.length, 0);
+  });
+});
+
+describe('PRs that share a head commit', () => {
+  it('fails the check instead of letting a low-risk PR pass for both', async () => {
+    // #12 has the same commits as #7 but targets a branch that already has
+    // the risky part, so on its own it would be low risk.
+    const {calls, args} = setup({
+      reply: LOW,
+      openPulls: [
+        {number: 7, head: {sha: 'headsha'}},
+        {number: 12, head: {sha: 'headsha'}},
+        {number: 13, head: {sha: 'othersha'}},
+      ],
+    });
+
+    const verdict = await classifyPullRequest(args);
+
+    assert.equal(verdict.conclusion, 'failure');
+    assert.equal(calls.updates.length, 1);
+    assert.equal(calls.updates[0]!.output.title, 'Several PRs share this commit');
+    assert.match(calls.updates[0]!.output.summary, /#7, #12 have the same head commit/);
+    // No verdict was reached, so nothing is asked of the model or said on the PR.
+    assert.equal(calls.fetches.length, 0);
+    assert.deepEqual(calls.addLabels, []);
+    assert.deepEqual(calls.createComments, []);
+  });
+
+  it('classifies as usual when no other open PR has the head', async () => {
+    const {args} = setup({
+      reply: LOW,
+      openPulls: [
+        {number: 7, head: {sha: 'headsha'}},
+        {number: 13, head: {sha: 'othersha'}},
+      ],
+    });
+
+    assert.equal((await classifyPullRequest(args)).conclusion, 'success');
   });
 });

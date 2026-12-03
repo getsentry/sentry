@@ -13,6 +13,9 @@ name: Heimdall PR risk classifier
 # A PR is also high risk when the classifier can't see all of it: a binary or
 # very large file, or a diff over the size limit.
 #
+# The check belongs to the commit, so when several open PRs have the same head
+# commit it fails for all of them: one PR's pass can't stand for another's.
+#
 # Only an approval from someone with write access to the repository counts,
 # and only on the PR's latest commit, so pushing after an approval needs a new
 # one. GitHub's "Update branch" merges of the base branch don't reset
