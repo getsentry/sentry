@@ -31,25 +31,21 @@ def record_operation_counts(
     model: type[IssueMergeOperation] | type[IssueUnmergeOperation], kind: str, cell: str
 ) -> None:
     counts = dict(model.objects.values_list("status").annotate(total=Count("*")))
-    waiting = counts.get(OperationStatus.WAITING_FOR_SNUBA, 0)
-    # Preserve the dashboard’s running total across all active stages.
-    totals = {
-        "queued": counts.get(OperationStatus.QUEUED, 0),
-        "running": counts.get(OperationStatus.MOVING, 0) + waiting,
-        "complete": counts.get(OperationStatus.COMPLETE, 0),
-        "needs_attention": counts.get(OperationStatus.NEEDS_ATTENTION, 0),
-    }
-
     # Emit zero when the last operation leaves a status so the graph drops back to zero.
     tags = {"kind": kind, "cell": cell}
-    for status, count in totals.items():
+    for status in OperationStatus:
         metrics.gauge(
             "issue_merge.operations",
-            count,
-            tags={**tags, "status": status},
+            counts.get(status, 0),
+            tags={**tags, "status": status.value},
             sample_rate=1.0,
         )
-    metrics.gauge("issue_merge.operations.waiting_for_snuba", waiting, tags=tags, sample_rate=1.0)
+    metrics.gauge(
+        "issue_merge.operations.waiting_for_snuba",
+        counts.get(OperationStatus.WAITING_FOR_SNUBA, 0),
+        tags=tags,
+        sample_rate=1.0,
+    )
 
 
 @instrumented_task(

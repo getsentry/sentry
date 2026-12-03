@@ -95,8 +95,14 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
             [
                 call(
                     "issue_merge.operations",
-                    3,
-                    tags={"kind": "merge", "cell": cell, "status": "running"},
+                    1,
+                    tags={"kind": "merge", "cell": cell, "status": "moving"},
+                    sample_rate=1.0,
+                ),
+                call(
+                    "issue_merge.operations",
+                    2,
+                    tags={"kind": "merge", "cell": cell, "status": "waiting_for_snuba"},
                     sample_rate=1.0,
                 ),
                 call(
