@@ -144,7 +144,7 @@ export const SECTION_ORDER: StorySection[] = [
  * Sections whose stories are nested by folder, with routes built from the
  * file path.
  */
-export function isTreeSection(section: StorySection) {
+function isTreeSection(section: StorySection) {
   return section === 'product' || section === 'gsApp';
 }
 
@@ -734,9 +734,9 @@ const FolderName = styled('div')`
   }
 `;
 
-const FolderLink = styled(Link, {
-  shouldForwardProp: prop => prop !== 'active',
-})<{active: boolean}>`
+const FolderLink = styled(Link, {shouldForwardProp: prop => prop !== 'active'})<{
+  active: boolean;
+}>`
   display: flex;
   align-items: center;
   gap: ${p => p.theme.space.xs};

@@ -19,10 +19,7 @@ describe('MergeAccountsModal', () => {
   });
 
   it('requires an account before submitting', async () => {
-    MockApiClient.addMockResponse({
-      url: '/users/1/merge-accounts/',
-      body: {users: []},
-    });
+    MockApiClient.addMockResponse({url: '/users/1/merge-accounts/', body: {users: []}});
     const mergeRequest = MockApiClient.addMockResponse({
       url: '/users/1/merge-accounts/',
       method: 'POST',
@@ -40,20 +37,17 @@ describe('MergeAccountsModal', () => {
 
   it('shows users before searching', async () => {
     const account = UserFixture({id: '2', username: 'other@example.com'});
-    MockApiClient.addMockResponse({
-      url: '/users/1/merge-accounts/',
-      body: {users: []},
-    });
+    MockApiClient.addMockResponse({url: '/users/1/merge-accounts/', body: {users: []}});
     MockApiClient.addMockResponse({url: '/users/', body: [account]});
 
     openModal(deps => <MergeAccountsModal {...deps} userId="1" onAction={jest.fn()} />);
     renderGlobalModal();
 
     await userEvent.click(
-      await screen.findByRole('textbox', {name: 'Accounts to merge'})
+      await screen.findByRole('combobox', {name: 'Accounts to merge'})
     );
     expect(
-      await screen.findByRole('menuitemcheckbox', {name: 'other@example.com'})
+      await screen.findByRole('option', {name: 'other@example.com'})
     ).toBeInTheDocument();
   });
 
@@ -73,11 +67,9 @@ describe('MergeAccountsModal', () => {
     renderGlobalModal();
 
     await userEvent.click(
-      await screen.findByRole('textbox', {name: 'Accounts to merge'})
+      await screen.findByRole('combobox', {name: 'Accounts to merge'})
     );
-    await userEvent.click(
-      await screen.findByRole('menuitemcheckbox', {name: 'user@example.com'})
-    );
+    await userEvent.click(await screen.findByRole('option', {name: 'user@example.com'}));
     await userEvent.click(screen.getByRole('button', {name: 'Merge Account(s)'}));
 
     await waitFor(() => {
@@ -95,10 +87,7 @@ describe('MergeAccountsModal', () => {
       url: '/users/1/merge-accounts/',
       body: {users: [suggestedAccount]},
     });
-    MockApiClient.addMockResponse({
-      url: '/users/',
-      body: [searchedAccount],
-    });
+    MockApiClient.addMockResponse({url: '/users/', body: [searchedAccount]});
     const mergeRequest = MockApiClient.addMockResponse({
       url: '/users/1/merge-accounts/',
       method: 'POST',
@@ -108,14 +97,14 @@ describe('MergeAccountsModal', () => {
     openModal(deps => <MergeAccountsModal {...deps} userId="1" onAction={jest.fn()} />);
     renderGlobalModal();
 
-    const input = await screen.findByRole('textbox', {name: 'Accounts to merge'});
+    const input = await screen.findByRole('combobox', {name: 'Accounts to merge'});
     await userEvent.click(input);
     await userEvent.click(
-      await screen.findByRole('menuitemcheckbox', {name: 'suggested@example.com'})
+      await screen.findByRole('option', {name: 'suggested@example.com'})
     );
     await userEvent.type(input, 'searched');
     await userEvent.click(
-      await screen.findByRole('menuitemcheckbox', {name: 'searched@example.com'})
+      await screen.findByRole('option', {name: 'searched@example.com'})
     );
     await userEvent.click(screen.getByRole('button', {name: 'Merge Account(s)'}));
 

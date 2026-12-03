@@ -32,12 +32,10 @@ class MockResizeObserver {
       [
         {
           target: element,
-          contentBoxSize: [
-            // @ts-expect-error partial mock
-            {
-              blockSize: 100,
-            },
-          ],
+          borderBoxSize: [],
+          contentBoxSize: [{blockSize: 100, inlineSize: 0}],
+          contentRect: element.getBoundingClientRect(),
+          devicePixelContentBoxSize: [],
         },
       ],
       this
@@ -50,14 +48,7 @@ class MockResizeObserver {
 
 function mockGetBoundingClientRect({height}: {height: number}) {
   window.HTMLDivElement.prototype.getBoundingClientRect = () =>
-    ({
-      bottom: 0,
-      height,
-      left: 0,
-      right: 0,
-      top: 0,
-      width: 0,
-    }) as DOMRect;
+    ({bottom: 0, height, left: 0, right: 0, top: 0, width: 0}) as DOMRect;
 }
 
 function clearMockGetBoundingClientRect() {
@@ -69,13 +60,12 @@ describe('clipped box', () => {
   describe.each([[true], [false]])('with resize observer = %s', enableResizeObserver => {
     beforeEach(() => {
       MockResizeObserver.disconnect.mockClear();
-      // @ts-expect-error override readonly property
-      window.ResizeObserver = enableResizeObserver ? MockResizeObserver : undefined;
+      (window as {ResizeObserver?: typeof ResizeObserver | null}).ResizeObserver =
+        enableResizeObserver ? MockResizeObserver : undefined;
     });
 
     afterEach(() => {
-      // @ts-expect-error override readonly property
-      window.ResizeObserver = null;
+      (window as {ResizeObserver?: typeof ResizeObserver | null}).ResizeObserver = null;
       clearMockGetBoundingClientRect();
     });
 

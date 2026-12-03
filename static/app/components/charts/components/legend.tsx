@@ -5,6 +5,8 @@ import type {Theme} from '@emotion/react';
 import type {LegendComponentOption} from 'echarts';
 import merge from 'lodash/merge';
 
+import {resolveTheme} from '@sentry/scraps/theme';
+
 import type {BaseChart} from 'sentry/components/charts/baseChart';
 import {truncationFormatter} from 'sentry/components/charts/utils';
 
@@ -13,7 +15,8 @@ type ChartProps = React.ComponentProps<typeof BaseChart>;
 export function legend(
   props: ChartProps['legend'] & {theme: Theme}
 ): LegendComponentOption {
-  const {truncate, theme, ...rest} = props ?? {};
+  const {truncate, theme: themeProp, ...rest} = props ?? {};
+  const theme = resolveTheme(themeProp);
   const formatter = (value: string) =>
     truncationFormatter(
       value,
@@ -43,9 +46,7 @@ export function legend(
         lineHeight: 14,
       },
       inactiveColor: theme.tokens.content.secondary,
-      pageTextStyle: {
-        color: theme.tokens.content.primary,
-      },
+      pageTextStyle: {color: theme.tokens.content.primary},
       pageIconColor: theme.tokens.content.primary,
       pageIconInactiveColor: theme.tokens.content.disabled,
       pageIconSize: 8.75,

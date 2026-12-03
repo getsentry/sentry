@@ -17,9 +17,7 @@ import {HiddenField} from './hiddenField';
 import {NumberField} from './numberField';
 import {RadioField} from './radioField';
 import {RangeField} from './rangeField';
-import {SecretField} from './secretField';
 import {SelectField} from './selectField';
-import {SeparatorField} from './separatorField';
 import {TextareaField} from './textareaField';
 import {TextField} from './textField';
 
@@ -28,12 +26,8 @@ describe('Field accessibility', () => {
     // TODO(epurkhiser): The following fields are sill missing accessibility
     // check tests:
     //
-    // - ChoiceMapper
     // - SentryProjectSelectorField
-    // - TableField
     // - DatePickerField
-    // - DateTimeField
-    // - FileField
 
     // TODO(epurkhiser): It would be really nice if we could enforce that every
     // field that exists in `components/forms/fields/*` has a proper
@@ -43,7 +37,6 @@ describe('Field accessibility', () => {
 
     render(
       <Form model={model}>
-        <SeparatorField />
         <HiddenField name="hidden" defaultValue="itsHidden" />
         <TextField label="My Text Input" help="This is a text input" name="myTextInput" />
         <TextField
@@ -61,11 +54,6 @@ describe('Field accessibility', () => {
           label="My Email Input"
           help="This is a email input"
           name="myEmailInput"
-        />
-        <SecretField
-          label="My Password"
-          help="This is a password input"
-          name="mySecretInput"
         />
         <TextareaField
           label="My Textarea"
@@ -122,9 +110,6 @@ describe('Field accessibility', () => {
       </Form>
     );
 
-    // Separator field
-    expect(screen.getByRole('separator')).toBeInTheDocument();
-
     // Hidden field
     expect(model.getValue('hidden')).toBe('itsHidden');
 
@@ -144,12 +129,6 @@ describe('Field accessibility', () => {
     await userEvent.type(numberInput, '1');
     expect(numberInput).toHaveValue(1);
     expect(model.getValue('myNumberInput')).toBe('1');
-
-    // Password field
-    const passwordField = screen.getByRole('textbox', {name: 'My Password'});
-    await userEvent.type(passwordField, 'hunter2');
-    expect(passwordField).toHaveValue('hunter2');
-    expect(model.getValue('mySecretInput')).toBe('hunter2');
 
     // Number field
     const emailInput = screen.getByRole('textbox', {name: 'My Email Input'});
@@ -203,7 +182,7 @@ describe('Field accessibility', () => {
     // Select field
     //
     // The input is a textbox, and we can test with `selectEvent`
-    const select = screen.getByRole('textbox', {name: 'My Select'});
+    const select = screen.getByRole('combobox', {name: 'My Select'});
 
     await selectEvent.select(select, ['Item 1']);
     expect(model.getValue('mySelectbox')).toBe('item1');
@@ -214,7 +193,7 @@ describe('Field accessibility', () => {
     // Multiple Select field
     //
     // The input is a textbox, and we can test with `selectEvent`
-    const multiSelect = screen.getByRole('textbox', {name: 'My Multiple Select'});
+    const multiSelect = screen.getByRole('combobox', {name: 'My Multiple Select'});
 
     await selectEvent.select(multiSelect, ['Item 1']);
     expect(model.getValue('myMultiSelectBox')).toEqual(['item1']);

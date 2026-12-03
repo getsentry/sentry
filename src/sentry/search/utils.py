@@ -313,7 +313,7 @@ def get_date_params(value: str, from_field: str, to_field: str) -> dict[str, dat
 def parse_team_value(projects: Sequence[Project], value: Sequence[str]) -> Team:
     return Team.objects.filter(
         slug__iexact=value[1:], projectteam__project__in=projects
-    ).first() or Team(id=0)
+    ).first() or Team(id=0)  # noqa: S035
 
 
 def get_teams_for_users(
@@ -748,7 +748,6 @@ def parse_query(
     | - query: str: the general query portion of the query string
     | Optional:
     | - unassigned: bool: 'is:unassigned'
-    | - for_review: bool: 'is:for_review'
     | - linked: bool: 'is:linked'
     | - status: int: 'is:<resolved,unresolved,ignored,muted,reprocessing>'
     | - assigned_to: Optional[Union[User, Team]]: 'assigned:<user or team>'
@@ -779,8 +778,6 @@ def parse_query(
                     results["unassigned"] = True
                 elif value == "assigned":
                     results["unassigned"] = False
-                elif value == "for_review":
-                    results["for_review"] = True
                 elif value == "linked":
                     results["linked"] = True
                 elif value == "unlinked":

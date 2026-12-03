@@ -22,7 +22,7 @@ VCS_SCHEMA_PROPERTIES: dict[str, Any] = {
     },
     "provider": {
         "type": "string",
-        "maxLength": 255,
+        "maxLength": 64,
         "description": "VCS provider of the repository, such as `github`.",
     },
     "head_repo_name": {
@@ -57,7 +57,7 @@ VCS_SCHEMA_PROPERTIES: dict[str, Any] = {
 VCS_ERROR_MESSAGES: dict[str, str] = {
     "head_sha": "The head_sha field must be a 40-character hexadecimal SHA1 string (no uppercase letters).",
     "base_sha": "The base_sha field must be a 40-character hexadecimal SHA1 string (no uppercase letters).",
-    "provider": "The provider field must be a string with maximum length of 255 characters containing the domain of the VCS provider (ex. github.com)",
+    "provider": "The provider field must be a string with maximum length of 64 characters, such as github.",
     "head_repo_name": "The head_repo_name field must be a string with maximum length of 255 characters.",
     "base_repo_name": "The base_repo_name field must be a string with maximum length of 255 characters.",
     "head_ref": "The head_ref field must be a valid git ref name (such as main or feature/xyz) with maximum length of 255 characters.",

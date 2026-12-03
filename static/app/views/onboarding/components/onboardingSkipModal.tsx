@@ -94,7 +94,7 @@ function OnboardingSkipModal({
           `}
           trailingItems={
             <LinkButton
-              href="https://sandbox.sentry.io"
+              href={`https://sandbox.sentry.io/?utm_source=onboarding_skip&utm_content=${step}`}
               external
               icon={<IconOpen />}
               size="xs"
@@ -115,7 +115,7 @@ function OnboardingSkipModal({
           {t('Select an option to skip')}
         </Heading>
         <Stack
-          border="primary"
+          borderColor="primary"
           radius="md"
           overflow="hidden"
           role="group"
@@ -125,7 +125,7 @@ function OnboardingSkipModal({
             <Container
               key={option.value}
               position="relative"
-              borderBottom={index < reasons.length - 1 ? 'primary' : undefined}
+              borderBottomColor={index < reasons.length - 1 ? 'primary' : undefined}
             >
               <Container
                 position="absolute"
@@ -202,11 +202,7 @@ export function openOnboardingSkipModal({
       {...modalProps}
       step={step}
       onConfirm={reason => {
-        trackAnalytics('onboarding.skip_reason_submitted', {
-          organization,
-          step,
-          reason,
-        });
+        trackAnalytics('onboarding.skip_reason_submitted', {organization, step, reason});
         onSkip();
       }}
     />

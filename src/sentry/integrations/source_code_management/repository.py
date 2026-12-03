@@ -19,6 +19,7 @@ from sentry.integrations.source_code_management.metrics import (
     normalize_scm_provider_key,
 )
 from sentry.integrations.types import HaltReason, IntegrationProviderSlug
+from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.models.repository import Repository
 from sentry.shared_integrations.exceptions import (
     ApiConnectionResetError,
@@ -31,8 +32,10 @@ from sentry.shared_integrations.exceptions import (
     ApiUnauthorized,
     IntegrationConfigurationError,
     IntegrationError,
+    ProxiedApiHostError,
     UnsupportedResponseType,
 )
+from sentry.silo.util import PROXY_BASE_PATH
 from sentry.users.models.identity import Identity
 from sentry.utils import metrics
 
@@ -206,6 +209,13 @@ class RepositoryIntegration(
             return "identity_not_found"
 
         if isinstance(exc, ApiError):
+            # Failing to reach our own integration proxy says nothing about the integration.
+            # When the proxy can't reach the provider, the error names the provider instead.
+            # Retried 503s come from the proxy too: only the cell retries on a status.
+            if isinstance(exc, ApiRetryError) or (
+                exc.url and urlparse(exc.url).path.startswith(PROXY_BASE_PATH)
+            ):
+                return None
             if self.is_rate_limited_error(exc):
                 return "rate_limited"
             if isinstance(exc, ApiUnauthorized):
@@ -220,7 +230,17 @@ class RepositoryIntegration(
                 return "unsupported_response"
             if isinstance(exc, ApiRateLimitedError):
                 return "rate_limited"
+            # Self-hosted instances that are down, or behind a proxy or
+            # Cloudflare (520-530) that can't reach them. A plain 500 is left
+            # to retry. The next scheduled sync tries again.
+            if exc.code is not None and 502 <= exc.code < 600:
+                return "host_unreachable"
             return None
+
+        # Self-hosted instances behind SSO or a captcha return an HTML login
+        # page instead of JSON, and the response parser raises ValueError.
+        if isinstance(exc, ValueError) and "not a valid response type" in str(exc).lower():
+            return "unsupported_response"
 
         if isinstance(exc, IntegrationConfigurationError):
             return "configuration_error"
@@ -234,6 +254,14 @@ class RepositoryIntegration(
             return "too_many_redirects"
 
         return None
+
+    def _halt_if_broken_integration(self, lifecycle: EventLifecycle, exc: Exception) -> bool:
+        """Halt the lifecycle if the error is one the integration's owner has to fix."""
+        halt_reason = self.is_broken_integration_error(exc)
+        if halt_reason is None:
+            return False
+        lifecycle.record_halt(exc, extra={"broken_integration_reason": halt_reason})
+        return True
 
     def record_event(self, event: SCMIntegrationInteractionType) -> SCMIntegrationInteractionEvent:
         return SCMIntegrationInteractionEvent(
@@ -277,8 +305,8 @@ class RepositoryIntegration(
                 return None
         except IdentityNotValid:
             return None
-        except ApiRetryError:
-            # Ignore retry errors for self-hosted GitLab.
+        except (ApiRetryError, ProxiedApiHostError):
+            # Ignore unreachable self-hosted GitLab instances.
             if (
                 self.integration_name == IntegrationProviderSlug.GITLAB.value
                 and client.base_url != GITLAB_CLOUD_BASE_URL
@@ -391,6 +419,9 @@ class RepositoryIntegration(
                 # for 403 errors as these need to be propagated to the user.
                 lifecycle.record_halt(e)
                 raise
+            except Exception as e:
+                self._halt_if_broken_integration(lifecycle, e)
+                raise
 
             return self.encode_source_url(source_url) if source_url else None
 
@@ -422,11 +453,15 @@ class RepositoryIntegration(
                 raise NotImplementedError("Implement self.codeowners_locations to use this method.")
 
             for filepath in self.codeowners_locations:
-                html_url = self.check_file(
-                    repo,
-                    filepath,
-                    ref,
-                )
+                try:
+                    html_url = self.check_file(
+                        repo,
+                        filepath,
+                        ref,
+                    )
+                except Exception as e:
+                    self._halt_if_broken_integration(lifecycle, e)
+                    raise
                 if html_url:
                     try:
                         contents = self.get_client().get_file(repo, filepath, ref, codeowners=True)

@@ -40,6 +40,7 @@ import {getLandingDisplayFromParam} from './landing/utils';
 import {getMEPQueryParams} from './landing/widgets/utils';
 import {
   modalCss,
+  type TransactionThresholdMetric,
   TransactionThresholdModal,
 } from './transactionSummary/transactionThresholdModal';
 import {
@@ -55,10 +56,7 @@ import {
   UNPARAMETERIZED_TRANSACTION,
 } from './utils';
 
-type ColumnTitle = {
-  title: string | ReactNode;
-  tooltip?: string | ReactNode;
-};
+type ColumnTitle = {title: string | ReactNode; tooltip?: string | ReactNode};
 
 const COLUMN_TITLES_OPTIONAL_TOOLTIP = COLUMN_TITLES.map(title => {
   return {title};
@@ -113,10 +111,9 @@ function TrackHasDataAnalytics({
   return children;
 }
 
-type TransactionData = {
-  name: string;
-  threshold: number;
-};
+type TransactionData = {name: string; threshold: number};
+
+type ProjectThreshold = [metric: TransactionThresholdMetric, threshold: number];
 
 export function Table({
   columnTitles = COLUMN_TITLES_OPTIONAL_TOOLTIP,
@@ -138,9 +135,7 @@ export function Table({
 
   useEffect(() => {
     if (!tableMetricSet) {
-      trackAnalytics('performance_views.landing.table.seen', {
-        organization,
-      });
+      trackAnalytics('performance_views.landing.table.seen', {organization});
       // oxlint-disable-next-line react/set-state-in-effect
       setTableMetricSet(true);
     }
@@ -187,14 +182,13 @@ export function Table({
     column: TableColumn<keyof TableDataRow>,
     dataRow: TableDataRow
   ) => {
-    return (action: Actions, value: string | number) => {
-      trackAnalytics('performance_views.overview.cellaction', {
-        organization,
-        action,
-      });
+    return (action: Actions, value: TableDataRow[string] | undefined) => {
+      trackAnalytics('performance_views.overview.cellaction', {organization, action});
 
       if (action === Actions.EDIT_THRESHOLD) {
-        const project_threshold = dataRow.project_threshold_config!;
+        const thresholdConfig = dataRow.project_threshold_config!;
+        // @ts-expect-error TableDataRow can't represent this [metric, threshold] tuple
+        const project_threshold: ProjectThreshold = thresholdConfig;
         const transactionName = dataRow.transaction as string;
         const projectID = getProjectID(dataRow, projects);
 
@@ -206,26 +200,17 @@ export function Table({
               transactionName={transactionName}
               eventView={eventView}
               project={projectID}
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
               transactionThreshold={project_threshold[1]}
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
               transactionThresholdMetric={project_threshold[0]}
               onApply={(threshold, metric) => {
                 if (
-                  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
                   threshold !== project_threshold[1] ||
-                  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
                   metric !== project_threshold[0]
                 ) {
-                  setTransactionData({
-                    name: transactionName,
-                    threshold,
-                  });
+                  setTransactionData({name: transactionName, threshold});
                 }
                 toast.success(
-                  tct('[transactionName] updated successfully', {
-                    transactionName,
-                  })
+                  tct('[transactionName] updated successfully', {transactionName})
                 );
               }}
             />
@@ -288,10 +273,7 @@ export function Table({
       const {isInDomainView, view} = domainViewFilters ?? {};
 
       const target = isUnparameterizedRow
-        ? createUnnamedTransactionsDiscoverTarget({
-            organization,
-            location,
-          })
+        ? createUnnamedTransactionsDiscoverTarget({organization, location})
         : transactionSummaryRouteWithQuery({
             organization,
             transaction: String(dataRow.transaction) || '',
@@ -414,10 +396,7 @@ export function Table({
 
   function getSortedEventView() {
     return eventView.withSorts([
-      {
-        field: 'team_key_transaction',
-        kind: 'desc',
-      },
+      {field: 'team_key_transaction', kind: 'desc'},
       ...eventView.sorts,
     ]);
   }

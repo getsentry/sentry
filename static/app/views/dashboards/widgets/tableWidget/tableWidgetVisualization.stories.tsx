@@ -22,14 +22,8 @@ import {TableWidgetVisualization} from './tableWidgetVisualization';
 
 export default Storybook.story('TableWidgetVisualization', story => {
   const customColumns: TabularColumn[] = [
-    {
-      key: 'count(span.duration)',
-      type: 'number',
-    },
-    {
-      key: 'http.request_method',
-      type: 'string',
-    },
+    {key: 'count(span.duration)', type: 'number'},
+    {key: 'http.request_method', type: 'string'},
   ];
 
   story('Getting Started', () => {
@@ -53,10 +47,7 @@ export default Storybook.story('TableWidgetVisualization', story => {
   });
 
   story('Table Data and Optional Columns', () => {
-    const tableWithEmptyData: TabularData = {
-      ...sampleHTTPRequestTableData,
-      data: [],
-    };
+    const tableWithEmptyData: TabularData = {...sampleHTTPRequestTableData, data: []};
     const aliases = {
       'count(span.duration)': 'Count of Span Duration',
       'http.request_method': 'HTTP Request Method',
@@ -337,7 +328,9 @@ function onChangeSort(newSort: Sort) {
   });
 
   story('Cell Actions', () => {
-    const [filter, setFilter] = useState<Array<string | number>>([]);
+    const [filter, setFilter] = useState<
+      Array<string | number | string[] | null | undefined>
+    >([]);
     return (
       <Fragment>
         <p>
@@ -363,7 +356,7 @@ function onChangeSort(newSort: Sort) {
         <TableWidgetVisualization
           tableData={sampleHTTPRequestTableData}
           allowedCellActions={[Actions.ADD, Actions.EXCLUDE]}
-          onTriggerCellAction={(actions: Actions, value: string | number) => {
+          onTriggerCellAction={(actions, value) => {
             switch (actions) {
               case Actions.ADD:
                 if (!filter.includes(value)) {
@@ -380,9 +373,14 @@ function onChangeSort(newSort: Sort) {
         />
         <StyledCodeBlock language="tsx">
           {`
-const [filter, setFilter] = useState<Array<string | number>>([]);
+const [filter, setFilter] = useState<
+  Array<string | number | string[] | null | undefined>
+>([]);
 
-function onTriggerCellAction(actions: Actions, value: string | number) {
+function onTriggerCellAction(
+  actions: Actions,
+  value: string | number | string[] | null | undefined
+) {
   switch (actions) {
     case Actions.ADD:
       if (!filter.includes(value)) setFilter([...filter, value]);

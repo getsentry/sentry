@@ -149,15 +149,9 @@ class ProjectReplaySummaryEndpoint(ProjectReplayEndpoint):
         return Response(data=response.json(), status=response.status)
 
     def has_replay_summary_access(self, project: Project, request: Request) -> bool:
-        return (
-            features.has("organizations:session-replay", project.organization, actor=request.user)
-            and features.has(
-                "organizations:replay-ai-summaries",
-                project.organization,
-                actor=request.user,
-            )
-            and has_seer_access(project.organization)
-        )
+        return features.has(
+            "organizations:session-replay", project.organization, actor=request.user
+        ) and has_seer_access(project.organization)
 
     def get(self, request: Request, project: Project, replay_id: str) -> Response:
         """Poll for the status of a replay summary task in Seer."""

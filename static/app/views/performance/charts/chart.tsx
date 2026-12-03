@@ -1,6 +1,7 @@
-import {useTheme} from '@emotion/react';
 import max from 'lodash/max';
 import min from 'lodash/min';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
@@ -76,7 +77,7 @@ export function Chart({
   chartColors,
   isLineChart,
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   if (!data || data.length <= 0) {
     return null;
@@ -93,14 +94,8 @@ export function Chart({
   const xAxes = disableMultiAxis
     ? undefined
     : [
-        {
-          gridIndex: 0,
-          type: 'time' as const,
-        },
-        {
-          gridIndex: 1,
-          type: 'time' as const,
-        },
+        {gridIndex: 0, type: 'time' as const},
+        {gridIndex: 1, type: 'time' as const},
       ];
 
   const durationUnit = getDurationUnit(data);
@@ -168,24 +163,12 @@ export function Chart({
       };
 
   const areaChartProps = {
-    seriesOptions: {
-      showSymbol: false,
-    },
+    seriesOptions: {showSymbol: false},
     grid: disableMultiAxis
       ? grid
       : [
-          {
-            top: '8px',
-            left: '24px',
-            right: '52%',
-            bottom: '16px',
-          },
-          {
-            top: '8px',
-            left: '52%',
-            right: '24px',
-            bottom: '16px',
-          },
+          {top: '8px', left: '24px', right: '52%', bottom: '16px'},
+          {top: '8px', left: '52%', right: '24px', bottom: '16px'},
         ],
     axisPointer,
     xAxes,
@@ -220,11 +203,7 @@ export function Chart({
   }));
 
   const xAxis = disableXAxis
-    ? {
-        show: false,
-        axisLabel: {show: true, margin: 0},
-        axisLine: {show: false},
-      }
+    ? {show: false, axisLabel: {show: true, margin: 0}, axisLine: {show: false}}
     : undefined;
 
   return (

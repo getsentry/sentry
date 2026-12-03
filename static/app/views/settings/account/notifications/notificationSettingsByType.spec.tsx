@@ -1,7 +1,8 @@
 import {NotificationDefaultsFixture} from 'sentry-fixture/notificationDefaults';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {UserFixture} from 'sentry-fixture/user';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -52,13 +53,7 @@ function renderMockRequests({
   MockApiClient.addMockResponse({
     url: '/organizations/org-slug/projects/',
     method: 'GET',
-    body: [
-      {
-        id: '4',
-        slug: 'foo',
-        name: 'foo',
-      },
-    ],
+    body: [{id: '4', slug: 'foo', name: 'foo'}],
   });
 }
 
@@ -119,7 +114,7 @@ describe('NotificationSettingsByType', () => {
     });
 
     // There is only one field and it is the default and it is set to "off".
-    await screen.findByRole('textbox', {name: 'Issue Alerts'});
+    await screen.findByRole('combobox', {name: 'Issue Alerts'});
     expect(screen.getByText('Off')).toBeInTheDocument();
   });
 
@@ -151,7 +146,7 @@ describe('NotificationSettingsByType', () => {
     renderComponent({notificationType: 'spikeProtection'});
 
     expect(
-      await screen.findByRole('textbox', {name: 'Spike Protection Notifications'})
+      await screen.findByRole('combobox', {name: 'Spike Protection Notifications'})
     ).toBeInTheDocument();
     expect(
       screen.getByText('This is the default for all projects under all organizations.')
@@ -265,10 +260,154 @@ describe('NotificationSettingsByType', () => {
       method: 'PUT',
       body: [],
     });
-    const multiSelect = await screen.findByRole('textbox', {name: 'Delivery Method'});
+    const multiSelect = await screen.findByRole('combobox', {name: 'Delivery Method'});
     await selectEvent.select(multiSelect, ['Email']);
     await userEvent.tab();
     expect(changeProvidersMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders inbox categories as toggles without org or project overrides', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationOptions: [
+        {
+          id: '1',
+          scopeIdentifier: '1',
+          scopeType: 'user',
+          type: 'inboxMentions',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(await screen.findByRole('checkbox', {name: 'Assignments'})).toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Mentions'})).not.toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Pull Requests Ready'})).toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Completion Status'})).toBeChecked();
+    expect(screen.getByRole('button', {name: 'Send notifications to'})).toHaveTextContent(
+      'Email'
+    );
+    expect(screen.queryByText('Value\u2026')).not.toBeInTheDocument();
+  });
+
+  it('shows the issue workflow delivery method for inbox until one is saved', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'workflow',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    ).toHaveTextContent('None');
+  });
+
+  it('prefers the saved inbox delivery method over issue workflow', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'workflow',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+        {
+          id: '2',
+          type: 'inbox',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'always',
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    ).toHaveTextContent('Email');
+  });
+
+  it('saves the inbox delivery method from the dropdown', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'inbox',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'email',
+          value: 'never',
+        },
+      ],
+    });
+    const changeProvidersMock = MockApiClient.addMockResponse({
+      url: '/users/me/notification-providers/',
+      method: 'PUT',
+      body: [],
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    );
+    await userEvent.click(screen.getByRole('option', {name: 'Email'}));
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(changeProvidersMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({
+            type: 'inbox',
+            scopeType: 'user',
+            providers: ['email'],
+          }),
+        })
+      )
+    );
+  });
+
+  it('saves an inbox category toggle as a user setting', async () => {
+    ConfigStore.set('user', UserFixture({id: '1'}));
+    renderComponent({notificationType: 'inbox'});
+    const saveSettingMock = MockApiClient.addMockResponse({
+      url: '/users/me/notification-options/',
+      method: 'PUT',
+      body: {
+        id: '7',
+        scopeIdentifier: '1',
+        scopeType: 'user',
+        type: 'inboxAssignments',
+        value: 'never',
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('checkbox', {name: 'Assignments'}));
+
+    await waitFor(() =>
+      expect(saveSettingMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {
+            type: 'inboxAssignments',
+            scopeType: 'user',
+            scopeIdentifier: '1',
+            value: 'never',
+          },
+        })
+      )
+    );
   });
 
   it('hides quota notifications on self-hosted', () => {

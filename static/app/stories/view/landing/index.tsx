@@ -1,6 +1,6 @@
 import type {PropsWithChildren} from 'react';
 import {Fragment} from 'react';
-import {css, useTheme, type Theme} from '@emotion/react';
+import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import type {LocationDescriptor} from 'history';
@@ -13,6 +13,7 @@ import {Image} from '@sentry/scraps/image';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {StoryDarkModeProvider} from 'sentry/stories/view/useStoriesDarkMode';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -32,11 +33,7 @@ const frontmatter = {
       file: heroImg,
     },
     actions: [
-      {
-        children: 'Get Started',
-        to: '/scraps/principles/tokens/',
-        variant: 'primary',
-      },
+      {children: 'Get Started', to: '/scraps/principles/tokens/', variant: 'primary'},
       {
         children: 'View on GitHub',
         to: 'https://github.com/getsentry/sentry',
@@ -57,7 +54,7 @@ export function StoryLanding() {
           gap="3xl"
           align="center"
           background="secondary"
-          borderBottom="primary"
+          borderBottomColor="primary"
           padding="3xl 0"
         >
           <Flex
@@ -201,7 +198,7 @@ export function StoryLanding() {
 }
 
 function Border() {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   return (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 480 13">
@@ -240,7 +237,7 @@ function Card(props: CardProps) {
       width="calc(100% * 3 / 5)"
       maxWidth={{zero: 'none', '3xl': 'calc(50% - 32px)'}}
       padding="xl"
-      border="secondary"
+      borderColor="secondary"
       radius="md"
       css={cardLinkCss}
     >

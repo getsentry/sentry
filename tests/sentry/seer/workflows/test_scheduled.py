@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, call, patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from django.db import router, transaction
 
 from sentry.cadence.api import (
     ScheduledTriggerType,
@@ -13,33 +14,41 @@ from sentry.cadence.api import (
 )
 from sentry.cadence.registry import trigger_type_registry
 from sentry.cadence.tasks import cadence_tick
+from sentry.notifications.models.notificationthread import (
+    NotificationThread,
+    NotificationThreadObjectType,
+)
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
+    SeerWorkflowExecutionStatus,
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
+    SeerWorkflowRunSource,
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
 )
-from sentry.seer.workflows.base import AutomationDefinition
-from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import (
     SCHEDULED_EXECUTION_FEATURE,
-    PromptedInvestigationAction,
-    ScheduledRunInputs,
     SeerWorkflowTriggerHandler,
     record_scheduled_automation_run,
     schedule_for,
     sync_schedule,
     trigger_key_for,
 )
+from sentry.seer.workflows.slack import RetrySlackAnnouncement, announce_workflow_run
 from sentry.seer.workflows.workflow import SeerWorkflow
+from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.workflow_engine.models import Workflow
 
 SCHEDULED_FOR = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
+
+# A scheduled investigation's extras that run it daily at 10:00 UTC.
+DAILY = {"trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}}
 
 
 def enable(config: SeerWorkflowConfig) -> None:
@@ -106,7 +115,7 @@ class RecordScheduledAutomationRunTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
         )
         enable(self.config)
 
@@ -128,96 +137,107 @@ class RecordScheduledAutomationRunTest(TestCase):
             target_ids=[config_id],
         )
 
-    @patch.object(PromptedInvestigationAction, "dispatch")
-    def test_admits_a_cron_run_and_delegates_dispatch(self, mock_dispatch: MagicMock) -> None:
+    def test_records_a_cron_run_that_completes(self) -> None:
         self.run_task()
 
         (run,) = self.runs()
-        assert run.trigger_key == "cron:2024-03-10T10:00"
-        assert run.status == SeerWorkflowRunStatus.RUNNING
-        assert run.date_completed is None
-        assert not run.executions.exists()
-        mock_dispatch.assert_called_once_with(
-            self.config,
-            SeerWorkflowRunLifecycle(run_id=run.id, organization_id=run.organization_id),
-            ScheduledRunInputs(scheduled_for=SCHEDULED_FOR),
-        )
-        snapshot = SeerWorkflowRunLifecycle(
-            run_id=run.id, organization_id=run.organization_id
-        ).extras.snapshot
-        assert snapshot.strategy == SeerWorkflowStrategy.AGENTIC_TRIAGE_V2
-        assert snapshot.inputs == {"source": "cron", "scheduled_for": "2024-03-10T10:00:00+00:00"}
+        assert run.source == SeerWorkflowRunSource.CRON
+        assert run.trigger_key == trigger_key_for(SCHEDULED_FOR)
+        assert run.status == SeerWorkflowRunStatus.COMPLETE
+        assert list(
+            SeerWorkflowRunExecution.objects.filter(run=run).values_list("status", flat=True)
+        ) == [SeerWorkflowExecutionStatus.COMPLETE]
+        assert self.is_scheduled()
 
-    @patch.object(PromptedInvestigationAction, "dispatch")
-    def test_duplicate_delivery_records_one_run(self, mock_dispatch: MagicMock) -> None:
+    def configure_slack(self, integration_id: int) -> None:
+        destination = {
+            "integration_id": integration_id,
+            "channel_id": "C123",
+            "channel_name": "ops",
+        }
+        self.config.update(extras=self.config.extras | {"slack_destination": destination})
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_notification")
+    def test_completed_run_announces_once_in_original_channel(self, send: MagicMock) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123"
+        )
+        self.configure_slack(integration.id)
+        with (
+            patch.object(announce_workflow_run, "delay") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.run_task()
+        (run,) = self.runs()
+        enqueue.assert_called_once_with(organization_id=self.organization.id, run_id=run.id)
+        self.config.update(extras=DAILY)
+
+        send.side_effect = [
+            IntegrationConfigurationError(message="ratelimited", error_code=429),
+            {"ts": "10.1", "channel": "C123"},
+        ]
+        with pytest.raises(RetrySlackAnnouncement):
+            announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+        assert send.call_count == 2
+        target, message = send.call_args.args
+        assert target.resource_id == "C123"
+        assert (
+            message["blocks"][-1]
+            .elements[0]
+            .url.endswith(f"/seer/automations/{self.config.id}/runs/")
+        )
+
+    @patch("sentry.integrations.slack.integration.SlackIntegration.send_notification")
+    def test_run_skips_foreign_workspace(self, send: MagicMock) -> None:
+        foreign = self.create_integration(
+            self.create_organization(), provider="slack", external_id="T456"
+        )
+        self.configure_slack(foreign.id)
+        self.run_task()
+        (run,) = self.runs()
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+        send.assert_not_called()
+
+    def test_run_skips_workspace_without_token(self) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123", metadata={}
+        )
+        self.configure_slack(integration.id)
+        self.run_task()
+        (run,) = self.runs()
+
+        announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
+
+        assert not NotificationThread.objects.filter(
+            object_type=NotificationThreadObjectType.SEER_WORKFLOW_RUN, object_id=run.id
+        ).exists()
+
+    def test_start_rollback_does_not_announce(self) -> None:
+        self.configure_slack(123)
+        with (
+            patch.object(announce_workflow_run, "delay") as enqueue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            db = router.db_for_write(SeerWorkflowRun)
+            with transaction.atomic(using=db):
+                self.run_task()
+                transaction.set_rollback(True, using=db)
+        enqueue.assert_not_called()
+
+    def test_repeated_firing_records_one_run(self) -> None:
         self.run_task()
         self.run_task()
 
         assert len(self.runs()) == 1
-        mock_dispatch.assert_called_once()
 
-    @patch("sentry.seer.workflows.scheduled.metrics.incr")
-    @patch.object(PromptedInvestigationAction, "dispatch")
-    def test_records_outcome(self, mock_dispatch: MagicMock, mock_incr: MagicMock) -> None:
-        self.run_task()
-        self.run_task()
-
-        assert [
-            c for c in mock_incr.call_args_list if c.args[0] == "seer.workflow.scheduled_run"
-        ] == [
-            call(
-                "seer.workflow.scheduled_run",
-                tags={"outcome": "accepted", "reason": "none"},
-                sample_rate=1.0,
-            ),
-            call(
-                "seer.workflow.scheduled_run",
-                tags={"outcome": "duplicate", "reason": "none"},
-                sample_rate=1.0,
-            ),
-        ]
-
-    def test_unimplemented_dispatch_rolls_back_admission(self) -> None:
-        with pytest.raises(NotImplementedError, match="dispatch is not implemented"):
-            self.run_task()
-
-        assert self.runs() == []
-        assert not SeerWorkflowRunExecution.objects.filter(
-            run__organization_id=self.organization.id
-        ).exists()
-        assert self.is_scheduled()
-
-    @patch.object(PromptedInvestigationAction, "dispatch")
-    def test_failed_dispatch_can_retry_admission(self, mock_dispatch: MagicMock) -> None:
-        mock_dispatch.side_effect = RuntimeError("dispatch failed")
-        with pytest.raises(RuntimeError, match="dispatch failed"):
-            self.run_task()
-        assert self.runs() == []
-
-        mock_dispatch.side_effect = None
-        self.run_task()
-
-        (run,) = self.runs()
-        assert run.status == SeerWorkflowRunStatus.RUNNING
-        assert mock_dispatch.call_count == 2
-
-    @patch("sentry.seer.workflows.scheduled._record_scheduled_run")
-    def test_execution_disabled_keeps_schedule_without_admitting_a_run(
-        self, mock_record_run: MagicMock
-    ) -> None:
+    def test_execution_disabled_keeps_schedule_without_admitting_a_run(self) -> None:
         with self.feature({SCHEDULED_EXECUTION_FEATURE: False}):
             self.run_task()
 
-        mock_record_run.assert_not_called()
         assert self.runs() == []
         assert self.is_scheduled()
-
-    def test_quota_exceeded_rejects_the_run(self) -> None:
-        with patch.object(AutomationDefinition, "has_quota_available", return_value=False):
-            self.run_task()
-
-        (run,) = self.runs()
-        assert run.status == SeerWorkflowRunStatus.REJECTED
 
     def test_feature_disabled_keeps_the_schedule(self) -> None:
         with self.feature({"organizations:seer-automations": False}):
@@ -228,7 +248,8 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     def test_disabled_config_clears_its_stale_schedule(self) -> None:
         # Disabled without going through update_config, so the schedule was left behind.
-        SeerWorkflowConfig.objects.filter(id=self.config.id).update(enabled=False)
+        assert self.config.backing_workflow is not None
+        Workflow.objects.filter(id=self.config.backing_workflow_id).update(enabled=False)
 
         self.run_task()
 
@@ -245,7 +266,9 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     def test_config_from_another_organization_is_ignored(self) -> None:
         other = Factories.create_seer_workflow_config(
-            self.create_organization(), strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2
+            self.create_organization(),
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            extras=DAILY,
         )
         enable(other)
 
@@ -267,7 +290,9 @@ class ScheduledAutomationEndToEndTest(TestCase):
     ) -> None:
         with freeze_time(SCHEDULED_FOR - timedelta(hours=1)):
             config = Factories.create_seer_workflow_config(
-                self.organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2
+                self.organization,
+                strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+                extras=DAILY,
             )
             enable(config)
         (scheduled,) = get_schedules(
@@ -309,24 +334,53 @@ class ScheduledAutomationEndToEndTest(TestCase):
 
 
 class ScheduleForTest(TestCase):
-    def test_enabled_daily_config_runs_daily(self) -> None:
+    def test_config_without_cron_schedules_is_unscheduled(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2, enabled=True
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, enabled=True
         )
-        assert schedule_for(config) == cron("0 10 * * *")
+        assert schedule_for(config) is None
 
-    def test_config_cron_overrides_the_daily_schedule(self) -> None:
+    def test_config_runs_on_its_cron_schedule(self) -> None:
         config = Factories.create_seer_workflow_config(
             self.organization,
-            strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
             enabled=True,
-            extras={"trigger_settings": {"cron": "0 9 * * 1"}},
+            extras={"trigger_settings": {"cron_schedules": [{"crontab": "0 9 * * 1"}]}},
         )
         assert schedule_for(config) == cron("0 9 * * 1")
 
+    def test_config_cron_is_evaluated_in_its_timezone(self) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=True,
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 9 * * 1", "timezone": "America/New_York"}]
+                }
+            },
+        )
+        assert schedule_for(config) == cron("0 9 * * 1", "America/New_York")
+
+    def test_only_the_first_cron_schedule_is_used(self) -> None:
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=True,
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [
+                        {"crontab": "0 9 * * 1", "timezone": "America/New_York"},
+                        {"crontab": "0 18 * * 5", "timezone": "Asia/Tokyo"},
+                    ]
+                }
+            },
+        )
+        assert schedule_for(config) == cron("0 9 * * 1", "America/New_York")
+
     def test_disabled_config_is_unscheduled(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2, enabled=False
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, enabled=False
         )
         assert schedule_for(config) is None
 
@@ -343,12 +397,16 @@ class SyncScheduleTest(TestCase):
     @freeze_time("2024-03-09 12:00:00")
     def test_sets_and_clears(self) -> None:
         config = Factories.create_seer_workflow_config(
-            self.organization, strategy=SeerWorkflowStrategy.AGENTIC_TRIAGE_V2, enabled=True
+            self.organization,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=True,
+            extras=DAILY,
         )
 
         sync_schedule(config)
         assert self.next_run(config) == datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
 
-        config.enabled = False
+        assert config.backing_workflow is not None
+        config.backing_workflow.enabled = False
         sync_schedule(config)
         assert self.next_run(config) is None

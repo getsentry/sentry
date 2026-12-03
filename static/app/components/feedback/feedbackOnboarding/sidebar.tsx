@@ -58,7 +58,7 @@ export function useFeedbackOnboardingDrawer() {
   useEffect(() => {
     if (isActive && hasProjectAccess) {
       openDrawer(() => <DrawerContent />, {
-        ariaLabel: t('Getting Started with User Feedback'),
+        ariaLabel: t('Getting Started with Feedback'),
         // Prevent the drawer from closing when the query params change
         shouldCloseOnLocationChange: location =>
           location.pathname !== window.location.pathname,
@@ -118,12 +118,7 @@ function SidebarContent() {
         };
       });
 
-    return [
-      {
-        label: t('Supported'),
-        options: supportedProjectItems,
-      },
-    ];
+    return [{label: t('Supported'), options: supportedProjectItems}];
   }, [allProjects]);
 
   if (!currentProject) {
@@ -134,7 +129,7 @@ function SidebarContent() {
     <Fragment>
       <TopRightBackgroundImage src={HighlightTopRightPattern} />
       <TaskList>
-        <Heading>{t('Getting Started with User Feedback')}</Heading>
+        <Heading>{t('Getting Started with Feedback')}</Heading>
         <Flex justify="between" gap="2xl">
           <div
             onClick={e => {

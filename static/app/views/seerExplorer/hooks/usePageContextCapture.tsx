@@ -36,8 +36,6 @@ const STRUCTURED_CONTEXT_ROUTES = new Set([
   '/issues/:groupId/events/:eventId/',
   '/issues/:groupId/replays/',
   '/issues/:groupId/attachments/',
-  '/issues/:groupId/distributions/',
-  '/issues/:groupId/distributions/:tagKey/',
   '/monitors/',
   '/monitors/:detectorId/',
   '/monitors/:detectorId/edit/',
@@ -69,10 +67,16 @@ const PAGE_CONTEXT_READY_NODES = new Map<string, LLMContextNodeType[]>([
   ['/issues/:groupId/events/:eventId/', ['issue-detail']],
   ['/issues/:groupId/replays/', ['issue-detail']],
   ['/issues/:groupId/attachments/', ['issue-detail']],
-  ['/issues/:groupId/distributions/', ['issue-detail']],
-  ['/issues/:groupId/distributions/:tagKey/', ['issue-detail']],
   ['/seer/investigations/:investigationId/', ['investigation']],
 ]);
+
+/**
+ * Whether the route sends the structured snapshot as page context. Only that
+ * snapshot carries a table selection; other routes send an ASCII rendering.
+ */
+export function hasStructuredPageContext(route: string): boolean {
+  return STRUCTURED_CONTEXT_ROUTES.has(route);
+}
 
 type CapturedPageContext = {
   /** Whether `screenshot` is the structured snapshot rather than an ASCII rendering. */
@@ -108,7 +112,7 @@ export function usePageContextCapture() {
 
       // Send structured LLMContext JSON on allowlisted pages; fall back to a
       // coarse ASCII screenshot everywhere else.
-      if (snapshot && allowStructured && STRUCTURED_CONTEXT_ROUTES.has(route)) {
+      if (snapshot && allowStructured && hasStructuredPageContext(route)) {
         try {
           return {snapshot, screenshot: JSON.stringify(snapshot), isStructured: true};
         } catch (e) {

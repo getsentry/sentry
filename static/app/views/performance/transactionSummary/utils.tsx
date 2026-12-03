@@ -91,11 +91,7 @@ export function transactionSummaryRouteWithQuery({
   subPath?: string;
   view?: DomainView;
 }) {
-  const pathname = generateTransactionSummaryRoute({
-    organization,
-    subPath,
-    view,
-  });
+  const pathname = generateTransactionSummaryRoute({organization, subPath, view});
 
   let searchFilter: typeof query.query;
   if (typeof query.query === 'string') {
@@ -219,30 +215,21 @@ export function generateReplayLink(matches: UIMatch[]) {
 
     if (!tableRow.timestamp) {
       return {
-        pathname: makeReplaysPathname({
-          path: `/${replayId}/`,
-          organization,
-        }),
-        query: {
-          referrer,
-        },
+        pathname: makeReplaysPathname({path: `/${replayId}/`, organization}),
+        query: {referrer},
       };
     }
 
-    const transactionTimestamp = new Date(tableRow.timestamp).getTime();
+    const transactionTimestamp = new Date(
+      Array.isArray(tableRow.timestamp) ? String(tableRow.timestamp) : tableRow.timestamp
+    ).getTime();
     const transactionStartTimestamp = tableRow['transaction.duration']
       ? transactionTimestamp - (tableRow['transaction.duration'] as number)
       : undefined;
 
     return {
-      pathname: makeReplaysPathname({
-        path: `/${replayId}/`,
-        organization,
-      }),
-      query: {
-        event_t: transactionStartTimestamp,
-        referrer,
-      },
+      pathname: makeReplaysPathname({path: `/${replayId}/`, organization}),
+      query: {event_t: transactionStartTimestamp, referrer},
     };
   };
 }

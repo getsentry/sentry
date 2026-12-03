@@ -2,7 +2,7 @@ import {t} from 'sentry/locale';
 import type {DebugFile} from 'sentry/types/debugFiles';
 import {DebugFileFeature, DebugFileType} from 'sentry/types/debugFiles';
 
-const PRETTY_SYMBOL_TYPES = {
+const PRETTY_SYMBOL_TYPES: Record<string, string> = {
   proguard: t('ProGuard mapping'),
   breakpad: t('Breakpad'),
   macho: t('Mach-O'),
@@ -16,7 +16,7 @@ const PRETTY_SYMBOL_TYPES = {
   il2cpp: t('IL2CPP mapping'),
 };
 
-const PRETTY_FILE_TYPES = {
+const PRETTY_FILE_TYPES: Record<string, string> = {
   [DebugFileType.EXE]: t('executable'),
   [DebugFileType.DBG]: t('debug companion'),
   [DebugFileType.LIB]: t('dynamic library'),
@@ -29,9 +29,7 @@ const PRETTY_FILE_TYPES = {
 export function getPrettyFileType(dsym: DebugFile) {
   const {symbolType, data, cpuName} = dsym;
 
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const prettySymbolType = PRETTY_SYMBOL_TYPES[symbolType] ?? symbolType;
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   const prettyFileType = PRETTY_FILE_TYPES[data?.type ?? '_'];
   const prettyCpuName =
     cpuName && cpuName !== 'any' && cpuName !== 'unknown' ? `(${cpuName})` : null;

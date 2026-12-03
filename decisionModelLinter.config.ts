@@ -234,6 +234,32 @@ const api = {
         },
       ],
     },
+    deletesInPut: {
+      threshold: 0.8,
+      prompt:
+        'Does a PUT handler delete the object its URL points at, with .delete(), a soft delete (setting a status like PENDING_DELETION or a date_deleted), or by scheduling a deletion, for example when the request clears every field? Setting a field to null or empty, deleting the rows of a related list the request replaces (i.e. the old ProjectTeam rows when the request sends the new list of teams), and code that never deletes do not count. ' +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            'An added line makes a PUT handler delete or soft-delete the object its URL points at. When diff says No diff available., this is the answer for any such problem.',
+          severity: 'warn',
+          report:
+            'PUT should update, not delete. This change makes it delete or soft-delete the object. Clearing a field is fine, but move the delete into a DELETE method.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            "The handler already deleted the object before this change: the delete line is not added in diff, or appears as both removed and added lines. It isn't reported, because removing the delete from PUT would break callers that rely on it. Never the answer when diff says No diff available.",
+        },
+        {
+          value: 'NONE',
+          description:
+            'The PUT handler only updates or clears fields, or only deletes rows of a related list the request replaces.',
+        },
+      ],
+    },
     makesExistingInputStricter: {
       threshold: 0.8,
       prompt:
@@ -748,6 +774,39 @@ const orgCiGuardrails = {
   },
 } satisfies Suite;
 
+const viewerContext = {
+  files: ['src/sentry/**/*.py'],
+  context: {diff},
+  rules: {
+    replacesViewerContextActor: {
+      threshold: 0.8,
+      prompt:
+        "Does this change introduce incorrect attribution for a sentry.viewer_context actor? Flag a change that replaces an available originating actor with SYSTEM or UNKNOWN while continuing work on that actor's behalf, or recreates an AGENT as USER from its delegated user ID instead of carrying forward the AGENT. Only flag when the visible code establishes that the original actor is available and the operation still acts on its behalf. SYSTEM is valid for work Sentry initiates independently, including scheduled work users do not control. UNKNOWN is valid when no actor can be resolved. Ignore other enums named ActorType and code that only reads the acting user ID without changing attribution. " +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            'This change introduces a ViewerContext actor replacement that loses a known originating identity or delegated attribution.',
+          severity: 'warn',
+          report:
+            'Preserve the originating ViewerContext actor when continuing work on its behalf, including across a background handoff. Keep AGENT attribution when a user delegates the work.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            'The same attribution problem already existed and this change did not introduce it.',
+        },
+        {
+          value: 'NONE',
+          description:
+            'The changed code preserves attribution, correctly selects a new actor, or provides insufficient evidence of an attribution mistake.',
+        },
+      ],
+    },
+  },
+} satisfies Suite;
+
 export default {
   model: jev,
   files: [
@@ -758,5 +817,5 @@ export default {
     'static/gsApp/**/*.tsx',
   ],
   ignores: ['**/tests/**', '**/testutils/**'],
-  suites: {api, audit, frontend, security, voice, orgCiGuardrails},
+  suites: {api, audit, frontend, security, voice, orgCiGuardrails, viewerContext},
 } satisfies Config;

@@ -153,7 +153,7 @@ export function EventsTable({
 
   const handleCellAction = useCallback(
     (column: TableColumn<keyof TableDataRow>) => {
-      return (action: Actions, value: string | number) => {
+      return (action: Actions, value: TableDataRow[string] | undefined) => {
         trackAnalytics('performance_views.transactionEvents.cellaction', {
           organization,
           action,
@@ -182,11 +182,7 @@ export function EventsTable({
 
           navigate({
             pathname: location.pathname,
-            query: {
-              ...location.query,
-              cursor: undefined,
-              environment: newEnvs,
-            },
+            query: {...location.query, cursor: undefined, environment: newEnvs},
           });
           return;
         }
@@ -406,7 +402,8 @@ export function EventsTable({
         cursor="0:0:0"
       >
         {({isLoading: isTotalEventsLoading, tableData: table, error: countError}) => {
-          const totalEventsCount = table?.data[0]?.['count()'] ?? 0;
+          const count = table?.data[0]?.['count()'];
+          const totalEventsCount = typeof count === 'number' ? count : 0;
 
           return (
             <DiscoverQuery
@@ -422,7 +419,6 @@ export function EventsTable({
                   return renderError(queryError);
                 }
 
-                // oxlint-disable-next-line react/todo
                 tableData ??= {data: []};
                 const pageEventsCount = tableData?.data?.length ?? 0;
                 const parsedPageLinks = parseLinkHeader(pageLinks);
