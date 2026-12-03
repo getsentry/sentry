@@ -339,14 +339,14 @@ class ReleaseParams:
         location="query",
         required=False,
         type=OpenApiTypes.DATETIME,
-        description="Only return releases created at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`. Must be sent together with `end`.",
+        description="Only return releases created at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56Z`. Must be sent together with `end`, and be earlier than it.",
     )
     END = OpenApiParameter(
         name="end",
         location="query",
         required=False,
         type=OpenApiTypes.DATETIME,
-        description="Only return releases created at or before this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`. Must be sent together with `start`.",
+        description="Only return releases created at or before this time, expected in ISO-8601 format. For example, `2001-12-15T12:34:56Z`. Must be sent together with `start`, and be later than it.",
     )
     HEALTH = OpenApiParameter(
         name="health",
