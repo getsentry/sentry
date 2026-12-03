@@ -983,16 +983,18 @@ export function SeerExplorerContent({
           canSendMessage={canSendMessage}
           toolbarItems={
             <Fragment>
+              <SeerCreditUsageMeter
+                hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
+              />
               {/* Autofix replies run on Autofix's own model, so they get no picker. */}
               {chatModelSelection?.selection && featureId !== SINGLE_RUN_FEATURE_ID ? (
                 <ChatModelPicker
                   selection={chatModelSelection.selection}
+                  defaultSelection={chatModelSelection.defaultSelection}
+                  followsDefault={chatModelSelection.followsDefault}
                   onChange={chatModelSelection.setSelection}
                 />
               ) : null}
-              <SeerCreditUsageMeter
-                hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
-              />
             </Fragment>
           }
           leadingToolbarItems={

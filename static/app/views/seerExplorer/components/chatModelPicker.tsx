@@ -1,5 +1,7 @@
 import {CompositeSelect} from '@sentry/scraps/compactSelect';
+import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {
@@ -9,18 +11,33 @@ import {
   type ChatModelSelection,
 } from 'sentry/views/seerExplorer/chatModels';
 
+const DEFAULT_OPTION = 'default';
+
+function getModelLabel(selection: ChatModelSelection): string {
+  return getChatModel(selection.model)?.label ?? selection.model;
+}
+
 interface ChatModelPickerProps {
-  onChange: (selection: ChatModelSelection) => void;
+  defaultSelection: ChatModelSelection | undefined;
+  /** Whether the default entry is chosen rather than a model. */
+  followsDefault: boolean;
+  /** Called with a hand pick, or with null when the user picks the default. */
+  onChange: (selection: ChatModelSelection | null) => void;
   selection: ChatModelSelection;
 }
 
 /**
- * Picks the model and reasoning effort for the next message. The effort choices, and the
- * effort a newly picked model starts on, come from that model.
+ * Picks the model and reasoning effort for the chat's next message. The effort choices,
+ * and the effort a newly picked model starts on, come from that model.
  */
-export function ChatModelPicker({selection, onChange}: ChatModelPickerProps) {
+export function ChatModelPicker({
+  selection,
+  defaultSelection,
+  followsDefault,
+  onChange,
+}: ChatModelPickerProps) {
   const model = getChatModel(selection.model);
-  const modelLabel = model?.label ?? selection.model;
+  const modelLabel = getModelLabel(selection);
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
 
   return (
@@ -31,27 +48,42 @@ export function ChatModelPicker({selection, onChange}: ChatModelPickerProps) {
       trigger={triggerProps => (
         <OverlayTrigger.Button
           {...triggerProps}
-          size="zero"
-          variant="transparent"
+          size="xs"
           aria-label={t('Model: %s, effort: %s', modelLabel, effortLabel)}
         >
-          {`${modelLabel} · ${effortLabel}`}
+          <Flex as="span" gap="sm" align="center">
+            <Text bold>{modelLabel}</Text>
+            <Text variant="muted">{effortLabel}</Text>
+          </Flex>
         </OverlayTrigger.Button>
       )}
     >
       <CompositeSelect.Region
         label={t('Model')}
-        value={selection.model}
+        value={followsDefault ? DEFAULT_OPTION : selection.model}
         onChange={option => {
+          if (option.value === DEFAULT_OPTION) {
+            onChange(null);
+            return;
+          }
           const picked = getChatModel(option.value);
           if (picked) {
             onChange({model: picked.alias, reasoning_effort: picked.defaultEffort});
           }
         }}
-        options={CHAT_MODELS.map(chatModel => ({
-          value: chatModel.alias,
-          label: chatModel.label,
-        }))}
+        options={[
+          {
+            value: DEFAULT_OPTION,
+            label: t('Org default'),
+            details: defaultSelection
+              ? `${getModelLabel(defaultSelection)} · ${getReasoningEffortLabel(defaultSelection.reasoning_effort)}`
+              : undefined,
+          },
+          ...CHAT_MODELS.map(chatModel => ({
+            value: chatModel.alias,
+            label: chatModel.label,
+          })),
+        ]}
       />
       <CompositeSelect.Region
         label={t('Effort')}
