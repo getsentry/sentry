@@ -30,7 +30,7 @@ from sentry.integrations.types import IntegrationProviderSlug
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.formatting.formatter import Format
 from sentry.issues.formatting.limits import LIMITS_DEFAULT, LIMITS_LOW
-from sentry.issues.formatting.mixin import FORMATTER_FEATURE, VALID_FORMATS
+from sentry.issues.formatting.mixin import VALID_FORMATS
 from sentry.issues.formatting.sections import (
     EVENT_SECTIONS,
     breadcrumbs_section,
@@ -2282,7 +2282,7 @@ def get_event_details(
         end: ISO timestamp for the end of the time range to get recommended event for (optional).
         project_slug: The slug of the project (optional).
         format: When set (markdown | xml), also render the event through the shared formatter into
-            the ``formatted`` field. Requires the ``organizations:issue-standardized-markdown-for-llm`` feature.
+            the ``formatted`` field.
         format_limits: Truncation profile for the rendered output ("default" or "low").
         include_breadcrumbs: Drop the breadcrumbs section from the rendered output when False.
 
@@ -2294,7 +2294,7 @@ def get_event_details(
         raise BadRequest("Either event_id or issue_id must be provided, but not both.")
 
     # `format` arrives as an unvalidated RPC argument. Reject unknown values alongside the other
-    # argument checks, so a bad request is a 400 whatever the lookup finds or the rollout says.
+    # argument checks, so a bad request is a 400 whatever the lookup finds.
     if format is not None and format not in VALID_FORMATS:
         raise ParseError(f"Unsupported format: {format!r}")
 
@@ -2380,10 +2380,9 @@ def get_event_details(
     serialized_event = dict(serialize(event, user=None, serializer=EventSerializer()))
     serialized_event.update(_get_event_troubleshooting_context(event))
 
-    # Opt-in shared-formatter output for Seer, gated behind the rollout feature so it can be
-    # ramped gradually; when the feature is off, callers fall back to their own formatter.
+    # Opt-in shared-formatter output for Seer
     formatted: str | None = None
-    if format is not None and features.has(FORMATTER_FEATURE, organization):
+    if format is not None:
         limits = LIMITS_LOW if format_limits == "low" else LIMITS_DEFAULT
         # EVENT_SECTIONS holds back user identifiers, which Seer's prompts never carried
         sections = (

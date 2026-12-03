@@ -2,6 +2,7 @@ from collections import defaultdict
 from typing import Any, TypedDict
 
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.exceptions import ParseError, PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -54,6 +55,23 @@ class ValidationResponse(TypedDict):
     orderby: list[AttributeValidation]
     projects: list[Validation]
     query: QueryValidation
+
+
+class OrganizationEventsValidateQuerySerializer(serializers.Serializer[dict[str, str]]):
+    dataset = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        # echoed back in the response as sent, the way get() read it before
+        trim_whitespace=False,
+        help_text=str(VisibilityParams.DATASET.description),
+    )
+    query = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        # parsed as sent, so error positions match the query the caller wrote
+        trim_whitespace=False,
+        help_text=str(VisibilityParams.EXPLORE_QUERY.description),
+    )
 
 
 def check_attributes_exist(
@@ -148,9 +166,8 @@ class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
             GlobalParams.STATS_PERIOD,
             GlobalParams.START,
             GlobalParams.END,
-            VisibilityParams.DATASET,
+            OrganizationEventsValidateQuerySerializer,
             VisibilityParams.FIELD,
-            VisibilityParams.EXPLORE_QUERY,
             VisibilityParams.SORT,
         ],
         responses={
@@ -175,6 +192,9 @@ class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
         separately so an invalid one can be corrected in place; `valid` is false and
         the status is 400 when any part fails.
         """
+        serializer = OrganizationEventsValidateQuerySerializer(data=request.GET)
+        serializer.is_valid(raise_exception=True)
+        params = serializer.validated_data
 
         response = ValidationResponse(
             valid=True,
@@ -212,7 +232,7 @@ class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
             response["valid"] = False
             response["dataset"].append(
                 NamedValidation(
-                    name=request.GET.get("dataset", "discover"), valid=False, error=str(error)
+                    name=params.get("dataset", "discover"), valid=False, error=str(error)
                 )
             )
             return self.serialize_response(response)
@@ -220,7 +240,7 @@ class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
         if dataset not in RPC_DATASETS:
             response["dataset"].append(
                 NamedValidation(
-                    name=request.GET.get("dataset", "discover"),
+                    name=params.get("dataset", "discover"),
                     valid=True,
                     error="This dataset is not compatible with the validate endpoint, your request may still be valid",
                 )
@@ -251,7 +271,7 @@ class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
             response["valid"] = valid
 
         # Validate query
-        query_string = request.GET.get("query", "")
+        query_string = params.get("query", "")
         query_attributes_to_lookup: dict[AttributeKey.Type.ValueType, list[ResolvedAttribute]] = {}
         query_columns = []
         try:
