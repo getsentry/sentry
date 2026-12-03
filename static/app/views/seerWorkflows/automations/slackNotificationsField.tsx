@@ -284,6 +284,13 @@ function SlackRecipientInput({
     });
   }
 
+  function toggleIdInput() {
+    if (!showIdInput && draft?.method === 'name') {
+      onChange(hasSavedDestination ? {...draft, method: 'id', recipient: ''} : null);
+    }
+    onShowIdInputChange(!showIdInput);
+  }
+
   return (
     <Stack gap="xs" width="100%">
       <InputGroup>
@@ -318,11 +325,7 @@ function SlackRecipientInput({
         </datalist>
       )}
       <Flex>
-        <Button
-          size="zero"
-          variant="link"
-          onClick={() => onShowIdInputChange(!showIdInput)}
-        >
+        <Button size="zero" variant="link" onClick={toggleIdInput}>
           {showIdInput ? t('Search by name') : t('Use a Slack ID')}
         </Button>
       </Flex>
