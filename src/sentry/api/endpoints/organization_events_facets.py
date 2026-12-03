@@ -40,11 +40,15 @@ class OrganizationEventsFacetsQuerySerializer(serializers.Serializer[dict[str, s
     query = serializers.CharField(
         required=False,
         allow_blank=True,
+        # passed to get_facets as sent, the way get() read it before
+        trim_whitespace=False,
         help_text="A search query that filters the events the facets are counted from.",
     )
     includeAll = serializers.CharField(
         required=False,
         allow_blank=True,
+        # any non-empty value turns it on, even whitespace
+        trim_whitespace=False,
         help_text="Any non-empty value returns every facet in one response instead of a page.",
     )
 
