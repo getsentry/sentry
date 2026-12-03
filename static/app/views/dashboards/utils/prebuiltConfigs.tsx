@@ -20,7 +20,10 @@ import {CACHES_PREBUILT_CONFIG} from './prebuiltConfigs/caches/caches';
 import {ELIXIR_RUNTIME_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/elixirRuntimeMetrics/elixirRuntimeMetrics';
 import {FRONTEND_ASSETS_PREBUILT_CONFIG} from './prebuiltConfigs/frontendAssets/frontendAssets';
 import {FRONTEND_ASSETS_DETAILS_PREBUILT_CONFIG} from './prebuiltConfigs/frontendAssets/frontendAssetsDetails';
-import {FRONTEND_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/frontendOverview/frontendOverview';
+import {
+  FRONTEND_OVERVIEW_PREBUILT_CONFIG,
+  FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG,
+} from './prebuiltConfigs/frontendOverview/frontendOverview';
 import {HTTP_DOMAIN_SUMMARY_PREBUILT_CONFIG} from './prebuiltConfigs/http/domainSummary';
 import {HTTP_PREBUILT_CONFIG} from './prebuiltConfigs/http/http';
 import {LARAVEL_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/laravelOverview/laravelOverview';
@@ -183,6 +186,10 @@ export const PREBUILT_DASHBOARD_VARIANTS: Partial<
   [PrebuiltDashboardId.WEB_VITALS_SUMMARY]: {
     feature: WEB_VITALS_TRACE_METRICS_FEATURE,
     config: WEB_VITALS_DETAILS_TRACE_METRICS_PREBUILT_CONFIG,
+  },
+  [PrebuiltDashboardId.FRONTEND_OVERVIEW]: {
+    feature: WEB_VITALS_TRACE_METRICS_FEATURE,
+    config: FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG,
   },
 };
 
