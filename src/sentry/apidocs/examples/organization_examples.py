@@ -303,10 +303,6 @@ class OrganizationExamples:
                 "defaultCodingAgent": "seer",
                 "defaultCodingAgentIntegrationId": None,
                 "defaultAutomatedRunStoppingPoint": "code_changes",
-                "defaultSeerChatModelSelection": {
-                    "model": "sonnet-5.5",
-                    "reasoning_effort": "medium",
-                },
                 "agenticTriageCohort": None,
                 "issueAlertsThreadFlag": True,
                 "metricAlertsThreadFlag": True,
