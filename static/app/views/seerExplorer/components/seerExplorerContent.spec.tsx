@@ -2465,7 +2465,9 @@ describe('SeerExplorerContent', () => {
         match: [MockApiClient.matchQuery({operation: 'autofix_single_run'})],
         body: {hasEnoughCredits: false},
       });
-      jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockReturnValue(defaultHookReturn);
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue(defaultHookReturn);
 
       function PendingRestart() {
         const dispatch = useSeerExplorerChatDispatch();
