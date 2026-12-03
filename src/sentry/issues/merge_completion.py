@@ -67,6 +67,8 @@ def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperati
         .update(
             status=status,
             step=next_step,
+            # Keep the original command available if the move needs investigation.
+            batch_cursor={} if moved else operation.batch_cursor,
             worker_token=None,
             lease_expires_at=None,
             date_updated=Now(),

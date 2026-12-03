@@ -7,10 +7,10 @@ import pytest
 from django.db import connections
 
 from sentry import buffer, eventstream
+from sentry.issues.merge_completion import advance_if_events_moved
 from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
-    MergePhase,
     OperationStatus,
     OperationStep,
 )
@@ -42,7 +42,6 @@ class ResumableMergeTest(TestCase):
             [source.id for source in sources],
             survivor.id,
             batch_cursor={
-                "phase": MergePhase.SAMPLE_EVENTS,
                 "eventstream_state": {"transaction_id": "test-merge"},
             },
         )
@@ -110,7 +109,7 @@ class ResumableMergeTest(TestCase):
             operation.update(lease_expires_at=before_now(minutes=1))
             run_merge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
-            assert operation.batch_cursor["phase"] == MergePhase.SEND_END_MERGE
+            assert operation.batch_cursor["source_index"] == len(operation.source_group_ids)
             cutoff = operation.historical_cutoff
             assert cutoff is not None
             state = operation.batch_cursor["eventstream_state"]
@@ -135,29 +134,50 @@ class ResumableMergeTest(TestCase):
         assert operation.historical_cutoff == cutoff
         assert operation.step == OperationStep.WAIT_FOR_SNUBA
 
-    def test_send_failure_keeps_original_command_and_cutoff(self) -> None:
+    def test_uncertain_send_waits_for_polling_without_resending(self) -> None:
         state = {"transaction_id": "saved"}
         cutoff = before_now(minutes=1)
+        event_id = "b" * 32
         operation = self.create_issue_merge_operation(
             [1],
             self.create_group().id,
             historical_cutoff=cutoff,
-            batch_cursor={"phase": MergePhase.SEND_END_MERGE, "eventstream_state": state},
+            sample_event_ids_by_source={
+                "1": {"event_id": event_id, "event_day": cutoff.date().isoformat()}
+            },
+            batch_cursor={"source_index": 1, "eventstream_state": state},
         )
-        with patch.object(
-            eventstream.backend, "end_merge", side_effect=RuntimeError("send interrupted")
-        ) as send:
+
+        def interrupted_send(*args: Any, **kwargs: Any) -> None:
+            operation.refresh_from_db()
+            assert operation.step == OperationStep.WAIT_FOR_SNUBA
+            assert operation.worker_token is None
+            raise RuntimeError("send interrupted")
+
+        with patch.object(eventstream.backend, "end_merge", side_effect=interrupted_send) as send:
             with pytest.raises(RuntimeError, match="send interrupted"):
                 run_merge_operation(self.project.id, operation.id)
             run_merge_operation(self.project.id, operation.id)
         send.assert_called_once_with(state, cutoff=cutoff)
         operation.refresh_from_db()
-        assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.batch_cursor == {
-            "phase": MergePhase.SENDING_END_MERGE,
-            "eventstream_state": state,
-        }
+        assert operation.status == OperationStatus.RUNNING
+        assert operation.batch_cursor == {"eventstream_state": state}
         assert operation.historical_cutoff == cutoff
+        with patch(
+            "sentry.issues.merge_completion.raw_snql_query",
+            return_value={"data": [{"event_id": event_id}]},
+        ):
+            assert advance_if_events_moved(operation)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.COMPLETE
+        assert operation.batch_cursor == {}
+
+    def test_tracking_only_merge_cannot_be_claimed_by_the_new_worker(self) -> None:
+        operation = self.create_issue_merge_operation([1], self.create_group().id)
+        run_merge_operation(operation.project_id, operation.id)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.QUEUED
+        assert operation.worker_token is None
 
     def test_paused_worker_can_resume_without_sampling_again(self) -> None:
         source = self.create_group()
@@ -187,17 +207,18 @@ class ResumableMergeTest(TestCase):
 class ConcurrentMergeTest(TransactionTestCase):
     def test_two_merges_contribute_to_the_same_survivor(self) -> None:
         survivor = self.create_group(times_seen=8)
+        sources = [self.create_group(times_seen=count) for count in (2, 4)]
         operations = [
             self.create_issue_merge_operation(
-                [self.create_group(times_seen=count).id],
+                [source.id],
                 survivor.id,
+                sample_event_ids_by_source={str(source.id): None},
                 batch_cursor={
-                    "phase": MergePhase.MOVE_SOURCES,
                     "source_index": 0,
                     "eventstream_state": {},
                 },
             )
-            for count in (2, 4)
+            for source in sources
         ]
         ready = Barrier(2)
 

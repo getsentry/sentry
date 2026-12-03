@@ -3,7 +3,6 @@ from datetime import timedelta
 
 from django.core.cache import cache
 from django.db.models import Count, Q
-from django.db.models.functions import Now
 from django.utils import timezone
 
 from sentry import options
@@ -12,7 +11,6 @@ from sentry.issues.models.issuemergeoperation import (
     REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
     IssueUnmergeOperation,
-    MergePhase,
     OperationStatus,
     OperationStep,
 )
@@ -69,19 +67,6 @@ def maintain_issue_merge_and_unmerge_operations() -> None:
     batch_size = options.get("issues.merge-completion.poll-batch-size")
     if batch_size <= 0:
         return
-
-    # A merge worker lost during the final send may already have published the historical move.
-    IssueMergeOperation.objects.filter(
-        status=OperationStatus.RUNNING,
-        step=OperationStep.MOVE,
-        batch_cursor__phase=MergePhase.SENDING_END_MERGE,
-        lease_expires_at__lte=Now(),
-    ).update(
-        status=OperationStatus.NEEDS_ATTENTION,
-        worker_token=None,
-        lease_expires_at=None,
-        date_updated=Now(),
-    )
 
     cell = get_local_cell().name
     for kind, model in OPERATION_MODELS.items():

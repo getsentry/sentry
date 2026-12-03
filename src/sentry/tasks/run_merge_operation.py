@@ -7,10 +7,9 @@ from django.utils import timezone
 from sentry import eventstream
 from sentry.db.models.fields.bounded import I32_MAX
 from sentry.issues.derived.processing import invalidate_group_derived_data
-from sentry.issues.merge_tracking import get_merge_samples, record_local_move_completion
+from sentry.issues.merge_tracking import get_merge_samples
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
-    MergePhase,
     OperationStatus,
     OperationStep,
     StaleOperationBatch,
@@ -45,8 +44,10 @@ def run_merge_operation(
         id=operation_id,
         step=OperationStep.MOVE,
         status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+        # The legacy worker's tracking rows don't carry the input to end_merge.
+        batch_cursor__has_key="eventstream_state",
     )
-    if operation is None or operation.batch_cursor["phase"] == MergePhase.SENDING_END_MERGE:
+    if operation is None:
         return
     paused = killswitch_matches_context("merge.killswitch-projects", {"project_id": project_id})
     if worker_token is None:
@@ -56,10 +57,7 @@ def run_merge_operation(
         if token is None:
             return
         operation.refresh_from_db()
-        if (
-            operation.step != OperationStep.MOVE
-            or operation.batch_cursor["phase"] == MergePhase.SENDING_END_MERGE
-        ):
+        if operation.step != OperationStep.MOVE:
             return
     else:
         token = UUID(worker_token)
@@ -82,43 +80,39 @@ def run_merge_operation(
 def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
     """Apply one batch and return whether another local task is needed."""
     cursor = operation.batch_cursor
-    phase = MergePhase(cursor["phase"])
     state = cursor["eventstream_state"]
     advance = partial(
         operation.apply_batch, worker_token=token, expected_cursor=cursor, lease_duration=LEASE
     )
     project_id = operation.project_id
-    if phase == MergePhase.SAMPLE_EVENTS:
+    if not operation.sample_event_ids_by_source:
         samples = get_merge_samples(project_id, operation.source_group_ids)
         if len(samples) != len(operation.source_group_ids):
             raise Group.DoesNotExist("A merge source disappeared before sampling")
-        with advance(
-            next_cursor={**cursor, "phase": MergePhase.MOVE_SOURCES, "source_index": 0}
-        ) as locked:
+        with advance(next_cursor={**cursor, "source_index": 0}) as locked:
             locked.update(sample_event_ids_by_source=samples)
         metrics.incr("merge.started")
         return True
 
-    if phase == MergePhase.SEND_END_MERGE:
-        cutoff = operation.historical_cutoff
-        assert cutoff is not None
+    cutoff = operation.historical_cutoff
+    if cutoff is not None:
         invalidate_group_derived_data(operation.destination_group_id)
-        # After this commit, a replacement worker cannot tell whether Snuba received the command.
-        with advance(next_cursor={**cursor, "phase": MergePhase.SENDING_END_MERGE}):
-            pass
-        confirmed_cutoff = None
-        try:
-            confirmed_cutoff = eventstream.backend.end_merge(state, cutoff=cutoff)
-        finally:
-            record_local_move_completion(
-                IssueMergeOperation,
-                project_id,
-                operation.id,
-                confirmed_cutoff,
+        # A worker can die on either side of the send. Let the poller check the
+        # saved samples before deciding the move needs attention.
+        with advance(next_cursor={"eventstream_state": state}) as locked:
+            locked.update(
+                step=OperationStep.WAIT_FOR_SNUBA, worker_token=None, lease_expires_at=None
             )
+        if eventstream.backend.end_merge(state, cutoff=cutoff) is None:
+            # This backend does not issue a historical move.
+            IssueMergeOperation.objects.filter(
+                project_id=project_id,
+                id=operation.id,
+                step=OperationStep.WAIT_FOR_SNUBA,
+                status=OperationStatus.RUNNING,
+            ).update(status=OperationStatus.NEEDS_ATTENTION, date_updated=timezone.now())
         return False
 
-    assert phase == MergePhase.MOVE_SOURCES
     index = cursor["source_index"]
     groups = Group.objects.filter(project_id=project_id).select_related("project")
     source = groups.get(id=operation.source_group_ids[index])
@@ -130,15 +124,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
         return True
 
     last_source = index + 1 == len(operation.source_group_ids)
-    next_cursor = (
-        {"phase": MergePhase.SEND_END_MERGE, "eventstream_state": state}
-        if last_source
-        else {
-            "phase": MergePhase.MOVE_SOURCES,
-            "eventstream_state": state,
-            "source_index": index + 1,
-        }
-    )
+    next_cursor = {"eventstream_state": state, "source_index": index + 1}
     with advance(next_cursor=next_cursor) as locked:
         # Reload both issues under lock so overlapping contributions use the survivor's
         # latest counts and dates. Deleting the source commits with the cursor advance.

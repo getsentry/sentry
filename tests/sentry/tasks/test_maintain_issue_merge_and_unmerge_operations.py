@@ -1,5 +1,4 @@
 from unittest.mock import call, patch
-from uuid import uuid4
 
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
@@ -79,21 +78,6 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
                 call("merge", newest.id, newest.project_id),
                 call("unmerge", unmerge.id, unmerge.project_id),
             ]
-
-    def test_merge_lost_during_send_needs_attention(self) -> None:
-        operation = self.create_issue_merge_operation(
-            [1],
-            2,
-            status=OperationStatus.RUNNING,
-            batch_cursor={"phase": "sending_end_merge"},
-            lease_expires_at=before_now(minutes=1),
-            worker_token=uuid4(),
-        )
-        with self.options({"issues.merge-completion.poll-batch-size": 1}):
-            maintain_issue_merge_and_unmerge_operations()
-        operation.refresh_from_db()
-        assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.worker_token is None
 
     def test_reports_all_operations_even_when_the_poll_batch_is_full(self) -> None:
         self.create_merge_at_poll_step()

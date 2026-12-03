@@ -77,6 +77,6 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
                 "group_id", flat=True
             )
         ) == {survivor.id}
-        assert operation.batch_cursor == {}
+        assert operation.batch_cursor["eventstream_state"]["new_group_id"] == survivor.id
         assert operation.worker_token is None
         assert operation.lease_expires_at is None

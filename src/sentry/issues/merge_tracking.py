@@ -11,7 +11,6 @@ from sentry.issues.grouptype import GroupCategory
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
-    MergePhase,
     OperationStatus,
     OperationStep,
 )
@@ -59,7 +58,7 @@ def record_merge_request(
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
         source_hashes_at_acceptance=list(hashes.values_list("hash", flat=True)),
-        batch_cursor={"phase": MergePhase.SAMPLE_EVENTS, "eventstream_state": eventstream_state},
+        batch_cursor={"eventstream_state": eventstream_state},
     )
 
 

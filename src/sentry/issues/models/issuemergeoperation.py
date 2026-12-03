@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import timedelta
-from enum import StrEnum
 from typing import Any, NamedTuple, Self
 from uuid import UUID, uuid4
 
@@ -34,13 +33,6 @@ class OperationStep(models.TextChoices):
 REFRESH_READY_TO_CLAIM = Q(status=OperationStatus.RUNNING, step=OperationStep.REFRESH_SOURCE) & (
     Q(lease_expires_at__isnull=True) | Q(lease_expires_at__lte=Now())
 )
-
-
-class MergePhase(StrEnum):
-    SAMPLE_EVENTS = "sample_events"
-    MOVE_SOURCES = "move_sources"
-    SEND_END_MERGE = "send_end_merge"
-    SENDING_END_MERGE = "sending_end_merge"
 
 
 UNFINISHED_STATUSES = (
