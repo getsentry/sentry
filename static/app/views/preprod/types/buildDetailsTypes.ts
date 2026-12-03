@@ -99,6 +99,7 @@ interface BuildDetailsSizeInfoNotRan {
   error_code: number;
   error_message: string;
   state: BuildDetailsSizeAnalysisState.NOT_RAN;
+  approval_status?: 'approved' | 'requires_approval' | null;
 }
 
 export type BuildDetailsSizeInfo =
