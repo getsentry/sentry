@@ -42,6 +42,16 @@ _CUSTOM_DATA_TYPE_SCOPE: dict[DataType, AnnotationScope] = {
     DataType.SPAN: AnnotationScope.SPANS,
 }
 
+# The dataset a filter acts on, in words, for the annotation description.
+_SCOPE_DATASET_LABEL: dict[AnnotationScope, str] = {
+    AnnotationScope.GLOBAL: "all datasets",
+    AnnotationScope.ERRORS: "errors",
+    AnnotationScope.LOGS: "logs",
+    AnnotationScope.TRACEMETRICS: "metrics",
+    AnnotationScope.SPANS: "spans",
+    AnnotationScope.OCCURRENCES: "occurrences",
+}
+
 
 def _actor(principal: RequestPrincipal) -> ActorId | None:
     user_id = acting_user_id(principal)
@@ -51,6 +61,7 @@ def _actor(principal: RequestPrincipal) -> ActorId | None:
 def _create_filter_change_annotation(
     project: Project,
     scope: AnnotationScope,
+    title: str,
     description: str,
     tags: dict[str, str],
     principal: RequestPrincipal,
@@ -80,6 +91,7 @@ def _create_filter_change_annotation(
                 project_id=project.id,
                 annotation_type=AnnotationType.INBOUND_FILTER_CHANGE,
                 scope=scope,
+                title=title,
                 description=description,
                 start_timestamp=timezone.now(),
                 pinned=True,
@@ -96,10 +108,12 @@ def record_builtin_filter_change_as_annotation(
 ) -> None:
     """Annotate a change to a built-in inbound filter. Call only when state changed."""
     scope = _BUILTIN_FILTER_SCOPE.get(filter_id, AnnotationScope.GLOBAL)
+    dataset = _SCOPE_DATASET_LABEL[scope]
     _create_filter_change_annotation(
         project,
         scope,
-        description=f"Inbound filter '{filter_id}' changed",
+        title=f"{filter_id} updated",
+        description=f"Built-in filter for {dataset}",
         tags={"filter": filter_id},
         principal=principal,
     )
@@ -110,14 +124,20 @@ def record_custom_filter_change_as_annotation(
     filter_id: int,
     data_type: DataType,
     action: str,
+    name: str | None,
+    condition_count: int,
     principal: RequestPrincipal,
 ) -> None:
     """Annotate a create/update/delete of a custom inbound filter."""
     scope = _CUSTOM_DATA_TYPE_SCOPE.get(data_type, AnnotationScope.GLOBAL)
+    dataset = _SCOPE_DATASET_LABEL[scope]
+    filter_name = name or "Custom inbound filter"
+    conditions = "condition" if condition_count == 1 else "conditions"
     _create_filter_change_annotation(
         project,
         scope,
-        description=f"Custom inbound filter {action}",
+        title=f"{filter_name} {action}",
+        description=f"{data_type.value} filter for {dataset} with {condition_count} {conditions}",
         tags={"filter_id": str(filter_id), "data_type": data_type.value},
         principal=principal,
     )
