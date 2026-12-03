@@ -112,87 +112,157 @@ export function generateShadcnRegistry() {
     ],
   };
 
-  const button = {
-    name: 'scraps/button',
-    type: 'registry:ui',
-    title: 'Scraps Button',
-    description:
-      "The Button from Sentry's Scraps design system. Render it inside ScrapsProvider from @sentry/scraps/provider.",
-    dependencies: ['@sentry/scraps@>=0.7.0', '@emotion/react@^11.14.0'],
-    files: [
-      {
-        path: 'src/shadcn/ui/button.tsx',
-        type: 'registry:ui',
-        // Without a target it would overwrite shadcn's own `ui/button.tsx`.
-        target: 'components/ui/scraps/button.tsx',
-      },
-    ],
-  };
-
   return {
     $schema: 'https://ui.shadcn.com/schema/registry.json',
-    items: [item, button, ...COMPONENTS.map(uiItem), themeProvider] as const,
+    items: [item, ...COMPONENTS.map(uiItem), themeProvider] as const,
   };
 }
 
 /**
- * Components that install as a re-export from `src/shadcn/ui/<file>.tsx`, as
- * `[component, file, what it adds]`.
+ * The Scraps components in the registry. Each one installs a re-export of the
+ * component and its props type, which `shadcnUiFiles()` writes to
+ * `src/shadcn/ui/`. Run `pnpm build:registry` after changing this list.
  */
 const COMPONENTS = [
-  ['Backdrop', 'backdrop', 'an animated scrim behind drawers and modals'],
-  ['Badge', 'badge', 'a status label with a required color variant'],
-  [
-    'Chip',
-    'chip',
-    'a property, operator, and value pill with an optional dismiss button',
-  ],
-  [
-    'Container',
-    'container',
-    'a box with token-based padding, background, border, and radius',
-  ],
-  ['DescriptionList', 'descriptionList', 'term and details pairs on a grid'],
-  [
-    'EmptyState',
-    'emptyState',
-    'a title, description, illustration, and action for empty views',
-  ],
-  ['Flex', 'flex', 'a flexbox layout with token-based gaps and responsive props'],
-  ['Grid', 'grid', 'a CSS grid layout with token-based gaps and responsive props'],
-  ['Hotkey', 'hotkey', 'platform-aware keyboard shortcut labels'],
-  ['Image', 'image', 'an img with aspect ratio, fit, and token-based radius'],
-  [
-    'IndeterminateLoader',
-    'indeterminateLoader',
-    'a labeled progress bar for work of unknown length',
-  ],
-  ['InlineCode', 'inlineCode', 'an inline code fragment'],
-  ['Kbd', 'kbd', 'a single key cap'],
-  ['Prose', 'prose', 'typography and spacing for rich text'],
-  ['Quote', 'quote', 'a blockquote with an optional attribution'],
-  ['Separator', 'separator', 'a horizontal or vertical rule'],
-  ['Spinner', 'spinner', 'a circular loading indicator'],
-  ['Stack', 'stack', 'a vertical or horizontal stack with optional separators'],
-  ['StatusIndicator', 'statusIndicator', 'a pulsing status dot'],
-  ['Surface', 'surface', 'layered backgrounds and overlay elevation'],
+  {
+    component: 'Backdrop',
+    from: '@sentry/scraps/backdrop',
+    summary: 'an animated scrim behind drawers and modals',
+  },
+  {
+    component: 'Badge',
+    from: '@sentry/scraps/badge',
+    summary: 'a status label with a required color variant',
+  },
+  {
+    component: 'Button',
+    from: '@sentry/scraps/button',
+    summary: 'a button with priorities, sizes, an icon, and a busy state',
+  },
+  {
+    component: 'Chip',
+    from: '@sentry/scraps/chip',
+    summary: 'a property, operator, and value pill with an optional dismiss button',
+  },
+  {
+    component: 'Container',
+    from: '@sentry/scraps/layout',
+    summary: 'a box with token-based padding, background, border, and radius',
+  },
+  {
+    component: 'DescriptionList',
+    from: '@sentry/scraps/descriptionList',
+    summary: 'term and details pairs on a grid',
+  },
+  {
+    component: 'EmptyState',
+    from: '@sentry/scraps/emptyState',
+    summary: 'a title, description, illustration, and action for empty views',
+  },
+  {
+    component: 'Flex',
+    from: '@sentry/scraps/layout',
+    summary: 'a flexbox layout with token-based gaps and responsive props',
+  },
+  {
+    component: 'Grid',
+    from: '@sentry/scraps/layout',
+    summary: 'a CSS grid layout with token-based gaps and responsive props',
+  },
+  {
+    component: 'Hotkey',
+    from: '@sentry/scraps/hotkey',
+    summary: 'platform-aware keyboard shortcut labels',
+  },
+  {
+    component: 'Image',
+    from: '@sentry/scraps/image',
+    summary: 'an img with aspect ratio, fit, and token-based radius',
+  },
+  {
+    component: 'IndeterminateLoader',
+    from: '@sentry/scraps/loader',
+    summary: 'a labeled progress bar for work of unknown length',
+  },
+  {
+    component: 'InlineCode',
+    from: '@sentry/scraps/code/inlineCode',
+    summary: 'an inline code fragment',
+  },
+  {component: 'Kbd', from: '@sentry/scraps/hotkey/kbd', summary: 'a single key cap'},
+  {
+    component: 'Prose',
+    from: '@sentry/scraps/text',
+    summary: 'typography and spacing for rich text',
+  },
+  {
+    component: 'Quote',
+    from: '@sentry/scraps/quote',
+    summary: 'a blockquote with an optional attribution',
+  },
+  {
+    component: 'Separator',
+    from: '@sentry/scraps/separator',
+    summary: 'a horizontal or vertical rule',
+  },
+  {
+    component: 'Spinner',
+    from: '@sentry/scraps/spinner',
+    summary: 'a circular loading indicator',
+  },
+  {
+    component: 'Stack',
+    from: '@sentry/scraps/layout',
+    summary: 'a vertical or horizontal stack with optional separators',
+  },
+  {
+    component: 'StatusIndicator',
+    from: '@sentry/scraps/statusIndicator',
+    summary: 'a pulsing status dot',
+  },
+  {
+    component: 'Surface',
+    from: '@sentry/scraps/layout',
+    summary: 'layered backgrounds and overlay elevation',
+  },
 ] as const;
 
-function uiItem([component, file, summary]: (typeof COMPONENTS)[number]) {
-  const name = file.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+type Component = (typeof COMPONENTS)[number];
+
+function uiFilePath({component}: Component) {
+  return `src/shadcn/ui/${component.charAt(0).toLowerCase()}${component.slice(1)}.tsx`;
+}
+
+function uiItem(entry: Component) {
+  const {component, summary} = entry;
+  const name = component.replace(/(?<=.)[A-Z]/g, letter => `-${letter}`).toLowerCase();
 
   return {
     name: `scraps/${name}`,
     type: 'registry:ui',
     title: `Scraps ${component}`,
     description: `The ${component} component from Sentry's Scraps design system: ${summary}. Render it inside ScrapsProvider from @sentry/scraps/provider.`,
-    dependencies: ['@sentry/scraps@>=0.8.0', '@emotion/react@^11.14.0'],
+    // 0.9.0 is the first release that exports every component's props type.
+    dependencies: ['@sentry/scraps@>=0.9.0', '@emotion/react@^11.14.0'],
     files: [
       {
-        path: `src/shadcn/ui/${file}.tsx`,
+        path: uiFilePath(entry),
         type: 'registry:ui',
+        // Under `scraps/`, so it doesn't overwrite shadcn's own `ui/<name>.tsx`.
         target: `components/ui/scraps/${name}.tsx`,
       },
     ],
   };
+}
+
+/**
+ * The files the registry items install, as paths relative to the package.
+ * `scripts/buildRegistry.mjs` writes them, and the spec checks that the
+ * committed files match.
+ */
+export function shadcnUiFiles() {
+  return COMPONENTS.map(entry => ({
+    path: uiFilePath(entry),
+    content: `export {${entry.component}} from '${entry.from}';\nexport type {${entry.component}Props} from '${entry.from}';\n`,
+  }));
 }

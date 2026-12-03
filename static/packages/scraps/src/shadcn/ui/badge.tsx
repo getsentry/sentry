@@ -1,1 +1,2 @@
-export {Badge, type BadgeProps} from '@sentry/scraps/badge';
+export {Badge} from '@sentry/scraps/badge';
+export type {BadgeProps} from '@sentry/scraps/badge';

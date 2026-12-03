@@ -1,6 +1,2 @@
-import type {ComponentProps} from 'react';
-
-import {IndeterminateLoader} from '@sentry/scraps/loader';
-
-export {IndeterminateLoader};
-export type IndeterminateLoaderProps = ComponentProps<typeof IndeterminateLoader>;
+export {IndeterminateLoader} from '@sentry/scraps/loader';
+export type {IndeterminateLoaderProps} from '@sentry/scraps/loader';

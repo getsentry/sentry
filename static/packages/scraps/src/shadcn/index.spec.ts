@@ -1,7 +1,7 @@
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 
-import {generateShadcnRegistry} from '.';
+import {generateShadcnRegistry, shadcnUiFiles} from '.';
 
 const registry = generateShadcnRegistry();
 const [item] = registry.items;
@@ -31,24 +31,27 @@ describe('generateShadcnRegistry', () => {
     }
   });
 
-  it('installs each component item as a re-export of its component', async () => {
-    const uiItems = registry.items.flatMap(entry =>
-      'files' in entry && entry.type === 'registry:ui' ? [entry] : []
+  it('matches the committed component files', () => {
+    const files = shadcnUiFiles();
+    const handWritten = ['themeProvider.tsx', 'themeProvider.spec.tsx'];
+
+    // Run `pnpm --dir static/packages/scraps build:registry` to update them.
+    for (const file of files) {
+      expect(readFileSync(path.join(__dirname, '../..', file.path), 'utf8')).toBe(
+        file.content
+      );
+    }
+    expect(readdirSync(path.join(__dirname, 'ui')).sort()).toEqual(
+      [...files.map(file => path.basename(file.path)), ...handWritten].sort()
     );
-    const targets = uiItems.flatMap(entry => entry.files.map(file => file.target));
+  });
+
+  it('installs each component at its own target', () => {
+    const targets = registry.items.flatMap(entry =>
+      'files' in entry ? entry.files.map(file => file.target) : []
+    );
 
     expect(new Set(targets).size).toBe(targets.length);
-
-    for (const entry of uiItems) {
-      const component = entry.title.replace(/^Scraps /, '');
-
-      for (const file of entry.files) {
-        const module = await import(path.join(__dirname, '../..', file.path));
-
-        expect(file.target).toBe(`components/ui/${entry.name}.tsx`);
-        expect(module).toHaveProperty(component);
-      }
-    }
   });
 
   it('points Tailwind colors at the same variables as the shadcn aliases', () => {

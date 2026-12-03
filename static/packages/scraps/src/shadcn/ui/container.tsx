@@ -1,5 +1,2 @@
-export {
-  Container,
-  type ContainerProps,
-  type ContainerPropsWithRenderFunction,
-} from '@sentry/scraps/layout';
+export {Container} from '@sentry/scraps/layout';
+export type {ContainerProps} from '@sentry/scraps/layout';
