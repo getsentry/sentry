@@ -408,10 +408,16 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             )
             assert "onboarding" not in response.data["features"]
 
+    @with_feature("organizations:token-billed-seer-enabled")
     def test_default_seer_chat_model_selection_default(self) -> None:
         response = self.get_success_response(self.organization.slug)
         assert response.data["defaultSeerChatModelSelection"] == DEFAULT_CHAT_MODEL_SELECTION
 
+    def test_default_seer_chat_model_selection_hidden_without_token_billing(self) -> None:
+        response = self.get_success_response(self.organization.slug)
+        assert "defaultSeerChatModelSelection" not in response.data
+
+    @with_feature("organizations:token-billed-seer-enabled")
     def test_stored_chat_model_chat_no_longer_offers_falls_back_to_default(self) -> None:
         self.organization.update_option(
             ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,

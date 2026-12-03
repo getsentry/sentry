@@ -682,6 +682,12 @@ class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerRespo
     consoleSdkInviteQuota: int
     dashboardsAsyncQueueParallelLimit: int
     storedAgenticTriageCohort: str | None
+    defaultSeerChatModelSelection: Annotated[
+        ModelSelection,
+        ApiDescription(
+            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one, for organizations on token-billed Seer"
+        ),
+    ]
 
 
 @sentry_schema_serializer(
@@ -851,12 +857,6 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
     ]
     defaultAutomatedRunStoppingPoint: Annotated[
         str, ApiDescription("Step where automated Autofix runs on new projects stop by default")
-    ]
-    defaultSeerChatModelSelection: Annotated[
-        ModelSelection,
-        ApiDescription(
-            "Model and reasoning effort that Seer chats and Slack conversations run on when nobody picked one; applies to token-billed Seer"
-        ),
     ]
     agenticTriageCohort: Annotated[
         Literal["legacy", "seat", "free"] | None,
@@ -1048,7 +1048,6 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "defaultAutomatedRunStoppingPoint": self._get_default_automated_run_stopping_point(
                     obj
                 ),
-                "defaultSeerChatModelSelection": get_org_default_chat_model_selection(obj),
                 "agenticTriageCohort": (
                     cohort.value if (cohort := get_agentic_triage_cohort(obj)) else None
                 ),
@@ -1082,6 +1081,10 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 "replayAccessMembers": attrs.get("replay_access_members", []),
             },
         )
+
+        # Only token-billed organizations choose the model, so other organizations see no default.
+        if features.has("organizations:token-billed-seer-enabled", obj, actor=user):
+            context["defaultSeerChatModelSelection"] = get_org_default_chat_model_selection(obj)
 
         context["ingestThroughTrustedRelaysOnly"] = obj.get_option(
             "sentry:ingest-through-trusted-relays-only",
