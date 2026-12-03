@@ -39,6 +39,7 @@ export function ChatModelPicker({
   const model = getChatModel(selection.model);
   const modelLabel = getModelLabel(selection);
   const effortLabel = getReasoningEffortLabel(selection.reasoning_effort);
+  const chosenModelOption = followsDefault ? DEFAULT_OPTION : selection.model;
 
   return (
     <CompositeSelect
@@ -60,10 +61,10 @@ export function ChatModelPicker({
     >
       <CompositeSelect.Region
         label={t('Model')}
-        value={followsDefault ? DEFAULT_OPTION : selection.model}
+        value={chosenModelOption}
         onChange={option => {
           // The list reports a click on the chosen option too, which isn't a pick.
-          if (option.value === (followsDefault ? DEFAULT_OPTION : selection.model)) {
+          if (option.value === chosenModelOption) {
             return;
           }
           if (option.value === DEFAULT_OPTION) {

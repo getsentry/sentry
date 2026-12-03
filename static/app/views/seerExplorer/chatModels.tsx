@@ -159,13 +159,11 @@ export function useChatModelSelection({
   if (!canPickModel || (runId !== null && runIsChat === false)) {
     return null;
   }
+  const openChatSelection = runId === null ? undefined : runSelection;
   const startingSelection =
     data && (data.last_model_selection ?? data.default_model_selection);
   return {
-    selection:
-      modelChoice?.selection ??
-      (runId === null ? undefined : (runSelection ?? undefined)) ??
-      startingSelection,
+    selection: modelChoice?.selection ?? openChatSelection ?? startingSelection,
     defaultSelection: data?.default_model_selection,
     followsDefault: modelChoice
       ? modelChoice.followsDefault

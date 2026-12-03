@@ -260,7 +260,7 @@ export const useSeerExplorer = () => {
     {
       chatPrompt: ChatPrompt | null;
       insertIndex: number | undefined;
-      /** The model the user picked in this chat, taken from chat state and put back if the send fails. */
+      /** The model pick this send took from chat state, put back if it fails. */
       modelChoice: ChatModelChoice | null;
       orgSlug: string;
       pageLocation: LLMContextLocation | undefined;
