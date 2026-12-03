@@ -9,7 +9,6 @@ const mockRootAllocations: SpendAllocation[] = [
     targetId: 1,
     targetSlug: 'Orgfoo-errrs',
     targetType: 'Organization',
-    shouldRecreate: true,
   },
   {
     billingMetric: 'transaction',
@@ -19,7 +18,6 @@ const mockRootAllocations: SpendAllocation[] = [
     targetId: 2,
     targetSlug: 'Orgfoo-transactions',
     targetType: 'Organization',
-    shouldRecreate: true,
   },
   {
     billingMetric: 'attachment',
@@ -29,7 +27,6 @@ const mockRootAllocations: SpendAllocation[] = [
     targetId: 2,
     targetSlug: 'Orgfoo-attachments',
     targetType: 'Organization',
-    shouldRecreate: true,
   },
 ];
 const mockProjectAllocations: SpendAllocation[] = [
@@ -41,7 +38,6 @@ const mockProjectAllocations: SpendAllocation[] = [
     targetId: 1,
     targetSlug: 'Projfoo-E1',
     targetType: 'Project',
-    shouldRecreate: true,
   },
   {
     billingMetric: 'error',
@@ -51,7 +47,6 @@ const mockProjectAllocations: SpendAllocation[] = [
     targetId: 2,
     targetSlug: 'Projfoo-E2',
     targetType: 'Project',
-    shouldRecreate: true,
   },
   {
     billingMetric: 'transaction',
@@ -61,7 +56,6 @@ const mockProjectAllocations: SpendAllocation[] = [
     targetId: 3,
     targetSlug: 'Projfoo-transaction',
     targetType: 'Project',
-    shouldRecreate: true,
   },
 ];
 

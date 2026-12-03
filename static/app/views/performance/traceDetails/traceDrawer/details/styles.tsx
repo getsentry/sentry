@@ -264,7 +264,7 @@ function Highlights({
                   <Flex
                     align="center"
                     justify="between"
-                    borderBottom="primary"
+                    borderBottomColor="primary"
                     radius="md md 0 0"
                     background="secondary"
                     position="relative"
@@ -280,7 +280,7 @@ function Highlights({
           </Stack>
         </Stack>
       </Flex>
-      <Separator orientation="horizontal" border="secondary" />
+      <Separator orientation="horizontal" borderColor="secondary" />
     </Stack>
   );
 }
@@ -681,6 +681,7 @@ function MultilineText({
       <Container position="absolute" top={theme.space.xs} right={theme.space.xs}>
         {isHovered && !mode && (
           <SegmentedControl
+            aria-label={t('Data format')}
             size="xs"
             value={showRaw ? 'raw' : 'formatted'}
             onChange={value => setShowRaw(value === 'raw')}
@@ -787,6 +788,7 @@ function MultilineJSON({
           }}
         >
           <SegmentedControl
+            aria-label={t('Data format')}
             size="xs"
             value={showRaw ? 'raw' : 'formatted'}
             onChange={v => setShowRaw(v === 'raw')}

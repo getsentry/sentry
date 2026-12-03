@@ -53,7 +53,7 @@ from sentry.explore.models import (
     ParamItemTypes,
 )
 from sentry.grouping.grouptype import ErrorGroupType
-from sentry.hybridcloud.models.outbox import CellOutbox, outbox_context
+from sentry.hybridcloud.models.outbox import CellOutbox, ControlOutbox, outbox_context
 from sentry.hybridcloud.models.webhookpayload import WebhookPayload
 from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.incidents.grouptype import MetricIssue
@@ -227,7 +227,11 @@ from sentry.sentry_apps.models.sentry_app_installation_for_provider import (
 from sentry.sentry_apps.models.servicehook import ServiceHook, ServiceHookProject
 from sentry.sentry_apps.services.hook import hook_service
 from sentry.sentry_apps.token_exchange.grant_exchanger import GrantExchanger
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountProject
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountProject,
+    ServiceAccountToken,
+)
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.signals import project_created
 from sentry.silo.base import SiloMode
@@ -669,6 +673,9 @@ class Factories:
 
         om = OrganizationMember.objects.create(**kwargs)
 
+        if user_id is not None:
+            Factories._drain_user_outboxes(user_id)
+
         if team_roles:
             for team, role in team_roles:
                 Factories.create_team_membership(team=team, member=om, role=role)
@@ -702,15 +709,32 @@ class Factories:
         role: str | None = None,
     ) -> OrganizationMemberTeam:
         if member is None:
+            if user is not None:
+                user_id = user.id
+            else:
+                user_id = None
             member, created = OrganizationMember.objects.get_or_create(
-                user_id=user.id if user else None,
+                user_id=user_id,
                 organization=team.organization,
                 defaults={"role": "member"},
             )
+            if created and member.user_id is not None:
+                Factories._drain_user_outboxes(member.user_id)
 
         return OrganizationMemberTeam.objects.create(
             team=team, organizationmember=member, is_active=True, role=role
         )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def _drain_user_outboxes(user_id: int) -> None:
+        # A new member's row on the cell lacks its user's details until these outboxes drain
+        pending_user_outboxes = ControlOutbox.objects.filter(
+            shard_scope=OutboxScope.USER_SCOPE, shard_identifier=user_id
+        )
+        outbox_per_cell = {outbox.cell_name: outbox for outbox in pending_user_outboxes}
+        for outbox in outbox_per_cell.values():
+            outbox.drain_shard()
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CONTROL)
@@ -757,6 +781,11 @@ class Factories:
     @assume_test_silo_mode(SiloMode.CONTROL)
     def create_org_auth_token(*args: Any, **kwargs: Any) -> OrgAuthToken:
         return OrgAuthToken.objects.create(*args, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_service_account_token(*args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return ServiceAccountToken.objects.create(*args, **kwargs)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
@@ -2779,7 +2808,7 @@ class Factories:
             project = Factories.create_project()
         defaults: dict[str, Any] = {
             "name": petname.generate(2, " ", letters=10).title(),
-            "result_attribute": "result",
+            "result_attribute": petname.generate(2, "_", letters=10),
             "dataset": telemetry_classifier_types.Dataset.CONVERSATION,
             "filter_query": "",
             "prebuilt_classifier_key": "conversation_user_frustration",

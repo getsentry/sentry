@@ -115,6 +115,9 @@ AI_CONVERSATION_ROUTE = re.compile(
     r"/api/0/organizations/[^/]+/(?:ai-conversations|agents/conversations)(?:/[^/]+)?/"
 )
 
+# `sentry-cli/2.42.1`, sent by both the legacy and the new CLI.
+SENTRY_CLI_USER_AGENT = re.compile(r"^sentry-cli/", re.IGNORECASE)
+
 if settings.ADDITIONAL_SAMPLED_TASKS:
     SAMPLED_TASKS.update(settings.ADDITIONAL_SAMPLED_TASKS)
 
@@ -206,7 +209,8 @@ def get_project_key() -> ProjectKey | None:
 
 
 def traces_sampler(sampling_context: dict[str, Any]) -> float:
-    wsgi_path = sampling_context.get("wsgi_environ", {}).get("PATH_INFO")
+    wsgi_environ = sampling_context.get("wsgi_environ", {})
+    wsgi_path = wsgi_environ.get("PATH_INFO")
     if wsgi_path:
         if wsgi_path in SAMPLED_ROUTES:
             return SAMPLED_ROUTES[wsgi_path]
@@ -219,8 +223,11 @@ def traces_sampler(sampling_context: dict[str, Any]) -> float:
         return float(custom_sample_rate)
 
     # If there's already a sampling decision, just use that
-    if sampling_context["parent_sampled"] is not None:
-        return sampling_context["parent_sampled"]
+    parent_sampled = sampling_context["parent_sampled"]
+    if parent_sampled is not None:
+        if parent_sampled and SENTRY_CLI_USER_AGENT.match(wsgi_environ.get("HTTP_USER_AGENT", "")):
+            return settings.SENTRY_CLI_APM_SAMPLING
+        return parent_sampled
 
     if "taskworker" in sampling_context:
         task_name = sampling_context["taskworker"].get("task")
@@ -274,11 +281,6 @@ def before_send_log(log: Log, _: Hint) -> Log | None:
     return None
 
 
-# Metric name -> metrics per second each process keeps for window sampling.
-# Metrics not in this list are untouched (though there are possibly side effects from the new batcher which gets used when this is turned on).
-METRICS_TARGET_PER_SECOND: dict[str, float] = {"viewer_context.observation": 0.2}
-
-
 class Dsns(NamedTuple):
     backend: str | None
 
@@ -297,7 +299,11 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
-        metrics_target_per_second=METRICS_TARGET_PER_SECOND,
+        metrics_default_target_per_second=5.0,
+        metrics_target_per_second={
+            "viewer_context.observation": 0.4,
+            "sentry.billing.service.method.called": 2.0,
+        },
     )
 
     # Remove legacy keys to avoid cross-deploy problems.

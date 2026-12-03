@@ -3,7 +3,6 @@ from unittest.mock import patch
 import orjson
 from django.urls import reverse
 
-from sentry.models.groupinbox import GroupInbox
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.skips import requires_snuba
 from sentry.utils.samples import create_sample_event
@@ -30,7 +29,6 @@ class ProjectCreateSampleTest(APITestCase):
 
         assert response.status_code == 200, response.content
         assert "groupID" in orjson.loads(response.content)
-        assert GroupInbox.objects.filter(group=response.data["groupID"]).exists()
 
     def test_project_platform(self) -> None:
         project = self.create_project(teams=[self.team], name="foo", platform="javascript-react")

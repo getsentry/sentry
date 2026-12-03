@@ -5,17 +5,20 @@ from collections.abc import Iterable
 from rest_framework.exceptions import PermissionDenied
 
 from sentry.auth.access import ServiceAccountAccess, from_service_account_auth, from_user
+from sentry.investigations.models import WorkflowRun
 from sentry.models.organization import Organization
 from sentry.notebooks.access import (
     NOTEBOOK_SCOPES,
     has_notebooks_access,
     service_account_reaches,
+    service_account_reaches_notebook,
 )
+from sentry.notebooks.models import Notebook
 from sentry.notebooks.services.notebooks import (
     NotebookValidationError,
     _validate_project_ids,
 )
-from sentry.service_accounts.auth import authenticate_service_account
+from sentry.service_accounts.auth import resolve_service_account
 from sentry.users.services.user.model import RpcUser
 from sentry.users.services.user.service import user_service
 from sentry.viewer_context import Actor, ActorId, ActorType, ViewerContext
@@ -29,17 +32,14 @@ def user_can_investigate(organization: Organization, user: RpcUser | None) -> bo
     )
 
 
-def resolve_investigation_service_account(
-    *, organization: Organization, account_id: int | None, project_ids: Iterable[int]
-) -> ViewerContext:
-    """Resolve the saved account and validate its current investigation project access."""
-    context = ViewerContext(
-        organization_id=organization.id,
-        actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account_id),
-    )
-    authenticated = authenticate_service_account(context)
+def _investigation_service_account_access(
+    organization: Organization, account_id: int | None
+) -> ServiceAccountAccess | None:
+    if account_id is None:
+        return None
+    authenticated = resolve_service_account(account_id, organization.id)
     if authenticated is None:
-        raise PermissionDenied
+        return None
     _, token = authenticated
     access = from_service_account_auth(token, organization.id)
     if (
@@ -47,11 +47,41 @@ def resolve_investigation_service_account(
         or not any(access.has_scope(scope) for scope in NOTEBOOK_SCOPES)
         or not has_notebooks_access(organization)
     ):
-        raise PermissionDenied
+        return None
+    return access
 
-    if not service_account_reaches(access, _validate_project_ids(organization.id, project_ids)):
+
+def resolve_investigation_service_account(
+    *, organization: Organization, account_id: int | None, project_ids: Iterable[int]
+) -> ViewerContext:
+    """Resolve the saved account and validate its current investigation project access."""
+    access = _investigation_service_account_access(organization, account_id)
+    if access is None or not service_account_reaches(
+        access, _validate_project_ids(organization.id, project_ids)
+    ):
         raise PermissionDenied
-    return context
+    return ViewerContext(
+        organization_id=organization.id,
+        actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account_id),
+    )
+
+
+def workflow_owner_has_project_access(organization: Organization, run: WorkflowRun) -> bool:
+    if run.service_account_id is None:
+        return True
+    # Storage owner views are called as SYSTEM. Resolve the saved owner's current grants.
+    access = _investigation_service_account_access(organization, run.service_account_id)
+    if access is None:
+        return False
+    notebook = Notebook.objects.filter(
+        organization=organization,
+        notebookworkflowrun__organization=organization,
+        notebookworkflowrun__run_id=run.uuid,
+    ).get_or_none()
+    if notebook is None:
+        # A run without a notebook has no recorded evidence scope.
+        return access.has_all_projects
+    return service_account_reaches_notebook(access, notebook)
 
 
 def actor_can_investigate(

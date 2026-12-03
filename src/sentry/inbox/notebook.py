@@ -9,7 +9,7 @@ from sentry.inbox.event_data import (
 )
 from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_type_registry
 from sentry.inbox.response_types import InboxNotebookSubjectResponse
-from sentry.inbox.types import InboxEventSummary, InboxEventType, InboxItemType, InboxSubject
+from sentry.inbox.types import InboxEventType, InboxItemType, InboxSubject
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.notebooks.access import NOTEBOOK_SCOPES, has_notebooks_access
@@ -87,34 +87,52 @@ class NotebookParticipantAddedData(InboxEventData):
         return {}
 
 
+@dataclass(frozen=True, kw_only=True)
+class NotebookCompletedEventType(InboxEventType[Notebook, NotebookCompletedData]):
+    def get_summary(self, *, data: NotebookCompletedData, actor_name: str | None) -> str:
+        return "Seer completed the investigation"
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotebookMentionedEventType(InboxEventType[Notebook, NotebookMentionedData]):
+    def get_summary(self, *, data: NotebookMentionedData, actor_name: str | None) -> str:
+        recipient = "your team" if self.recipient == "team" else "you"
+        action = f"{actor_name} mentioned" if actor_name else "Mentioned"
+        return f"{action} {recipient}"
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotebookParticipantAddedEventType(InboxEventType[Notebook, NotebookParticipantAddedData]):
+    def get_summary(self, *, data: NotebookParticipantAddedData, actor_name: str | None) -> str:
+        if actor_name:
+            return f"{actor_name} added you to the investigation"
+        return "Added you to the investigation"
+
+
 NOTEBOOK = NotebookItemType()
 inbox_item_type_registry.register(NOTEBOOK.subject_type)(NOTEBOOK)
 
-NOTEBOOK_COMPLETED = InboxEventType(
+NOTEBOOK_COMPLETED = NotebookCompletedEventType(
     event_type="notebook.completed",
-    summary=InboxEventSummary.NOTEBOOK_COMPLETED,
     item_type=NOTEBOOK,
     data_class=NotebookCompletedData,
     notification_setting=NotificationSettingEnum.INBOX_COMPLETION_STATUS,
 )
-NOTEBOOK_USER_MENTIONED = InboxEventType(
+NOTEBOOK_USER_MENTIONED = NotebookMentionedEventType(
     event_type="notebook.user_mentioned",
-    summary=InboxEventSummary.NOTEBOOK_USER_MENTIONED,
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
 )
-NOTEBOOK_TEAM_MENTIONED = InboxEventType(
+NOTEBOOK_TEAM_MENTIONED = NotebookMentionedEventType(
     recipient="team",
     event_type="notebook.team_mentioned",
-    summary=InboxEventSummary.NOTEBOOK_TEAM_MENTIONED,
     item_type=NOTEBOOK,
     data_class=NotebookMentionedData,
     notification_setting=NotificationSettingEnum.INBOX_MENTIONS,
 )
-NOTEBOOK_PARTICIPANT_ADDED = InboxEventType(
+NOTEBOOK_PARTICIPANT_ADDED = NotebookParticipantAddedEventType(
     event_type="notebook.participant_added",
-    summary=InboxEventSummary.NOTEBOOK_PARTICIPANT_ADDED,
     item_type=NOTEBOOK,
     data_class=NotebookParticipantAddedData,
     notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,

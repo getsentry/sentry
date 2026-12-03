@@ -3,6 +3,7 @@ import {useCallback, useMemo} from 'react';
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/determineSeriesSampleCount';
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {defaultAggregateSortBys} from 'sentry/views/explore/contexts/pageParamsContext/aggregateSortBys';
@@ -154,8 +155,9 @@ function useExploreTimeseriesImpl({
     transformationsEnabled,
   ]);
 
+  const skipCache = useShouldSkipTimeseriesCache(dataset);
   const timeseriesResult = useSortedTimeSeries(
-    options,
+    {...options, skipCache},
     `api.explore.${dataset}-timeseries`,
     dataset
   );

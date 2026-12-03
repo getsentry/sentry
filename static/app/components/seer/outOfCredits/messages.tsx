@@ -156,6 +156,25 @@ export function getStoppedPRIterationMessage(
   return queuedCount ? messages.queued(queuedCount) : null;
 }
 
+const PR_ITERATION_REFUSED_TOOLTIP: Record<SeerCreditDenialReason, string> = {
+  not_enough_credits: t(
+    "Seer can't iterate on this pull request because your organization does not have enough credits."
+  ),
+  daily_cap_exceeded: t(
+    "Seer can't iterate on this pull request because your organization hit its daily usage limit."
+  ),
+};
+
+/**
+ * Tooltip for the PR iteration form while the organization can't afford
+ * another iteration, with the credit check's `denialReason`.
+ */
+export function getPrIterationRefusedTooltip(
+  denialReason: SeerCreditDenialReason | null
+): string {
+  return PR_ITERATION_REFUSED_TOOLTIP[normalizeDenialReason(denialReason)];
+}
+
 const STOPPED_CHAT_MESSAGE: Record<SeerCreditDenialReason, string> = {
   not_enough_credits: t(
     'Seer stopped because your organization does not have enough credits.'
@@ -187,12 +206,20 @@ export function getStoppedFeedbackMessage(
   return STOPPED_FEEDBACK_MESSAGE[normalizeDenialReason(denialReason)];
 }
 
+const REFUSED_RETRY_TOOLTIP: Record<SeerCreditDenialReason, string> = {
+  not_enough_credits: t('Your organization does not have enough Seer credits for this.'),
+  daily_cap_exceeded: t('Your organization hit its daily usage limit.'),
+};
+
 /**
- * Tooltip for a retry that stays disabled until the organization can afford it.
+ * Tooltip for a retry that stays disabled until the organization can afford it,
+ * with the credit check's `denialReason`.
  */
-export const OUT_OF_CREDITS_RETRY_TOOLTIP = t(
-  'Your organization does not have enough Seer credits for this.'
-);
+export function getRefusedRetryTooltip(
+  denialReason: SeerCreditDenialReason | null
+): string {
+  return REFUSED_RETRY_TOOLTIP[normalizeDenialReason(denialReason)];
+}
 
 const STOPPED_PR_MESSAGE: Record<
   SeerCreditDenialReason,

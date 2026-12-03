@@ -115,14 +115,6 @@ function SubscriptionSummary({customer, onAction}: SubscriptionSummaryProps) {
             </Text>
           )}
         </DetailLabel>
-        <DetailLabel title="Billing Period">
-          {`${moment(customer.billingPeriodStart).format('ll')} › ${moment(
-            customer.billingPeriodEnd
-          ).format('ll')}`}
-          <Text as="div" size="sm">
-            {customer.billingInterval}
-          </Text>
-        </DetailLabel>
         {customer.billingPeriodStart && (
           <DetailLabel title="Contract Period">
             {`${moment(customer.billingPeriodStart).format('ll')} › `}
@@ -867,7 +859,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
             title="Billing Platform"
             yesNo={customer.hasMigratedToBillingPlatform}
           />
-          <DetailLabel title="Channel">{customer.channel || 'n/a'}</DetailLabel>
           <DetailLabel title="Sponsored Type">
             {customer.sponsoredType || 'n/a'}
           </DetailLabel>

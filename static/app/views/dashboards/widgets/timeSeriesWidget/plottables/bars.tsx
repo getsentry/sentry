@@ -3,6 +3,7 @@ import color from 'color';
 import type {BarSeriesOption, LineSeriesOption} from 'echarts';
 
 import {createBarSeries} from 'sentry/components/charts/series/barSeries';
+import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 import {
   INCOMPLETE_BAR_OPACITY,
   LOW_CONFIDENCE_OPACITY,
@@ -17,6 +18,8 @@ import {
 import type {Plottable} from './plottable';
 
 interface BarsConfig extends ContinuousTimeSeriesConfig {
+  barWidth?: BarSeriesOption['barWidth'];
+  onClick?: (item: TimeSeriesItem) => void;
   /**
    * Stack name. If provided, bar plottables with the same stack will be stacked visually.
    */
@@ -24,6 +27,13 @@ interface BarsConfig extends ContinuousTimeSeriesConfig {
 }
 
 export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable {
+  onClick(dataIndex: number): void {
+    const item = this.timeSeries.values[dataIndex];
+    if (item) {
+      this.config?.onClick?.(item);
+    }
+  }
+
   toSeries(
     plottingOptions: ContinuousTimeSeriesPlottingOptions
   ): Array<BarSeriesOption | LineSeriesOption> {
@@ -38,6 +48,7 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
       createBarSeries({
         name: this.name,
         stack: config.stack,
+        barWidth: config.barWidth,
         yAxisIndex: plottingOptions.yAxisPosition === 'left' ? 0 : 1,
         color: colorValue,
         emphasis: {

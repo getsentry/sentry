@@ -7,6 +7,7 @@ import {Stack} from '@sentry/scraps/layout';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {FieldKind} from 'sentry/utils/fields';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {useFetchSpanTimeSeries} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
@@ -16,11 +17,15 @@ import {WidgetType} from 'sentry/views/dashboards/types';
 import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {usePrebuiltDashboardUrl} from 'sentry/views/dashboards/utils/usePrebuiltDashboardUrl';
 import {WidgetCardDataLoader} from 'sentry/views/dashboards/widgetCard/widgetCardDataLoader';
-import {SCORE_BREAKDOWN_WHEEL_WIDGET} from 'sentry/views/dashboards/widgetLibrary/webVitalsWidgets';
+import {
+  SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET,
+  SCORE_BREAKDOWN_WHEEL_WIDGET,
+} from 'sentry/views/dashboards/widgetLibrary/webVitalsWidgets';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 import {WheelWidgetVisualization} from 'sentry/views/dashboards/widgets/wheelWidget/wheelWidgetVisualization';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
+import {useWebVitalsDataset} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {SpanFields} from 'sentry/views/insights/types';
 import {getTermHelp, PerformanceTerm} from 'sentry/views/performance/data';
@@ -44,6 +49,10 @@ function WebVitalsWidget({transactionName}: {transactionName: string}) {
   const hasPrebuiltDashboards = organization.features.includes(
     'dashboards-prebuilt-insights-dashboards'
   );
+  const isMetrics = useWebVitalsDataset() === DiscoverDatasets.TRACEMETRICS;
+  const template = isMetrics
+    ? SCORE_BREAKDOWN_WHEEL_TRACE_METRICS_WIDGET
+    : SCORE_BREAKDOWN_WHEEL_WIDGET;
 
   const filterValue = useMemo(() => {
     const search = new MutableSearch('');
@@ -55,7 +64,7 @@ function WebVitalsWidget({transactionName}: {transactionName: string}) {
     filters: {
       globalFilter: [
         {
-          dataset: WidgetType.SPANS,
+          dataset: isMetrics ? WidgetType.TRACEMETRICS : WidgetType.SPANS,
           tag: {
             key: SpanFields.TRANSACTION,
             name: SpanFields.TRANSACTION,
@@ -68,20 +77,13 @@ function WebVitalsWidget({transactionName}: {transactionName: string}) {
   });
 
   const widget = useMemo(() => {
-    const conditions = new MutableSearch(
-      SCORE_BREAKDOWN_WHEEL_WIDGET.queries[0]!.conditions
-    );
+    const conditions = new MutableSearch(template.queries[0]!.conditions);
     conditions.addFilterValue('transaction', transactionName);
     return {
-      ...SCORE_BREAKDOWN_WHEEL_WIDGET,
-      queries: [
-        {
-          ...SCORE_BREAKDOWN_WHEEL_WIDGET.queries[0]!,
-          conditions: conditions.formatString(),
-        },
-      ],
+      ...template,
+      queries: [{...template.queries[0]!, conditions: conditions.formatString()}],
     };
-  }, [transactionName]);
+  }, [template, transactionName]);
 
   return (
     <Widget
@@ -101,7 +103,9 @@ function WebVitalsWidget({transactionName}: {transactionName: string}) {
             if (loading || errorMessage) {
               return <TimeSeriesWidgetVisualization.LoadingPlaceholder />;
             }
-            return <WheelWidgetVisualization tableResults={tableResults} />;
+            return (
+              <WheelWidgetVisualization tableResults={tableResults} widget={widget} />
+            );
           }}
         </WidgetCardDataLoader>
       }

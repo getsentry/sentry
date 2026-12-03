@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from typing import Any
 from unittest import mock
 
@@ -10,7 +11,8 @@ from sentry.analytics.events.alert_sent import AlertSentEvent
 from sentry.constants import ObjectStatus
 from sentry.grouping.grouptype import ErrorGroupType
 from sentry.integrations.slack.analytics import SlackIntegrationNotificationSent
-from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.types import ExternalProviders, IntegrationProviderSlug
+from sentry.notifications.additional_attachment_manager import slack_attachment_manager
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.models.notificationthread import (
     NotificationThread,
@@ -20,10 +22,11 @@ from sentry.notifications.notification_action.issue_alert_registry import (
     DiscordIssueAlertHandler,
     SlackIssueAlertHandler,
 )
-from sentry.notifications.notification_action.metric_alert_registry import SlackMetricAlertHandler
+from sentry.notifications.notification_action.types import BaseMetricAlertHandler
 from sentry.notifications.platform.provider import SendSuccessResult
 from sentry.notifications.platform.service import NotificationService
 from sentry.notifications.platform.types import NotificationProviderKey
+from sentry.notifications.types import TEST_NOTIFICATION_ID
 from sentry.silo.base import SiloMode
 from sentry.testutils.helpers.analytics import assert_any_analytics_event
 from sentry.testutils.helpers.datetime import freeze_time
@@ -33,14 +36,15 @@ from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.workflow_engine.models import Action
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
+from tests.sentry.integrations.slack.test_notifications import (
+    additional_attachment_generator_block_kit,
+)
 from tests.sentry.notifications.notification_action.test_metric_alert_registry_handlers import (
     MetricAlertHandlerBase,
 )
 from tests.sentry.workflow_engine.test_base import BaseWorkflowTest
 
 PLATFORM_DISPATCH_PATH = "sentry.notifications.notification_action.platform_dispatch"
-SLACK_ISSUE_LEGACY_CLIENT = "sentry.integrations.slack.actions.notification.SlackSdkClient"
-SLACK_HANDLER_PATH = "sentry.notifications.notification_action.metric_alert_registry.handlers.slack_metric_alert_handler"
 
 
 def slack_response(client: mock.MagicMock, ts: str) -> SlackResponse:
@@ -55,19 +59,8 @@ def slack_response(client: mock.MagicMock, ts: str) -> SlackResponse:
     )
 
 
-@with_feature("organizations:notification-platform.internal-testing")
 class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
     def setUp(self) -> None:
-        self.enterContext(
-            override_options(
-                {
-                    "notifications.platform-rollout.internal-testing": {"metric-alert": 1.0},
-                    "notifications.platform.alert-providers": {
-                        "metric-alert": ["slack", "slack_staging"]
-                    },
-                }
-            )
-        )
         self.create_models()
         self.integration, self.org_integration = self.create_provider_integration_for(
             provider=IntegrationProviderSlug.SLACK,
@@ -99,18 +92,14 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
             workflow_id=self.workflow.id if workflow_id is None else workflow_id,
         )
 
-    @mock.patch(f"{SLACK_HANDLER_PATH}.send_incident_alert_notification")
     @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
     @freeze_time("2021-01-01 00:00:00")
-    def test_sends_to_slack_channel(
-        self, mock_slack_client: mock.MagicMock, mock_legacy_send: mock.MagicMock
-    ) -> None:
+    def test_sends_to_slack_channel(self, mock_slack_client: mock.MagicMock) -> None:
         client = mock_slack_client.return_value
         client.chat_postMessage.return_value = slack_response(client, "123.456")
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
-        mock_legacy_send.assert_not_called()
         client.chat_postMessage.assert_called_once()
         call_kwargs = client.chat_postMessage.call_args.kwargs
         assert call_kwargs["channel"] == "channel123"
@@ -134,8 +123,8 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
             slack_response(client, "123.789"),
         ]
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         follow_up = client.chat_postMessage.call_args_list[1].kwargs
         assert follow_up["thread_ts"] == "123.456"
@@ -158,8 +147,8 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
             slack_response(client, "123.789"),
         ]
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         assert "thread_ts" not in client.chat_postMessage.call_args_list[1].kwargs
 
@@ -167,17 +156,26 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
     def test_slack_staging_targets_staging_provider(self, mock_notify: mock.MagicMock) -> None:
         action = self.create_slack_action(Action.Type.SLACK_STAGING)
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
 
         target = mock_notify.call_args.kwargs["target"]
         assert target.provider_key == NotificationProviderKey.SLACK_STAGING
 
-    @override_options({"notifications.platform.alert-providers": {"metric-alert": []}})
-    @mock.patch(f"{SLACK_HANDLER_PATH}.send_incident_alert_notification")
-    def test_provider_not_allowed_uses_legacy(self, mock_legacy_send: mock.MagicMock) -> None:
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+    @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
+    def test_test_notification_posts_top_level(self, mock_slack_client: mock.MagicMock) -> None:
+        client = mock_slack_client.return_value
+        client.chat_postMessage.side_effect = [
+            slack_response(client, "123.456"),
+            slack_response(client, "123.789"),
+        ]
+        self.action.id = TEST_NOTIFICATION_ID
 
-        mock_legacy_send.assert_called_once()
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+
+        assert client.chat_postMessage.call_count == 2
+        assert "thread_ts" not in client.chat_postMessage.call_args_list[1].kwargs
+        assert not NotificationThread.objects.exists()
 
     @mock.patch(f"{PLATFORM_DISPATCH_PATH}.logger")
     def test_logs_when_integration_id_missing(self, mock_logger: mock.MagicMock) -> None:
@@ -192,7 +190,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
             },
         )
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
 
         mock_logger.warning.assert_called_once()
         call_args = mock_logger.warning.call_args
@@ -206,7 +204,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         action = self.create_slack_action(Action.Type.SLACK)
         action.config["target_identifier"] = None
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(action))
 
         mock_logger.warning.assert_called_once()
         call_args = mock_logger.warning.call_args
@@ -220,7 +218,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.integration.update(status=ObjectStatus.DISABLED)
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         mock_logger.warning.assert_called_once()
         call_args = mock_logger.warning.call_args
@@ -238,7 +236,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             self.org_integration.update(status=ObjectStatus.DISABLED)
 
-        SlackMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
+        BaseMetricAlertHandler.invoke_legacy_registry(self.invocation(self.action))
 
         mock_slack_client.return_value.chat_postMessage.assert_not_called()
         mock_logger.warning.assert_called_once()
@@ -248,18 +246,10 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         assert call_args[1]["extra"]["org_integration_status"] == ObjectStatus.DISABLED
 
 
-ISSUE_PLATFORM_OPTIONS = {
-    "notifications.platform-rollout.internal-testing": {"issue": 1.0},
-    "notifications.platform.alert-providers": {"issue": ["slack", "discord"]},
-}
-
-
 @requires_snuba
-@with_feature("organizations:notification-platform.internal-testing")
 class IssueAlertPlatformDispatchTest(BaseWorkflowTest):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(override_options(ISSUE_PLATFORM_OPTIONS))
         self.workflow = self.create_workflow(organization=self.organization)
         self.detector = self.create_detector(project=self.project, type=ErrorGroupType.slug)
         event = self.store_event(
@@ -296,18 +286,14 @@ class IssueAlertPlatformDispatchTest(BaseWorkflowTest):
             workflow_id=self.workflow.id,
         )
 
-    @mock.patch(SLACK_ISSUE_LEGACY_CLIENT)
     @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
-    def test_slack_sends_to_channel(
-        self, mock_slack_client: mock.MagicMock, mock_legacy_client: mock.MagicMock
-    ) -> None:
+    def test_slack_sends_to_channel(self, mock_slack_client: mock.MagicMock) -> None:
         action = self.create_channel_action(Action.Type.SLACK, IntegrationProviderSlug.SLACK)
         client = mock_slack_client.return_value
         client.chat_postMessage.return_value = slack_response(client, "123.456")
 
         SlackIssueAlertHandler.invoke_legacy_registry(self.invocation(action))
 
-        mock_legacy_client.return_value.chat_postMessage.assert_not_called()
         client.chat_postMessage.assert_called_once()
         call_kwargs = client.chat_postMessage.call_args.kwargs
         assert call_kwargs["channel"] == "channel123"
@@ -336,6 +322,45 @@ class IssueAlertPlatformDispatchTest(BaseWorkflowTest):
         assert thread.object_type == NotificationThreadObjectType.GROUP
         assert thread.object_id == self.group.id
         assert thread.key_data["group_id"] == self.group.id
+
+    @with_feature("organizations:slack-reinstall-nudge-on-issue-alert")
+    @override_options({"slack.nudge-frequency": 1.0})
+    @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
+    def test_slack_test_notification_posts_top_level_without_nudge(
+        self, mock_slack_client: mock.MagicMock
+    ) -> None:
+        action = self.create_channel_action(Action.Type.SLACK, IntegrationProviderSlug.SLACK)
+        action.id = TEST_NOTIFICATION_ID
+        client = mock_slack_client.return_value
+        client.chat_postMessage.side_effect = [
+            slack_response(client, "123.456"),
+            slack_response(client, "123.789"),
+        ]
+        invocation = replace(self.invocation(action), workflow_id=TEST_NOTIFICATION_ID)
+
+        SlackIssueAlertHandler.invoke_legacy_registry(invocation)
+        SlackIssueAlertHandler.invoke_legacy_registry(invocation)
+
+        assert client.chat_postMessage.call_count == 2
+        follow_up = client.chat_postMessage.call_args_list[1].kwargs
+        assert "thread_ts" not in follow_up
+        assert "reinstall Sentry Slack app" not in str(follow_up["blocks"])
+        assert not NotificationThread.objects.exists()
+
+    @mock.patch("sentry.integrations.slack.integration.SlackSdkClient")
+    def test_slack_includes_additional_attachment(self, mock_slack_client: mock.MagicMock) -> None:
+        action = self.create_channel_action(Action.Type.SLACK, IntegrationProviderSlug.SLACK)
+        client = mock_slack_client.return_value
+        client.chat_postMessage.return_value = slack_response(client, "123.456")
+
+        with mock.patch.dict(
+            slack_attachment_manager.attachment_generators,
+            {ExternalProviders.SLACK: additional_attachment_generator_block_kit},
+        ):
+            SlackIssueAlertHandler.invoke_legacy_registry(self.invocation(action))
+
+        blocks = client.chat_postMessage.call_args.kwargs["blocks"]
+        assert self.organization.slug in str(blocks)
 
     @mock.patch("sentry.analytics.record")
     @mock.patch(f"{PLATFORM_DISPATCH_PATH}.metrics")

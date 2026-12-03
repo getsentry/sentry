@@ -1,11 +1,11 @@
-import {Fragment, type PropsWithChildren, useEffect} from 'react';
+import {type PropsWithChildren, useEffect, useState} from 'react';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {GlobalDrawer} from '@sentry/scraps/drawer';
-import {Container, Stack} from '@sentry/scraps/layout';
+import {Container, Grid, Stack, useResponsivePropValue} from '@sentry/scraps/layout';
 import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -13,7 +13,6 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {OrganizationContainer} from 'sentry/views/organizationContainer';
 import {RouteAnalyticsContextProvider} from 'sentry/views/routeAnalyticsContextProvider';
 
-import {handleExpressiveCodeCopyClick} from './expressiveCodeCopy';
 import {StoryLanding} from './landing';
 import {StoryExports} from './storyExports';
 import {StoryHeader} from './storyHeader';
@@ -34,10 +33,11 @@ function StoriesLanding() {
     <StoriesLayout>
       <StoryMainContainer
         as="main"
-        column="2"
+        area="main"
         containerType="inline-size"
         gap="xl"
-        row="1"
+        overflowY="auto"
+        paddingBottom="3xl"
       >
         <StoryLanding />
       </StoryMainContainer>
@@ -79,25 +79,11 @@ function StoryDetail() {
   return (
     <StoriesLayout>
       {story.isLoading ? (
-        <Container
-          as="main"
-          padding="xl"
-          overflowX="visible"
-          overflowY="auto"
-          row="1"
-          column="2"
-        >
+        <Container as="main" area="main" padding="xl" overflowY="auto">
           <LoadingIndicator />
         </Container>
       ) : story.isError ? (
-        <Container
-          as="main"
-          padding="xl"
-          overflowX="visible"
-          overflowY="auto"
-          row="1"
-          column="2"
-        >
+        <Container as="main" area="main" padding="xl" overflowY="auto">
           <Alert.Container>
             <Alert variant="danger">
               <strong>{story.error.name}:</strong> {story.error.message}
@@ -105,27 +91,13 @@ function StoryDetail() {
           </Alert.Container>
         </Container>
       ) : story.isSuccess ? (
-        <StoryMainContainer
-          as="main"
-          column="2"
-          containerType="inline-size"
-          gap="xl"
-          row="1"
-          onClick={handleExpressiveCodeCopyClick}
-        >
-          {story.data.map(s => {
-            return <StoryExports key={s.filename} story={s} />;
-          })}
+        <StoryMainContainer area="main" containerType="inline-size" minHeight="0">
+          {story.data.map(s => (
+            <StoryExports key={s.filename} story={s} />
+          ))}
         </StoryMainContainer>
       ) : (
-        <Container
-          as="main"
-          padding="xl"
-          overflowX="visible"
-          overflowY="auto"
-          row="1"
-          column="2"
-        >
+        <Container as="main" area="main" padding="xl" overflowY="auto">
           <strong>The file you selected does not export a story.</strong>
         </Container>
       )}
@@ -180,24 +152,42 @@ const storiesTracking: React.ComponentProps<
 
 function StoriesLayout(props: PropsWithChildren) {
   useStoriesFavicon();
+  const location = useLocation();
+  // The mobile sidebar is tied to the location it was opened on, so any navigation closes it.
+  const [sidebarOpenedAt, setSidebarOpenedAt] = useState<string | null>(null);
+  const isSidebarOpen = sidebarOpenedAt === location.key;
+  const toggleSidebar = () => setSidebarOpenedAt(isSidebarOpen ? null : location.key);
+
   return (
     <TrackingContextProvider value={storiesTracking}>
-      <Fragment>
-        <GlobalStoryStyles key="global-story-styles" />
-        <RouteAnalyticsContextProvider>
-          <GlobalDrawer>
-            <OrganizationContainer>
-              <Layout>
+      <RouteAnalyticsContextProvider>
+        <GlobalDrawer>
+          <OrganizationContainer>
+            <Container containerType="inline-size" inset="0" position="absolute">
+              <Layout
+                areas={{zero: '"header" "main"', xl: '"header header" "sidebar main"'}}
+                background="primary"
+                columns={{
+                  zero: 'minmax(0, 1fr)',
+                  xl: `${SIDEBAR_WIDTH.xl} minmax(0, 1fr)`,
+                }}
+                height="100%"
+                rows="auto minmax(0, 1fr)"
+              >
+                <GlobalStoryStyles />
                 <HeaderContainer>
-                  <StoryHeader />
+                  <StoryHeader
+                    isSidebarOpen={isSidebarOpen}
+                    onToggleSidebar={toggleSidebar}
+                  />
                 </HeaderContainer>
-                <StorySidebar />
+                <StorySidebar isOpen={isSidebarOpen} />
                 {props.children}
               </Layout>
-            </OrganizationContainer>
-          </GlobalDrawer>
-        </RouteAnalyticsContextProvider>
-      </Fragment>
+            </Container>
+          </OrganizationContainer>
+        </GlobalDrawer>
+      </RouteAnalyticsContextProvider>
     </TrackingContextProvider>
   );
 }
@@ -235,11 +225,14 @@ function getStoryFromParams(
   return undefined;
 }
 
+const SIDEBAR_WIDTH = {zero: '0px', xl: '256px'} as const;
+
 function GlobalStoryStyles() {
   const theme = useTheme();
   const darkTheme = useStoryDarkModeTheme();
   const location = useLocation();
   const isIndex = isLandingPage(location);
+  const sidebarWidth = useResponsivePropValue(SIDEBAR_WIDTH);
   const styles = css`
     /* match body background with header story styles */
     body {
@@ -262,35 +255,20 @@ function GlobalStoryStyles() {
     /* adjust position of global .messages-container element */
     .messages-container {
       margin-top: 52px;
-      margin-left: 256px;
       z-index: ${theme.zIndex.header};
+      margin-left: ${sidebarWidth};
       background: ${theme.tokens.background.primary};
     }
   `;
   return <Global styles={styles} />;
 }
 
-const Layout = styled('div')`
-  background: ${p => p.theme.tokens.background.primary};
+const Layout = styled(Grid)`
   --stories-grid-space: 0;
-
-  display: grid;
-  grid-template-rows: 1fr;
-  grid-template-columns: 256px minmax(auto, 1fr);
-  place-items: stretch;
-  min-height: calc(100dvh - 52px);
-  padding-bottom: ${p => p.theme.space['3xl']};
-  position: absolute;
-  top: 52px;
-  left: 0;
-  right: 0;
 `;
 
 const HeaderContainer = styled('header')`
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  grid-area: header;
   z-index: ${p => p.theme.zIndex.header};
   background: ${p => p.theme.tokens.background.primary};
 `;
@@ -304,7 +282,7 @@ const StoryMainContainer = styled(Stack)`
   h4,
   h5,
   h6 {
-    scroll-margin-top: 80px;
+    scroll-margin-top: ${p => p.theme.space.xl};
   }
 
   div + .expressive-code .frame {

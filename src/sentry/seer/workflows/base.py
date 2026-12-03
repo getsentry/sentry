@@ -303,9 +303,14 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             if self.has_quota_available(config)
             else RejectedAdmission(reason="quota_exceeded", decided_at=decided_at)
         )
+        slack_destination = SeerWorkflowConfigExtras.parse_obj(config.extras).slack_destination
         extras = AdmittedRunExtras(
             snapshot=WorkflowRunSnapshot(
                 config_version=config.version,
+                slack_destination=slack_destination,
+                automation_name=config.backing_workflow.name
+                if slack_destination and config.backing_workflow
+                else None,
                 strategy=SeerWorkflowStrategy(config.strategy),
                 filters=config.filters,
                 project_ids=tuple(self.project_ids(config)),
@@ -409,6 +414,12 @@ class ConfigUpdate:
             except JSONSchemaValidationError as e:
                 raise WorkflowUpdateError(e.message) from e
             self.mark_related_changed()
+
+    def set_trigger_settings(self, trigger_settings: Mapping[str, Any]) -> None:
+        """Replace the settings the automation's trigger takes, which its settings type checks."""
+        extras = SeerWorkflowConfigExtras.parse_obj(self.config.extras)
+        extras.trigger_settings = dict(trigger_settings) or None
+        self.set_extras(extras)
 
     def set_extras(self, extras: SeerWorkflowConfigExtras) -> None:
         self.definition.validate_settings(extras)

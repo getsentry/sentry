@@ -147,7 +147,7 @@ function SettingsProjectSelector() {
       {containerProps => (
         <CompactSelect
           {...containerProps}
-          size="md"
+          size="sm"
           position="bottom-start"
           // Same max width as the environment page filter menu
           menuWidth="24em"

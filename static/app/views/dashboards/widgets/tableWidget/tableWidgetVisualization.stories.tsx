@@ -328,7 +328,9 @@ function onChangeSort(newSort: Sort) {
   });
 
   story('Cell Actions', () => {
-    const [filter, setFilter] = useState<Array<string | number>>([]);
+    const [filter, setFilter] = useState<
+      Array<string | number | string[] | null | undefined>
+    >([]);
     return (
       <Fragment>
         <p>
@@ -354,7 +356,7 @@ function onChangeSort(newSort: Sort) {
         <TableWidgetVisualization
           tableData={sampleHTTPRequestTableData}
           allowedCellActions={[Actions.ADD, Actions.EXCLUDE]}
-          onTriggerCellAction={(actions: Actions, value: string | number) => {
+          onTriggerCellAction={(actions, value) => {
             switch (actions) {
               case Actions.ADD:
                 if (!filter.includes(value)) {
@@ -371,9 +373,14 @@ function onChangeSort(newSort: Sort) {
         />
         <StyledCodeBlock language="tsx">
           {`
-const [filter, setFilter] = useState<Array<string | number>>([]);
+const [filter, setFilter] = useState<
+  Array<string | number | string[] | null | undefined>
+>([]);
 
-function onTriggerCellAction(actions: Actions, value: string | number) {
+function onTriggerCellAction(
+  actions: Actions,
+  value: string | number | string[] | null | undefined
+) {
   switch (actions) {
     case Actions.ADD:
       if (!filter.includes(value)) setFilter([...filter, value]);
