@@ -30,15 +30,14 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
-    ModelSelection,
     chat_prompt_to_markdown,
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
 from sentry.seer.agent.model_selection import (
-    CHAT_MODEL_EFFORTS,
     DEFAULT_CHAT_MODEL_SELECTION,
-    REASONING_EFFORTS,
+    ModelSelection,
+    ModelSelectionSerializer,
     get_last_chat_model_selection,
     set_last_chat_model_selection,
 )
@@ -134,24 +133,6 @@ class PageLocationSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, allow_null=True, allow_blank=True, default=None)
     params = serializers.DictField(required=False, allow_null=True, default=None)
     query = serializers.DictField(required=False, allow_null=True, default=None)
-
-
-class ModelSelectionSerializer(serializers.Serializer):
-    model = serializers.CharField(max_length=64, help_text="A model alias, e.g. 'sonnet-5.5'.")
-    reasoning_effort = serializers.ChoiceField(choices=REASONING_EFFORTS)
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        model = attrs["model"]
-        efforts = CHAT_MODEL_EFFORTS.get(model)
-        if efforts is None:
-            raise serializers.ValidationError({"model": f"Seer chat doesn't offer '{model}'."})
-        if attrs["reasoning_effort"] not in efforts:
-            raise serializers.ValidationError(
-                {
-                    "reasoning_effort": f"'{model}' doesn't support {attrs['reasoning_effort']} effort."
-                }
-            )
-        return attrs
 
 
 class SeerAgentChatSerializer(serializers.Serializer):

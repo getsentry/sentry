@@ -37,6 +37,7 @@ from sentry.models.project import Project
 from sentry.net.http import connection_from_url
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
 from sentry.seer.models import SeerApiError, SeerUnavailableError
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
@@ -85,17 +86,6 @@ class UserOrgContext(TypedDict):
     user_teams: NotRequired[list[UserOrgContextTeam]]
     user_projects: NotRequired[list[UserOrgContextProject]]
     all_org_projects: NotRequired[list[UserOrgContextProject]]
-
-
-class ModelSelection(TypedDict):
-    """The model alias and reasoning effort a chat message runs on.
-
-    Seer applies it from the message that carries it, ahead of intelligence_level and
-    reasoning_effort.
-    """
-
-    model: str
-    reasoning_effort: str
 
 
 class AgentChatRequest(TypedDict):

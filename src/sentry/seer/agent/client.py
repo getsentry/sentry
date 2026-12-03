@@ -33,7 +33,6 @@ from sentry.seer.agent.client_utils import (
     AgentReposRequest,
     AgentRunOptions,
     AgentUpdateRequest,
-    ModelSelection,
     SeerFeatureRunRequest,
     SeerFeatureRunWireRequest,
     UserOrgContext,
@@ -51,6 +50,7 @@ from sentry.seer.agent.coding_agent_handoff import (
     launch_coding_agents,
 )
 from sentry.seer.agent.embed_widgets import get_embed_widgets
+from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.agent.monitoring_providers import get_monitoring_provider_connections
 from sentry.seer.agent.on_completion_hook import (
     AgentOnCompletionHook,
