@@ -40,6 +40,27 @@ function change(id: string, start = 0, pinned = false): AnnotationItem {
   return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
 }
 
+function setSixHourRange() {
+  PageFiltersStore.onInitializeUrlState(
+    PageFiltersFixture({
+      datetime: {
+        start: '2026-01-01T00:00:00Z',
+        end: '2026-01-01T06:00:00Z',
+        period: null,
+        utc: true,
+      },
+    })
+  );
+}
+
+const selectedStretch = {
+  pathname: '/',
+  query: {
+    contextStart: String(Date.parse('2026-01-01T02:00:00Z')),
+    contextEnd: String(Date.parse('2026-01-01T03:00:00Z')),
+  },
+};
+
 describe('AnnotationsPanel', () => {
   beforeEach(() => {
     PageFiltersStore.reset();
@@ -198,30 +219,57 @@ describe('AnnotationsPanel', () => {
     );
   });
 
-  it('highlights the clicked stretch in the chart and still lists every annotation', () => {
-    const hour = 60 * 60 * 1000;
-    const start = Date.now() - 3 * hour;
-    const end = start + hour;
+  it('lists only the clicked stretch while the chart keeps every annotation', () => {
+    setSixHourRange();
+
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        items={[change('before'), change('inside', start), change('after', end)]}
+        items={[
+          change('inside', Date.parse('2026-01-01T02:10:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
       />,
-      {
-        initialRouterConfig: {
-          location: {
-            pathname: '/',
-            query: {contextStart: String(start), contextEnd: String(end)},
-          },
-        },
-      }
+      {initialRouterConfig: {location: selectedStretch}}
     );
 
-    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-    expect([series].flat().map(({id}: any) => id)).toContain('focus');
-    expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: '2 annotations'})).toBeInTheDocument();
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('row', {name: /inside/})).toBeInTheDocument();
+    expect(within(table).queryByRole('row', {name: /outside/})).not.toBeInTheDocument();
+
+    const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
+    expect(series.map(({id}: any) => id)).toContain('focus');
+    const custom: any = series.find(({name}: any) => name === 'Custom');
+    expect(custom.data.filter(({value: [, count]}: any) => count > 0)).toHaveLength(2);
+  });
+
+  it('counts only the clicked stretch in the type selector', async () => {
+    setSixHourRange();
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('deploy', Date.parse('2026-01-01T02:10:00Z')),
+          change('rollback', Date.parse('2026-01-01T02:20:00Z')),
+          {
+            ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
+            category: 'sentry_outage',
+          },
+        ]}
+      />,
+      {initialRouterConfig: {location: selectedStretch}}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+
+    expect(screen.getByRole('option', {name: /Custom/})).toHaveTextContent('2');
+    expect(screen.queryByRole('option', {name: /Sentry outage/})).not.toBeInTheDocument();
   });
 
   it('draws a marker for pinned annotations in the chart, without a band', () => {
@@ -330,16 +378,7 @@ describe('AnnotationsPanel', () => {
   });
 
   it('shades the bucket of a hovered or focused row in the chart', async () => {
-    PageFiltersStore.onInitializeUrlState(
-      PageFiltersFixture({
-        datetime: {
-          start: '2026-01-01T00:00:00Z',
-          end: '2026-01-01T06:00:00Z',
-          period: null,
-          utc: true,
-        },
-      })
-    );
+    setSixHourRange();
 
     render(
       <AnnotationsPanel
@@ -366,61 +405,8 @@ describe('AnnotationsPanel', () => {
     expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
   });
 
-  it('marks the annotations in the clicked stretch', () => {
-    PageFiltersStore.onInitializeUrlState(
-      PageFiltersFixture({
-        datetime: {
-          start: '2026-01-01T00:00:00Z',
-          end: '2026-01-01T06:00:00Z',
-          period: null,
-          utc: true,
-        },
-      })
-    );
-
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        items={[
-          change('inside', Date.parse('2026-01-01T02:10:00Z')),
-          change('outside', Date.parse('2026-01-01T04:00:00Z')),
-        ]}
-      />,
-      {
-        initialRouterConfig: {
-          location: {
-            pathname: '/',
-            query: {
-              contextStart: String(Date.parse('2026-01-01T02:00:00Z')),
-              contextEnd: String(Date.parse('2026-01-01T03:00:00Z')),
-            },
-          },
-        },
-      }
-    );
-
-    const table = screen.getByRole('table', {name: 'Annotations'});
-    expect(within(table).getByRole('row', {name: /inside/})).toHaveAttribute(
-      'data-selected'
-    );
-    expect(within(table).getByRole('row', {name: /outside/})).not.toHaveAttribute(
-      'data-selected'
-    );
-  });
-
   it('focuses the bucket of a clicked bar', () => {
-    PageFiltersStore.onInitializeUrlState(
-      PageFiltersFixture({
-        datetime: {
-          start: '2026-01-01T00:00:00Z',
-          end: '2026-01-01T06:00:00Z',
-          period: null,
-          utc: true,
-        },
-      })
-    );
+    setSixHourRange();
 
     render(
       <AnnotationsPanel
@@ -438,13 +424,8 @@ describe('AnnotationsPanel', () => {
     const seriesIndex = [series].flat().findIndex(({name}: any) => name === 'Custom');
     act(() => onClick?.({seriesIndex, dataIndex: 2} as any, {} as any));
 
-    const table = screen.getByRole('table', {name: 'Annotations'});
-    expect(within(table).getByRole('row', {name: /inside/})).toHaveAttribute(
-      'data-selected'
-    );
-    expect(within(table).getByRole('row', {name: /outside/})).not.toHaveAttribute(
-      'data-selected'
-    );
+    expect(screen.getByText('inside')).toBeInTheDocument();
+    expect(screen.queryByText('outside')).not.toBeInTheDocument();
   });
 
   it('says when there are no annotations', () => {

@@ -36,7 +36,6 @@ interface AnnotationsListProps {
   page: number;
   pageCount: number;
   rows: readonly AnnotationItem[];
-  isRowSelected?: (item: AnnotationItem) => boolean;
 }
 
 export function AnnotationsList({
@@ -46,7 +45,6 @@ export function AnnotationsList({
   pageCount,
   onPageChange,
   onRowHover,
-  isRowSelected,
 }: AnnotationsListProps) {
   const {selection} = usePageFilters();
   const userTimezone = useTimezone();
@@ -62,7 +60,6 @@ export function AnnotationsList({
             <AnnotationRow
               key={item.id}
               pinned={item.pinned ?? false}
-              data-selected={isRowSelected?.(item) || undefined}
               tabIndex={0}
               onMouseEnter={() => onRowHover(item)}
               onMouseLeave={() => onRowHover(null)}
@@ -138,12 +135,6 @@ const AnnotationRow = styled(SimpleTable.Row, {
     css`
       background: ${p.theme.tokens.background.transparent.accent.muted};
     `}
-
-  /* Rows in the stretch of the clicked chip */
-  &[data-selected] {
-    background: ${p => p.theme.tokens.background.transparent.neutral.muted};
-    box-shadow: inset 2px 0 0 ${p => p.theme.tokens.graphics.accent.vibrant};
-  }
 
   &:hover,
   &:focus-visible {

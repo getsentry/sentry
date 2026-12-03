@@ -7,14 +7,14 @@ import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {ANNOTATION_CATEGORIES} from 'sentry/components/charts/annotations/kinds';
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
@@ -64,7 +64,7 @@ export function AnnotationsPanel({
         }
       : undefined;
   const {
-    filteredItems,
+    chartItems,
     rows,
     page,
     pageCount,
@@ -113,15 +113,23 @@ export function AnnotationsPanel({
 
   return (
     <Fragment>
-      <Container background="primary" padding="xl 3xl lg">
+      <Stack background="primary" padding="xl 3xl lg" gap="md">
+        <Stack gap="sm">
+          <Heading as="h2" size="lg">
+            {tn('%s annotation', '%s annotations', chartItems.length)}
+          </Heading>
+          <Text size="sm">
+            {t('Your releases, flag changes, and filters are listed below.')}
+          </Text>
+        </Stack>
         <AnnotationsChart
-          items={filteredItems}
+          items={chartItems}
           colors={categoryColors}
           interval={interval}
           timeRange={timeRange}
           hoveredBucket={hoveredBucket}
         />
-      </Container>
+      </Stack>
       <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
         <Flex align="center" justify="between" gap="md">
           <CompactSelect
@@ -190,7 +198,6 @@ export function AnnotationsPanel({
             page={page}
             pageCount={pageCount}
             onPageChange={setPage}
-            isRowSelected={isSelected}
             onRowHover={item => setHoveredBucket(item ? bucketOf(item) : null)}
           />
         )}
