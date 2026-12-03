@@ -470,7 +470,12 @@ function ReleasesListInnerPage() {
                         key="releases"
                         to={{
                           pathname: location.pathname,
-                          query: {...location.query, query: undefined, tab: undefined},
+                          query: {
+                            ...location.query,
+                            cursor: undefined,
+                            query: undefined,
+                            tab: undefined,
+                          },
                         }}
                         textValue={t('Releases')}
                       >
@@ -483,6 +488,7 @@ function ReleasesListInnerPage() {
                           pathname: location.pathname,
                           query: {
                             ...location.query,
+                            cursor: undefined,
                             query: undefined,
                             tab: 'mobile-builds',
                           },
@@ -498,7 +504,12 @@ function ReleasesListInnerPage() {
                         key="snapshots"
                         to={{
                           pathname: location.pathname,
-                          query: {...location.query, query: undefined, tab: 'snapshots'},
+                          query: {
+                            ...location.query,
+                            cursor: undefined,
+                            query: undefined,
+                            tab: 'snapshots',
+                          },
                         }}
                         textValue={t('Snapshots')}
                       >
