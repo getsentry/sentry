@@ -63,11 +63,11 @@ export const typography = {
       /**
        * Sans-serif font family for headings and body copy
        */
-      sans: "Rubik, 'Avenir Next', sans-serif" as const,
+      sans: "Rubik, 'scraps-fallback-sans', 'Avenir Next', sans-serif" as const,
       /**
        * Monospace font family for code samples
        */
-      mono: "'Roboto Mono', Monaco, Consolas, 'Courier New', monospace" as const,
+      mono: "'Roboto Mono', 'scraps-fallback-mono', Monaco, Consolas, 'Courier New', monospace" as const,
     },
     lineHeight: {
       /**

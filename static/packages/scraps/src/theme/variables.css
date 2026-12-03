@@ -46,8 +46,8 @@
       --scraps-space-xl: 16px;
       --scraps-space-xs: 4px;
       --scraps-font-family-mono:
-        'Roboto Mono', Monaco, Consolas, 'Courier New', monospace;
-      --scraps-font-family-sans: Rubik, 'Avenir Next', sans-serif;
+        'Roboto Mono', 'scraps-fallback-mono', Monaco, Consolas, 'Courier New', monospace;
+      --scraps-font-family-sans: Rubik, 'scraps-fallback-sans', 'Avenir Next', sans-serif;
       --scraps-font-line-height-comfortable: 1.4;
       --scraps-font-line-height-compressed: 1;
       --scraps-font-line-height-default: 1.2;
