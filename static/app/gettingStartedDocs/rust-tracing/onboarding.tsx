@@ -10,7 +10,9 @@ const getInstallSnippet = (params: DocsParams) => `
 [dependencies]
 tracing = "0.1.41"
 tracing-subscriber = "0.3.19"
-sentry = { version = "${getPackageVersion(params, 'sentry.rust', '0.49.4')}", features = ["tracing"] }
+sentry = { version = "${getPackageVersion(params, 'sentry.rust', '0.49.4')}", features = [
+  "tracing"
+] }
 tokio = { version = "1.45.0", features = ["full"] }`;
 
 const getConfigureSnippet = (params: DocsParams) => `
@@ -26,7 +28,7 @@ fn main() -> std::io::Result<()> {
             .dsn("${params.dsn.public}")
             .maybe_release(sentry::release_name!())
             // Capture all traces and spans. Set to a lower value in production
-            .traces_sample_rate(1.0),
+            .traces_sample_rate(1.0)
     );
 
     // Register the Sentry tracing layers
