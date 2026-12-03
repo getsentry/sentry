@@ -56,6 +56,27 @@ interface TooltipSeries extends Pick<CallbackDataParams, 'marker' | 'seriesName'
   dataIndex?: number;
 }
 
+function toTooltipSeries({
+  data,
+  dataIndex,
+  marker,
+  seriesName,
+}: CallbackDataParams): TooltipSeries[] {
+  if (!Array.isArray(data)) {
+    return [];
+  }
+
+  const [timestamp, adoption] = data;
+  if (
+    (typeof timestamp !== 'string' && typeof timestamp !== 'number') ||
+    typeof adoption !== 'number'
+  ) {
+    return [];
+  }
+
+  return [{data: [timestamp, adoption], dataIndex, marker, seriesName}];
+}
+
 type Props = {
   activeDisplay: ReleasesDisplayOption;
   location: Location;
@@ -230,11 +251,9 @@ export function ReleasesAdoptionChart({
                 }}
                 tooltip={{
                   formatter: seriesParams => {
-                    const tooltipParams = Array.isArray(seriesParams)
-                      ? seriesParams
-                      : [seriesParams];
-                    // @ts-expect-error ECharts can't infer the tuples that LineChart creates
-                    const series: TooltipSeries[] = tooltipParams;
+                    const series = (
+                      Array.isArray(seriesParams) ? seriesParams : [seriesParams]
+                    ).flatMap(toTooltipSeries);
                     const timestamp = series[0]!.data[0];
                     const [first, second, third, ...rest] = series
                       .filter(s => s.data[1] > 0)
