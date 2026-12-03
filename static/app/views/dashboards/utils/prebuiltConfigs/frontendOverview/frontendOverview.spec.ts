@@ -22,6 +22,9 @@ describe('FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG', () => {
     expect(tableOf(FRONTEND_OVERVIEW_PREBUILT_CONFIG)?.queries[0]?.fields).toContain(
       SCORE_COLUMN
     );
+    expect(tableOf(FRONTEND_OVERVIEW_PREBUILT_CONFIG)?.queries[0]?.conditions).toContain(
+      'ui.webvital.lcp'
+    );
   });
 
   it('puts the wheel on trace metrics and drops the spans score column', () => {
@@ -32,6 +35,7 @@ describe('FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG', () => {
     expect(wheel?.widgetType).toBe(WidgetType.TRACEMETRICS);
     expect(wheel?.layout).toEqual(wheelOf(FRONTEND_OVERVIEW_PREBUILT_CONFIG)?.layout);
     expect(query.fields).not.toContain(SCORE_COLUMN);
+    expect(query.conditions).not.toMatch(/ui\.webvital|ui\.interaction/);
     expect(query.fieldAliases).toHaveLength(query.fields!.length);
     expect(table?.tableWidths).toHaveLength(query.fields!.length);
   });

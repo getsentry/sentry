@@ -40,16 +40,16 @@ BASE_QUERY.addOp(')');
 BASE_QUERY.addFilterValues('!span.op', BACKEND_OVERVIEW_PAGE_ALLOWED_OPS);
 BASE_QUERY.addFilterValue(SpanFields.IS_TRANSACTION, 'true');
 
-const TABLE_QUERY = new MutableSearch('');
-TABLE_QUERY.addFilterValues('!span.op', BACKEND_OVERVIEW_PAGE_ALLOWED_OPS);
-TABLE_QUERY.addOp('(');
-TABLE_QUERY.addFilterValue(
-  'span.op',
-  `[${[...FRONTEND_OVERVIEW_PAGE_OPS, ...WEB_VITALS_OPS].join(',')}]`
-);
-TABLE_QUERY.addOp('OR');
-TABLE_QUERY.addFilterValue('sdk.name', `[${FRONTEND_SDK_NAMES.join(',')}]`);
-TABLE_QUERY.addOp(')');
+function tableQuery(ops: string[]) {
+  const query = new MutableSearch('');
+  query.addFilterValues('!span.op', BACKEND_OVERVIEW_PAGE_ALLOWED_OPS);
+  query.addOp('(');
+  query.addFilterValue('span.op', `[${ops.join(',')}]`);
+  query.addOp('OR');
+  query.addFilterValue('sdk.name', `[${FRONTEND_SDK_NAMES.join(',')}]`);
+  query.addOp(')');
+  return query.formatString();
+}
 
 const ASSETS_BY_TIME_SPENT_QUERY = getResourcesEventViewQuery(
   {},
@@ -214,8 +214,8 @@ const TABLE_FIELD_ALIASES = [
 
 const SCORE_COLUMN = 'performance_score(measurements.score.total)';
 
-// The score column reads spans, so when web vitals come from trace metrics the
-// table drops it and the wheel carries the score.
+// The score column reads web vital spans, so when web vitals come from trace
+// metrics the table drops it and those spans, and the wheel carries the score.
 function transactionsTable(withScore: boolean): PrebuiltWidget {
   const aggregates = withScore ? [...TABLE_AGGREGATES, SCORE_COLUMN] : TABLE_AGGREGATES;
   const fields = [...TABLE_COLUMNS, ...aggregates];
@@ -229,7 +229,11 @@ function transactionsTable(withScore: boolean): PrebuiltWidget {
     queries: [
       {
         name: '',
-        conditions: TABLE_QUERY.formatString(),
+        conditions: tableQuery(
+          withScore
+            ? [...FRONTEND_OVERVIEW_PAGE_OPS, ...WEB_VITALS_OPS]
+            : FRONTEND_OVERVIEW_PAGE_OPS
+        ),
         aggregates,
         fields,
         fieldAliases: withScore
