@@ -1770,6 +1770,50 @@ describe('logsTableRow', () => {
       ).toBeInTheDocument();
     });
 
+    it('is hidden when the log message is empty', async () => {
+      const rowDataWithEmptyMessage = LogFixture({
+        [OurLogKnownFieldKey.ID]: '10',
+        [OurLogKnownFieldKey.PROJECT_ID]: project.id,
+        [OurLogKnownFieldKey.ORGANIZATION_ID]: Number(organization.id),
+        [OurLogKnownFieldKey.MESSAGE]: '',
+      });
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/${project.slug}/trace-items/${rowDataWithEmptyMessage[OurLogKnownFieldKey.ID]}/`,
+        method: 'GET',
+        body: {
+          itemId: rowDataWithEmptyMessage[OurLogKnownFieldKey.ID],
+          links: null,
+          meta: {},
+          timestamp: rowDataWithEmptyMessage[OurLogKnownFieldKey.TIMESTAMP],
+          attributes: [
+            {name: OurLogKnownFieldKey.MESSAGE, value: '', type: 'str'},
+          ] as TraceItemResponseAttribute[],
+        },
+      });
+      render(
+        <LogRowContent
+          dataRow={rowDataWithEmptyMessage}
+          highlightTerms={[]}
+          meta={LogFixtureMeta(rowDataWithEmptyMessage)}
+          sharedHoverTimeoutRef={{current: null}}
+        />,
+        {
+          organization: inboundFilterOrganization,
+          initialRouterConfig,
+          additionalWrapper: ProviderWrapper,
+        }
+      );
+
+      await openMessageCellMenu();
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Add to filter'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Add Inbound Filter'})
+      ).not.toBeInTheDocument();
+    });
+
     it('is only offered on the message cell', async () => {
       render(
         <LogRowContent

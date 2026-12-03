@@ -632,24 +632,25 @@ export const LogRowContent = memo(function LogRowContentImpl({
     showExploreConnectedSpansLink,
   });
 
-  const addInboundFilterMenuItems: MenuItemProps[] = canAddInboundFilter
-    ? [
-        {
-          key: 'add-inbound-filter',
-          label: t('Add Inbound Filter'),
-          onAction: () => {
-            trackAnalytics('logs.table.add_inbound_filter_clicked', {
-              log_id: rowId,
-              organization,
-            });
-            addInboundFilter.mutate({
-              cellValue: message ?? '',
-              field: OurLogKnownFieldKey.MESSAGE,
-            });
+  const addInboundFilterMenuItems: MenuItemProps[] =
+    canAddInboundFilter && String(message ?? '').length > 0
+      ? [
+          {
+            key: 'add-inbound-filter',
+            label: t('Add Inbound Filter'),
+            onAction: () => {
+              trackAnalytics('logs.table.add_inbound_filter_clicked', {
+                log_id: rowId,
+                organization,
+              });
+              addInboundFilter.mutate({
+                cellValue: message ?? '',
+                field: OurLogKnownFieldKey.MESSAGE,
+              });
+            },
           },
-        },
-      ]
-    : [];
+        ]
+      : [];
 
   const messageMenuItems = [
     ...exploreConnectedSpansMenuItems,
