@@ -233,6 +233,15 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "inbox",
+        "Your inbox",
+        ("inbox:read", "inbox:write"),
+        access_descriptions={
+            "read": "View items and activity in your personal inbox.",
+            "write": "Mark items as read or unread, restore items, and remove items from your inbox.",
+        },
+    ),
+    OAuthPermissionResource(
         "user_preferences",
         "Your preferences",
         ("user_preference:read", "user_preference:write"),
@@ -273,6 +282,7 @@ _PERMISSION_ACTIONS = {
     "invite": ("invite",),
     # Granular write scopes do not imply read.
     "dashboard:write": ("write",),
+    "inbox:write": ("write",),
     "replay:write": ("write",),
     "saved_query:write": ("write",),
     "service_account:write": ("write",),
