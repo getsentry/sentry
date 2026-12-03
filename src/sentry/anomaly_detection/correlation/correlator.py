@@ -607,17 +607,28 @@ class Correlator:
         return member
 
     def _bridge_support(self, t: datetime, anomaly: Anomaly, support: MemberState) -> None:
+        """Merge other open anomalies that `support` also supports.
+
+        A routine episode attaches to the first anomaly it supports, so merge the others it
+        links to as one piece of evidence or explains as their downstream change. Otherwise
+        the grouping would depend on which anomaly it found first.
+        """
         for other in list(self.state.open_anomalies.values()):
             if other is anomaly:
                 continue
+            members = list(self._live_members(t, other))
             links = [
                 link
-                for member in self._live_members(t, other)
+                for member in members
                 if (link := linking.link(self, t, support, member, error_signals=ERROR_SIGNALS))
                 is not None
                 and link.bridges_anomalies
             ]
-            if links:
+            if links or any(
+                not member.routine
+                and linking.is_downstream_support(self, t, member, support.episode)
+                for member in members
+            ):
                 self._merge(t, anomaly, other)
                 self._record_aliases(anomaly, support, links)
 
@@ -846,10 +857,11 @@ _SLICE_NOUNS = {
     Signal.OUTBOUND_HTTP: "dependency",
 }
 _TOTAL_NOUNS = {
-    Signal.ERROR_RATE: "error rate",
-    Signal.FAILED_RATE: "failed-request rate",
-    Signal.ERRORS: "affected users",
-    Signal.REQUESTS: "traffic",
+    (Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST): "error rate",
+    (Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST): "failed-request rate",
+    (Signal.ERRORS, Metric.COUNT_UNIQUE_USER): "affected users",
+    (Signal.ERRORS, Metric.COUNT): "errors",
+    (Signal.REQUESTS, Metric.COUNT): "traffic",
 }
 
 
@@ -858,7 +870,8 @@ def _localize(key: SeriesKey) -> str:
         return f"{service_of(key)} {_SLICE_NOUNS[key.signal]} {mask_dim(key.dim_value)}"
     if key.signal == Signal.NEW_ISSUE:
         return f"{service_of(key)} new issue {key.dim_value}"
-    return f"{service_of(key)} {_TOTAL_NOUNS.get(key.signal, key.signal)} (service-wide)"
+    noun = _TOTAL_NOUNS.get((key.signal, key.metric), key.signal)
+    return f"{service_of(key)} {noun} (service-wide)"
 
 
 def _scope_footprint(footprint: TraceFootprint, keep: set[int]) -> None:

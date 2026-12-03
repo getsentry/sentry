@@ -733,6 +733,45 @@ def test_same_series_routine_change_supports_an_open_change(routine_first: bool)
     assert episode_key(routine) not in correlator.state.routine
 
 
+@pytest.mark.parametrize(
+    "effect_first", [pytest.param(True, id="effect-first"), pytest.param(False, id="peer-first")]
+)
+def test_routine_change_merges_every_anomaly_it_supports(effect_first: bool) -> None:
+    # ORDERS is downstream of CHECKOUT and shares a dependency with REPLICA.
+    correlator = Correlator(_Traces({CHECKOUT: _checkout_footprint()}))
+    correlator.shared = SharedDependencies(
+        {
+            frozenset(
+                DependencySlice(service_of(key), key.signal, key.dim_value)
+                for key in (ORDERS, REPLICA)
+            ): SharedDependencyEvidence(coinciding_onsets=3, expected_by_chance=0.01)
+        }
+    )
+    checkout, replica, orders = _episode(CHECKOUT), _episode(REPLICA), _episode(ORDERS)
+    for episode in (checkout, replica) if effect_first else (replica, checkout):
+        correlator.step(START, [("open", episode)])
+    assert len(correlator.state.open_anomalies) == 2
+
+    correlator.step(START + MINUTE, [("routine", orders)])
+
+    (anomaly,) = correlator.state.open_anomalies.values()
+    assert set(anomaly.members) == {episode_key(e) for e in (checkout, replica, orders)}
+    assert anomaly.members[episode_key(orders)].routine
+
+
+@pytest.mark.parametrize(
+    ("metric", "noun"),
+    [(Metric.COUNT, "errors"), (Metric.COUNT_UNIQUE_USER, "affected users")],
+)
+def test_service_wide_errors_localize_by_what_was_counted(metric: Metric, noun: str) -> None:
+    errors = _episode(
+        SeriesKey(1, "production", Signal.ERRORS, metric), change_type=ChangeType.SPIKE
+    )
+    actions = Correlator().step(START, [("open", errors)])
+
+    assert actions[0].anomaly.localization == f"1/production {noun} (service-wide)"
+
+
 def _service(project_id: int) -> Service:
     return Service(project_id, "production")
 
