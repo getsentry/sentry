@@ -16,18 +16,11 @@ from sentry.utils.hashlib import fnv1a_32
 
 
 def resolve_project_threshold_config(
-    # See resolve_tag_value signature
-    tag_value_resolver: Callable[[int, str], int | str | None],
-    # See resolve_tag_key signature
-    column_name_resolver: Callable[[int, str], str],
+    tag_value_resolver: Callable[[str], int | str | None],
+    column_name_resolver: Callable[[str], str],
     project_ids: Sequence[int],
     org_id: int,
 ) -> SelectType:
-    """
-    Shared function that resolves the project threshold configuration used by both snuba/metrics
-    and search/events/datasets.
-    """
-
     project_threshold_configs = ProjectTransactionThreshold.filter(
         organization_id=org_id,
         project_ids=project_ids,
@@ -88,7 +81,7 @@ def resolve_project_threshold_config(
             # and no project configs were set, we can skip it in the final query
             continue
 
-        transaction_id = tag_value_resolver(org_id, transaction)
+        transaction_id = tag_value_resolver(transaction)
         # Don't add to the config if we can't resolve it
         if transaction_id is None:
             continue
@@ -115,7 +108,7 @@ def resolve_project_threshold_config(
             project_threshold_override_config_keys,
             (
                 Column(name="project_id"),
-                Column(name=column_name_resolver(org_id, "transaction")),
+                Column(name=column_name_resolver("transaction")),
             ),
         ],
         constants.PROJECT_THRESHOLD_OVERRIDE_CONFIG_INDEX_ALIAS,
