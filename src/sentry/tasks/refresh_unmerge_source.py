@@ -4,6 +4,7 @@ from typing import Any
 from django.db import router, transaction
 from django.db.models.functions import Now
 
+from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
@@ -160,7 +161,10 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
 
         # Combine the per-pair counts and dates into the summary on the source issue.
         fields.update(
-            times_seen=sum(row["times_seen"] for row in rows), first_release_id=first_release_id
+            times_seen=min(
+                sum(row["times_seen"] for row in rows), BoundedPositiveIntegerField.MAX_VALUE
+            ),
+            first_release_id=first_release_id,
         )
         if rows:
             fields.update(
