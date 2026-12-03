@@ -136,6 +136,7 @@ export const backend: PlatformKey[] = [
   'ruby-rails',
   'ruby-rack',
   'rust',
+  'rust-actix',
   'rust-laravel',
 ];
 
