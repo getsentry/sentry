@@ -17,12 +17,14 @@ from sentry.anomaly_detection.contracts import (
     Urgency,
 )
 from sentry.anomaly_detection.correlation.correlator import Anomaly, AnomalyAction
+from sentry.anomaly_detection.evaluation.deviations import FrozenBaseline, SeriesState
 from sentry.anomaly_detection.evaluation.novelty import Novelty, Verdict
 from sentry.anomaly_detection.evaluation.organization import (
     EvaluatorConfig,
     OrgEvaluator,
     evaluate_org,
 )
+from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
 T0 = datetime(2020, 11, 2, 12, tzinfo=UTC)
@@ -300,29 +302,32 @@ def test_first_qualification_pins_the_owner_through_reroot_and_merge() -> None:
     assert resolved == replace(updated, timestamp=T0 + 3 * MINUTE, is_resolved=True)
 
 
-def test_cold_start_does_not_publish_an_anomaly_that_closes_on_the_boundary() -> None:
-    failure = Episode(
-        SeriesKey(PROJECT, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "42"),
+def _new_issue(
+    lead: str, *, detected_at: datetime | None = None, project: int = PROJECT
+) -> Episode:
+    return Episode(
+        SeriesKey(project, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, lead),
         ChangeType.NEW_FAILURE_MODE,
         T0,
         actual=60.0,
         expected=10.0,
         confidence=0.9,
+        detected_at=detected_at,
     )
+
+
+def test_cold_start_does_not_publish_an_anomaly_that_closes_on_the_boundary() -> None:
+    failure = _new_issue("42")
     closes_at = T0 + timedelta(minutes=45)
 
     # Active just before the boundary, so a cold start there publishes it.
-    (active,) = evaluate_org(
-        rows=[],
-        shapes={},
-        start=closes_at - MINUTE,
-        end=closes_at,
-        footprints=NoFootprints(),
-        projects=(PROJECT,),
-        new_issues=[failure],
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
+    (active,) = evaluator.advance(
+        rows=[], shapes={}, start=closes_at - MINUTE, end=closes_at, new_issues=[failure]
     )
     assert active.timestamp == closes_at - MINUTE
     assert not active.is_resolved
+    assert evaluator.state.published[active.group_key] == active
 
     assert not evaluate_org(
         rows=[],
@@ -333,6 +338,58 @@ def test_cold_start_does_not_publish_an_anomaly_that_closes_on_the_boundary() ->
         projects=(PROJECT,),
         new_issues=[failure.replace()],
     )
+
+
+def test_resumed_evaluator_runs_late_issue_lifetimes_from_availability() -> None:
+    expired = _new_issue("1", detected_at=T0 + 10 * MINUTE)
+    live = _new_issue("2", detected_at=T0 + 45 * MINUTE)
+    resume = T0 + 60 * MINUTE
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
+    assert not evaluator.advance(rows=[], shapes={}, start=T0, end=resume)
+
+    (opened,) = evaluator.advance(
+        rows=[], shapes={}, start=resume, end=resume + MINUTE, new_issues=[expired, live]
+    )
+    assert opened.timestamp == resume
+    assert not opened.is_resolved
+    # The expired issue is context only; the live one keeps the rest of its lifetime.
+    assert [issue.key for issue in evaluator.state.known_issues] == [expired.key, live.key]
+    assert evaluator.state.known_issues[0].ended_at == T0 + 40 * MINUTE
+    assert [(ts, issue.key) for ts, issue in evaluator.state.point_closes] == [
+        (T0 + 75 * MINUTE, live.key)
+    ]
+
+
+def test_dropped_projects_stop_being_evaluated() -> None:
+    other = PROJECT + 1
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT, other))
+    assert not evaluator.drop_projects({PROJECT}, T0)
+    assert not evaluator.advance(
+        rows=[],
+        shapes={},
+        start=T0,
+        end=T0 + MINUTE,
+        new_issues=[_new_issue("1", project=other)],
+    )
+    assert not evaluator.state.known_issues
+
+
+def test_shape_support_keeps_shapes_of_open_totals_and_slices() -> None:
+    total = SeriesKey(PROJECT, "prod", Signal.ERRORS, Metric.COUNT)
+    endpoint = SeriesKey(PROJECT, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/a")
+    idle = endpoint._replace(dim_value="/b")
+    shape = SeriesShape(T0, 1.0, bytes(48))
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
+    series_states = evaluator.deviations.state.series_states
+    for key in (total, endpoint):
+        series_states[key] = SeriesState(
+            active_episode=Episode(key, ChangeType.SPIKE, T0, 2.0, 1.0, 0.9),
+            frozen_baseline=FrozenBaseline(level=1.0, sigma=0.1, point_count=60),
+        )
+    series_states[idle] = SeriesState()
+    evaluator.shapes.update(dict.fromkeys((total, endpoint, idle), shape))
+
+    assert evaluator.shape_support() == {total: shape, endpoint: shape}
 
 
 def test_simultaneous_episodes_do_not_change_each_others_prior() -> None:

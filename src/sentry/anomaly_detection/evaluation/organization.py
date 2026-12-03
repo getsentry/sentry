@@ -7,7 +7,7 @@ vouched for by a nearby new issue. `Correlator` groups episodes into anomalies, 
 `DecisionLog` turns anomaly actions into the decisions published to Workflow Engine.
 """
 
-from bisect import bisect_right
+from bisect import bisect_right, insort
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -334,13 +334,14 @@ class DecisionLog:
             decisions.append(decision)
         return decisions
 
-    def active(self, minute: datetime) -> list[AnomalyDecision]:
-        """Currently open anomalies, restated at `minute`."""
-        return [
-            replace(decision, timestamp=minute)
-            for decision in self.published.values()
-            if not decision.is_resolved
-        ]
+    def restate_active(self, minute: datetime) -> list[AnomalyDecision]:
+        """Republish currently open anomalies at `minute`."""
+        restated = []
+        for group_key, decision in self.published.items():
+            if not decision.is_resolved:
+                self.published[group_key] = decision = replace(decision, timestamp=minute)
+                restated.append(decision)
+        return restated
 
     def retain(self, anomaly_keys: Iterable[AnomalyKey]) -> None:
         for group_key in self.published.keys() - set(anomaly_keys):
@@ -453,7 +454,7 @@ class OrgEvaluator:
             # Publish the active state after processing the boundary tick, not a warmup
             # incident that resolves on the boundary or an intermediate severity.
             self._step(minute, rows_by_minute.pop(minute, ()))
-            decisions.extend(self.decision_log.active(minute))
+            decisions.extend(self.decision_log.restate_active(minute))
             minute += _MINUTE
         while minute < end:
             decisions.extend(self._step(minute, rows_by_minute.pop(minute, ())))
@@ -478,7 +479,13 @@ class OrgEvaluator:
         self.rate_shifts.forget(forgotten)
 
     def drop_projects(self, keep: set[int], boundary: datetime) -> list[AnomalyDecision]:
-        """Forget projects whose detectors were disabled; close their published anomalies."""
+        """Forget projects whose detectors were disabled.
+
+        Close, at `boundary`, published anomalies of enabled projects that touched them.
+        Anomalies published for a disabled project are forgotten: its detector no longer
+        receives decisions.
+        """
+        self.projects = tuple(project_id for project_id in self.projects if project_id in keep)
         for measurements in (self.series, self.shapes):
             for key in [key for key in measurements if key.project_id not in keep]:
                 del measurements[key]
@@ -502,16 +509,17 @@ class OrgEvaluator:
         return closes
 
     def shape_support(self) -> dict[SeriesKey, SeriesShape]:
-        """Shapes that live slice anchors need beyond the next run's daily shapes.
+        """Shapes that live anchors need beyond the next run's daily shapes.
 
-        A slice can leave the history a daily build collects while its episode is open.
-        The next run's daily shapes replace these by key, so only omitted slices keep them.
+        A series can leave the daily build while its episode is open: slices leave the
+        history it collects, and environments leave its capped, differently windowed
+        discovery. The next run's daily shapes replace these by key, so only omitted
+        series keep them.
         """
         return {
             key: shape
             for key, state in self.deviations.state.series_states.items()
-            if key.dim_value
-            and state.active_episode is not None
+            if state.active_episode is not None
             and state.frozen_baseline is not None
             and (shape := self.shapes.get(key)) is not None
         }
@@ -568,10 +576,15 @@ class OrgEvaluator:
             episode for episode in available_issues if _is_standalone_issue(episode)
         ]
         self.admission.note_harm(standalone_failures)
-        actions.extend(("open", episode) for episode in standalone_failures)
-        state.point_closes.extend(
-            (minute + _POINT_LIFETIME, episode) for episode in standalone_failures
-        )
+        for episode in standalone_failures:
+            # The lifetime runs from availability, so an issue reported late to a resumed
+            # evaluator closes when a cold replay would close it, or is only context.
+            closes_at = _minute_ceiling(_available_at(episode)) + _POINT_LIFETIME
+            if closes_at <= minute:
+                episode.ended_at = closes_at
+                continue
+            actions.append(("open", episode))
+            insort(state.point_closes, (closes_at, episode), key=lambda item: item[0])
         actions.extend(
             self.admission.promote(minute, opened, standalone_failures, state.known_issues)
         )
