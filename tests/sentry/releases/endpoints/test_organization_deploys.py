@@ -1,0 +1,212 @@
+from datetime import UTC, datetime, timedelta
+
+from sentry.models.deploy import Deploy
+from sentry.models.environment import Environment
+from sentry.models.project import Project
+from sentry.models.release import Release
+from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import before_now
+
+
+class OrganizationDeploysTest(APITestCase):
+    endpoint = "sentry-api-0-organization-deploys"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(user=self.user)
+        self.backend = self.create_project(slug="backend")
+        self.frontend = self.create_project(slug="frontend")
+        self.production = self.create_environment(name="production", project=self.backend)
+        self.staging = self.create_environment(name="staging", project=self.backend)
+
+    def create_deploy(
+        self,
+        release: Release,
+        environment: Environment,
+        date_finished: datetime,
+        **kwargs: object,
+    ) -> Deploy:
+        return Deploy.objects.create(
+            organization_id=release.organization_id,
+            release=release,
+            environment_id=environment.id,
+            date_finished=date_finished,
+            **kwargs,
+        )
+
+    def create_release_for(self, version: str, *projects: Project) -> Release:
+        return self.create_release(
+            project=projects[0], additional_projects=list(projects[1:]), version=version
+        )
+
+    def test_returns_full_history_most_recent_first(self) -> None:
+        v1 = self.create_release_for("backend@1.0.0", self.backend)
+        v2 = self.create_release_for("backend@2.0.0", self.backend)
+        first = self.create_deploy(v1, self.production, before_now(hours=3))
+        second = self.create_deploy(
+            v2,
+            self.production,
+            before_now(hours=2),
+            date_started=before_now(hours=2, minutes=5),
+            name="Deploy 2",
+            url="https://ci.example.com/2",
+        )
+        # A rollback: v1 is deployed to the same environment again.
+        rollback = self.create_deploy(v1, self.production, before_now(hours=1))
+
+        response = self.get_success_response(self.organization.slug)
+
+        assert [d["id"] for d in response.data] == [
+            str(rollback.id),
+            str(second.id),
+            str(first.id),
+        ]
+        assert [d["release"] for d in response.data] == [
+            "backend@1.0.0",
+            "backend@2.0.0",
+            "backend@1.0.0",
+        ]
+        assert response.data[1] == {
+            "id": str(second.id),
+            "environment": "production",
+            "dateStarted": second.date_started,
+            "dateFinished": second.date_finished,
+            "name": "Deploy 2",
+            "url": "https://ci.example.com/2",
+            "release": "backend@2.0.0",
+            "projects": [{"id": str(self.backend.id), "slug": "backend"}],
+        }
+
+    def test_time_window(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        now = datetime.now(UTC)
+        old = self.create_deploy(release, self.production, now - timedelta(days=120))
+        last_week = self.create_deploy(release, self.production, now - timedelta(days=7))
+        recent = self.create_deploy(release, self.production, now - timedelta(hours=1))
+
+        # Defaults to the last 90 days.
+        response = self.get_success_response(self.organization.slug)
+        assert [d["id"] for d in response.data] == [str(recent.id), str(last_week.id)]
+
+        response = self.get_success_response(self.organization.slug, statsPeriod="1d")
+        assert [d["id"] for d in response.data] == [str(recent.id)]
+
+        response = self.get_success_response(
+            self.organization.slug,
+            start=(now - timedelta(days=121)).isoformat(),
+            end=(now - timedelta(days=6)).isoformat(),
+        )
+        assert [d["id"] for d in response.data] == [str(last_week.id), str(old.id)]
+
+    def test_window_includes_start_and_excludes_end(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        start = before_now(hours=2).replace(microsecond=0)
+        end = before_now(hours=1).replace(microsecond=0)
+        at_start = self.create_deploy(release, self.production, start)
+        self.create_deploy(release, self.production, end)
+
+        response = self.get_success_response(
+            self.organization.slug, start=start.isoformat(), end=end.isoformat()
+        )
+        assert [d["id"] for d in response.data] == [str(at_start.id)]
+
+    def test_invalid_time_window(self) -> None:
+        self.get_error_response(self.organization.slug, start="null", end="null", status_code=400)
+        self.get_error_response(
+            self.organization.slug, start=before_now(hours=1).isoformat(), status_code=400
+        )
+
+    def test_filter_by_environment(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        to_staging = self.create_deploy(release, self.staging, before_now(hours=2))
+        to_production = self.create_deploy(release, self.production, before_now(hours=1))
+
+        response = self.get_success_response(self.organization.slug, environment="staging")
+        assert [d["id"] for d in response.data] == [str(to_staging.id)]
+        assert response.data[0]["environment"] == "staging"
+
+        response = self.get_success_response(
+            self.organization.slug, environment=["staging", "production"]
+        )
+        assert [d["id"] for d in response.data] == [str(to_production.id), str(to_staging.id)]
+
+        self.get_error_response(self.organization.slug, environment="nope", status_code=404)
+
+    def test_filter_by_project(self) -> None:
+        backend_release = self.create_release_for("backend@1.0.0", self.backend)
+        frontend_release = self.create_release_for("frontend@1.0.0", self.frontend)
+        shared_release = self.create_release_for("abc123", self.backend, self.frontend)
+        backend_deploy = self.create_deploy(backend_release, self.production, before_now(hours=3))
+        frontend_deploy = self.create_deploy(frontend_release, self.production, before_now(hours=2))
+        shared_deploy = self.create_deploy(shared_release, self.production, before_now(hours=1))
+
+        response = self.get_success_response(self.organization.slug, project=self.backend.id)
+        assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(backend_deploy.id)]
+        # Only the requested projects are listed.
+        assert response.data[0]["projects"] == [{"id": str(self.backend.id), "slug": "backend"}]
+
+        response = self.get_success_response(self.organization.slug, project=self.frontend.slug)
+        assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(frontend_deploy.id)]
+
+        response = self.get_success_response(self.organization.slug)
+        assert [d["id"] for d in response.data] == [
+            str(shared_deploy.id),
+            str(frontend_deploy.id),
+            str(backend_deploy.id),
+        ]
+        assert response.data[0]["projects"] == [
+            {"id": str(self.backend.id), "slug": "backend"},
+            {"id": str(self.frontend.id), "slug": "frontend"},
+        ]
+
+    def test_pagination(self) -> None:
+        release = self.create_release_for("backend@1.0.0", self.backend)
+        deploys = [
+            self.create_deploy(release, self.production, before_now(hours=hours))
+            for hours in (1, 2, 3)
+        ]
+
+        response = self.get_success_response(self.organization.slug, per_page=2)
+        assert [d["id"] for d in response.data] == [str(deploys[0].id), str(deploys[1].id)]
+
+        response = self.get_success_response(
+            self.organization.slug, per_page=2, cursor=self.get_cursor_headers(response)[1]
+        )
+        assert [d["id"] for d in response.data] == [str(deploys[2].id)]
+
+    def test_does_not_return_other_organizations_deploys(self) -> None:
+        other_org = self.create_organization()
+        other_project = self.create_project(organization=other_org)
+        other_release = self.create_release(project=other_project, version="backend@1.0.0")
+        other_env = self.create_environment(name="production", project=other_project)
+        self.create_deploy(other_release, other_env, before_now(hours=1))
+
+        response = self.get_success_response(self.organization.slug)
+        assert response.data == []
+
+    def test_only_returns_deploys_for_accessible_projects(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        member = self.create_user(is_superuser=False)
+        team = self.create_team(organization=self.organization)
+        self.create_member(user=member, organization=self.organization, role="member", teams=[team])
+        visible_project = self.create_project(teams=[team], slug="visible")
+        visible_release = self.create_release_for("visible@1.0.0", visible_project)
+        hidden_release = self.create_release_for("backend@1.0.0", self.backend)
+        shared_release = self.create_release_for("abc123", visible_project, self.backend)
+        visible_deploy = self.create_deploy(visible_release, self.production, before_now(hours=3))
+        self.create_deploy(hidden_release, self.production, before_now(hours=2))
+        shared_deploy = self.create_deploy(shared_release, self.production, before_now(hours=1))
+        self.login_as(user=member)
+
+        response = self.get_success_response(self.organization.slug)
+        assert [d["id"] for d in response.data] == [str(shared_deploy.id), str(visible_deploy.id)]
+        assert response.data[0]["projects"] == [{"id": str(visible_project.id), "slug": "visible"}]
+
+        response = self.get_success_response(self.organization.slug, project=self.backend.id)
+        assert response.data == []
+
+    def test_no_projects(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        response = self.get_success_response(organization.slug)
+        assert response.data == []

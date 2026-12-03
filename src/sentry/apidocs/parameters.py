@@ -382,6 +382,37 @@ class ReleaseParams:
     )
 
 
+class DeployParams:
+    START = OpenApiParameter(
+        name="start",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return deploys that finished at or after this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`. Must be sent together with `end`.",
+    )
+    END = OpenApiParameter(
+        name="end",
+        location="query",
+        required=False,
+        type=OpenApiTypes.DATETIME,
+        description="Only return deploys that finished before this time, expected in ISO-8601 format. For example, `2001-12-14T12:34:56.7890`. Must be sent together with `start`.",
+    )
+    STATS_PERIOD = OpenApiParameter(
+        name="statsPeriod",
+        location="query",
+        required=False,
+        type=str,
+        description="""Only return deploys that finished in this period of time up to now. Overrides `start` and `end`. A number followed by one of:
+- `d` for days
+- `h` for hours
+- `m` for minutes
+- `s` for seconds
+- `w` for weeks
+
+For example, `24h` returns deploys that finished in the last 24 hours. Defaults to `90d` when neither `statsPeriod` nor `start` and `end` are sent.""",
+    )
+
+
 class IssueParams:
     KEY = OpenApiParameter(
         name="key",
