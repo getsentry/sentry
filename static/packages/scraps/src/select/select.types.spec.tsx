@@ -158,6 +158,24 @@ describe('selection types', () => {
     void [single, clearable, multiple, withCallbacks];
   });
 
+  it('requires searchable to be explicitly true when openMenuOnFocus is passed', () => {
+    type Option = (typeof options)[number];
+    type Props = {
+      onChange: (option: Option) => void;
+      openMenuOnFocus: boolean;
+      options: typeof options;
+      value: string;
+    };
+
+    expectTypeOf<Props & {searchable: true}>().toMatchTypeOf<
+      ControlProps<string, Option>
+    >();
+    expectTypeOf<Props>().not.toMatchTypeOf<ControlProps<string, Option>>();
+    expectTypeOf<Props & {searchable: false}>().not.toMatchTypeOf<
+      ControlProps<string, Option>
+    >();
+  });
+
   it('requires onChange unless disabled is always true', () => {
     type Option = (typeof options)[number];
     expectTypeOf<{options: typeof options; value: string}>().not.toMatchTypeOf<
