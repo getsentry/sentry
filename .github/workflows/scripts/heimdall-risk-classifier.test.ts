@@ -10,7 +10,7 @@ import {
   COMMENT_MARKER,
   decide,
   FEEDBACK_NOTE,
-  findRequester,
+  findRequesters,
   headEquivalentCommits,
   humanApprovers,
   hunkSymbols,
@@ -208,7 +208,7 @@ function juniorBlock(login: string): string {
   ].join('\n');
 }
 
-describe('findRequester', () => {
+describe('findRequesters', () => {
   const cases: Array<[string, string | null]> = [
     ['Requested by: @Alice', 'alice'],
     ['Fixes a bug.\n\n**Requested by:** @alice-b', 'alice-b'],
@@ -222,30 +222,39 @@ describe('findRequester', () => {
   ];
   for (const [body, expected] of cases) {
     it(`reads ${JSON.stringify(body)} as ${expected}`, () => {
-      assert.equal(findRequester(body), expected);
+      assert.deepEqual(findRequesters(body), expected ? [expected] : []);
     });
   }
 
-  it('is null with no body', () => {
-    assert.equal(findRequester(null), null);
+  it('is empty with no body', () => {
+    assert.deepEqual(findRequesters(null), []);
   });
 
   it("reads sentry-junior's attribution block", () => {
-    assert.equal(findRequester(`Adds a thing.\n\n${juniorBlock('Alice')}`), 'alice');
+    assert.deepEqual(findRequesters(`Adds a thing.\n\n${juniorBlock('Alice')}`), [
+      'alice',
+    ]);
   });
 
   it('ignores "via @login" outside the attribution markers', () => {
-    assert.equal(findRequester("Fixed via @alice's suggestion."), null);
-    assert.equal(findRequester('via @alice.'), null);
+    assert.deepEqual(findRequesters("Fixed via @alice's suggestion."), []);
+    assert.deepEqual(findRequesters('via @alice.'), []);
   });
 
   it('ignores an attribution block with no end marker', () => {
     const body = '<!-- junior-request-attribution:start -->\nvia @alice.';
-    assert.equal(findRequester(body), null);
+    assert.deepEqual(findRequesters(body), []);
   });
 
-  it('prefers a "Requested by" line over the attribution block', () => {
-    assert.equal(findRequester(`Requested by: @bob\n\n${juniorBlock('alice')}`), 'bob');
+  it('lists every requester named, so one name cannot hide another', () => {
+    assert.deepEqual(findRequesters(`Requested by: @bob\n\n${juniorBlock('alice')}`), [
+      'bob',
+      'alice',
+    ]);
+    assert.deepEqual(
+      findRequesters('Requested by: @bob\nTriggered by: @carol\nRequested by: @Bob'),
+      ['bob', 'carol']
+    );
   });
 });
 
@@ -287,7 +296,7 @@ describe('reviewPolicy', () => {
   it('excludes only the author of a human PR', () => {
     assert.deepEqual(reviewPolicy(HUMAN, 'Requested by: @alice'), {
       excluded: ['author'],
-      requester: null,
+      requesters: [],
       requiredApprovals: 1,
       botAuthored: false,
     });
@@ -296,7 +305,7 @@ describe('reviewPolicy', () => {
   it('also excludes the requester of a bot PR', () => {
     assert.deepEqual(reviewPolicy(BOT, 'Requested by: @alice'), {
       excluded: ['claude[bot]', 'alice'],
-      requester: 'alice',
+      requesters: ['alice'],
       requiredApprovals: 1,
       botAuthored: true,
     });
@@ -309,7 +318,7 @@ describe('reviewPolicy', () => {
   it('needs two approvals for a bot PR that names no requester', () => {
     for (const original of ['No requester here.', null]) {
       const policy = reviewPolicy(BOT, original);
-      assert.equal(policy.requester, null);
+      assert.deepEqual(policy.requesters, []);
       assert.equal(policy.requiredApprovals, 2);
     }
   });
@@ -1035,6 +1044,35 @@ describe('classifyPullRequest', () => {
     assert.equal((await classifyPullRequest(args)).conclusion, 'failure');
   });
 
+  it("doesn't let a decoy requester line free the real requester to approve", async () => {
+    // Alice had the bot write a line naming bob. The bot's own attribution
+    // still names her, so neither can approve.
+    const body = `Requested by: @bob\n\n${juniorBlock('alice')}`;
+    const blocked = setup({
+      reply: HIGH,
+      author: BOT,
+      body,
+      reviews: [review('alice', 'APPROVED'), review('bob', 'APPROVED')],
+    });
+    assert.equal((await classifyPullRequest(blocked.args)).conclusion, 'failure');
+    assert.match(
+      blocked.calls.createComments[0]!,
+      /other than `claude\[bot\]` and `bob` and `alice`/
+    );
+    assert.match(
+      blocked.calls.createComments[0]!,
+      /opened this PR for `bob` and `alice`/
+    );
+
+    const approved = setup({
+      reply: HIGH,
+      author: BOT,
+      body,
+      reviews: [review('alice', 'APPROVED'), review('carol', 'APPROVED')],
+    });
+    assert.equal((await classifyPullRequest(approved.args)).conclusion, 'success');
+  });
+
   it('needs two approvals for a bot PR that names no requester', async () => {
     const one = setup({
       reply: HIGH,
@@ -1143,7 +1181,7 @@ describe('classifyPullRequest', () => {
   });
 
   it('counts approvals from collaborators who can push', async () => {
-    for (const permission of ['write', 'admin']) {
+    for (const permission of ['write', 'maintain', 'admin']) {
       const {args} = setup({
         reply: HIGH,
         reviews: [review('alice', 'APPROVED')],

@@ -81,8 +81,10 @@ const MODEL_TIMEOUT_MS = 90_000;
 const EMPTY_BLOB_SHA = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
 
 // Repository permissions that let someone push, and so merge. An approval
-// from anyone else is a comment, not a review that can unblock a PR.
-const APPROVER_PERMISSIONS = ['admin', 'write'];
+// from anyone else is a comment, not a review that can unblock a PR. GitHub
+// reports the maintain role as `write` here; `maintain` is listed in case
+// that ever changes.
+const APPROVER_PERMISSIONS = ['admin', 'maintain', 'write'];
 
 // Bounds what the model's answer can put in the comment.
 const MAX_FINDINGS = 10;
@@ -113,7 +115,9 @@ export interface Verdict {
 export interface ReviewPolicy {
   // Lowercased logins whose approval doesn't count.
   excluded: string[];
-  requester: string | null;
+  // Lowercased logins a bot PR's original description names as having asked
+  // for it.
+  requesters: string[];
   requiredApprovals: number;
   botAuthored: boolean;
 }
@@ -308,7 +312,7 @@ const GITHUB_LOGIN = '[a-z\\d](?:[a-z\\d-]{0,37}[a-z\\d])?';
 // list or quote, and with "Triggered" or "Initiated" in place of "Requested".
 const REQUESTER_RE = new RegExp(
   `^[\\s>*_-]*(?:requested|triggered|initiated)\\s+by[\\s*_]*:?[\\s*_]*@(${GITHUB_LOGIN})(?![a-z\\d-])`,
-  'im'
+  'gim'
 );
 
 // Matches the block sentry-junior writes when it opens a PR:
@@ -319,7 +323,7 @@ const REQUESTER_RE = new RegExp(
 // read as naming a requester.
 const JUNIOR_REQUESTER_RE = new RegExp(
   `<!--\\s*junior-request-attribution:start\\s*-->\\s*via\\s+@(${GITHUB_LOGIN})(?![a-z\\d-])[^<]*<!--\\s*junior-request-attribution:end\\s*-->`,
-  'i'
+  'gi'
 );
 
 const ORIGINAL_BODY_QUERY = `
@@ -347,13 +351,20 @@ function errorStatus(error: unknown): number | undefined {
 }
 
 /**
- * The login a description names as the PR's requester, lowercased, or null:
- * from a `Requested by: @login` line, or else sentry-junior's `via @login`
- * attribution block.
+ * Every login a description names as the PR's requester, lowercased: from
+ * `Requested by: @login` lines and sentry-junior's `via @login` attribution
+ * blocks. All of them, not the first, because the person who prompted the bot
+ * shapes what it writes: if one name hid the others, a `Requested by: @decoy`
+ * line would hide the bot's own attribution of the real requester.
  */
-export function findRequester(body: string | null): string | null {
-  const match = body?.match(REQUESTER_RE) ?? body?.match(JUNIOR_REQUESTER_RE);
-  return match?.[1]?.toLowerCase() ?? null;
+export function findRequesters(body: string | null): string[] {
+  if (!body) {
+    return [];
+  }
+  const logins = [REQUESTER_RE, JUNIOR_REQUESTER_RE].flatMap(pattern =>
+    [...body.matchAll(pattern)].map(match => match[1]!.toLowerCase())
+  );
+  return [...new Set(logins)];
 }
 
 /**
@@ -387,14 +398,14 @@ export function reviewPolicy(
 ): ReviewPolicy {
   const excluded = [author.login.toLowerCase()];
   if (!isBot(author)) {
-    return {excluded, requester: null, requiredApprovals: 1, botAuthored: false};
+    return {excluded, requesters: [], requiredApprovals: 1, botAuthored: false};
   }
-  const requester = findRequester(original);
-  if (requester) {
-    excluded.push(requester);
-    return {excluded, requester, requiredApprovals: 1, botAuthored: true};
+  const requesters = findRequesters(original);
+  if (requesters.length > 0) {
+    excluded.push(...requesters);
+    return {excluded, requesters, requiredApprovals: 1, botAuthored: true};
   }
-  return {excluded, requester: null, requiredApprovals: 2, botAuthored: true};
+  return {excluded, requesters, requiredApprovals: 2, botAuthored: true};
 }
 
 /**
@@ -705,7 +716,7 @@ function reviewLine(
   if (verdict.conclusion === 'success') {
     return `**Review:** approved by ${approvals.current.map(code).join(', ')}. This PR can merge.`;
   }
-  const notCounted = [author, ...(policy.requester ? [policy.requester] : [])];
+  const notCounted = [author, ...policy.requesters];
   const needed = policy.requiredApprovals - approvals.current.length;
   const stale =
     approvals.stale.length > 0
@@ -723,9 +734,9 @@ function botLine(policy: ReviewPolicy, author: string): string[] {
   if (!policy.botAuthored) {
     return [];
   }
-  if (policy.requester) {
+  if (policy.requesters.length > 0) {
     return [
-      `${code(author)} opened this PR for ${code(policy.requester)}, so their approval doesn't count as a review.`,
+      `${code(author)} opened this PR for ${policy.requesters.map(code).join(' and ')}, so their approval doesn't count as a review.`,
     ];
   }
   return [
