@@ -19,12 +19,15 @@ import {Redirect} from 'sentry/components/redirect';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {orgHasNewSeerPlan} from 'sentry/utils/seer/orgHasNewSeerPlan';
 import {orgNeedsSeerTrial} from 'sentry/utils/seer/orgNeedsSeerTrial';
 import {showNewSeer} from 'sentry/utils/seer/showNewSeer';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
+
+export type SeerSCMRequiredOutletContext = {missingRepository: boolean};
 
 export default function SeerAutomationSCMRequired() {
   const organization = useOrganization();
@@ -57,11 +60,13 @@ export default function SeerAutomationSCMRequired() {
       ) ?? [],
   });
 
-  const isAutofixRoute = useMatches().some(
-    match =>
-      (match.handle as {seerSection?: string} | undefined)?.seerSection === 'autofix'
-  );
-  if (isAutofixRoute) {
+  const matches = useMatches();
+  const isSeerSection = (section: string) =>
+    matches.some(
+      match =>
+        (match.handle as {seerSection?: string} | undefined)?.seerSection === section
+    );
+  if (isSeerSection('autofix')) {
     if (isSetupLoading) {
       return <LoadingIndicator />;
     }
@@ -91,6 +96,12 @@ export default function SeerAutomationSCMRequired() {
   }
 
   if (!supportedIntegrations.length) {
+    // Token-billed orgs have Advanced settings that work without a repository, so the
+    // page renders and gates its repository settings itself.
+    if (isSeerSection('advanced') && isTokenBilledSeerEnabled(organization)) {
+      const context: SeerSCMRequiredOutletContext = {missingRepository: true};
+      return <Outlet context={context} />;
+    }
     return (
       <Fragment>
         <SettingsPageHeader

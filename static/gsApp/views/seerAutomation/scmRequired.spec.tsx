@@ -1,7 +1,9 @@
+import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import SeerAutomationAdvancedSettings from 'getsentry/views/seerAutomation/advanced';
 import SeerAutomationSCMRequired from 'getsentry/views/seerAutomation/scmRequired';
 
 describe('SeerAutomationSCMRequired', () => {
@@ -114,5 +116,113 @@ describe('SeerAutomationSCMRequired', () => {
     expect(router.location.pathname).toBe(
       `/settings/${organization.slug}/seer/projects/`
     );
+  });
+
+  describe('Advanced settings', () => {
+    function mockSeerRequests(slug: string, integrations: unknown[]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${slug}/seer/setup-check/`,
+        body: {
+          hasFreeAutofixAccess: false,
+          billing: {hasAutofixQuota: true, hasScannerQuota: true},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${slug}/integrations/`,
+        query: {integrationType: 'source_code_management'},
+        body: integrations,
+      });
+    }
+
+    it('renders for token-billed orgs without a repository', async () => {
+      const organization = OrganizationFixture({
+        features: ['seer-user-billing-launch', 'token-billed-seer-enabled'],
+      });
+      mockSeerRequests(organization.slug, []);
+
+      render(<SeerAutomationSCMRequired />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/settings/${organization.slug}/seer/advanced/`},
+          route: '/settings/:orgId/seer/',
+          children: [
+            {
+              path: 'advanced/',
+              handle: {seerSection: 'advanced'},
+              element: <SeerAutomationAdvancedSettings />,
+            },
+          ],
+        },
+      });
+
+      expect(
+        await screen.findByRole('heading', {name: 'Advanced Settings'})
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Connect a repository'})).toHaveAttribute(
+        'href',
+        `/settings/${organization.slug}/repos/`
+      );
+      expect(
+        screen.queryByRole('checkbox', {name: 'Enable Code Generation'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows code generation to token-billed orgs with a repository', async () => {
+      const organization = OrganizationFixture({
+        features: ['seer-user-billing-launch', 'token-billed-seer-enabled'],
+      });
+      mockSeerRequests(organization.slug, [GitHubIntegrationFixture()]);
+
+      render(<SeerAutomationSCMRequired />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/settings/${organization.slug}/seer/advanced/`},
+          route: '/settings/:orgId/seer/',
+          children: [
+            {
+              path: 'advanced/',
+              handle: {seerSection: 'advanced'},
+              element: <SeerAutomationAdvancedSettings />,
+            },
+          ],
+        },
+      });
+
+      expect(
+        await screen.findByRole('checkbox', {name: 'Enable Code Generation'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Connect a repository'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('asks seat-based orgs without a repository to connect one', async () => {
+      const organization = OrganizationFixture({
+        features: ['seer-user-billing-launch', 'seat-based-seer-enabled'],
+      });
+      mockSeerRequests(organization.slug, []);
+
+      render(<SeerAutomationSCMRequired />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/settings/${organization.slug}/seer/advanced/`},
+          route: '/settings/:orgId/seer/',
+          children: [
+            {
+              path: 'advanced/',
+              handle: {seerSection: 'advanced'},
+              element: <SeerAutomationAdvancedSettings />,
+            },
+          ],
+        },
+      });
+
+      expect(
+        await screen.findByRole('heading', {name: 'Connect a repository', level: 3})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: 'Advanced Settings'})
+      ).not.toBeInTheDocument();
+    });
   });
 });
