@@ -168,7 +168,7 @@ describe('SnapshotStatusChecks', () => {
 
     expect(
       await screen.findByText(
-        'Turn this on to choose which snapshot changes need approval.'
+        'Turn this on to choose which snapshot changes fail the status check and need approval.'
       )
     ).toBeInTheDocument();
     expect(
@@ -202,7 +202,7 @@ describe('SnapshotStatusChecks', () => {
 
     expect(
       await screen.findByText(
-        'Turn this on to choose which snapshot changes need approval.'
+        'Turn this on to choose which snapshot changes fail the status check and need approval.'
       )
     ).toBeInTheDocument();
     expect(
