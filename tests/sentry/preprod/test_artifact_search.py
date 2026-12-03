@@ -7,6 +7,7 @@ from django.utils import timezone
 from sentry.api.event_search import SearchFilter, SearchKey, SearchValue
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.commitcomparison import CommitComparison
+from sentry.preprod.approvals import get_approval_result
 from sentry.preprod.artifact_search import (
     apply_filters,
     artifact_matches_query,
@@ -284,22 +285,82 @@ class ArtifactMatchesQuerySnapshotFiltersTest(TestCase):
         assert artifact_matches_query(no_comparison, "images_changed:!=3", self.organization)
 
 
-class ArtifactMatchesQueryIsApprovedFilterTest(TestCase):
+class SnapshotApprovalTestCase(TestCase):
     def _create_artifact_with_approval(
         self,
         feature_type: int = PreprodComparisonApproval.FeatureType.SNAPSHOTS,
         status: int = PreprodComparisonApproval.ApprovalStatus.APPROVED,
         with_approval_row: bool = True,
+        extras: dict[str, object] | None = None,
+        comparison_state: int | None = None,
+        save_result: bool = False,
     ) -> PreprodArtifact:
         artifact = self.create_preprod_artifact(project=self.project)
+        if comparison_state is not None:
+            self._add_snapshot_comparison(artifact, comparison_state)
+        if save_result:
+            extras = {
+                **(extras or {}),
+                "result": get_approval_result(
+                    artifact, PreprodComparisonApproval.FeatureType.SNAPSHOTS
+                ),
+            }
         if with_approval_row:
             self.create_preprod_comparison_approval(
                 preprod_artifact=artifact,
                 preprod_feature_type=feature_type,
                 approval_status=status,
+                extras=extras,
             )
         return artifact
 
+    def _add_snapshot_comparison(
+        self, artifact: PreprodArtifact, state: int = PreprodSnapshotComparison.State.SUCCESS
+    ) -> PreprodSnapshotComparison:
+        head_metrics, _ = PreprodSnapshotMetrics.objects.get_or_create(
+            preprod_artifact=artifact, defaults={"image_count": 5}
+        )
+        base_artifact = self.create_preprod_artifact(project=self.project)
+        base_metrics = self.create_preprod_snapshot_metrics(
+            preprod_artifact=base_artifact, image_count=5
+        )
+        return self.create_preprod_snapshot_comparison(
+            head_snapshot_metrics=head_metrics,
+            base_snapshot_metrics=base_metrics,
+            state=state,
+        )
+
+    def _assert_counts_only_current_approvals(self, query: str) -> None:
+        superseded = self._create_artifact_with_approval(
+            comparison_state=PreprodSnapshotComparison.State.SUCCESS, save_result=True
+        )
+        self._add_snapshot_comparison(superseded)
+        state_changed = self._create_artifact_with_approval(
+            comparison_state=PreprodSnapshotComparison.State.PROCESSING, save_result=True
+        )
+        PreprodSnapshotComparison.objects.filter(
+            head_snapshot_metrics__preprod_artifact=state_changed
+        ).update(state=PreprodSnapshotComparison.State.SUCCESS)
+        current = self._create_artifact_with_approval(
+            comparison_state=PreprodSnapshotComparison.State.SUCCESS, save_result=True
+        )
+        no_comparison = self._create_artifact_with_approval(save_result=True)
+        legacy = self._create_artifact_with_approval(
+            extras={}, comparison_state=PreprodSnapshotComparison.State.SUCCESS
+        )
+        legacy_null_extras = self._create_artifact_with_approval(
+            comparison_state=PreprodSnapshotComparison.State.SUCCESS
+        )
+
+        assert not artifact_matches_query(superseded, query, self.organization)
+        assert not artifact_matches_query(state_changed, query, self.organization)
+        assert artifact_matches_query(current, query, self.organization)
+        assert artifact_matches_query(no_comparison, query, self.organization)
+        assert artifact_matches_query(legacy, query, self.organization)
+        assert artifact_matches_query(legacy_null_extras, query, self.organization)
+
+
+class ArtifactMatchesQueryIsApprovedFilterTest(SnapshotApprovalTestCase):
     def test_is_approved_by_status(self) -> None:
         approved = self._create_artifact_with_approval()
         pending = self._create_artifact_with_approval(
@@ -336,25 +397,11 @@ class ArtifactMatchesQueryIsApprovedFilterTest(TestCase):
         assert not artifact_matches_query(approved_artifact, "!is_approved:true", self.organization)
         assert artifact_matches_query(pending_artifact, "!is_approved:true", self.organization)
 
+    def test_is_approved_counts_only_current_approvals(self) -> None:
+        self._assert_counts_only_current_approvals("is_approved:true")
 
-class ArtifactMatchesQuerySnapshotStatusFilterTest(TestCase):
-    def _create_artifact_with_approval(
-        self,
-        feature_type: int = PreprodComparisonApproval.FeatureType.SNAPSHOTS,
-        status: int = PreprodComparisonApproval.ApprovalStatus.APPROVED,
-        with_approval_row: bool = True,
-        extras: dict[str, object] | None = None,
-    ) -> PreprodArtifact:
-        artifact = self.create_preprod_artifact(project=self.project)
-        if with_approval_row:
-            self.create_preprod_comparison_approval(
-                preprod_artifact=artifact,
-                preprod_feature_type=feature_type,
-                approval_status=status,
-                extras=extras,
-            )
-        return artifact
 
+class ArtifactMatchesQuerySnapshotStatusFilterTest(SnapshotApprovalTestCase):
     def test_snapshot_status_approved_matches_manual_only(self) -> None:
         manual = self._create_artifact_with_approval()
         auto = self._create_artifact_with_approval(extras={"auto_approval": True})
@@ -439,6 +486,25 @@ class ArtifactMatchesQuerySnapshotStatusFilterTest(TestCase):
         assert not artifact_matches_query(manual, "!snapshot_status:approved", self.organization)
         assert artifact_matches_query(auto, "!snapshot_status:approved", self.organization)
         assert artifact_matches_query(pending, "!snapshot_status:approved", self.organization)
+
+    def test_snapshot_status_approved_counts_only_current_approvals(self) -> None:
+        self._assert_counts_only_current_approvals("snapshot_status:approved")
+
+    def test_snapshot_status_auto_approved_ignores_stale_approval(self) -> None:
+        current = self._create_artifact_with_approval(
+            extras={"auto_approval": True},
+            comparison_state=PreprodSnapshotComparison.State.SUCCESS,
+            save_result=True,
+        )
+        stale = self._create_artifact_with_approval(
+            extras={"auto_approval": True},
+            comparison_state=PreprodSnapshotComparison.State.SUCCESS,
+            save_result=True,
+        )
+        self._add_snapshot_comparison(stale)
+
+        assert artifact_matches_query(current, "snapshot_status:auto_approved", self.organization)
+        assert not artifact_matches_query(stale, "snapshot_status:auto_approved", self.organization)
 
     def test_snapshot_status_invalid_value(self) -> None:
         import pytest

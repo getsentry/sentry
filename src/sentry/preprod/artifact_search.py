@@ -4,7 +4,7 @@ import operator
 from collections.abc import Sequence
 from functools import reduce
 
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, Func, JSONField, OuterRef, Q, QuerySet, Subquery
 
 from sentry.api.event_search import (
     AggregateFilter,
@@ -194,6 +194,45 @@ def _validate_snapshot_status(value: object) -> str:
     return raw
 
 
+def _matching_snapshot_approvals() -> QuerySet[PreprodComparisonApproval]:
+    """
+    APPROVED snapshot approvals of the outer build that still cover its current
+    result, the query form of `approval_matches` with `snapshot_approval_result`.
+    """
+    latest_comparison = PreprodSnapshotComparison.objects.filter(
+        head_snapshot_metrics__preprod_artifact=OuterRef(OuterRef("pk"))
+    ).order_by("-id")[:1]
+    return (
+        PreprodComparisonApproval.objects.filter(
+            preprod_artifact=OuterRef("pk"),
+            preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+        )
+        .alias(
+            # Postgres has no integer -> jsonb cast, so convert with to_jsonb.
+            latest_comparison_id=Func(
+                Subquery(latest_comparison.values("id")),
+                function="to_jsonb",
+                output_field=JSONField(),
+            ),
+            latest_comparison_state=Func(
+                Subquery(latest_comparison.values("state")),
+                function="to_jsonb",
+                output_field=JSONField(),
+            ),
+        )
+        .filter(
+            # Legacy approvals saved no result, or no extras at all.
+            Q(extras__result__isnull=True)
+            | Q(latest_comparison_id__isnull=True, extras__result__comparison_id=None)
+            | Q(
+                extras__result__comparison_id=F("latest_comparison_id"),
+                extras__result__state=F("latest_comparison_state"),
+            )
+        )
+    )
+
+
 def _base_searchable_queryset() -> PreprodArtifactQuerySet:
     return (
         PreprodArtifact.objects.get_queryset()
@@ -361,11 +400,7 @@ def apply_filters(
             continue
 
         if name == "is_approved":
-            approved_exists = PreprodComparisonApproval.objects.filter(
-                preprod_artifact=OuterRef("pk"),
-                preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
-                approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-            )
+            approved_exists = _matching_snapshot_approvals()
             want_approved = bool(token.value.value) ^ token.is_negation
             if want_approved:
                 queryset = queryset.filter(Exists(approved_exists))
@@ -423,22 +458,17 @@ def apply_filters(
                     subqueries.append(
                         Q(
                             Exists(
-                                approval_base_qs.filter(
-                                    approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-                                ).exclude(extras__auto_approval=True)
+                                # Not extras__auto_approval=True: a missing key makes that NULL,
+                                # which would exclude every approval that saved a result.
+                                _matching_snapshot_approvals().exclude(
+                                    extras__contains={"auto_approval": True}
+                                )
                             )
                         )
                     )
                 elif val == "auto_approved":
                     subqueries.append(
-                        Q(
-                            Exists(
-                                approval_base_qs.filter(
-                                    approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-                                    extras__auto_approval=True,
-                                )
-                            )
-                        )
+                        Q(Exists(_matching_snapshot_approvals().filter(extras__auto_approval=True)))
                     )
                 elif val == "requires_approval":
                     subqueries.append(
