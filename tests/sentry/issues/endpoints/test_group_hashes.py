@@ -351,7 +351,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert operation.group_hashes == [group_hash.hash]
         assert operation.source_group_id == event.group_id
         assert operation.destination_group_id == group_hash.group_id != event.group_id
-        assert operation.batch_cursor["position"]["event_id"] == event.event_id
+        assert operation.batch_cursor == {}
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.historical_cutoff is not None
 
