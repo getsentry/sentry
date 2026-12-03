@@ -111,7 +111,7 @@ def test_unusual_but_short_single_slowdown_does_not_qualify() -> None:
     end = T0 + 160 * MINUTE
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
     assert not evaluator.advance(rows=latency_rows(spike_end=132), shapes={}, start=start, end=end)
-    (anomaly,) = evaluator.corr.anomalies
+    (anomaly,) = evaluator.correlator.anomalies
     assert anomaly.urgency == Urgency.LOW
     assert anomaly.closed_at is None
 
@@ -469,4 +469,4 @@ def test_shared_dependency_config_gates_midnight_learning(
 
     evaluator.advance(rows=[], shapes={}, start=midnight - MINUTE, end=midnight + MINUTE)
 
-    assert (evaluator.corr.shared.evidence_for(primary, replica) is not None) is learned
+    assert (evaluator.correlator.shared.evidence_for(primary, replica) is not None) is learned

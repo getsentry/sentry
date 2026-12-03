@@ -335,7 +335,7 @@ def test_common_cause_merges_anomalies_and_remaps_members() -> None:
     (closed,) = [action for action in merged if action.kind == "close"]
     assert closed.merged_into == survivor.id
     assert closed.independent_count == 1
-    assert correlator.independent(survivor) == 3
+    assert correlator.independent_count(survivor) == 3
 
 
 def test_merge_carries_sustained_urgency_after_recovery() -> None:
@@ -634,7 +634,7 @@ class _SharedRoutine:
             episode_key(episode) for episode in (self.first, self.second, support)
         }
         assert owner.members[episode_key(support)].routine
-        assert correlator.independent(owner) == 1
+        assert correlator.independent_count(owner) == 1
         assert episode_key(support) not in correlator.state.routine
         assert any(action.kind == "close" and action.merged_into == owner.id for action in actions)
 
@@ -738,7 +738,7 @@ def test_same_series_routine_change_supports_an_open_change(routine_first: bool)
     (anomaly,) = correlator.anomalies
     assert anomaly.episodes == [unusual, routine]
     assert anomaly.members[episode_key(routine)].routine
-    assert correlator.independent(anomaly) == 1
+    assert correlator.independent_count(anomaly) == 1
     assert episode_key(routine) not in correlator.state.routine
 
 
