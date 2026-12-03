@@ -26,7 +26,6 @@ from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from itertools import combinations
 from typing import NamedTuple
 
 from sentry.anomaly_detection.contracts import Episode, Metric, SeriesKey, Service, Signal
@@ -172,6 +171,9 @@ def learn_shared_dependencies(
             )
             for hour, mask in series_coverage.items():
                 slice_coverage[hour] = slice_coverage.get(hour, 0) | mask
+        # Sorted once here: `_distinct_onsets` reads them in this order for every pair
+        # the slice is in.
+        slice_episodes.sort(key=lambda item: (item[1].start, item[0]))
 
     # Only slices with the same signal and name can be the same dependency.
     slices_by_name: dict[tuple[Signal, str], list[DependencySlice]] = defaultdict(list)
@@ -182,7 +184,9 @@ def learn_shared_dependencies(
     tolerance = timedelta(minutes=config.onset_tolerance_minutes)
     pairs: dict[frozenset[DependencySlice], SharedDependencyEvidence] = {}
     for same_named_slices in slices_by_name.values():
-        for first, second in combinations(same_named_slices, 2):
+        for first, second in _pairs_with_close_starts(
+            same_named_slices, episodes_by_slice, tolerance, config.min_coinciding_onsets
+        ):
             joint_coverage = _joint_coverage(coverage_by_slice[first], coverage_by_slice[second])
             if not joint_coverage:
                 continue
@@ -200,6 +204,46 @@ def learn_shared_dependencies(
             coinciding_onsets=0, expected_by_chance=0.0, configured=True
         )
     return SharedDependencies(pairs)
+
+
+def _pairs_with_close_starts(
+    slices: Sequence[DependencySlice],
+    episodes_by_slice: Mapping[DependencySlice, Sequence[tuple[Metric, Episode]]],
+    tolerance: timedelta,
+    min_close_starts: int,
+) -> list[tuple[DependencySlice, DependencySlice]]:
+    """The pairs of `slices` that could reach `min_close_starts` coinciding onsets, in
+    the order of `slices`.
+
+    Coinciding onsets are distinct pairs of episode starts, one from each slice, within
+    `tolerance` of each other. A pair of slices with fewer such pairs of starts than
+    `min_close_starts` can't be shared, and is ruled out here without being measured.
+
+    One pass over every start in time order finds them. Its cost grows with the number
+    of starts that are close together, not with the number of pairs of slices, which
+    matters when hundreds of services call a dependency of the same name.
+    """
+    starts = sorted(
+        {
+            (episode.start, index)
+            for index, dependency in enumerate(slices)
+            for _, episode in episodes_by_slice[dependency]
+        }
+    )
+    close_starts: Counter[tuple[int, int]] = Counter()
+    window_start = 0
+    for position, (start, index) in enumerate(starts):
+        while start - starts[window_start][0] > tolerance:
+            window_start += 1
+        for earlier_position in range(window_start, position):
+            earlier_index = starts[earlier_position][1]
+            if earlier_index != index:
+                close_starts[min(index, earlier_index), max(index, earlier_index)] += 1
+    return [
+        (slices[first_index], slices[second_index])
+        for (first_index, second_index), count in sorted(close_starts.items())
+        if count >= min_close_starts
+    ]
 
 
 def _joint_coverage(coverage: HourlyCoverage, other_coverage: HourlyCoverage) -> HourlyCoverage:
@@ -220,29 +264,23 @@ def _observed_at(coverage: HourlyCoverage, minute: datetime) -> bool:
 
 
 def _distinct_onsets(
-    episodes: list[tuple[Metric, Episode]], joint_coverage: HourlyCoverage, tolerance: timedelta
+    episodes: Sequence[tuple[Metric, Episode]], joint_coverage: HourlyCoverage, tolerance: timedelta
 ) -> list[datetime]:
     """The onsets of one slice within `joint_coverage`, sorted, with each incident
-    counted once.
+    counted once. `episodes` must be sorted by start, then metric.
 
     One incident often opens an episode on each metric of a slice: its latency rises,
     then its failure rate. Counting both would make one incident coincide twice with
     the other slice. So an episode is left out when it starts within `tolerance` after
     an episode on another metric of the slice that is still open.
     """
-    ordered = sorted(
-        (
-            (metric, episode)
-            for metric, episode in episodes
-            if _observed_at(joint_coverage, episode.start)
-        ),
-        key=lambda item: (item[1].start, item[0]),
-    )
     onsets: set[datetime] = set()
     # Episodes counted as an onset that are still open, started within `tolerance`, and
     # haven't yet been paired with an episode on another metric.
     unpaired: list[tuple[Metric, Episode]] = []
-    for metric, episode in ordered:
+    for metric, episode in episodes:
+        if not _observed_at(joint_coverage, episode.start):
+            continue
         unpaired = [
             (other_metric, other)
             for other_metric, other in unpaired
@@ -289,12 +327,13 @@ def _measure_pair(
     if coinciding_onsets < config.min_coinciding_onsets:
         return None
 
-    # For each minute of the hour (0-59), the number of hours in which both slices were
-    # observed at that minute.
-    observed_hours_by_minute_of_hour = [
-        sum(bool(mask & (1 << minute_of_hour)) for mask in joint_coverage.values())
-        for minute_of_hour in range(60)
-    ]
+    # For each minute of the hour (0-59) at which either slice has an onset, the number
+    # of hours in which both slices were observed at that minute. The other minutes of
+    # the hour are never looked up.
+    observed_hours_by_minute_of_hour = {
+        minute_of_hour: sum(1 for mask in joint_coverage.values() if mask & (1 << minute_of_hour))
+        for minute_of_hour in {onset.minute for onset in (*first_onsets, *second_onsets)}
+    }
     tolerance_offsets = [
         timedelta(minutes=offset)
         for offset in range(-config.onset_tolerance_minutes, config.onset_tolerance_minutes + 1)
@@ -325,7 +364,7 @@ def _expected_by_chance(
     other_onsets: list[datetime],
     tolerance_offsets: list[timedelta],
     joint_coverage: HourlyCoverage,
-    observed_hours_by_minute_of_hour: list[int],
+    observed_hours_by_minute_of_hour: Mapping[int, int],
 ) -> float:
     """How many of `onsets` would have one of `other_onsets` within the tolerance if the
     two slices were unrelated.
@@ -338,17 +377,16 @@ def _expected_by_chance(
     matched at most once.
     """
     other_onsets_by_minute_of_hour = Counter(onset.minute for onset in other_onsets)
-    # Datetime offsets carry the window across hour boundaries; each observed
-    # neighbor uses its own minute of the hour's observed hours.
+
+    def chance_of_other_onset_at(minute: datetime) -> float:
+        other_onsets_at_minute = other_onsets_by_minute_of_hour[minute.minute]
+        if not other_onsets_at_minute or not _observed_at(joint_coverage, minute):
+            return 0.0
+        return other_onsets_at_minute / observed_hours_by_minute_of_hour[minute.minute]
+
+    # Datetime offsets carry the window across hour boundaries; each neighbor uses the
+    # observed hours of its own minute of the hour.
     return sum(
-        min(
-            1.0,
-            sum(
-                other_onsets_by_minute_of_hour[minute.minute]
-                / observed_hours_by_minute_of_hour[minute.minute]
-                for offset in tolerance_offsets
-                if _observed_at(joint_coverage, minute := onset + offset)
-            ),
-        )
+        min(1.0, sum(chance_of_other_onset_at(onset + offset) for offset in tolerance_offsets))
         for onset in onsets
     )
