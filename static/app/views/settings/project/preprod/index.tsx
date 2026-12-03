@@ -57,8 +57,8 @@ export default function PreprodSettings() {
       />
       <Stack gap="lg">
         <PreprodQuotaAlert />
-        <Container borderBottom="primary">
-          <Tabs value={tab} onChange={handleTabChange}>
+        <Container borderBottomColor="primary">
+          <Tabs aria-label={t('Build settings')} value={tab} onChange={handleTabChange}>
             {({TabList}) => (
               <TabList>
                 <TabList.Item key="size">{t('Size Analysis')}</TabList.Item>

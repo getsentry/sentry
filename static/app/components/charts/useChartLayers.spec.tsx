@@ -1,6 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
+import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -8,12 +9,23 @@ import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {markLowConfidence} from 'sentry/utils/timeSeries/fixtures/markLowConfidence';
+import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
+import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
+import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 
 import type {TimeseriesAnnotation} from './annotations/timeseriesAnnotation';
 import type {AnnotationItem} from './annotations/types';
+import type {ChartLayer} from './chartLayersControl';
 import {useChartLayers} from './useChartLayers';
 
 jest.mock('sentry/utils/analytics');
+
+const sampledValues: TimeSeriesItem[] = [
+  {timestamp: 1, value: 1, sampleRate: 0.5},
+  {timestamp: 2, value: 2, sampleRate: 0.5},
+  {timestamp: 3, value: 3, sampleRate: 0.5},
+];
 
 const organization = OrganizationFixture({
   features: ['explore-data-fidelity-annotations'],
@@ -34,59 +46,37 @@ describe('useChartLayers', () => {
     });
   });
 
-  it('returns the dropped data band and its layer once the data loads', async () => {
+  it('draws the dropped data band without a Layers control', async () => {
     const {result} = renderHookWithProviders(
       () =>
         useChartLayers({
           dataset: DiscoverDatasets.SPANS,
           interval: '1h',
+          plottables: [],
           source: 'explore',
         }),
       {organization}
     );
 
     await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
-    expect(result.current.layerControl?.layers).toEqual([
-      expect.objectContaining({value: 'dropped-data', label: 'Dropped Spans'}),
-    ]);
+    expect(result.current.layerControl).toBeUndefined();
     expect(result.current.showConfidence).toBe(false);
   });
 
-  it.each(['explore', 'dashboards'] as const)(
-    'toggles the dropped data band and tracks it with the %s source',
-    async source => {
-      const {result} = renderHookWithProviders(
-        () => useChartLayers({dataset: DiscoverDatasets.SPANS, interval: '1h', source}),
-        {organization}
-      );
-
-      await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
-      act(() => result.current.layerControl!.onChange('dropped-data', false));
-
-      expect(result.current.droppedData.band).toBeUndefined();
-      expect(result.current.layerControl?.layers[0]?.selected).toBe(false);
-      expect(trackAnalytics).toHaveBeenCalledWith('explore.dropped_data.layer_toggled', {
-        organization,
-        dataset: DiscoverDatasets.SPANS,
-        source,
-        selected: false,
-      });
-    }
-  );
-
-  it('keeps the layer but draws no band when hidden', async () => {
+  it('draws no band when hidden', async () => {
     const {result} = renderHookWithProviders(
       () =>
         useChartLayers({
           dataset: DiscoverDatasets.SPANS,
           interval: '1h',
+          plottables: [],
           source: 'explore',
           hidden: true,
         }),
       {organization}
     );
 
-    await waitFor(() => expect(result.current.layerControl).toBeDefined());
+    await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
     expect(result.current.droppedData.band).toBeUndefined();
   });
 
@@ -124,12 +114,14 @@ describe('useChartLayers', () => {
     const releaseAnnotation: AnnotationItem = {
       id: 'release:ui@1.0.0',
       kind: 'release',
+      category: 'release',
       start: new Date('2026-11-03T12:00:00Z').getTime(),
       title: 'ui@1.0.0',
     };
     const flagAnnotation: AnnotationItem = {
       id: 'flag:1',
       kind: 'flag',
+      category: 'feature_flag_change',
       start: new Date('2026-11-03T13:00:00Z').getTime(),
       title: 'new-checkout',
       action: 'updated',
@@ -160,7 +152,7 @@ describe('useChartLayers', () => {
       start: new Date('2026-11-03T14:00:00Z').getTime(),
       end: 'ongoing',
       title: 'Ingestion outage',
-      annotationType: 'inbound_filter_change',
+      category: 'inbound_filter_change',
       environmentId: null,
       pinned: true,
       severity: 'high',
@@ -181,10 +173,6 @@ describe('useChartLayers', () => {
         url: `/organizations/${hookOrganization.slug}/releases/stats/`,
         body: releases,
       });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${hookOrganization.slug}/releases/`,
-        body: [],
-      });
       annotationsRequest = MockApiClient.addMockResponse({
         url: `/organizations/${hookOrganization.slug}/timeseries-annotations/`,
         body: timeseriesAnnotations,
@@ -195,13 +183,14 @@ describe('useChartLayers', () => {
           useChartLayers({
             dataset: DiscoverDatasets.SPANS,
             interval: '1h',
+            plottables: [],
             source: 'explore',
           }),
         {organization: hookOrganization}
       );
     }
 
-    it('feeds releases and flag changes into the annotations band', async () => {
+    it('feeds releases and flag changes into the annotations band without a Layers control', async () => {
       const {result} = renderAnnotationsHook({
         releases: [release],
         timeseriesAnnotations: [flagChange],
@@ -210,12 +199,7 @@ describe('useChartLayers', () => {
       await waitFor(() =>
         expect(result.current.annotations).toEqual([releaseAnnotation, flagAnnotation])
       );
-      expect(result.current.layerControl?.layers).toEqual([
-        expect.objectContaining({value: 'dropped-data'}),
-        expect.objectContaining({value: 'releases', selected: true}),
-        expect.objectContaining({value: 'flags', label: 'Flags', selected: true}),
-        expect.objectContaining({value: 'changes', disabled: true}),
-      ]);
+      expect(result.current.layerControl).toBeUndefined();
     });
 
     it('feeds timeseries annotations whose type flag is on into the annotations band', async () => {
@@ -228,9 +212,6 @@ describe('useChartLayers', () => {
       });
 
       await waitFor(() => expect(result.current.annotations).toEqual([changeAnnotation]));
-      expect(result.current.layerControl?.layers).toContainEqual(
-        expect.objectContaining({value: 'changes', label: 'Changes', selected: true})
-      );
       expect(annotationsRequest).toHaveBeenCalledWith(
         `/organizations/${annotationsOrganization.slug}/timeseries-annotations/`,
         expect.objectContaining({
@@ -239,7 +220,7 @@ describe('useChartLayers', () => {
       );
     });
 
-    it('has no Flags layer when flag change annotations are off', async () => {
+    it('leaves flag changes out when flag change annotations are off', async () => {
       const {result} = renderAnnotationsHook({
         releases: [release],
         timeseriesAnnotations: [flagChange],
@@ -251,102 +232,47 @@ describe('useChartLayers', () => {
       await waitFor(() =>
         expect(result.current.annotations).toEqual([releaseAnnotation])
       );
-      expect(result.current.layerControl?.layers).not.toContainEqual(
-        expect.objectContaining({value: 'flags'})
-      );
     });
 
-    it('toggles releases in the annotations band from the Releases layer', async () => {
-      const {result} = renderAnnotationsHook({
-        releases: [release],
-        timeseriesAnnotations: [],
+    it('opens the drawer on the Annotations tab, focused on a clicked bucket', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${annotationsOrganization.slug}/releases/`,
+        body: [],
       });
-
-      await waitFor(() =>
-        expect(result.current.annotations).toEqual([releaseAnnotation])
-      );
-      act(() => result.current.layerControl!.onChange('releases', false));
-
-      expect(result.current.annotations).toBeUndefined();
-      expect(result.current.layerControl?.layers).toContainEqual(
-        expect.objectContaining({value: 'releases', selected: false})
-      );
-      expect(trackAnalytics).toHaveBeenCalledWith('releases.bubbles_legend', {
-        organization: annotationsOrganization,
-        selected: false,
-      });
-    });
-
-    it('toggles flag changes in the annotations band from the Flags layer', async () => {
-      const {result} = renderAnnotationsHook({
-        releases: [release],
-        timeseriesAnnotations: [flagChange],
-      });
-
-      await waitFor(() =>
-        expect(result.current.annotations).toEqual([releaseAnnotation, flagAnnotation])
-      );
-      act(() => result.current.layerControl!.onChange('flags', false));
-
-      expect(result.current.annotations).toEqual([releaseAnnotation]);
-      expect(result.current.layerControl?.layers).toContainEqual(
-        expect.objectContaining({value: 'flags', selected: false})
-      );
-      expect(trackAnalytics).toHaveBeenCalledWith('flags.layer_toggled', {
-        organization: annotationsOrganization,
-        selected: false,
-      });
-    });
-
-    it('opens the drawer on the activity section when a bucket is clicked', async () => {
-      Element.prototype.scrollIntoView = jest.fn();
       const {result, router} = renderAnnotationsHook({
         releases: [release],
         timeseriesAnnotations: [flagChange],
       });
       await waitFor(() => expect(result.current.annotations).toHaveLength(2));
+      // Left on another page by an earlier visit to the drawer
+      act(() => {
+        router.navigate(`${router.location.pathname}?contextPage=2`);
+      });
 
-      act(() => result.current.onAnnotationClick());
+      act(() => result.current.onAnnotationClick({start: 1000, end: 2000, items: []}));
 
       await waitFor(() => expect(router.location.query.contextTab).toBe('annotations'));
-      expect(router.location.query.contextSection).toBe('activity');
       expect(router.location.query.droppedData).toBe('spans');
+      expect(router.location.query.contextStart).toBe('1000');
+      expect(router.location.query.contextEnd).toBe('2000');
+      expect(router.location.query.contextPage).toBeUndefined();
       expect(trackAnalytics).toHaveBeenCalledWith('explore.chart_context.drawer_opened', {
         organization: annotationsOrganization,
         dataset: DiscoverDatasets.SPANS,
         source: 'explore',
         tab: 'annotations',
-        section: 'activity',
+        focused: true,
       });
     });
 
-    it('disables the Releases and Flags layers when the range has neither', async () => {
+    it('draws no annotations band when the range has none', async () => {
       const {result} = renderAnnotationsHook({releases: [], timeseriesAnnotations: []});
 
-      await waitFor(() =>
-        expect(result.current.layerControl?.layers).toEqual(
-          expect.arrayContaining([
-            {
-              value: 'releases',
-              label: 'Releases',
-              selected: false,
-              disabled: true,
-              tooltip: 'No releases in this time range',
-            },
-            {
-              value: 'flags',
-              label: 'Flags',
-              selected: false,
-              disabled: true,
-              tooltip: 'No flag changes in this time range',
-            },
-          ])
-        )
-      );
+      await waitFor(() => expect(annotationsRequest).toHaveBeenCalled());
       expect(result.current.annotations).toBeUndefined();
     });
 
-    it('offers confidence but no releases, flags, or changes on logs charts', async () => {
+    it('offers confidence but no annotations on logs charts', async () => {
       const logsOrganization = OrganizationFixture({
         ...annotationsOrganization,
         features: [
@@ -368,6 +294,7 @@ describe('useChartLayers', () => {
           useChartLayers({
             dataset: DiscoverDatasets.OURLOGS,
             interval: '1h',
+            plottables: [],
             source: 'explore',
           }),
         {organization: logsOrganization}
@@ -375,7 +302,6 @@ describe('useChartLayers', () => {
 
       await waitFor(() =>
         expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-          'dropped-data',
           'confidence',
         ])
       );
@@ -391,6 +317,7 @@ describe('useChartLayers', () => {
         useChartLayers({
           dataset: DiscoverDatasets.SPANS,
           interval: '1h',
+          plottables: [],
           source: 'explore',
           enabled: false,
         }),
@@ -401,40 +328,85 @@ describe('useChartLayers', () => {
     expect(droppedDataRequest).not.toHaveBeenCalled();
   });
 
-  it('toggles and tracks low-confidence markers from the Confidence layer', async () => {
+  describe('confidence', () => {
     const confidenceOrganization = OrganizationFixture({
       features: [
         'explore-data-fidelity-annotations',
         'data-browsing-time-series-confidence',
       ],
     });
-    const {result} = renderHookWithProviders(
-      () =>
-        useChartLayers({
-          dataset: DiscoverDatasets.SPANS,
-          interval: '1h',
-          source: 'explore',
-        }),
-      {organization: confidenceOrganization}
-    );
+    const lowConfidencePlottables = [
+      new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [2])),
+    ];
+    const highConfidencePlottables = [
+      new Line(markLowConfidence(TimeSeriesFixture({values: sampledValues}), [])),
+    ];
 
-    await waitFor(() =>
-      expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-        'dropped-data',
-        'confidence',
-      ])
-    );
-    expect(result.current.showConfidence).toBe(true);
+    function renderConfidenceHook(plottables: Plottable[]) {
+      return renderHookWithProviders(
+        props =>
+          useChartLayers({
+            dataset: DiscoverDatasets.SPANS,
+            interval: '1h',
+            plottables: props.plottables,
+            source: 'explore',
+          }),
+        {organization: confidenceOrganization, initialProps: {plottables}}
+      );
+    }
 
-    act(() => result.current.layerControl!.onChange('confidence', false));
+    function getConfidenceLayer(layers: ChartLayer[] | undefined) {
+      return layers?.find(layer => layer.value === 'confidence');
+    }
 
-    expect(result.current.showConfidence).toBe(false);
-    expect(result.current.droppedData.band).toBeDefined();
-    expect(trackAnalytics).toHaveBeenCalledWith('explore.confidence.layer_toggled', {
-      organization: confidenceOrganization,
-      dataset: DiscoverDatasets.SPANS,
-      source: 'explore',
-      selected: false,
+    it('toggles and tracks low-confidence markers from the Confidence layer', async () => {
+      const {result} = renderConfidenceHook(lowConfidencePlottables);
+
+      await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
+      expect(result.current.showConfidence).toBe(true);
+
+      act(() => result.current.layerControl!.onChange('confidence', false));
+
+      expect(result.current.showConfidence).toBe(false);
+      expect(result.current.droppedData.band).toBeDefined();
+      expect(trackAnalytics).toHaveBeenCalledWith('explore.confidence.layer_toggled', {
+        organization: confidenceOrganization,
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        selected: false,
+      });
+    });
+
+    it('disables the Confidence layer when no data is low confidence', async () => {
+      const {result} = renderConfidenceHook(highConfidencePlottables);
+
+      await waitFor(() =>
+        expect(getConfidenceLayer(result.current.layerControl?.layers)).toEqual({
+          value: 'confidence',
+          label: 'Confidence',
+          selected: false,
+          disabled: true,
+          tooltip: 'No low-confidence data in this chart',
+        })
+      );
+      expect(result.current.showConfidence).toBe(false);
+    });
+
+    it('selects the Confidence layer once low-confidence data arrives', async () => {
+      const {result, rerender} = renderConfidenceHook([]);
+
+      await waitFor(() =>
+        expect(getConfidenceLayer(result.current.layerControl?.layers)?.disabled).toBe(
+          true
+        )
+      );
+
+      rerender({plottables: lowConfidencePlottables});
+
+      expect(getConfidenceLayer(result.current.layerControl?.layers)).toEqual(
+        expect.objectContaining({selected: true, disabled: false})
+      );
+      expect(result.current.showConfidence).toBe(true);
     });
   });
 });

@@ -22,7 +22,6 @@ from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
     AgentRunOptions,
     collect_user_org_context,
-    get_proxy_headers,
 )
 from sentry.seer.agent.on_completion_hook import extract_hook_definition
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
@@ -56,7 +55,12 @@ from sentry.seer.autofix.utils import (
     get_event_matched_project_repo_ids,
     is_free_cohort_org,
 )
-from sentry.seer.credits import SeerOperation, check_seer_operation, get_denial_reason
+from sentry.seer.credits import (
+    SeerOperation,
+    billing_feature_label,
+    check_seer_operation,
+    get_denial_reason,
+)
 from sentry.seer.models.run import SeerAgentRun, SeerRun
 from sentry.seer.models.seer_api_models import UNKNOWN_RUN_ID_FOR_GROUP, SeerPermissionError
 from sentry.users.models.user import User
@@ -240,13 +244,6 @@ def continue_single_run(
     user: User | RpcUser,
     can_publish: bool,
 ) -> SeerRun:
-    check_autofix_billing(
-        group.organization,
-        billing_feature,
-        SeerOperation.AUTOFIX_SINGLE_RUN_REPLY,
-        is_new_run=False,
-    )
-
     # A run handing off to the project's coding agent never gets code tools, so Seer doesn't
     # write a fix the agent is also writing.
     enable_coding = not hands_off_to_coding_agent(agent_run) and _org_allows_coding(group)
@@ -260,8 +257,9 @@ def continue_single_run(
         pr_internal_settings=(
             _single_run_pr_internal_settings(group, referrer) if open_pr else None
         ),
-        enable_pr_context_tools=False,
         referrer=referrer,
+        billing_feature=billing_feature,
+        operation=SeerOperation.AUTOFIX_SINGLE_RUN_REPLY,
     )
 
 
@@ -276,12 +274,6 @@ def continue_single_run_from_pr_feedback(
     referrer: AutofixReferrer,
     billing_feature: int,
 ) -> SeerRun:
-    check_autofix_billing(
-        group.organization,
-        billing_feature,
-        SeerOperation.AUTOFIX_PR_ITERATION,
-        is_new_run=False,
-    )
     enable_coding = _org_allows_coding(group)
     return _continue_single_run(
         agent_run,
@@ -294,8 +286,9 @@ def continue_single_run_from_pr_feedback(
             if enable_coding
             else None
         ),
-        enable_pr_context_tools=True,
         referrer=referrer,
+        billing_feature=billing_feature,
+        operation=SeerOperation.AUTOFIX_PR_ITERATION,
         pr_feedback=PrIterationStepArgs(
             iteration_index=iteration_index,
             iteration_id=iteration_id,
@@ -312,11 +305,29 @@ def _continue_single_run(
     user: User | RpcUser | None,
     enable_coding: bool,
     pr_internal_settings: AutofixSingleRunPrInternalSettings | None,
-    enable_pr_context_tools: bool,
     referrer: AutofixReferrer,
+    billing_feature: int,
+    operation: SeerOperation,
     pr_feedback: PrIterationStepArgs | None = None,
 ) -> SeerRun:
     from sentry.seer.autofix.on_completion_hook import AutofixOnCompletionHook
+
+    try:
+        check_autofix_billing(group.organization, billing_feature, operation, is_new_run=False)
+    except SeerOutOfCreditsException as e:
+        logger.info(
+            "autofix_feature.dispatch.out_of_credits",
+            extra={
+                "group_id": group.id,
+                "organization_id": group.organization.id,
+                "run_id": agent_run.run.seer_run_state_id,
+                "operation": operation.value,
+                "referrer": referrer.value,
+                "billing_feature": billing_feature_label(billing_feature),
+                "denial_reason": e.denial_reason,
+            },
+        )
+        raise
 
     payload = AutofixSingleRunFeaturePayload(
         group_id=group.id,
@@ -336,7 +347,6 @@ def _continue_single_run(
         is_context_engine_enabled=False,
         enable_frontend_code_search=False,
         enable_coding=enable_coding,
-        enable_pr_context_tools=enable_pr_context_tools,
         enable_write_pull_request=pr_internal_settings is not None,
     )
 
@@ -346,7 +356,6 @@ def _continue_single_run(
         group=group,
         user=user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
     return client.continue_feature_run(
         existing_agent_run=agent_run,
@@ -357,7 +366,6 @@ def _continue_single_run(
             group.organization,
             priority_project_repo_ids=get_event_matched_project_repo_ids(group),
         ),
-        proxy_headers=get_proxy_headers(),
         agent_run_options=agent_run_options,
     )
 
@@ -414,8 +422,10 @@ def trigger_autofix_feature(
             extra={
                 "group_id": group.id,
                 "organization_id": group.organization.id,
+                "run_id": args.existing_run_id,
                 "operation": args.step.seer_operation.value,
                 "referrer": args.referrer.value,
+                "billing_feature": billing_feature_label(billing_feature),
                 "denial_reason": e.denial_reason,
             },
         )
@@ -489,14 +499,12 @@ def trigger_autofix_feature(
         group=group,
         user=args.user,
         enable_coding=enable_coding,
-        enable_bash_mode=True,
     )
 
     agent_run_options = AgentRunOptions(
         is_context_engine_enabled=False,
         enable_frontend_code_search=False,
         enable_coding=enable_coding,
-        enable_pr_context_tools=args.step == AutofixStep.PR_ITERATION,
     )
     if args.step == AutofixStep.PR_ITERATION and features.has(
         "organizations:autofix-pr-iteration-pin-to-pr-head", group.organization
@@ -528,7 +536,6 @@ def trigger_autofix_feature(
             payload=payload.dict(),
             referrer=args.referrer.value,
             user_org_context=user_org_context,
-            proxy_headers=get_proxy_headers(),
             agent_run_options=agent_run_options,
             title=f"Autofix — {short_id}" if single_run else f"Autofix RCA — {short_id}",
             flush=args.flush,
@@ -540,7 +547,6 @@ def trigger_autofix_feature(
             payload=payload.dict(),
             referrer=args.referrer.value,
             user_org_context=user_org_context,
-            proxy_headers=get_proxy_headers(),
             agent_run_options=agent_run_options,
         )
     else:

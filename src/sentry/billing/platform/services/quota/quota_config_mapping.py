@@ -57,10 +57,6 @@ def proto_to_sentry_quota_config(proto_quota: ProtoQuotaConfig) -> QuotaConfig |
             )
 
     if proto_quota.categories and not categories:
-        logger.warning(
-            "quota_config_mapping.all_categories_dropped",
-            extra={"proto_categories": list(proto_quota.categories)},
-        )
         return None
 
     try:

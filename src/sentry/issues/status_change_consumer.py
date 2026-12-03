@@ -11,15 +11,10 @@ from sentry_sdk.traces import StreamedSpan
 from sentry.integrations.tasks.kick_off_status_syncs import kick_off_status_syncs
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
 from sentry.issues.escalating.escalating import manage_issue_states
+from sentry.issues.lifecycle import IssueStateChange
 from sentry.issues.status_change_message import StatusChangeMessageData
 from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphash import GroupHash
-from sentry.models.groupinbox import (
-    GroupInboxReason,
-    GroupInboxRemoveAction,
-    add_group_to_inbox,
-    remove_group_from_inbox,
-)
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.types.activity import ActivityType
@@ -72,7 +67,6 @@ def update_status(group: Group, status_change: StatusChangeMessageData) -> None:
             detector_id=status_change.get("detector_id"),
             update_date=status_change.get("update_date"),
         )
-        remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED)
         kick_off_status_syncs.apply_async(
             kwargs={"project_id": group.project_id, "group_id": group.id}
         )
@@ -98,20 +92,16 @@ def update_status(group: Group, status_change: StatusChangeMessageData) -> None:
             detector_id=status_change.get("detector_id"),
             update_date=status_change.get("update_date"),
         )
-        remove_group_from_inbox(group, action=GroupInboxRemoveAction.IGNORED)
         kick_off_status_syncs.apply_async(
             kwargs={"project_id": group.project_id, "group_id": group.id}
         )
     elif new_status == GroupStatus.UNRESOLVED and new_substatus == GroupSubStatus.ESCALATING:
-        # Update the group status, priority, and add the group to the inbox
-        manage_issue_states(group=group, group_inbox_reason=GroupInboxReason.ESCALATING)
+        manage_issue_states(group=group, state_change=IssueStateChange.ESCALATING)
     elif new_status == GroupStatus.UNRESOLVED:
         if new_substatus == GroupSubStatus.REGRESSED:
             activity_type = ActivityType.SET_REGRESSION
-            group_inbox_reason = GroupInboxReason.REGRESSION
 
         elif new_substatus == GroupSubStatus.ONGOING:
-            group_inbox_reason = GroupInboxReason.ONGOING
             if group.substatus == GroupSubStatus.ESCALATING:
                 # If the group was previously escalating, update the priority via AUTO_SET_ONGOING
                 activity_type = ActivityType.AUTO_SET_ONGOING
@@ -137,7 +127,6 @@ def update_status(group: Group, status_change: StatusChangeMessageData) -> None:
             detector_id=status_change.get("detector_id"),
             update_date=status_change.get("update_date"),
         )
-        add_group_to_inbox(group, group_inbox_reason)
         kick_off_status_syncs.apply_async(
             kwargs={"project_id": group.project_id, "group_id": group.id}
         )

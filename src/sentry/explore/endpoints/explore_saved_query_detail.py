@@ -128,7 +128,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot modify prebuilt queries")
+            raise ParseError(detail="Cannot modify prebuilt queries")
 
         try:
             params = self.get_filter_params(
@@ -166,6 +166,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         parameters=[GlobalParams.ORG_ID_OR_SLUG, ExploreSavedQueryParams.EXPLORE_SAVED_QUERY_ID],
         responses={
             204: RESPONSE_NO_CONTENT,
+            400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
         },
@@ -182,7 +183,7 @@ class ExploreSavedQueryDetailEndpoint(ExploreSavedQueryBase):
         self.check_object_permissions(request, query)
 
         if query.prebuilt_id is not None:
-            return self.respond(status=400, message="Cannot delete prebuilt queries")
+            raise ParseError(detail="Cannot delete prebuilt queries")
 
         query.delete()
 

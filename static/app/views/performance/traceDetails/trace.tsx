@@ -157,12 +157,15 @@ export function Trace({
   const colorMode = useStore(ConfigStore, state => state.theme);
 
   const rerenderRef = useRef(rerender);
+  // oxlint-disable-next-line react/refs
   rerenderRef.current = rerender;
 
   const treeRef = useRef(trace);
+  // oxlint-disable-next-line react/refs
   treeRef.current = trace;
 
   const traceStateRef = useRef(traceState);
+  // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
 
   const traceStart = trace.root.space[0];
@@ -191,9 +194,11 @@ export function Trace({
   ]);
 
   const timeCompressionOptionsRef = useRef(timeCompressionOptions);
+  // oxlint-disable-next-line react/refs
   timeCompressionOptionsRef.current = timeCompressionOptions;
 
   useLayoutEffect(() => {
+    // oxlint-disable-next-line react/immutability
     manager.timeCompressionOptions = timeCompressionOptions;
     manager.recomputeTimeCompression(timeCompressionOptions);
     manager.recomputeTimelineIntervals();
@@ -329,6 +334,7 @@ export function Trace({
           onExpand={onNodeExpand}
           onRowClick={onRowClick}
           onRowKeyDown={onRowKeyDown}
+          // oxlint-disable-next-line react/memo-dependencies
           tree={trace}
           trace_id={trace_id}
         />

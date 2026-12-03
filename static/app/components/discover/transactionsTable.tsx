@@ -15,6 +15,7 @@ import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import {fieldAlignment, getAggregateAlias} from 'sentry/utils/discover/fields';
 import {isEmptyObject} from 'sentry/utils/object/isEmptyObject';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {GridCell, GridCellNumber} from 'sentry/views/performance/styles';
@@ -24,7 +25,6 @@ type Props = {
   columnOrder: Array<TableColumn<string | number>>;
   eventView: EventView;
   isLoading: boolean;
-  location: Location;
   organization: Organization;
   tableData: TableData | TrendsDataEvents | null;
   useAggregateAlias: boolean;
@@ -45,7 +45,6 @@ type TransactionsTableResultsProps = Pick<
   | 'eventView'
   | 'generateLink'
   | 'isLoading'
-  | 'location'
   | 'organization'
   | 'tableData'
   | 'titles'
@@ -57,12 +56,12 @@ function TransactionsTableResults({
   tableData,
   columnOrder,
   organization,
-  location,
   generateLink,
   useAggregateAlias,
   isLoading,
   titles,
 }: TransactionsTableResultsProps) {
+  const location = useLocation();
   const navigate = useNavigate();
   const theme = useTheme();
 
@@ -128,7 +127,6 @@ export function TransactionsTable(props: Props) {
     tableData,
     columnOrder,
     organization,
-    location,
     generateLink,
     useAggregateAlias,
     isLoading,
@@ -194,7 +192,6 @@ export function TransactionsTable(props: Props) {
           eventView={eventView}
           generateLink={generateLink}
           isLoading={isLoading}
-          location={location}
           organization={organization}
           tableData={tableData}
           titles={titles}

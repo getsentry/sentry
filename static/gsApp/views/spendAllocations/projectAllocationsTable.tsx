@@ -10,7 +10,6 @@ import type {DataCategory} from 'sentry/types/core';
 import {getCategoryInfoFromPlural} from 'getsentry/utils/dataCategory';
 
 import {AllocationRow} from './components/allocationRow';
-import {Centered, Divider, HalvedWithDivider} from './components/styles';
 import type {SpendAllocation} from './components/types';
 import type {BigNumUnits} from './utils';
 
@@ -28,10 +27,8 @@ type Props = {
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'project', width: 'minmax(160px, 1fr)'},
-  {key: 'allocated-label', width: 120},
-  {key: 'allocated-values', width: 180},
-  {key: 'consumed-label', width: 120},
-  {key: 'consumed-values', width: 180},
+  {key: 'allocated', width: 160},
+  {key: 'consumed', width: 160},
   {key: 'actions', width: 100},
 ];
 
@@ -60,7 +57,7 @@ export function ProjectAllocationsTable({
         header={
           <Table.HeaderRow>
             <Table.HeaderCell>{t('Project')}</Table.HeaderCell>
-            <Table.HeaderCell align="right">
+            <Table.HeaderCell>
               <InfoText
                 variant="inherit"
                 title={t(
@@ -71,30 +68,12 @@ export function ProjectAllocationsTable({
               </InfoText>
             </Table.HeaderCell>
             <Table.HeaderCell>
-              <HalvedWithDivider margin="0">
-                <Centered>{t('Spend')}</Centered>
-                <Centered>
-                  <Divider />
-                </Centered>
-                <Centered>{t('Events')}</Centered>
-              </HalvedWithDivider>
-            </Table.HeaderCell>
-            <Table.HeaderCell align="right">
               <InfoText
                 variant="inherit"
                 title={t('Consumed events indicate your usage per allocation')}
               >
                 {t('Consumed')}
               </InfoText>
-            </Table.HeaderCell>
-            <Table.HeaderCell>
-              <HalvedWithDivider margin="0">
-                <Centered>{t('Spend')}</Centered>
-                <Centered>
-                  <Divider />
-                </Centered>
-                <Centered>{t('Events')}</Centered>
-              </HalvedWithDivider>
             </Table.HeaderCell>
             <Table.HeaderCell />
           </Table.HeaderRow>
@@ -103,7 +82,7 @@ export function ProjectAllocationsTable({
       >
         {filteredMetrics.map(a => (
           <AllocationRow
-            key={a.id}
+            key={a.targetId}
             allocation={a}
             deleteAction={deleteSpendAllocation(selectedMetric, a.targetId, a.targetType)}
             openForm={openForm(a)}

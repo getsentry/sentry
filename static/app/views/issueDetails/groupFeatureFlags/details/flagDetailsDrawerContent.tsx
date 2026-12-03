@@ -25,10 +25,11 @@ import {getPaginationProps} from 'sentry/utils/pagination';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
+import {
+  makeDistributionsDrawerLocation,
+  useDistributionsDrawerTagKey,
+} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {DrawerTab} from 'sentry/views/issueDetails/groupDistributions/types';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
-import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
 const COLUMNS: TableColumnConfig[] = [
   {key: 'provider', width: 'min-content'},
@@ -43,8 +44,7 @@ interface Props {
 
 export function FlagDetailsDrawerContent({group}: Props) {
   const organization = useOrganization();
-  const {tagKey} = useParams<{tagKey: string}>();
-  const {baseUrl} = useGroupDetailsRoute();
+  const tagKey = useDistributionsDrawerTagKey();
   const location = useLocation();
   const [flagDrawerCursor, setFlagDrawerCursor] = useQueryState(
     'flagDrawerCursor',
@@ -121,10 +121,10 @@ export function FlagDetailsDrawerContent({group}: Props) {
                 {t('No audit logs were found for this feature flag.')}
                 <LinkButton
                   size="sm"
-                  to={{
-                    pathname: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}`,
-                    query: {...location.query, tab: DrawerTab.FEATURE_FLAGS},
-                  }}
+                  to={makeDistributionsDrawerLocation({
+                    location,
+                    query: {tab: DrawerTab.FEATURE_FLAGS},
+                  })}
                 >
                   {t('See all flags')}
                 </LinkButton>

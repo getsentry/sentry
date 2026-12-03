@@ -22,6 +22,8 @@ class SecurityHeadersMiddleware(MiddlewareMixin):
         self.add_trusted_types_header(response)
         self.add_reporting_endpoints_header(response)
 
+        report_to_groups = []
+
         # Add COOP and Report-To headers if COOP_ENABLED
         if getattr(settings, "COOP_ENABLED", False):
             coop_report_to = getattr(settings, "COOP_REPORT_TO", None)
@@ -37,13 +39,34 @@ class SecurityHeadersMiddleware(MiddlewareMixin):
             response[coop_header] = coop_value
 
             if coop_report_to:
-                response["Report-To"] = json.dumps(
+                report_to_groups.append(
                     {
                         "group": "coop-endpoint",
                         "max_age": 86400,
                         "endpoints": [{"url": coop_report_to}],
                     }
                 )
+
+        nel_report_to = getattr(settings, "NEL_REPORT_TO", None)
+        if nel_report_to:
+            response["NEL"] = json.dumps(
+                {
+                    "report_to": "nel-endpoint",
+                    "max_age": 86400,
+                    "success_fraction": settings.NEL_SUCCESS_FRACTION,
+                    "failure_fraction": settings.NEL_FAILURE_FRACTION,
+                }
+            )
+            report_to_groups.append(
+                {
+                    "group": "nel-endpoint",
+                    "max_age": 86400,
+                    "endpoints": [{"url": nel_report_to}],
+                }
+            )
+
+        if report_to_groups:
+            response["Report-To"] = ", ".join(json.dumps(group) for group in report_to_groups)
 
         return response
 

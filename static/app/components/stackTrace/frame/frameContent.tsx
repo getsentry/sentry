@@ -134,7 +134,7 @@ export function FrameContent({
           />
         ) : null}
         {hasFrameRegisters ? (
-          <Container borderTop="primary">
+          <Container borderTopColor="primary">
             <FrameRegisters
               registers={expandedFrameRegisters}
               collapsedByDefault={collapseRegisters}
@@ -144,7 +144,7 @@ export function FrameContent({
           </Container>
         ) : null}
         {hasFrameAssembly ? (
-          <Container borderTop="primary">
+          <Container borderTopColor="primary">
             <Assembly {...parseAssembly(frame.package ?? null)} />
           </Container>
         ) : null}

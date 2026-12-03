@@ -34,6 +34,7 @@ from sentry.tasks.assemble import (
     get_assemble_status,
 )
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.thread_leaks.pytest import thread_leak_allowlist
 from tests.sentry.tasks.test_assemble import BaseAssembleTest
 
@@ -466,6 +467,25 @@ class CreatePreprodArtifactTest(TestCase):
 
         assert artifact is not None
         assert artifact.commit_comparison is None
+
+    @freeze_time("2026-01-01T00:00:00Z")
+    def test_create_preprod_artifact_stamps_expiry_from_current_retention(self) -> None:
+        retention = {DataCategory.SIZE_ANALYSIS: 30, DataCategory.INSTALLABLE_BUILD: 396}
+
+        with patch(
+            "sentry.quotas.backend.get_event_retention",
+            side_effect=lambda organization, category: retention[category],
+        ):
+            artifact = create_preprod_artifact(
+                org_id=self.organization.id,
+                project_id=self.project.id,
+                checksum=sha1(b"test expiry").hexdigest(),
+            )
+
+        assert artifact is not None
+        artifact.refresh_from_db()
+        assert artifact.date_expires == artifact.date_added + timedelta(days=396)
+        assert artifact.date_size_analysis_expires == artifact.date_added + timedelta(days=30)
 
     def test_create_preprod_artifact_succeeds_with_both_quotas_available(self) -> None:
         """Test that create_preprod_artifact succeeds when both quotas are available"""
@@ -1154,6 +1174,47 @@ class DetectExpiredPreprodArtifactsTest(TestCase):
         assert (
             expired_size_comparison.error_message
             and "30 minutes" in expired_size_comparison.error_message
+        )
+
+    @freeze_time("2026-01-01T00:00:00Z")
+    @patch("sentry.preprod.tasks.create_preprod_status_check_task")
+    def test_detect_expired_preprod_artifacts_expired_size_metric_triggers_status_check(
+        self, mock_status_check_task: MagicMock
+    ) -> None:
+        old_time = timezone.now() - timedelta(minutes=35)
+
+        expired_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        expired_size_metric = self.create_preprod_artifact_size_metrics(
+            expired_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+        PreprodArtifactSizeMetrics.objects.filter(id=expired_size_metric.id).update(
+            date_updated=old_time
+        )
+
+        fresh_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        fresh_size_metric = self.create_preprod_artifact_size_metrics(
+            fresh_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+
+        detect_expired_preprod_artifacts()
+
+        expired_size_metric.refresh_from_db()
+        fresh_size_metric.refresh_from_db()
+        assert expired_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED
+        assert fresh_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING
+
+        mock_status_check_task.apply_async.assert_called_once_with(
+            kwargs={"preprod_artifact_id": expired_artifact.id, "caller": "expired_size_metrics"}
         )
 
     def _create_snapshot_comparison(self, state: int) -> PreprodSnapshotComparison:

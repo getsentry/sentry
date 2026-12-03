@@ -269,7 +269,10 @@ export default function ProjectEnvironments() {
       <SentryDocumentTitle title={t('Environments')} projectSlug={params.projectId} />
       <SettingsPageHeader title={t('Manage Environments')} />
       <TabsContainer>
-        <LinkTabs value={isHidden ? 'hidden' : 'environments'}>
+        <LinkTabs
+          aria-label={t('Project environments')}
+          value={isHidden ? 'hidden' : 'environments'}
+        >
           {({TabList}) => (
             <TabList>
               <TabList.Item

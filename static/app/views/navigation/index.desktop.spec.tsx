@@ -151,7 +151,7 @@ function setupMocks() {
     body: [],
   });
   MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dashboards/',
+    url: '/organizations/org-slug/dashboards/starred/',
     body: [
       // This ensures that we test the "All Projects", "My projects", "multiple projects" icons
       DashboardListItemFixture({id: '1', title: 'All projects', projects: []}),
@@ -494,7 +494,7 @@ describe('desktop navigation', () => {
           'group-search-views/starred',
           'issues-count',
           'explore/all-queries',
-          'dashboards',
+          'dashboards/starred',
           'inbox/count',
         ]) {
           MockApiClient.addMockResponse({
@@ -1042,7 +1042,7 @@ describe('desktop navigation', () => {
           [`${ORG}/issues/errors-outages/`, 'Issues', 'Errors & Outages'],
           [`${ORG}/issues/breached-metrics/`, 'Issues', 'Breached Metrics'],
           [`${ORG}/issues/warnings/`, 'Issues', 'Warnings'],
-          [`${ORG}/issues/feedback/`, 'Issues', 'User Feedback'],
+          [`${ORG}/issues/feedback/`, 'Issues', 'Feedback'],
           [`${ORG}/issues/views/`, 'Issues', 'All Views'],
           [`${ORG}/monitors/`, 'Monitors', 'All Monitors'],
           // Explore
@@ -1146,7 +1146,7 @@ describe('desktop navigation', () => {
         const cases: RouteCase[] = [
           // Issues
           ['/issues/', 'Issues', 'Feed'],
-          ['/issues/feedback/', 'Issues', 'User Feedback'],
+          ['/issues/feedback/', 'Issues', 'Feedback'],
           ['/issues/views/', 'Issues', 'All Views'],
           // Explore
           ['/explore/traces/', 'Explore', 'Traces'],
@@ -2376,7 +2376,7 @@ describe('desktop navigation', () => {
         );
         const feed = within(preview.getByRole('tabpanel', {name: 'Feed'}));
         expect(feed.getByRole('link', {name: 'Feed'})).toBeInTheDocument();
-        expect(feed.getByRole('link', {name: 'User Feedback'})).toBeInTheDocument();
+        expect(feed.getByRole('link', {name: 'Feedback'})).toBeInTheDocument();
         expect(feed.getByRole('separator')).toBeInTheDocument();
         expect(preview.queryByRole('tab', {name: 'Issue Types'})).not.toBeInTheDocument();
         expect(preview.getByRole('tab', {name: 'Autofix'})).toBeInTheDocument();
@@ -2480,7 +2480,7 @@ describe('desktop navigation', () => {
 
       it('shows a single-section preview without a tab list', async () => {
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [],
         });
 
@@ -2580,7 +2580,7 @@ describe('desktop navigation', () => {
       it('adds a late tab without moving focus from the keyboard-opened preview', async () => {
         let loadDashboards!: () => void;
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [DashboardListItemFixture({id: '1', title: 'Starred dashboard'})],
           asyncDelay: new Promise<void>(resolve => (loadDashboards = resolve)),
         });

@@ -64,6 +64,14 @@ describe('TraceMetricsConfig', () => {
       );
     });
 
+    it('labels a web vital score aggregate by the score metric name', () => {
+      expect(
+        formatTraceMetricsFunction(
+          'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)'
+        )
+      ).toBe('avg(browser.web_vital.lcp.score)');
+    });
+
     it('returns the raw value for unparseable string input', () => {
       expect(formatTraceMetricsFunction('not-a-function')).toBe('not-a-function');
     });
@@ -860,6 +868,37 @@ describe('TraceMetricsConfig', () => {
             name: 'same_metric',
             type: 'counter',
             unit: '-',
+          }),
+        })
+      );
+    });
+
+    it('scopes attribute suggestions to the source metric of a web vital score', () => {
+      render(
+        <WidgetBuilderProvider>
+          <SearchBarDataProviderProbe widgetQuery={defaultWidgetQuery} />
+        </WidgetBuilderProvider>,
+        {
+          initialRouterConfig: {
+            location: {
+              pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME,
+              query: {
+                yAxis: [
+                  'avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)',
+                ],
+                dataset: WidgetType.TRACEMETRICS,
+                displayType: DisplayType.LINE,
+              },
+            },
+          },
+        }
+      );
+
+      expect(mockUseTraceItemSearchQueryBuilderProps).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attributeQuery: createTraceMetricFilter({
+            name: 'browser.web_vital.lcp',
+            type: 'distribution',
           }),
         })
       );
