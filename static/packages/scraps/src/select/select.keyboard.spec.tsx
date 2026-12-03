@@ -217,54 +217,15 @@ it('keeps the controlled menu closed while entering text', async () => {
   expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
 });
 
-it.each(['inline', 'portaled'])(
-  'tabs to the %s menu footer and returns focus on Escape',
-  async placement => {
-    const onChange = jest.fn();
-    render(
-      <Fragment>
-        <Select
-          aria-label="Fruit"
-          options={options}
-          value={null}
-          onChange={onChange}
-          menuPortalTarget={placement === 'portaled' ? document.body : undefined}
-          menuFooter={<Button>Manage fruit</Button>}
-        />
-        <Button>Next field</Button>
-      </Fragment>,
-      {wrapper: ThemeWrapper}
-    );
-
-    const input = screen.getByRole('combobox', {name: 'Fruit'});
-    await userEvent.click(input);
-    await userEvent.tab();
-    expect(screen.getByRole('button', {name: 'Manage fruit'})).toHaveFocus();
-    expect(screen.getByRole('listbox')).toBeInTheDocument();
-
-    await userEvent.keyboard('{Escape}');
-    expect(input).toHaveFocus();
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(onChange).not.toHaveBeenCalled();
-  }
-);
-
-it.each([
-  ['inline', 'Tab'],
-  ['inline', 'click'],
-  ['portaled', 'Tab'],
-  ['portaled', 'click'],
-])('reports blur once when leaving the %s footer by %s', async (placement, exit) => {
-  const onBlur = jest.fn();
+it('tabs to the menu footer and returns focus on Escape', async () => {
+  const onChange = jest.fn();
   render(
     <Fragment>
       <Select
         aria-label="Fruit"
         options={options}
         value={null}
-        onChange={jest.fn()}
-        onBlur={onBlur}
-        menuPortalTarget={placement === 'portaled' ? document.body : undefined}
+        onChange={onChange}
         menuFooter={<Button>Manage fruit</Button>}
       />
       <Button>Next field</Button>
@@ -272,23 +233,55 @@ it.each([
     {wrapper: ThemeWrapper}
   );
 
-  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  const input = screen.getByRole('combobox', {name: 'Fruit'});
+  await userEvent.click(input);
   await userEvent.tab();
   expect(screen.getByRole('button', {name: 'Manage fruit'})).toHaveFocus();
-  expect(onBlur).not.toHaveBeenCalled();
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
 
-  const next = screen.getByRole('button', {name: 'Next field'});
-  if (exit === 'Tab') {
-    await userEvent.tab();
-  } else {
-    await userEvent.click(next);
-  }
-  expect(next).toHaveFocus();
-  expect(onBlur).toHaveBeenCalledTimes(1);
+  await userEvent.keyboard('{Escape}');
+  expect(input).toHaveFocus();
   expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  expect(onChange).not.toHaveBeenCalled();
 });
 
-it('tabs between portaled footer controls and back to the Select input', async () => {
+it.each(['Tab', 'click'])(
+  'reports blur once when leaving the footer by %s',
+  async exit => {
+    const onBlur = jest.fn();
+    render(
+      <Fragment>
+        <Select
+          aria-label="Fruit"
+          options={options}
+          value={null}
+          onChange={jest.fn()}
+          onBlur={onBlur}
+          menuFooter={<Button>Manage fruit</Button>}
+        />
+        <Button>Next field</Button>
+      </Fragment>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Manage fruit'})).toHaveFocus();
+    expect(onBlur).not.toHaveBeenCalled();
+
+    const next = screen.getByRole('button', {name: 'Next field'});
+    if (exit === 'Tab') {
+      await userEvent.tab();
+    } else {
+      await userEvent.click(next);
+    }
+    expect(next).toHaveFocus();
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  }
+);
+
+it('tabs between footer controls and back to the Select input', async () => {
   const onBlur = jest.fn();
   render(
     <Fragment>
@@ -298,7 +291,6 @@ it('tabs between portaled footer controls and back to the Select input', async (
         value={null}
         onChange={jest.fn()}
         onBlur={onBlur}
-        menuPortalTarget={document.body}
         menuFooter={
           <Fragment>
             <Button>Manage fruit</Button>

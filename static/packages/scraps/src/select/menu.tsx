@@ -21,7 +21,6 @@ export const MENU_GAP = 8;
 
 export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   controlRef,
-  footerRef,
   isInsideModal,
   isLoading,
   listBoxProps,
@@ -52,7 +51,6 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
   virtualized,
 }: {
   controlRef: React.RefObject<HTMLDivElement | null>;
-  footerRef: React.Ref<HTMLDivElement>;
   listBoxProps: ReturnType<typeof useListBox>['listBoxProps'];
   listRef: React.Ref<HTMLUListElement>;
   maxMenuHeight: number;
@@ -158,7 +156,7 @@ export function SelectMenu<TValue, TOption extends SelectValue<TValue>>({
               style={selectStyles.message}
             />
           )}
-          {menuFooter && <div ref={footerRef}>{menuFooter}</div>}
+          {menuFooter && <div>{menuFooter}</div>}
         </div>
       </PanelProvider>
     </div>

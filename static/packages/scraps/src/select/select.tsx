@@ -10,7 +10,6 @@ import {
   useState,
 } from 'react';
 import {type CSSObject, useTheme} from '@emotion/react';
-import {getFocusableTreeWalker} from '@react-aria/focus';
 import {useInteractOutside} from '@react-aria/interactions';
 import {getItemId, useListBox} from '@react-aria/listbox';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
@@ -48,11 +47,11 @@ import type {
 } from './types';
 import {isRenderable} from './utils';
 
-export interface BaseSelectProps<
+export type BaseSelectProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
   TSelected extends SelectValue<TValue | string> = TOption,
-> {
+> = {
   // Include TValue here so options infer the value type without a selected value.
   options: ReadonlyArray<
     | (TOption & SelectValue<TValue>)
@@ -95,9 +94,6 @@ export interface BaseSelectProps<
   maxMenuWidth?: number | '100%';
   /** Align the menu with the start or end edge of the control. Defaults to start. */
   menuAlign?: 'start' | 'end';
-  /** Content after the options, outside the scroll container. */
-  menuFooter?: React.ReactNode;
-  menuPortalTarget?: HTMLElement | null;
   minMenuHeight?: number;
   name?: string;
   noOptionsMessage?: (state: {inputValue: string}) => React.ReactNode;
@@ -123,7 +119,14 @@ export interface BaseSelectProps<
   trailingItems?: React.ReactNode;
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
-}
+} & (
+  | {
+      /** Content after the options in an inline menu, outside the scroll container. */
+      menuFooter?: React.ReactNode;
+      menuPortalTarget?: null;
+    }
+  | {menuFooter?: never; menuPortalTarget?: HTMLElement | null}
+);
 
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
@@ -210,7 +213,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
   const controlRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const footerRef = useRef<HTMLDivElement>(null);
   const scrolledLists = useRef<WeakSet<HTMLUListElement> | null>(null);
   const [localQuery, setLocalQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -553,61 +555,7 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
     }
   }
 
-  function handlePortaledFooterTab(event: React.KeyboardEvent<HTMLDivElement>) {
-    const footer = footerRef.current;
-    const input = inputRef.current;
-    const select = selectRef.current;
-    if (
-      !menuPortalTarget ||
-      !footer ||
-      !input ||
-      !select ||
-      !(event.target instanceof HTMLElement) ||
-      !footer.contains(event.target)
-    ) {
-      return;
-    }
-
-    const footerWalker = getFocusableTreeWalker(footer, {tabbable: true});
-    footerWalker.currentNode = event.target;
-    if (event.shiftKey ? footerWalker.previousNode() : footerWalker.nextNode()) {
-      return;
-    }
-
-    if (event.shiftKey) {
-      event.preventDefault();
-      input.focus();
-      return;
-    }
-
-    const walker = getFocusableTreeWalker(input.ownerDocument.body, {tabbable: true});
-    walker.currentNode = select;
-    let next = walker.nextNode();
-    while (next && (select.contains(next) || overlayRef.current?.contains(next))) {
-      next = walker.nextNode();
-    }
-    if (next instanceof HTMLElement) {
-      event.preventDefault();
-      next.focus();
-    }
-  }
-
   function handleMenuKey(event: React.KeyboardEvent<HTMLInputElement>): boolean {
-    // Inline footers follow the control in the DOM. Portaled footers need a focus handoff.
-    if (
-      event.key === 'Tab' &&
-      !event.shiftKey &&
-      isOpen &&
-      menuPortalTarget &&
-      footerRef.current
-    ) {
-      const next = getFocusableTreeWalker(footerRef.current, {tabbable: true}).nextNode();
-      if (next instanceof HTMLElement) {
-        event.preventDefault();
-        next.focus();
-      }
-      return true;
-    }
     const isSpaceAction = event.key === ' ' && (!searchable || !query);
     if (isSpaceAction && !isOpen) {
       event.preventDefault();
@@ -721,10 +669,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       data-scraps-select=""
       onKeyDown={event => {
         if (!isOpen || event.defaultPrevented || event.nativeEvent.isComposing) {
-          return;
-        }
-        if (event.key === 'Tab') {
-          handlePortaledFooterTab(event);
           return;
         }
         if (event.key !== 'Escape') {
@@ -905,7 +849,6 @@ export function Select<TValue, TOption extends SelectValue<TValue>>(
       {isOpen && (
         <SelectMenu
           controlRef={controlRef}
-          footerRef={footerRef}
           isInsideModal={props.isInsideModal}
           isLoading={isLoading}
           listBoxProps={listBoxProps}
