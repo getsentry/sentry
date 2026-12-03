@@ -129,7 +129,7 @@ class TestProcessWorkflowActivity(TestCase):
         )
 
     @mock.patch(
-        "sentry.workflow_engine.processors.action.filter_recently_fired_workflow_actions",
+        "sentry.workflow_engine.processors.action.get_eligible_actions",
         return_value=([], {}),
     )
     def test_process_workflow_activity(self, mock_filter_actions: mock.MagicMock) -> None:
@@ -174,7 +174,7 @@ class TestProcessWorkflowActivity(TestCase):
         return action_group
 
     @mock.patch(
-        "sentry.workflow_engine.processors.action.filter_recently_fired_workflow_actions",
+        "sentry.workflow_engine.processors.action.get_eligible_actions",
         return_value=([], {}),
     )
     def test_process_workflow_activity__matching_environment(
@@ -199,7 +199,7 @@ class TestProcessWorkflowActivity(TestCase):
         )
 
     @mock.patch(
-        "sentry.workflow_engine.processors.action.filter_recently_fired_workflow_actions",
+        "sentry.workflow_engine.processors.action.get_eligible_actions",
         return_value=([], {}),
     )
     def test_process_workflow_activity__other_environment(

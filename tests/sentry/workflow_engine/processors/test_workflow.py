@@ -23,7 +23,7 @@ from sentry.utils import json
 from sentry.utils.cache import cache
 from sentry.workflow_engine.buffer.batch_client import DelayedWorkflowClient, DelayedWorkflowItem
 from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
-from sentry.workflow_engine.models import Action, DataConditionGroup, Workflow
+from sentry.workflow_engine.models import DataConditionGroup, Workflow
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.models.workflow_fire_history import WorkflowFireHistory
 from sentry.workflow_engine.processors.contexts.workflow_event_context import WorkflowEventContext
@@ -296,12 +296,12 @@ class TestProcessWorkflows(BaseWorkflowTest):
         )
 
     @patch("sentry.workflow_engine.processors.action.fire_actions")
-    @patch("sentry.workflow_engine.processors.action.filter_recently_fired_workflow_actions")
+    @patch("sentry.workflow_engine.processors.action.get_eligible_actions")
     def test_populate_workflow_env_for_filters(
         self, mock_filter: MagicMock, mock_fire_actions: MagicMock
     ) -> None:
         action = self.create_action()
-        mock_filter.return_value = (Action.objects.filter(id=action.id), {action.id: 1})
+        mock_filter.return_value = ([action], {action.id: 1})
 
         # this should not pass because the environment is not None
         self.error_workflow.update(environment=self.group_event.get_environment())
@@ -438,7 +438,7 @@ class TestProcessWorkflows(BaseWorkflowTest):
         with (
             patch("sentry.workflow_engine.processors.workflow.enqueue_workflows") as enqueue,
             patch(
-                "sentry.workflow_engine.processors.action.filter_recently_fired_workflow_actions",
+                "sentry.workflow_engine.processors.action.get_eligible_actions",
                 return_value=([], {}),
             ) as suppress_actions,
         ):
