@@ -75,6 +75,12 @@ class ChatModels:
             "reasoning_effort": effort if effort in model.efforts else model.default_effort,
         }
 
+    def replacement(self, selection: object) -> ModelSelection | None:
+        """What a stored selection runs on from now when chat retired its model or effort, else
+        None."""
+        current = self.resolve(selection)
+        return current if current != selection else None
+
 
 def _parse_chat_model(entry: object) -> ChatModel | None:
     if not isinstance(entry, Mapping):

@@ -167,6 +167,22 @@ class ChatModelsTest(TestCase):
         assert chat_models.resolve({"model": "sonnet-5.5", "reasoning_effort": "low"}) is None
         assert chat_models.resolve(None) is None
 
+    def test_replacement(self) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            chat_models = get_chat_models()
+
+        assert chat_models.replacement({"model": "opus-5.5", "reasoning_effort": "max"}) == {
+            "model": "opus-6",
+            "reasoning_effort": "high",
+        }
+        assert chat_models.replacement({"model": "haiku-5.5", "reasoning_effort": "max"}) == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "low",
+        }
+        assert chat_models.replacement({"model": "haiku-5.5", "reasoning_effort": "low"}) is None
+        assert chat_models.replacement({"model": "gone-1", "reasoning_effort": "low"}) is None
+        assert chat_models.replacement(None) is None
+
     def test_offered_model_is_not_replaced(self) -> None:
         with override_options(
             {"seer.chat.models": [_model("new-1", replaces=["old-1"]), _model("old-1")]}
