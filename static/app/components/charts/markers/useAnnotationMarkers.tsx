@@ -25,7 +25,7 @@ import {defined} from 'sentry/utils/defined';
 
 import {AnnotationMarkerTooltip} from './annotationMarkerTooltip';
 
-const ANNOTATION_MARKERS_SERIES_ID = '__annotation_markers__';
+export const ANNOTATION_MARKERS_SERIES_ID = '__annotation_markers__';
 
 const CIRCLE_RADIUS = 3;
 const HOVERED_CIRCLE_RADIUS = 5;
@@ -171,7 +171,13 @@ interface UseAnnotationMarkersParams {
   buckets: BandBucket[];
   chartRef: React.RefObject<ReactEchartsRef | null>;
   items?: readonly AnnotationItem[];
+  onClick?: (bucket: AnnotationBucket) => void;
   utc?: boolean | null;
+}
+
+interface AnnotationMarkers {
+  onClick: (dataIndex: number) => void;
+  series: CustomSeriesOption;
 }
 
 /**
@@ -181,14 +187,15 @@ interface UseAnnotationMarkersParams {
  * along the top of the plot to the center of that bucket. Ranges that started
  * before the first bucket only get that line, from the left edge. Hovering a
  * marker turns its dotted line solid, grows its circle, and opens a tooltip
- * under the pointer.
+ * under the pointer. Clicking a marker calls `onClick` with its bucket.
  */
 export function useAnnotationMarkers({
   buckets,
   chartRef,
   items,
+  onClick,
   utc,
-}: UseAnnotationMarkersParams): CustomSeriesOption | null {
+}: UseAnnotationMarkersParams): AnnotationMarkers | null {
   const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const userTimezone = useTimezone();
@@ -219,28 +226,36 @@ export function useAnnotationMarkers({
     }
 
     return {
-      id: ANNOTATION_MARKERS_SERIES_ID,
-      type: 'custom',
-      renderItem: annotationMarkerRenderItem(data, theme),
-      name: ANNOTATION_MARKERS_SERIES_ID,
-      data,
-      color: theme.tokens.dataviz.semantic.bad,
-      z: BAND_Z - 1,
-      clip: false,
-      tooltip: itemTooltipBelowAnchor(
-        chartRef,
-        point => ({x: point[0], bottom: point[1]}),
-        dataIndex => {
-          const marker = data[dataIndex];
-          return marker
-            ? renderToString(
-                <AnnotationMarkerTooltip items={marker.items} timezone={timezone} />
-              )
-            : '';
+      onClick: dataIndex => {
+        const marker = data[dataIndex];
+        if (marker) {
+          onClick?.(marker);
         }
-      ),
-      animation: false,
-      legendHoverLink: false,
+      },
+      series: {
+        id: ANNOTATION_MARKERS_SERIES_ID,
+        type: 'custom',
+        renderItem: annotationMarkerRenderItem(data, theme),
+        name: ANNOTATION_MARKERS_SERIES_ID,
+        data,
+        color: theme.tokens.dataviz.semantic.bad,
+        z: BAND_Z - 1,
+        clip: false,
+        tooltip: itemTooltipBelowAnchor(
+          chartRef,
+          point => ({x: point[0], bottom: point[1]}),
+          dataIndex => {
+            const marker = data[dataIndex];
+            return marker
+              ? renderToString(
+                  <AnnotationMarkerTooltip items={marker.items} timezone={timezone} />
+                )
+              : '';
+          }
+        ),
+        animation: false,
+        legendHoverLink: false,
+      },
     };
-  }, [buckets, chartRef, items, renderToString, theme, timezone]);
+  }, [buckets, chartRef, items, onClick, renderToString, theme, timezone]);
 }

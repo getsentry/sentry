@@ -707,14 +707,14 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/app/views/insights/pages/platform/                                       @getsentry/telemetry-experience
 /src/sentry/ingest/inbound_filters.py                                            @getsentry/ingest @getsentry/telemetry-experience
 /tests/sentry/ingest/test_inbound_filters.py                                     @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_filters.py                                     @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_filter_details.py                              @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/endpoints/project_custom_inbound_filters.py                      @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/api/helpers/default_inbound_filters.py                               @getsentry/ingest @getsentry/telemetry-experience
-/src/sentry/models/custominboundfilter.py                                        @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_filters.py                              @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_filter_details.py                       @getsentry/ingest @getsentry/telemetry-experience
-/tests/sentry/api/endpoints/test_project_custom_inbound_filters.py               @getsentry/ingest @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_filters.py                                     @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_filter_details.py                              @getsentry/telemetry-experience
+/src/sentry/api/endpoints/project_custom_inbound_filters.py                      @getsentry/telemetry-experience
+/src/sentry/api/helpers/default_inbound_filters.py                               @getsentry/telemetry-experience
+/src/sentry/models/custominboundfilter.py                                        @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_filters.py                              @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_filter_details.py                       @getsentry/telemetry-experience
+/tests/sentry/api/endpoints/test_project_custom_inbound_filters.py               @getsentry/telemetry-experience
 ## End of Telemetry Experience
 
 ## Agent Tracing

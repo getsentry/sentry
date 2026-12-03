@@ -31,8 +31,16 @@ interface Result {
   readonly start: number;
 }
 
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .normalize('NFC');
+}
+
 export function getSearchScore(text: string, search: string): number {
-  const {end, score} = fzf(text, search.toLowerCase(), false);
+  const {end, score} = fzf(normalizeSearchText(text), normalizeSearchText(search), false);
   // Valid matches can have negative scores when their letters are far apart.
   return end === -1 ? 0 : Math.max(1, score);
 }

@@ -4,6 +4,7 @@ from typing import Annotated, Literal, TypedDict
 
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import GitRef, IsoDateTime, Url
+from sentry.preprod.api.models.public.size_analysis import SizeStatusName
 
 
 class VcsInfoResponseDict(TypedDict, total=False):
@@ -152,6 +153,12 @@ class SnapshotDetailsResponseDict(TypedDict, total=False):
         str | None,
         ApiDescription(
             "Approval status of the latest comparison: approved, auto_approved or requires_approval"
+        ),
+    ]
+    status: Annotated[
+        SizeStatusName | None,
+        ApiDescription(
+            "This build's snapshot result. Null when snapshot status checks are off or the commit info is missing"
         ),
     ]
     comparison_error_message: Annotated[

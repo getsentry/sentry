@@ -19,6 +19,7 @@ from sentry.preprod.models import (
     PreprodArtifactSizeMetrics,
     PreprodComparisonApproval,
 )
+from sentry.preprod.size_analysis.webhooks import send_status_changed_webhook
 from sentry.preprod.url_utils import get_preprod_artifact_url
 from sentry.preprod.vcs.status_checks.size.rules import (
     PREPROD_ARTIFACT_SEARCH_CONFIG,
@@ -295,6 +296,8 @@ def create_preprod_status_check_task(
             },
         )
         return
+
+    send_status_changed_webhook(preprod_artifact, feature_type="size")
 
     # Get all artifacts for this commit across all projects in the organization
     all_artifacts = list(preprod_artifact.get_sibling_artifacts_for_commit())

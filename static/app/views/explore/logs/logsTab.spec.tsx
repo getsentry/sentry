@@ -1290,7 +1290,7 @@ describe('LogsTabContent', () => {
     });
   });
 
-  describe('dropped data layer', () => {
+  describe('dropped data', () => {
     function mockDroppedData() {
       return MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events-dropped/`,
@@ -1306,7 +1306,7 @@ describe('LogsTabContent', () => {
       });
     }
 
-    it('shows the Layers control when logs were dropped', async () => {
+    it('requests dropped logs with the feature flag', async () => {
       const droppedDataMock = mockDroppedData();
 
       render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
@@ -1318,19 +1318,20 @@ describe('LogsTabContent', () => {
         additionalWrapper: ProviderWrapper,
       });
 
-      expect(await screen.findByLabelText('Chart layers')).toBeInTheDocument();
-      expect(droppedDataMock).toHaveBeenCalledWith(
-        `/organizations/${organization.slug}/events-dropped/`,
-        expect.objectContaining({
-          query: expect.objectContaining({
-            dataset: 'ourlogs',
-            referrer: 'api.explore.dropped-data-annotations',
-          }),
-        })
+      await waitFor(() =>
+        expect(droppedDataMock).toHaveBeenCalledWith(
+          `/organizations/${organization.slug}/events-dropped/`,
+          expect.objectContaining({
+            query: expect.objectContaining({
+              dataset: 'ourlogs',
+              referrer: 'api.explore.dropped-data-annotations',
+            }),
+          })
+        )
       );
     });
 
-    it('hides the Layers control without the feature flag', async () => {
+    it('requests no dropped data without the feature flag', async () => {
       const droppedDataMock = mockDroppedData();
 
       render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
@@ -1341,7 +1342,6 @@ describe('LogsTabContent', () => {
 
       await screen.findByText('some log message1');
       expect(droppedDataMock).not.toHaveBeenCalled();
-      expect(screen.queryByLabelText('Chart layers')).not.toBeInTheDocument();
     });
   });
 });
