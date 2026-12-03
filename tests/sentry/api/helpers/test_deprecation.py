@@ -1,18 +1,24 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from typing import TypedDict
 from unittest import mock
 
 import pytest
 from cronsim import CronSim
 from django.http.request import HttpRequest
 from django.http.response import HttpResponse
+from django.test import override_settings
 from django.urls import ResolverMatch
+from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.status import HTTP_200_OK, HTTP_410_GONE
 
 from sentry import options
 from sentry.api.base import Endpoint
-from sentry.api.helpers.deprecation import deprecated
+from sentry.api.helpers.deprecation import DEPRECATED_FIELDS_HEADER, deprecated
+from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
+from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import set_request_principal
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.options import register
@@ -471,3 +477,76 @@ class TestDeprecationDecorator(APITestCase):
             "user.id": self.user.id,
             "http.request.method": "GET",
         }
+
+
+@sentry_schema_serializer(
+    deprecate={
+        "role": DeprecatedField("Use orgRole.", replacement="orgRole", date=date(2027, 3, 1)),
+        "teams": DeprecatedField("Use teamRoles.", replacement="teamRoles"),
+    }
+)
+class _MemberResponse(TypedDict):
+    orgRole: str
+    role: str
+    teamRoles: list[str]
+    teams: list[str]
+
+
+class _PlainResponse(TypedDict):
+    name: str
+
+
+class DeprecatedFieldsEndpoint(Endpoint):
+    permission_classes = ()
+
+    @extend_schema(
+        responses={
+            200: inline_sentry_response_serializer("MemberResponse", _MemberResponse),
+            400: RESPONSE_BAD_REQUEST,
+        }
+    )
+    def get(self, request: Request) -> Response:
+        status = 400 if request.GET.get("fail") else 200
+        return Response({"orgRole": "member", "role": "member"}, status=status)
+
+    @extend_schema(responses={200: inline_sentry_response_serializer("Plain", _PlainResponse)})
+    def post(self, request: Request) -> Response:
+        return Response({"name": "a"})
+
+
+deprecated_fields_endpoint = DeprecatedFieldsEndpoint.as_view()
+
+
+@no_silo_test
+@override_settings(SENTRY_SELF_HOSTED=False)
+class TestDeprecatedFieldsHeader(APITestCase):
+    def test_lists_the_deprecated_fields_with_their_dates(self) -> None:
+        resp = deprecated_fields_endpoint(self.make_request(method="GET"))
+
+        assert resp.status_code == HTTP_200_OK
+        assert resp[DEPRECATED_FIELDS_HEADER] == "role;date=2027-03-01, teams"
+        assert resp.data == {"orgRole": "member", "role": "member"}
+
+    def test_an_error_response_has_no_header(self) -> None:
+        resp = deprecated_fields_endpoint(self.make_request(method="GET", GET={"fail": "1"}))
+
+        assert resp.status_code == 400
+        assert DEPRECATED_FIELDS_HEADER not in resp
+
+    def test_a_response_without_deprecated_fields_has_no_header(self) -> None:
+        resp = deprecated_fields_endpoint(self.make_request(method="POST"))
+
+        assert resp.status_code == HTTP_200_OK
+        assert DEPRECATED_FIELDS_HEADER not in resp
+
+    def test_self_hosted_has_no_header(self) -> None:
+        with self.settings(SENTRY_SELF_HOSTED=True, ENVIRONMENT="production"):
+            resp = deprecated_fields_endpoint(self.make_request(method="GET"))
+
+        assert DEPRECATED_FIELDS_HEADER not in resp
+
+    def test_self_hosted_in_development_has_the_header(self) -> None:
+        with self.settings(SENTRY_SELF_HOSTED=True, ENVIRONMENT="development"):
+            resp = deprecated_fields_endpoint(self.make_request(method="GET"))
+
+        assert resp[DEPRECATED_FIELDS_HEADER] == "role;date=2027-03-01, teams"

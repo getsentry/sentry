@@ -17,6 +17,7 @@ from rest_framework.status import HTTP_410_GONE as GONE
 from sentry_conventions.attributes import ATTRIBUTE_NAMES
 
 from sentry import options
+from sentry.apidocs.deprecated_responses import deprecated_response_fields
 from sentry.auth.principal import acting_user_id, get_request_auth_kind
 from sentry.options import UnknownOption
 from sentry.utils import metrics
@@ -25,6 +26,8 @@ from sentry.utils.settings import is_self_hosted
 GONE_MESSAGE = {"message": "This API no longer exists."}
 DEPRECATION_HEADER = "X-Sentry-Deprecation-Date"
 SUGGESTED_API_HEADER = "X-Sentry-Replacement-Endpoint"
+# its own header, since an endpoint deprecated with @deprecated already sends DEPRECATION_HEADER
+DEPRECATED_FIELDS_HEADER = "X-Sentry-Deprecated-Fields"
 
 
 logger = logging.getLogger(__name__)
@@ -102,6 +105,33 @@ def _add_deprecation_headers(
     response[DEPRECATION_HEADER] = deprecation_date.isoformat()
     if suggested_api is not None:
         response[SUGGESTED_API_HEADER] = suggested_api
+
+
+def _deprecations_disabled() -> bool:
+    # self hosted gets no deprecation headers or brownouts, except while testing them in development
+    return is_self_hosted() and not settings.ENVIRONMENT == "development"
+
+
+def add_deprecated_fields_header(
+    view_cls: type, request: Request, response: HttpResponseBase
+) -> None:
+    """Lists the deprecated fields of a successful response in DEPRECATED_FIELDS_HEADER
+    `view_cls` the endpoint class that handled the request
+    `request` the request
+    `response` the response, which gets the header
+    The header looks like "role;date=2027-03-01, teams", without the date when no brownout is
+    scheduled
+    """
+    if _deprecations_disabled() or not 200 <= response.status_code < 300:
+        return
+    fields = deprecated_response_fields(view_cls, request.method)
+    if not fields:
+        return
+    entries = []
+    for name in sorted(fields):
+        date = fields[name].date
+        entries.append(name if date is None else f"{name};date={date.isoformat()}")
+    response[DEPRECATED_FIELDS_HEADER] = ", ".join(entries)
 
 
 def _resolve_route_name(route_name: str, request: Request) -> str | None:
@@ -240,9 +270,7 @@ def deprecated(
         def endpoint_method(
             self: SelfT, request: Request, *args: P.args, **kwargs: P.kwargs
         ) -> HttpResponseBase:
-            # Don't do anything for deprecated endpoints on self hosted
-            # but allow testing deprecation in development
-            if is_self_hosted() and not settings.ENVIRONMENT == "development":
+            if _deprecations_disabled():
                 return func(self, request, *args, **kwargs)
 
             url_name = request.resolver_match.url_name if request.resolver_match else "unknown"
