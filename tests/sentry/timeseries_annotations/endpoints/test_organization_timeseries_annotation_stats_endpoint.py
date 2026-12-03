@@ -96,6 +96,13 @@ class OrganizationTimeseriesAnnotationStatsEndpointTest(APITestCase):
 
         assert sum(row["releases"] for row in response.data) == 1
 
+    def test_returns_all_buckets_past_default_page(self) -> None:
+        # 7d at 1h is 168 buckets; the whole series must come back on one page, not clamp to 100.
+        response = self.get_success_response(
+            self.organization.slug, statsPeriod="7d", interval="1h"
+        )
+        assert len(response.data) > 100
+
     def test_invalid_annotation_type(self) -> None:
         self.get_error_response(
             self.organization.slug,

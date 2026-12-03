@@ -99,7 +99,7 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
         ]
         return self.paginate(
             request=request,
-            paginator=SequencePaginator(list(enumerate(rows))),
+            paginator=SequencePaginator(list(enumerate(rows)), max_limit=MAX_ROLLUP_POINTS),
             on_results=lambda results: results,
             default_per_page=len(rows) or 1,
             max_per_page=MAX_ROLLUP_POINTS,
