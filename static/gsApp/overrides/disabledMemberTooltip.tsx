@@ -2,7 +2,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {tct} from 'sentry/locale';
 
-import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {displayPlanName} from 'getsentry/utils/billing';
 
@@ -12,7 +11,7 @@ export function DisabledMemberTooltip({children}: Props) {
   const subscription = useSubscription();
 
   if (!subscription) {
-    return <SubscriptionLoadingFallback />;
+    return children;
   }
 
   // only disabling members for plans with exactly 1 member
