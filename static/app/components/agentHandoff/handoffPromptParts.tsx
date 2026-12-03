@@ -1,15 +1,11 @@
-import {Fragment, useState, type PointerEventHandler} from 'react';
-import {css, ThemeProvider, useTheme, type Theme} from '@emotion/react';
+import {useState, type PointerEventHandler} from 'react';
+import {css, ThemeProvider, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconSettings} from '@sentry/icons/settings';
-import {AnimatePresence, motion} from 'framer-motion';
 
 import {Alert} from '@sentry/scraps/alert';
-import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {InfoText} from '@sentry/scraps/info';
 import {Container} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {darkTheme} from '@sentry/scraps/theme';
 
@@ -19,90 +15,8 @@ import {getHandoffGuideUrl, getHandoffPrompt} from './handoffPrompt';
 import {AgentHandoffFlow, type AgentHandoffContext} from './types';
 import {useHandoffPromptInteractions} from './useHandoffPromptInteractions';
 
-export function getHandoffPreviewUrl(sentryUrl: string): string {
-  return new URL('/agent-handoff.md', sentryUrl).href;
-}
-
-interface HandoffAdvancedMenuProps {
-  disabled: boolean;
-  onToggle: () => void;
-  useIpPinning: boolean;
-}
-
-export function HandoffAdvancedMenu({
-  disabled,
-  useIpPinning,
-  onToggle,
-}: HandoffAdvancedMenuProps) {
-  return (
-    <DropdownMenu
-      items={[
-        {
-          key: 'ip-pinning',
-          label: t('Use IP pinning'),
-          details: t(
-            'Restricts the handoff code to your current IP address. Turn this off when your agent runs on a different network.'
-          ),
-          textValue: t('Use IP pinning'),
-          disabled,
-          isSelected: useIpPinning,
-          onAction: onToggle,
-        },
-      ]}
-      maxWidth={360}
-      position="bottom-end"
-      shouldApplyMinWidth={false}
-      size="xs"
-      usePortal
-      trigger={triggerProps => (
-        <OverlayTrigger.Button
-          {...triggerProps}
-          aria-label={t('Advanced options')}
-          icon={<IconSettings />}
-          showChevron={false}
-          size="xs"
-          variant="transparent"
-        >
-          {t('Advanced')}
-        </OverlayTrigger.Button>
-      )}
-    />
-  );
-}
-
-interface HandoffPromptAlertsProps {
-  error: Error | null;
-  useIpPinning: boolean;
-}
-
-export function HandoffPromptAlerts({useIpPinning, error}: HandoffPromptAlertsProps) {
-  const theme = useTheme();
-  // Both prompts render the alerts in a Stack with an md gap. Pulling the warning
-  // up by that gap while collapsed lets the gap animate with it instead of popping.
-  const collapsedOffset = `-${theme.space.md}`;
-
-  return (
-    <Fragment>
-      <AnimatePresence initial={false}>
-        {!useIpPinning && (
-          <motion.div
-            initial={{height: 0, opacity: 0, marginTop: collapsedOffset}}
-            animate={{height: 'auto', opacity: 1, marginTop: '0px'}}
-            exit={{height: 0, opacity: 0, marginTop: collapsedOffset}}
-            transition={{duration: 0.12, ease: 'easeOut'}}
-            style={{overflow: 'hidden'}}
-          >
-            <Alert variant="warning">
-              {t(
-                'Without IP pinning, anyone with this prompt can use its handoff code from any IP address to authorize an agent on your behalf. Avoid pasting your prompt when streaming or screen sharing.'
-              )}
-            </Alert>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {error && <Alert variant="danger">{error.message}</Alert>}
-    </Fragment>
-  );
+export function HandoffPromptError({error}: {error: Error | null}) {
+  return error && <Alert variant="danger">{error.message}</Alert>;
 }
 
 interface HandoffPromptBoxProps<Flow extends AgentHandoffFlow> {
@@ -140,7 +54,7 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
     <ThemeProvider theme={darkTheme}>
       <Container
         background="primary"
-        border="primary"
+        borderColor="primary"
         radius="md"
         padding={size === 'md' ? 'lg xl' : 'md xl'}
       >

@@ -8,10 +8,11 @@ from sentry.api.serializers.models.group import (
     SharedGroupSerializerResponse,
 )
 from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnubaResponse
-from sentry.apidocs.examples.release_examples import RELEASE
+from sentry.apidocs.examples.release_examples import COMMIT, RELEASE
 from sentry.apidocs.formats import absolute_url, hex_id, numeric_id, slug
 from sentry.issues.related.types import (
     ContributingMeta,
+    InvestigationsMeta,
     RelatedIssuesResponse,
     RelationType,
     RelationTypeStatus,
@@ -28,11 +29,6 @@ SIMPLE_ISSUE: StreamGroupSerializerSnubaResponse = {
     "culprit": "raven.scripts.runner in main",
     "firstSeen": datetime.fromisoformat("2018-11-06T21:19:55Z"),
     "filtered": None,
-    "inbox": {
-        "reason": 0,
-        "reason_details": None,
-        "date_added": datetime.fromisoformat("2018-11-06T21:19:55Z"),
-    },
     "hasSeen": False,
     "id": "1",
     "isBookmarked": False,
@@ -137,7 +133,6 @@ MUTATE_ISSUE_RESULT: MutateIssueResponse = {
     "assignedTo": {"type": "user", "id": "1", "name": "John Doe", "email": "john.doe@example.com"},
     "discard": False,
     "hasSeen": True,
-    "inbox": True,
     "isBookmarked": False,
     "isPublic": True,
     "isSubscribed": True,
@@ -156,10 +151,6 @@ MUTATE_ISSUE_RESULT: MutateIssueResponse = {
         "ignoreUserWindow": 60,
         "inNextRelease": False,
         "inRelease": "1.0.0",
-        "inCommit": {
-            "commit": "123def456abc",
-            "repository": "getsentry/sentry",
-        },
     },
     "subscriptionDetails": {
         "disabled": False,
@@ -348,6 +339,16 @@ RELATED_ISSUES_RESPONSE: RelatedIssuesResponse = {
             ],
         }
     ],
+    "investigations": [
+        {
+            "investigation": {
+                "id": numeric_id("5172"),
+                "title": "Order form errors after the 2.4 release",
+            },
+            "hypothesisStatement": "The 2.4 release stopped validating quantity fields",
+            "reason": "Its errors start with the 2.4 deploy and parse the same quantity field.",
+        }
+    ],
     "meta": {
         "types": [
             SimilarStacktraceMeta(
@@ -380,6 +381,10 @@ RELATED_ISSUES_RESPONSE: RelatedIssuesResponse = {
                     "title": "Unvalidated quantity strings parsed as integers in order forms",
                 },
             ),
+            InvestigationsMeta(
+                type=RelationType.INVESTIGATIONS,
+                status=RelationTypeStatus.OK,
+            ),
         ],
     },
 }
@@ -400,7 +405,13 @@ class IssueExamples:
             value=MUTATE_ISSUE_RESULT,
             response_only=True,
             status_codes=["200"],
-        )
+        ),
+        OpenApiExample(
+            "Return issues resolved in a commit",
+            value={"status": "resolved", "statusDetails": {"inCommit": COMMIT}},
+            response_only=True,
+            status_codes=["200"],
+        ),
     ]
     GROUP_DETAILS = [
         OpenApiExample(

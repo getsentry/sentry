@@ -366,6 +366,11 @@ class TestGetAgenticTriageCohort(TestCase):
         self._set_cohort("free")
         assert get_agentic_triage_cohort(self.organization) is AgenticTriageCohort.FREE
 
+    @with_feature("organizations:agentic-triage-free-cohort-killswitch")
+    def test_free_killswitch(self) -> None:
+        self._set_cohort("free")
+        assert get_agentic_triage_cohort(self.organization) is None
+
 
 class HasProjectConnectedReposBaseTest(TestCase):
     """Test the has_project_connected_repos function."""

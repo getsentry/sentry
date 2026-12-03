@@ -33,6 +33,8 @@ from sentry.core.endpoints.organization_details import (
     ERR_SSO_ENABLED,
 )
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
+from sentry.hybridcloud.models.outbox import CellOutbox
+from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.authprovider import AuthProvider
 from sentry.models.avatars.organization_avatar import OrganizationAvatar
@@ -46,6 +48,7 @@ from sentry.signals import project_created
 from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import APITestCase, TwoFactorAPITestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode_of, cell_silo_test, create_test_cells
 from sentry.testutils.skips import requires_snuba
@@ -407,6 +410,41 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
             response.data["defaultAutomatedRunStoppingPoint"]
             == SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
         )
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_has_access_only_to_linked_projects(self) -> None:
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        linked = self.create_project(organization=self.organization, teams=[self.team])
+        unlinked = self.create_project(organization=self.organization, teams=[self.team])
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "project:read"],
+            project_ids=[linked.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+
+        response = self.client.get(
+            reverse(self.endpoint, args=[self.organization.slug]),
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 200, response.content
+        projects = {int(project["id"]): project for project in response.data["projects"]}
+        assert projects[linked.id]["hasAccess"] is True
+        assert projects[linked.id]["isMember"] is False
+        assert projects[linked.id]["access"] == ["org:read", "project:read"]
+        assert projects[unlinked.id]["hasAccess"] is False
+        assert projects[unlinked.id]["access"] == []
+        assert [team["hasAccess"] for team in response.data["teams"]] == [False]
+        assert response.data["teams"][0]["access"] == []
 
 
 @cell_silo_test(cells=cells)
@@ -1201,6 +1239,43 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
 
         mock_cleanup_task.assert_called_once_with(self.organization.id, [])
 
+    def test_agentic_triage_cohort_default_none(self) -> None:
+        response = self.get_success_response(self.organization.slug)
+        assert response.data["storedAgenticTriageCohort"] is None
+
+    def test_agentic_triage_cohort_no_staff_member(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, status_code=400, storedAgenticTriageCohort="free"
+        )
+        assert response.data["storedAgenticTriageCohort"] == [
+            "Only staff members can change the agentic triage cohort."
+        ]
+        assert self.organization.get_option("sentry:agentic-triage-cohort") is None
+
+    def test_agentic_triage_cohort_staff_can_set_and_clear(self) -> None:
+        staff_user = self.create_user(is_staff=True)
+        self.create_member(organization=self.organization, user=staff_user, role="owner")
+        self.login_as(user=staff_user, staff=True)
+
+        response = self.get_success_response(
+            self.organization.slug, storedAgenticTriageCohort="seat"
+        )
+        assert response.data["storedAgenticTriageCohort"] == "seat"
+        assert self.organization.get_option("sentry:agentic-triage-cohort") == "seat"
+
+        response = self.get_success_response(self.organization.slug, storedAgenticTriageCohort=None)
+        assert response.data["storedAgenticTriageCohort"] is None
+        assert self.organization.get_option("sentry:agentic-triage-cohort") is None
+
+    def test_agentic_triage_cohort_invalid_value(self) -> None:
+        staff_user = self.create_user(is_staff=True)
+        self.create_member(organization=self.organization, user=staff_user, role="owner")
+        self.login_as(user=staff_user, staff=True)
+
+        self.get_error_response(
+            self.organization.slug, status_code=400, storedAgenticTriageCohort="enterprise"
+        )
+
     def test_enable_seer_coding_default_true(self) -> None:
         response = self.get_success_response(self.organization.slug)
         assert response.data["enableSeerCoding"] is True
@@ -1736,6 +1811,67 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
 
         assert response.data["hasGranularReplayPermissions"] is False
         assert response.data["replayAccessMembers"] == []
+
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:service-accounts")
+    def test_service_account_cannot_update(self) -> None:
+        project = self.create_project(organization=self.organization)
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["org:read", "org:write", "org:admin"],
+            project_ids=[project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        url = reverse(self.endpoint, args=[self.organization.slug])
+
+        response = self.client.put(
+            url,
+            data={
+                "trustedRelays": [
+                    {"name": "relay", "publicKey": _VALID_RELAY_KEYS[0], "description": ""}
+                ]
+            },
+            format="json",
+            HTTP_X_VIEWER_CONTEXT=viewer_context,
+        )
+
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+        assert self.organization.get_option("sentry:trusted-relays") is None
+
+        response = self.client.get(url, HTTP_X_VIEWER_CONTEXT=viewer_context)
+        assert response.status_code == 200, response.content
+
+
+class OrganizationUpdateAsyncReplicationTest(OrganizationDetailsTestBase):
+    method = "put"
+
+    def _put(self, **data: object) -> bool:
+        """Saves the org and returns whether its outbox row is still pending."""
+        with self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(self.organization.slug, **data)
+        return CellOutbox.objects.filter(
+            shard_scope=OutboxScope.ORGANIZATION_SCOPE,
+            shard_identifier=self.organization.id,
+            category=OutboxCategory.ORGANIZATION_UPDATE,
+            object_identifier=self.organization.id,
+        ).exists()
+
+    @override_options({"hybridcloud.outbox.organization_async_replication.enabled": True})
+    def test_only_require_2fa_changes_drain(self) -> None:
+        with assume_test_silo_mode_of(Authenticator):
+            TotpInterface().enroll(self.user)
+
+        assert self._put(name="hello world")
+        assert not self._put(require2FA=True)
+        assert self._put(name="hello again")
+        assert not self._put(require2FA=False)
 
 
 class OrganizationDeleteTest(OrganizationDetailsTestBase):

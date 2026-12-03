@@ -251,7 +251,7 @@ function GSBanner({organization, subscription}: Props) {
       await checkPrompts();
     }
     run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   async function initializePendo() {

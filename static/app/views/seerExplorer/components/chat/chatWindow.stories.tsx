@@ -81,6 +81,7 @@ class FixtureQueryClient extends QueryClient {
       const {remaining, total} = this.wallet;
       return {
         balance: remaining,
+        dailyLimit: null,
         percentUsed: 1 - remaining / total,
         included: {remaining, resetsAt: null, total},
         purchased: {remaining: 0, expiresAt: null, total: 0},
@@ -160,7 +161,7 @@ function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindo
           >
             <PictureInPictureProvider>
               <SeerExplorerSessionsProvider>
-                <Container height="720px" width="480px" border="primary" radius="md">
+                <Container height="720px" width="480px" borderColor="primary" radius="md">
                   <SeerExplorerContent
                     getPageReferrer={() => '/issues/'}
                     onClose={() => {}}

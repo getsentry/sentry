@@ -139,7 +139,9 @@ export function ListItemCheckboxProvider({
 
   const serializedEndpointOptions = JSON.stringify(endpointOptions);
   useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     endpointOptionsRef.current = endpointOptions;
+    // oxlint-disable-next-line react/set-state-in-effect
     setState({ids: new Set()});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serializedEndpointOptions]);

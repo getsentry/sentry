@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
 import * as Sentry from '@sentry/react';
 import type {Virtualizer} from '@tanstack/react-virtual';
@@ -192,6 +193,7 @@ export function LogsInfiniteTable({
       return -1;
     }
     const event = additionalData.event;
+    // oxlint-disable-next-line react/purity
     const eventTimestamp = new Date(event.dateCreated || new Date()).getTime();
     const index = baseData.findIndex(
       row =>
@@ -272,9 +274,9 @@ export function LogsInfiniteTable({
     };
   }, [baseData]);
 
-  const tableRef = useRef<HTMLTableElement>(null);
+  const {ref: measureTableRef, width: tableWidth} = useDimensions();
+  const tableRef = useObjectRef<HTMLTableElement>(measureTableRef);
   const tableBodyRef = useRef<HTMLTableSectionElement>(null);
-  const {width: tableWidth} = useDimensions({elementRef: tableRef});
   const {top: backToTopOffset} = useElementOffset(tableBodyRef, tableRef);
   const [expandedLogRows, setExpandedLogRows] = useState(
     new Set([
@@ -293,6 +295,7 @@ export function LogsInfiniteTable({
     if (!linkedRowId) {
       return;
     }
+    // oxlint-disable-next-line react/set-state-in-effect
     setExpandedLogRows(prev => {
       if (prev.has(linkedRowId)) {
         return prev;
@@ -326,6 +329,7 @@ export function LogsInfiniteTable({
 
   const searchString = search.formatString();
   const highlightTerms = useMemo(() => {
+    // oxlint-disable-next-line react/memo-dependencies
     const terms = getLogBodySearchTerms(search);
     if (localOnlyItemFilters?.filterText) {
       terms.push(localOnlyItemFilters.filterText);
@@ -384,6 +388,7 @@ export function LogsInfiniteTable({
   }, [
     pseudoRowIndex,
     isPseudoRowPastLoadedPages,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     virtualizer,
     tableBodyRef,
     additionalData?.scrollToDisabled,
@@ -457,6 +462,7 @@ export function LogsInfiniteTable({
     fetchPreviousPage,
     lastPageLength,
     scrollOffset,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     isFunctionScrolling,
     scrollFetchDisabled,
     lastFetchTime,

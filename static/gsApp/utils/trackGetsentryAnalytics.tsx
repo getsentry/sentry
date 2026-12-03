@@ -1,9 +1,12 @@
 import type {FieldValue} from 'sentry/components/forms/model';
+import type {SeerOutOfCreditsReason} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import type {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {makeAnalyticsFunction} from 'sentry/utils/analytics/makeAnalyticsFunction';
+import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 
 import type {EventType} from 'getsentry/components/addEventsCTA';
+import type {SeerOutOfCreditsEscalation} from 'getsentry/components/ai/seerOutOfCreditsNotice';
 import type {AddOnCategory, CheckoutType, Subscription} from 'getsentry/types';
 
 type HasSub = {subscription: Subscription};
@@ -30,6 +33,12 @@ type OnDemandBudgetUpdate = Partial<Record<OnDemandCategory, number>> & {
   previous_total_budget: number;
   strategy: OnDemandBudgetStrategy;
   total_budget: number;
+};
+
+type SeerCreditsNoticeEvent = {
+  denial_reason: SeerCreditDenialReason | null;
+  escalation: SeerOutOfCreditsEscalation;
+  reason: SeerOutOfCreditsReason;
 };
 
 export type ProductUnavailableUpsellAlert = {
@@ -124,6 +133,13 @@ type GetsentryEventParameters = {
   'product_unavailable_upsell_alert.viewed': ProductUnavailableUpsellAlert;
   'product_unavailable_upsell_alert_button.clicked': ProductUnavailableUpsellAlert;
   'quota_alert.clicked_snooze': QuotaAlert;
+  'seer_credits.auto_reload_saved': {
+    change: 'turned_on' | 'turned_off' | 'updated';
+    enabled: boolean;
+    result: 'success' | 'error';
+    source?: string;
+  };
+  'seer_credits.notice_viewed': SeerCreditsNoticeEvent;
   'spend_allocations.open_form': {create_or_edit: string} & HasSub;
   'spend_allocations.submit': {create_or_edit: string} & HasSub;
   'subscription_page.download_reports.clicked': {
@@ -216,6 +232,8 @@ const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'intercom_link.clicked': 'Intercom Link Clicked',
   'intercom_link.viewed': 'Intercom Link Viewed',
   'learn_more_link.clicked': 'Learn More Link Clicked',
+  'seer_credits.auto_reload_saved': 'Seer Credits: Auto-reload Saved',
+  'seer_credits.notice_viewed': 'Seer Credits: Notice Viewed',
   'spend_allocations.open_form': 'Spend Allocations: Form Opened',
   'spend_allocations.submit': 'Spend Allocations: Form Submitted',
   'data_consent_modal.learn_more': 'Data Consent Modal: Learn More',

@@ -110,6 +110,12 @@ describe('ReplayDetails', () => {
       url: `/projects/org-slug/${ProjectFixture().slug}/replays/test-replay-id/viewed-by/`,
       body: {data: {viewed_by: []}},
     });
+    for (const replayId of ['test-replay-id', 'other-replay-id']) {
+      MockApiClient.addMockResponse({
+        url: `/projects/org-slug/undefined/replays/${replayId}/summarize/`,
+        body: {},
+      });
+    }
   });
 
   afterEach(() => {

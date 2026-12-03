@@ -15,7 +15,6 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
-import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   toChatPromptMetadata,
@@ -108,6 +107,14 @@ function normalizeBlocks(blocks: Block[] | undefined): Block[] {
   });
 }
 
+/**
+ * Whether Seer turned an answer away because it isn't waiting on that input any more, which
+ * happens when another answer to it got there first.
+ */
+function isInputNotPendingError(error: RequestError) {
+  return error.status === 409 && error.responseJSON?.code === 'input_not_pending';
+}
+
 export const useSeerExplorer = () => {
   const queryClient = useQueryClient();
   const organization = useOrganization({allowNull: true});
@@ -115,37 +122,15 @@ export const useSeerExplorer = () => {
   const capturePageContext = usePageContextCapture();
   const {getPageReferrer} = usePageReferrer();
   const timezone = useTimezone();
-  type CodeModeValue = 'off' | 'only';
-  const [overrideCodeModeEnable, setOverrideCodeModeEnable] =
-    useLocalStorageState<CodeModeValue>(
-      'seer-explorer.override.code-mode',
-      (storedValue?: unknown): CodeModeValue => {
-        if (storedValue === 'off' || storedValue === 'only') {
-          return storedValue;
-        }
-        // Migrate the legacy boolean
-        if (storedValue === false) {
-          return 'off';
-        }
-        // Everything else, including the retired 'on' and its legacy `true`, gets the server's own
-        // default for a flagged org. This value is sent on every request, so it is not really an
-        // override until someone picks one.
-        return 'only';
-      }
-    );
-  const [overrideBashModeEnabled, setOverrideBashModeEnabled] = useLocalStorageState(
-    'seer-explorer.override.bash-mode',
-    false
-  );
 
   const {runId, chatStates, chatPrompt: pendingChatPrompt} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
   const [lastSentMessage, setLastSentMessage] = useState<{
     /** The "Ask Seer" question this message answers, if any. */
     chatPrompt: ChatPrompt | null;
-    insertIndex: number;
+    insertIndex: number | undefined;
+    knownBlockIds: Set<string>;
     loadingPlaceholderContent: string;
-    prevInsertIndexBlockId: string | undefined;
     query: string;
     /** Identifies the send, so a failed request only clears its own optimistic blocks. */
     requestId: string;
@@ -259,16 +244,16 @@ export const useSeerExplorer = () => {
     RequestError,
     {
       chatPrompt: ChatPrompt | null;
-      insertIndex: number;
+      insertIndex: number | undefined;
       orgSlug: string;
-      overrideBashModeEnabled: boolean;
-      overrideCodeModeEnable: 'off' | 'only';
       pageLocation: LLMContextLocation | undefined;
       pageName: string;
       /** The pending prompt this send took from chat state, put back if it fails. */
       pendingChatPrompt: ChatPrompt | null;
       query: string;
       requestId: string;
+      retryBlockId: string | undefined;
+      retryInputRevision: number | null | undefined;
       runId: SeerExplorerRunId | null;
       screenshot: string | undefined;
       sentAt: string[];
@@ -288,12 +273,12 @@ export const useSeerExplorer = () => {
         data: {
           query: params.query,
           insert_index: params.insertIndex,
+          retry_block_id: params.retryBlockId,
+          retry_input_revision: params.retryInputRevision,
           on_page_context: params.screenshot,
           page_name: params.pageName,
           page_location: params.pageLocation,
           sent_at: params.sentAt,
-          override_bash_mode_enabled: params.overrideBashModeEnabled,
-          override_code_mode_enable: params.overrideCodeModeEnable,
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
         },
@@ -327,6 +312,15 @@ export const useSeerExplorer = () => {
       // Keep the existing conversation: roll back the optimistic status and drop the
       // optimistic user/loading blocks. The UI surfaces the failure and restores the draft.
       restoreSessionData(params.orgSlug, params.runId, context);
+      if (error.status === 409) {
+        queryClient.invalidateQueries({
+          queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
+        });
+        if (params.retryBlockId) {
+          toast.error(t("This message can't be retried. Check the latest messages."));
+          return;
+        }
+      }
       if (isCurrentRun(params.runId)) {
         const denialReason = error.responseJSON?.denialReason;
         setRequestError({
@@ -385,8 +379,20 @@ export const useSeerExplorer = () => {
         queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
       });
     },
-    onError: (_e, params, context) => {
+    onError: (error, params, context) => {
       if (!isLatestRequest(params)) {
+        return;
+      }
+      if (isInputNotPendingError(error)) {
+        // Another answer (say, from a second tab) got there first, so the run has moved on. Show
+        // where it is now instead of asking again, and drop the alert from any earlier failed
+        // answer, since that failure no longer applies.
+        if (isCurrentRun(params.runId)) {
+          setRequestError(null);
+        }
+        queryClient.invalidateQueries({
+          queryKey: makeSeerExplorerQueryKey(params.orgSlug, params.runId),
+        });
         return;
       }
       // Keep the existing conversation and pending input so the user can answer again.
@@ -491,7 +497,7 @@ export const useSeerExplorer = () => {
   const sendMessage = useCallback(
     (
       query: string,
-      explicitInsertIndex?: number,
+      retry?: {blockId: string; insertIndex: number; inputRevision?: number | null},
       explicitRunId?: SeerExplorerRunId | null,
       explicitChatPrompt?: ChatPrompt | null
     ) => {
@@ -537,12 +543,7 @@ export const useSeerExplorer = () => {
         });
       }
 
-      // Calculate new insert index
       const blocks = apiData?.session?.blocks || [];
-      const newInsertIndex =
-        explicitInsertIndex === undefined
-          ? blocks.length
-          : Math.min(Math.max(explicitInsertIndex, 0), blocks.length);
 
       // Pick a random placeholder for the next loading block, so it's deterministic per user message
       const texts = getOptimisticAssistantTexts();
@@ -554,8 +555,8 @@ export const useSeerExplorer = () => {
         requestId,
         query,
         chatPrompt,
-        insertIndex: newInsertIndex,
-        prevInsertIndexBlockId: blocks[newInsertIndex]?.id,
+        insertIndex: effectiveRunId === null ? 0 : retry?.insertIndex,
+        knownBlockIds: new Set(blocks.map(block => block.id)),
         loadingPlaceholderContent: placeholderContent,
         sentAt: new Date().toISOString(),
       });
@@ -566,7 +567,9 @@ export const useSeerExplorer = () => {
         chatPrompt,
         pendingChatPrompt: usesPendingChatPrompt ? pendingChatPrompt : null,
         requestId,
-        insertIndex: newInsertIndex,
+        insertIndex: retry?.insertIndex,
+        retryBlockId: retry?.blockId,
+        retryInputRevision: retry?.inputRevision,
         runId: effectiveRunId,
         orgSlug,
         pageName,
@@ -584,8 +587,6 @@ export const useSeerExplorer = () => {
           moment().utc().format(),
         ],
         screenshot,
-        overrideBashModeEnabled,
-        overrideCodeModeEnable,
       });
     },
     [
@@ -596,8 +597,6 @@ export const useSeerExplorer = () => {
       dispatch,
       getPageReferrer,
       organization,
-      overrideBashModeEnabled,
-      overrideCodeModeEnable,
       pendingChatPrompt,
       sendMessageMutate,
       setLastSentMessage,
@@ -623,7 +622,13 @@ export const useSeerExplorer = () => {
       }
       userInputMutate(
         {inputId, responseData, orgSlug, runId, requestId: uniqueId()},
-        {onError: () => options?.onError?.()}
+        {
+          onError: error => {
+            if (!isInputNotPendingError(error)) {
+              options?.onError?.();
+            }
+          },
+        }
       );
     },
     [orgSlug, runId, userInputMutate]
@@ -646,7 +651,7 @@ export const useSeerExplorer = () => {
       ) {
         toast.error(
           isOutOfCreditsPRState(currentState)
-            ? getRefusedPRMessage(currentState, null)
+            ? getRefusedPRMessage(currentState, currentState.credit_denial_reason)
             : (currentState.pr_creation_error ?? 'Failed to create PR')
         );
       }
@@ -698,30 +703,35 @@ export const useSeerExplorer = () => {
       insertIndex,
       query: userQuery,
       chatPrompt,
-      prevInsertIndexBlockId,
+      knownBlockIds,
       loadingPlaceholderContent,
       sentAt,
     } = lastSentMessage;
 
     // Hydrated state - don't apply optimistic blocks once the server has persisted
     // the last user query and at least one assistant response.
-    const blockAtInsert = serverBlocks[insertIndex];
-    const serverHasUserBlock =
-      blockAtInsert?.message.role === 'user' &&
-      blockAtInsert.message.content === userQuery &&
-      blockAtInsert.id !== prevInsertIndexBlockId; // block ID has changed (should be unique for each query)
+    const savedIndex = serverBlocks.findLastIndex(
+      b =>
+        b.message.role === 'user' &&
+        b.message.content === userQuery.trim() &&
+        !knownBlockIds.has(b.id)
+    );
+    const serverHasResponse =
+      savedIndex !== -1 &&
+      serverBlocks
+        .slice(savedIndex + 1)
+        .some(b => b.message.role === 'assistant' || b.message.role === 'tool_use');
 
-    const serverHasResponse = serverBlocks
-      .slice(insertIndex + 1)
-      .some(b => b.message.role === 'assistant' || b.message.role === 'tool_use');
-
-    if (serverHasUserBlock && serverHasResponse) {
+    if (serverHasResponse) {
       return rawSessionData;
     }
 
-    // Apply optimistic blocks with insertIndex truncation
+    const optimisticIndex =
+      savedIndex === -1 ? (insertIndex ?? serverBlocks.length) : savedIndex;
+
+    // Apply optimistic blocks with optimisticIndex truncation
     const optimisticUserBlock: Block = {
-      id: `user-${insertIndex}-optimistic`,
+      id: `user-${optimisticIndex}-optimistic`,
       message: {
         role: 'user',
         content: userQuery,
@@ -732,16 +742,14 @@ export const useSeerExplorer = () => {
     };
 
     const optimisticThinkingBlock: Block = {
-      id: `loading-${insertIndex + 1}-optimistic`,
+      id: `loading-${optimisticIndex + 1}-optimistic`,
       message: {role: 'assistant', content: loadingPlaceholderContent},
       timestamp: sentAt,
       loading: true,
     };
 
-    // insertIndex should be in-bounds but clamp it here just in case.
-    const validInsertIndex = Math.min(Math.max(insertIndex, 0), serverBlocks.length);
     const visibleBlocks = [
-      ...serverBlocks.slice(0, validInsertIndex),
+      ...serverBlocks.slice(0, optimisticIndex).filter(b => !b.loading),
       optimisticUserBlock,
       optimisticThinkingBlock,
     ];
@@ -776,9 +784,5 @@ export const useSeerExplorer = () => {
     interruptRun,
     hasSentInterrupt,
     respondToUserInput,
-    overrideBashModeEnabled,
-    setOverrideBashModeEnabled,
-    overrideCodeModeEnable,
-    setOverrideCodeModeEnable,
   };
 };
