@@ -265,7 +265,7 @@ function getPrompt({
       return {
         title: t("Source control is connected. Getting this organization's repos."),
         variant: 'muted',
-        body: null,
+        body: t('This usually takes a few seconds.'),
         actions: [],
       };
     }

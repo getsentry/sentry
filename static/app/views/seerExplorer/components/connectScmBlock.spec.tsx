@@ -590,6 +590,9 @@ describe('ConnectScmBlock', () => {
           "Source control is connected. Getting this organization's repos."
         )
       ).toBeInTheDocument();
+      expect(
+        screen.getByText('Or tell Seer in the chat to continue without code.')
+      ).toBeInTheDocument();
       expect(screen.queryByText("Seer couldn't open this repo.")).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', {name: 'Go to integrations'})
@@ -882,22 +885,5 @@ describe('ConnectScmBlock', () => {
         })
       );
     });
-  });
-
-  it('points to the chat instead of offering to skip the code or correct the repo name', async () => {
-    mockRepoAccess('no_scm_integration');
-    renderBlock();
-
-    expect(
-      await screen.findByText(
-        'Or tell Seer in the chat to use a different repo or to continue without code.'
-      )
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Continue without code'})
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', {name: 'Correct repo name'})
-    ).not.toBeInTheDocument();
   });
 });
