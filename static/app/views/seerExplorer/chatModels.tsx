@@ -39,6 +39,15 @@ export const CHAT_MODELS: readonly ChatModel[] = [
   {alias: 'haiku-5.5', label: 'Haiku 5.5', efforts: ALL_EFFORTS, defaultEffort: 'medium'},
 ];
 
+/**
+ * What chats and Slack conversations run on until the organization sets its own default.
+ * The backend falls back to the same selection.
+ */
+export const DEFAULT_CHAT_MODEL_SELECTION: ChatModelSelection = {
+  model: 'sonnet-5.5',
+  reasoning_effort: 'medium',
+};
+
 export function getChatModel(alias: string): ChatModel | undefined {
   return CHAT_MODELS.find(model => model.alias === alias);
 }
@@ -60,13 +69,24 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
   }
 }
 
+const CHAT_MODEL_SELECTION_URL =
+  '/organizations/$organizationIdOrSlug/seer/chat-model-selection/';
+
 const chatModelSelectionApiOptions = (orgSlug: string) =>
   apiOptions.as<{model_selection: ChatModelSelection}>()(
-    '/organizations/$organizationIdOrSlug/seer/chat-model-selection/',
-    // The server's value only changes when this tab sends a message, and the pick made
-    // here takes over from then on.
+    CHAT_MODEL_SELECTION_URL,
+    // The server's value changes when this tab sends a message, and the pick made here
+    // takes over from then on, or when the organization changes its default, which
+    // invalidates this query.
     {path: {organizationIdOrSlug: orgSlug}, staleTime: Infinity}
   );
+
+/** Matches the query for the selection a new chat starts on. */
+export function chatModelSelectionQueryFilter(orgSlug: string) {
+  return apiOptions.queryFilter(CHAT_MODEL_SELECTION_URL, {
+    path: {organizationIdOrSlug: orgSlug},
+  });
+}
 
 interface ChatModelSelectionState {
   /** Undefined until the user's last pick loads. */
@@ -76,8 +96,8 @@ interface ChatModelSelectionState {
 
 /**
  * The model and effort the chat sends with each message, for organizations on token
- * billing. It starts on the user's last pick in the organization, else the default, and
- * a change applies from the next message. Null for other organizations, which keep
+ * billing. It starts on the user's last pick in the organization, else the
+ * organization's default, and a change applies from the next message. Null for other organizations, which keep
  * Seer's default model.
  */
 export function useChatModelSelection(): ChatModelSelectionState | null {

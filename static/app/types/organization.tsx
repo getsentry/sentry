@@ -103,6 +103,11 @@ export interface Organization extends OrganizationSummary {
     | 'high'
     | 'always'
     | null;
+  /**
+   * The Seer chat model and reasoning effort that Slack conversations, and chats by users
+   * who haven't picked one, run on. Only token-billed organizations can set it.
+   */
+  defaultSeerChatModelSelection?: {model: string; reasoning_effort: string};
   defaultSeerScannerAutomation?: boolean;
   desiredSampleRate?: number | null;
   enableSeerCoding?: boolean;
