@@ -19,6 +19,7 @@ import {
 
 import {PictureInPictureProvider} from '@sentry/scraps/pictureInPicture';
 
+import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import {registerOverride} from 'sentry/overrideRegistry';
@@ -94,6 +95,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
+  chatModelSelection: null,
 };
 
 describe('SeerExplorerContent', () => {
@@ -1130,6 +1132,77 @@ describe('SeerExplorerContent', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(sendMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Model picker', () => {
+    const chatModelSelection = {
+      selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      setSelection: jest.fn(),
+    };
+
+    it('shows the picked model when the organization can pick one', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, chatModelSelection});
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      expect(
+        await screen.findByRole('button', {name: 'Model: Sonnet 5.5, effort: Medium'})
+      ).toBeInTheDocument();
+    });
+
+    it('hides the picker for organizations that cannot pick a model', async () => {
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await getSeerExplorerInput();
+      expect(screen.queryByRole('button', {name: /^Model:/})).not.toBeInTheDocument();
+    });
+
+    it('hides the picker when replying to an Autofix run', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          chatModelSelection,
+          featureId: SINGLE_RUN_FEATURE_ID,
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await getSeerExplorerInput();
+      expect(screen.queryByRole('button', {name: /^Model:/})).not.toBeInTheDocument();
     });
   });
 
@@ -2704,6 +2777,10 @@ describe('SeerExplorerContent', () => {
     it('sends a reply to an Autofix single run even when a new chat is unaffordable', async () => {
       jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockRestore();
       mockCreditCheck(false);
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/chat-model-selection/`,
+        body: {model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'}},
+      });
       const runId = 42;
       const url = `/organizations/${creditsOrganization.slug}/seer/explorer-chat/${runId}/`;
       MockApiClient.addMockResponse({

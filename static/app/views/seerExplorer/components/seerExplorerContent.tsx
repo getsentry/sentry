@@ -76,6 +76,7 @@ import {ChatPromptMessage} from './chat/chatPrompt';
 import {groupTranscript, ResponseGroup} from './chat/responseGroup';
 import {findLatestTodos} from './chat/toolUse';
 import {BlockComponent} from './chat';
+import {ChatModelPicker} from './chatModelPicker';
 import {ComposerAlertSlot, getComposerAlert} from './composerAlertSlot';
 import {EmptyState, getSuggestionsExitDelay} from './emptyState';
 import {useExplorerMenu} from './explorerMenu';
@@ -224,6 +225,7 @@ export function SeerExplorerContent({
     respondToUserInput,
     interruptRun,
     hasSentInterrupt,
+    chatModelSelection,
   } = useSeerExplorer();
 
   // Persist the input draft per-run so drawer closes / run switches
@@ -967,9 +969,18 @@ export function SeerExplorerContent({
           inputValue={inputValue}
           canSendMessage={canSendMessage}
           toolbarItems={
-            <SeerCreditUsageMeter
-              hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
-            />
+            <Fragment>
+              {/* Autofix replies run on Autofix's own model, so they get no picker. */}
+              {chatModelSelection?.selection && featureId !== SINGLE_RUN_FEATURE_ID ? (
+                <ChatModelPicker
+                  selection={chatModelSelection.selection}
+                  onChange={chatModelSelection.setSelection}
+                />
+              ) : null}
+              <SeerCreditUsageMeter
+                hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
+              />
+            </Fragment>
           }
           leadingToolbarItems={
             <Flex align="center">

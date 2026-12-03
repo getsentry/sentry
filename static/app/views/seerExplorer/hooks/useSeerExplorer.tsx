@@ -17,6 +17,10 @@ import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
+  useChatModelSelection,
+  type ChatModelSelection,
+} from 'sentry/views/seerExplorer/chatModels';
+import {
   toChatPromptMetadata,
   type ChatPrompt,
 } from 'sentry/views/seerExplorer/chatPrompt';
@@ -122,6 +126,7 @@ export const useSeerExplorer = () => {
   const capturePageContext = usePageContextCapture();
   const {getPageReferrer} = usePageReferrer();
   const timezone = useTimezone();
+  const chatModelSelection = useChatModelSelection();
 
   const {runId, chatStates, chatPrompt: pendingChatPrompt} = useSeerExplorerChatState();
   const dispatch = useSeerExplorerChatDispatch();
@@ -245,6 +250,7 @@ export const useSeerExplorer = () => {
     {
       chatPrompt: ChatPrompt | null;
       insertIndex: number | undefined;
+      modelSelection: ChatModelSelection | undefined;
       orgSlug: string;
       pageLocation: LLMContextLocation | undefined;
       pageName: string;
@@ -281,6 +287,7 @@ export const useSeerExplorer = () => {
           sent_at: params.sentAt,
           chat_prompt: params.chatPrompt?.text,
           chat_prompt_context: params.chatPrompt?.context,
+          model_selection: params.modelSelection,
         },
       });
     },
@@ -571,6 +578,7 @@ export const useSeerExplorer = () => {
         retryBlockId: retry?.blockId,
         retryInputRevision: retry?.inputRevision,
         runId: effectiveRunId,
+        modelSelection: chatModelSelection?.selection,
         orgSlug,
         pageName,
         pageLocation: snapshot?.location,
@@ -594,6 +602,7 @@ export const useSeerExplorer = () => {
       runId,
       apiData,
       capturePageContext,
+      chatModelSelection?.selection,
       dispatch,
       getPageReferrer,
       organization,
@@ -784,5 +793,7 @@ export const useSeerExplorer = () => {
     interruptRun,
     hasSentInterrupt,
     respondToUserInput,
+    /** The model and effort sent with each message. Null without token billing. */
+    chatModelSelection,
   };
 };

@@ -2247,5 +2247,122 @@ describe('useSeerExplorer', () => {
     });
   });
 
+  describe('model selection', () => {
+    const runId = 'run-with-model';
+    const sessionBody = {
+      session: {
+        blocks: [
+          {
+            id: 'user-1',
+            message: {role: 'user', content: 'First question'},
+            timestamp: '2024-01-01T00:00:00Z',
+            loading: false,
+          },
+        ],
+        status: 'completed',
+      },
+    };
+
+    it('sends the picked model with each message and switches it mid-chat', async () => {
+      const tokenBilledOrg = OrganizationFixture({
+        features: ['seer-explorer', 'token-billed-seer-enabled'],
+        hideAiFeatures: false,
+        openMembership: true,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/chat-model-selection/`,
+        body: {model_selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'}},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: sessionBody,
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${tokenBilledOrg.slug}/seer/explorer-chat/${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization: tokenBilledOrg,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'sonnet-5.5',
+          reasoning_effort: 'medium',
+        });
+      });
+      await waitFor(() => {
+        expect(result.current.sessionData?.blocks).toHaveLength(1);
+      });
+
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toEqual({
+        model: 'sonnet-5.5',
+        reasoning_effort: 'medium',
+      });
+
+      act(() => {
+        result.current.chatModelSelection?.setSelection({
+          model: 'opus-5.5',
+          reasoning_effort: 'high',
+        });
+      });
+      act(() => {
+        result.current.sendMessage('Third question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(2);
+      });
+      expect(postMock.mock.calls[1][1].data.model_selection).toEqual({
+        model: 'opus-5.5',
+        reasoning_effort: 'high',
+      });
+    });
+
+    it('sends no model for organizations without token billing', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: sessionBody,
+      });
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'POST',
+        body: {run_id: runId},
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      expect(result.current.chatModelSelection).toBeNull();
+
+      act(() => {
+        result.current.switchToRun(runId);
+      });
+      await waitFor(() => {
+        expect(result.current.sessionData?.blocks).toHaveLength(1);
+      });
+      act(() => {
+        result.current.sendMessage('Second question');
+      });
+      await waitFor(() => {
+        expect(postMock).toHaveBeenCalledTimes(1);
+      });
+      expect(postMock.mock.calls[0][1].data.model_selection).toBeUndefined();
+    });
+  });
+
   describe('timeout logic', () => {});
 });
