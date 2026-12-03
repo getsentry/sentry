@@ -35,6 +35,11 @@ interface IssueStackTraceBaseProps {
   groupingCurrentLevel?: Group['metadata']['current_level'];
   /** Use a local initial section state instead of saved collapse preferences. */
   initialCollapse?: boolean;
+  /**
+   * Public shared issue page. Renders only from event data, without frame
+   * actions, banners, or anything else that needs an authenticated request.
+   */
+  isShared?: boolean;
   projectSlug?: Project['slug'];
 }
 
@@ -53,7 +58,7 @@ interface StandaloneStackTraceProps extends IssueStackTraceBaseProps {
 type IssueStackTraceProps = ExceptionStackTraceProps | StandaloneStackTraceProps;
 
 export function IssueStackTrace(props: IssueStackTraceProps) {
-  const {event, group, projectSlug, initialCollapse} = props;
+  const {event, group, projectSlug, initialCollapse, isShared} = props;
   const groupingCurrentLevel =
     props.groupingCurrentLevel ?? group?.metadata.current_level;
   const organization = useOrganization();
@@ -122,6 +127,7 @@ export function IssueStackTrace(props: IssueStackTraceProps) {
         projectSlug={projectSlug}
         isStandalone={isStandalone}
         isNative={isNative}
+        isShared={isShared}
       />
     </StackTraceDisplayOptionsProvider>
   );
@@ -135,6 +141,7 @@ function IssueStackTraceContent({
   projectSlug,
   isStandalone,
   isNative,
+  isShared,
   groupingCurrentLevel,
 }: IssueStackTraceBaseProps & {
   isNative: boolean;
@@ -200,6 +207,7 @@ function IssueStackTraceContent({
             groupingCurrentLevel={groupingCurrentLevel}
             event={event}
             hasScmSourceContext={hasScmSourceContext}
+            isShared={isShared}
             isStandalone={isStandalone}
             values={values}
           />

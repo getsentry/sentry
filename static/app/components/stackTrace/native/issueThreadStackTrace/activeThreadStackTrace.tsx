@@ -27,6 +27,7 @@ export function ActiveThreadStackTrace() {
     event,
     groupingCurrentLevel,
     hasScmSourceContext,
+    isShared,
     projectSlug,
   } = useIssueThreadStackTraceContext();
   const {
@@ -45,6 +46,7 @@ export function ActiveThreadStackTrace() {
     !!exception &&
     !!stacktrace &&
     isNativeStackTrace &&
+    !!projectSlug &&
     supportsAppleCrashReport(event.platform);
 
   if (exception?.values.length && !showAppleCrashReport) {
@@ -58,6 +60,7 @@ export function ActiveThreadStackTrace() {
         event={event}
         groupingCurrentLevel={groupingCurrentLevel}
         hasScmSourceContext={hasScmSourceContext}
+        isShared={isShared}
       />
     );
   }
@@ -73,7 +76,7 @@ export function ActiveThreadStackTrace() {
   return (
     <Stack gap="lg">
       <ExceptionDetails exception={activeException} />
-      {activeException?.stacktrace ? (
+      {activeException?.stacktrace && !isShared ? (
         <ErrorBoundary customComponent={null}>
           <StacktraceBanners event={event} stacktrace={activeException.stacktrace} />
         </ErrorBoundary>
@@ -93,6 +96,7 @@ export function ActiveThreadStackTrace() {
           minifiedStacktrace={minifiedStacktrace}
           groupingCurrentLevel={groupingCurrentLevel}
           hasScmSourceContext={hasScmSourceContext}
+          isShared={isShared}
           meta={stacktraceMeta}
         />
       )}
@@ -103,7 +107,7 @@ export function ActiveThreadStackTrace() {
 export function IssueThreadStackTraceSuspectCommits() {
   const {event, group, projectSlug} = useIssueThreadStackTraceContext();
 
-  if (!group) {
+  if (!group || !projectSlug) {
     return null;
   }
 

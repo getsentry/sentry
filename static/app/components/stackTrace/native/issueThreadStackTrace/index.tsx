@@ -20,11 +20,15 @@ import {ThreadSummary} from './threadSummary';
 type Props = {
   data: EntryThreads['data'];
   event: Event;
-  group: Group | undefined;
-  groupingCurrentLevel: Group['metadata']['current_level'];
-  projectSlug: Project['slug'];
+  group?: Group;
   /** Use a local initial section state instead of saved collapse preferences. */
   initialCollapse?: boolean;
+  /**
+   * Public shared issue page. Renders only from event data, without frame
+   * actions, banners, or anything else that needs an authenticated request.
+   */
+  isShared?: boolean;
+  projectSlug?: Project['slug'];
 };
 
 export function IssueThreadStackTrace({
@@ -32,8 +36,8 @@ export function IssueThreadStackTrace({
   data,
   event,
   projectSlug,
-  groupingCurrentLevel,
   group,
+  isShared = false,
 }: Props) {
   const threads = useMemo(
     () => (data.values ?? []).toSorted((a, b) => Number(b.crashed) - Number(a.crashed)),
@@ -46,7 +50,7 @@ export function IssueThreadStackTrace({
       key={event.id}
       event={event}
       group={group}
-      groupingCurrentLevel={groupingCurrentLevel}
+      isShared={isShared}
       projectSlug={projectSlug}
       threads={threads}
     >

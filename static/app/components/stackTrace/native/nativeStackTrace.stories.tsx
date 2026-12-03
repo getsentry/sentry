@@ -169,8 +169,6 @@ export default Storybook.story('Native StackTrace', story => {
       <IssueThreadStackTrace
         event={event}
         data={{values: threads}}
-        group={undefined}
-        groupingCurrentLevel={0}
         projectSlug="project-slug"
       />
     );
@@ -222,8 +220,6 @@ export default Storybook.story('Native StackTrace', story => {
               <IssueThreadStackTrace
                 event={event}
                 data={{values: threads}}
-                group={undefined}
-                groupingCurrentLevel={0}
                 projectSlug="project-slug"
               />
             </Container>
