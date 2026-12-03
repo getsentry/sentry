@@ -121,6 +121,7 @@ BACKEND = {
     "ruby-rack",
     "ruby-rails",
     "rust",
+    "rust-actix",
     "rust-laravel",
 }
 
