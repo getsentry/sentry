@@ -1,2 +1,1 @@
-export {Grid} from '@sentry/scraps/layout';
-export type {GridProps} from '@sentry/scraps/layout';
+export {Grid, type GridProps} from '@sentry/scraps/layout';

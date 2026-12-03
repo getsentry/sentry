@@ -263,6 +263,6 @@ function uiItem(entry: Component) {
 export function shadcnUiFiles() {
   return COMPONENTS.map(entry => ({
     path: uiFilePath(entry),
-    content: `export {${entry.component}} from '${entry.from}';\nexport type {${entry.component}Props} from '${entry.from}';\n`,
+    content: `export {${entry.component}, type ${entry.component}Props} from '${entry.from}';\n`,
   }));
 }

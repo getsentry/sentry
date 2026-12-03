@@ -1,2 +1,1 @@
-export {Kbd} from '@sentry/scraps/hotkey/kbd';
-export type {KbdProps} from '@sentry/scraps/hotkey/kbd';
+export {Kbd, type KbdProps} from '@sentry/scraps/hotkey/kbd';

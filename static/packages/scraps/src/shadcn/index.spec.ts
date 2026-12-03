@@ -37,9 +37,9 @@ describe('generateShadcnRegistry', () => {
 
     // Run `pnpm --dir static/packages/scraps build:registry` to update them.
     for (const file of files) {
-      expect(readFileSync(path.join(__dirname, '../..', file.path), 'utf8')).toBe(
-        file.content
-      );
+      const committed = readFileSync(path.join(__dirname, '../..', file.path), 'utf8');
+
+      expect(withoutFormatting(committed)).toBe(withoutFormatting(file.content));
     }
     expect(readdirSync(path.join(__dirname, 'ui')).sort()).toEqual(
       [...files.map(file => path.basename(file.path)), ...handWritten].sort()
@@ -62,3 +62,8 @@ describe('generateShadcnRegistry', () => {
     }
   });
 });
+
+/** Ignores how oxfmt wraps an export that doesn't fit on one line. */
+function withoutFormatting(source: string) {
+  return source.replace(/,(?=\s*\})|\s+/g, '');
+}

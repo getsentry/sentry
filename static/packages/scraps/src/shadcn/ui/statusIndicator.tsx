@@ -1,2 +1,1 @@
-export {StatusIndicator} from '@sentry/scraps/statusIndicator';
-export type {StatusIndicatorProps} from '@sentry/scraps/statusIndicator';
+export {StatusIndicator, type StatusIndicatorProps} from '@sentry/scraps/statusIndicator';
