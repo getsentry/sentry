@@ -1358,8 +1358,7 @@ function SaveQueryButton({
         query: savedQuery,
         yAxis,
         widgetType: hasDatasetSelector(organization)
-          ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre...
-            SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
+          ? SAVED_QUERY_DATASET_TO_WIDGET_TYPE[
               getSavedQueryDataset(organization, location, savedQuery)
             ]
           : undefined,

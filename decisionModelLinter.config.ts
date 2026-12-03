@@ -234,6 +234,32 @@ const api = {
         },
       ],
     },
+    deletesInPut: {
+      threshold: 0.8,
+      prompt:
+        'Does a PUT handler delete the object its URL points at, with .delete(), a soft delete (setting a status like PENDING_DELETION or a date_deleted), or by scheduling a deletion, for example when the request clears every field? Setting a field to null or empty, deleting the rows of a related list the request replaces (i.e. the old ProjectTeam rows when the request sends the new list of teams), and code that never deletes do not count. ' +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            'An added line makes a PUT handler delete or soft-delete the object its URL points at. When diff says No diff available., this is the answer for any such problem.',
+          severity: 'warn',
+          report:
+            'PUT should update, not delete. This change makes it delete or soft-delete the object. Clearing a field is fine, but move the delete into a DELETE method.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            "The handler already deleted the object before this change: the delete line is not added in diff, or appears as both removed and added lines. It isn't reported, because removing the delete from PUT would break callers that rely on it. Never the answer when diff says No diff available.",
+        },
+        {
+          value: 'NONE',
+          description:
+            'The PUT handler only updates or clears fields, or only deletes rows of a related list the request replaces.',
+        },
+      ],
+    },
     makesExistingInputStricter: {
       threshold: 0.8,
       prompt:

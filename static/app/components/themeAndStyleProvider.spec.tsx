@@ -1,7 +1,20 @@
+import {useLayoutEffect} from 'react';
+import {useTheme} from '@emotion/react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {act, render} from 'sentry-test/reactTestingLibrary';
+import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {
+  darkAshTheme,
+  darkMidnightTheme,
+  darkTheme,
+  darkVariableTheme,
+  lightTheme,
+  lightVariableTheme,
+  type Theme,
+  useInvertedTheme,
+} from '@sentry/scraps/theme';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -10,8 +23,9 @@ import {loadThemeCss} from 'sentry/utils/loadThemeCss';
 
 import {ThemeAndStyleProvider} from './themeAndStyleProvider';
 
+// theme.css stays loading unless a test resolves it.
 jest.mock('sentry/utils/loadThemeCss', () => ({
-  loadThemeCss: jest.fn(() => Promise.resolve()),
+  loadThemeCss: jest.fn(() => new Promise(() => {})),
 }));
 
 function userWithTheme(theme: 'light' | 'dark' | 'system') {
@@ -20,6 +34,41 @@ function userWithTheme(theme: 'light' | 'dark' | 'system') {
 }
 
 const themeVariantsOrganization = OrganizationFixture({features: ['theme-variants']});
+
+let emotionTheme: Theme | undefined;
+
+function ThemeReader() {
+  const theme = useTheme();
+  useLayoutEffect(() => {
+    emotionTheme = theme;
+  });
+  return null;
+}
+
+/**
+ * The test renderer wraps everything in its own ThemeProvider, which Emotion merges
+ * with ours, so compare each field rather than the theme object.
+ */
+function expectEmotionTheme(theme: Theme) {
+  const mismatches = Object.entries(theme).filter(
+    ([key, value]) => emotionTheme?.[key as keyof Theme] !== value
+  );
+  expect(mismatches.map(([key]) => key)).toEqual([]);
+}
+
+let invertedTheme: Theme | undefined;
+
+function InvertedThemeReader() {
+  const theme = useInvertedTheme();
+  useLayoutEffect(() => {
+    invertedTheme = theme;
+  });
+  return null;
+}
+
+function themeColorMeta() {
+  return document.head.querySelector('meta[name="theme-color"]');
+}
 
 /**
  * The global style rules that set the body background, as the browser would match them.
@@ -40,6 +89,7 @@ describe('ThemeAndStyleProvider', () => {
   beforeEach(() => {
     OrganizationStore.reset();
     jest.mocked(loadThemeCss).mockClear();
+    emotionTheme = undefined;
   });
 
   afterEach(() => {
@@ -90,6 +140,60 @@ describe('ThemeAndStyleProvider', () => {
       expect(loadThemeCss).toHaveBeenCalled();
     });
 
+    it('passes the variable theme to Emotion once theme.css loads', async () => {
+      let resolveThemeCss!: () => void;
+      const themeCss = new Promise<void>(resolve => (resolveThemeCss = resolve));
+      jest.mocked(loadThemeCss).mockReturnValueOnce(themeCss);
+      ConfigStore.set('user', userWithTheme('dark'));
+      ConfigStore.set('theme', 'dark');
+
+      render(
+        <ThemeAndStyleProvider>
+          <ThemeReader />
+        </ThemeAndStyleProvider>
+      );
+      expectEmotionTheme(darkTheme);
+
+      resolveThemeCss();
+      await act(() => themeCss);
+      expectEmotionTheme(darkVariableTheme);
+    });
+
+    it('switches between variable themes with the color mode', async () => {
+      jest.mocked(loadThemeCss).mockResolvedValueOnce(undefined);
+      ConfigStore.set('user', userWithTheme('light'));
+      ConfigStore.set('theme', 'light');
+
+      render(
+        <ThemeAndStyleProvider>
+          <ThemeReader />
+        </ThemeAndStyleProvider>
+      );
+      await waitFor(() => expect(emotionTheme?.tokens).toBe(lightVariableTheme.tokens));
+      expectEmotionTheme(lightVariableTheme);
+
+      act(() => ConfigStore.set('theme', 'dark'));
+      expectEmotionTheme(darkVariableTheme);
+    });
+
+    it('keeps a literal theme-color with the variable theme', async () => {
+      jest.mocked(loadThemeCss).mockResolvedValueOnce(undefined);
+      ConfigStore.set('user', userWithTheme('dark'));
+      ConfigStore.set('theme', 'dark');
+
+      render(
+        <ThemeAndStyleProvider>
+          <ThemeReader />
+        </ThemeAndStyleProvider>
+      );
+      await waitFor(() => expect(emotionTheme?.tokens).toBe(darkVariableTheme.tokens));
+
+      expect(themeColorMeta()).toHaveAttribute(
+        'content',
+        darkTheme.tokens.background.primary
+      );
+    });
+
     it('defaults to system without a user', () => {
       // @ts-expect-error logged-out pages have no user
       ConfigStore.set('user', null);
@@ -101,6 +205,27 @@ describe('ThemeAndStyleProvider', () => {
   });
 
   describe('without theme-variants', () => {
+    it.each([
+      {colorMode: 'light' as const, theme: lightTheme},
+      {colorMode: 'dark' as const, theme: darkTheme},
+    ])('passes the literal $colorMode theme to Emotion', ({colorMode, theme}) => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: []}));
+      ConfigStore.set('user', userWithTheme(colorMode));
+      ConfigStore.set('theme', colorMode);
+
+      render(
+        <ThemeAndStyleProvider>
+          <ThemeReader />
+        </ThemeAndStyleProvider>
+      );
+
+      expectEmotionTheme(theme);
+      expect(themeColorMeta()).toHaveAttribute(
+        'content',
+        theme.tokens.background.primary
+      );
+    });
+
     it('does not set data-color-scheme', () => {
       OrganizationStore.onUpdate(OrganizationFixture({features: []}));
       ConfigStore.set('user', userWithTheme('dark'));
@@ -204,6 +329,83 @@ describe('ThemeAndStyleProvider', () => {
       render(<ThemeAndStyleProvider>content</ThemeAndStyleProvider>);
 
       expect(document.documentElement).not.toHaveAttribute('data-theme-dark');
+    });
+
+    it.each([
+      {themeVariantDark: 'ash' as const, literalTheme: darkAshTheme},
+      {themeVariantDark: 'midnight' as const, literalTheme: darkMidnightTheme},
+    ])(
+      'resolves $themeVariantDark literal colors from the variable theme',
+      async ({themeVariantDark, literalTheme}) => {
+        jest.mocked(loadThemeCss).mockResolvedValueOnce(undefined);
+        OrganizationStore.onUpdate(OrganizationFixture({features: ['theme-variants']}));
+        ConfigStore.set('user', userWithDarkTheme(themeVariantDark));
+        ConfigStore.set('theme', 'dark');
+
+        render(
+          <ThemeAndStyleProvider>
+            <ThemeReader />
+          </ThemeAndStyleProvider>
+        );
+        await waitFor(() => expect(emotionTheme?.tokens).toBe(darkVariableTheme.tokens));
+
+        expect(emotionTheme?.themeDark).toBe(themeVariantDark);
+        expect(themeColorMeta()).toHaveAttribute(
+          'content',
+          literalTheme.tokens.background.primary
+        );
+      }
+    );
+
+    it('inverts a light page to the saved dark variant', async () => {
+      jest.mocked(loadThemeCss).mockResolvedValueOnce(undefined);
+      OrganizationStore.onUpdate(OrganizationFixture({features: ['theme-variants']}));
+      ConfigStore.set('user', userWithDarkTheme('midnight'));
+      ConfigStore.set('theme', 'light');
+
+      render(
+        <ThemeAndStyleProvider>
+          <ThemeReader />
+          <InvertedThemeReader />
+        </ThemeAndStyleProvider>
+      );
+      await waitFor(() => expect(emotionTheme?.tokens).toBe(lightVariableTheme.tokens));
+
+      expect(emotionTheme?.themeDark).toBe('midnight');
+      expect(invertedTheme).toBe(darkMidnightTheme);
+      expect(themeColorMeta()).toHaveAttribute(
+        'content',
+        lightTheme.tokens.background.primary
+      );
+    });
+
+    it('keeps the literal dark theme with a saved variant without theme-variants', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: []}));
+      ConfigStore.set('user', userWithDarkTheme('midnight'));
+      ConfigStore.set('theme', 'dark');
+
+      render(
+        <ThemeAndStyleProvider>
+          <ThemeReader />
+        </ThemeAndStyleProvider>
+      );
+
+      expectEmotionTheme(darkTheme);
+      expect(emotionTheme?.themeDark).toBeUndefined();
+    });
+
+    it('inverts to the literal default dark theme without theme-variants', () => {
+      OrganizationStore.onUpdate(OrganizationFixture({features: []}));
+      ConfigStore.set('user', userWithDarkTheme('midnight'));
+      ConfigStore.set('theme', 'light');
+
+      render(
+        <ThemeAndStyleProvider>
+          <InvertedThemeReader />
+        </ThemeAndStyleProvider>
+      );
+
+      expect(invertedTheme).toBe(darkTheme);
     });
   });
 });

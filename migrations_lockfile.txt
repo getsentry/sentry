@@ -31,7 +31,7 @@ notebooks: 0008_notebook_workflow_launch
 
 notifications: 0019_require_inbox_event_idempotency_key
 
-preprod: 0031_add_artifact_expiry
+preprod: 0032_add_artifact_date_expires_index
 
 releases: 0004_cleanup_failed_safe_deletes
 
@@ -51,7 +51,7 @@ telemetry_classifiers: 0001_create_telemetry_classifier
 
 tempest: 0001_squashed_0003_use_encrypted_char_field
 
-timeseries_annotations: 0003_add_pinned
+timeseries_annotations: 0004_add_title
 
 uptime: 0056_encrypt_uptime_subscription_headers_body
 
