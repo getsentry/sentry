@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import assert_never
+from typing import Annotated, TypedDict, assert_never
 
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import serializers
@@ -19,6 +19,7 @@ from sentry.apidocs.constants import (
     RESPONSE_FORBIDDEN,
     RESPONSE_NOT_FOUND,
 )
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.response_types import (
     DetailResponse,
@@ -64,6 +65,12 @@ class PreprodArtifactApprovePermission(OrganizationPermission):
     }
 
 
+class PreprodArtifactApproveResponse(TypedDict):
+    detail: Annotated[
+        str, ApiDescription("`Approved` when the approval is created, or `Already approved`")
+    ]
+
+
 class PreprodArtifactApproveSerializer(serializers.Serializer[dict[str, str]]):
     feature_type = serializers.ChoiceField(
         choices=list(FEATURE_TYPE_MAP),
@@ -94,9 +101,11 @@ class PreprodArtifactApproveSerializer(serializers.Serializer[dict[str, str]]):
         request=PreprodArtifactApproveSerializer,
         responses={
             200: inline_sentry_response_serializer(
-                "PreprodArtifactAlreadyApproved", DetailResponse
+                "PreprodArtifactAlreadyApproved", PreprodArtifactApproveResponse
             ),
-            201: inline_sentry_response_serializer("PreprodArtifactApproved", DetailResponse),
+            201: inline_sentry_response_serializer(
+                "PreprodArtifactApproved", PreprodArtifactApproveResponse
+            ),
             400: RESPONSE_BAD_REQUEST,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
@@ -121,7 +130,11 @@ class OrganizationPreprodArtifactApproveEndpoint(OrganizationEndpoint):
 
     def post(
         self, request: Request, organization: Organization, artifact_id: str
-    ) -> Response[DetailResponse] | Response[ValidationErrorResponse]:
+    ) -> (
+        Response[PreprodArtifactApproveResponse]
+        | Response[DetailResponse]
+        | Response[ValidationErrorResponse]
+    ):
         serializer = PreprodArtifactApproveSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(as_validation_errors(serializer), status=400)
