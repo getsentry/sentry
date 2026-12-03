@@ -24,6 +24,7 @@ from sentry.ai_monitoring.utils import (
     get_conversation_url,
     get_time_range_error,
     serialize_conversation_project,
+    timestamp_to_float,
 )
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -64,7 +65,7 @@ type SpanKey = tuple[str, str]
 MAX_PARENT_REPAIR_DEPTH = 5
 MAX_MODEL_USAGE_ROWS = 100
 # One long-running trace can carry unrelated conversations, so cap both lookups.
-MAX_RELATED_TRACES = 100
+MAX_CONVERSATION_TRACES = 100
 MAX_RELATED_CONVERSATIONS = 20
 
 MODEL_USAGE_COLUMNS = [
@@ -254,12 +255,42 @@ class AIConversationStats(AIConversationAggregates):
     ]
 
 
+class AIConversationTrace(TypedDict):
+    traceId: Annotated[str, ApiDescription("ID of the trace")]
+    startTimestamp: Annotated[
+        int,
+        ApiDescription(
+            "When the trace's first AI span in the conversation started, as a Unix timestamp "
+            "in milliseconds"
+        ),
+    ]
+    endTimestamp: Annotated[
+        int,
+        ApiDescription(
+            "When the trace's last AI span in the conversation finished, as a Unix timestamp "
+            "in milliseconds"
+        ),
+    ]
+    errors: Annotated[
+        int,
+        ApiDescription(
+            "Number of the trace's AI spans in the conversation whose status isn't ok, "
+            "cancelled or unknown"
+        ),
+    ]
+
+
+class AIConversationTraces(TypedDict):
+    traces: list[AIConversationTrace]
+    hasMoreTraces: bool
+
+
 class AIConversationQueryResult(TypedDict):
     # GenericOffsetPaginator requires the paginated list under this key.
     data: list[SpanRow]
     stats: AIConversationStats | None
-    # Only set on the first page when related conversations are requested.
-    traceIds: list[str] | None
+    # Only set on the first page.
+    traces: AIConversationTraces | None
 
 
 class AIConversationDetailsResponse(TypedDict):
@@ -280,6 +311,24 @@ class AIConversationDetailsResponse(TypedDict):
     stats: Annotated[
         AIConversationStats | None,
         ApiDescription("Aggregate stats for the conversation. Only returned on the first page"),
+    ]
+    traces: NotRequired[
+        Annotated[
+            list[AIConversationTrace],
+            ApiDescription(
+                "Traces the conversation's spans belong to, in start-time order, with up to "
+                f"{MAX_CONVERSATION_TRACES} traces. Only returned on the first page"
+            ),
+        ]
+    ]
+    hasMoreTraces: NotRequired[
+        Annotated[
+            bool,
+            ApiDescription(
+                f"Whether the conversation spans more than {MAX_CONVERSATION_TRACES} traces. "
+                "Only returned on the first page"
+            ),
+        ]
     ]
     relatedConversationIds: NotRequired[
         Annotated[
@@ -417,15 +466,16 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         """Return spans recorded for one AI conversation in start-time order.
 
         Message, tool, and response attributes contain their recorded string values.
-        `stats.errors` counts AI spans whose status is not `ok`, `cancelled`, or `unknown`.
+        `stats.errors` counts AI spans whose status is not `ok`, `cancelled`, or `unknown`,
+        and `traces[].errors` counts them per trace, so the trace counts add up to it.
         `stats.errorToolNames` lists tools used by those spans.
         `stats.inputTokens` includes cache-read and cache-write tokens. In `stats.usageByModel`,
         `inputCost` includes cache-read and cache-write costs, and `outputCost` includes
         reasoning cost. These cost breakdowns are not added to `totalCost`.
-        Stats are returned on the first page only. Without an explicit range, Sentry widens
-        the search to the last 30 days. Ranges that reach further back, including a
-        `statsPeriod` longer than 30 days, return a 400. A missing conversation returns an
-        empty `spans` list.
+        Stats and traces are returned on the first page only. Without an explicit range,
+        Sentry widens the search to the last 30 days. Ranges that reach further back,
+        including a `statsPeriod` longer than 30 days, return a 400. A missing conversation
+        returns an empty `spans` list.
         """
         try:
             snuba_params = self.get_snuba_params(request, organization)
@@ -451,7 +501,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
 
             def data_fn(offset: int, limit: int) -> AIConversationQueryResult:
                 return self._fetch_spans_and_aggregates(
-                    resolved_params, conversation_id, offset, limit, include_related
+                    resolved_params, conversation_id, offset, limit
                 )
 
             def on_results(
@@ -478,11 +528,17 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     "spans": spans,
                     "stats": query_result["stats"],
                 }
-                trace_ids = query_result["traceIds"]
-                if trace_ids is not None:
-                    response["relatedConversationIds"] = self._fetch_related_conversation_ids(
-                        resolved_params, conversation_id, trace_ids, organization
-                    )
+                conversation_traces = query_result["traces"]
+                if conversation_traces is not None:
+                    response["traces"] = conversation_traces["traces"]
+                    response["hasMoreTraces"] = conversation_traces["hasMoreTraces"]
+                    if include_related:
+                        response["relatedConversationIds"] = self._fetch_related_conversation_ids(
+                            resolved_params,
+                            conversation_id,
+                            [trace["traceId"] for trace in conversation_traces["traces"]],
+                            organization,
+                        )
                 return response
 
             return self.paginate(
@@ -760,7 +816,8 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             span.set_attributes(
                 {
                     "ai_conversations.related.trace_count": len(trace_ids),
-                    "ai_conversations.related.traces_capped": len(trace_ids) >= MAX_RELATED_TRACES,
+                    "ai_conversations.related.traces_capped": len(trace_ids)
+                    >= MAX_CONVERSATION_TRACES,
                     "ai_conversations.related.window_days": snuba_params.date_range.total_seconds()
                     / 86400,
                 }
@@ -839,7 +896,6 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
         conversation_id: str,
         offset: int,
         limit: int,
-        include_related: bool = False,
     ) -> AIConversationQueryResult:
         query_string = _build_conversation_query(conversation_id)
         resolver = Spans.get_resolver(
@@ -883,17 +939,21 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     resolver=resolver,
                 )
             )
-        if offset == 0 and include_related:
-            # Runs alongside the page so the related lookup only adds one query.
             queries.append(
                 TableQuery(
                     name="traces",
                     query_string=query_string,
-                    selected_columns=["trace", "min(timestamp)"],
-                    orderby=["min(timestamp)", "trace"],
+                    selected_columns=[
+                        "trace",
+                        "min(precise.start_ts)",
+                        "max(precise.finish_ts)",
+                        "failure_count() as errors",
+                    ],
+                    orderby=["min(precise.start_ts)", "trace"],
                     offset=0,
-                    limit=MAX_RELATED_TRACES,
-                    referrer=Referrer.API_AI_CONVERSATION_DETAILS_RELATED.value,
+                    # One extra row tells whether there are more traces than returned.
+                    limit=MAX_CONVERSATION_TRACES + 1,
+                    referrer=Referrer.API_AI_CONVERSATION_DETAILS.value,
                     sampling_mode="HIGHEST_ACCURACY",
                     resolver=resolver,
                 )
@@ -906,10 +966,26 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             stats = _parse_grouped_stats(aggregate_result.get("data", []))
         spans = results["spans"].get("data", [])
         _move_meta_columns(spans)
-        trace_ids: list[str] | None = None
+        conversation_traces: AIConversationTraces | None = None
         if (trace_result := results.get("traces")) is not None:
-            trace_ids = [row["trace"] for row in trace_result.get("data", []) if row.get("trace")]
-        return {"data": spans, "stats": stats, "traceIds": trace_ids}
+            trace_rows = [row for row in trace_result.get("data", []) if row.get("trace")]
+            conversation_traces = {
+                "traces": [
+                    {
+                        "traceId": row["trace"],
+                        "startTimestamp": int(
+                            timestamp_to_float(row.get("min(precise.start_ts)")) * 1000
+                        ),
+                        "endTimestamp": int(
+                            timestamp_to_float(row.get("max(precise.finish_ts)")) * 1000
+                        ),
+                        "errors": int(row.get("errors") or 0),
+                    }
+                    for row in trace_rows[:MAX_CONVERSATION_TRACES]
+                ],
+                "hasMoreTraces": len(trace_rows) > MAX_CONVERSATION_TRACES,
+            }
+        return {"data": spans, "stats": stats, "traces": conversation_traces}
 
     @traces.trace
     def _conversation_exists(self, snuba_params: SnubaParams, conversation_id: str) -> bool:

@@ -49,6 +49,15 @@ class AIConversationExamples:
                         }
                     ],
                 },
+                "traces": [
+                    {
+                        "traceId": "4c79f60c11214eb38604f4ae0781bfb2",
+                        "startTimestamp": 1743465600000,
+                        "endTimestamp": 1743465601250,
+                        "errors": 0,
+                    }
+                ],
+                "hasMoreTraces": False,
                 "spans": [
                     {
                         "span_id": "a1b2c3d4e5f67890",

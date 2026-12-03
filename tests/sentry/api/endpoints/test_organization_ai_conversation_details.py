@@ -1572,10 +1572,12 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
         assert response.status_code == 200
         assert set(response.data) == {
             "conversationId",
+            "hasMoreTraces",
             "projects",
             "spans",
             "stats",
             "title",
+            "traces",
             "webUrl",
         }
         assert response.data["conversationId"] == conversation_id
@@ -1583,6 +1585,89 @@ class OrganizationAIConversationDetailsEndpointTest(BaseAIConversationsTestCase)
             {"id": self.project.id, "name": self.project.name, "slug": self.project.slug}
         ]
         assert len(response.data["spans"]) == 1
+
+    def test_returns_traces_on_first_page(self) -> None:
+        now = before_now(days=5).replace(microsecond=0)
+        conversation_id = uuid4().hex
+        first_trace_id = uuid4().hex
+        second_trace_id = uuid4().hex
+        # The second trace starts later, so it comes second even with more spans.
+        for offset_seconds, trace_id, status in [
+            (10, first_trace_id, "internal_error"),
+            (8, first_trace_id, "ok"),
+            (6, second_trace_id, "ok"),
+            (4, second_trace_id, "internal_error"),
+            (2, second_trace_id, "deadline_exceeded"),
+        ]:
+            self.store_ai_span(
+                conversation_id=conversation_id,
+                timestamp=now - timedelta(seconds=offset_seconds),
+                operation_type="ai_client",
+                status=status,
+                trace_id=trace_id,
+            )
+        query: dict[str, Any] = {
+            "project": [self.project.id],
+            "per_page": "2",
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+        }
+
+        response = self.do_request(conversation_id, query)
+
+        assert response.status_code == 200
+        start_ms = int((now - timedelta(seconds=10)).timestamp() * 1000)
+        # Spans last one second.
+        assert response.data["traces"] == [
+            {
+                "traceId": first_trace_id,
+                "startTimestamp": start_ms,
+                "endTimestamp": start_ms + 3_000,
+                "errors": 1,
+            },
+            {
+                "traceId": second_trace_id,
+                "startTimestamp": start_ms + 4_000,
+                "endTimestamp": start_ms + 9_000,
+                "errors": 2,
+            },
+        ]
+        assert response.data["hasMoreTraces"] is False
+        # The trace counts add up to the conversation's, whatever the page holds.
+        assert response.data["stats"]["errors"] == 3
+
+        links = parse_link_header(response.headers["Link"])
+        query["cursor"] = next(link["cursor"] for link in links.values() if link["rel"] == "next")
+        response = self.do_request(conversation_id, query)
+        assert "traces" not in response.data
+        assert "hasMoreTraces" not in response.data
+
+    def test_reports_more_traces_than_returned(self) -> None:
+        now = before_now(days=5).replace(microsecond=0)
+        conversation_id = uuid4().hex
+        trace_ids = [uuid4().hex for _ in range(3)]
+        for i, trace_id in enumerate(trace_ids):
+            self.store_ai_span(
+                conversation_id=conversation_id,
+                timestamp=now - timedelta(seconds=10 - i),
+                operation_type="ai_client",
+                trace_id=trace_id,
+            )
+        query = {
+            "project": [self.project.id],
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+        }
+
+        with patch(
+            "sentry.ai_monitoring.endpoints.organization_ai_conversation_details.MAX_CONVERSATION_TRACES",
+            2,
+        ):
+            response = self.do_request(conversation_id, query)
+
+        assert response.status_code == 200
+        assert [trace["traceId"] for trace in response.data["traces"]] == trace_ids[:2]
+        assert response.data["hasMoreTraces"] is True
 
     def test_returns_related_conversations_on_first_page(self) -> None:
         now = before_now(days=5).replace(microsecond=0)
