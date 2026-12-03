@@ -148,6 +148,7 @@ export interface UseOverlayProps
 interface UseOverlayResult {
   arrowProps: {placement: Placement; style: React.CSSProperties | undefined};
   isOpen: boolean;
+  isPositioned: boolean;
   overlayProps: ReturnType<typeof useOverlayTriggerAria>['overlayProps'] &
     ReturnType<typeof useOverlayAria>['overlayProps'] & {
       'data-overlay-root': '';
@@ -243,9 +244,10 @@ export function useOverlay({
     shouldApplyMinWidth,
   ]);
 
-  const {floatingStyles, middlewareData, placement, update} = useFloating({
+  const {floatingStyles, isPositioned, middlewareData, placement, update} = useFloating({
     elements: {reference: triggerElement, floating: overlayElement},
     middleware,
+    open: openState.isOpen,
     placement: initialPlacement,
     platform: overlayPlatform,
     strategy,
@@ -352,6 +354,7 @@ export function useOverlay({
 
   return {
     isOpen: openState.isOpen,
+    isPositioned,
     state: openState,
     update,
     triggerRef,
