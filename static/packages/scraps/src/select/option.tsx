@@ -119,10 +119,12 @@ export function SelectOption<TValue, TOption extends SelectValue<TValue>>({
 export function SelectSection({
   row,
   headingStyle,
+  onHeadingMouseDown,
   children,
 }: {
   children: React.ReactNode;
   headingStyle: CSSObject;
+  onHeadingMouseDown: React.MouseEventHandler<HTMLDivElement>;
   row: VirtualRow<unknown>;
 }) {
   const heading = row.node.rendered;
@@ -131,7 +133,7 @@ export function SelectSection({
     <SectionGroup {...itemProps}>
       <div {...row.props}>
         {heading && (
-          <div {...headingProps} css={headingStyle}>
+          <div {...headingProps} css={headingStyle} onMouseDown={onHeadingMouseDown}>
             {heading}
           </div>
         )}
