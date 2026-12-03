@@ -5,12 +5,14 @@ import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/con
 import {
   extractTraceMetricFromColumn,
   getTraceMetricAggregates,
-  resolveStoredTraceMetric,
 } from 'sentry/views/dashboards/widgetBuilder/utils/buildTraceMetricAggregate';
 import {hasMultipleMetricsSelected} from 'sentry/views/dashboards/widgetBuilder/utils/hasMultipleMetricsSelected';
 import type {TraceItemAttributeConfig} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
-import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
+import {
+  createTraceMetricFilter,
+  resolveStoredTraceMetric,
+} from 'sentry/views/explore/metrics/utils';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 
 export function useWidgetBuilderTraceItemConfig(): TraceItemAttributeConfig {

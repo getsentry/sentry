@@ -21,7 +21,10 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
-import {mapMetricUnitToFieldType} from 'sentry/views/explore/metrics/utils';
+import {
+  mapMetricUnitToFieldType,
+  resolveStoredTraceMetric,
+} from 'sentry/views/explore/metrics/utils';
 import {GenericWidgetEmptyStateWarning} from 'sentry/views/performance/landing/widgets/components/selectableList';
 
 import {
@@ -77,13 +80,16 @@ export function MetricsSamplesTable({
   });
 
   const metaWithValueUnit = useMemo<EventsMetaType>(() => {
-    const {fieldType, unit} = mapMetricUnitToFieldType(traceMetric?.unit);
+    // Samples of a virtual metric are the samples of its stored metric.
+    const {fieldType, unit} = mapMetricUnitToFieldType(
+      traceMetric && resolveStoredTraceMetric(traceMetric).unit
+    );
     return {
       ...meta,
       fields: {...meta.fields, [TraceMetricKnownFieldKey.METRIC_VALUE]: fieldType},
       units: {...meta.units, [TraceMetricKnownFieldKey.METRIC_VALUE]: unit ?? ''},
     };
-  }, [meta, traceMetric?.unit]);
+  }, [meta, traceMetric]);
 
   return (
     <SimpleTableGrid
