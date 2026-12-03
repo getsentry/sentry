@@ -201,7 +201,7 @@ _PERMISSION_RESOURCES = (
         "Session replays",
         ("replay:read", "replay:write"),
         access_descriptions={
-            "read": "View session replays, and record that you viewed them.",
+            "read": "View session replays.",
             "write": "Delete session replays.",
         },
     ),
