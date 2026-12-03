@@ -1,5 +1,6 @@
 import {Fragment, useMemo} from 'react';
 import styled from '@emotion/styled';
+import {useQueryState} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
 
@@ -173,10 +174,11 @@ export function TracePreviewFullTraceButton({
   source,
 }: TracePreviewProps) {
   const location = useLocation();
+  const [referrer] = useQueryState('referrer');
   const traceTarget = getTraceTargetFromEvent(
     event,
     organization,
-    {...location, query: {groupId: event.groupID, referrer: location.query.referrer}},
+    {...location, query: {groupId: event.groupID, referrer: referrer ?? undefined}},
     source === 'feedback'
       ? TraceViewSources.FEEDBACK_DETAILS
       : TraceViewSources.ISSUE_DETAILS

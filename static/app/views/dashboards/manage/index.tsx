@@ -44,6 +44,7 @@ import {
 } from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import {TopBar} from 'sentry/views/navigation/topBar';
 import {RouteError} from 'sentry/views/routeError';
+import {useAutoOpenSeerExplorer} from 'sentry/views/seerExplorer/hooks/useAutoOpenSeerExplorer';
 
 import {getIsOnlyPrebuilt} from './utils/getIsOnlyPrebuilt';
 import {DashboardTable} from './dashboardTable';
@@ -75,6 +76,7 @@ function getSortOptions({isOnlyPrebuilt}: {isOnlyPrebuilt: boolean}) {
 
 function ManageDashboards() {
   const organization = useOrganization();
+  useAutoOpenSeerExplorer();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();

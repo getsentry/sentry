@@ -1696,7 +1696,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
 
     @with_feature("organizations:token-billed-seer-enabled")
     @patch(
-        "sentry.seer.endpoints.organization_seer_agent_chat.get_last_chat_model_selection",
+        "sentry.seer.agent.model_selection.get_last_chat_model_selection",
         side_effect=RuntimeError("control silo unavailable"),
     )
     def test_message_succeeds_when_reading_last_pick_fails(

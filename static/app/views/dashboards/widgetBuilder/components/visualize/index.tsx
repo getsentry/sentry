@@ -497,6 +497,17 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
     dispatch,
   });
 
+  const trackRowVisibility = (visible: boolean) =>
+    trackAnalytics('dashboards_views.widget_builder.change', {
+      builder_version: WidgetBuilderVersion.SLIDEOUT,
+      field: 'visualize.toggleRowVisibility',
+      from: source,
+      new_widget: !isEditing,
+      value: visible ? 'show' : 'hide',
+      widget_type: state.dataset ?? '',
+      organization,
+    });
+
   // Hidden rows render above the field at `anchorIndex`, or after the last one.
   const renderHiddenRows = (anchorIndex: number, indent: boolean) =>
     isUnifiedTraceMetrics
@@ -510,7 +521,10 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
               unifiedRows.setHiddenRowField(row, nextField);
               setError?.({...error, queries: []});
             }}
-            onShow={() => unifiedRows.show(row)}
+            onShow={() => {
+              unifiedRows.show(row);
+              trackRowVisibility(true);
+            }}
             showDisabledReason={hasMaxMetrics ? maxMetricsTooltip : undefined}
             transformationDataset={transformationDataset}
           />
@@ -712,7 +726,10 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         disabled={disableTransactionWidget}
                         onToggle={
                           isReferencedByEquation && !hasRadioSelection
-                            ? () => unifiedRows.hide(index)
+                            ? () => {
+                                unifiedRows.hide(index);
+                                trackRowVisibility(false);
+                              }
                             : undefined
                         }
                       />
