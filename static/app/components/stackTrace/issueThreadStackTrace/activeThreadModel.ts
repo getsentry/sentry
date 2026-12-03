@@ -1,4 +1,3 @@
-import {getThreadException} from 'sentry/components/events/interfaces/threads/threadSelector/getThreadException';
 import {
   inferPlatform,
   isStacktraceNewestFirst,
@@ -7,6 +6,8 @@ import type {StackTraceMeta} from 'sentry/components/stackTrace/types';
 import type {Event, ExceptionValue, Thread} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import {defined} from 'sentry/utils/defined';
+
+import {getThreadException} from './threadSelector/getThreadException';
 
 function getThreadStacktraceMeta({
   activeThread,

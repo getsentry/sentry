@@ -1,9 +1,9 @@
-import {displayRawContent} from 'sentry/components/events/interfaces/crashContent/stackTrace/rawContent';
 import {IssueStackTraceActions} from 'sentry/components/stackTrace/issueStackTrace/issueStackTraceActions';
 import {
   formatExceptionsAsText,
   getOrderedExceptions,
 } from 'sentry/components/stackTrace/issueStackTrace/utils';
+import {displayRawContent} from 'sentry/components/stackTrace/rawContent';
 import {useStackTraceViewState} from 'sentry/components/stackTrace/stackTraceContext';
 import {isNativePlatform} from 'sentry/utils/platform';
 

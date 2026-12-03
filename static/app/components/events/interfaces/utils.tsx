@@ -1,3 +1,4 @@
+import {getThreadException} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/getThreadException';
 import {FILTER_MASK} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Image} from 'sentry/types/debugImage';
@@ -8,8 +9,6 @@ import type {StacktraceType} from 'sentry/types/stacktrace';
 import {StacktraceOrder, type AvatarUser} from 'sentry/types/user';
 import {defined} from 'sentry/utils/defined';
 import * as qs from 'sentry/utils/url/qs';
-
-import {getThreadException} from './threads/threadSelector/getThreadException';
 
 /**
  * Attempts to escape a string from any bash double quote special characters.

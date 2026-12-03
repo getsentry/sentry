@@ -2,12 +2,12 @@ import {Container, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {StacktraceBanners} from 'sentry/components/events/interfaces/crashContent/exception/banners/stacktraceBanners';
 import {SuspectCommits} from 'sentry/components/events/suspectCommits';
 import {
   ExceptionDescription,
   ExceptionHeader,
 } from 'sentry/components/stackTrace/exceptionHeader';
+import {StacktraceBanners} from 'sentry/components/stackTrace/issueStackTrace/banners/stacktraceBanners';
 import {
   IssueExceptionStackTrace,
   IssueStackTraceFrameList,
