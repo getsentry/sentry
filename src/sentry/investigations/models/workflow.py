@@ -53,8 +53,6 @@ class WorkflowNodeRun(DefaultFieldsModel):
 
 @cell_silo_model
 class WorkflowRunEvent(DefaultFieldsModel):
-    """A notification about an applied checkpoint change, not a source of workflow state."""
-
     class Kind(models.TextChoices):
         NODE_UPDATED = "node_updated"
         RUN_UPDATED = "run_updated"

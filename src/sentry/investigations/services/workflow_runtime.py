@@ -82,7 +82,6 @@ _NODE_EVENT_TIMING_FIELDS = ("created_at", "updated_at", "next_check_at", "attem
 
 
 def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Save node checkpoints and return the high-level metadata that changed."""
     changes = []
     for value in values:
         node = NodeCheckpoint(data=value)
@@ -104,7 +103,6 @@ def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> list[dict[str,
         )
         metadata = {key: value[key] for key in _NODE_EVENT_CHANGE_FIELDS}
         if created or any(saved.checkpoint.get(key) != val for key, val in metadata.items()):
-            # Timing fields are useful context, but can change on heartbeat-only saves.
             changes.append(
                 {
                     **metadata,

@@ -13,7 +13,6 @@ def enqueue_workflow_run_events(run_id: int) -> None:
     try:
         handle_workflow_run_events.delay(run_id)
     except Exception:
-        # The checkpoint is already committed. Leave events pending for a later wake-up.
         logger.exception("investigations.workflow_events.enqueue_failed", extra={"run_id": run_id})
 
 
@@ -22,8 +21,6 @@ def enqueue_workflow_run_events(run_id: int) -> None:
     namespace=seer_tasks,
 )
 def handle_workflow_run_events(run_id: int) -> None:
-    # No downstream consumers yet. Acknowledge all pending events in one statement
-    # so duplicate wake-ups don't re-handle them or rewrite their timestamps.
     WorkflowRunEvent.objects.filter(run_id=run_id, handled_at__isnull=True).update(
         handled_at=timezone.now()
     )
