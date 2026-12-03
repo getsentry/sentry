@@ -10,8 +10,7 @@ export default defineConfig({
   },
   output: {
     target: 'web',
-    // Ship component docs next to the code they describe, for readers of
-    // node_modules.
+    // Ship component docs next to their code.
     copy: [{from: '**/*.mdx', context: 'src'}],
   },
   plugins: [pluginReact({swcReactOptions: {importSource: '@emotion/react'}})],
