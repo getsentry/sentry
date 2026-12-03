@@ -3279,6 +3279,25 @@ class OrganizationDashboardsScopeTest(OrganizationDashboardWidgetTestCase):
         self.dashboard.refresh_from_db()
         assert self.dashboard.title == "Old Title"
 
+    def test_read_only_bundle_can_read(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 200
+        assert self.client.get(self.details_url).status_code == 200
+
+    def test_read_only_bundle_cannot_write(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.post(self.url, data={"title": "Created"}).status_code == 403
+        response = self.client.put(self.details_url, data={"title": "Renamed"}, format="json")
+        assert response.status_code == 403
+        assert self.client.delete(self.details_url).status_code == 403
+        self.dashboard.refresh_from_db()
+        assert self.dashboard.title == "Dashboard 1"
+
+    @override_settings(SENTRY_SCOPE_BUNDLES={"bundle:read_only": frozenset()})
+    def test_read_only_bundle_expands_per_request(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 403
+
 
 @with_feature("organizations:granular-permission-scopes")
 class OrganizationDashboardsGranularScopesTest(OrganizationDashboardWidgetTestCase):
