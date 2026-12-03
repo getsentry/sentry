@@ -81,9 +81,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
     """Apply one batch and return whether another local task is needed."""
     cursor = operation.batch_cursor
     state = cursor["eventstream_state"]
-    advance = partial(
-        operation.apply_batch, worker_token=token, expected_cursor=cursor, lease_duration=LEASE
-    )
+    advance = partial(operation.apply_batch, worker_token=token, lease_duration=LEASE)
     project_id = operation.project_id
     if not operation.sample_event_ids_by_source:
         samples = get_merge_samples(project_id, operation.source_group_ids)

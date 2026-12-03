@@ -145,9 +145,7 @@ def run_unmerge_operation(
 def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     """Return whether the worker should dispatch another local batch."""
     cursor = operation.batch_cursor
-    advance = partial(
-        operation.apply_batch, worker_token=token, expected_cursor=cursor, lease_duration=LEASE
-    )
+    advance = partial(operation.apply_batch, worker_token=token, lease_duration=LEASE)
     project_id = operation.project_id
     hashes = operation.group_hashes
     source = Group.objects.select_related("project").get(
