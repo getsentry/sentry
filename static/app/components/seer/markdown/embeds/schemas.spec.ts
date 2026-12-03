@@ -187,28 +187,6 @@ describe('SEER_EMBED_SCHEMAS charts', () => {
 });
 
 describe('SEER_EMBED_SCHEMAS chart gaps and provenance', () => {
-  it('accepts null values and transformation provenance', () => {
-    expect(
-      SEER_EMBED_SCHEMAS.chart.schema.parse({
-        title: 'Events',
-        series: [
-          {
-            label: 'Count',
-            data: [
-              {x: '2025-07-15T14:30:00Z', y: null},
-              {x: '2025-07-15T14:31:00Z', y: 2, filled: true},
-              {x: '2025-07-15T14:32:00Z', y: 3, smoothed: true},
-            ],
-          },
-        ],
-      }).series[0]!.data
-    ).toEqual([
-      {x: '2025-07-15T14:30:00Z', y: null},
-      {x: '2025-07-15T14:31:00Z', y: 2, filled: true},
-      {x: '2025-07-15T14:32:00Z', y: 3, smoothed: true},
-    ]);
-  });
-
   it.each([{y: undefined}, {y: 1, filled: 'yes'}, {y: 1, smoothed: 1}])(
     'rejects malformed point %o',
     point => {

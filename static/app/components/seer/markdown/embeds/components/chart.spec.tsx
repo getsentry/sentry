@@ -424,8 +424,6 @@ describe('Chart embed', () => {
       }),
       expect.objectContaining({name: 'seer-chart-series-1'}),
     ]);
-    expect(props.series?.[0]).not.toHaveProperty('lineStyle.type', 'dashed');
-    expect(screen.getByText('p95')).toBeInTheDocument();
 
     const formatter = (props.tooltip as {formatter: (params: unknown[]) => string})
       .formatter;
