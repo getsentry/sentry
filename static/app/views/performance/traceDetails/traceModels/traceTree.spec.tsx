@@ -538,21 +538,21 @@ describe('TraceTree', () => {
       ]);
     });
 
-    it('shows one marker per web vital metric and fits it in the timeline', () => {
+    it('uses the newest metric per web vital and fits its marker in the timeline', () => {
       const tree = TraceTree.FromTrace(
         makeEAPTrace([
           makeEAPSpan({
             event_id: 'eap-span-1',
             start_timestamp: start,
             end_timestamp: start + 2,
-            is_transaction: true,
+            op: 'ui.webvital.lcp',
             children: [],
           }),
           makeEAPSpan({
             event_id: 'eap-span-2',
             start_timestamp: start,
             end_timestamp: start + 2,
-            is_transaction: true,
+            op: 'ui.webvital.lcp',
             children: [],
           }),
         ]),

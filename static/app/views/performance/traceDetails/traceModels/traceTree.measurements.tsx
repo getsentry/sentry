@@ -200,8 +200,8 @@ export function omitWebVitalMeasurements(
 
 /**
  * Adds the web vitals read from trace metrics to the spans they were measured
- * on, or to the trace when a metric has no span in it. The first row per node
- * and vital wins.
+ * on, or to the trace when a metric has no span in it. Rows come newest first
+ * and only the newest row per vital is used.
  */
 export function collectWebVitalMetrics(
   tree: TraceTree,
@@ -213,6 +213,7 @@ export function collectWebVitalMetrics(
   traceNode.forEachChild(node => nodes.set(node.id, node));
 
   const measurements = new Map<BaseNode, Record<string, Measurement>>();
+  const seen = new Set<string>();
   for (const row of rows) {
     // Relay writes the span id to `sentry.span_id`; `span_id` is empty.
     const spanId =
@@ -221,10 +222,11 @@ export function collectWebVitalMetrics(
     const vital = ORDER.find(
       v => webVitalMetricName(v) === row[TraceMetricKnownFieldKey.METRIC_NAME]
     );
-    const nodeMeasurements = measurements.get(node) ?? {};
-    if (!vital || nodeMeasurements[vital]) {
+    if (!vital || seen.has(vital)) {
       continue;
     }
+    seen.add(vital);
+    const nodeMeasurements = measurements.get(node) ?? {};
     nodeMeasurements[vital] = {value: Number(row[TraceMetricKnownFieldKey.METRIC_VALUE])};
     const ratio = row[webVitalScoreAttribute(vital)];
     if (typeof ratio === 'number') {
