@@ -197,6 +197,29 @@ it('provides a native input ref and forwards validation attributes', () => {
   expect(inputRef.current).toBeNull();
 });
 
+it('renders option details without exposing the option data as attributes', async () => {
+  const choice = {
+    value: {id: 'apple'},
+    label: 'Apple',
+    details: 'Fruit',
+    title: 'Internal option data',
+  };
+  const onChange = jest.fn();
+  render(
+    <Select aria-label="Fruit" options={[choice]} value={null} onChange={onChange} />,
+    {wrapper: ThemeWrapper}
+  );
+
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  const option = screen.getByRole('option', {name: 'Apple'});
+  expect(option).not.toHaveAttribute('value');
+  expect(option).not.toHaveAttribute('title');
+  expect(screen.getByText('Fruit')).toBeInTheDocument();
+
+  await userEvent.click(option);
+  expect(onChange).toHaveBeenCalledWith(choice);
+});
+
 it('renders disabled selections without an onChange handler', async () => {
   render(
     <Fragment>
