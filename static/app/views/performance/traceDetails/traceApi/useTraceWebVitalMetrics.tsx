@@ -28,11 +28,12 @@ const FIELDS = [
   TraceMetricKnownFieldKey.OLD_SPAN_ID,
   TraceMetricKnownFieldKey.METRIC_NAME,
   TraceMetricKnownFieldKey.METRIC_VALUE,
+  TraceMetricKnownFieldKey.TIMESTAMP_PRECISE,
   ...ORDER.map(webVitalScoreAttribute),
 ];
 
 /**
- * The web vital metrics of a trace, one row per vital measured on a pageload.
+ * The web vital metric samples of a trace
  */
 export function useTraceWebVitalMetrics({
   enabled,
@@ -60,12 +61,13 @@ export function useTraceWebVitalMetrics({
           dataset: DiscoverDatasets.TRACEMETRICS,
           field: FIELDS,
           query: search.formatString(),
-          per_page: 100,
+          // Newest first: the first row per vital is kept
+          sort: `-${TraceMetricKnownFieldKey.TIMESTAMP_PRECISE}`,
           referrer: 'api.trace-details.web-vital-metrics',
           project: [String(ALL_ACCESS_PROJECTS)],
           ...getDateTimeQuery(queryParams),
         },
-        // A refetch would rebuild the tree and drop its expansion state.
+        // Web vital metrics don't need refetch
         staleTime: Infinity,
       }
     )
