@@ -288,6 +288,7 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
             TimeseriesAnnotationData(
                 organization_id=organization.id,  # ignored by the bulk writer; it fans out
                 annotation_type=AnnotationType.SENTRY_OUTAGE,
+                title=data["title"],
                 description=data["description"],
                 start_timestamp=data["startTimestamp"],
                 end_timestamp=data.get("endTimestamp"),

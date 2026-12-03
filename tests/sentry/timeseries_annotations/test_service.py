@@ -156,12 +156,18 @@ class BulkCreateRegionOutageTest(TestCase):
 
     def test_close_is_idempotent(self) -> None:
         bulk_create_region_outage_annotations(self._outage(tags={"incident_id": "abc"}))
-        kwargs = dict(
+        first = bulk_close_region_outage_annotations(
             incident_tags={"incident_id": "abc"},
             end_timestamp=timezone.now(),
             updated_by_label="firetower",
         )
-        first = bulk_close_region_outage_annotations(**kwargs)
         assert first >= 1
         # Rows are already closed, so a retried close matches nothing.
-        assert bulk_close_region_outage_annotations(**kwargs) == 0
+        assert (
+            bulk_close_region_outage_annotations(
+                incident_tags={"incident_id": "abc"},
+                end_timestamp=timezone.now(),
+                updated_by_label="firetower",
+            )
+            == 0
+        )

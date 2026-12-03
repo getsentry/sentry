@@ -2,6 +2,7 @@ from datetime import timedelta
 from math import log1p
 
 import orjson
+from django.http import HttpResponse
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -648,7 +649,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
     def _url(self) -> str:
         return reverse(self.endpoint, kwargs={"organization_id_or_slug": self.organization.slug})
 
-    def _post(self, body: dict[str, object], *, sign: bool = True) -> object:
+    def _post(self, body: dict[str, object], *, sign: bool = True) -> HttpResponse:
         url = self._url()
         json_data = orjson.dumps(body)
         extra = {}
@@ -665,7 +666,8 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
             intervalType="range",
             scope="global",
             severity="high",
-            description="Ingestion outage",
+            title="Ingestion outage",
+            description="Elevated error rates across ingest",
             startTimestamp=before_now(days=1).isoformat(),
             tags={"incident_id": "abc123"},
         )
@@ -678,7 +680,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
 
         response = self._post(self._outage_body())
         assert response.status_code == 201
-        assert response.json()["created"] == active_org_count
+        assert orjson.loads(response.content)["created"] == active_org_count
 
         rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
         assert rows.count() == active_org_count
@@ -688,6 +690,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
             )
         )
         row = rows.get(organization_id=self.organization.id)
+        assert row.title == "Ingestion outage"
         assert row.created_by_label == "firetower"
         assert row.created_by_id is None
         assert row.interval_type == IntervalType.RANGE
@@ -722,7 +725,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
         assert response.status_code == 404
         assert not TimeseriesAnnotation.objects.exists()
 
-    def _put(self, body: dict[str, object], *, sign: bool = True) -> object:
+    def _put(self, body: dict[str, object], *, sign: bool = True) -> HttpResponse:
         url = self._url()
         json_data = orjson.dumps(body)
         extra = {}
@@ -746,7 +749,7 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
 
         response = self._put(self._close_body())
         assert response.status_code == 200
-        assert response.json()["closed"] == open_count
+        assert orjson.loads(response.content)["closed"] == open_count
 
         rows = TimeseriesAnnotation.objects.filter(annotation_type=AnnotationType.SENTRY_OUTAGE)
         assert all(r.end_timestamp is not None for r in rows)
@@ -755,10 +758,10 @@ class FiretowerOutageAnnotationEndpointTest(APITestCase):
     def test_signed_close_is_idempotent(self) -> None:
         self._post(self._outage_body())
         first = self._put(self._close_body())
-        assert first.json()["closed"] >= 1
+        assert orjson.loads(first.content)["closed"] >= 1
         # Rows are already closed; a retry closes nothing.
         second = self._put(self._close_body())
-        assert second.json()["closed"] == 0
+        assert orjson.loads(second.content)["closed"] == 0
 
     def test_bad_signature_close_is_401(self) -> None:
         self._post(self._outage_body())
