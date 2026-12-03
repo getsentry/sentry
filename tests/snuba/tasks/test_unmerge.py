@@ -16,6 +16,7 @@ import pytest
 from django.utils import timezone
 
 from sentry import eventstream, nodestore, tsdb
+from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.issues.action_log.types import (
     ActionSource,
     GroupActionType,
@@ -493,6 +494,29 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             GroupEnvironment.objects.get(group=source).first_release_id == source.first_release_id
         )
         assert GroupRelease.objects.filter(group_id=source.id).count() == 2
+
+    def test_refresh_caps_source_times_seen(self) -> None:
+        source = self.create_group()
+        operation = self.create_issue_unmerge_operation(
+            source.id,
+            ["a" * 32],
+            status=OperationStatus.RUNNING,
+            step=OperationStep.REFRESH_SOURCE,
+        )
+        limit = BoundedPositiveIntegerField.MAX_VALUE
+        timestamp = before_now(minutes=5).isoformat()
+        row = {"release": None, "first_seen": timestamp, "last_seen": timestamp}
+        rows = [
+            {**row, "environment": "prod", "times_seen": limit - 1},
+            {**row, "environment": "staging", "times_seen": 2},
+        ]
+        with patch("sentry.tasks.refresh_unmerge_source.raw_query", return_value={"data": rows}):
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+
+        source.refresh_from_db()
+        operation.refresh_from_db()
+        assert source.times_seen == limit
+        assert operation.status == OperationStatus.COMPLETE
 
     def test_replaced_refresh_worker_discards_its_results(self) -> None:
         source = self.create_group(times_seen=15)
