@@ -1,0 +1,79 @@
+---
+title: BottomSheet
+description: A modal dialog that slides up from the bottom of the screen.
+category: overlays
+source: '@sentry/scraps/bottomSheet'
+resources:
+  js: https://github.com/getsentry/sentry/blob/master/static/packages/scraps/src/bottomSheet/bottomSheet.tsx
+  a11y:
+    WAI-ARIA Modal Dialog Pattern: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
+---
+
+import * as Storybook from 'sentry/stories';
+
+import {
+  BasicDemo,
+  ScrollingDemo,
+} from 'sentry/components/core/bottomSheet/__stories__/demos';
+
+export const documentation = import('!!type-loader!@sentry/scraps/bottomSheet');
+
+Use `BottomSheet` to show content or choices in a modal dialog on touch devices. The trigger owns the open state.
+
+<Storybook.Demo>
+  <BasicDemo />
+</Storybook.Demo>
+
+```tsx
+import {Fragment} from 'react';
+import {useOverlayTriggerState} from '@react-stately/overlays';
+
+import {BottomSheet} from '@sentry/scraps/bottomSheet';
+import {Button} from '@sentry/scraps/button';
+import {Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
+
+function BasicDemo() {
+  const state = useOverlayTriggerState({});
+
+  return (
+    <Fragment>
+      <Button aria-haspopup="dialog" onClick={state.open}>
+        Open details
+      </Button>
+      <BottomSheet state={state} aria-label="Project details">
+        <Stack gap="lg" padding="xl" align="start">
+          <Text>View the details for this project.</Text>
+          <Button onClick={state.close}>Close</Button>
+        </Stack>
+      </BottomSheet>
+    </Fragment>
+  );
+}
+```
+
+## Scrolling Content
+
+Long content scrolls inside the sheet while the page stays in place. The sheet's height limit adjusts to the space available when the on-screen keyboard opens.
+
+<Storybook.Demo>
+  <ScrollingDemo />
+</Storybook.Demo>
+
+```tsx
+<BottomSheet state={state} aria-label="Projects">
+  <Stack gap="md" padding="xl" align="start">
+    {projects.map(project => (
+      <Button key={project} onClick={state.close}>
+        {project}
+      </Button>
+    ))}
+  </Stack>
+</BottomSheet>
+```
+
+## Accessibility
+
+Give the sheet a name with `aria-label` or reference its visible heading with `aria-labelledby`.
+Focus moves into the sheet on open, stays inside while the sheet is open, and returns to the trigger on close.
+Backdrop presses and Escape always close the sheet.
