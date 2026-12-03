@@ -1,52 +1,15 @@
-import logging
 from datetime import UTC, datetime, timedelta
 
 from snuba_sdk import Column, Condition, Entity, Flags, Function, Limit, Op, Query, Request
 
 from sentry import quotas
 from sentry.constants import ALLOWED_FUTURE_DELTA
-from sentry.issues.models.issuemergeoperation import (
-    IssueMergeOperation,
-    IssueUnmergeOperation,
-    OperationStatus,
-    OperationStep,
-)
 from sentry.models.project import Project
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.query_sources import QuerySource
 from sentry.snuba.referrer import Referrer
 from sentry.utils.dates import epoch
 from sentry.utils.snuba import raw_snql_query
-
-logger = logging.getLogger(__name__)
-MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
-
-
-def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
-    """Return True if this poll advanced the operation after confirming the event move."""
-    if (
-        operation.status != OperationStatus.RUNNING
-        or operation.step != OperationStep.WAIT_FOR_SNUBA
-        or operation.historical_cutoff is None
-    ):
-        return False
-
-    if operation.check_for_snuba_completion():
-        return operation.on_snuba_completion()
-    if datetime.now(UTC) < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
-        return False
-
-    if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
-        logger.warning(
-            "issue_merge.completion_check.needs_attention",
-            extra={
-                "model": type(operation).__name__,
-                "operation_id": operation.id,
-                "project_id": operation.project_id,
-                "historical_cutoff": operation.historical_cutoff.isoformat(),
-            },
-        )
-    return False
 
 
 def merge_samples_on_destination(

@@ -7,7 +7,6 @@ import pytest
 from django.db import connections
 
 from sentry import buffer, eventstream
-from sentry.issues.merge_completion import advance_if_events_moved
 from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
@@ -22,6 +21,7 @@ from sentry.models.groupredirect import GroupRedirect
 from sentry.models.userreport import UserReport
 from sentry.services import eventstore
 from sentry.similarity import _make_index_backend, features
+from sentry.tasks.maintain_issue_merge_and_unmerge_operations import advance_if_events_moved
 from sentry.tasks.merge import merge_groups, start_merge_groups
 from sentry.tasks.post_process import fetch_buffered_group_stats
 from sentry.tasks.run_merge_operation import run_merge_operation

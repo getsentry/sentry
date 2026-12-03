@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from datetime import timedelta
 
@@ -6,7 +7,6 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from sentry import options
-from sentry.issues.merge_completion import advance_if_events_moved
 from sentry.issues.models.issuemergeoperation import (
     REFRESH_READY_TO_CLAIM,
     IssueMergeOperation,
@@ -20,6 +20,9 @@ from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_rec
 from sentry.taskworker.namespaces import issues_merge_tasks
 from sentry.types.cell import get_local_cell
 from sentry.utils import metrics
+
+logger = logging.getLogger("sentry.issues.merge_completion")
+MAX_WAIT_FOR_SNUBA = timedelta(hours=25)
 
 OPERATION_MODELS: dict[str, type[IssueMergeOperation] | type[IssueUnmergeOperation]] = {
     "merge": IssueMergeOperation,
@@ -120,3 +123,30 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             tags={"kind": kind},
             sample_rate=1.0,
         )
+
+
+def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:
+    """Return True if this poll advanced the operation after confirming the event move."""
+    if (
+        operation.status != OperationStatus.RUNNING
+        or operation.step != OperationStep.WAIT_FOR_SNUBA
+        or operation.historical_cutoff is None
+    ):
+        return False
+
+    if operation.check_for_snuba_completion():
+        return operation.on_snuba_completion()
+    if timezone.now() < operation.historical_cutoff + MAX_WAIT_FOR_SNUBA:
+        return False
+
+    if operation.update_if_waiting_for_snuba(status=OperationStatus.NEEDS_ATTENTION):
+        logger.warning(
+            "issue_merge.completion_check.needs_attention",
+            extra={
+                "model": type(operation).__name__,
+                "operation_id": operation.id,
+                "project_id": operation.project_id,
+                "historical_cutoff": operation.historical_cutoff.isoformat(),
+            },
+        )
+    return False
