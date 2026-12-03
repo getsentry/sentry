@@ -26,7 +26,6 @@ from sentry.seer.autofix.pr_iteration.emit import (
     PrIterationOutcome,
     complete_pr_iteration_details,
     outcome_for_failed_run,
-    record_pr_iteration_failure_reason,
     record_pr_iteration_push_error,
 )
 from sentry.seer.autofix.pr_iteration.feedback import latest_iteration_feedback_kind
@@ -335,10 +334,6 @@ def continue_pr_iteration(
         )
         return isinstance(outcome, Retrying)
 
-    # Sentry's push or branch-moved retry was refused for credits and is stranded.
-    stranded_reason: PrIterationOutcome | None = (
-        outcome if outcome == PrIterationOutcome.SENTRY_OUT_OF_CREDITS else None
-    )
     if outcome == PrIterationOutcome.PR_CREATION_ERRORED:
         errored_prs = [
             state.repo_pr_states[repo] for repo in iteration_terminal_errored_repos(state)
@@ -362,8 +357,6 @@ def continue_pr_iteration(
                 state=state,
                 denial_reason=denial_reason,
             )
-            if not is_single_run(state):
-                stranded_reason = PrIterationOutcome.SEER_OUT_OF_CREDITS
         elif (
             state.status == "completed"
             and not is_single_run(state)
@@ -376,18 +369,6 @@ def continue_pr_iteration(
                 organization_id=organization.id,
                 reason=PauseReason.RUN_ERRORED,
             )
-
-    if stranded_reason is not None:
-        # Leave the iteration open: the drain redoes the stranded action after a top-up, and its
-        # completion ends the iteration. Save the reason for the sweep, in case none comes.
-        record_pr_iteration_failure_reason(
-            log_ctx=log_ctx,
-            run_id=run_id,
-            organization_id=organization.id,
-            reason=stranded_reason.value,
-            iteration_id=triggered_iteration_id(state),
-        )
-        return False
 
     if outcome == PrIterationOutcome.ALREADY_PUSHED:
         metrics.incr(
@@ -702,13 +683,6 @@ def redo_stranded_action(
     # credits again is stranded again, so the skip in the log holds it for the next redo.
     if isinstance(outcome, PrIterationOutcome):
         _log_branch_moved_result(log_ctx, group.organization, state, outcome.value)
-        if outcome != PrIterationOutcome.SENTRY_OUT_OF_CREDITS:
-            complete_pr_iteration_details(
-                log_ctx=log_ctx,
-                run_state=state,
-                organization_id=group.organization.id,
-                outcome=outcome.value,
-            )
 
 
 def _push_failed_on_moved_branch(
