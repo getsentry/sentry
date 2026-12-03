@@ -11,6 +11,7 @@ from django.http.request import QueryDict
 from rest_framework.request import Request
 from rest_framework.response import Response
 from slack_sdk.errors import SlackApiError
+from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import analytics, features, options
 from sentry.api.api_owners import ApiOwner
@@ -376,7 +377,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
         ).capture() as lifecycle:
             client = SlackSdkClient(integration_id=slack_request.integration.id)
             unfurls = results or None
-            metadata = {"entities": entities} if entities else None
+            metadata = EventAndEntityMetadata(entities=list(entities)) if entities else None
             try:
                 client.chat_unfurl(
                     channel=data["channel"],
@@ -387,7 +388,9 @@ class SlackEventEndpoint(SlackDMEndpoint):
             except SlackApiError as e:
                 lifecycle.add_extras(logger_params)
                 if options.get("slack.log-unfurl-payload", False):
-                    lifecycle.add_extras({"unfurls": unfurls, "entities": entities})
+                    lifecycle.add_extras(
+                        {"unfurls": unfurls, "entities": [entity.to_dict() for entity in entities]}
+                    )
                 lifecycle.record_failure(e)
                 return False
 

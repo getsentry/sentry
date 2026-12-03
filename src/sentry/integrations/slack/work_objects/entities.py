@@ -4,6 +4,8 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
+from slack_sdk.models.metadata import EntityMetadata
+
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.slack.work_objects.base import (
@@ -11,7 +13,10 @@ from sentry.integrations.slack.work_objects.base import (
     match_work_object_link,
     resolve_organization,
 )
-from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
+from sentry.integrations.slack.work_objects.investigations import (
+    build_investigation_entity,
+    get_notebook,
+)
 from sentry.models.organization import Organization
 
 logger = logging.getLogger(__name__)
@@ -24,13 +29,13 @@ def build_work_object_entity(
     object_id: str,
     integration: Integration | RpcIntegration,
     url: str,
-) -> dict[str, Any] | None:
+) -> EntityMetadata | None:
     if link_type == SlackWorkObjectLink.INVESTIGATION:
+        notebook = get_notebook(organization=organization, notebook_id=object_id)
+        if notebook is None:
+            return None
         return build_investigation_entity(
-            organization=organization,
-            object_id=object_id,
-            integration=integration,
-            app_unfurl_url=url,
+            notebook=notebook, integration=integration, app_unfurl_url=url
         )
 
 
@@ -40,12 +45,12 @@ def get_slack_urls(*, slack_data: Mapping[str, Any]) -> list[str]:
 
 def get_work_object_entities(
     *, integration: Integration | RpcIntegration, slack_data: Mapping[str, Any]
-) -> list[dict[str, Any]]:
+) -> list[EntityMetadata]:
     """
     Looks at the slack data and extracts links, attempting to create Work Objects from them.
     See https://docs.slack.dev/messaging/work-objects-implementation
     """
-    entities: dict[str, dict[str, Any]] = {}
+    entities: dict[str, EntityMetadata] = {}
     for url in get_slack_urls(slack_data=slack_data):
         match = match_work_object_link(url=url)
         if match is None or url in entities:
@@ -70,6 +75,6 @@ def get_work_object_entities(
                 extra={"integration_id": integration.id, "org_slug": org_slug},
             )
             entity = None
-        if entity:
+        if entity is not None:
             entities[url] = entity
     return list(entities.values())

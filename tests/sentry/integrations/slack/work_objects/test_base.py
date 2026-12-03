@@ -46,7 +46,7 @@ def test_ignores_other_links(url: str) -> None:
 def test_create_external_ref() -> None:
     assert create_external_ref(
         organization_id=1, link_type=SlackWorkObjectLink.INVESTIGATION, object_id="123"
-    ) == {"id": "1:123", "type": "investigation"}
+    ).to_dict() == {"id": "1:123", "type": "investigation"}
 
 
 @cell_silo_test
@@ -98,12 +98,11 @@ class SlackUsersTest(TestCase):
         )
 
         # Unlinked users show by name, never by email; a nameless one counts toward "more".
-        assert [user["user"] for user in users] == [
-            {"user_id": "UXXXXXXX1"},
-            {"text": "Helly R."},
-            {"text": "+2 more"},
+        assert [user.to_dict() for user in users] == [
+            {"type": "slack#/types/user", "user": {"user_id": "UXXXXXXX1"}},
+            {"type": "slack#/types/user", "user": {"text": "Helly R."}},
+            {"type": "slack#/types/user", "user": {"text": "+2 more"}},
         ]
-        assert {user["type"] for user in users} == {"slack#/types/user"}
 
     def test_no_users(self) -> None:
         integration = self.create_slack_integration(self.organization)

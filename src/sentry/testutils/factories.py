@@ -92,6 +92,7 @@ from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationEvent,
     InvestigationOrchestrationRun,
+    WorkflowRun,
 )
 from sentry.issue_detection.performance_problem import PerformanceProblem
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
@@ -166,6 +167,7 @@ from sentry.notebooks.models import (
     NotebookFavoriteUser,
     NotebookProject,
     NotebookSeen,
+    NotebookWorkflowRun,
 )
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.inboxitemevent import InboxActorType, InboxItemEvent
@@ -560,6 +562,41 @@ class Factories:
         investigation: Notebook, **kwargs: Any
     ) -> InvestigationOrchestrationRun:
         return InvestigationOrchestrationRun.objects.create(investigation=investigation, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_workflow_run(
+        organization: Organization, user: User, status: str = "running", **kwargs: Any
+    ) -> WorkflowRun:
+        run_id = uuid4()
+        kwargs.setdefault("definition", {"name": "breached_metrics", "notebook": True})
+        kwargs.setdefault(
+            "checkpoint",
+            {
+                "id": str(run_id),
+                "organization_id": organization.id,
+                "execution_identity": {
+                    "actor_type": "user",
+                    "actor_id": user.id,
+                    "organization_id": organization.id,
+                },
+                "status": status,
+            },
+        )
+        return WorkflowRun.objects.create(
+            uuid=run_id,
+            organization=organization,
+            user_id=user.id,
+            request_id=uuid4(),
+            **kwargs,
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_notebook_workflow_run(notebook: Notebook, run: WorkflowRun) -> NotebookWorkflowRun:
+        return NotebookWorkflowRun.objects.create(
+            organization_id=notebook.organization_id, run_id=run.uuid, notebook=notebook
+        )
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)

@@ -206,7 +206,7 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
 
         kwargs = mock_unfurl.call_args.kwargs
         assert kwargs["unfurls"] is None
-        (entity,) = kwargs["metadata"]["entities"]
+        (entity,) = kwargs["metadata"].to_dict()["entities"]
         assert entity["app_unfurl_url"] == self.investigation_url
         assert entity["entity_type"] == "slack#/entities/incident"
         assert entity["entity_payload"]["attributes"]["title"] == {"text": "Spike"}
@@ -220,9 +220,9 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
 
         kwargs = mock_unfurl.call_args.kwargs
         assert list(kwargs["unfurls"]) == [issue_url]
-        assert [entity["app_unfurl_url"] for entity in kwargs["metadata"]["entities"]] == [
-            self.investigation_url
-        ]
+        assert [
+            entity["app_unfurl_url"] for entity in kwargs["metadata"].to_dict()["entities"]
+        ] == [self.investigation_url]
 
     @with_feature("organizations:investigations")
     def test_investigation_link_without_flag(self, mock_unfurl: MagicMock) -> None:
