@@ -106,13 +106,6 @@ def handle_archived_until_escalating(
     return {"ignoreUntilEscalating": True}
 
 
-def _pop_condition(status_details: dict[str, Any], key: str) -> Any:
-    value = status_details.pop(key, None)
-    if not value:
-        return None
-    return value
-
-
 def prepare_ignored(
     group_list: Sequence[Group],
     status_details: dict[str, Any],
@@ -120,13 +113,13 @@ def prepare_ignored(
 ) -> PreparedIgnore:
     groups_by_id = {group.id: group for group in group_list}
     group_ids = list(groups_by_id)
-    ignore_duration = _pop_condition(status_details, "ignoreDuration")
-    if ignore_duration is None:
-        ignore_duration = _pop_condition(status_details, "snoozeDuration")
-    ignore_count = _pop_condition(status_details, "ignoreCount")
-    ignore_window = _pop_condition(status_details, "ignoreWindow")
-    ignore_user_count = _pop_condition(status_details, "ignoreUserCount")
-    ignore_user_window = _pop_condition(status_details, "ignoreUserWindow")
+    ignore_duration = (
+        status_details.pop("ignoreDuration", None) or status_details.pop("snoozeDuration", None)
+    ) or None
+    ignore_count = status_details.pop("ignoreCount", None) or None
+    ignore_window = status_details.pop("ignoreWindow", None) or None
+    ignore_user_count = status_details.pop("ignoreUserCount", None) or None
+    ignore_user_window = status_details.pop("ignoreUserWindow", None) or None
     if not (ignore_duration or ignore_count or ignore_user_count):
         return PreparedIgnore(
             group_ids=group_ids,
