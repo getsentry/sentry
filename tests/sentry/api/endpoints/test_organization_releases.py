@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
 from sentry.api.endpoints.organization_releases import (
+    OrganizationReleasesEndpoint,
     ReleaseSerializerWithProjects,
     debounce_update_release_health_data,
 )
@@ -241,6 +242,37 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
             cursor=self.get_cursor_headers(response)[1],
         )
         self.assert_expected_versions(response, [release_3, release_2])
+
+    def test_release_list_session_sorts_require_flatten(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(version="1")
+
+        for sort in OrganizationReleasesEndpoint.SESSION_SORTS:
+            response = self.get_error_response(self.organization.slug, sort=sort, status_code=400)
+            assert "flatten=1" in response.data["detail"]
+            self.get_success_response(self.organization.slug, sort=sort, flatten="1")
+
+    def test_release_list_invalid_sort(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(version="1")
+
+        response = self.get_error_response(self.organization.slug, sort="bogus", status_code=400)
+        assert response.data == {"detail": "invalid sort"}
+
+    def test_release_list_flatten(self) -> None:
+        self.login_as(user=self.user)
+        other_project = self.create_project(teams=[self.team], organization=self.organization)
+        release = self.create_release(version="1", additional_projects=[other_project])
+
+        response = self.get_success_response(self.organization.slug)
+        assert [len(item["projects"]) for item in response.data] == [2]
+
+        response = self.get_success_response(self.organization.slug, flatten="1")
+        self.assert_expected_versions(response, [release, release])
+        assert sorted(item["projects"][0]["slug"] for item in response.data) == sorted(
+            [self.project.slug, other_project.slug]
+        )
+        assert all(len(item["projects"]) == 1 for item in response.data)
 
     def test_release_list_order_by_build_number(self) -> None:
         self.login_as(user=self.user)

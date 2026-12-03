@@ -348,6 +348,43 @@ class ReleaseParams:
         type=OpenApiTypes.DATETIME,
         description="Only return releases created at or before this time, expected in ISO-8601 format. For example, `2001-12-15T12:34:56Z`. Must be sent together with `start`, and be later than it.",
     )
+    LIST_SORT = OpenApiParameter(
+        name="sort",
+        location="query",
+        required=False,
+        type=str,
+        default="date",
+        enum=[
+            "date",
+            "build",
+            "semver",
+            "adoption",
+            "sessions",
+            "users",
+            "crash_free_sessions",
+            "crash_free_users",
+            "sessions_24h",
+            "users_24h",
+        ],
+        description="""The order to return releases in. By default, this is `date`.
+- `date`: most recently created first.
+- `build`: highest build number first. Releases without a build number are left out.
+- `semver`: highest semantic version first. Releases whose version is not semver come last.
+- `adoption`: most recently adopted first. Releases that were never adopted come last. A release is returned once for each project and environment it was adopted in, so send one `project` and one `environment` to get each release once.
+- `sessions`, `users`: most sessions or users in the last 14 days first.
+- `crash_free_sessions`, `crash_free_users`: highest session or user crash rate in the last 14 days first.
+- `sessions_24h`, `users_24h`: most sessions or users in the last 24 hours first.
+
+The six session-based values only work with `flatten=1`, and return a 400 without it. Releases with no session data in that period come after the ones that have it, most recently created first and once per release. Do not combine a session-based value with `start` and `end`, or `statsPeriod`: the ranking ignores that time window, so releases can be missing from the result or appear twice.""",
+    )
+    FLATTEN = OpenApiParameter(
+        name="flatten",
+        location="query",
+        required=False,
+        type=str,
+        enum=["0", "1"],
+        description="Set to `1` to return one item per release and project instead of one item per release. A release in two projects is then returned twice, each time with a single entry in `projects`. Required by the session-based `sort` values. Only `1` turns it on.",
+    )
     HEALTH = OpenApiParameter(
         name="health",
         location="query",
