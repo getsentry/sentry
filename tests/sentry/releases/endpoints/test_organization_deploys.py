@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from django.db import connection
+from django.db.models import F
 from django.test.utils import CaptureQueriesContext
 
 from sentry.api.serializers import serialize
@@ -8,12 +9,14 @@ from sentry.api.serializers.models.deploy import OrganizationDeploySerializer
 from sentry.models.apitoken import ApiToken
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
+from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.models.project import Project
 from sentry.models.release import Release
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.silo import assume_test_silo_mode
+from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
 
 
 class OrganizationDeploysTest(APITestCase):
@@ -196,6 +199,9 @@ class OrganizationDeploysTest(APITestCase):
 
         self.get_error_response(self.organization.slug, project="no-such-project", status_code=403)
         self.get_error_response(
+            self.organization.slug, projectSlug="no-such-project", status_code=403
+        )
+        self.get_error_response(
             self.organization.slug, project=["no-such-project", self.backend.slug], status_code=403
         )
 
@@ -307,6 +313,51 @@ class OrganizationDeploysTest(APITestCase):
         response = self.get_success_response(self.organization.slug, project=self.backend.slug)
         assert [d["id"] for d in response.data] == [str(other_deploy.id)]
 
+        # A blank `project` counts as no project.
+        response = self.get_success_response(self.organization.slug, project="")
+        assert [d["id"] for d in response.data] == [str(other_deploy.id), str(own_deploy.id)]
+
+    def test_release_tokens_cover_every_project(self) -> None:
+        # As on the releases list, a user token with `project:releases` and an org token
+        # with `org:ci` are not limited to the member's projects.
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        member = self.create_user(is_superuser=False)
+        team = self.create_team(organization=self.organization)
+        self.create_member(user=member, organization=self.organization, role="member", teams=[team])
+        own_project = self.create_project(teams=[team], slug="own")
+        own_deploy = self.create_deploy(
+            self.create_release_for("own@1.0.0", own_project), self.production, before_now(hours=2)
+        )
+        other_deploy = self.create_deploy(
+            self.create_release_for("backend@1.0.0", self.backend),
+            self.production,
+            before_now(hours=1),
+        )
+        org_token = generate_token(self.organization.slug, "")
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            user_token = ApiToken.objects.create(user=member, scope_list=["project:releases"])
+            OrgAuthToken.objects.create(
+                organization_id=self.organization.id,
+                name="ci",
+                token_hashed=hash_token(org_token),
+                token_last_characters="ABCD",
+                scope_list=["org:ci"],
+                date_last_used=None,
+            )
+        url = f"/api/0/organizations/{self.organization.slug}/deploys/"
+
+        for token in (user_token.plaintext_token, org_token):
+            client = self.client_class()
+            response = client.get(url, HTTP_AUTHORIZATION=f"Bearer {token}")
+            assert response.status_code == 200
+            assert [d["id"] for d in response.data] == [str(other_deploy.id), str(own_deploy.id)]
+
+            response = client.get(
+                url, {"project": "no-such-project"}, HTTP_AUTHORIZATION=f"Bearer {token}"
+            )
+            assert response.status_code == 403
+
     def test_requires_authentication_and_scope(self) -> None:
         client = self.client_class()
         response = client.get(f"/api/0/organizations/{self.organization.slug}/deploys/")
@@ -328,7 +379,7 @@ class OrganizationDeploysTest(APITestCase):
         for release in releases:
             self.create_deploy(release, self.production, before_now(hours=1))
             self.create_deploy(release, self.staging, before_now(hours=2))
-        deploys = list(Deploy.objects.select_related("release"))
+        deploys = list(Deploy.objects.annotate(release_version=F("release__version")))
 
         with CaptureQueriesContext(connection) as queries:
             serialize(

@@ -95,7 +95,8 @@ class OrganizationDeploySerializer(DeploySerializer):
     A deploy with the version of its release and the release's projects, for
     listing deploys across releases. Only projects in ``projects`` are included.
 
-    Reads ``deploy.release``, so fetch the deploys with ``select_related("release")``.
+    Reads ``deploy.release_version``, so annotate the deploys with
+    ``release_version=F("release__version")``.
     """
 
     def __init__(self, projects: Sequence[Project]) -> None:
@@ -136,6 +137,6 @@ class OrganizationDeploySerializer(DeploySerializer):
     ) -> OrganizationDeploySerializerResponse:
         return {
             **super().serialize(obj, attrs, user, **kwargs),
-            "release": obj.release.version,
+            "release": obj.release_version,  # type: ignore[attr-defined]
             "projects": attrs["projects"],
         }

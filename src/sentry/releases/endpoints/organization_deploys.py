@@ -1,4 +1,4 @@
-from django.db.models import Exists, Model, OuterRef, QuerySet
+from django.db.models import Exists, F, Model, OuterRef, QuerySet
 from drf_spectacular.utils import extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -63,7 +63,11 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
     ) -> list[Project]:
         # Without `project`, cover every project the caller can access. With it, the base
         # class checks each requested project and raises a 403 if one is missing or off limits.
-        has_explicit_projects = bool(project_ids or project_slugs or request.GET.getlist("project"))
+        has_explicit_projects = bool(
+            project_ids
+            or project_slugs
+            or self.get_requested_project_params_unchecked(request).has_values
+        )
         return super().get_projects(
             request,
             organization,
@@ -117,7 +121,9 @@ class OrganizationDeploysEndpoint(OrganizationReleasesBaseEndpoint):
         except NoProjects:
             return self.paginate(request=request, paginator=ChainPaginator([]))
 
-        queryset = Deploy.objects.select_related("release").filter(
+        # The serializer reads `release_version`. Annotating joins the release for the one
+        # column, so the rest of the release row is not loaded.
+        queryset = Deploy.objects.annotate(release_version=F("release__version")).filter(
             Exists(
                 ReleaseProject.objects.filter(
                     release_id=OuterRef("release_id"),
