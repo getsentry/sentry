@@ -66,13 +66,18 @@ export function generateShadcnRegistry(uiFiles: UiFile[]) {
   // shadcn writes `light` to `:root` and `dark` to `.dark`. Both get the same
   // references, so the `.dark` block from `shadcn init` doesn't override them.
   const cssVars = {radius: 'var(--scraps-radius-lg)', ...shadcnColors};
+  // Tailwind reads breakpoints in media queries, where `var()` doesn't work, so
+  // these are the values. `2xs` is 0px, which no breakpoint needs.
+  const breakpoints = Object.entries(baseTheme.breakpoints).filter(
+    ([, value]) => value !== '0px'
+  );
 
   const item = {
     name: 'scraps',
     type: 'registry:theme',
     title: 'Scraps',
     description:
-      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, and fonts from @sentry/scraps/theme.css.",
+      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and fonts from @sentry/scraps/theme.css.",
     // 0.8.0 is the first release whose `theme.css` loads the fonts.
     dependencies: ['@sentry/scraps@>=0.8.0'],
     // shadcn writes this after `@import "tailwindcss"`, so without `layer(base)`
@@ -84,6 +89,9 @@ export function generateShadcnRegistry(uiFiles: UiFile[]) {
         'font-mono': 'var(--scraps-font-family-mono)',
         ...Object.fromEntries(
           radii.map(name => [`radius-${name}`, `var(--scraps-radius-${name})`])
+        ),
+        ...Object.fromEntries(
+          breakpoints.map(([name, value]) => [`breakpoint-${name}`, value])
         ),
         // Utilities read the Scraps variables directly, so a nested
         // `data-color-scheme` switches them too.
