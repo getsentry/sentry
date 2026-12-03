@@ -2318,6 +2318,12 @@ describe('useSeerExplorer', () => {
           reasoning_effort: 'high',
         });
       });
+      await waitFor(() => {
+        expect(result.current.chatModelSelection?.selection).toEqual({
+          model: 'opus-5.5',
+          reasoning_effort: 'high',
+        });
+      });
       act(() => {
         result.current.sendMessage('Third question');
       });

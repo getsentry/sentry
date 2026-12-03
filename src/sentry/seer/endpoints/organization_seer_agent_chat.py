@@ -30,15 +30,14 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.client_utils import (
-    ModelSelection,
     chat_prompt_to_markdown,
     has_seer_agent_access_with_detail,
     snapshot_to_markdown,
 )
 from sentry.seer.agent.model_selection import (
-    CHAT_MODEL_EFFORTS,
     DEFAULT_CHAT_MODEL_SELECTION,
-    REASONING_EFFORTS,
+    ModelSelection,
+    ModelSelectionSerializer,
     get_last_chat_model_selection,
     set_last_chat_model_selection,
 )
@@ -134,24 +133,6 @@ class PageLocationSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, allow_null=True, allow_blank=True, default=None)
     params = serializers.DictField(required=False, allow_null=True, default=None)
     query = serializers.DictField(required=False, allow_null=True, default=None)
-
-
-class ModelSelectionSerializer(serializers.Serializer):
-    model = serializers.CharField(max_length=64, help_text="A model alias, e.g. 'sonnet-5.5'.")
-    reasoning_effort = serializers.ChoiceField(choices=REASONING_EFFORTS)
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        model = attrs["model"]
-        efforts = CHAT_MODEL_EFFORTS.get(model)
-        if efforts is None:
-            raise serializers.ValidationError({"model": f"Seer chat doesn't offer '{model}'."})
-        if attrs["reasoning_effort"] not in efforts:
-            raise serializers.ValidationError(
-                {
-                    "reasoning_effort": f"'{model}' doesn't support {attrs['reasoning_effort']} effort."
-                }
-            )
-        return attrs
 
 
 class SeerAgentChatSerializer(serializers.Serializer):
@@ -297,6 +278,21 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
         run__seer_run_state_id=resolved.seer_run_state_id,
         source=_DASHBOARD_GENERATE_RUN_SOURCE,
     ).exists()
+
+
+def _get_last_model_selection(organization_id: int, user_id: int | None) -> ModelSelection | None:
+    """The user's last pick, or None when there is none or we can't read it."""
+    if user_id is None:
+        return None
+    try:
+        return get_last_chat_model_selection(organization_id, user_id)
+    except Exception:
+        # The pick only chooses the model, so a control silo outage shouldn't fail the message.
+        logger.exception(
+            "seer.agent_chat.read_model_selection_failed",
+            extra={"organization_id": organization_id, "user_id": user_id},
+        )
+        return None
 
 
 def _remember_model_selection(organization_id: int, user_id: int, picked: ModelSelection) -> None:
@@ -560,27 +556,30 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, get_denial_reason(credits)
                 )
 
-        # Token-billed organizations pay for the model they pick, so only they pick one. A
-        # message without a pick runs on the user's last pick, else the default. Other
-        # organizations, and the unbilled dashboard generation, keep Seer's default model.
+        # Token-billed organizations pay for the model they pick, so only they pick one. A new
+        # chat without a pick starts on the user's last pick, else the default, and a follow-up
+        # without one stays on the chat's model. Other organizations, and the unbilled dashboard
+        # generation, keep Seer's default model.
         user_id = acting_user_id(request.user)
         model_selection: ModelSelection | None = None
         new_last_model_selection: ModelSelection | None = None
-        if not is_dashboard_generate_run and features.has(
-            "organizations:token-billed-seer-enabled", organization, actor=request.user
+        if (
+            (requested_model_selection is not None or run_id is None)
+            and not is_dashboard_generate_run
+            and features.has(
+                "organizations:token-billed-seer-enabled", organization, actor=request.user
+            )
         ):
-            last_model_selection = (
-                get_last_chat_model_selection(organization.id, user_id)
-                if user_id is not None
-                else None
+            unpicked_model_selection = (
+                _get_last_model_selection(organization.id, user_id) or DEFAULT_CHAT_MODEL_SELECTION
             )
-            model_selection = (
-                requested_model_selection or last_model_selection or DEFAULT_CHAT_MODEL_SELECTION
-            )
+            model_selection = requested_model_selection or unpicked_model_selection
+            # The chat picker shows what a chat starts on until the user changes it, so a pick
+            # equal to that is no choice of the user's, and we store only picks that differ.
             if (
                 user_id is not None
                 and requested_model_selection is not None
-                and requested_model_selection != last_model_selection
+                and requested_model_selection != unpicked_model_selection
             ):
                 new_last_model_selection = requested_model_selection
 
@@ -611,7 +610,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     "organizations:ask-seer-scm-connect-prompt", organization, actor=request.user
                 ),
                 reasoning_effort="medium",
-                model_selection=model_selection,
             )
             if resolved is not None:
                 # Continue existing conversation
@@ -628,6 +626,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     sent_at=sent_at,
                     ui_tools=ui_tools,
                     request=request,
+                    model_selection=model_selection,
                 )
                 record_manual_continuation(request, run_id=resolved.seer_run_state_id)
                 # A new message closes a popup still asking to fix repository access.
@@ -656,6 +655,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     else None
                 ),
                 request=request,
+                model_selection=model_selection,
             )
             if new_last_model_selection is not None and user_id is not None:
                 _remember_model_selection(organization.id, user_id, new_last_model_selection)

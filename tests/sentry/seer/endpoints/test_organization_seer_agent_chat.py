@@ -21,10 +21,11 @@ from sentry.seer.agent.client_models import (
     Usage,
     UsageAccumulator,
 )
-from sentry.seer.agent.client_utils import ModelSelection, snapshot_to_markdown
+from sentry.seer.agent.client_utils import snapshot_to_markdown
 from sentry.seer.agent.model_selection import (
     CHAT_MODEL_EFFORTS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    ModelSelection,
     get_last_chat_model_selection,
     set_last_chat_model_selection,
 )
@@ -452,7 +453,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             enable_inbox_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
-            model_selection=None,
         )
         mock_client.start_run.assert_called_once_with(
             prompt="What is this error about?",
@@ -465,6 +465,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             override_ce_enable=True,
             metadata=None,
             request=ANY,
+            model_selection=None,
         )
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
@@ -663,7 +664,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             enable_inbox_tools=True,
             enable_scm_connect_prompt=False,
             reasoning_effort="medium",
-            model_selection=None,
         )
         mock_client.continue_run.assert_called_once_with(
             run_id=789,
@@ -678,6 +678,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             sent_at=None,
             ui_tools=None,
             request=ANY,
+            model_selection=None,
         )
 
     def _single_run(self, *, user_id: int | None, project: Any = None) -> SeerRun:
@@ -1552,7 +1553,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] is None
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
         assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
@@ -1563,7 +1564,7 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         response = self._start(mock_client_class, {"query": "q", "model_selection": pick})
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == pick
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == pick
         assert mock_client_class.call_args.kwargs["reasoning_effort"] == "medium"
         assert get_last_chat_model_selection(self.organization.id, self.user.id) == pick
 
@@ -1575,14 +1576,17 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         response = self._start(mock_client_class, {"query": "q"})
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == last_pick
+        assert (
+            mock_client_class.return_value.start_run.call_args.kwargs["model_selection"]
+            == last_pick
+        )
 
     @with_feature("organizations:token-billed-seer-enabled")
     def test_start_without_any_pick_uses_default(self, mock_client_class: MagicMock) -> None:
         response = self._start(mock_client_class, {"query": "q"})
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == (
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
             DEFAULT_CHAT_MODEL_SELECTION
         )
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
@@ -1604,8 +1608,9 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] == pick
         mock_client_class.return_value.continue_run.assert_called_once()
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] == pick
         assert get_last_chat_model_selection(self.organization.id, self.user.id) == pick
 
     @with_feature("organizations:token-billed-seer-enabled")
@@ -1625,7 +1630,8 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         )
 
         assert response.status_code == 200, response.data
-        assert mock_client_class.call_args.kwargs["model_selection"] is None
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] is None
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
     @with_feature("organizations:token-billed-seer-enabled")
@@ -1656,6 +1662,53 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
 
         assert response.status_code == 200, response.data
         mock_set_last.assert_called_once()
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_continue_without_pick_keeps_the_runs_model(self, mock_client_class: MagicMock) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
+        )
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/", {"query": "Follow up"}, format="json"
+        )
+
+        assert response.status_code == 200, response.data
+        continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
+        assert continue_kwargs["model_selection"] is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_default_sent_back_is_not_stored_as_last_pick(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        response = self._start(
+            mock_client_class, {"query": "q", "model_selection": DEFAULT_CHAT_MODEL_SELECTION}
+        )
+
+        assert response.status_code == 200, response.data
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
+            DEFAULT_CHAT_MODEL_SELECTION
+        )
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch(
+        "sentry.seer.endpoints.organization_seer_agent_chat.get_last_chat_model_selection",
+        side_effect=RuntimeError("control silo unavailable"),
+    )
+    def test_message_succeeds_when_reading_last_pick_fails(
+        self, mock_get_last: MagicMock, mock_client_class: MagicMock
+    ) -> None:
+        response = self._start(mock_client_class, {"query": "q"})
+
+        assert response.status_code == 200, response.data
+        mock_get_last.assert_called_once()
+        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
+            DEFAULT_CHAT_MODEL_SELECTION
+        )
 
     @with_feature("organizations:token-billed-seer-enabled")
     def test_rejects_model_chat_does_not_offer(self, mock_client_class: MagicMock) -> None:

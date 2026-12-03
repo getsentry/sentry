@@ -1,15 +1,31 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any, TypedDict
 
-from sentry.seer.agent.client_utils import ModelSelection
+from rest_framework import serializers
+
 from sentry.users.services.user_option import user_option_service
+
+
+class ModelSelection(TypedDict):
+    """The model alias and reasoning effort a chat message runs on.
+
+    Seer applies it from the message that carries it, ahead of intelligence_level and
+    reasoning_effort.
+    """
+
+    model: str
+    reasoning_effort: str
+
 
 REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 # The models Seer chat offers, each with the efforts it supports. The frontend keeps the same
 # models with their labels and default efforts in static/app/views/seerExplorer/chatModels.tsx.
-# Seer rejects aliases it doesn't know, so a model goes here only after Seer accepts it.
+# Seer rejects aliases it doesn't know, so a model goes here only after Seer accepts it. We
+# reject picks that aren't listed here, so add a model here before the frontend offers it, and
+# remove it here only after the frontend stops offering it.
 CHAT_MODEL_EFFORTS: dict[str, tuple[str, ...]] = {
     "opus-5.5": REASONING_EFFORTS,
     "sonnet-5.5": REASONING_EFFORTS,
@@ -24,6 +40,24 @@ DEFAULT_CHAT_MODEL_SELECTION: ModelSelection = {
 
 # A UserOption scoped to the organization, holding the user's last ModelSelection there.
 LAST_CHAT_MODEL_SELECTION_KEY = "seer_chat_model_selection"
+
+
+class ModelSelectionSerializer(serializers.Serializer):
+    model = serializers.CharField(max_length=64, help_text="A model alias, e.g. 'sonnet-5.5'.")
+    reasoning_effort = serializers.ChoiceField(choices=REASONING_EFFORTS)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        model = attrs["model"]
+        efforts = CHAT_MODEL_EFFORTS.get(model)
+        if efforts is None:
+            raise serializers.ValidationError({"model": f"Seer chat doesn't offer '{model}'."})
+        if attrs["reasoning_effort"] not in efforts:
+            raise serializers.ValidationError(
+                {
+                    "reasoning_effort": f"'{model}' doesn't support {attrs['reasoning_effort']} effort."
+                }
+            )
+        return attrs
 
 
 def is_offered_chat_model_selection(selection: Mapping[str, object]) -> bool:

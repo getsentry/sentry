@@ -1,8 +1,8 @@
-import {useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -72,13 +72,13 @@ export function getReasoningEffortLabel(effort: ReasoningEffort): string {
 const CHAT_MODEL_SELECTION_URL =
   '/organizations/$organizationIdOrSlug/seer/chat-model-selection/';
 
-const chatModelSelectionApiOptions = (orgSlug: string) =>
+const chatModelSelectionApiOptions = (orgSlug: string | null) =>
   apiOptions.as<{model_selection: ChatModelSelection}>()(
     CHAT_MODEL_SELECTION_URL,
-    // The server's value changes when this tab sends a message, and the pick made here
-    // takes over from then on, or when the organization changes its default, which
-    // invalidates this query.
-    {path: {organizationIdOrSlug: orgSlug}, staleTime: Infinity}
+    // A pick goes into this cache and the server stores it with the next message. The two
+    // differ only after another tab picks, or after the organization changes its default
+    // in another tab, because saving the default here invalidates this query.
+    {path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken, staleTime: Infinity}
   );
 
 /** Matches the query for the selection a new chat starts on. */
@@ -97,21 +97,27 @@ interface ChatModelSelectionState {
 /**
  * The model and effort the chat sends with each message, for organizations on token
  * billing. It starts on the user's last pick in the organization, else the
- * organization's default, and a change applies from the next message. Null for other organizations, which keep
- * Seer's default model.
+ * organization's default, and a change applies from the next message. Null for other
+ * organizations, which keep Seer's default model.
  */
 export function useChatModelSelection(): ChatModelSelectionState | null {
   const organization = useOrganization({allowNull: true});
-  const canPickModel = !!organization?.features.includes('token-billed-seer-enabled');
-  const {data} = useQuery({
-    ...chatModelSelectionApiOptions(organization?.slug ?? ''),
-    enabled: canPickModel && !!organization,
-  });
-  const [picked, setPicked] = useState<ChatModelSelection | null>(null);
+  const queryClient = useQueryClient();
+  const canPickModel = !!organization && isTokenBilledSeerEnabled(organization);
+  // Every chat in the page shares the pick, so it survives a chat remounting or popping out.
+  const options = chatModelSelectionApiOptions(canPickModel ? organization.slug : null);
+  const {data} = useQuery(options);
 
   if (!canPickModel) {
     return null;
   }
   // Until the last pick loads, messages go without one and the server applies it.
-  return {selection: picked ?? data?.model_selection, setSelection: setPicked};
+  return {
+    selection: data?.model_selection,
+    setSelection: selection =>
+      queryClient.setQueryData(options.queryKey, previous => ({
+        json: {model_selection: selection},
+        headers: previous?.headers ?? {},
+      })),
+  };
 }
