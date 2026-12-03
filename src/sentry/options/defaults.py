@@ -4711,6 +4711,14 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Kill switch for Objectstore Artifact Bundles migration
+register(
+    "artifact-bundles.objectstore-migration.enabled",
+    default=True,
+    type=Bool,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Treat artifact bundles uploaded with the release name "undefined", "null" or "" as uploaded
 # without a release, when every file in the bundle can be found by debug ID. Build tooling sends
 # these names when no release was set or detected.

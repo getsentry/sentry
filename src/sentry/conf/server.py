@@ -910,6 +910,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.cadence.tasks",
     "sentry.conduit.tasks",
     "sentry.data_export.tasks",
+    "sentry.debug_files.artifact_bundle_objectstore_migration.tasks",
     "sentry.debug_files.objectstore_migration.tasks",
     "sentry.debug_files.tasks",
     "sentry.deletions.tasks.groups",
