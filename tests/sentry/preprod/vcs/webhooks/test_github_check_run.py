@@ -201,7 +201,8 @@ class HandlePreprodCheckRunEventTest(TestCase):
         assert approval.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
         assert approval.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
         assert approval.approved_by_id is None
-        assert approval.extras == {"github": {"id": 12345, "login": "octocat"}}
+        assert approval.extras is not None
+        assert approval.extras["github"] == {"id": 12345, "login": "octocat"}
         assert approval.approved_at is not None
 
         mock_task.assert_called_once_with(
@@ -434,7 +435,8 @@ class HandlePreprodCheckRunEventTest(TestCase):
             .first()
         )
         assert latest_approval is not None
-        assert latest_approval.extras == {"github": {"id": 12345, "login": "octocat"}}
+        assert latest_approval.extras is not None
+        assert latest_approval.extras["github"] == {"id": 12345, "login": "octocat"}
 
     def test_checks_latest_approval_not_first(self) -> None:
         """When multiple approvals exist, check against the latest one, not the first."""

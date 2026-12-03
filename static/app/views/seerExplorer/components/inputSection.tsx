@@ -52,11 +52,6 @@ interface InputSectionProps {
   leadingToolbarItems?: React.ReactNode;
   questionActions?: QuestionActions;
   runId?: SeerExplorerRunId | null;
-  /**
-   * Shown in the toolbar under the editor, before the send or interrupt button.
-   * The chat puts the organization's credit usage here.
-   */
-  toolbarItems?: React.ReactNode;
 }
 
 export function InputSection({
@@ -76,7 +71,6 @@ export function InputSection({
   questionActions,
   runId,
   isSingleRun,
-  toolbarItems,
   leadingToolbarItems,
 }: InputSectionProps) {
   const organization = useOrganization({allowNull: true});
@@ -310,7 +304,6 @@ export function InputSection({
           >
             {leadingToolbarItems}
             <Container flex="1" pointerEvents="none" />
-            {toolbarItems}
             {interruptState === 'can-interrupt' || interruptState === 'requested' ? (
               <Button
                 icon={<IconPause />}

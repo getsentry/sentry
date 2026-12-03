@@ -8,7 +8,6 @@ from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.environment import Environment
 from sentry.models.group import Group
@@ -38,14 +37,15 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     operation = IssueUnmergeOperation.objects.get_or_none(id=operation_id, project_id=project_id)
     if operation is None:
         return
-    token = operation.claim(step=OperationStep.REFRESH_SOURCE, lease_duration=timedelta(minutes=10))
+    token = operation.claim(
+        status=OperationStatus.REFRESHING_SOURCE, lease_duration=timedelta(minutes=10)
+    )
     if token is None:
         return
     owned = IssueUnmergeOperation.objects.filter(
         id=operation_id,
         project_id=project_id,
-        step=OperationStep.REFRESH_SOURCE,
-        status=OperationStatus.RUNNING,
+        status=OperationStatus.REFRESHING_SOURCE,
         worker_token=token,
         lease_expires_at__gt=Now(),
     )

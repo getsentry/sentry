@@ -11,7 +11,6 @@ from sentry.issues.models.groupderiveddata import GroupDerivedData
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.group import Group
 from sentry.models.groupenvironment import GroupEnvironment
@@ -132,7 +131,7 @@ class ResumableMergeTest(TestCase):
         )
         assert operation.sample_event_ids_by_source == samples
         assert operation.historical_cutoff == cutoff
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
 
     def test_uncertain_send_waits_for_polling_without_resending(self) -> None:
         state = {"transaction_id": "saved"}
@@ -150,7 +149,7 @@ class ResumableMergeTest(TestCase):
 
         def interrupted_send(*args: Any, **kwargs: Any) -> None:
             operation.refresh_from_db()
-            assert operation.step == OperationStep.WAIT_FOR_SNUBA
+            assert operation.status == OperationStatus.WAITING_FOR_SNUBA
             assert operation.worker_token is None
             raise RuntimeError("send interrupted")
 
@@ -160,7 +159,7 @@ class ResumableMergeTest(TestCase):
             run_merge_operation(self.project.id, operation.id)
         send.assert_called_once_with(state, cutoff=cutoff)
         operation.refresh_from_db()
-        assert operation.status == OperationStatus.RUNNING
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.batch_cursor == {"eventstream_state": state}
         assert operation.historical_cutoff == cutoff
         with patch(
@@ -178,8 +177,7 @@ class ResumableMergeTest(TestCase):
         operation = self.create_issue_merge_operation(
             [1],
             self.create_group().id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=cutoff,
             sample_event_ids_by_source={
                 "1": {"event_id": "b" * 32, "event_day": cutoff.date().isoformat()}
@@ -300,7 +298,7 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         sample.assert_called_once()
         send.assert_called_once_with(state)
         operation.refresh_from_db()
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.historical_cutoff == cutoff
         assert operation.sample_event_ids_by_source == {}
 
@@ -313,7 +311,7 @@ class MergeGroupTest(TestCase, SnubaTestCase):
         send.assert_not_called()
         operation.refresh_from_db()
         assert operation.status == OperationStatus.NEEDS_ATTENTION
-        assert operation.step == OperationStep.MOVE
+
         assert operation.historical_cutoff is None
 
     def test_missing_destination_marks_merge_as_needing_attention(self) -> None:

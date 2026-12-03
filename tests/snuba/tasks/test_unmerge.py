@@ -26,7 +26,6 @@ from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.activity import Activity
 from sentry.models.environment import Environment
@@ -158,7 +157,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, operation.id)
             run_unmerge_operation(*dispatch.call_args.args)
             operation.refresh_from_db()
-            assert operation.step == OperationStep.WAIT_FOR_SNUBA
+            assert operation.status == OperationStatus.WAITING_FOR_SNUBA
             assert operation.historical_cutoff is not None
             dispatch.reset_mock()
             run_unmerge_operation(self.project.id, operation.id)
@@ -194,7 +193,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, second.id, str(second.worker_token))
         first.refresh_from_db()
         second.refresh_from_db()
-        assert first.step == second.step == OperationStep.WAIT_FOR_SNUBA
+        assert first.status == second.status == OperationStatus.WAITING_FOR_SNUBA
         assert first.destination_group_id != second.destination_group_id
         assert (
             GroupHash.objects.get(project=self.project, hash=a).group_id
@@ -216,8 +215,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         ):
             poll_issue_merge_operation("unmerge", second.id, self.project.id)
         second.refresh_from_db()
-        assert second.status == OperationStatus.RUNNING
-        assert second.step == OperationStep.REFRESH_SOURCE
+        assert second.status == OperationStatus.REFRESHING_SOURCE
         assert second.worker_token is None
         with (
             self.options({"issues.merge-completion.poll-batch-size": 5}),
@@ -347,7 +345,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             run_unmerge_operation(self.project.id, operation.id)
         operation.refresh_from_db()
         group_hash.refresh_from_db()
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.destination_group_id == destination_id
         assert group_hash.state == GroupHash.State.UNLOCKED
 
@@ -408,7 +406,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             with self.tasks(), pytest.raises(RuntimeError):
                 run_unmerge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
-            assert operation.step == OperationStep.WAIT_FOR_SNUBA
+            assert operation.status == OperationStatus.WAITING_FOR_SNUBA
             assert operation.historical_cutoff == send.call_args.kwargs["cutoff"]
             assert operation.batch_cursor == {}
             assert operation.worker_token is None
@@ -460,8 +458,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         operation = self.create_issue_unmerge_operation(
             source.id,
             ["a" * 32],
-            status=OperationStatus.RUNNING,
-            step=OperationStep.REFRESH_SOURCE,
+            status=OperationStatus.REFRESHING_SOURCE,
         )
         with (
             patch.object(Group, "update", side_effect=RuntimeError("write failed")),
@@ -470,7 +467,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             refresh_unmerge_source_group_records(self.project.id, operation.id)
         operation.refresh_from_db()
         source.refresh_from_db()
-        assert operation.status == OperationStatus.RUNNING
+        assert operation.status == OperationStatus.REFRESHING_SOURCE
         assert source.times_seen == 100
         assert GroupEnvironment.objects.filter(group=source, environment=old_env).exists()
         operation.update(lease_expires_at=before_now(minutes=1))
@@ -500,8 +497,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         operation = self.create_issue_unmerge_operation(
             source.id,
             ["a" * 32],
-            status=OperationStatus.RUNNING,
-            step=OperationStep.REFRESH_SOURCE,
+            status=OperationStatus.REFRESHING_SOURCE,
         )
         limit = BoundedPositiveIntegerField.MAX_VALUE
         timestamp = before_now(minutes=5).isoformat()
@@ -523,14 +519,13 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         operation = self.create_issue_unmerge_operation(
             source.id,
             ["a" * 32],
-            status=OperationStatus.RUNNING,
-            step=OperationStep.REFRESH_SOURCE,
+            status=OperationStatus.REFRESHING_SOURCE,
         )
 
         def take_over(**kwargs: Any) -> dict[str, Any]:
             operation.update(lease_expires_at=before_now(minutes=1))
             assert operation.claim(
-                step=OperationStep.REFRESH_SOURCE, lease_duration=timedelta(minutes=10)
+                status=OperationStatus.REFRESHING_SOURCE, lease_duration=timedelta(minutes=10)
             )
             return {"data": []}
 
@@ -539,7 +534,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         source.refresh_from_db()
         operation.refresh_from_db()
         assert source.times_seen == 15
-        assert operation.status == OperationStatus.RUNNING
+        assert operation.status == OperationStatus.REFRESHING_SOURCE
         assert operation.worker_token is not None
         with (
             self.options({"issues.merge-completion.poll-batch-size": 1}),
@@ -555,8 +550,7 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         operation = self.create_issue_unmerge_operation(
             555,
             ["a" * 32],
-            status=OperationStatus.RUNNING,
-            step=OperationStep.REFRESH_SOURCE,
+            status=OperationStatus.REFRESHING_SOURCE,
         )
         refresh_unmerge_source_group_records(self.project.id, operation.id)
         operation.refresh_from_db()

@@ -11,7 +11,6 @@ from sentry.issues.merge_tracking import get_merge_samples
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
-    OperationStep,
     StaleOperationBatch,
     release_claim,
 )
@@ -42,8 +41,7 @@ def run_merge_operation(
     operation = IssueMergeOperation.objects.get_or_none(
         project_id=project_id,
         id=operation_id,
-        step=OperationStep.MOVE,
-        status__in=(OperationStatus.QUEUED, OperationStatus.RUNNING),
+        status__in=(OperationStatus.QUEUED, OperationStatus.MOVING),
         # The legacy worker's tracking rows don't carry the input to end_merge.
         batch_cursor__has_key="eventstream_state",
     )
@@ -57,7 +55,7 @@ def run_merge_operation(
         if token is None:
             return
         operation.refresh_from_db()
-        if operation.step != OperationStep.MOVE:
+        if operation.status != OperationStatus.MOVING:
             return
     else:
         token = UUID(worker_token)
@@ -99,15 +97,14 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
         # saved samples before deciding the move needs attention.
         with advance(next_cursor={"eventstream_state": state}) as locked:
             locked.update(
-                step=OperationStep.WAIT_FOR_SNUBA, worker_token=None, lease_expires_at=None
+                status=OperationStatus.WAITING_FOR_SNUBA, worker_token=None, lease_expires_at=None
             )
         if eventstream.backend.end_merge(state, cutoff=cutoff) is None:
             # This backend does not issue a historical move.
             IssueMergeOperation.objects.filter(
                 project_id=project_id,
                 id=operation.id,
-                step=OperationStep.WAIT_FOR_SNUBA,
-                status=OperationStatus.RUNNING,
+                status=OperationStatus.WAITING_FOR_SNUBA,
             ).update(status=OperationStatus.NEEDS_ATTENTION, date_updated=timezone.now())
         return False
 

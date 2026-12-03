@@ -88,6 +88,7 @@ interface UseMetricDetectorChartProps {
    * Called when clicking an open period's marker or anywhere within its time range.
    */
   onOpenPeriodClick?: (openPeriod: GroupOpenPeriod) => void;
+  onZoom?: (range: {end: number; start: number}) => void;
   start?: string | null;
   statsPeriod?: string | null;
 }
@@ -165,6 +166,7 @@ export function useMetricDetectorChart({
   openPeriods,
   highlightedOpenPeriodId,
   onOpenPeriodClick,
+  onZoom,
   height = CHART_HEIGHT,
 }: UseMetricDetectorChartProps): UseMetricDetectorChartResult {
   const detectionType = detector.config.detectionType;
@@ -274,7 +276,7 @@ export function useMetricDetectorChart({
     onClick: handleIncidentMarkerClick,
   });
 
-  const chartZoomProps = useChartZoom({usePageDate: true});
+  const chartZoomProps = useChartZoom({usePageDate: true, onZoom});
 
   const {maxValue, minValue} = useDetectorChartAxisBounds({
     series,

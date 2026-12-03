@@ -1487,6 +1487,7 @@ class CustomInboundFilterAnnotationTest(APITestCase):
             response = self.client.post(
                 self.list_url,
                 {
+                    "name": "No TypeErrors",
                     "dataType": "error",
                     "conditions": [
                         {"type": "error_message", "operator": "contains", "value": ["TypeError"]}
@@ -1499,12 +1500,18 @@ class CustomInboundFilterAnnotationTest(APITestCase):
         annotation = TimeseriesAnnotation.objects.get(project_id=self.project.id)
         assert annotation.annotation_type == AnnotationType.INBOUND_FILTER_CHANGE
         assert annotation.scope == AnnotationScope.ERRORS
+        assert annotation.title == "No TypeErrors created"
+        assert (
+            annotation.description
+            == "Custom filter 'No TypeErrors' for errors with 1 condition created"
+        )
         assert annotation.tags == {"filter_id": response.data["id"], "data_type": "error"}
         assert annotation.created_by_id == self.user.id
 
     def test_update_records_annotation(self) -> None:
         custom_filter = self.create_project_custom_inbound_filter(
             project=self.project,
+            name="Mute flaky errors",
             data_type="error",
             conditions=[{"type": "error_message", "value": ["TypeError*"]}],
         )
@@ -1516,6 +1523,11 @@ class CustomInboundFilterAnnotationTest(APITestCase):
 
         annotation = TimeseriesAnnotation.objects.get(project_id=self.project.id)
         assert annotation.scope == AnnotationScope.ERRORS
+        assert annotation.title == "Mute flaky errors updated"
+        assert (
+            annotation.description
+            == "Custom filter 'Mute flaky errors' for errors with 1 condition updated"
+        )
 
     def test_name_only_update_records_no_annotation(self) -> None:
         custom_filter = self.create_project_custom_inbound_filter(
@@ -1534,6 +1546,7 @@ class CustomInboundFilterAnnotationTest(APITestCase):
     def test_delete_records_annotation(self) -> None:
         custom_filter = self.create_project_custom_inbound_filter(
             project=self.project,
+            name="Drop old releases",
             data_type="span",
             conditions=[{"type": "release", "value": ["1.*"]}],
         )
@@ -1543,6 +1556,11 @@ class CustomInboundFilterAnnotationTest(APITestCase):
 
         annotation = TimeseriesAnnotation.objects.get(project_id=self.project.id)
         assert annotation.scope == AnnotationScope.SPANS
+        assert annotation.title == "Drop old releases deleted"
+        assert (
+            annotation.description
+            == "Custom filter 'Drop old releases' for spans with 1 condition deleted"
+        )
 
     def test_no_annotation_without_usecase_feature(self) -> None:
         # Framework flag on, use-case flag off: the producer stays silent.
