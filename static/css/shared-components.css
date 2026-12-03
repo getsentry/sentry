@@ -142,15 +142,6 @@ fieldset[disabled] .btn-danger.active {
   text-shadow: none;
 }
 
-pre.plain {
-  background-color: inherit;
-  padding: 0;
-  border: 0;
-  white-space: pre-wrap;
-  word-break: break-all;
-  box-shadow: none;
-}
-
 /**
 * Avatar
 * ============================================================================
