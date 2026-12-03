@@ -226,6 +226,7 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
                 category_value=str(organization.id),
                 reasoning_effort="medium",
                 enable_code_mode_tools="only",
+                code_mode_read_only=True,
             )
             run = client.start_run(
                 prompt=prompt,

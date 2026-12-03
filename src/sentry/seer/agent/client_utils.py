@@ -140,6 +140,7 @@ class AgentRunOptions(TypedDict):
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]
     enable_scm_connect_prompt: NotRequired[bool]
+    code_mode_read_only: NotRequired[bool]
     enable_tool_summary: NotRequired[bool]
     embed_widgets: NotRequired[list[dict[str, Any]] | None]
     enable_streaming: NotRequired[bool]
