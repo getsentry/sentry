@@ -1712,7 +1712,13 @@ class TestSeerAgentOperatorModelSelection(TestCase):
     def setUp(self) -> None:
         self.operator = SeerAgentOperator(MockAgentEntrypoint())
 
-    def _trigger(self, mock_client_cls: MagicMock, *, latest_run: Mock | None = None) -> Mock:
+    def _trigger(
+        self,
+        mock_client_cls: MagicMock,
+        *,
+        latest_run: Mock | None = None,
+        category_key: str = "slack_thread",
+    ) -> Mock:
         mock_client = Mock()
         mock_client.latest_run.return_value = latest_run
         mock_client.start_run.return_value = Mock(seer_run_state_id=1)
@@ -1722,7 +1728,7 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             organization=self.organization,
             user=self.user,
             prompt="hi",
-            category_key="slack_thread",
+            category_key=category_key,
             category_value="thread-123",
         )
         return mock_client
@@ -1771,6 +1777,18 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         mock_client.start_run.assert_not_called()
         mock_client.continue_run.assert_called_once()
         assert "model_selection" not in mock_client.continue_run.call_args.kwargs
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_run_that_is_not_a_chat_keeps_its_model(self, mock_client_cls: MagicMock) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls, category_key="night_shift")
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_without_token_billing_sends_no_model_or_effort(

@@ -31,7 +31,10 @@ from sentry.organizations.services.organization import RpcOrganization
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
 from sentry.seer.agent.client_utils import fetch_run_status
-from sentry.seer.agent.model_selection import get_org_default_chat_model_selection
+from sentry.seer.agent.model_selection import (
+    CHAT_RUN_SOURCES,
+    get_org_default_chat_model_selection,
+)
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.constants import AutofixReferrer
@@ -614,10 +617,14 @@ class SeerAgentOperator[CachePayloadT]:
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
             # Token-billed organizations pay for the model, so their new conversations run on the
-            # model they set as default. Other organizations keep Seer's default model.
+            # model they set as default. Other organizations, and runs that aren't chats, keep the
+            # model Seer or their feature chooses.
             model_selection = (
                 get_org_default_chat_model_selection(organization)
-                if features.has("organizations:token-billed-seer-enabled", organization, actor=user)
+                if category_key in CHAT_RUN_SOURCES
+                and features.has(
+                    "organizations:token-billed-seer-enabled", organization, actor=user
+                )
                 else None
             )
 
