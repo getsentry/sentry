@@ -87,7 +87,7 @@ class WorkflowType(StrEnum):
     # A user-configured alert
     ALERT = "alert"
 
-    # A hidden workflow to support inbox notifications
+    # A workflow to support inbox notifications
     INBOX = "inbox"
 
     # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
