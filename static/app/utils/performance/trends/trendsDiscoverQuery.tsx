@@ -38,7 +38,7 @@ type EventProps = RequestProps & {
 
 function getTrendsRequestPayload(props: RequestProps) {
   const {eventView, projects} = props;
-  const apiPayload: TrendsQuery = eventView?.getEventsAPIPayload(props.location);
+  const apiPayload = eventView?.getEventsAPIPayload(props.location) as TrendsQuery;
   const trendFunction = getCurrentTrendFunction(props.location, props.trendFunctionField);
   const trendParameter = getCurrentTrendParameter(
     props.location,

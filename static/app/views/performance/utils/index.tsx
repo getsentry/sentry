@@ -82,13 +82,13 @@ export enum ProjectPerformanceType {
 
 // The native SDK is equally used on clients and end-devices as on
 // backend, the default view should be "All Transactions".
-const FRONTEND_PLATFORMS: string[] = frontend.filter(
+const FRONTEND_PLATFORMS = frontend.filter(
   platform =>
     // Next, Remix and Sveltekit have both, frontend and backend transactions.
     !['javascript-nextjs', 'javascript-remix', 'javascript-sveltekit'].includes(platform)
 );
-const BACKEND_PLATFORMS: string[] = backend.filter(platform => platform !== 'native');
-const MOBILE_PLATFORMS: string[] = [...mobile];
+const BACKEND_PLATFORMS = backend.filter(platform => platform !== 'native');
+const MOBILE_PLATFORMS = [...mobile];
 
 export function platformToPerformanceType(
   projects: Array<Project | ReleaseProject>,
@@ -109,13 +109,13 @@ export function platformToPerformanceType(
   const projectPerformanceTypes = new Set<ProjectPerformanceType>();
 
   selectedProjects.forEach(project => {
-    if (FRONTEND_PLATFORMS.includes(project.platform ?? '')) {
+    if ((FRONTEND_PLATFORMS as readonly string[]).includes(project.platform ?? '')) {
       projectPerformanceTypes.add(ProjectPerformanceType.FRONTEND);
     }
-    if (BACKEND_PLATFORMS.includes(project.platform ?? '')) {
+    if ((BACKEND_PLATFORMS as readonly string[]).includes(project.platform ?? '')) {
       projectPerformanceTypes.add(ProjectPerformanceType.BACKEND);
     }
-    if (MOBILE_PLATFORMS.includes(project.platform ?? '')) {
+    if ((MOBILE_PLATFORMS as readonly string[]).includes(project.platform ?? '')) {
       projectPerformanceTypes.add(ProjectPerformanceType.MOBILE);
     }
   });

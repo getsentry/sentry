@@ -187,8 +187,7 @@ export function Table({
 
       if (action === Actions.EDIT_THRESHOLD) {
         const thresholdConfig = dataRow.project_threshold_config!;
-        // @ts-expect-error TableDataRow can't represent this [metric, threshold] tuple
-        const project_threshold: ProjectThreshold = thresholdConfig;
+        const project_threshold = thresholdConfig as ProjectThreshold;
         const transactionName = dataRow.transaction as string;
         const projectID = getProjectID(dataRow, projects);
 
