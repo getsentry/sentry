@@ -31,6 +31,7 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.projectteam import ProjectTeam
 from sentry.models.team import Team
 from sentry.roles import organization_roles, team_roles
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.users.api.serializers.user import SerializedAvatarFields
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -246,7 +247,8 @@ class BaseTeamSerializer(Serializer):
             team_role_id = team_memberships.get(team.id)
             team_role_scopes: frozenset[str] = frozenset()
 
-            has_access = bool(
+            # A service account never reaches teams, and open membership doesn't apply to it.
+            has_access = not isinstance(user, ServiceAccountPrincipal) and bool(
                 is_member
                 or is_superuser
                 or organization.flags.allow_joinleave
@@ -289,7 +291,11 @@ class BaseTeamSerializer(Serializer):
                 project.id: data
                 for project, data in zip(
                     projects,
-                    serialize(projects, user, ProjectSerializer(collapse=["unusedFeatures"])),
+                    serialize(
+                        projects,
+                        user,
+                        ProjectSerializer(collapse=["unusedFeatures"], access=self.access),
+                    ),
                 )
             }
 

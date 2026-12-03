@@ -176,6 +176,37 @@ def verify_forge_request(request: HttpRequest) -> ForgeInvocation:
     return verify_forge_invocation_token(token)
 
 
+class ForgeRequestError(Exception):
+    """A Forge Remote call that failed authentication, with the response to send."""
+
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+def authenticate_forge_request(
+    request: HttpRequest, *, module_key: str | None = None
+) -> tuple[ForgeInvocation, str]:
+    """
+    Verifies a Forge Remote call and returns its invocation and the cloud ID of the Jira
+    site it was made for. Raises ForgeRequestError if it can't be trusted. Pass
+    `module_key` for endpoints that only one manifest module may call.
+    """
+    try:
+        invocation = verify_forge_request(request)
+    except ForgeSigningKeysUnavailableError:
+        raise ForgeRequestError(503, "Unable to verify Forge invocation token")
+    except ForgeInvocationTokenError:
+        raise ForgeRequestError(401, "Invalid Forge invocation token")
+    if module_key is not None and invocation.module_key != module_key:
+        raise ForgeRequestError(403, "Invalid Forge module")
+    cloud_id = jira_cloud_id(invocation)
+    if cloud_id is None:
+        raise ForgeRequestError(400, "Invalid Forge installation context")
+    return invocation, cloud_id
+
+
 def jira_cloud_id(invocation: ForgeInvocation) -> str | None:
     """The cloudId of the single Jira site a FIT was sent for, or None.
 

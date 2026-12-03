@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
-import {darkTheme, lightTheme} from './theme';
+import {darkAshTheme, darkMidnightTheme, darkTheme, lightTheme} from './theme';
 import {themeVariables} from './variables';
 
 const css = readFileSync(path.join(__dirname, 'variables.css'), 'utf8');
@@ -81,11 +81,25 @@ function darkVariantScope(variant: string) {
   return `@scope ([data-theme-dark='${variant}']) to ([data-theme-dark])`;
 }
 
-const darkVariants = ['ash', 'midnight'].map(variant => ({
+const darkVariants = [
+  {variant: 'ash', theme: darkAshTheme},
+  {variant: 'midnight', theme: darkMidnightTheme},
+].map(({variant, theme}) => ({
   variant,
+  theme,
   dark: `${THEME_VARIANT} > ${darkVariantScope(variant)} > :scope[data-color-scheme='dark'], [data-color-scheme='dark']`,
   system: `${THEME_VARIANT} > ${OS_DARK} > ${darkVariantScope(variant)} > :scope[data-color-scheme='system'], [data-color-scheme='system']`,
 }));
+
+/** Variables whose declared value differs from `theme`'s literal value. */
+function mismatches(declarations: Map<string, string> | undefined, theme: unknown) {
+  return references.flatMap(([keys, reference]) => {
+    const name = reference.slice('var('.length, -1);
+    const expected = String(valueAt(theme, keys)).toLowerCase();
+    const actual = declarations?.get(name)?.toLowerCase();
+    return actual === expected ? [] : [{name, expected, actual}];
+  });
+}
 
 describe('theme variables', () => {
   it('only references --scraps-* custom properties', () => {
@@ -101,15 +115,18 @@ describe('theme variables', () => {
     ({rule, theme}) => {
       const declarations = rules.get(rule);
       expect(declarations).toBeDefined();
+      expect(mismatches(declarations, theme)).toEqual([]);
+    }
+  );
 
-      const mismatches = references.flatMap(([keys, reference]) => {
-        const name = reference.slice('var('.length, -1);
-        const expected = String(valueAt(theme, keys)).toLowerCase();
-        const actual = declarations?.get(name)?.toLowerCase();
-        return actual === expected ? [] : [{name, expected, actual}];
-      });
-
-      expect(mismatches).toEqual([]);
+  it.each(darkVariants)(
+    'declares the $variant theme value for every variable',
+    ({dark, theme}) => {
+      const declarations = new Map([
+        ...(rules.get(`${COLOR_SCHEME} > [data-color-scheme='dark']`) ?? []),
+        ...(rules.get(dark) ?? []),
+      ]);
+      expect(mismatches(declarations, theme)).toEqual([]);
     }
   );
 

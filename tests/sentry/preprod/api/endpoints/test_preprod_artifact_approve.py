@@ -4,14 +4,28 @@ from django.test import override_settings
 from django.urls import reverse
 
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
-from sentry.preprod.models import PreprodComparisonApproval
+from sentry.preprod.models import (
+    PreprodArtifact,
+    PreprodArtifactSizeMetrics,
+    PreprodComparisonApproval,
+)
+from sentry.preprod.snapshots.models import PreprodSnapshotComparison
+from sentry.preprod.vcs.status_checks.size.rules import ENABLED_OPTION_KEY, RULES_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import (
     assert_any_analytics_event,
     assert_not_analytics_event,
 )
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
+
+APPROVE_MODULE = "sentry.preprod.api.endpoints.preprod_artifact_approve"
+HIGH_LIMIT_RULES = (
+    '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 100000000000}]'
+)
+LOW_LIMIT_RULES = '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 1}]'
+DIFF_RULES = '[{"id": "r1", "metric": "install_size", "measurement": "absolute_diff", "value": 100000000000}]'
 
 
 class OrganizationPreprodArtifactApproveTest(APITestCase):
@@ -52,6 +66,7 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
 
         assert response.status_code == 404
 
+    @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
     @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.create_preprod_status_check_task")
     @patch("sentry.analytics.record")
     def test_approve_size_records_analytics(
@@ -77,6 +92,7 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
             ),
         )
 
+    @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
     @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.create_preprod_status_check_task")
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature("organizations:service-accounts")
@@ -104,6 +120,7 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         assert approval.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
         assert approval.approved_by_id is None
 
+    @patch(f"{APPROVE_MODULE}.can_approve", new=MagicMock(return_value=True))
     @patch("sentry.preprod.api.endpoints.preprod_artifact_approve.update_preprod_snapshot_vcs")
     @patch("sentry.analytics.record")
     def test_approve_snapshots_records_analytics(
@@ -200,3 +217,126 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
 
         assert response.status_code == 400
         assert_not_analytics_event(mock_analytics, PreprodStatusCheckApprovalCreatedEvent)
+
+    def _post(self, artifact: PreprodArtifact, feature_type: str) -> int:
+        self.login_as(user=self.owner)
+        with patch(f"{APPROVE_MODULE}._sync_vcs"):
+            response = self.client.post(
+                self._approve_url(artifact.id),
+                data={"feature_type": feature_type},
+                format="json",
+            )
+        return response.status_code
+
+    def _snapshot_build(
+        self, comparison_state: int | None = None, images_changed: int = 0
+    ) -> PreprodArtifact:
+        commit_comparison = self.create_commit_comparison(organization=self.org)
+        artifact = self.create_preprod_artifact(
+            project=self.project_b, commit_comparison=commit_comparison
+        )
+        head_metrics = self.create_preprod_snapshot_metrics(artifact, image_count=10)
+        base = self.create_preprod_artifact(
+            project=self.project_b,
+            commit_comparison=self.create_commit_comparison(
+                organization=self.org,
+                head_sha=commit_comparison.base_sha if comparison_state is not None else None,
+            ),
+        )
+        base_metrics = self.create_preprod_snapshot_metrics(base, image_count=10)
+        if comparison_state is not None:
+            self.create_preprod_snapshot_comparison(
+                head_snapshot_metrics=head_metrics,
+                base_snapshot_metrics=base_metrics,
+                state=comparison_state,
+                images_changed=images_changed,
+                images_unchanged=10,
+            )
+        return artifact
+
+    def _size_build(
+        self,
+        rules: str,
+        state: int = PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
+        error_code: int | None = None,
+    ) -> PreprodArtifact:
+        self.project_b.update_option(RULES_OPTION_KEY, rules)
+        artifact = self.create_preprod_artifact(
+            project=self.project_b,
+            commit_comparison=self.create_commit_comparison(organization=self.org),
+        )
+        self.create_preprod_artifact_size_metrics(artifact, state=state, error_code=error_code)
+        return artifact
+
+    def test_snapshot_rejects_pending_comparison(self) -> None:
+        artifact = self._snapshot_build(PreprodSnapshotComparison.State.PENDING)
+        assert self._post(artifact, "snapshots") == 400
+        assert not PreprodComparisonApproval.objects.filter(preprod_artifact=artifact).exists()
+
+    @freeze_time()
+    def test_snapshot_rejects_missing_base_within_grace_period(self) -> None:
+        artifact = self._snapshot_build()
+        assert self._post(artifact, "snapshots") == 400
+
+    def test_snapshot_allows_changes(self) -> None:
+        artifact = self._snapshot_build(PreprodSnapshotComparison.State.SUCCESS, images_changed=1)
+        assert self._post(artifact, "snapshots") == 201
+
+    def test_snapshot_allows_failed_comparison(self) -> None:
+        artifact = self._snapshot_build(PreprodSnapshotComparison.State.FAILED)
+        assert self._post(artifact, "snapshots") == 201
+
+    def test_size_rejects_passing_build(self) -> None:
+        artifact = self._size_build(HIGH_LIMIT_RULES)
+        assert self._post(artifact, "size") == 400
+        assert not PreprodComparisonApproval.objects.filter(preprod_artifact=artifact).exists()
+
+    def test_size_allows_missing_base_right_away(self) -> None:
+        artifact = self._size_build(DIFF_RULES)
+        assert self._post(artifact, "size") == 201
+
+    def test_size_rejects_failed_analysis(self) -> None:
+        artifact = self._size_build(
+            LOW_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.UNKNOWN,
+        )
+        assert self._post(artifact, "size") == 400
+
+    def test_size_rejects_when_status_checks_disabled(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        self.project_b.update_option(ENABLED_OPTION_KEY, False)
+        assert self._post(artifact, "size") == 400
+
+    def test_size_allows_failed_rule(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        assert self._post(artifact, "size") == 201
+
+    def test_size_allows_no_quota_with_rules(self) -> None:
+        artifact = self._size_build(
+            LOW_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA,
+        )
+        assert self._post(artifact, "size") == 201
+
+    def test_size_allows_skipped(self) -> None:
+        artifact = self._size_build(
+            HIGH_LIMIT_RULES,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN,
+            error_code=PreprodArtifactSizeMetrics.ErrorCode.SKIPPED,
+        )
+        assert self._post(artifact, "size") == 201
+
+    def test_already_approved_by_another_user_returns_200(self) -> None:
+        self.create_preprod_comparison_approval(
+            preprod_artifact=self.artifact,
+            preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+            approved_by_id=self.create_user().id,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+        )
+        assert self._post(self.artifact, "size") == 200
+
+    def test_snapshot_allows_build_without_git_info(self) -> None:
+        artifact = self.create_preprod_artifact(project=self.project_b)
+        assert self._post(artifact, "snapshots") == 201
