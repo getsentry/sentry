@@ -7,36 +7,29 @@ from django.db import connections, router
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from rest_framework.request import Request
 
 from sentry import audit_log
-from sentry.api.base import DEFAULT_AUTHENTICATION
 from sentry.api.endpoints.project_custom_inbound_filters import (
     MAX_CONDITION_VALUE_CHARS_PER_FILTER,
     MAX_CONDITIONS_PER_FILTER,
-    editing_actor,
 )
 from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
 from sentry.ingest.legacy_filter_lists import served_legacy_filters
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.custominboundfilter import CustomInboundFilter, LegacyFilter
-from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.seer import agent_token
-from sentry.service_accounts.models import ServiceAccount
 from sentry.silo.base import SiloMode
-from sentry.testutils.cases import APITestCase, TestCase
+from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.task_runner import BurstTaskRunner
 from sentry.testutils.outbox import outbox_runner
-from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.timeseries_annotations.models import (
     AnnotationScope,
     AnnotationType,
     TimeseriesAnnotation,
 )
 from sentry.users.models.user import User
-from sentry.utils.security.orgauthtoken_token import hash_token
-from sentry.viewer_context import ActorId, ActorType
 
 
 class CustomInboundFiltersTest(APITestCase):
@@ -1677,19 +1670,6 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
         assert response.status_code == 200, response.content
         return response.data
 
-    def service_account_authorization(self, name: str = "filter-bot") -> tuple[ServiceAccount, str]:
-        """A service account that can write the project's settings, and its token header."""
-        service_account = self.create_service_account(
-            organization=self.organization,
-            name=name,
-            scope_list=["project:write"],
-            project_ids=[self.project.id],
-        )
-        _, token = self.create_service_account_token(
-            service_account, scope_list=["project:write"], created_by=self.user
-        )
-        return service_account, f"Bearer {token}"
-
     def assert_user_editor(self, updated_by: dict[str, Any] | None, user: User) -> None:
         assert updated_by is not None
         # Only what shows the editor, not the account details of the users API.
@@ -1716,69 +1696,6 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
         self.assert_user_editor(updated["updatedBy"], self.user)
         self.login_as(user=self.user)
         self.assert_user_editor(self.get_filter(custom_filter.id)["updatedBy"], self.user)
-
-    @with_feature("organizations:service-accounts")
-    def test_create_and_update_with_service_account_token_record_the_service_account(
-        self,
-    ) -> None:
-        service_account, authorization = self.service_account_authorization()
-        expected = {
-            "type": "service_account",
-            "id": str(service_account.id),
-            "name": "filter-bot",
-            "isActive": True,
-        }
-
-        created = self.create_filter(HTTP_AUTHORIZATION=authorization)
-        assert created["updatedBy"] == expected
-
-        updated = self.update_filter(created["id"], HTTP_AUTHORIZATION=authorization)
-        assert updated["updatedBy"] == expected
-
-        self.login_as(user=self.user)
-        assert self.get_filter(created["id"])["updatedBy"] == expected
-
-    @with_feature("organizations:service-accounts")
-    def test_user_edit_replaces_a_service_account_editor(self) -> None:
-        _, authorization = self.service_account_authorization()
-        created = self.create_filter(HTTP_AUTHORIZATION=authorization)
-
-        self.login_as(user=self.user)
-        updated = self.update_filter(created["id"])
-
-        self.assert_user_editor(updated["updatedBy"], self.user)
-        row = CustomInboundFilter.objects.get(id=created["id"])
-        assert row.updated_by_service_account_id is None
-
-    @with_feature("organizations:service-accounts")
-    def test_service_account_edit_replaces_a_user_editor(self) -> None:
-        self.login_as(user=self.user)
-        created = self.create_filter()
-        self.client = self.client_class()
-        service_account, authorization = self.service_account_authorization()
-
-        updated = self.update_filter(created["id"], HTTP_AUTHORIZATION=authorization)
-
-        assert updated["updatedBy"]["type"] == "service_account"
-        assert updated["updatedBy"]["id"] == str(service_account.id)
-        row = CustomInboundFilter.objects.get(id=created["id"])
-        assert row.updated_by_id is None
-
-    @with_feature("organizations:service-accounts")
-    def test_deleted_service_account_comes_back_inactive(self) -> None:
-        service_account, authorization = self.service_account_authorization()
-        created = self.create_filter(HTTP_AUTHORIZATION=authorization)
-
-        with assume_test_silo_mode_of(ServiceAccount), outbox_runner():
-            assert service_account.deactivate()
-
-        self.login_as(user=self.user)
-        assert self.get_filter(created["id"])["updatedBy"] == {
-            "type": "service_account",
-            "id": str(service_account.id),
-            "name": "filter-bot",
-            "isActive": False,
-        }
 
     def test_internal_integration_edit_is_attributed_to_its_user(self) -> None:
         integration = self.create_internal_integration(
@@ -1848,16 +1765,10 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
         return len(cell), len(control)
 
     def add_edited_filters(self, count: int) -> None:
-        """Filters edited by `count` different users and `count` service accounts."""
+        """Filters edited by `count` different users."""
         for _ in range(count):
-            service_account = self.create_service_account(
-                organization=self.organization, name=f"bot-{uuid4().hex}"
-            )
             self.create_project_custom_inbound_filter(
                 project=self.project, updated_by_id=self.create_user().id
-            )
-            self.create_project_custom_inbound_filter(
-                project=self.project, updated_by_service_account_id=service_account.id
             )
 
     def test_list_query_count_does_not_grow_with_the_filters(self) -> None:
@@ -1872,36 +1783,3 @@ class CustomInboundFilterUpdatedByTest(APITestCase):
             self.add_edited_filters(4)
 
         assert self.list_query_count() == baseline
-
-
-class EditingActorTest(TestCase):
-    def authenticate(self, user: User | None = None, authorization: str | None = None) -> Request:
-        """A request authenticated the way API endpoints authenticate it."""
-        django_request = self.make_request(user=user)
-        if authorization is not None:
-            django_request.META["HTTP_AUTHORIZATION"] = authorization
-        return Request(django_request, authenticators=[cls() for cls in DEFAULT_AUTHENTICATION])
-
-    def test_session_user(self) -> None:
-        request = self.authenticate(user=self.user)
-
-        assert editing_actor(request) == ActorId(ActorType.USER, self.user.id)
-
-    def test_org_auth_token_is_not_an_editor(self) -> None:
-        # Org auth tokens only hold org:ci, so they can't write filters. Were one to get
-        # through, it wouldn't be recorded: the filter has no column for it.
-        token_str = "sntrys_abc123_xyz"
-        with assume_test_silo_mode_of(OrgAuthToken):
-            self.create_org_auth_token(
-                name="ci token",
-                token_hashed=hash_token(token_str),
-                organization_id=self.organization.id,
-                scope_list=["org:ci"],
-            )
-        request = self.authenticate(authorization=f"Bearer {token_str}")
-
-        assert request.auth is not None
-        assert editing_actor(request) is None
-
-    def test_unauthenticated(self) -> None:
-        assert editing_actor(self.authenticate()) is None

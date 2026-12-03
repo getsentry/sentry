@@ -31,7 +31,7 @@ from sentry.apidocs.response_types import (
     as_validation_errors,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.principal import resolve_actor
+from sentry.auth.principal import acting_user_id
 from sentry.constants import SEMVER_FAKE_PACKAGE
 from sentry.ingest import legacy_filter_lists
 from sentry.ingest.inbound_filters import (
@@ -45,16 +45,13 @@ from sentry.models.custominboundfilter import (
     ConditionType,
     CustomInboundFilter,
     DataType,
-    editor_columns,
 )
 from sentry.models.project import Project
-from sentry.service_accounts.models import ServiceAccountReplica
 from sentry.tasks.relay import schedule_invalidate_project_config
 from sentry.timeseries_annotations.producers.inbound_filter_change import (
     record_custom_filter_change_as_annotation,
 )
 from sentry.users.services.user.service import user_service
-from sentry.viewer_context import ActorId, ActorType
 
 MAX_CONDITIONS_PER_FILTER = 10
 # Relay matches every condition value as a glob against each item, so the size of a
@@ -87,8 +84,8 @@ class CustomInboundFilterCondition(TypedDict):
     value: list[str]
 
 
-class CustomInboundFilterUserEditor(TypedDict):
-    """A user who last saved a custom inbound filter."""
+class CustomInboundFilterEditor(TypedDict):
+    """The user who last saved a custom inbound filter."""
 
     type: Annotated[Literal["user"], ApiDescription("The kind of editor: a user")]
     id: Annotated[NumericId, ApiDescription("The ID of the user")]
@@ -99,22 +96,6 @@ class CustomInboundFilterUserEditor(TypedDict):
         ),
     ]
     email: Annotated[str, ApiDescription("The primary email address of the user")]
-
-
-class CustomInboundFilterServiceAccountEditor(TypedDict):
-    """A service account that last saved a custom inbound filter."""
-
-    type: Annotated[
-        Literal["service_account"], ApiDescription("The kind of editor: a service account")
-    ]
-    id: Annotated[str, ApiDescription("The ID of the service account")]
-    name: Annotated[str, ApiDescription("The name of the service account")]
-    isActive: Annotated[
-        bool, ApiDescription("Whether the service account still exists. False once it's deleted")
-    ]
-
-
-CustomInboundFilterEditor = CustomInboundFilterUserEditor | CustomInboundFilterServiceAccountEditor
 
 
 class CustomInboundFilterResponse(TypedDict):
@@ -346,9 +327,9 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
     )
     updatedBy = serializers.SerializerMethodField(
         help_text=(
-            "Who last created or modified the filter: a user or a service account. Null when "
-            "nobody is recorded, as on a filter not saved since Sentry started recording "
-            "editors, or once the editor's user account is deleted."
+            "The user who last created or modified the filter. Null when nobody is recorded, "
+            "as on a filter not saved since Sentry started recording editors,"
+            "or once the editor's user account is deleted."
         ),
     )
 
@@ -523,17 +504,12 @@ def _editors_by_filter(
     filters: Sequence[CustomInboundFilter],
 ) -> dict[int, CustomInboundFilterEditor]:
     """
-    Who last saved each filter, keyed by filter id. A filter is missing when nobody is recorded or its
-    user was deleted. A deleted service account stays, inactive.
+    The user who last saved each filter, keyed by filter id. A filter is missing when nobody is
+    recorded or its user was deleted.
     """
     user_ids = {f.updated_by_id for f in filters if f.updated_by_id is not None}
-    service_account_ids = {
-        f.updated_by_service_account_id
-        for f in filters
-        if f.updated_by_service_account_id is not None
-    }
 
-    users: dict[int, CustomInboundFilterUserEditor] = {}
+    users: dict[int, CustomInboundFilterEditor] = {}
     if user_ids:
         for user in user_service.serialize_many(filter={"user_ids": list(user_ids)}):
             users[int(user["id"])] = {
@@ -543,27 +519,10 @@ def _editors_by_filter(
                 "email": user["email"],
             }
 
-    service_accounts: dict[int, CustomInboundFilterServiceAccountEditor] = {}
-    if service_account_ids:
-        for replica in ServiceAccountReplica.objects.filter(
-            service_account_id__in=service_account_ids
-        ):
-            service_accounts[replica.service_account_id] = {
-                "type": "service_account",
-                "id": str(replica.service_account_id),
-                "name": replica.name,
-                "isActive": replica.is_active,
-            }
-
     editors: dict[int, CustomInboundFilterEditor] = {}
     for f in filters:
-        found: CustomInboundFilterEditor | None = None
-        if f.updated_by_id is not None:
-            found = users.get(f.updated_by_id)
-        elif f.updated_by_service_account_id is not None:
-            found = service_accounts.get(f.updated_by_service_account_id)
-        if found is not None:
-            editors[f.id] = found
+        if f.updated_by_id is not None and f.updated_by_id in users:
+            editors[f.id] = users[f.updated_by_id]
     return editors
 
 
@@ -599,18 +558,6 @@ def serialize_custom_inbound_filter(
     return serialize_custom_inbound_filters([custom_filter], include_updated_by=include_updated_by)[
         0
     ]
-
-
-def editing_actor(request: Request) -> ActorId | None:
-    """The user or service account editing a filter."""
-    actor = resolve_actor(request.user, request.auth)
-    if actor is None:
-        return None
-    if actor.type in (ActorType.USER, ActorType.AGENT):
-        return ActorId(ActorType.USER, actor.user_id)
-    if actor.type == ActorType.SERVICE_ACCOUNT:
-        return ActorId(ActorType.SERVICE_ACCOUNT, actor.actor_id)
-    return None
 
 
 def _user_filters(project: Project) -> QuerySet[CustomInboundFilter]:
@@ -773,7 +720,7 @@ class CustomInboundFiltersEndpoint(ProjectCustomInboundFilterEndpoint):
         if not serializer.is_valid():
             return Response(as_validation_errors(serializer), status=400)
 
-        custom_filter = serializer.save(project=project, **editor_columns(editing_actor(request)))
+        custom_filter = serializer.save(project=project, updated_by_id=acting_user_id(request.user))
 
         if custom_filter.active:
             record_custom_filter_change_as_annotation(
@@ -912,14 +859,15 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                 setattr(custom_filter, field, new_value)
 
         if changes:
-            editor = editor_columns(editing_actor(request))
-            for column, value in editor.items():
-                setattr(custom_filter, column, value)
-            update_fields = [*changes.keys(), "date_updated", *editor.keys()]
+            custom_filter.updated_by_id = acting_user_id(request.user)
+            update_fields = [*changes.keys(), "date_updated", "updated_by_id"]
             if legacy_list and "conditions" in changes:
                 # The lines of a legacy list change in the row and in its option together.
                 legacy_filter_lists.set_list(
-                    project, legacy_list, custom_filter.conditions[0]["value"]
+                    project,
+                    legacy_list,
+                    custom_filter.conditions[0]["value"],
+                    updated_by_id=custom_filter.updated_by_id,
                 )
                 update_fields.remove("conditions")
             custom_filter.save(update_fields=update_fields)
@@ -993,7 +941,10 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
             # The row holds a filter list of the project settings: deleting it empties the
             # list, in its option too.
             legacy_filter_lists.set_list(
-                project, legacy_filter_lists.filter_type_of(custom_filter.legacy_filter), []
+                project,
+                legacy_filter_lists.filter_type_of(custom_filter.legacy_filter),
+                [],
+                updated_by_id=acting_user_id(request.user),
             )
         else:
             custom_filter.delete()
