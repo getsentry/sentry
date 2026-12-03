@@ -801,7 +801,7 @@ export default Storybook.story('Autofix', story => {
 
   story('Single run stopped early', () => (
     <CreditsChat
-      description="A single run wrote a root cause, then stopped before changing code. The root cause block stays collapsed, and a Next Step card beside it shows what to do and why Seer stopped."
+      description="A single run wrote a root cause, then stopped before changing code. The root cause block stays collapsed, and a “Seer stopped here” marker below it shows the next step and why Seer stopped."
       run={STOPPED_SINGLE_RUN}
       hasEnoughCredits
     >

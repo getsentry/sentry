@@ -1,15 +1,14 @@
+import {useState} from 'react';
 import {IconSeer} from '@sentry/icons/seer';
 
-import {Container} from '@sentry/scraps/layout';
+import {Button} from '@sentry/scraps/button';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Markdown, type MarkdownProps} from '@sentry/scraps/markdown';
+import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
 
 import type {SingleRunStop} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {t} from 'sentry/locale';
-import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-
-import {ArtifactCard} from './artifactCard';
-import {ArtifactDetails} from './artifactDetails';
 
 const sentenceSegmenter = new Intl.Segmenter(undefined, {granularity: 'sentence'});
 
@@ -31,28 +30,38 @@ interface SingleRunStopNoticeProps {
 }
 
 export function SingleRunStopNotice({stop}: SingleRunStopNoticeProps) {
-  const {copy} = useCopyToClipboard();
+  const [isExpanded, setIsExpanded] = useState(false);
   const reason = stop.reason.trim();
-  const suggestion = stop.suggestion.trim();
-  const title = t('Next Step');
-  const reasonLabel = t('Why did Seer stop here?');
+  const headline = getFirstSentence(reason);
+  const hasMore = headline !== reason;
 
   return (
-    <Container data-test-id="autofix-single-run-stop">
-      <ArtifactCard
-        icon={<IconSeer />}
-        title={title}
-        onCopy={() =>
-          copy(`# ${title}\n\n${suggestion}\n\n## ${reasonLabel}\n\n${reason}`, {
-            successMessage: t('Copied to clipboard.'),
-          })
-        }
-      >
-        <ArtifactDetails gap="xs">
-          <Markdown raw={suggestion} />
-          <Markdown raw={getFirstSentence(reason)} components={mutedComponents} />
-        </ArtifactDetails>
-      </ArtifactCard>
-    </Container>
+    <Stack gap="sm" data-test-id="autofix-single-run-stop">
+      <Flex align="center" gap="md">
+        <Container flex="1">
+          <Separator orientation="horizontal" />
+        </Container>
+        <Flex align="center" gap="xs">
+          <IconSeer size="sm" variant="muted" />
+          <Text size="sm" variant="muted" bold>
+            {t('Seer stopped here')}
+          </Text>
+        </Flex>
+        <Container flex="1">
+          <Separator orientation="horizontal" />
+        </Container>
+      </Flex>
+      <Stack gap="xs">
+        <Markdown raw={`**${t('Next step:')}** ${stop.suggestion.trim()}`} />
+        <Markdown raw={isExpanded ? reason : headline} components={mutedComponents} />
+        {hasMore && (
+          <Flex>
+            <Button variant="link" size="xs" onClick={() => setIsExpanded(!isExpanded)}>
+              {isExpanded ? t('Show less') : t('Show more')}
+            </Button>
+          </Flex>
+        )}
+      </Stack>
+    </Stack>
   );
 }
