@@ -572,6 +572,9 @@ export function buildMessages(pr: PullRequest, diff: string): ChatMessage[] {
 }
 
 const ESCAPES: Record<string, string> = {
+  // Escaped first among equals: an unescaped backslash before a bracket we
+  // escape would cancel that escape and bring a link back to life.
+  '\\': '\\\\',
   '<': '&lt;',
   '>': '&gt;',
   '[': '\\[',
@@ -588,7 +591,7 @@ const ESCAPES: Record<string, string> = {
 export function plainText(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   const cut = flat.length > MAX_TEXT_CHARS ? `${flat.slice(0, MAX_TEXT_CHARS)}…` : flat;
-  return cut.replace(/[<>[\]`@]/g, char => ESCAPES[char] ?? char);
+  return cut.replace(/[\\<>[\]`@]/g, char => ESCAPES[char] ?? char);
 }
 
 // Inline code renders literally, so mentions and links in it are inert.

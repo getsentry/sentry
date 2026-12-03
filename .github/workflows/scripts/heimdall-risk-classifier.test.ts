@@ -445,6 +445,15 @@ describe('plainText', () => {
     );
   });
 
+  it('escapes backslashes so they cannot cancel the bracket escapes', () => {
+    // Without this, `\[x\](url)` would become `\\[x\\](url)`: a literal
+    // backslash followed by a working link.
+    assert.equal(
+      plainText('\\[click\\](https://x.test) a\\b'),
+      '\\\\\\[click\\\\\\](https://x.test) a\\\\b'
+    );
+  });
+
   it('cuts long text', () => {
     assert.ok(plainText('x'.repeat(1000)).length < 400);
   });
