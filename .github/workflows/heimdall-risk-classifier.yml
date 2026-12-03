@@ -3,17 +3,20 @@ name: Heimdall PR risk classifier
 # Asks an LLM through OpenRouter whether a PR is risky. As the Heimdall GitHub
 # App, it reports the verdict as the `Heimdall PR risk` check on the PR head
 # commit, labels the PR `High Risk: Human review required` or `Low Risk`, and
-# on high-risk PRs comments with the files and
-# functions that make it risky. A repository ruleset, set up by hand, requires
-# that check from Heimdall, so:
+# on high-risk PRs comments with the files and functions that make it risky.
+# A repository ruleset, set up by hand, requires that check from Heimdall, so:
 #
 # - low risk passes, and the PR can merge.
 # - high risk with a human approval passes, and the PR can merge.
 # - high risk without a human approval fails, and merge is blocked.
 #
-# Only approvals of the PR's latest commit count, so pushing after an approval
-# needs a new one. GitHub's "Update branch" merges of the base branch don't
-# reset approval. The PR author's approval never counts. A bot or app that
+# A PR is also high risk when the classifier can't see all of it: a binary or
+# very large file, or a diff over the size limit.
+#
+# Only an approval from someone with write access to the repository counts,
+# and only on the PR's latest commit, so pushing after an approval needs a new
+# one. GitHub's "Update branch" merges of the base branch don't reset
+# approval. The PR author's approval never counts. A bot or app that
 # opens a PR must name the human who asked for it in the PR description when
 # it opens it: a `Requested by: @login` line, or the `via @login` attribution
 # block that sentry-junior writes. That person's approval doesn't count
@@ -26,13 +29,19 @@ on:
   # branch, so a PR can't edit the gate that judges it, and fork PRs get the
   # secrets. It never checks out or runs PR code: it reads the diff through the
   # API and sends it to OpenRouter as text.
+  # `edited` is here for base branch changes: retargeting a PR changes its diff
+  # without changing its head commit.
   pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
   # Run again when a review lands or is dismissed, so an approval unblocks a
-  # high-risk PR. Fork PRs don't get secrets on this event, so their reviews
-  # only take effect on the next push.
-  pull_request_review:
-    types: [submitted, dismissed]
+  # high-risk PR. This doesn't use pull_request_review directly, because
+  # GitHub runs that event from the PR's own copy of the workflow file, which
+  # would let a PR edit this file and run it with the Heimdall secrets.
+  # heimdall-review-trigger.yml takes that event with no secrets, and this
+  # workflow_run, which GitHub always runs from the default branch, follows it.
+  workflow_run:
+    workflows: ['Heimdall review trigger']
+    types: [completed]
 
 permissions:
   contents: read
@@ -40,20 +49,27 @@ permissions:
 jobs:
   classify:
     name: classify PR risk
+    # `edited` also fires for title and description edits, which don't change
+    # the diff, so only a base change counts. A workflow_run counts only when a
+    # review started it.
+    if: >-
+      (github.event_name == 'pull_request_target' &&
+      (github.event.action != 'edited' || github.event.changes.base != null)) ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request_review')
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # One verdict per PR at a time. A newer push or review supersedes the run
-    # in progress, and its check run replaces the older one.
+    # One verdict per head commit at a time. A newer review or base change
+    # supersedes the run in progress, and its check run replaces the older one.
     concurrency:
-      group: heimdall-risk-classifier-${{ github.event.pull_request.number }}
+      group: heimdall-risk-classifier-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
       cancel-in-progress: true
     permissions:
       # needed for `actions/checkout` to clone the classifier script
       contents: read
     steps:
-      # pull_request_review checks out the PR merge ref by default, which is
-      # untrusted code. Pin to the default branch so both events run the
-      # trusted classifier.
+      # Both events already check out the default branch. The pin makes that
+      # explicit: the classifier script must never come from a PR.
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -85,7 +101,7 @@ jobs:
         with:
           github-token: ${{ steps.heimdall.outputs.token }}
           script: |
-            const {classifyPullRequest} = await import(
+            const {classifyFromEvent} = await import(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/heimdall-risk-classifier.ts`
             );
-            await classifyPullRequest({github, context, core});
+            await classifyFromEvent({github, context, core});

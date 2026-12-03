@@ -1,0 +1,29 @@
+name: Heimdall review trigger
+
+# Tells heimdall-risk-classifier.yml that a PR was reviewed, so it can check
+# again whether a high-risk PR now has the approval it needs. That workflow
+# runs when this one completes.
+#
+# It is split out because GitHub runs a pull_request_review workflow from the
+# PR's own copy of the file. If the classifier used this trigger itself, a PR
+# could edit the classifier workflow and run its edited copy with the Heimdall
+# secrets. This workflow has no secrets and no permissions, so a PR's copy of
+# it can do nothing. Keep it that way: don't add secrets, permissions, or a
+# checkout here.
+#
+# The classifier matches this workflow by its name, so renaming it means
+# updating `workflows:` in heimdall-risk-classifier.yml too.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  notify:
+    name: note the review
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - run: echo "Review noted. The Heimdall PR risk classifier runs next."

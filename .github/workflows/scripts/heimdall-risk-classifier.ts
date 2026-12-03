@@ -12,21 +12,26 @@
  * - high risk without them: failure, merge is blocked until humans approve and
  *   the workflow runs again on the review.
  *
- * Which approvals count: only those given on the PR's latest commit, so a push
- * after an approval needs approving again. GitHub's "Update branch" merges of
- * the base branch are the exception: they don't reset approval. Never the PR
- * author's approval, nor a bot's.
- * When a bot or app
- * opened the PR, the human who asked it to is the real author, so their
- * approval doesn't count either. They are named by a `Requested by: @login`
- * line, or by sentry-junior's `via @login` attribution block, in the PR's
- * original description. The original, not the current one,
+ * Which approvals count: only those from people who can push to the
+ * repository, since anyone can submit an approving review on a public one.
+ * Only those given on the PR's latest commit, so a push after an approval
+ * needs approving again. GitHub's "Update branch" merges of the base branch
+ * are the exception: they don't reset approval. Never the PR author's
+ * approval, nor a bot's.
+ *
+ * When a bot or app opened the PR, the human who asked it to is the real
+ * author, so their approval doesn't count either. They are named by a
+ * `Requested by: @login` line, or by sentry-junior's `via @login` attribution
+ * block, in the PR's original description. The original, not the current one,
  * because whoever can edit the description could otherwise rename the
  * requester and approve their own change. If a bot PR names no requester, any
  * single approver might be that person, so it needs two human approvals.
  *
- * It fails closed. If OpenRouter can't be reached, or returns something we
- * can't parse, the PR counts as high risk, so human approvals still unblock it.
+ * It fails closed. The PR counts as high risk, so human approvals still
+ * unblock it, when OpenRouter can't be reached, is too slow, or returns
+ * something we can't parse, and when the model can't be shown the whole
+ * change: a file with no diff, such as a binary, or a diff over the size
+ * limit.
  */
 
 // The ruleset requires a check with exactly this name, so renaming it here
@@ -59,8 +64,25 @@ export const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 // cost. Override it with the HEIMDALL_CLASSIFIER_MODEL repository variable.
 export const DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5';
 
-// Bounds the prompt size. Longer diffs are cut and the model is told so.
-export const MAX_DIFF_CHARS = 60_000;
+// Bounds the prompt size. A longer diff is never cut to fit: the PR is rated
+// high risk without asking the model, because a model that saw only part of a
+// change can't vouch for the rest.
+export const MAX_DIFF_CHARS = 200_000;
+
+// GitHub lists at most this many files for a PR, so a list this long may be
+// missing some.
+export const MAX_FILES = 3000;
+
+// Leaves the five-minute job time to evaluate approvals and finish the check
+// when OpenRouter stalls.
+const MODEL_TIMEOUT_MS = 90_000;
+
+// Every empty file is this same blob.
+const EMPTY_BLOB_SHA = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391';
+
+// Repository permissions that let someone push, and so merge. An approval
+// from anyone else is a comment, not a review that can unblock a PR.
+const APPROVER_PERMISSIONS = ['admin', 'write'];
 
 // Bounds what the model's answer can put in the comment.
 const MAX_FINDINGS = 10;
@@ -108,12 +130,17 @@ export interface Approvals {
   current: string[];
   // Logins who approved an earlier commit and need to approve again.
   stale: string[];
+  // Logins who approved but can't push to the repository, so don't count.
+  unauthorized?: string[];
 }
 
 export interface PullRequestFile {
   filename: string;
   status: string;
   patch?: string;
+  // The file's blob. Tells an added empty file from a binary one: neither
+  // has a patch.
+  sha?: string | null;
 }
 
 export interface PullRequestCommit {
@@ -157,8 +184,21 @@ interface FetchResponse {
 
 export type FetchLike = (
   url: string,
-  init: {body: string; headers: Record<string, string>; method: string}
+  init: {
+    body: string;
+    headers: Record<string, string>;
+    method: string;
+    signal: AbortSignal;
+  }
 ) => Promise<FetchResponse>;
+
+/** The run of heimdall-review-trigger.yml that a workflow_run event reports. */
+interface ReviewTriggerRun {
+  head_branch: string | null;
+  // Null when the fork the PR came from has been deleted.
+  head_repository: {owner: {login: string}} | null;
+  head_sha: string;
+}
 
 interface RepoParams {
   owner: string;
@@ -171,7 +211,10 @@ interface RepoParams {
  * Heimdall's token as `github-token`, so every call here is made as Heimdall.
  */
 interface ClassifierArgs {
-  context: {payload: {pull_request?: PullRequest}; repo: RepoParams};
+  context: {
+    payload: {pull_request?: {number: number}; workflow_run?: ReviewTriggerRun};
+    repo: RepoParams;
+  };
   core: {info: (message: string) => void; warning: (message: string) => void};
   github: {
     graphql: <T>(query: string, variables: Record<string, unknown>) => Promise<T>;
@@ -209,11 +252,22 @@ interface ClassifierArgs {
           params: RepoParams & {body: string; comment_id: number}
         ) => Promise<unknown>;
       };
-      pulls: {listCommits: unknown; listFiles: unknown; listReviews: unknown};
+      pulls: {
+        get: (params: RepoParams & {pull_number: number}) => Promise<{data: PullRequest}>;
+        list: (
+          params: RepoParams & {head: string; per_page: number; state: 'open'}
+        ) => Promise<{data: PullRequest[]}>;
+        listCommits: unknown;
+        listFiles: unknown;
+        listReviews: unknown;
+      };
       repos: {
         compareCommitsWithBasehead: (
           params: RepoParams & {basehead: string; per_page: number}
         ) => Promise<{data: {status: string}}>;
+        getCollaboratorPermissionLevel: (
+          params: RepoParams & {username: string}
+        ) => Promise<{data: {permission: string}}>;
       };
     };
   };
@@ -541,28 +595,49 @@ export function decide(
 export function buildDiff(files: PullRequestFile[]): string {
   return files
     .map(file =>
-      [
-        `--- ${file.filename} (${file.status})`,
-        file.patch ?? '(no patch: binary or too large)',
-      ].join('\n')
+      [`--- ${file.filename} (${file.status})`, file.patch ?? '(empty file)'].join('\n')
     )
     .join('\n\n');
 }
 
+// GitHub gives no patch for an empty file, and also none for a binary file or
+// one too large to show. Only the first has nothing to see.
+function isEmptyAddedFile(file: PullRequestFile): boolean {
+  return file.status === 'added' && file.sha === EMPTY_BLOB_SHA;
+}
+
+/**
+ * Why the model can't be shown the PR's whole change, or null when it can.
+ * Such a PR is high risk whatever the model would say: a "low" based on part
+ * of a change says nothing about the rest.
+ */
+export function incompleteReason(files: PullRequestFile[], diff: string): string | null {
+  if (files.length >= MAX_FILES) {
+    return `This PR changes ${MAX_FILES} or more files, which is more than GitHub lists, so the classifier could not see all of it.`;
+  }
+  const unseen = files.filter(
+    file => file.patch === undefined && !isEmptyAddedFile(file)
+  );
+  if (unseen.length > 0) {
+    const more = unseen.length > 1 ? ` and ${unseen.length - 1} more` : '';
+    return `The classifier could not see the changes to "${unseen[0]!.filename}"${more}: GitHub provides no diff for binary or very large files.`;
+  }
+  if (diff.length > MAX_DIFF_CHARS) {
+    return `The diff is too large for the classifier to read in full: ${diff.length} characters, and the limit is ${MAX_DIFF_CHARS}.`;
+  }
+  return null;
+}
+
 export function buildMessages(pr: PullRequest, diff: string): ChatMessage[] {
-  const truncated = diff.length > MAX_DIFF_CHARS;
-  const shownDiff = truncated ? diff.slice(0, MAX_DIFF_CHARS) : diff;
   const user = [
     `Title: ${pr.title}`,
     '',
     'Description:',
     pr.body?.trim() || '(none)',
     '',
-    truncated
-      ? `Diff, cut to the first ${MAX_DIFF_CHARS} of ${diff.length} characters:`
-      : 'Diff:',
+    'Diff:',
     '<diff>',
-    shownDiff,
+    diff,
     '</diff>',
   ].join('\n');
   return [
@@ -636,7 +711,12 @@ function reviewLine(
     approvals.stale.length > 0
       ? ` ${approvals.stale.map(code).join(', ')} approved an earlier commit, so ${approvals.stale.length === 1 ? 'that approval needs' : 'those approvals need'} to be given again on the latest one.`
       : '';
-  return `**Review:** needs ${needed} more approval${needed === 1 ? '' : 's'} on the latest commit from a human other than ${notCounted.map(code).join(' and ')}. Merge is blocked until then.${stale}`;
+  const unauthorized = approvals.unauthorized ?? [];
+  const noAccess =
+    unauthorized.length > 0
+      ? ` ${unauthorized.map(code).join(', ')} approved but ${unauthorized.length === 1 ? "doesn't" : "don't"} have write access to this repository, so ${unauthorized.length === 1 ? "that approval doesn't" : "those approvals don't"} count.`
+      : '';
+  return `**Review:** needs ${needed} more approval${needed === 1 ? '' : 's'} on the latest commit from a human with write access to this repository, other than ${notCounted.map(code).join(' and ')}. Merge is blocked until then.${stale}${noAccess}`;
 }
 
 function botLine(policy: ReviewPolicy, author: string): string[] {
@@ -709,22 +789,28 @@ async function classify(
       method: 'POST',
       headers: {Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json'},
       body: JSON.stringify({model, messages, temperature: 0}),
+      // Also bounds reading the response body, which uses the same signal.
+      signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     });
   } catch (error) {
     core.warning(`OpenRouter request failed: ${String(error)}`);
-    return highRisk('The classifier could not be reached.');
+    return highRisk('The classifier could not be reached, or took too long to answer.');
   }
   if (!response.ok) {
     core.warning(`OpenRouter returned HTTP ${response.status}.`);
     return highRisk(`The classifier returned HTTP ${response.status}.`);
   }
-  let body: {choices?: Array<{message?: {content?: unknown}}>};
+  // The body can be any JSON, including `null`, so nothing about its shape is
+  // assumed.
+  let body: {choices?: Array<{message?: {content?: unknown}} | null>} | null;
   try {
     body = (await response.json()) as typeof body;
-  } catch {
-    return highRisk('The classifier response was not valid JSON.');
+  } catch (error) {
+    core.warning(`OpenRouter response could not be read: ${String(error)}`);
+    return highRisk('The classifier response could not be read.');
   }
-  const content = body.choices?.[0]?.message?.content;
+  const choices = Array.isArray(body?.choices) ? body.choices : [];
+  const content = choices[0]?.message?.content;
   if (typeof content !== 'string') {
     return highRisk('The classifier response had no answer.');
   }
@@ -816,6 +902,80 @@ async function syncComment(
   }
 }
 
+/**
+ * The approving reviewers who can't push to the repository. Asks GitHub for
+ * each approver's effective permission, which accounts for teams and org
+ * roles; the `author_association` on a review does not.
+ */
+async function unauthorizedApprovers(
+  github: ClassifierArgs['github'],
+  {owner, repo}: RepoParams,
+  reviews: Review[],
+  excluded: string[]
+): Promise<string[]> {
+  // With no commit counted as current, every approver comes back as stale.
+  const approvers = humanApprovers(reviews, excluded, new Set()).stale;
+  const unauthorized: string[] = [];
+  for (const username of approvers) {
+    let permission = 'none';
+    try {
+      const {data} = await github.rest.repos.getCollaboratorPermissionLevel({
+        owner,
+        repo,
+        username,
+      });
+      permission = data.permission;
+    } catch (error) {
+      // 404: not a collaborator at all.
+      if (errorStatus(error) !== 404) {
+        throw error;
+      }
+    }
+    if (!APPROVER_PERMISSIONS.includes(permission)) {
+      unauthorized.push(username);
+    }
+  }
+  return unauthorized;
+}
+
+/**
+ * The workflow's entry point. Finds which PR the event is about, then
+ * classifies it. Returns null when a review-triggered run has no open PR to
+ * classify.
+ *
+ * A pull_request_target event names its PR. A workflow_run event, which
+ * follows a review, only names the commit and branch the review was on, so
+ * the PR is looked up from those. GitHub sets them, not the PR's workflow
+ * file, so a PR can only ever cause its own re-classification.
+ */
+export async function classifyFromEvent(args: ClassifierArgs): Promise<Verdict | null> {
+  const {github, context, core} = args;
+  const run = context.payload.workflow_run;
+  if (context.payload.pull_request || !run) {
+    return classifyPullRequest(args);
+  }
+  if (!run.head_repository || !run.head_branch) {
+    core.info('The reviewed PR has no head repository or branch, skipping.');
+    return null;
+  }
+  const {owner, repo} = context.repo;
+  const {data: candidates} = await github.rest.pulls.list({
+    owner,
+    repo,
+    state: 'open',
+    head: `${run.head_repository.owner.login}:${run.head_branch}`,
+    per_page: 100,
+  });
+  // A push since the review moves the head. That push started its own run, so
+  // there is nothing for this one to do.
+  const pr = candidates.find(candidate => candidate.head.sha === run.head_sha);
+  if (!pr) {
+    core.info(`No open PR has head ${run.head_sha}, skipping.`);
+    return null;
+  }
+  return classifyPullRequest({...args, pullNumber: pr.number});
+}
+
 export async function classifyPullRequest({
   github,
   context,
@@ -824,12 +984,16 @@ export async function classifyPullRequest({
   botLogin = process.env.HEIMDALL_BOT_LOGIN || undefined,
   model = process.env.OPENROUTER_MODEL || DEFAULT_MODEL,
   fetchImpl = fetch,
-}: ClassifierArgs): Promise<Verdict> {
-  const pr = context.payload.pull_request;
-  if (!pr) {
+  pullNumber = context.payload.pull_request?.number,
+}: ClassifierArgs & {pullNumber?: number}): Promise<Verdict> {
+  if (pullNumber === undefined) {
     throw new Error('heimdall-risk-classifier must run on a pull request event.');
   }
   const {owner, repo} = context.repo;
+
+  // Read the PR now instead of trusting the event's copy, which can be stale:
+  // the verdict has to be about the head and base the PR has at this moment.
+  const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: pullNumber});
 
   // Mark the check pending first. If a later call throws, the check stays in
   // progress, which keeps merge blocked rather than letting the PR through.
@@ -849,16 +1013,26 @@ export async function classifyPullRequest({
   });
   const changedFiles = new Set(files.map(file => file.filename));
 
-  const classification = apiKey
-    ? await classify(
-        fetchImpl,
-        apiKey,
-        model,
-        buildMessages(pr, buildDiff(files)),
-        changedFiles,
-        core
-      )
-    : highRisk('OPENROUTER_API_KEY is not set, so the PR could not be classified.');
+  const diff = buildDiff(files);
+  const incomplete = incompleteReason(files, diff);
+  let classification: Classification;
+  if (incomplete) {
+    // Don't ask the model about a change it can't see all of.
+    classification = highRisk(incomplete);
+  } else if (apiKey) {
+    classification = await classify(
+      fetchImpl,
+      apiKey,
+      model,
+      buildMessages(pr, diff),
+      changedFiles,
+      core
+    );
+  } else {
+    classification = highRisk(
+      'OPENROUTER_API_KEY is not set, so the PR could not be classified.'
+    );
+  }
 
   // Only a bot's PR needs the original description, to find its requester.
   const original = isBot(pr.user)
@@ -872,7 +1046,19 @@ export async function classifyPullRequest({
     pull_number: pr.number,
     per_page: 100,
   });
-  let approvals = humanApprovers(reviews, policy.excluded, new Set([pr.head.sha]));
+  // Anyone who can read a public repository can submit an approving review.
+  // Only an approval from someone who can push to this repository counts. A
+  // low-risk PR needs no approval, so it skips the lookups.
+  const unauthorized =
+    classification.risk === 'high'
+      ? await unauthorizedApprovers(github, context.repo, reviews, policy.excluded)
+      : [];
+  const excluded = [
+    ...policy.excluded,
+    ...unauthorized.map(login => login.toLowerCase()),
+  ];
+
+  let approvals = humanApprovers(reviews, excluded, new Set([pr.head.sha]));
   // Only look at the commits when an approval predates the head, to see
   // whether everything since was an "Update branch" merge.
   if (approvals.stale.length > 0) {
@@ -890,8 +1076,9 @@ export async function classifyPullRequest({
       });
       return data.status === 'ahead' || data.status === 'identical';
     });
-    approvals = humanApprovers(reviews, policy.excluded, current);
+    approvals = humanApprovers(reviews, excluded, current);
   }
+  approvals = {...approvals, unauthorized};
   const verdict = decide(classification, approvals.current, policy);
   const report = buildReport({
     classification,
@@ -902,6 +1089,36 @@ export async function classifyPullRequest({
     author: pr.user.login,
     model,
   });
+
+  // The verdict is for the head and base read at the start. If either changed
+  // while this ran, it describes a diff the PR no longer has: a retarget keeps
+  // the head commit, so this check would otherwise still apply to it. Fail it
+  // and let the run that the change started publish the real verdict.
+  const {data: latest} = await github.rest.pulls.get({
+    owner,
+    repo,
+    pull_number: pr.number,
+  });
+  if (latest.head.sha !== pr.head.sha || latest.base.ref !== pr.base.ref) {
+    const superseded: Verdict = {
+      conclusion: 'failure',
+      title: 'PR changed during classification',
+    };
+    await github.rest.checks.update({
+      owner,
+      repo,
+      check_run_id: check.id,
+      status: 'completed',
+      conclusion: superseded.conclusion,
+      output: {
+        title: superseded.title,
+        summary:
+          "This PR's head commit or base branch changed while it was being classified, so the result was discarded. A new run classifies the PR as it is now.",
+      },
+    });
+    core.info(`#${pr.number}: head or base changed during the run, result discarded.`);
+    return superseded;
+  }
 
   await syncLabel(github, context.repo, pr.number, classification.risk);
   await syncComment(
