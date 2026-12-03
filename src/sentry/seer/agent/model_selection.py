@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from rest_framework import serializers
 
+from sentry.apidocs.descriptions import ApiDescription
+from sentry.models.organization import Organization
 from sentry.users.services.user_option import user_option_service
 
 
@@ -15,8 +17,10 @@ class ModelSelection(TypedDict):
     reasoning_effort.
     """
 
-    model: str
-    reasoning_effort: str
+    model: Annotated[str, ApiDescription("Model alias, e.g. sonnet-5.5")]
+    reasoning_effort: Annotated[
+        str, ApiDescription("Reasoning effort: low, medium, high, xhigh or max")
+    ]
 
 
 REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -32,11 +36,15 @@ CHAT_MODEL_EFFORTS: dict[str, tuple[str, ...]] = {
     "haiku-5.5": REASONING_EFFORTS,
 }
 
-# What a user's chats start on until they pick a model in that organization.
+# What chats and Slack conversations run on until the organization sets its own default.
 DEFAULT_CHAT_MODEL_SELECTION: ModelSelection = {
     "model": "sonnet-5.5",
     "reasoning_effort": "medium",
 }
+
+# An organization option holding the ModelSelection that its chats and Slack conversations run
+# on when nobody picked one.
+ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION = "sentry:seer_default_chat_model_selection"
 
 # The SeerAgentRun.source of the runs that are chats: Seer chat in Sentry, which starts runs
 # without a category, and Slack threads. Only chats run on a picked model. Other runs, including
@@ -71,6 +79,22 @@ def is_offered_chat_model_selection(selection: Mapping[str, object]) -> bool:
     return selection.get("reasoning_effort") in CHAT_MODEL_EFFORTS.get(model, ())
 
 
+def _offered_or_none(value: object) -> ModelSelection | None:
+    if not isinstance(value, dict) or not is_offered_chat_model_selection(value):
+        return None
+    return {"model": value["model"], "reasoning_effort": value["reasoning_effort"]}
+
+
+def get_org_default_chat_model_selection(organization: Organization) -> ModelSelection:
+    """The model and effort the organization runs chats and Slack conversations on by default.
+
+    DEFAULT_CHAT_MODEL_SELECTION when the organization hasn't set one, or when chat no longer
+    offers it.
+    """
+    stored = organization.get_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION)
+    return _offered_or_none(stored) or DEFAULT_CHAT_MODEL_SELECTION
+
+
 def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection | None:
     """The model and effort the user last chatted with in the organization.
 
@@ -85,10 +109,7 @@ def get_last_chat_model_selection(organization_id: int, user_id: int) -> ModelSe
     )
     if not options:
         return None
-    value = options[0].value
-    if not isinstance(value, dict) or not is_offered_chat_model_selection(value):
-        return None
-    return {"model": value["model"], "reasoning_effort": value["reasoning_effort"]}
+    return _offered_or_none(options[0].value)
 
 
 def set_last_chat_model_selection(
@@ -115,6 +136,8 @@ def set_last_chat_model_selection(
         user_option_service.delete_options(option_ids=[option.id for option in options])
 
 
-def get_chat_model_selection(organization_id: int, user_id: int) -> ModelSelection:
-    """The model and effort the user's next chat in the organization starts on."""
-    return get_last_chat_model_selection(organization_id, user_id) or DEFAULT_CHAT_MODEL_SELECTION
+def get_chat_model_selection(organization: Organization, user_id: int) -> ModelSelection:
+    """The model and effort the user's next chat in the organization starts on: the user's last
+    pick there, else the organization's default."""
+    last_pick = get_last_chat_model_selection(organization.id, user_id)
+    return last_pick or get_org_default_chat_model_selection(organization)

@@ -36,10 +36,10 @@ from sentry.seer.agent.client_utils import (
 )
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
-    DEFAULT_CHAT_MODEL_SELECTION,
     ModelSelection,
     ModelSelectionSerializer,
     get_chat_model_selection,
+    get_org_default_chat_model_selection,
 )
 from sentry.seer.agent.scm_connect_analytics import (
     record_scm_connect_new_message,
@@ -294,19 +294,21 @@ def _is_chat_run(resolved: ResolvedSeerRun) -> bool:
     return resolved.source in CHAT_RUN_SOURCES
 
 
-def _get_starting_model_selection(organization_id: int, user_id: int | None) -> ModelSelection:
-    """What a new chat starts on: the user's last pick, else the default."""
+def _get_starting_model_selection(
+    organization: Organization, user_id: int | None
+) -> ModelSelection:
+    """What a new chat starts on: the user's last pick, else the organization's default."""
     if user_id is None:
-        return DEFAULT_CHAT_MODEL_SELECTION
+        return get_org_default_chat_model_selection(organization)
     try:
-        return get_chat_model_selection(organization_id, user_id)
+        return get_chat_model_selection(organization, user_id)
     except Exception:
         # The pick only chooses the model, so a control silo outage shouldn't fail the message.
         logger.exception(
             "seer.agent_chat.read_model_selection_failed",
-            extra={"organization_id": organization_id, "user_id": user_id},
+            extra={"organization_id": organization.id, "user_id": user_id},
         )
-        return DEFAULT_CHAT_MODEL_SELECTION
+        return get_org_default_chat_model_selection(organization)
 
 
 def _maybe_reply_to_single_run(
@@ -565,15 +567,16 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 )
 
         # Token-billed organizations pay for the model they pick, so only they pick one, and only
-        # for chats. A new chat without a pick starts on the user's last pick, else the default,
-        # and a follow-up without one stays on the chat's model, which Seer keeps. Other runs
-        # continued here, such as Autofix or dashboard generation, keep their own model.
+        # for chats. A new chat without a pick starts on the user's last pick, else the
+        # organization's default, and a follow-up without one stays on the chat's model, which
+        # Seer keeps. Other runs continued here, such as Autofix or dashboard generation, keep
+        # their own model.
         model_selection: ModelSelection | None = None
         if can_pick_model and (
             resolved is None or (requested_model_selection is not None and _is_chat_run(resolved))
         ):
             model_selection = requested_model_selection or _get_starting_model_selection(
-                organization.id, acting_user_id(request.user)
+                organization, acting_user_id(request.user)
             )
 
         try:

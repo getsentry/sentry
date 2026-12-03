@@ -25,6 +25,7 @@ from sentry.seer.agent.client_utils import snapshot_to_markdown
 from sentry.seer.agent.model_selection import (
     CHAT_MODEL_EFFORTS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
     ModelSelection,
     get_last_chat_model_selection,
     set_last_chat_model_selection,
@@ -1671,6 +1672,20 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         assert response.status_code == 200, response.data
         assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] == (
             DEFAULT_CHAT_MODEL_SELECTION
+        )
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    def test_start_without_any_pick_uses_org_default(self, mock_client_class: MagicMock) -> None:
+        org_default: ModelSelection = {"model": "opus-5.5", "reasoning_effort": "high"}
+        self.organization.update_option(ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION, org_default)
+
+        response = self._start(mock_client_class, {"query": "q"})
+
+        assert response.status_code == 200, response.data
+        assert (
+            mock_client_class.return_value.start_run.call_args.kwargs["model_selection"]
+            == org_default
         )
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
 
