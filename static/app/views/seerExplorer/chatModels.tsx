@@ -100,8 +100,9 @@ function chatModelPicksApiOptions(orgSlug: string | null) {
   return apiOptions.as<ChatModelPicks>()(CHAT_MODEL_SELECTION_URL, {
     path: orgSlug ? {organizationIdOrSlug: orgSlug} : skipToken,
     // A pick updates this cache as we store it, and saving the organization's default in
-    // this tab invalidates it, so only another tab makes it stale.
-    staleTime: Infinity,
+    // this tab invalidates it. A pick in another tab, or an admin changing the default
+    // elsewhere, makes it stale.
+    staleTime: 60_000,
   });
 }
 
@@ -148,6 +149,8 @@ export function useChatModelSelection({
   const options = chatModelPicksApiOptions(canPickModel ? organization.slug : null);
   const {data} = useQuery(options);
   const {mutate: storePick} = useMutation({
+    // One at a time, so the last pick is the one stored.
+    scope: {id: 'seer-chat-model-pick'},
     mutationFn: (params: {orgSlug: string; selection: ChatModelSelection | null}) =>
       fetchMutation<ChatModelPicks>({
         method: 'PUT',
@@ -183,15 +186,13 @@ export function useChatModelSelection({
       ? modelChoice.followsDefault
       : runId === null && data?.last_model_selection === null,
     setSelection: selection => {
-      if (!data) {
+      const chosen = selection ?? data?.default_model_selection;
+      if (!chosen) {
         return;
       }
       dispatch({
         type: 'set model choice',
-        payload: {
-          selection: selection ?? data.default_model_selection,
-          followsDefault: selection === null,
-        },
+        payload: {selection: chosen, followsDefault: selection === null},
       });
       queryClient.setQueryData(options.queryKey, previous =>
         previous

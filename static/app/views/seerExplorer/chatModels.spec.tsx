@@ -2,8 +2,14 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {useChatModelSelection} from './chatModels';
-import {SeerExplorerChatStateProvider} from './seerExplorerChatStateContext';
+import {toast} from '@sentry/scraps/toast';
+
+import {type ChatModelSelection, useChatModelSelection} from './chatModels';
+import {
+  SeerExplorerChatStateProvider,
+  useSeerExplorerChatDispatch,
+} from './seerExplorerChatStateContext';
+import type {SeerExplorerRunId} from './types';
 
 const SONNET_MEDIUM = {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const;
 const OPUS_HIGH = {model: 'opus-5.5', reasoning_effort: 'high'} as const;
@@ -106,6 +112,110 @@ describe('useChatModelSelection', () => {
         expect.objectContaining({data: {model_selection: null}})
       )
     );
+  });
+
+  it('applies a pick in an open chat before the picks load', () => {
+    MockApiClient.addMockResponse({url, statusCode: 500});
+    MockApiClient.addMockResponse({url, method: 'PUT', statusCode: 500});
+
+    const {result} = renderHookWithProviders(
+      () => useChatModelSelection({runId: 'run-1', runSelection: HAIKU_LOW}),
+      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+    );
+
+    act(() => result.current?.setSelection(OPUS_HIGH));
+
+    expect(result.current?.selection).toEqual(OPUS_HIGH);
+  });
+
+  it('keeps the pick for the chat when storing it fails', async () => {
+    jest.spyOn(toast, 'error');
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+    });
+    MockApiClient.addMockResponse({url, method: 'PUT', statusCode: 500});
+
+    const {result} = renderHookWithProviders(
+      () => useChatModelSelection({runId: 'run-1', runSelection: HAIKU_LOW}),
+      {organization, additionalWrapper: SeerExplorerChatStateProvider}
+    );
+    await waitFor(() => expect(result.current?.defaultSelection).toBeDefined());
+
+    act(() => result.current?.setSelection(OPUS_HIGH));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Failed to save your model pick for new chats'
+      )
+    );
+    expect(result.current?.selection).toEqual(OPUS_HIGH);
+  });
+
+  describe('when the chat on screen changes', () => {
+    interface ChatOnScreen {
+      runId: SeerExplorerRunId | null;
+      runSelection: ChatModelSelection | undefined;
+    }
+
+    function useSelectionAndDispatch({runId, runSelection}: ChatOnScreen) {
+      return {
+        selection: useChatModelSelection({runId, runSelection}),
+        dispatch: useSeerExplorerChatDispatch(),
+      };
+    }
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url,
+        body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
+      });
+      MockApiClient.addMockResponse({
+        url,
+        method: 'PUT',
+        body: {last_model_selection: OPUS_HIGH, default_model_selection: SONNET_MEDIUM},
+      });
+    });
+
+    it('drops an unsent pick when the user opens another chat', async () => {
+      const {result, rerender} = renderHookWithProviders<
+        ReturnType<typeof useSelectionAndDispatch>,
+        ChatOnScreen
+      >(useSelectionAndDispatch, {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+        initialProps: {runId: 'run-1', runSelection: HAIKU_LOW},
+      });
+      await waitFor(() =>
+        expect(result.current.selection?.defaultSelection).toBeDefined()
+      );
+
+      act(() => result.current.selection?.setSelection(OPUS_HIGH));
+      act(() => result.current.dispatch({type: 'set run id', payload: 'run-2'}));
+      rerender({runId: 'run-2', runSelection: SONNET_MEDIUM});
+
+      expect(result.current.selection?.selection).toEqual(SONNET_MEDIUM);
+    });
+
+    it('keeps a pick made in a new chat once the server creates it', async () => {
+      const {result, rerender} = renderHookWithProviders<
+        ReturnType<typeof useSelectionAndDispatch>,
+        ChatOnScreen
+      >(useSelectionAndDispatch, {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+        initialProps: {runId: null, runSelection: undefined},
+      });
+      await waitFor(() =>
+        expect(result.current.selection?.defaultSelection).toBeDefined()
+      );
+
+      act(() => result.current.selection?.setSelection(OPUS_HIGH));
+      act(() => result.current.dispatch({type: 'set created run id', payload: 'run-9'}));
+      rerender({runId: 'run-9', runSelection: undefined});
+
+      expect(result.current.selection?.selection).toEqual(OPUS_HIGH);
+    });
   });
 
   it('is null without token-billed Seer', () => {
