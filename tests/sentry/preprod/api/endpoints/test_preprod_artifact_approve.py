@@ -19,10 +19,7 @@ from sentry.preprod.models import (
 from sentry.preprod.size_analysis.status import get_size_status
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison, PreprodSnapshotMetrics
 from sentry.preprod.snapshots.status import get_snapshot_status
-from sentry.preprod.vcs.status_checks.size.rules import (
-    ENABLED_OPTION_KEY,
-    RULES_OPTION_KEY,
-)
+from sentry.preprod.vcs.status_checks.size.rules import ENABLED_OPTION_KEY, RULES_OPTION_KEY
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import (
     assert_any_analytics_event,
@@ -240,6 +237,14 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
             )
         return response.status_code
 
+    def _base_build(self, head_sha: str | None) -> PreprodArtifact:
+        return self.create_preprod_artifact(
+            project=self.project_b,
+            commit_comparison=self.create_commit_comparison(
+                organization=self.org, head_sha=head_sha
+            ),
+        )
+
     def _snapshot_build(
         self, comparison_state: int | None = None, images_changed: int = 0
     ) -> PreprodArtifact:
@@ -248,12 +253,8 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
             project=self.project_b, commit_comparison=commit_comparison
         )
         head_metrics = self.create_preprod_snapshot_metrics(artifact, image_count=10)
-        base = self.create_preprod_artifact(
-            project=self.project_b,
-            commit_comparison=self.create_commit_comparison(
-                organization=self.org,
-                head_sha=commit_comparison.base_sha if comparison_state is not None else None,
-            ),
+        base = self._base_build(
+            commit_comparison.base_sha if comparison_state is not None else None
         )
         base_metrics = self.create_preprod_snapshot_metrics(base, image_count=10)
         if comparison_state is not None:
@@ -363,12 +364,7 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
             assert self._post(artifact, "snapshots") == 201
             assert get_snapshot_status(artifact) == StatusCheckStatus.SUCCESS
 
-            base = self.create_preprod_artifact(
-                project=self.project_b,
-                commit_comparison=self.create_commit_comparison(
-                    organization=self.org, head_sha=artifact.commit_comparison.base_sha
-                ),
-            )
+            base = self._base_build(artifact.commit_comparison.base_sha)
             self.create_preprod_snapshot_comparison(
                 head_snapshot_metrics=PreprodSnapshotMetrics.objects.get(preprod_artifact=artifact),
                 base_snapshot_metrics=self.create_preprod_snapshot_metrics(base, image_count=10),
@@ -395,12 +391,7 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
     def test_size_rejects_while_base_is_processing(self) -> None:
         artifact = self._size_build(LOW_LIMIT_RULES)
         assert artifact.commit_comparison is not None
-        base = self.create_preprod_artifact(
-            project=self.project_b,
-            commit_comparison=self.create_commit_comparison(
-                organization=self.org, head_sha=artifact.commit_comparison.base_sha
-            ),
-        )
+        base = self._base_build(artifact.commit_comparison.base_sha)
         self.create_preprod_artifact_size_metrics(
             base, state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING
         )
@@ -452,7 +443,7 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         assert isinstance(size_info, SizeInfoCompleted)
         assert size_info.approval_status is None
 
-    def test_size_approval_kept_for_unchanged_result_and_not_needed_when_passing(self) -> None:
+    def test_size_rerun_with_passing_rules_needs_no_approval(self) -> None:
         artifact = self._size_build(LOW_LIMIT_RULES)
         assert self._post(artifact, "size") == 201
         assert get_size_status(artifact) == StatusCheckStatus.SUCCESS

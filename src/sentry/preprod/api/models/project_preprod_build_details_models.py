@@ -14,7 +14,7 @@ from sentry.preprod.api.models.snapshots.snapshot_status import (
 )
 from sentry.preprod.approvals import (
     approval_matches,
-    has_matching_approval,
+    size_approval_result,
     snapshot_approval_result,
 )
 from sentry.preprod.build_distribution_utils import (
@@ -404,14 +404,12 @@ def transform_preprod_artifact_to_build_details(
         base_build_info = create_build_details_app_info(base_artifact)
 
     size_info = to_size_info(size_metrics_list, base_size_metrics_list)
-    if (
-        isinstance(size_info, (SizeInfoCompleted, SizeInfoNotRan))
-        and any(
-            a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
-            and a.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
-            for a in artifact.preprodcomparisonapproval_set.all()
-        )
-        and has_matching_approval(artifact, PreprodComparisonApproval.FeatureType.SIZE)
+    size_approval = size_approval_result(size_metrics_list)
+    if isinstance(size_info, (SizeInfoCompleted, SizeInfoNotRan)) and any(
+        a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
+        and a.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
+        and approval_matches(a, size_approval)
+        for a in artifact.preprodcomparisonapproval_set.all()
     ):
         size_info.approval_status = "approved"
 

@@ -74,8 +74,7 @@ class OrganizationPreprodArtifactApproveEndpoint(OrganizationEndpoint):
         if not request.access.has_project_access(artifact.project) and not is_active_staff(request):
             return Response({"detail": "Artifact not found"}, status=404)
 
-        # exists()+create() instead of get_or_create — no unique constraint on this model
-        # (see snapshots/tasks.py for rationale)
+        # No unique constraint on this model, so check then create (see snapshots/tasks.py)
         if has_matching_approval(artifact, feature_type):
             _sync_vcs(feature_type, artifact)
             return Response({"detail": "Already approved"}, status=200)
