@@ -87,7 +87,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: null,
-  overrideBashModeEnabled: false,
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -95,7 +94,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
 };
 
 describe('SeerExplorerContent', () => {
@@ -510,7 +508,7 @@ describe('SeerExplorerContent', () => {
       // The explicit null run id is what forces a fresh run rather than a post
       // into the run that just failed.
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0, null);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', undefined, null);
       });
     });
   });
@@ -724,7 +722,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.type(textarea, 'Test message');
       await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(textarea).toBeEmptyDOMElement();
     });
 
@@ -843,7 +841,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.type(textarea, 'Test message');
       await userEvent.keyboard('{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(textarea).toBeEmptyDOMElement();
     });
 
@@ -878,7 +876,7 @@ describe('SeerExplorerContent', () => {
       expect(membersRequest).not.toHaveBeenCalled();
       expect(teamsRequest).not.toHaveBeenCalled();
       await userEvent.keyboard('{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team');
       expect(input).toBeEmptyDOMElement();
     });
 
@@ -905,7 +903,7 @@ describe('SeerExplorerContent', () => {
       );
       expect(sendMessage).not.toHaveBeenCalled();
       await userEvent.keyboard('{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('First\nSecond', 0);
+      expect(sendMessage).toHaveBeenCalledWith('First\nSecond');
     });
 
     it('does not send while composing with an IME', async () => {
@@ -938,7 +936,7 @@ describe('SeerExplorerContent', () => {
         editor.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}));
       });
       await userEvent.keyboard('{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('Draft', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Draft');
     });
 
     it('selects a slash command without sending a message', async () => {
@@ -1133,56 +1131,6 @@ describe('SeerExplorerContent', () => {
 
       expect(sendMessage).not.toHaveBeenCalled();
     });
-
-    it('sends message with correct index when session has existing blocks', async () => {
-      const sendMessage = jest.fn();
-      jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockReturnValue({
-        ...defaultHookReturn,
-        sendMessage,
-        sessionData: {
-          blocks: [
-            {
-              id: 'msg-1',
-              message: {role: 'user', content: 'First message'},
-              timestamp: '2024-01-01T00:00:00Z',
-              loading: false,
-            },
-            {
-              id: 'msg-2',
-              message: {role: 'assistant', content: 'First response'},
-              timestamp: '2024-01-01T00:01:00Z',
-              loading: false,
-            },
-            {
-              id: 'msg-3',
-              message: {role: 'user', content: 'Second message'},
-              timestamp: '2024-01-01T00:02:00Z',
-              loading: false,
-            },
-          ],
-          status: 'completed',
-          updated_at: '2024-01-01T00:02:00Z',
-        },
-      });
-
-      render(
-        <PictureInPictureProvider>
-          <SeerExplorerSessionsProvider>
-            <SeerExplorerContent
-              getPageReferrer={mockGetPageReferrer}
-              onClose={() => {}}
-            />
-          </SeerExplorerSessionsProvider>
-        </PictureInPictureProvider>,
-        {organization}
-      );
-
-      const textarea = await getSeerExplorerInput();
-      await userEvent.type(textarea, 'New message');
-      await userEvent.keyboard('{Enter}');
-
-      expect(sendMessage).toHaveBeenCalledWith('New message', 3);
-    });
   });
 
   describe('Timeout Recovery', () => {
@@ -1213,6 +1161,7 @@ describe('SeerExplorerContent', () => {
               timestamp: '2024-01-01T00:02:00Z',
             },
           ],
+          input_revision: 1,
           status: 'error',
           updated_at: '2024-01-01T00:03:00Z',
           failure_reason: 'timeout',
@@ -1238,11 +1187,55 @@ describe('SeerExplorerContent', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
-      expect(sendMessage).toHaveBeenCalledWith('Timed out question', 2, undefined, null);
+      expect(sendMessage).toHaveBeenCalledWith(
+        'Timed out question',
+        {blockId: 'user-2', inputRevision: 1, insertIndex: 2},
+        undefined,
+        null
+      );
 
       await userEvent.click(screen.getByRole('button', {name: 'New chat'}));
       expect(startNewSession).toHaveBeenCalledTimes(1);
     });
+
+    it.each(['completed', 'awaiting_user_input'] as const)(
+      'hides Retry when a timed out run is %s',
+      async status => {
+        jest
+          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+          .mockReturnValue({
+            ...defaultHookReturn,
+            isTimedOut: true,
+            runId: 123,
+            sessionData: {
+              blocks: [
+                {
+                  id: 'user-1',
+                  message: {role: 'user', content: 'Fix it'},
+                  timestamp: '2024-01-01T00:00:00Z',
+                },
+              ],
+              status,
+              updated_at: '2024-01-01T00:01:00Z',
+            },
+          });
+
+        render(
+          <PictureInPictureProvider>
+            <SeerExplorerSessionsProvider>
+              <SeerExplorerContent
+                getPageReferrer={mockGetPageReferrer}
+                onClose={() => {}}
+              />
+            </SeerExplorerSessionsProvider>
+          </PictureInPictureProvider>,
+          {organization}
+        );
+
+        expect(await screen.findByText('Response timed out.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+      }
+    );
 
     it('shows the question a message answered and resends it on retry', async () => {
       const sendMessage = jest.fn();
@@ -1268,9 +1261,8 @@ describe('SeerExplorerContent', () => {
                 timestamp: '2024-01-01T00:00:00Z',
               },
             ],
-            status: 'error',
+            status: 'processing',
             updated_at: '2024-01-01T00:01:00Z',
-            failure_reason: 'timeout',
           },
         });
 
@@ -1292,10 +1284,15 @@ describe('SeerExplorerContent', () => {
       expect(screen.getByText('the second one')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
-      expect(sendMessage).toHaveBeenCalledWith('the second one', 0, undefined, {
-        text: 'What would you like to know about this widget?',
-        context: '{"title":"p95 latency"}',
-      });
+      expect(sendMessage).toHaveBeenCalledWith(
+        'the second one',
+        {blockId: 'user-1', insertIndex: 0},
+        undefined,
+        {
+          text: 'What would you like to know about this widget?',
+          context: '{"title":"p95 latency"}',
+        }
+      );
     });
   });
 
@@ -1455,7 +1452,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.click(editor);
       await userEvent.keyboard('{End} updated{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team updated', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team updated');
       expect(sessionStorage.getItem('seer-explorer-draft:7')).toBeNull();
     });
 
@@ -1598,7 +1595,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.type(textarea, 'hello');
       await userEvent.keyboard('{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('hello', 0);
+      expect(sendMessage).toHaveBeenCalledWith('hello');
       expect(textarea).toBeEmptyDOMElement();
       expect(sessionStorage.getItem(`${INPUT_STORAGE_KEY_PREFIX}:42`)).toBeNull();
     });
@@ -1725,12 +1722,19 @@ describe('SeerExplorerContent', () => {
       expect(screen.getByTestId('seer-composer-toolbar')).toContainElement(commands);
     });
 
-    it('shows settings in the composer toolbar to employees', async () => {
-      ConfigStore.set(
-        'user',
-        UserFixture({emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}]})
+    it('shows settings in the composer toolbar when Seer can be docked', async () => {
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onSidebarPositionChange={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
       );
-      renderContent();
       const settings = await screen.findByRole('button', {name: 'Seer settings'});
       expect(screen.getByTestId('seer-composer-toolbar')).toContainElement(settings);
     });
@@ -2407,7 +2411,7 @@ describe('SeerExplorerContent', () => {
       ).not.toBeInTheDocument();
 
       await userEvent.keyboard('investigate why?{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('/investigate why?', 0);
+      expect(sendMessage).toHaveBeenCalledWith('/investigate why?');
     });
   });
 
@@ -2530,7 +2534,7 @@ describe('SeerExplorerContent', () => {
       renderContent({initialQuery: 'why is this slow?'});
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
       });
       expect(creditCheck).toHaveBeenCalledTimes(1);
       expect(
@@ -2565,7 +2569,7 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
       });
       expect(sendMessage).toHaveBeenCalledTimes(1);
       expect(textarea).toHaveTextContent('my own question');
@@ -2621,7 +2625,7 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
       });
     });
 
@@ -2691,7 +2695,7 @@ describe('SeerExplorerContent', () => {
       await waitFor(() => expect(creditCheck).toHaveBeenCalled());
       await userEvent.type(await getSeerExplorerInput(), 'Test message{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(
         screen.queryByTestId('seer-explorer-out-of-credits')
       ).not.toBeInTheDocument();
@@ -3063,7 +3067,7 @@ describe('SeerExplorerContent', () => {
 
       await userEvent.type(await getSeerExplorerInput(), 'Test message{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(creditCheck).not.toHaveBeenCalled();
     });
 

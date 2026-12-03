@@ -268,7 +268,9 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
                 serialize(
                     list(queryset),
                     request.user,
-                    ProjectSummarySerializer(collapse=collapse, dataset=dataset),
+                    ProjectSummarySerializer(
+                        collapse=collapse, dataset=dataset, access=request.access
+                    ),
                 )
             )
         else:
@@ -291,6 +293,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
                     expand_context=expand_context,
                     collapse=collapse,
                     dataset=dataset,
+                    access=request.access,
                 )
                 return list(serialize(result, request.user, serializer))
 

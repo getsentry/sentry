@@ -25,6 +25,7 @@ from tools.flake8_plugin import (
     S030_allowlist,
     S034_msg,
     S035_msg,
+    S038_msg,
     SentryCheck,
     SentryVisitor,
     _s015_msg,
@@ -36,6 +37,54 @@ def _run(src: str, filename: str = "getsentry/t.py") -> list[str]:
     tree = ast.parse(src)
     errors = sorted(SentryCheck(tree=tree, filename=filename).run())
     return ["t.py:{}:{}: {}".format(*error) for error in errors]
+
+
+def test_S038_rejects_new_legacy_option_access() -> None:
+    examples = [
+        "from sentry.models.options import Option as LegacyOption",
+        "import sentry.models.options.option as models\nmodels.ControlOption.objects.all()",
+        "from sentry.models import options as models\nmodels.Option.objects.all()",
+        "from sentry import options as cfg\ncfg.default_store.model.objects.all()",
+        "from sentry.options import default_store as store\nstore.model.objects.all()",
+        "from sentry.options import default_manager as manager\nmanager.store.model.objects.all()",
+        "from sentry.options.store import OptionsStore",
+        """cursor.execute('SELECT * FROM "public"."SENTRY_OPTION"')""",
+        'apps.get_model("sentry", "ControlOption")',
+        'apps.get_model("sentry.controloption")',
+        'import_string("sentry.models.options.ControlOption")',
+    ]
+    for source in examples:
+        for filename in ("src/sentry/new.py", "/checkout/getsentry/app/new.py", "bin/new.py"):
+            assert any(S038_msg in error for error in _run(source, filename)), (source, filename)
+
+    assert _run("from ..models.options import Option", "src/sentry/api/new.py") == [
+        f"t.py:1:0: {S038_msg} (import Option)"
+    ]
+
+
+def test_S038_permits_existing_access_only() -> None:
+    source = "from sentry.options import default_store\nrows = default_store.model.objects.all()\n"
+    filename = "bin/options_inventory.py"
+    assert _run(source * 2, filename) == [f"t.py:3:0: {S038_msg} (import default_store)"]
+    assert _run(source + "default_store.delete_store(key)", filename) == [
+        f"t.py:3:0: {S038_msg} (default_store.delete_store)"
+    ]
+    assert _run(source, "bin/new.py") == [
+        f"t.py:1:0: {S038_msg} (import default_store)",
+        f"t.py:2:7: {S038_msg} (default_store.model)",
+    ]
+
+
+def test_S038_permits_scoped_options_and_public_manager() -> None:
+    source = """\
+from sentry.models.options import OrganizationOption, ProjectOption
+from sentry import options
+options.get("some-runtime-option")
+OrganizationOption.objects.filter(key="value")
+ProjectOption.objects.filter(key="value")
+cursor.execute("SELECT * FROM sentry_organizationoption, sentry_projectoption")
+"""
+    assert _run(source) == []
 
 
 def _run_s030_allowlisted(src: str) -> list[str]:

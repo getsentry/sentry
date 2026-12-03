@@ -1,8 +1,9 @@
-import {Fragment, useMemo, useState, type ReactNode} from 'react';
+import {Fragment, useMemo, type ReactNode} from 'react';
 import {useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
+import {parseAsString, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
@@ -13,7 +14,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {AnsiText} from 'sentry/components/ansiText';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {EventMessage} from 'sentry/components/events/eventMessage';
 import {AssessImpactButton} from 'sentry/components/issues/impact/assessImpact';
 import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
 import {
@@ -34,6 +34,10 @@ import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {
+  buildDetectorZoomQuery,
+  type ZoomRangeMs,
+} from 'sentry/views/detectors/components/details/common/buildDetectorZoomQuery';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {GroupActions} from 'sentry/views/issueDetails/actions/index';
 import {ActivitySection} from 'sentry/views/issueDetails/activitySection';
@@ -47,7 +51,7 @@ import {
   type RelatedIssue,
 } from 'sentry/views/issueDetails/groupRelatedIssues/relatedIssuesApiOptions';
 import {GroupHeaderAssigneeSelector} from 'sentry/views/issueDetails/header/assigneeSelector';
-import {EventUserCounts} from 'sentry/views/issueDetails/header/eventUserCounts';
+import {GroupEntityHeader} from 'sentry/views/issueDetails/header/groupEntityHeader';
 import {issueFirstLastReleaseQueryOptions} from 'sentry/views/issueDetails/issueFirstLastReleaseQueryOptions';
 import {
   ExternalIssueListContent,
@@ -58,9 +62,18 @@ import {ParticipantList} from 'sentry/views/issueDetails/sidebar/participantList
 import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 
+import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
 
-type InboxIssueTab = 'overview' | 'telemetry';
+const inboxIssueTabParser = parseAsStringLiteral(['overview', 'telemetry'] as const)
+  .withDefault('overview')
+  .withOptions({history: 'push'});
+
+const timeRangeParsers = {
+  start: parseAsString,
+  end: parseAsString,
+  statsPeriod: parseAsString,
+};
 
 interface InboxIssuePreviewProps {
   groupId: string;
@@ -74,7 +87,8 @@ export default function InboxIssuePreviewRoute() {
 export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
-  const [tab, setTab] = useState<InboxIssueTab>('overview');
+  const [tab, setTab] = useQueryState('preview', inboxIssueTabParser);
+  const [, setTimeRange] = useQueryStates(timeRangeParsers);
   const {
     data: group,
     isPending,
@@ -89,7 +103,10 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
     }),
     retry: false,
   });
-  const {data: event} = useGroupEvent({groupId, eventId: undefined});
+  const {data: event, isPending: isEventPending} = useGroupEvent({
+    groupId,
+    eventId: undefined,
+  });
 
   if (isPending) {
     return <LoadingIndicator />;
@@ -101,14 +118,29 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
 
   const project = projects.find(p => p.id === group.project.id) ?? group.project;
 
+  function showTelemetry(zoomRange: ZoomRangeMs) {
+    const {start, end, statsPeriod} = buildDetectorZoomQuery({}, zoomRange);
+    // nuqs batches both updates into one history entry, so Back returns to the Overview
+    setTimeRange({
+      start: start ?? null,
+      end: end ?? null,
+      statsPeriod: statsPeriod ?? null,
+    });
+    setTab('telemetry');
+  }
+
   return (
     <GroupDataContextProvider group={group} project={project}>
       <Stack flex={1} containerType="inline-size">
         <InboxIssuePreviewHeader group={group} project={project} event={event} />
-        <Tabs value={tab} onChange={setTab}>
+        <Tabs
+          aria-label={t('Issue preview')}
+          value={tab}
+          onChange={key => void setTab(key)}
+        >
           {({TabList, TabPanels}) => (
             <Fragment>
-              <Container padding="0 2xl" borderBottomColor="primary">
+              <Container borderBottomColor="primary">
                 <TabList>
                   <TabList.Item key="overview">{t('Overview')}</TabList.Item>
                   <TabList.Item key="telemetry">{t('Telemetry')}</TabList.Item>
@@ -118,7 +150,13 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
                 {layoutProps => (
                   <TabPanels {...layoutProps}>
                     <TabPanels.Item key="overview">
-                      <InboxIssueOverview group={group} project={project} event={event} />
+                      <InboxIssueOverview
+                        group={group}
+                        project={project}
+                        event={event}
+                        isEventPending={isEventPending}
+                        onZoom={showTelemetry}
+                      />
                     </TabPanels.Item>
                     <TabPanels.Item key="telemetry">
                       <PageFiltersContainer
@@ -154,9 +192,7 @@ interface InboxIssueSectionProps {
 }
 
 function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps) {
-  const organization = useOrganization();
   const impact = useAssessedImpact(group);
-  const {title = ''} = getTitle(group);
   const {userParticipants, teamParticipants} = useMemo(
     () => ({
       userParticipants: group.participants.filter(
@@ -171,25 +207,9 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
   const hasParticipants = userParticipants.length > 0 || teamParticipants.length > 0;
 
   return (
-    <Stack gap="lg" padding="lg 2xl">
-      <Grid columns="minmax(0, 1fr) auto" gap="xs xl" align="start">
-        <Stack gap="xs" minWidth={0}>
-          <Heading as="h2" size="xl">
-            <Link
-              to={normalizeUrl(`/organizations/${organization.slug}/issues/${group.id}/`)}
-            >
-              <AnsiText>{title}</AnsiText>
-            </Link>
-          </Heading>
-          <EventMessage
-            level={group.level}
-            message={getMessage(group)}
-            type={group.type}
-          />
-        </Stack>
-        <EventUserCounts group={group} project={project} />
-      </Grid>
-      <Flex justify="between" align="center" gap="md" wrap="wrap">
+    <Fragment>
+      <GroupEntityHeader group={group} project={project} linkTitle />
+      <Flex justify="between" align="center" gap="md" wrap="wrap" padding="lg xl md">
         <GroupActions group={group} project={project} event={event ?? null} />
         <Flex align="center" gap="md">
           {impact && <ImpactBadge impact={impact} group={group} hovercard />}
@@ -202,33 +222,53 @@ function InboxIssuePreviewHeader({group, project, event}: InboxIssueSectionProps
           )}
         </Flex>
       </Flex>
-    </Stack>
+    </Fragment>
   );
 }
 
-function InboxIssueOverview({group, project, event}: InboxIssueSectionProps) {
+function InboxIssueOverview({
+  group,
+  project,
+  event,
+  isEventPending,
+  onZoom,
+}: InboxIssueSectionProps & {
+  isEventPending: boolean;
+  onZoom: (zoomRange: ZoomRangeMs) => void;
+}) {
   const {hash} = useLocation();
   const highlightedActivityId = hash.match(/^#activity[-=](.+)$/)?.[1];
 
   return (
     <IssueDetailsContextProvider scrollContext="pane">
       <Grid flex={1} columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}>
-        <Stack gap="lg" padding="xl 2xl" minWidth={0}>
-          <Heading as="h3" size="md">
-            {t('Issue timeline')}
-          </Heading>
-          <ActivitySection
-            group={group}
-            highlightedActivityId={highlightedActivityId}
-            minHeight={40}
-            variant="standalone"
-            placeholder={t('Add a comment. Tag users with @, or teams with #')}
-          />
+        <Stack gap="xl" padding="lg xl" minWidth={0}>
+          <ErrorBoundary mini>
+            <InboxIssueKeyTelemetry
+              group={group}
+              project={project}
+              event={event}
+              isEventPending={isEventPending}
+              onZoom={onZoom}
+            />
+          </ErrorBoundary>
+          <Stack gap="lg">
+            <Heading as="h3" size="md">
+              {t('Issue timeline')}
+            </Heading>
+            <ActivitySection
+              group={group}
+              highlightedActivityId={highlightedActivityId}
+              minHeight={40}
+              variant="standalone"
+              placeholder={t('Add a comment. Tag users with @, or teams with #')}
+            />
+          </Stack>
         </Stack>
         <Container
           as="aside"
           aria-label={t('Issue overview')}
-          padding="xl 2xl"
+          padding="lg xl"
           borderLeftColor={{zero: 'none', xl: 'primary'}}
           borderTopColor={{zero: 'primary', xl: 'none'}}
           minWidth={0}
@@ -497,14 +537,18 @@ function SidebarField({label, actions, leadingItems, children}: SidebarFieldProp
 function InboxIssueTelemetry({group, project, event}: InboxIssueSectionProps) {
   return (
     <IssueDetailsContextProvider scrollContext="pane">
-      <Stack flex={1} background="secondary">
+      <Stack
+        flex={1}
+        background="secondary"
+        css={theme => ({'--issue-details-inset': theme.space.xl})}
+      >
         <EventDetailsHeader
           group={group}
           event={event}
           project={project}
           showSidebarToggle={false}
         />
-        <Container padding="lg 2xl 2xl">
+        <Container padding="lg xl">
           <GroupEventDetails />
         </Container>
       </Stack>

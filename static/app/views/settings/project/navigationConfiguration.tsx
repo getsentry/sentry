@@ -97,7 +97,7 @@ export function getNavigationConfiguration({
         {
           id: 'project_user_feedback',
           path: `${pathPrefix}/user-feedback/`,
-          title: t('User Feedback'),
+          title: t('Feedback'),
           show: () => !isSelfHostedErrorsOnly,
         },
         {

@@ -687,6 +687,11 @@ def test_get_attribute_names_window_uses_retention_window_when_its_week_has_expi
         ("custom_tag", "custom_tag"),
         # Listed in SPANS_STATS_EXCLUDED_ATTRIBUTES
         ("sentry.trace_id", None),
+        # High-cardinality convention attributes, including deprecated names
+        ("gen_ai.input.messages", None),
+        ("gen_ai.prompt", None),
+        ("exception.stacktrace", None),
+        ("gen_ai.request.model", "gen_ai.request.model"),
         # Private
         ("sentry.organization_id", None),
         # Internal

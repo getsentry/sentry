@@ -37,13 +37,13 @@ describe('useOverlay', () => {
     });
 
     expect(mockUseFloating).toHaveBeenLastCalledWith(
-      expect.objectContaining({whileElementsMounted: undefined})
+      expect.objectContaining({open: false, whileElementsMounted: undefined})
     );
 
     rerender({isOpen: true});
 
     expect(mockUseFloating).toHaveBeenLastCalledWith(
-      expect.objectContaining({whileElementsMounted: autoUpdate})
+      expect.objectContaining({open: true, whileElementsMounted: autoUpdate})
     );
   });
 });

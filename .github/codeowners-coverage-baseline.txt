@@ -2000,7 +2000,6 @@ tests/sentry/models/test_group.py
 tests/sentry/models/test_groupassignee.py
 tests/sentry/models/test_grouphash.py
 tests/sentry/models/test_grouphistory.py
-tests/sentry/models/test_groupinbox.py
 tests/sentry/models/test_groupmeta.py
 tests/sentry/models/test_groupowner.py
 tests/sentry/models/test_groupreaction.py

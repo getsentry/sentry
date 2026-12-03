@@ -77,7 +77,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: 1,
-  overrideBashModeEnabled: false,
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -85,7 +84,6 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
 };
 
 describe('SeerExplorerContent re-renders', () => {

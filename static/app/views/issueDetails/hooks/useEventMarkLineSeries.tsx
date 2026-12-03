@@ -1,11 +1,11 @@
 import {useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Separator} from '@sentry/scraps/separator';
 import {Text} from '@sentry/scraps/text';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {markLine as createMarkLine} from 'sentry/components/charts/components/markLine';
 import {t} from 'sentry/locale';
@@ -72,7 +72,7 @@ export function useCurrentEventMarklineSeries({
   unfilteredEventSeries,
   seriesType,
 }: UseEventMarklineSeriesProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const formatDateTime = useDateTimeFormatter();
   const eventView = useIssueDetailsEventView({group});
   const renderToString = useRenderToString();
