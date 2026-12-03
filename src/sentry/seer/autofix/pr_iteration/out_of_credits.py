@@ -90,12 +90,9 @@ def get_out_of_credits(*, run_id: int, organization_id: int) -> OutOfCreditsMark
     return out_of_credits_marker(seer_run)
 
 
-def has_unpushed_stranded_action(state: SeerRunState, *, organization_id: int) -> bool:
+def has_stranded_action(*, run_id: int, organization_id: int) -> bool:
     """Whether a credits refusal left a push or retry for the next drain to redo."""
-    _, synced = state.has_code_changes()
-    if synced:
-        return False
-    marker = get_out_of_credits(run_id=state.run_id, organization_id=organization_id)
+    marker = get_out_of_credits(run_id=run_id, organization_id=organization_id)
     return marker is not None and marker.stranded_action is not None
 
 

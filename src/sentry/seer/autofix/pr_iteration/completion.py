@@ -41,7 +41,7 @@ from sentry.seer.autofix.pr_iteration.logs import LogCtxIteration, PrIterationLo
 from sentry.seer.autofix.pr_iteration.missing_permissions import failed_tool_calls
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
     StrandedAction,
-    get_out_of_credits,
+    has_stranded_action,
     mark_out_of_credits,
 )
 from sentry.seer.autofix.pr_iteration.out_of_credits_comment import queue_out_of_credits_comment
@@ -260,12 +260,7 @@ def iteration_completed_webhook_fields(
             errored_repos=errored_repos,
         )
         return None
-    out_of_credits = (
-        None
-        if is_synced
-        else get_out_of_credits(run_id=state.run_id, organization_id=organization.id)
-    )
-    if out_of_credits is not None and out_of_credits.stranded_action is not None:
+    if not is_synced and has_stranded_action(run_id=state.run_id, organization_id=organization.id):
         # The drain redoes the push after a top-up; its completion emits the webhook.
         log_ctx.info(
             "autofix.pr_iteration.iteration_outcome",
@@ -761,10 +756,8 @@ def _log_branch_moved_result(
         return
 
     landed = outcome == PrIterationOutcome.ALREADY_PUSHED.value
-    if not landed:
-        out_of_credits = get_out_of_credits(run_id=state.run_id, organization_id=organization.id)
-        if out_of_credits is not None and out_of_credits.stranded_action is not None:
-            return
+    if not landed and has_stranded_action(run_id=state.run_id, organization_id=organization.id):
+        return
 
     log_ctx.info(
         "autofix.pr_iteration.branch_moved.result",

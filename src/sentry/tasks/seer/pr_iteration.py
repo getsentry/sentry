@@ -115,7 +115,7 @@ from sentry.seer.autofix.pr_iteration.nudge import (
 )
 from sentry.seer.autofix.pr_iteration.out_of_credits import (
     get_out_of_credits,
-    has_unpushed_stranded_action,
+    has_stranded_action,
     mark_out_of_credits,
     take_out_of_credits,
 )
@@ -315,7 +315,8 @@ def trigger_consume_pr_iteration_feedback(
     if run_decision is not None and not run_decision.ok:
         decision = TriggerDecision(task=None, reason=run_decision.reason)
         # The gate only holds back new iterations, so still redo a stranded push.
-        if has_unpushed_stranded_action(run_state, organization_id=organization_id):
+        _, synced = run_state.has_code_changes()
+        if not synced and has_stranded_action(run_id=run_id, organization_id=organization_id):
             redo_trigger_id = uuid4().hex
             set_pr_iteration_attributes(trigger_id=redo_trigger_id)
             consume_queued_autofix_feedback.apply_async(
