@@ -70,7 +70,7 @@ interface EmbedVariantProps {
 }
 
 export function EmbedVariant({data, demoProps, label, name}: EmbedVariantProps) {
-  const levels: readonly EmbedLevel[] = SEER_EMBED_SCHEMAS[name].level;
+  const levels = SEER_EMBED_SCHEMAS[name].level as readonly EmbedLevel[];
   const tag = formatTag(name, data);
   // Serialized from the tag alone, so the demo prose around the inline example
   // does not end up in the copied text.

@@ -1128,7 +1128,7 @@ export function seerEmbedsToJsonSchemas(): Array<{
   featureFlag?: string | string[];
 }> {
   return Object.entries(SEER_EMBED_SCHEMAS).map(([name, entry]) => {
-    const def: SeerEmbedSchema = entry;
+    const def = entry as SeerEmbedSchema;
     const body = z.toJSONSchema(def.schema, {io: 'input'});
     if (name === 'chart') {
       // superRefine is not exported. Apply its rules to new generation without
