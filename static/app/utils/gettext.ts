@@ -10,7 +10,7 @@
  */
 
 /** A catalog's `''` entry, compiled from the PO file's headers. */
-export interface CatalogHeader {
+interface CatalogHeader {
   readonly lang: string;
   /** The PO `Plural-Forms` header, e.g. `nplurals=2; plural=(n != 1);` */
   readonly plural_forms: string;
