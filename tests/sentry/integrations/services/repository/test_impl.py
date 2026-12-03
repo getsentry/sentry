@@ -347,6 +347,7 @@ class DisassociateOrganizationIntegrationTest(TestCase):
 
         repo.refresh_from_db()
         assert repo.integration_id is None
+        assert repo.status == ObjectStatus.DISABLED
 
 
 @cell_silo_test
