@@ -42,6 +42,7 @@ class TestNewBitbucket(TestCase):
             responses.GET,
             "https://api.bitbucket.org/2.0/repositories/acme/widget",
             json={
+                "uuid": "{a1b2c3d4-0000-0000-0000-000000000000}",
                 "full_name": "acme/widget",
                 "mainbranch": {"name": "main"},
                 "is_private": True,
