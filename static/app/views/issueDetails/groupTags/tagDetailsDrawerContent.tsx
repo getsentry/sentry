@@ -13,6 +13,7 @@ import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
 import {RevealOnHover} from '@sentry/scraps/revealOnHover';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {
@@ -23,7 +24,6 @@ import {openNavigateToExternalLinkModal} from 'sentry/actionCreators/modal';
 import {DeviceName} from 'sentry/components/deviceName';
 import {getContextIcon} from 'sentry/components/events/contexts/utils';
 import {extractSelectionParameters} from 'sentry/components/pageFilters/parse';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {Group, Tag, TagValue} from 'sentry/types/group';
@@ -114,9 +114,9 @@ export function TagDetailsDrawerContent({group}: {group: Group}) {
       <Container flexShrink={0}>
         <TagDetailsTable sort={sort} getSortLocation={getSortLocation}>
           {isPending ? (
-            <SimpleTable.Loading />
+            <Table.Loading />
           ) : isError ? (
-            <SimpleTable.Error message={t('There was an error loading tag details')} />
+            <Table.Error message={t('There was an error loading tag details')} />
           ) : tag && tagValues?.length ? (
             tagValues.map((tv, i) => (
               <TagDetailsRow
@@ -127,7 +127,7 @@ export function TagDetailsDrawerContent({group}: {group: Group}) {
               />
             ))
           ) : (
-            <SimpleTable.Empty>{t('No tag values found')}</SimpleTable.Empty>
+            <Table.Empty>{t('No tag values found')}</Table.Empty>
           )}
         </TagDetailsTable>
       </Container>
@@ -186,23 +186,21 @@ function TagDetailsRow({
   return (
     <RevealOnHover>
       {props => (
-        <SimpleTable.Row {...props} data-test-id="group-tag-value">
-          <SimpleTable.RowCell>
+        <Table.Row {...props} data-test-id="group-tag-value">
+          <Table.RowCell>
             <TagDetailsValue
               valueLocation={allEventsLocation}
               tagKey={key}
               tagValue={tagValue}
             />
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <Text ellipsis variant="inherit">
               {textProps => <TimeSince {...textProps} date={tagValue.lastSeen} />}
             </Text>
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end">
-            {tagValue.count.toLocaleString()}
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell justify="end" gap="md">
+          </Table.RowCell>
+          <Table.RowCell justify="end">{tagValue.count.toLocaleString()}</Table.RowCell>
+          <Table.RowCell justify="end" gap="md">
             {displayPercentage}
             {tag.totalValues ? (
               <Container width="45px">
@@ -211,11 +209,11 @@ function TagDetailsRow({
             ) : (
               '--'
             )}
-          </SimpleTable.RowCell>
-          <SimpleTable.RowCell>
+          </Table.RowCell>
+          <Table.RowCell>
             <TagValueActionsMenu group={group} tag={tag} tagValue={tagValue} />
-          </SimpleTable.RowCell>
-        </SimpleTable.Row>
+          </Table.RowCell>
+        </Table.Row>
       )}
     </RevealOnHover>
   );

@@ -8,7 +8,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -16,7 +16,6 @@ import {Feature} from 'sentry/components/acl/feature';
 import {SearchBar} from 'sentry/components/searchBar';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {getNextSort} from 'sentry/components/tables/getNextSort';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {parseCursor} from 'sentry/utils/cursor';
@@ -186,10 +185,10 @@ function ProjectAttributesSettings() {
           />
         </Container>
       </Flex>
-      <SimpleTable
+      <Table
         columns={COLUMNS}
         header={
-          <SimpleTable.HeaderRow>
+          <Table.HeaderRow>
             <SortableHeaderCell field="name" sort={sort}>
               {t('Name')}
             </SortableHeaderCell>
@@ -202,13 +201,13 @@ function ProjectAttributesSettings() {
             <SortableHeaderCell field="description" sort={sort}>
               {t('Description')}
             </SortableHeaderCell>
-          </SimpleTable.HeaderRow>
+          </Table.HeaderRow>
         }
       >
-        {isPending && <SimpleTable.Loading />}
-        {isError && <SimpleTable.Error onRetry={refetch} />}
+        {isPending && <Table.Loading />}
+        {isError && <Table.Error onRetry={refetch} />}
         {attributes?.length === 0 && (
-          <SimpleTable.Empty>{t('No attributes found')}</SimpleTable.Empty>
+          <Table.Empty>{t('No attributes found')}</Table.Empty>
         )}
         {attributes?.map(attribute => (
           <AttributeRow
@@ -216,7 +215,7 @@ function ProjectAttributesSettings() {
             attribute={attribute}
           />
         ))}
-      </SimpleTable>
+      </Table>
       <Pagination {...getPaginationProps(data?.headers.Link)} caption={caption} />
     </SentryDocumentTitle>
   );
@@ -233,7 +232,7 @@ function SortableHeaderCell({
 }) {
   const location = useLocation();
   return (
-    <SimpleTable.HeaderCell
+    <Table.HeaderCell
       sort={sort.field === field ? sort.kind : undefined}
       to={{
         pathname: location.pathname,
@@ -245,7 +244,7 @@ function SortableHeaderCell({
       }}
     >
       {children}
-    </SimpleTable.HeaderCell>
+    </Table.HeaderCell>
   );
 }
 
@@ -254,8 +253,8 @@ function AttributeRow({attribute}: {attribute: Attribute}) {
   const {project} = useProjectSettingsOutlet();
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell>
+    <Table.Row>
+      <Table.RowCell>
         <Flex align="center" gap="sm" wrap="wrap">
           <Link
             to={{
@@ -276,11 +275,11 @@ function AttributeRow({attribute}: {attribute: Attribute}) {
             <Tag variant="warning">{t('Deprecated')}</Tag>
           )}
         </Flex>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <TypeBadge valueType={ATTRIBUTE_VALUE_TYPES[attribute.attributeType]} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Flex gap="xs" wrap="wrap">
           {attribute.datasets.map(dataset => (
             <Tag key={dataset} variant="muted">
@@ -288,8 +287,8 @@ function AttributeRow({attribute}: {attribute: Attribute}) {
             </Tag>
           ))}
         </Flex>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         {attribute.context?.brief ? (
           <Text>
             <MarkedText as="span" inline text={attribute.context.brief} />
@@ -297,8 +296,8 @@ function AttributeRow({attribute}: {attribute: Attribute}) {
         ) : (
           <Text variant="muted">—</Text>
         )}
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

@@ -5,7 +5,7 @@ import {IconPin} from '@sentry/icons/pin';
 import {useTimezone} from '@sentry/scraps/dateTime';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -15,7 +15,6 @@ import {formatAnnotationTime} from 'sentry/components/charts/annotations/summari
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {getFlagActionLabel} from 'sentry/components/featureFlags/utils';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {Release} from 'sentry/types/release';
 
@@ -55,7 +54,7 @@ export function AnnotationsList({
 
   return (
     <Stack>
-      <SimpleTable aria-label={t('Annotations')} columns={COLUMNS}>
+      <Table aria-label={t('Annotations')} columns={COLUMNS}>
         {rows.map(item => {
           const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
           return (
@@ -69,7 +68,7 @@ export function AnnotationsList({
               onFocus={() => onRowHover(item)}
               onBlur={() => onRowHover(null)}
             >
-              <SimpleTable.RowCell>
+              <Table.RowCell>
                 <Tooltip title={label} skipWrapper>
                   <CategoryIcon
                     size="xs"
@@ -77,25 +76,25 @@ export function AnnotationsList({
                     style={{color: colors[item.category]}}
                   />
                 </Tooltip>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+              </Table.RowCell>
+              <Table.RowCell>
                 <AnnotationDescription
                   item={item}
                   release={releasesByVersion.get(item.title)}
                 />
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+              </Table.RowCell>
+              <Table.RowCell>
                 <Text variant="muted">{formatAnnotationTime(item, timezone)}</Text>
-              </SimpleTable.RowCell>
-              <SimpleTable.RowCell>
+              </Table.RowCell>
+              <Table.RowCell>
                 {item.pinned ? (
                   <IconPin isSolid size="xs" variant="accent" aria-label={t('Pinned')} />
                 ) : null}
-              </SimpleTable.RowCell>
+              </Table.RowCell>
             </AnnotationRow>
           );
         })}
-      </SimpleTable>
+      </Table>
       {pageCount > 1 && (
         <Pagination
           previous={{cursor: String(page - 1), disabled: page === 0}}
@@ -129,9 +128,9 @@ function AnnotationDescription({
   }
 }
 
-const AnnotationRow = styled(SimpleTable.Row, {
-  shouldForwardProp: prop => prop !== 'pinned',
-})<{pinned: boolean}>`
+const AnnotationRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'pinned'})<{
+  pinned: boolean;
+}>`
   /* Placeholder treatment for pinned rows until the design settles */
   ${p =>
     p.pinned &&
