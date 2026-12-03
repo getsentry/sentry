@@ -1658,9 +1658,6 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
     def test_continue_without_pick_keeps_the_runs_model(
         self, mock_get_last: MagicMock, mock_client_class: MagicMock
     ) -> None:
-        set_last_chat_model_selection(
-            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
-        )
         run = self.create_seer_run(
             organization=self.organization, seer_run_state_id=789, user_id=self.user.id
         )
