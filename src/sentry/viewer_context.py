@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import random
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -77,6 +79,19 @@ def get_acting_user_id(ctx: ViewerContext | None) -> int | None:
     return ctx.actor.user_id if ctx is not None else None
 
 
+# Window sampling can't go below 0.4/s per name, and pre-sampling single calls
+# doesn't lower what a full window keeps. Each process only emits in 1 of every
+# 4 one-minute slots instead, for roughly 0.1/s.
+_OBSERVATION_SLOT_SECONDS = 60
+_OBSERVATION_SLOTS = 4
+_observation_slot_offset = random.randrange(_OBSERVATION_SLOTS)
+
+
+def _in_observation_slot() -> bool:
+    slot = int(time.monotonic() // _OBSERVATION_SLOT_SECONDS) + _observation_slot_offset
+    return slot % _OBSERVATION_SLOTS == 0
+
+
 def observe_viewer_context_propagation(
     point: str,
     *,
@@ -127,7 +142,12 @@ def observe_viewer_context_propagation(
         }
     )
 
-    sentry_sdk.metrics.count("viewer_context.observation", 1, attributes=attributes)
+    if _in_observation_slot():
+        sentry_sdk.metrics.count(
+            "viewer_context.observation",
+            1,
+            attributes={**attributes, "sentry.client_sample_rate": 1 / _OBSERVATION_SLOTS},
+        )
 
     if expected and ctx is None:
         log_extra: dict[str, Any] = dict(extra_attributes) if extra_attributes else {}
