@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import ipaddress
-from collections.abc import Mapping
-from typing import Any, TypedDict
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 import orjson
 from django.db.models import Q, QuerySet
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -21,13 +21,17 @@ from sentry.api.bases.project import ProjectEndpoint, ProjectSettingPermission
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import OffsetPaginator
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.project_examples import ProjectExamples
+from sentry.apidocs.formats import NumericId
 from sentry.apidocs.parameters import GlobalParams, ProjectParams
 from sentry.apidocs.response_types import (
     DetailResponse,
     ValidationErrorResponse,
     as_validation_errors,
 )
+from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import resolve_actor
 from sentry.constants import SEMVER_FAKE_PACKAGE
 from sentry.ingest import legacy_filter_lists
 from sentry.ingest.inbound_filters import (
@@ -41,12 +45,16 @@ from sentry.models.custominboundfilter import (
     ConditionType,
     CustomInboundFilter,
     DataType,
+    editor_columns,
 )
 from sentry.models.project import Project
+from sentry.service_accounts.models import ServiceAccountReplica
 from sentry.tasks.relay import schedule_invalidate_project_config
 from sentry.timeseries_annotations.producers.inbound_filter_change import (
     record_custom_filter_change_as_annotation,
 )
+from sentry.users.services.user.service import user_service
+from sentry.viewer_context import ActorId, ActorType
 
 MAX_CONDITIONS_PER_FILTER = 10
 # Relay matches every condition value as a glob against each item, so the size of a
@@ -79,6 +87,36 @@ class CustomInboundFilterCondition(TypedDict):
     value: list[str]
 
 
+class CustomInboundFilterUserEditor(TypedDict):
+    """A user who last saved a custom inbound filter."""
+
+    type: Annotated[Literal["user"], ApiDescription("The kind of editor: a user")]
+    id: Annotated[NumericId, ApiDescription("The ID of the user")]
+    name: Annotated[
+        str,
+        ApiDescription(
+            "Display name: the user's name, or their email or username if no name is set"
+        ),
+    ]
+    email: Annotated[str, ApiDescription("The primary email address of the user")]
+
+
+class CustomInboundFilterServiceAccountEditor(TypedDict):
+    """A service account that last saved a custom inbound filter."""
+
+    type: Annotated[
+        Literal["service_account"], ApiDescription("The kind of editor: a service account")
+    ]
+    id: Annotated[str, ApiDescription("The ID of the service account")]
+    name: Annotated[str, ApiDescription("The name of the service account")]
+    isActive: Annotated[
+        bool, ApiDescription("Whether the service account still exists. False once it's deleted")
+    ]
+
+
+CustomInboundFilterEditor = CustomInboundFilterUserEditor | CustomInboundFilterServiceAccountEditor
+
+
 class CustomInboundFilterResponse(TypedDict):
     id: str
     name: str | None
@@ -88,6 +126,7 @@ class CustomInboundFilterResponse(TypedDict):
     dateCreated: str
     dateUpdated: str
     legacyFilter: str | None
+    updatedBy: NotRequired[CustomInboundFilterEditor | None]
 
 
 def _condition_value_chars(conditions: list[CustomInboundFilterCondition]) -> int:
@@ -305,6 +344,13 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
             "can change, and deleting it empties the list."
         ),
     )
+    updatedBy = serializers.SerializerMethodField(
+        help_text=(
+            "Who last created or modified the filter: a user or a service account. Null when "
+            "nobody is recorded, as on a filter not saved since Sentry started recording "
+            "editors, or once the editor's user account is deleted."
+        ),
+    )
 
     class Meta:
         model = CustomInboundFilter
@@ -317,7 +363,17 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
             "dateCreated",
             "dateUpdated",
             "legacyFilter",
+            "updatedBy",
         ]
+
+    @extend_schema_field(
+        inline_sentry_response_serializer(
+            "CustomInboundFilterEditor", CustomInboundFilterEditor | None
+        )
+    )
+    def get_updatedBy(self, custom_filter: CustomInboundFilter) -> CustomInboundFilterEditor | None:
+        # The editor is resolved by `serialize_custom_inbound_filters` and passed in through the context.
+        return self.context.get("updated_by")
 
     def create(self, validated_data: dict[str, Any]) -> CustomInboundFilter:
         return CustomInboundFilter.objects.create(**validated_data)
@@ -463,20 +519,98 @@ def _validate_feature_conditions_of_organization_for_inbound_filter(
             )
 
 
-def serialize_custom_inbound_filter(
-    custom_filter: CustomInboundFilter,
-) -> CustomInboundFilterResponse:
-    data = CustomInboundFilterSerializer(custom_filter).data
-    return {
-        "id": data["id"],
-        "name": data["name"],
-        "active": data["active"],
-        "dataType": data["dataType"],
-        "conditions": data["conditions"],
-        "dateCreated": data["dateCreated"],
-        "dateUpdated": data["dateUpdated"],
-        "legacyFilter": data["legacyFilter"],
+def _editors_by_filter(
+    filters: Sequence[CustomInboundFilter],
+) -> dict[int, CustomInboundFilterEditor]:
+    """
+    Who last saved each filter, keyed by filter id. A filter is missing when nobody is recorded or its
+    user was deleted. A deleted service account stays, inactive.
+    """
+    user_ids = {f.updated_by_id for f in filters if f.updated_by_id is not None}
+    service_account_ids = {
+        f.updated_by_service_account_id
+        for f in filters
+        if f.updated_by_service_account_id is not None
     }
+
+    users: dict[int, CustomInboundFilterUserEditor] = {}
+    if user_ids:
+        for user in user_service.serialize_many(filter={"user_ids": list(user_ids)}):
+            users[int(user["id"])] = {
+                "type": "user",
+                "id": user["id"],
+                "name": user["name"],
+                "email": user["email"],
+            }
+
+    service_accounts: dict[int, CustomInboundFilterServiceAccountEditor] = {}
+    if service_account_ids:
+        for replica in ServiceAccountReplica.objects.filter(
+            service_account_id__in=service_account_ids
+        ):
+            service_accounts[replica.service_account_id] = {
+                "type": "service_account",
+                "id": str(replica.service_account_id),
+                "name": replica.name,
+                "isActive": replica.is_active,
+            }
+
+    editors: dict[int, CustomInboundFilterEditor] = {}
+    for f in filters:
+        found: CustomInboundFilterEditor | None = None
+        if f.updated_by_id is not None:
+            found = users.get(f.updated_by_id)
+        elif f.updated_by_service_account_id is not None:
+            found = service_accounts.get(f.updated_by_service_account_id)
+        if found is not None:
+            editors[f.id] = found
+    return editors
+
+
+def serialize_custom_inbound_filters(
+    filters: Sequence[CustomInboundFilter], *, include_updated_by: bool
+) -> list[CustomInboundFilterResponse]:
+    """`updatedBy` is left out of each result unless `include_updated_by` is set."""
+    editors = _editors_by_filter(filters) if include_updated_by else {}
+    results: list[CustomInboundFilterResponse] = []
+    for custom_filter in filters:
+        data = CustomInboundFilterSerializer(
+            custom_filter, context={"updated_by": editors.get(custom_filter.id)}
+        ).data
+        result: CustomInboundFilterResponse = {
+            "id": data["id"],
+            "name": data["name"],
+            "active": data["active"],
+            "dataType": data["dataType"],
+            "conditions": data["conditions"],
+            "dateCreated": data["dateCreated"],
+            "dateUpdated": data["dateUpdated"],
+            "legacyFilter": data["legacyFilter"],
+        }
+        if include_updated_by:
+            result["updatedBy"] = data["updatedBy"]
+        results.append(result)
+    return results
+
+
+def serialize_custom_inbound_filter(
+    custom_filter: CustomInboundFilter, *, include_updated_by: bool
+) -> CustomInboundFilterResponse:
+    return serialize_custom_inbound_filters([custom_filter], include_updated_by=include_updated_by)[
+        0
+    ]
+
+
+def editing_actor(request: Request) -> ActorId | None:
+    """The user or service account editing a filter."""
+    actor = resolve_actor(request.user, request.auth)
+    if actor is None:
+        return None
+    if actor.type in (ActorType.USER, ActorType.AGENT):
+        return ActorId(ActorType.USER, actor.user_id)
+    if actor.type == ActorType.SERVICE_ACCOUNT:
+        return ActorId(ActorType.SERVICE_ACCOUNT, actor.actor_id)
+    return None
 
 
 def _user_filters(project: Project) -> QuerySet[CustomInboundFilter]:
@@ -505,6 +639,11 @@ class ProjectCustomInboundFilterEndpoint(ProjectEndpoint):
             "organizations:inbound-filters-v2", project.organization, actor=request.user
         ):
             raise ResourceDoesNotExist
+
+    def includes_updated_by(self, request: Request, project: Project) -> bool:
+        return features.has(
+            "organizations:inbound-filters-updated-by", project.organization, actor=request.user
+        )
 
     def has_feature(self, request: Request, project: Project) -> bool:
         """
@@ -582,7 +721,9 @@ class CustomInboundFiltersEndpoint(ProjectCustomInboundFilterEndpoint):
             queryset=filters,
             order_by="id",
             paginator_cls=OffsetPaginator,
-            on_results=lambda results: [serialize_custom_inbound_filter(f) for f in results],
+            on_results=lambda filters: serialize_custom_inbound_filters(
+                filters, include_updated_by=self.includes_updated_by(request, project)
+            ),
         )
 
     @extend_schema(
@@ -632,7 +773,7 @@ class CustomInboundFiltersEndpoint(ProjectCustomInboundFilterEndpoint):
         if not serializer.is_valid():
             return Response(as_validation_errors(serializer), status=400)
 
-        custom_filter = serializer.save(project=project)
+        custom_filter = serializer.save(project=project, **editor_columns(editing_actor(request)))
 
         if custom_filter.active:
             record_custom_filter_change_as_annotation(
@@ -654,7 +795,12 @@ class CustomInboundFiltersEndpoint(ProjectCustomInboundFilterEndpoint):
         )
         schedule_invalidate_project_config(project_id=project.id, trigger="custom_inbound_filters")
 
-        return Response(serialize_custom_inbound_filter(custom_filter), status=201)
+        return Response(
+            serialize_custom_inbound_filter(
+                custom_filter, include_updated_by=self.includes_updated_by(request, project)
+            ),
+            status=201,
+        )
 
 
 @cell_silo_endpoint
@@ -692,7 +838,11 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
         self.require_inbound_filters_v2(request, project)
 
         custom_filter = self.get_custom_inbound_filter(project, filter_id)
-        return Response(serialize_custom_inbound_filter(custom_filter))
+        return Response(
+            serialize_custom_inbound_filter(
+                custom_filter, include_updated_by=self.includes_updated_by(request, project)
+            )
+        )
 
     @extend_schema(
         operation_id="updateProjectCustomInboundFilter",
@@ -762,7 +912,10 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                 setattr(custom_filter, field, new_value)
 
         if changes:
-            update_fields = [*changes.keys(), "date_updated"]
+            editor = editor_columns(editing_actor(request))
+            for column, value in editor.items():
+                setattr(custom_filter, column, value)
+            update_fields = [*changes.keys(), "date_updated", *editor.keys()]
             if legacy_list and "conditions" in changes:
                 # The lines of a legacy list change in the row and in its option together.
                 legacy_filter_lists.set_list(
@@ -791,7 +944,11 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
                     request.user,
                 )
 
-        return Response(serialize_custom_inbound_filter(custom_filter))
+        return Response(
+            serialize_custom_inbound_filter(
+                custom_filter, include_updated_by=self.includes_updated_by(request, project)
+            )
+        )
 
     @extend_schema(
         operation_id="deleteProjectCustomInboundFilter",
