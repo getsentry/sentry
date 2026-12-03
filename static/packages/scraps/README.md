@@ -53,13 +53,13 @@ import {IconAdd} from '@sentry/icons/add';
 
 import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 export function App() {
   return (
-    <Flex direction="column" gap="md" padding="xl">
+    <Stack gap="md" padding="xl">
       <Heading as="h1">Deploys</Heading>
       <Text variant="muted">Scraps is set up.</Text>
       <Flex gap="sm">
@@ -81,7 +81,7 @@ export function App() {
           ]}
         />
       </Flex>
-    </Flex>
+    </Stack>
   );
 }
 ```

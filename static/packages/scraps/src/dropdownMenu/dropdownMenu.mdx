@@ -16,7 +16,7 @@ resources:
 import {useState} from 'react';
 
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {Footer} from '@sentry/scraps/menu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
@@ -138,7 +138,7 @@ Only add icons where they help. When any item in a menu has `leadingItems`, item
 Group related items by adding `children` without setting `submenu`. Use `to` for internal links and `externalHref` for external links. Set `submenu` and `children` together to create a nested menu.
 
 <Storybook.Demo>
-  <Flex direction="column" gap="md">
+  <Stack gap="md">
     <DropdownMenu
       triggerLabel="Organized actions"
       items={[
@@ -168,7 +168,7 @@ Group related items by adding `children` without setting `submenu`. Use `to` for
         {key: 'docs', label: 'Documentation', externalHref: 'https://docs.sentry.io'},
       ]}
     />
-  </Flex>
+  </Stack>
 </Storybook.Demo>
 
 ```jsx
@@ -205,7 +205,7 @@ Choose Left or Right to change the submenu direction. Move the pointer diagonall
 export function SubmenuNavigationDemo() {
   const [position, setPosition] = useState('right-start');
   return (
-    <Flex direction="column" align="center" gap="xl">
+    <Stack align="center" gap="xl">
       <SegmentedControl
         aria-label="Submenu direction"
         value={position}
@@ -241,7 +241,7 @@ export function SubmenuNavigationDemo() {
           {key: 'archive', label: 'Archive'},
         ]}
       />
-    </Flex>
+    </Stack>
   );
 }
 
@@ -253,7 +253,7 @@ export function SubmenuNavigationDemo() {
 function SubmenuNavigationDemo() {
   const [position, setPosition] = useState('right-start');
   return (
-    <Flex direction="column" align="center" gap="xl">
+    <Stack align="center" gap="xl">
       <SegmentedControl
         aria-label="Submenu direction"
         value={position}
@@ -289,7 +289,7 @@ function SubmenuNavigationDemo() {
           {key: 'archive', label: 'Archive'},
         ]}
       />
-    </Flex>
+    </Stack>
   );
 }
 ```
@@ -301,7 +301,7 @@ The `size` prop controls the trigger and menu item size. The available values ar
 Add `menuFooter` for supporting content below the items.
 
 <Storybook.Demo>
-  <Flex direction="column" gap="md">
+  <Stack gap="md">
     <DropdownMenu
       size="sm"
       triggerLabel="Small"
@@ -317,7 +317,7 @@ Add `menuFooter` for supporting content below the items.
       items={[{key: 'item', label: 'Menu item', onAction: () => {}}]}
       menuFooter={<Footer>Footer content</Footer>}
     />
-  </Flex>
+  </Stack>
 </Storybook.Demo>
 
 ```jsx
