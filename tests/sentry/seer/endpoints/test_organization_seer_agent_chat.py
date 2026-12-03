@@ -21,10 +21,11 @@ from sentry.seer.agent.client_models import (
     Usage,
     UsageAccumulator,
 )
-from sentry.seer.agent.client_utils import ModelSelection, snapshot_to_markdown
+from sentry.seer.agent.client_utils import snapshot_to_markdown
 from sentry.seer.agent.model_selection import (
     CHAT_MODEL_EFFORTS,
     DEFAULT_CHAT_MODEL_SELECTION,
+    ModelSelection,
     get_last_chat_model_selection,
     set_last_chat_model_selection,
 )
