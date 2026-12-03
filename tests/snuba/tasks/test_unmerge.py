@@ -330,16 +330,18 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert operation.worker_token is None
         assert operation.batch_cursor == {}
 
-    def test_missing_destination_event_payload_logs_identifiers(self) -> None:
+    def test_missing_destination_event_payload_needs_attention(self) -> None:
         event = self.store_group_event({"message": "selected"})
-        operation = self.create_issue_unmerge_operation(event.group_id, [event.get_primary_hash()])
+        group_hash = GroupHash.objects.get(project=self.project, group_id=event.group_id)
+        operation = self.create_issue_unmerge_operation(event.group_id, [group_hash.hash])
         with (
             patch.object(nodestore.backend, "get", return_value=None),
             patch("sentry.tasks.run_unmerge_operation.logger") as logger,
-            pytest.raises(KeyError),
+            patch.object(run_unmerge_operation, "delay") as dispatch,
         ):
             run_unmerge_operation(self.project.id, operation.id)
 
+        dispatch.assert_not_called()
         logger.warning.assert_called_once_with(
             "unmerge.destination_event_payload_missing",
             extra={
@@ -350,8 +352,14 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
             },
         )
         operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
         assert operation.batch_cursor == {}
         assert operation.destination_group_id is None
+        group_hash.refresh_from_db()
+        assert group_hash.state == GroupHash.State.UNLOCKED
+        assert group_hash.group_id == event.group_id
 
     def test_killswitch_pauses_and_resumes_into_the_same_destination(self) -> None:
         event = self.store_group_event({"message": "selected"})

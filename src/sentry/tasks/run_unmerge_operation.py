@@ -222,6 +222,8 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                     "event_id": events[0].event_id,
                 },
             )
+            release_unmerge_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            return False
         fields = get_group_creation_attributes(caches, source, events)
         # The first batch will count this event after the destination commits.
         fields["times_seen"] = 0
