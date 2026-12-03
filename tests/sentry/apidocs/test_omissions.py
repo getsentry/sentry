@@ -9,6 +9,7 @@ from drf_spectacular.utils import extend_schema_serializer
 from rest_framework import serializers
 
 from sentry.apidocs.omissions import (
+    DEPRECATED_FIELDS_OVERRIDE,
     DEPRECATION_REASONS_OVERRIDE,
     OMISSION_REASONS_OVERRIDE,
     DeprecatedField,
@@ -116,11 +117,12 @@ class _Member(_RoleBase):
     role: str
 
 
-def test_a_deprecated_field_records_its_reason() -> None:
+def test_a_deprecated_field_records_its_declaration_and_reason() -> None:
     field = DeprecatedField("Use orgRole.", replacement="orgRole", date=date(2027, 3, 1))
 
     sentry_schema_serializer(deprecate={"role": field})(_Member)
 
+    assert get_override(_Member, DEPRECATED_FIELDS_OVERRIDE) == {"role": field}
     assert get_override(_Member, DEPRECATION_REASONS_OVERRIDE) == {"role": "Use orgRole."}
 
 

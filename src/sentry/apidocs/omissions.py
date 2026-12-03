@@ -19,6 +19,8 @@ from sentry.apidocs.omission_paths import _descend, nested_field_message, parse_
 # linter; drf-spectacular itself ignores them.
 OMISSION_REASONS_OVERRIDE = "sentry_omission_reasons"
 DEPRECATION_REASONS_OVERRIDE = "sentry_deprecation_reasons"
+# holds ``{field: DeprecatedField}``, read at request time for X-Sentry-Deprecated-Fields
+DEPRECATED_FIELDS_OVERRIDE = "sentry_deprecated_fields"
 
 T = TypeVar("T", bound=type)
 
@@ -125,6 +127,7 @@ def sentry_schema_serializer(
             _check_deprecated_against(klass, deprecate)
         _merge_reasons(klass, OMISSION_REASONS_OVERRIDE, omit_from_public_schema)
         _merge_reasons(klass, DEPRECATION_REASONS_OVERRIDE, deprecation_reasons)
+        _merge_reasons(klass, DEPRECATED_FIELDS_OVERRIDE, deprecate)
 
         # A field is dropped natively by drf-spectacular. A choice is withheld by
         # SentrySchema while mapping this serializer.
@@ -243,6 +246,19 @@ def typed_dict_override(hint: Any, key: str) -> set[str]:
     for typed_dict in typed_dict_lineage(hint):
         names.update(get_override(typed_dict, key, None) or ())
     return names
+
+
+def typed_dict_override_values(hint: Any, key: str) -> dict[str, Any]:
+    """What a {field: value} override declares on a TypedDict or any TypedDict it inherits from
+    `hint` the TypedDict
+    `key` the override, i.e DEPRECATED_FIELDS_OVERRIDE
+    Returns each field's value. A subclass's value wins over a base's
+    """
+    values: dict[str, Any] = {}
+    for typed_dict in typed_dict_lineage(hint):
+        for name, value in (get_override(typed_dict, key, None) or {}).items():
+            values.setdefault(name, value)
+    return values
 
 
 def _returned_type_name(klass: type) -> str | None:
