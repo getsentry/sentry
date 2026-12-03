@@ -6,6 +6,7 @@ from sentry import features, options
 from sentry.issues.action_log.types import GroupAction, ImpactAssessmentAction
 from sentry.models.activity import Activity
 from sentry.models.group import Group
+from sentry.models.groupassignee import GroupAssignee
 from sentry.models.organization import Organization
 from sentry.ratelimits import backend as ratelimiter
 from sentry.seer.agent.client import SeerAgentClient
@@ -44,8 +45,8 @@ def trigger_smart_assignment(
     """Trigger and/or score a Smart Assignment run for an issue.
 
     A Seer workflow step that needs someone to notify (SEER_START_ACTIVITIES)
-    dispatches a run if the org is a Seer customer, the issue has no run yet, and
-    we haven't hit daily caps.
+    dispatches a run if the org is a Seer customer, the issue has no run yet and isn't
+    assigned to a user, and we haven't hit daily caps.
 
     Every activity then goes to record_ground_truth(), which records who the
     smart assignment result *should* have been when the activity says so: a
@@ -86,6 +87,7 @@ def trigger_smart_assignment(
     if (
         activity_type in SEER_START_ACTIVITIES
         and not _already_predicted(group)
+        and not _already_assigned(group)
         and not _dispatch_rate_limited(organization)
     ):
         _dispatch(group, activity)
@@ -102,7 +104,11 @@ def trigger_smart_assignment_for_impact(group: Group, action: ImpactAssessmentAc
     if not is_smart_assignment_enabled(organization=organization):
         return
 
-    if not _already_predicted(group) and not _dispatch_rate_limited(organization):
+    if (
+        not _already_predicted(group)
+        and not _already_assigned(group)
+        and not _dispatch_rate_limited(organization)
+    ):
         _dispatch(group=group, trigger=action)
 
 
@@ -114,6 +120,24 @@ def _already_predicted(group: Group) -> bool:
     run past this before the first mirror commits, which the daily caps still bound.
     """
     return runs_for_group(group.id, SEER_FEATURE_ID).exists()
+
+
+def _already_assigned(group: Group) -> bool:
+    """Whether the issue is already assigned to a user.
+
+    A run would only suggest someone next to the person who already owns the issue:
+    auto-assignment never replaces a manual assignee, and scoring would grade the run
+    against an assignee it could see. A team assignee doesn't block a run, because the
+    Seer workflow still needs a person to notify.
+    """
+    if GroupAssignee.objects.filter(group=group, user_id__isnull=False).exists():
+        metrics.incr(
+            "smart_assignment.trigger.skipped",
+            tags={"reason": "already_assigned"},
+            sample_rate=1.0,
+        )
+        return True
+    return False
 
 
 def _dispatch_rate_limited(organization: Organization) -> bool:

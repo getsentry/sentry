@@ -392,11 +392,7 @@ class TriggerSmartAssignmentTest(TestCase):
         assert "actual_assignee_team_id" not in mirrors[0].extras
 
     @patch(CLIENT_PATH)
-    def test_every_seer_start_snapshots_an_existing_user_assignee(
-        self, mock_client_cls: MagicMock
-    ) -> None:
-        # Without this the run has a prediction and no label, and nothing later is
-        # guaranteed to supply one.
+    def test_seer_start_skips_a_user_assigned_issue(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
         for activity_type in SEER_START_ACTIVITY_TYPES:
             group = self.create_group()
@@ -410,10 +406,19 @@ class TriggerSmartAssignmentTest(TestCase):
                     self.create_group_activity(group=group, type=activity_type.value),
                 )
 
-            extras = self._mirrors(group)[0].extras
-            assert extras["trigger"] == activity_type.name
-            assert extras["actual_assignee_user_id"] == assignee.id
-            assert extras["ground_truth_source"] == ActivityType.ASSIGNED.name
+            assert self._mirrors(group) == []
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
+
+    @patch(CLIENT_PATH)
+    def test_impact_skips_a_user_assigned_issue(self, mock_client_cls: MagicMock) -> None:
+        assignee = self.create_user()
+        GroupAssignee.objects.create(
+            group=self.group, project=self.group.project, user_id=assignee.id
+        )
+        with self.feature(RUN_FEATURES):
+            trigger_smart_assignment_for_impact(self.group, self._impact(100))
+
+        mock_client_cls.return_value.start_feature_run.assert_not_called()
 
     @patch(CLIENT_PATH)
     def test_seer_start_snapshots_an_existing_team_assignee(
@@ -438,11 +443,9 @@ class TriggerSmartAssignmentTest(TestCase):
         self, mock_client_cls: MagicMock, mock_metrics: MagicMock
     ) -> None:
         self._wire_client(mock_client_cls)
-        assignee = self.create_user()
-        GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, user_id=assignee.id
-        )
-        self._assigned_activity(assignee.id)
+        team = self.create_team(organization=self.organization)
+        GroupAssignee.objects.create(group=self.group, project=self.group.project, team=team)
+        self._assigned_activity(team.id, "team")
         with self.feature(RUN_FEATURES):
             for activity_type in (
                 ActivityType.SEER_RCA_STARTED,
@@ -461,7 +464,7 @@ class TriggerSmartAssignmentTest(TestCase):
             if call.args and call.args[0] == "smart_assignment.ground_truth.recorded"
         ]
         assert len(recorded) == 1
-        assert self._mirrors()[0].extras["actual_assignee_user_id"] == assignee.id
+        assert self._mirrors()[0].extras["actual_assignee_team_id"] == team.id
 
     @patch(SCORING_METRICS_PATH)
     @patch(CLIENT_PATH)
@@ -471,23 +474,23 @@ class TriggerSmartAssignmentTest(TestCase):
         # The whole point of the snapshot: no assignment or resolution ever follows, and
         # the run still scores when Seer delivers.
         self._wire_client(mock_client_cls)
-        assignee = self.create_user()
-        GroupAssignee.objects.create(
-            group=self.group, project=self.group.project, user_id=assignee.id
-        )
-        self._assigned_activity(assignee.id)
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, teams=[team])
+        GroupAssignee.objects.create(group=self.group, project=self.group.project, team=team)
+        self._assigned_activity(team.id, "team")
         with self.feature(RUN_FEATURES):
             trigger_smart_assignment(
                 self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
             )
 
-        record_prediction(self._mirrors()[0], [assignee.id], assignee.id)
+        record_prediction(self._mirrors()[0], [member.id], member.id)
 
         mock_metrics.incr.assert_any_call(
             "smart_assignment.scored",
             tags={
-                "result": SmartAssignmentScore.EXACT,
-                "hit_rank": 1,
+                "result": SmartAssignmentScore.TEAM,
+                "hit_rank": 0,
                 "trigger": ActivityType.SEER_RCA_STARTED.name,
             },
             sample_rate=1.0,
