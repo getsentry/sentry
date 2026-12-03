@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import styled from '@emotion/styled';
+import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
 import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
 
@@ -136,7 +137,9 @@ export function SeerExplorerContent({
   getPageReferrer,
   initialQuery,
   appendInitialQuery,
+  autoFocusComposer = true,
   onClose,
+  onPopOut,
   renderHeader,
   sidebarPosition,
   onSidebarPositionChange,
@@ -146,7 +149,14 @@ export function SeerExplorerContent({
   onClose: () => void;
   /** Submit `initialQuery` into the open run rather than only an empty one. */
   appendInitialQuery?: boolean;
+  /** Focus the composer on mount. Off when Seer opened without a user action. */
+  autoFocusComposer?: boolean;
   initialQuery?: string;
+  /**
+   * Hides the current surface once its content moves to the popped-out window.
+   * Defaults to `onClose`.
+   */
+  onPopOut?: () => void;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
   renderHeader?: RenderHeader;
@@ -191,7 +201,7 @@ export function SeerExplorerContent({
       // happened to be left last time.
       preferInitialWindowPlacement: true,
     })
-      .then(() => onClose())
+      .then(() => (onPopOut ?? onClose)())
       .catch(() => {
         // Failed to open the PiP window — keep the current surface open.
       });
@@ -734,13 +744,17 @@ export function SeerExplorerContent({
 
   // - Scroll effects ---------------------------------------------------------
 
+  // Only the value at mount matters: it describes how this surface was opened.
+  const autoFocusOnMountRef = useRef(autoFocusComposer);
   useEffect(() => {
     // Scroll to bottom and focus input when drawer opens
     setTimeout(() => {
       if (scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
       }
-      composerRef.current?.focus();
+      if (autoFocusOnMountRef.current) {
+        composerRef.current?.focus();
+      }
     }, 100);
   }, []);
 
@@ -775,7 +789,11 @@ export function SeerExplorerContent({
   }, [chatPrompt, pendingRestart, revealChatPrompt]);
 
   // Auto-scroll to bottom when blocks are added or the transcript resizes, unless scrolled up
-  const {height: transcriptHeight} = useDimensions({elementRef: scrollContainerRef});
+  const {ref: measureScrollContainerRef, height: transcriptHeight} = useDimensions();
+  const mergedScrollContainerRef = useMemo(
+    () => mergeRefs<HTMLDivElement>(scrollContainerRef, measureScrollContainerRef),
+    [scrollContainerRef, measureScrollContainerRef]
+  );
   useEffect(() => {
     if (!userScrolledUpRef.current && scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
@@ -905,7 +923,7 @@ export function SeerExplorerContent({
           <SidebarHeaderShell onClose={handleClose}>{headerContent}</SidebarHeaderShell>
         )}
         {menu}
-        <BlocksContainer ref={scrollContainerRef} onClick={handleBlocksClick}>
+        <BlocksContainer ref={mergedScrollContainerRef} onClick={handleBlocksClick}>
           {showEmptyState ? (
             <EmptyState
               composerRef={composerRef}
