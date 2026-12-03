@@ -29,7 +29,10 @@ from sentry.anomaly_detection.correlation.footprint import (
     SliceStats,
     TraceFootprint,
 )
-from sentry.anomaly_detection.correlation.shared_dependencies import DependencySlice, PairStats
+from sentry.anomaly_detection.correlation.shared_dependencies import (
+    DependencySlice,
+    SharedDependencyEvidence,
+)
 from sentry.anomaly_detection.evaluation.count_windows import (
     LOOKBACK_MINUTES,
     TrialReference,
@@ -769,7 +772,7 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     evaluator.rate_shifts.state[cp_key].hits = 2
     a = DependencySlice(Service(PROJECT, ENV), Signal.OUTBOUND_HTTP, "example.com")
     b = DependencySlice(Service(disabled, ENV), Signal.OUTBOUND_HTTP, "example.com")
-    evaluator.corr.shared.pairs[frozenset((a, b))] = PairStats(a, b, 5, 0.1)
+    evaluator.corr.shared.pairs[frozenset((a, b))] = SharedDependencyEvidence(5, 0.1)
     pending = Episode(
         SeriesKey(disabled, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
         ChangeType.NEW_FAILURE_MODE,
