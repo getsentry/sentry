@@ -297,8 +297,7 @@ function ProfileEventsCell<F extends FieldType>(props: ProfileEventsCellProps<F>
         </NumberContainer>
       );
     case 'duration': {
-      // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-      const multiplier = columnUnit ? (DURATION_UNITS[columnUnit as string] ?? 1) : 1;
+      const multiplier = columnUnit ? (DURATION_UNITS[columnUnit] ?? 1) : 1;
       return (
         <NumberContainer>
           <PerformanceDuration milliseconds={value * multiplier} abbreviation />
@@ -382,7 +381,7 @@ const RIGHT_ALIGNED_FIELDS = new Set<FieldType>([
 ]);
 
 // TODO: add all the columns here
-const COLUMN_ORDERS: Record<FieldType, GridColumnOrder<FieldType>> = {
+const COLUMN_ORDERS: {[F in FieldType]: GridColumnOrder<F>} = {
   id: {key: 'id', name: t('Profile ID'), width: COL_WIDTH_UNDEFINED},
   'profile.id': {key: 'profile.id', name: t('Profile ID'), width: COL_WIDTH_UNDEFINED},
   'profiler.id': {key: 'profiler.id', name: t('Profiler ID'), width: COL_WIDTH_UNDEFINED},
@@ -463,10 +462,8 @@ const COLUMN_ORDERS: Record<FieldType, GridColumnOrder<FieldType>> = {
 };
 
 function getColumnOrder<F extends FieldType>(field: F): GridColumnOrder<F> {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  if (COLUMN_ORDERS[field as string]) {
-    // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-    return COLUMN_ORDERS[field as string] as GridColumnOrder<F>;
+  if (COLUMN_ORDERS[field]) {
+    return COLUMN_ORDERS[field];
   }
 
   return {key: field, name: field, width: COL_WIDTH_UNDEFINED};
