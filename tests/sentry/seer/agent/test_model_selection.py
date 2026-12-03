@@ -49,6 +49,20 @@ class ChatModelSelectionTest(TestCase):
             "reasoning_effort": "low",
         }
 
+    def test_clearing_last_pick_starts_on_default(self) -> None:
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "opus-5.5", "reasoning_effort": "max"}
+        )
+
+        set_last_chat_model_selection(self.organization.id, self.user.id, None)
+        set_last_chat_model_selection(self.organization.id, self.user.id, None)
+
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+        assert (
+            get_chat_model_selection(self.organization, self.user.id)
+            == DEFAULT_CHAT_MODEL_SELECTION
+        )
+
     def test_last_pick_is_per_organization(self) -> None:
         other_organization = self.create_organization(owner=self.user)
         set_last_chat_model_selection(
