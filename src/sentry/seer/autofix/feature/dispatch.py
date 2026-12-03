@@ -396,11 +396,27 @@ def trigger_autofix_feature(
         billing_feature = billing.SEER_BILLING_FEATURE_AUTOFIX_HEADLESS
     elif billing_feature is None:
         billing_feature = billing.SEER_BILLING_FEATURE_UNSPECIFIED
+    single_run = should_use_single_run(
+        group,
+        args.step,
+        existing_run_id=args.existing_run_id,
+        single_run_requested=args.single_run,
+    )
+    stopping_point = (
+        single_run_stopping_point(group.project, args.stopping_point)
+        if single_run
+        else args.stopping_point
+    )
+    operation = (
+        SeerOperation.AUTOFIX_SINGLE_RUN
+        if single_run and stopping_point in _CODING_STOPPING_POINTS
+        else args.step.seer_operation
+    )
     try:
         uses_quota = check_autofix_billing(
             group.organization,
             billing_feature,
-            args.step.seer_operation,
+            operation,
             is_new_run=is_new_run,
             # Free cohort orgs bypass quota only when called from agentic triage
             # (allow_free_cohort=True). Not exposed via the API.
@@ -423,7 +439,7 @@ def trigger_autofix_feature(
                 "group_id": group.id,
                 "organization_id": group.organization.id,
                 "run_id": args.existing_run_id,
-                "operation": args.step.seer_operation.value,
+                "operation": operation.value,
                 "referrer": args.referrer.value,
                 "billing_feature": billing_feature_label(billing_feature),
                 "denial_reason": e.denial_reason,
@@ -431,17 +447,6 @@ def trigger_autofix_feature(
         )
         raise
 
-    single_run = should_use_single_run(
-        group,
-        args.step,
-        existing_run_id=args.existing_run_id,
-        single_run_requested=args.single_run,
-    )
-    stopping_point = (
-        single_run_stopping_point(group.project, args.stopping_point)
-        if single_run
-        else args.stopping_point
-    )
     on_completion_hook = extract_hook_definition(AutofixOnCompletionHook, call_on_failure=True)
     short_id = group.qualified_short_id or str(group.id)
     title = group.title or "Unknown error"
