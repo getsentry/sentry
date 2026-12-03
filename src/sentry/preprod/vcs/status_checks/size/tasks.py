@@ -195,13 +195,14 @@ def evaluate_size_and_format_messages(
 
     base_artifact_map, base_size_metrics_map = _fetch_base_size_metrics(evaluated_artifacts)
 
+    approval_rules = get_status_check_rules(project)
     approvals_map: dict[int, PreprodComparisonApproval] = {}
     for approval in approvals:
         base_artifact = base_artifact_map.get(approval.preprod_artifact_id)
         result = size_approval_result(
             size_metrics_map.get(approval.preprod_artifact_id, []),
             base_size_metrics_map.get(base_artifact.id, []) if base_artifact else None,
-            rules,
+            approval_rules,
         )
         if approval_matches(approval, result):
             approvals_map[approval.preprod_artifact_id] = approval

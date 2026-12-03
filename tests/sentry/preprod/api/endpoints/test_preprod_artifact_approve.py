@@ -19,7 +19,11 @@ from sentry.preprod.models import (
 from sentry.preprod.size_analysis.status import get_size_status
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison, PreprodSnapshotMetrics
 from sentry.preprod.snapshots.status import get_snapshot_status
-from sentry.preprod.vcs.status_checks.size.rules import RULES_OPTION_KEY
+from sentry.preprod.vcs.pr_comments.size_tasks import (
+    RULES_OPTION_KEY as PR_COMMENT_RULES_OPTION_KEY,
+)
+from sentry.preprod.vcs.status_checks.size.rules import RULES_OPTION_KEY, get_status_check_rules
+from sentry.preprod.vcs.status_checks.size.tasks import evaluate_size_and_format_messages
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import (
     assert_any_analytics_event,
@@ -488,6 +492,31 @@ class OrganizationPreprodArtifactApproveTest(APITestCase):
         base_metrics.update(state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED)
 
         assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+
+    def test_pr_comment_with_diff_rule_honors_absolute_rule_approval(self) -> None:
+        artifact = self._size_build(LOW_LIMIT_RULES)
+        assert artifact.commit_comparison is not None
+        base = self.create_preprod_artifact(
+            project=self.project_b,
+            commit_comparison=self.create_commit_comparison(
+                organization=self.org, head_sha=artifact.commit_comparison.base_sha
+            ),
+        )
+        self.create_preprod_artifact_size_metrics(base)
+        assert self._post(artifact, "size") == 201
+
+        self.project_b.update_option(
+            PR_COMMENT_RULES_OPTION_KEY,
+            '[{"id": "r1", "metric": "install_size", "measurement": "absolute", "value": 1},'
+            ' {"id": "r2", "metric": "install_size", "measurement": "relative_diff", "value": 1000}]',
+        )
+        evaluation = evaluate_size_and_format_messages(
+            self.project_b,
+            [artifact],
+            get_status_check_rules(self.project_b, option_key=PR_COMMENT_RULES_OPTION_KEY),
+        )
+
+        assert evaluation.rule_status == StatusCheckStatus.SUCCESS
 
     def test_size_approval_kept_for_unchanged_result_and_not_needed_when_passing(self) -> None:
         artifact = self._size_build(LOW_LIMIT_RULES)
