@@ -2173,12 +2173,14 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
     # Add a scope here only if it reliably means read-only: every endpoint method that accepts
     # it reads and changes nothing. A `:read` name alone isn't enough, since many read scopes
     # also allow writes (membership:read can remove a member). The only exceptions are the
-    # /visit/ endpoints, which record a visit in visit metadata, and dashboard generation, a
-    # POST that saves nothing. tests/sentry/auth/test_scope_bundles.py checks every endpoint.
+    # /visit/ endpoints and replay viewed-by, which record a visit or view, and dashboard
+    # generation, a POST that saves nothing. tests/sentry/auth/test_scope_bundles.py checks
+    # every endpoint.
     "bundle:read_only": frozenset(
         [
             "alerts:read",
             "dashboard:read",
+            "replay:read",
             "saved_query:read",
             "seer:read",
             "team:read",
@@ -2284,9 +2286,9 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, saved queries, Seer automations, teams, and your "
-            "own stars, recent searches, and dismissed prompts. Sentry may add more read-only "
-            "access to this bundle.",
+            "Read access to alerts, dashboards, saved queries, session replays, Seer automations, "
+            "teams, and your own stars, recent searches, and dismissed prompts. Sentry may add "
+            "more read-only access to this bundle.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
