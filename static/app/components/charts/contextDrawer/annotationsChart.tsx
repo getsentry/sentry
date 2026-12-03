@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useCallback, useMemo} from 'react';
 import clamp from 'lodash/clamp';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
@@ -14,7 +14,6 @@ import type {
   AnnotationCategory,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {t, tn} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
@@ -26,9 +25,11 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
+import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
+const HOVER_AREA_NAME = 'hover';
 
 export const ANNOTATION_FOCUS_PARSERS = {
   contextStart: parseAsInteger,
@@ -57,6 +58,19 @@ export function clipFocus(
   return start < end ? {start, end} : null;
 }
 
+export function getAnnotationBucket(
+  time: number,
+  interval: number,
+  timeRange: TimeRange
+): number {
+  const bounds = bucketedRange(interval, timeRange);
+  return clamp(
+    Math.floor(time / interval) * interval,
+    bounds.start,
+    bounds.end - interval
+  );
+}
+
 export function annotationsToSeries(
   items: readonly AnnotationItem[],
   interval: number,
@@ -66,13 +80,12 @@ export function annotationsToSeries(
     return {};
   }
 
-  const bucketOf = (time: number) => Math.floor(time / interval) * interval;
   const bounds = bucketedRange(interval, timeRange);
   const firstTimestamp = bounds.start;
   const lastTimestamp = bounds.end - interval;
   const countByCategoryAndTimestamp = new Map<AnnotationCategory, Map<number, number>>();
   for (const item of items) {
-    const timestamp = clamp(bucketOf(item.start), firstTimestamp, lastTimestamp);
+    const timestamp = getAnnotationBucket(item.start, interval, timeRange);
 
     const countByTimestamp =
       countByCategoryAndTimestamp.get(item.category) ?? new Map<number, number>();
@@ -109,20 +122,34 @@ export function annotationsToSeries(
 
 interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
+  hoveredBucket: number | null;
   interval: string;
   items: readonly AnnotationItem[];
+  timeRange: TimeRange;
 }
 
-export function AnnotationsChart({items, colors, interval}: AnnotationsChartProps) {
-  const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
-  const {since, until} = usePageFilterDates();
-  const rangeStart = since.getTime();
-  const rangeEnd = until.getTime();
+export function AnnotationsChart({
+  items,
+  colors,
+  interval,
+  timeRange,
+  hoveredBucket,
+}: AnnotationsChartProps) {
+  const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
+    {...ANNOTATION_FOCUS_PARSERS, contextPage: ANNOTATION_LIST_PARSERS.contextPage},
+    {history: 'replace'}
+  );
+  const {start: rangeStart, end: rangeEnd} = timeRange;
+  const intervalMs = intervalToMilliseconds(interval);
+  const focusBucket = useCallback(
+    ({start, end}: TimeRange) =>
+      void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
+    [setFocusQuery]
+  );
 
   const plottables = useMemo((): Plottable[] => {
-    const intervalMs = intervalToMilliseconds(interval);
-    const timeRange = {start: rangeStart, end: rangeEnd};
-    const series = annotationsToSeries(items, intervalMs, timeRange);
+    const range = {start: rangeStart, end: rangeEnd};
+    const series = annotationsToSeries(items, intervalMs, range);
 
     const bars = annotationCategoriesIn(items).map(
       category =>
@@ -132,23 +159,49 @@ export function AnnotationsChart({items, colors, interval}: AnnotationsChartProp
           barWidth: '50%',
           color: colors[category],
           alias: ANNOTATION_CATEGORIES[category].label,
+          onClick: ({timestamp}) =>
+            focusBucket({start: timestamp, end: timestamp + intervalMs}),
         })
     );
+    if (bars.length === 0) {
+      return bars;
+    }
+
+    const areas: FocusArea[] = [];
     const focus =
-      defined(contextStart) && defined(contextEnd) && bars.length > 0
-        ? clipFocus({start: contextStart, end: contextEnd}, intervalMs, timeRange)
+      defined(contextStart) && defined(contextEnd)
+        ? clipFocus({start: contextStart, end: contextEnd}, intervalMs, range)
         : null;
-    return focus
-      ? [
-          ...bars,
-          new FocusArea(focus, {
-            name: FOCUS_AREA_NAME,
-            dataType: 'integer',
-            barInterval: intervalMs,
-          }),
-        ]
-      : bars;
-  }, [items, colors, interval, contextStart, contextEnd, rangeStart, rangeEnd]);
+    if (focus) {
+      areas.push(
+        new FocusArea(focus, {
+          name: FOCUS_AREA_NAME,
+          dataType: 'integer',
+          barInterval: intervalMs,
+        })
+      );
+    }
+    if (defined(hoveredBucket)) {
+      areas.push(
+        new FocusArea(
+          {start: hoveredBucket, end: hoveredBucket + intervalMs},
+          {name: HOVER_AREA_NAME, dataType: 'integer', barInterval: intervalMs}
+        )
+      );
+    }
+    return [...bars, ...areas];
+  }, [
+    items,
+    colors,
+    intervalMs,
+    focusBucket,
+    contextStart,
+    contextEnd,
+    hoveredBucket,
+    rangeStart,
+    rangeEnd,
+  ]);
+  const pinnedItems = useMemo(() => items.filter(item => item.pinned), [items]);
 
   return (
     <Stack gap="md">
@@ -164,6 +217,9 @@ export function AnnotationsChart({items, colors, interval}: AnnotationsChartProp
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
+            annotations={pinnedItems}
+            showAnnotationBand={false}
+            onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
           />

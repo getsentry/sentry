@@ -35,6 +35,8 @@ import {
   type VirtualRowProps,
 } from '@sentry/scraps/useVirtualCollection';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 import {DropdownMenuContext, DropdownMenuTreeStateContext} from './context';
 import type {
   DropdownMenuContentSizeOptions,
@@ -719,29 +721,31 @@ function DropdownSubmenu({
       {isOpen &&
         portalContainer &&
         createPortal(
-          <DropdownMenuContent
-            onClose={onClose}
-            closeOnSelect={closeOnSelect}
-            disableTextSelection={disableTextSelection}
-            menuTitle={options.title}
-            emptyMessage={options.emptyMessage}
-            maxHeight={options.maxHeight}
-            maxWidth={options.maxWidth}
-            search={options.search}
-            size={size}
-            {...submenuMenuProps}
-            menuLevel={{
-              type: 'submenu',
-              level: submenuLevel,
-              ref: submenuRef,
-              close: () => {
-                submenuState.close();
-                triggerRef.current?.focus();
-              },
-            }}
-            items={items}
-            overlayPositionProps={overlayProps}
-          />,
+          <ThemeScopePortalContents>
+            <DropdownMenuContent
+              onClose={onClose}
+              closeOnSelect={closeOnSelect}
+              disableTextSelection={disableTextSelection}
+              menuTitle={options.title}
+              emptyMessage={options.emptyMessage}
+              maxHeight={options.maxHeight}
+              maxWidth={options.maxWidth}
+              search={options.search}
+              size={size}
+              {...submenuMenuProps}
+              menuLevel={{
+                type: 'submenu',
+                level: submenuLevel,
+                ref: submenuRef,
+                close: () => {
+                  submenuState.close();
+                  triggerRef.current?.focus();
+                },
+              }}
+              items={items}
+              overlayPositionProps={overlayProps}
+            />
+          </ThemeScopePortalContents>,
           portalContainer
         )}
     </Container>

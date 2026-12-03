@@ -7,7 +7,7 @@ from rest_framework.response import Response
 
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.workflow_report import notebook_report
-from sentry.investigations.services.workflow_runtime import metric_workflow_request_id
+from sentry.investigations.services.workflow_runtime import workflow_launch_request_id
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services.notebooks import default_notebook_title
 from sentry.service_accounts.services.service_account import service_account_service
@@ -72,6 +72,20 @@ class WorkflowStorageTest(APITestCase):
             "destination": {"projectIds": []},
         }
 
+    def test_manual_seed_with_metric_references_opens_its_own_notebook(self) -> None:
+        self.payload["definition"]["name"] = "breached_metrics"
+        self.checkpoint["input"] = {
+            "type": "manual",
+            "prompt": "Compare these incidents",
+            "seed": {"metricIssueId": "7", "openPeriodId": "3"},
+        }
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        assert (
+            NotebookWorkflowRun.objects.get(run_id=self.run_id).notebook.source_type
+            != NotebookSourceType.METRIC_OPEN_PERIOD
+        )
+
     def test_monitor_launch_can_name_its_preallocated_draft(self) -> None:
         notebook = self.create_notebook(
             organization=self.organization,
@@ -80,7 +94,7 @@ class WorkflowStorageTest(APITestCase):
             source_revision=1,
             title=default_notebook_title(NotebookSourceType.METRIC_OPEN_PERIOD),
         )
-        self.checkpoint["request_id"] = str(metric_workflow_request_id(notebook.id))
+        self.checkpoint["request_id"] = str(workflow_launch_request_id(notebook.id))
         self.payload["destination"] = {"projectIds": [], "notebookId": str(notebook.id)}
         response = self.client.post(self.url, self.payload, format="json", **self.system)
         assert response.status_code == 200, response.data

@@ -1,9 +1,11 @@
 import {CommitAuthorFixture} from 'sentry-fixture/commitAuthor';
 import {DeployFixture} from 'sentry-fixture/deploy';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ReleaseFixture} from 'sentry-fixture/release';
 
 import {
+  act,
   render,
   screen,
   userEvent,
@@ -12,7 +14,10 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
+import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
@@ -36,6 +41,10 @@ function change(id: string, start = 0, pinned = false): AnnotationItem {
 }
 
 describe('AnnotationsPanel', () => {
+  beforeEach(() => {
+    PageFiltersStore.reset();
+  });
+
   it('lists every annotation under a count', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/releases/`,
@@ -215,6 +224,22 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByRole('heading', {name: '3 annotations'})).toBeInTheDocument();
   });
 
+  it('draws a marker for pinned annotations in the chart, without a band', () => {
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('outage', Date.now() - 60 * 60 * 1000, true), change('deploy')]}
+      />
+    );
+
+    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIds = [series].flat().map(({id}: any) => id);
+    expect(seriesIds).toContain(ANNOTATION_MARKERS_SERIES_ID);
+    expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
+  });
+
   it('colors each type the same in the chart and the list', () => {
     render(
       <AnnotationsPanel
@@ -301,6 +326,124 @@ describe('AnnotationsPanel', () => {
     expect(trackAnalytics).toHaveBeenLastCalledWith(
       'explore.chart_context.annotation_sort_changed',
       expect.objectContaining({sort: 'kind', direction: 'asc'})
+    );
+  });
+
+  it('shades the bucket of a hovered or focused row in the chart', async () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {
+          start: '2026-01-01T00:00:00Z',
+          end: '2026-01-01T06:00:00Z',
+          period: null,
+          utc: true,
+        },
+      })
+    );
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[change('deploy', Date.parse('2026-01-01T02:30:00Z'))]}
+      />
+    );
+
+    const hoverArea = () =>
+      [jest.mocked(BaseChart).mock.calls.at(-1)![0].series]
+        .flat()
+        .find(({id}: any) => id === 'hover');
+    const row = within(screen.getByRole('table', {name: 'Annotations'})).getByRole('row');
+
+    await userEvent.hover(row);
+    expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
+
+    await userEvent.unhover(row);
+    expect(hoverArea()).toBeUndefined();
+
+    act(() => row.focus());
+    expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
+  });
+
+  it('marks the annotations in the clicked stretch', () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {
+          start: '2026-01-01T00:00:00Z',
+          end: '2026-01-01T06:00:00Z',
+          period: null,
+          utc: true,
+        },
+      })
+    );
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('inside', Date.parse('2026-01-01T02:10:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: '/',
+            query: {
+              contextStart: String(Date.parse('2026-01-01T02:00:00Z')),
+              contextEnd: String(Date.parse('2026-01-01T03:00:00Z')),
+            },
+          },
+        },
+      }
+    );
+
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('row', {name: /inside/})).toHaveAttribute(
+      'data-selected'
+    );
+    expect(within(table).getByRole('row', {name: /outside/})).not.toHaveAttribute(
+      'data-selected'
+    );
+  });
+
+  it('focuses the bucket of a clicked bar', () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {
+          start: '2026-01-01T00:00:00Z',
+          end: '2026-01-01T06:00:00Z',
+          period: null,
+          utc: true,
+        },
+      })
+    );
+
+    render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('inside', Date.parse('2026-01-01T02:30:00Z')),
+          change('outside', Date.parse('2026-01-01T04:00:00Z')),
+        ]}
+      />
+    );
+
+    const {series, onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
+    const seriesIndex = [series].flat().findIndex(({name}: any) => name === 'Custom');
+    act(() => onClick?.({seriesIndex, dataIndex: 2} as any, {} as any));
+
+    const table = screen.getByRole('table', {name: 'Annotations'});
+    expect(within(table).getByRole('row', {name: /inside/})).toHaveAttribute(
+      'data-selected'
+    );
+    expect(within(table).getByRole('row', {name: /outside/})).not.toHaveAttribute(
+      'data-selected'
     );
   });
 
