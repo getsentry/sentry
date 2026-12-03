@@ -38,6 +38,28 @@ describe('VisualizeTransformations', () => {
     features: ['explore-interpolation-and-smoothing'],
   });
 
+  it('explains the transformation types before adding one', async () => {
+    render(<Example />, {organization});
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Transformation'}));
+
+    expect(screen.getByRole('option', {name: 'Fill'})).toHaveAccessibleDescription(
+      /fill gaps in the chart/i
+    );
+    expect(screen.getByRole('option', {name: 'Smooth'})).toHaveAccessibleDescription(
+      /average chart values over time/i
+    );
+  });
+
+  it('explains the selected smoothing method', async () => {
+    render(<Example initial={['smooth(ema,4,0.75)']} />, {organization});
+
+    await userEvent.hover(screen.getByRole('button', {name: 'Smoothing method'}));
+    expect(
+      await screen.findByText(/blends each new value with the previous average/i)
+    ).toBeVisible();
+  });
+
   it('reports Explore as the analytics source by default', async () => {
     render(<Example />, {organization});
 

@@ -31,39 +31,57 @@ type Transformation =
   | {kind: 'smooth'; method: 'asap'; window?: number};
 
 const KIND_OPTIONS: Array<SelectOption<Transformation['kind']>> = [
-  {value: 'fill', label: t('Fill')},
-  {value: 'smooth', label: t('Smooth')},
+  {
+    value: 'fill',
+    label: t('Fill'),
+    details: t('Fill gaps in the chart, for example with zero or the last known value.'),
+  },
+  {
+    value: 'smooth',
+    label: t('Smooth'),
+    details: t('Average chart values over time to make trends easier to see.'),
+  },
 ];
-const FILL_OPTIONS: Array<SelectOption<FillMethod>> = [
-  {value: 'zero', label: t('Zero'), details: t('Fills missing values with zero.')},
+const FILL_OPTIONS = [
+  {value: 'zero', label: t('Zero'), details: t('Shows 0 wherever a value is missing.')},
   {
     value: 'locf',
     label: t('LOCF'),
-    details: t('Last observation carried forward. Fills gaps with the last known value.'),
+    details: t(
+      'Last observation carried forward. Repeats the last known value until a new one appears.'
+    ),
   },
   {
     value: 'linear',
     label: t('Linear'),
-    details: t('Fills gaps along a straight line between known values.'),
+    details: t(
+      'Fills gaps along a straight line between known values. Gaps at either end stay empty.'
+    ),
   },
-];
-const SMOOTH_OPTIONS: Array<SelectOption<SmoothMethod>> = [
+] satisfies Array<SelectOption<FillMethod>>;
+const SMOOTH_OPTIONS = [
   {
     value: 'sma',
     label: t('SMA'),
-    details: t('Simple moving average. Gives equal weight to values in the window.'),
+    details: t(
+      'Simple moving average. Averages the current and preceding values in the window with equal weight.'
+    ),
   },
   {
     value: 'ema',
     label: t('EMA'),
-    details: t('Exponential moving average. Gives more weight to recent values.'),
+    details: t(
+      'Exponential moving average. Blends each new value with the previous average, so older values have less influence.'
+    ),
   },
   {
     value: 'asap',
     label: t('ASAP'),
-    details: t('Automatically chooses a smoothing window to reduce noise.'),
+    details: t(
+      'Compares moving averages between gaps to find a window that reduces noise while keeping spikes and dips visible.'
+    ),
   },
-];
+] satisfies Array<SelectOption<SmoothMethod>>;
 const WINDOW_OPTIONS = Array.from({length: 10}, (_, index) => ({
   value: index + 1,
   label: String(index + 1),
@@ -250,6 +268,7 @@ export function AddTransformationButton({
   return (
     <CompactSelect
       options={kindOptions}
+      menuWidth={320}
       disabled={disabled || transformations.length >= KIND_OPTIONS.length}
       value={undefined}
       trigger={props =>
@@ -349,6 +368,7 @@ function TransformationRow({
               <CompactSelect
                 size={size}
                 options={KIND_OPTIONS}
+                menuWidth={320}
                 value={transformation.kind}
                 trigger={props => (
                   <OverlayTrigger.Button
@@ -364,8 +384,17 @@ function TransformationRow({
                   options={FILL_OPTIONS}
                   menuWidth={320}
                   value={transformation.method}
-                  trigger={props => (
-                    <OverlayTrigger.Button {...props} aria-label={t('Fill method')} />
+                  trigger={(props, isOpen) => (
+                    <OverlayTrigger.Button
+                      {...props}
+                      aria-label={t('Fill method')}
+                      tooltipProps={{
+                        title: FILL_OPTIONS.find(
+                          ({value}) => value === transformation.method
+                        )?.details,
+                        disabled: isOpen,
+                      }}
+                    />
                   )}
                   onChange={({value}) => {
                     if (value !== transformation.method) {
@@ -385,10 +414,16 @@ function TransformationRow({
                   options={SMOOTH_OPTIONS}
                   menuWidth={320}
                   value={transformation.method}
-                  trigger={props => (
+                  trigger={(props, isOpen) => (
                     <OverlayTrigger.Button
                       {...props}
                       aria-label={t('Smoothing method')}
+                      tooltipProps={{
+                        title: SMOOTH_OPTIONS.find(
+                          ({value}) => value === transformation.method
+                        )?.details,
+                        disabled: isOpen,
+                      }}
                     />
                   )}
                   onChange={({value}) => {
