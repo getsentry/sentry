@@ -39,7 +39,6 @@ from sentry.workflow_engine.processors.evaluations.workflow import (
     WorkflowEvaluationOutcome,
     WorkflowEvaluationResult,
 )
-from sentry.workflow_engine.processors.workflow_fire_history import create_workflow_fire_histories
 from sentry.workflow_engine.types import ConditionError, WorkflowEventData, WorkflowId
 from sentry.workflow_engine.utils import log_context, scopedstats
 from sentry.workflow_engine.utils.metrics import metrics_incr
@@ -579,10 +578,7 @@ def process_workflows(
 
     Finally, each of the triggered workflows will have their actions evaluated and executed.
     """
-    from sentry.workflow_engine.processors.action import (
-        fire_actions,
-        get_eligible_actions,
-    )
+    from sentry.workflow_engine.processors.action import trigger_actions
 
     organization = event_data.get_organization()
 
@@ -678,35 +674,13 @@ def process_workflows(
         return result
     enqueue_workflows(batch_client, delayed_items)
 
-    actions, action_to_workflow_id = get_eligible_actions(action_groups, event_data)
-
-    triggered_action_count = len(set(actions))
+    triggered = trigger_actions(
+        action_groups, event_data, is_delayed=False, start_timestamp=event_start_time
+    )
+    triggered_action_count = len(triggered.actions)
     sentry_sdk.set_tag("workflow_engine.triggered_actions", triggered_action_count)
     sentry_sdk.set_attribute("workflow_engine.triggered_actions", triggered_action_count)
-
-    if triggered_action_count:
-        fire_histories = create_workflow_fire_histories(
-            actions,
-            event_data,
-            is_delayed=False,
-            start_timestamp=event_start_time,
-        )
-
-        # Create mapping: workflow_id -> notification_uuid for propagation
-        workflow_uuid_map: dict[WorkflowId, str] = {}
-        if fire_histories:
-            workflow_uuid_map = {
-                history.workflow_id: str(history.notification_uuid) for history in fire_histories
-            }
-
-        fire_actions(
-            actions,
-            event_data,
-            workflow_uuid_map=workflow_uuid_map,
-            action_to_workflow_id=action_to_workflow_id,
-        )
-
-    return result.with_triggered_actions(actions, action_to_workflow_id)
+    return result.with_triggered_actions(triggered.actions, triggered.action_to_workflow_id)
 
 
 @isolated_workflow_event_context()

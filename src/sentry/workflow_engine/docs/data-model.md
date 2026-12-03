@@ -270,7 +270,8 @@ external action completed.
 
 [`WorkflowFireHistory`](../models/workflow_fire_history.py) stores a Workflow, optional issue
 group, event ID, notification UUID, and optional detector. It has no action or delivery
-outcome field. Rows are created before inactive-action filtering and event-level
+outcome field. Each workflow whose conditions and repeat-frequency checks passed for a shared
+action receives its own row. Rows are created before inactive-action filtering and event-level
 deduplication, so they record pre-dispatch intent rather than a scheduled or successfully
 delivered action.
 
