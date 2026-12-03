@@ -17,6 +17,8 @@ import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
+import {useRegisterOverlayHost} from '../overlayHosts';
+
 import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
 import {getModalPortal} from './portal';
@@ -56,6 +58,7 @@ function ModalContent({
 }
 
 export function GlobalModal() {
+  useRegisterOverlayHost('GlobalModal');
   const [portal] = useState(getModalPortal);
   useLayoutEffect(() => {
     if (!portal.isConnected) {

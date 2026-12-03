@@ -7,7 +7,9 @@ import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
+import {useSeerSupportedProviderIds} from 'sentry/components/events/autofix/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ScmProviderPills} from 'sentry/components/onboarding/scm/scmProviderPills';
 import {
@@ -17,6 +19,8 @@ import {
 import {Placeholder} from 'sentry/components/placeholder';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
+import type {Organization} from 'sentry/types/organization';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
@@ -25,22 +29,41 @@ import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/
 
 import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
 
-const SEER_SCM_PROVIDERS = new Set(['github', 'github_enterprise', 'gitlab']);
-
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
 interface ConnectScmModalProps extends ModalRenderProps {
   repoName: string | null;
   inputId?: string;
+  /** Whether a link opened the modal, rather than the chat. Its installs are recorded apart. */
+  isFromLink?: boolean;
+  /** When the modal closes after an install because Seer can access the repo now. */
+  onAccess?: () => void;
 }
 
 export function openConnectScmModal({
-  repoName,
+  organization,
   inputId,
-}: Pick<ConnectScmModalProps, 'repoName' | 'inputId'>) {
+  repoName,
+  isFromLink,
+  onAccess,
+}: Pick<ConnectScmModalProps, 'repoName' | 'inputId' | 'isFromLink' | 'onAccess'> & {
+  organization: Organization;
+}) {
+  trackAnalytics('seer.explorer.connect_scm_modal.opened', {
+    organization,
+    source: isFromLink ? 'link' : 'chat',
+    has_repo: repoName !== null,
+    input_id: inputId ?? null,
+  });
   openModal(
     modalProps => (
-      <ConnectScmModal {...modalProps} repoName={repoName} inputId={inputId} />
+      <ConnectScmModal
+        {...modalProps}
+        repoName={repoName}
+        inputId={inputId}
+        isFromLink={isFromLink}
+        onAccess={onAccess}
+      />
     ),
     {closeEvents: 'escape-key'}
   );
@@ -48,7 +71,8 @@ export function openConnectScmModal({
 
 export function useConnectScmModalFromUrl() {
   const organization = useOrganization();
-  const [repoName, setRepoName] = useQueryState(
+  const queryClient = useQueryClient();
+  const [repoParam, setRepoParam] = useQueryState(
     CONNECT_SCM_REPO_PARAM,
     parseAsString.withOptions({history: 'replace'})
   );
@@ -56,27 +80,74 @@ export function useConnectScmModalFromUrl() {
   const hasPrompt = organization.features.includes('ask-seer-scm-connect-prompt');
 
   useEffect(() => {
-    if (repoName === null) {
+    if (repoParam === null) {
       return;
     }
-    setRepoName(null);
-    const name = repoName.trim();
-    if (!name || !canInstall || !hasPrompt) {
+    setRepoParam(null);
+    if (!canInstall || !hasPrompt) {
       return;
     }
-    openConnectScmModal({repoName: name});
-  }, [repoName, setRepoName, canInstall, hasPrompt]);
+    const repoName = repoParam.trim() || null;
+    // Another owner may have fixed it already, or this is a second click on the same link, so
+    // check first. If the check fails, open the modal anyway.
+    queryClient
+      .fetchQuery(repoAccessQueryOptions({orgSlug: organization.slug, repoName}))
+      .then(
+        response => response.json.status,
+        () => null
+      )
+      .then(status => {
+        if (status === 'found') {
+          toast.success(
+            repoName
+              ? t('Seer can already access %s.', repoName)
+              : t('Source control is already connected.')
+          );
+          return;
+        }
+        if (status === 'repos_syncing') {
+          // Connected already, and Sentry is still importing the repos: connecting again would
+          // install a second copy.
+          toast.success(
+            t(
+              'Source control is already connected. Sentry is still importing repositories.'
+            )
+          );
+          return;
+        }
+        openConnectScmModal({
+          organization,
+          repoName,
+          isFromLink: true,
+          // In the chat, the chat going on is the sign it worked. Here, nothing else says so.
+          onAccess: () =>
+            toast.success(
+              repoName
+                ? t('Seer can access %s now.', repoName)
+                : t('Source control is connected.')
+            ),
+        });
+      });
+  }, [repoParam, setRepoParam, canInstall, hasPrompt, queryClient, organization]);
 }
 
-function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProps) {
+function ConnectScmModal({
+  repoName,
+  inputId,
+  isFromLink,
+  onAccess,
+  ...modalProps
+}: ConnectScmModalProps) {
   const {Header, Body} = modalProps;
   const organization = useOrganization();
   const queryClient = useQueryClient();
   const {data, isPending, isLoadingError} = useQuery(
     organizationConfigIntegrationsQueryOptions({organization})
   );
+  // The providers Seer can use for this org, the same list as the rest of Seer.
+  const supportedProviderIds = useSeerSupportedProviderIds();
   const providers = (data?.providers ?? []).filter(provider =>
-    SEER_SCM_PROVIDERS.has(provider.key)
+    supportedProviderIds.includes(provider.key)
   );
   const [installPipeline, setInstallPipeline] =
     useState<OpenPipelineModalOptions<'integration'>>();
@@ -114,6 +185,7 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
         integration={installed}
         repoName={repoName}
         inputId={inputId}
+        onAccess={onAccess}
       />
     );
   }
@@ -160,7 +232,7 @@ function ConnectScmModal({repoName, inputId, ...modalProps}: ConnectScmModalProp
             </Alert>
           ) : (
             <ScmProviderPills
-              analyticsFlow="seer-explorer"
+              analyticsFlow={isFromLink ? 'seer-explorer-link' : 'seer-explorer'}
               providers={providers}
               onInstall={handleInstall}
               openInstallPipeline={setInstallPipeline}
@@ -178,12 +250,14 @@ interface ReposStepProps extends ModalRenderProps {
   };
   repoName: string | null;
   inputId?: string;
+  onAccess?: () => void;
 }
 
 function ReposStep({
   integration,
   repoName,
   inputId,
+  onAccess,
   Header,
   Body,
   closeModal,
@@ -204,9 +278,10 @@ function ReposStep({
   const canAccess = access?.status === 'found';
   useEffect(() => {
     if (canAccess) {
+      onAccess?.();
       closeModal();
     }
-  }, [canAccess, closeModal]);
+  }, [canAccess, onAccess, closeModal]);
 
   const isWaiting = access ? canAccess || access.status === 'repos_syncing' : !isError;
   const message = isWaiting ? (

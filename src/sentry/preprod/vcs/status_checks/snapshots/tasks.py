@@ -16,6 +16,7 @@ from sentry.preprod.models import (
     PreprodArtifact,
     PreprodComparisonApproval,
 )
+from sentry.preprod.size_analysis.webhooks import send_status_changed_webhook
 from sentry.preprod.snapshots.constants import MISSING_BASE_GRACE_PERIOD_SECONDS
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison, PreprodSnapshotMetrics
 from sentry.preprod.snapshots.utils import (
@@ -294,6 +295,16 @@ def create_preprod_snapshot_status_check_task(
                         approval_status=PreprodComparisonApproval.ApprovalStatus.NEEDS_APPROVAL,
                     )
 
+    if evaluation.missing_base == MissingBaseState.WAITING:
+        update_preprod_snapshot_vcs(
+            preprod_artifact_id=preprod_artifact_id,
+            caller="missing_base_timeout",
+            is_timeout_check=True,
+            countdown=MISSING_BASE_GRACE_PERIOD_SECONDS,
+        )
+
+    send_status_changed_webhook(preprod_artifact, feature_type="snapshots")
+
     client, repository = get_status_check_client(preprod_artifact.project, commit_comparison)
     if not client or not repository:
         return
@@ -314,7 +325,6 @@ def create_preprod_snapshot_status_check_task(
         return
 
     approve_action_identifier: str | None = None
-    waiting_for_base = False
 
     if not has_base_artifacts:
         if evaluation.missing_base == MissingBaseState.FIRST_UPLOAD:
@@ -339,7 +349,6 @@ def create_preprod_snapshot_status_check_task(
                     )
                 )
             elif evaluation.missing_base == MissingBaseState.WAITING:
-                waiting_for_base = True
                 title, subtitle, summary = format_waiting_for_base_snapshot_status_check_messages(
                     all_artifacts,
                     snapshot_metrics_map,
@@ -418,14 +427,6 @@ def create_preprod_snapshot_status_check_task(
         target_url=target_url,
         approve_action_identifier=approve_action_identifier,
     )
-
-    if waiting_for_base:
-        update_preprod_snapshot_vcs(
-            preprod_artifact_id=preprod_artifact_id,
-            caller="missing_base_timeout",
-            is_timeout_check=True,
-            countdown=MISSING_BASE_GRACE_PERIOD_SECONDS,
-        )
 
 
 def _compute_snapshot_status(

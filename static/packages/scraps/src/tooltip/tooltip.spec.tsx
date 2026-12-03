@@ -19,14 +19,10 @@ describe('Tooltip', () => {
   let originalResizeObserver: typeof window.ResizeObserver;
 
   function mockOverflow(width: number, containerWidth: number) {
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      value: width,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      value: containerWidth,
-    });
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(width);
+    jest
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(containerWidth);
   }
 
   beforeEach(() => {
@@ -36,10 +32,7 @@ describe('Tooltip', () => {
 
   afterEach(() => {
     window.ResizeObserver = originalResizeObserver;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.scrollWidth;
-    // @ts-expect-error cleanup previously mocked properties
-    delete HTMLElement.prototype.clientWidth;
+    jest.restoreAllMocks();
   });
 
   it('renders', async () => {

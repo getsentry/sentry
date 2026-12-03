@@ -90,19 +90,23 @@ class NotebookParticipantAddedData(InboxEventData):
 @dataclass(frozen=True, kw_only=True)
 class NotebookCompletedEventType(InboxEventType[Notebook, NotebookCompletedData]):
     def get_summary(self, *, data: NotebookCompletedData, actor_name: str | None) -> str:
-        return "Investigation completed"
+        return "Seer completed the investigation"
 
 
 @dataclass(frozen=True, kw_only=True)
 class NotebookMentionedEventType(InboxEventType[Notebook, NotebookMentionedData]):
     def get_summary(self, *, data: NotebookMentionedData, actor_name: str | None) -> str:
-        return "Mentioned your team" if self.recipient == "team" else "Mentioned you"
+        recipient = "your team" if self.recipient == "team" else "you"
+        action = f"{actor_name} mentioned" if actor_name else "Mentioned"
+        return f"{action} {recipient}"
 
 
 @dataclass(frozen=True, kw_only=True)
 class NotebookParticipantAddedEventType(InboxEventType[Notebook, NotebookParticipantAddedData]):
     def get_summary(self, *, data: NotebookParticipantAddedData, actor_name: str | None) -> str:
-        return "Added you"
+        if actor_name:
+            return f"{actor_name} added you to the investigation"
+        return "Added you to the investigation"
 
 
 NOTEBOOK = NotebookItemType()

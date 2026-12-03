@@ -123,7 +123,7 @@ const CELL_MAX_CHARS = 256;
 type CellActionHandler = (
   action: Actions,
   column: TableColumn<keyof TableDataRow>,
-  value: string | number
+  value: TableDataRow[string] | undefined
 ) => void;
 
 export function getConversationTimeSpan(

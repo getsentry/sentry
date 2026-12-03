@@ -107,7 +107,11 @@ export function InboxIssuePreview({groupId}: InboxIssuePreviewProps) {
     <GroupDataContextProvider group={group} project={project}>
       <Stack flex={1} containerType="inline-size">
         <InboxIssuePreviewHeader group={group} project={project} event={event} />
-        <Tabs value={tab} onChange={key => void setTab(key)}>
+        <Tabs
+          aria-label={t('Issue preview')}
+          value={tab}
+          onChange={key => void setTab(key)}
+        >
           {({TabList, TabPanels}) => (
             <Fragment>
               <Container borderBottomColor="primary">
