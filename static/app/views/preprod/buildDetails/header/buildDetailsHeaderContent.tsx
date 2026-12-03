@@ -108,9 +108,11 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
   const areActionsEnabled = isSizeInfoCompleted(buildDetailsData.size_info);
   const canRerunStatusChecks =
     areActionsEnabled || isSizeInfoRetryable(buildDetailsData.size_info);
-  const isSizeApproved =
-    isSizeInfoCompleted(buildDetailsData.size_info) &&
-    buildDetailsData.size_info.approval_status === 'approved';
+  const sizeInfo = buildDetailsData.size_info;
+  const sizeApprovalStatus =
+    sizeInfo && 'approval_status' in sizeInfo ? sizeInfo.approval_status : null;
+  const isSizeApproved = sizeApprovalStatus === 'approved';
+  const needsSizeApproval = sizeApprovalStatus === 'requires_approval';
 
   const handleCompareClick = () => {
     if (!areActionsEnabled) {
@@ -218,10 +220,13 @@ export function BuildDetailsHeaderContent(props: BuildDetailsHeaderContentProps)
               leadingItems: <IconThumb variant="muted" />,
               onAction: () =>
                 approveSize(undefined, {onSuccess: () => buildDetailsQuery.refetch()}),
-              disabled: !areActionsEnabled || isSizeApproved || isApprovingSize,
-              tooltip: areActionsEnabled
-                ? undefined
-                : t('Size analysis must be completed to approve size'),
+              disabled: !needsSizeApproval || isApprovingSize,
+              tooltip:
+                isSizeApproved || needsSizeApproval
+                  ? undefined
+                  : areActionsEnabled
+                    ? t("This build doesn't need size approval right now")
+                    : t('Size analysis must be completed to approve size'),
             },
             {
               key: 'delete',
