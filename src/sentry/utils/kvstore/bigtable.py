@@ -6,7 +6,7 @@ from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from datetime import timedelta
 from threading import Lock
-from typing import Any
+from typing import Any, Protocol
 
 import grpc
 from django.utils import timezone
@@ -52,9 +52,16 @@ class BigtableError(Exception):
 
 class BigtableTransientError(BigtableError):
     """
-    A presumably retriable failure: the operation timed out or the service
-    was unavailable.
+    The operation timed out or Bigtable was unavailable, so a later retry
+    may succeed.
     """
+
+
+class _MutationStatus(Protocol):
+    """The parts of ``google.rpc.status_pb2.Status`` we read; it has no type stubs."""
+
+    code: int
+    message: str
 
 
 # ``StatusCode`` values are ``(code, name)`` pairs.
@@ -63,7 +70,7 @@ _TRANSIENT_STATUS_CODES = frozenset(
 )
 
 
-def _mutation_error(status: Any) -> BigtableError | None:
+def _mutation_error(status: _MutationStatus | None) -> BigtableError | None:
     """
     Returns the error for a row's mutation status, or ``None`` if it succeeded.
     A ``None`` status means the mutation ran out of time.
@@ -350,7 +357,7 @@ class BigtableKVStorage(KVStorage[str, bytes]):
 
         self._commit(row)
 
-    def _mutate_rows(self, table: Table, rows: Sequence[Row]) -> list[Any]:
+    def _mutate_rows(self, table: Table, rows: Sequence[Row]) -> list[_MutationStatus | None]:
         """
         Calls ``table.mutate_rows``, applying any contextual timeout. Rows
         whose mutations ran out of time have a ``None`` status.
