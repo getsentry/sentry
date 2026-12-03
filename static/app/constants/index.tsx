@@ -343,6 +343,12 @@ export const GRANULAR_SENTRY_APP_PERMISSIONS: GranularPermissionObj[] = [
     ),
     levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
   },
+  {
+    resource: 'inbox',
+    label: t('Personal Inbox'),
+    help: t('Your inbox items and activity'),
+    levels: [GranularPermissionLevel.READ, GranularPermissionLevel.WRITE],
+  },
   // CI and integrations
   {
     resource: 'releases',
