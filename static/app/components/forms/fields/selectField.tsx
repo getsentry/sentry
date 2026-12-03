@@ -2,7 +2,7 @@ import {Component, Fragment} from 'react';
 import type {DistributedPick} from 'type-fest';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
-import type {ControlProps, SelectValue} from '@sentry/scraps/select';
+import type {BaseSelectProps, ControlProps, SelectValue} from '@sentry/scraps/select';
 import {Select} from '@sentry/scraps/select';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -31,7 +31,9 @@ interface BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>>
       | 'onBlur'
       | 'onFocus'
       | 'onKeyDown'
+      | 'openMenuOnFocus'
       | 'placeholder'
+      | 'searchable'
       | 'tabIndex'
       | 'menuFooter'
       | 'menuPortalTarget'
@@ -65,7 +67,10 @@ export type SelectFieldProps<
   TValue,
   TOption extends SelectValue<TValue> = SelectValue<TValue>,
 > = BaseSelectFieldProps<TValue, TOption> &
-  DistributedPick<ControlProps<TValue, TOption>, 'menuFooter' | 'menuPortalTarget'>;
+  DistributedPick<
+    BaseSelectProps<TValue, TOption>,
+    'menuFooter' | 'menuPortalTarget' | 'openMenuOnFocus' | 'searchable'
+  >;
 
 function getChoices<TValue, TOption extends SelectValue<TValue>>(
   props: SelectFieldProps<TValue, TOption>

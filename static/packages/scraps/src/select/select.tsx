@@ -106,10 +106,8 @@ export type BaseSelectProps<
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
   onOpenChange?: (isOpen: boolean) => void;
   openMenuOnClick?: boolean;
-  openMenuOnFocus?: boolean;
   placeholder?: React.ReactNode;
   ref?: React.Ref<SelectHandle>;
-  searchable?: boolean;
   showCreateOptionIcon?: boolean;
   showDividers?: boolean;
   size?: FormSize;
@@ -120,13 +118,21 @@ export type BaseSelectProps<
   /** Virtualize when the number of options, including grouped options, exceeds this threshold. Defaults to 150. */
   virtualizeThreshold?: number;
 } & (
+  | {openMenuOnFocus?: never; searchable?: boolean}
   | {
-      /** Content after the options in an inline menu, outside the scroll container. */
-      menuFooter?: React.ReactNode;
-      menuPortalTarget?: null;
+      searchable: true;
+      /** Open the menu when the search input gets focus. */
+      openMenuOnFocus?: boolean;
     }
-  | {menuFooter?: never; menuPortalTarget?: HTMLElement | null}
-);
+) &
+  (
+    | {
+        /** Content after the options in an inline menu, outside the scroll container. */
+        menuFooter?: React.ReactNode;
+        menuPortalTarget?: null;
+      }
+    | {menuFooter?: never; menuPortalTarget?: HTMLElement | null}
+  );
 
 type DisabledSelectionProps<Props extends {onChange: unknown}> = Props extends unknown
   ? Omit<Props, 'onChange'> & {disabled: true; onChange?: Props['onChange']}
