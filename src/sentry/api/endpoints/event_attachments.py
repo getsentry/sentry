@@ -7,8 +7,9 @@ from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
 from sentry.api.paginator import OffsetPaginator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.eventattachment import EventAttachmentSerializerResponse
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
@@ -36,6 +37,7 @@ EVENT_ATTACHMENTS_QUERY_PARAM = OpenApiParameter(
 @cell_silo_endpoint
 class EventAttachmentsEndpoint(ProjectEndpoint):
     owner = ApiOwner.FOUNDATIONAL_STORAGE
+    permission_classes = (with_read_only_bundle(ProjectPermission),)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }

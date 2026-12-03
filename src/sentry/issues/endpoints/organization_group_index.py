@@ -30,6 +30,7 @@ from sentry.api.helpers.group_index import (
 from sentry.api.helpers.group_index.types import MutateIssueResponse
 from sentry.api.helpers.group_index.validators import ValidationError
 from sentry.api.helpers.group_index.validators.group import GroupValidator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.group_stream import (
     StreamGroupSerializerSnuba,
@@ -168,7 +169,7 @@ class OrganizationGroupIndexEndpoint(OrganizationEndpoint):
     idempotent_methods = frozenset()
     owner = ApiOwner.ISSUES
     max_acceptable_duration = {"GET": DEFAULT_DURATION_BUDGET, "PUT": 10.0, "DELETE": 10.0}
-    permission_classes = (OrganizationEventPermission,)
+    permission_classes = (with_read_only_bundle(OrganizationEventPermission),)
     enforce_rate_limit = True
 
     rate_limits = RateLimitConfig(

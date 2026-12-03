@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from rest_framework.exceptions import PermissionDenied
@@ -45,7 +45,12 @@ if TYPE_CHECKING:
 
 def _least_privileged_scope(allowed_scopes: set[str]) -> str | None:
     """Choose the weakest user-grantable scope; break unrelated ties deterministically."""
-    grantable_scopes = allowed_scopes - settings.SENTRY_TOKEN_ONLY_SCOPES - settings.GRANULAR_SCOPES
+    grantable_scopes = (
+        allowed_scopes
+        - settings.SENTRY_TOKEN_ONLY_SCOPES
+        - settings.GRANULAR_SCOPES
+        - set(settings.SENTRY_SCOPE_BUNDLES)
+    )
     for scope in sorted(grantable_scopes):
         implied = set(settings.SENTRY_SCOPE_HIERARCHY_MAPPING.get(scope, ()))
         if not implied.intersection(grantable_scopes - {scope}):
@@ -196,6 +201,26 @@ class ScopedPermission(BasePermission):
 
     def has_object_permission(self, request: Request, view: APIView, obj: Any) -> bool:
         return False
+
+
+def with_read_only_bundle[P: ScopedPermission](permission_class: type[P]) -> type[P]:
+    """Return a subclass of `permission_class` whose GET also accepts `bundle:read_only`.
+
+    Use it for a GET that only reads and has no granular scope yet. Wrapping the class on
+    the endpoint keeps the bundle off every other endpoint that shares `permission_class`.
+    """
+    scope_map = {
+        **permission_class.scope_map,
+        "GET": [*permission_class.scope_map["GET"], "bundle:read_only"],
+    }
+    return cast(
+        type[P],
+        type(
+            f"{permission_class.__name__}WithReadOnlyBundle",
+            (permission_class,),
+            {"scope_map": scope_map},
+        ),
+    )
 
 
 class SentryPermission(ScopedPermission):

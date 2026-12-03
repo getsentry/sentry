@@ -11,6 +11,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_BROWNOUT_KEY,
     LEGACY_DATASETS_DEPRECATION_DATE,
@@ -21,6 +22,7 @@ from sentry.api.bases.organization_events import (
     requests_legacy_replay_data_source,
 )
 from sentry.api.helpers.deprecation import deprecated
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
 from sentry.apidocs.examples.replay_examples import ReplayExamples
@@ -84,6 +86,7 @@ class OrganizationReplayCountEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
 
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(

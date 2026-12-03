@@ -20,7 +20,8 @@ from snuba_sdk import (
 from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import NoProjects
+from sentry.api.bases.organization import NoProjects, OrganizationPermission
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
 from sentry.apidocs.descriptions import ApiDescription
@@ -236,6 +237,7 @@ class OrganizationReplayDetailsEndpoint(OrganizationReplayEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
     project_scope = {"GET": "response:/data/project_id"}
 
     @extend_schema(

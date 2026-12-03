@@ -158,6 +158,12 @@ class InsufficientScopeTest(DRFPermissionTestCase):
         )
         assert _least_privileged_scope({"org:ci"}) is None
 
+    def test_agent_challenge_excludes_scope_bundles(self) -> None:
+        assert (
+            _least_privileged_scope({"org:read", "org:write", "org:admin", "bundle:read_only"})
+            == "org:read"
+        )
+
     def test_under_scoped_token_is_denied(self) -> None:
         # PUT requires org:write/org:admin; a read-only token holds neither.
         request = self._token_request(["org:read"], "PUT")

@@ -28,6 +28,7 @@ from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.environments import get_environments
 from sentry.api.helpers.group_index import parse_and_convert_issue_search_query
 from sentry.api.helpers.group_index.validators import ValidationError
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import EventSerializer, GroupSerializerSnuba, serialize
 from sentry.api.serializers.models.event import (
     EventSerializerResponse,
@@ -47,7 +48,7 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import RequestPrincipal
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.exceptions import InvalidParams, InvalidSearchQuery
-from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.endpoints.bases.group import GroupEndpoint, GroupPermission
 from sentry.issues.endpoints.project_event_details import (
     COLLAPSE_ADJACENT_EVENTS,
     COLLAPSE_FULL_RELEASE,
@@ -172,6 +173,7 @@ class GroupEventDetailsEndpoint(FormattableResponseMixin, GroupEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(GroupPermission),)
     formatter_adapter = staticmethod(format_event_response)
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(

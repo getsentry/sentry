@@ -12,10 +12,12 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.endpoints.organization_trace_meta_types import (
     OrganizationTraceMetaResponse,
     TransactionChildCount,
 )
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.utils import handle_query_errors, update_snuba_params_with_timestamp
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.examples.trace_examples import TraceExamples
@@ -161,6 +163,7 @@ def run_errors_query(trace_id: str, snuba_params: SnubaParams) -> int:
 @cell_silo_endpoint
 class OrganizationTraceMetaEndpoint(OrganizationEventsEndpointBase):
     owner = ApiOwner.EXPLORE
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }

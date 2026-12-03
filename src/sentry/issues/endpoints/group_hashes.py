@@ -14,6 +14,7 @@ from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.paginator import GenericOffsetPaginator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import EventSerializer, SimpleEventSerializer, serialize
 from sentry.api.serializers.models.event import (
     FULL_PAYLOAD_MAX_PER_PAGE,
@@ -31,7 +32,7 @@ from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, IssueParam
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
-from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.endpoints.bases.group import GroupEndpoint, GroupPermission
 from sentry.issues.merge_tracking import operation_kwargs, record_unmerge_request
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
@@ -65,6 +66,7 @@ class GroupHashesResult(TypedDict):
 @cell_silo_endpoint
 class GroupHashesEndpoint(GroupEndpoint):
     owner = ApiOwner.ISSUES
+    permission_classes = (with_read_only_bundle(GroupPermission),)
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     publish_status = {
         "PUT": ApiPublishStatus.PRIVATE,

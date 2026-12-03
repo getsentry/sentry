@@ -18,6 +18,7 @@ from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.environments import get_environments
 from sentry.api.helpers.events import get_direct_hit_response, run_group_events_query
 from sentry.api.paginator import GenericOffsetPaginator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import EventSerializer, SimpleEventSerializer, serialize
 from sentry.api.serializers.models.event import (
     FULL_PAYLOAD_MAX_PER_PAGE,
@@ -42,7 +43,7 @@ from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.exceptions import InvalidSearchQuery
-from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.endpoints.bases.group import GroupEndpoint, GroupPermission
 from sentry.search.events.types import SnubaParams
 from sentry.search.utils import InvalidQuery, parse_query
 from sentry.services import eventstore
@@ -68,6 +69,7 @@ class GroupEventsEndpoint(GroupEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
     }
     owner = ApiOwner.ISSUES
+    permission_classes = (with_read_only_bundle(GroupPermission),)
     max_acceptable_duration = 10.0
 
     def get_per_page(

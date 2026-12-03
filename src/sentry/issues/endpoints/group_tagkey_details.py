@@ -9,6 +9,7 @@ from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.deprecation import deprecated
 from sentry.api.helpers.environments import get_environment_id
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import serialize
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -21,7 +22,7 @@ from sentry.apidocs.examples.tags_examples import TagsExamples
 from sentry.apidocs.parameters import GlobalParams, IssueParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.constants import CELL_API_DEPRECATION_DATE
-from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.endpoints.bases.group import GroupEndpoint, GroupPermission
 from sentry.models.environment import Environment
 from sentry.models.group import Group
 from sentry.ratelimits.config import RateLimitConfig
@@ -36,6 +37,7 @@ class GroupTagKeyDetailsEndpoint(GroupEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
     }
     owner = ApiOwner.ISSUES
+    permission_classes = (with_read_only_bundle(GroupPermission),)
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
 
     enforce_rate_limit = True

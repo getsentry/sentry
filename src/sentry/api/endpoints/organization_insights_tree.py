@@ -8,6 +8,7 @@ from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.endpoints.organization_events import OrganizationEventsEndpoint
 from sentry.models.organization import Organization
 
@@ -59,6 +60,8 @@ class OrganizationInsightsTreeEndpoint(OrganizationEventsEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.EXPERIMENTAL,
     }
+    # bundle:read_only was checked for the parent's GET only, so don't inherit it.
+    permission_classes = (OrganizationPermission,)
 
     def get(self, request: Request, organization: Organization) -> HttpResponseBase:
         if not request.GET.get("noPagination", False):

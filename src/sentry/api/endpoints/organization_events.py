@@ -15,6 +15,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.bases.organization_events import (
     LEGACY_DATASETS_BROWNOUT_KEY,
     LEGACY_DATASETS_DEPRECATION_DATE,
@@ -34,6 +35,7 @@ from sentry.api.helpers.ingestion_delay import (
     serialize_ingestion_status,
 )
 from sentry.api.paginator import EAPPageTokenPaginator, GenericOffsetPaginator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs import constants as api_constants
 from sentry.apidocs.descriptions import ApiDescription
@@ -177,6 +179,7 @@ class OrganizationEventsEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
 
     enforce_rate_limit = True
 

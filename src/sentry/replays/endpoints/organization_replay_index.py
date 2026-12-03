@@ -9,8 +9,9 @@ from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import NoProjects
+from sentry.api.bases.organization import NoProjects, OrganizationPermission
 from sentry.api.event_search import parse_search_query
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN
 from sentry.apidocs.descriptions import ApiDescription
@@ -39,6 +40,7 @@ class OrganizationReplayIndexEndpoint(OrganizationReplayEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
 
     @extend_schema(
         operation_id="listOrganizationReplays",

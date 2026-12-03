@@ -10,6 +10,7 @@ from sentry.api.bases import OrganizationEventPermission
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.helpers.group_index import build_query_params_from_request, calculate_stats_period
 from sentry.api.helpers.group_index.validators import ValidationError
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.group_stream import (
     StreamGroupSerializerSnuba,
@@ -38,7 +39,7 @@ class OrganizationGroupIndexStatsEndpoint(OrganizationEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
-    permission_classes = (OrganizationEventPermission,)
+    permission_classes = (with_read_only_bundle(OrganizationEventPermission),)
     enforce_rate_limit = True
     owner = ApiOwner.ISSUES
     max_acceptable_duration = DEFAULT_DURATION_BUDGET

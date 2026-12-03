@@ -10,7 +10,9 @@ from sentry_sdk import traces
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.paginator import GenericOffsetPaginator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.utils import handle_query_errors, update_snuba_params_with_timestamp
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -122,6 +124,7 @@ class OrganizationTraceLogsEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
 
     def get_projects(
         self,

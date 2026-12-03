@@ -131,7 +131,7 @@ New scopes in `SENTRY_SCOPES` (`src/sentry/conf/server.py`) use `<resource>:<act
 - `<action>` is `read`, `write`, `admin`, or `create`, such as `project_key:create`. Use another verb only when those don't fit, and add it to `SCOPE_ACTIONS` in `tests/sentry/conf/test_scopes.py`.
 - `test_scope_names_follow_resource_action` enforces this. Older scopes that break it are listed in `LEGACY_SCOPE_NAMES` there; do not add to that list.
 
-Scope bundles, such as `bundle:read_only`, are the exception: `bundle:<name>` names a set of scopes in `SENTRY_SCOPE_BUNDLES`, which tokens holding it get at request time. Add a scope to `bundle:read_only` only when it reliably means read-only: every endpoint method that accepts it reads and changes nothing. A `:read` name isn't enough, since many read scopes also allow writes. The only exceptions are the `/visit/` endpoints and dashboard generation. `tests/sentry/auth/test_scope_bundles.py` checks every endpoint.
+Scope bundles, such as `bundle:read_only`, are the exception: `bundle:<name>` names a set of scopes in `SENTRY_SCOPE_BUNDLES`, which tokens holding it get at request time. Add a scope to `bundle:read_only` only when it reliably means read-only: every endpoint method that accepts it reads and changes nothing. A `:read` name isn't enough, since many read scopes also allow writes. The only exceptions are the `/visit/` endpoints and dashboard generation. A GET that only reads and has no granular scope yet can accept the bundle directly: set `permission_classes = (with_read_only_bundle(SomePermission),)` on that endpoint, never on a shared permission class or a base endpoint. `tests/sentry/auth/test_scope_bundles.py` checks every endpoint.
 
 ### Logging, Tracing, Metrics, Options
 

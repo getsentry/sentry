@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEventPermission
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -88,7 +89,7 @@ class ReplayViewedByResponse(TypedDict):
 @extend_schema(tags=["Replays"])
 class ProjectReplayViewedByEndpoint(ProjectReplayEndpoint):
     publish_status = {"GET": ApiPublishStatus.PUBLIC, "POST": ApiPublishStatus.PRIVATE}
-    permission_classes = (ProjectEventPermission,)
+    permission_classes = (with_read_only_bundle(ProjectEventPermission),)
 
     @extend_schema(
         operation_id="listProjectReplayViewedBy",

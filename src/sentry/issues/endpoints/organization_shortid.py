@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.group import BaseGroupSerializerResponse
 from sentry.apidocs.constants import (
@@ -18,7 +19,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.parameters import GlobalParams, IssueParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.issues.endpoints.bases.group import GroupEndpoint
+from sentry.issues.endpoints.bases.group import GroupEndpoint, GroupPermission
 from sentry.models.group import Group
 
 
@@ -34,6 +35,7 @@ class ShortIdLookupResponse(TypedDict):
 @cell_silo_endpoint
 class ShortIdLookupEndpoint(GroupEndpoint):
     owner = ApiOwner.ISSUES
+    permission_classes = (with_read_only_bundle(GroupPermission),)
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,

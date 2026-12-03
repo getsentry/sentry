@@ -15,6 +15,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.profilechunkattachment import (
     ProfileChunkAttachmentSerializer,
@@ -85,6 +86,7 @@ class ProjectProfilingProfileEndpoint(ProjectProfilingBaseEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(ProjectPermission),)
 
     @extend_schema(
         operation_id="getProjectProfilingProfile",

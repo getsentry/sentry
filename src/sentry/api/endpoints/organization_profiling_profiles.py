@@ -16,7 +16,9 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.paginator import OffsetPaginator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.profilechunkattachment import (
     ProfileChunkAttachmentSerializer,
@@ -107,6 +109,7 @@ class OrganizationProfilingFlamegraphEndpoint(OrganizationProfilingBaseEndpoint)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
 
     @extend_schema(
         operation_id="getOrganizationProfilingFlamegraph",
@@ -202,6 +205,7 @@ class OrganizationProfilingChunksEndpoint(OrganizationProfilingBaseEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
+    permission_classes = (with_read_only_bundle(OrganizationPermission),)
 
     @extend_schema(
         operation_id="listOrganizationProfilingChunks",

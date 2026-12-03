@@ -16,6 +16,7 @@ from sentry import features, roles
 from sentry.api.exceptions import DataSecrecyError
 from sentry.auth.deprecated_scope_translation import translate_deprecated_scopes
 from sentry.auth.principal import acting_user_id, has_user, require_user
+from sentry.auth.scope_bundles import member_scope_bundles
 from sentry.auth.scope_declaration import check_scope_declaration, check_scope_declarations
 from sentry.auth.services.access.service import access_service
 from sentry.auth.services.auth import AuthenticatedToken, RpcAuthState, RpcMemberSsoState
@@ -288,7 +289,11 @@ def _intersect_member_and_token_scopes(
     token_scopes = frozenset(token_scopes)
     token_only_scopes = token_scopes & settings.SENTRY_TOKEN_ONLY_SCOPES
 
-    return (token_scopes & member_scopes) | token_only_scopes
+    return (
+        (token_scopes & member_scopes)
+        | token_only_scopes
+        | member_scope_bundles(member_scopes, token_scopes)
+    )
 
 
 @dataclass

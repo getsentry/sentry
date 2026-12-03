@@ -12,6 +12,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
+from sentry.api.bases.organization import OrganizationPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
     POSSIBLE_ATTRIBUTE_TYPES,
     OrganizationTraceItemAttributesEndpoint,
@@ -212,6 +213,8 @@ class OrganizationTraceItemAttributeDetailsEndpoint(OrganizationTraceItemAttribu
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
+    # bundle:read_only was checked for the parent's GET only, so don't inherit it.
+    permission_classes = (OrganizationPermission,)
 
     def get(self, request: Request, organization: Organization) -> Response:
         if not features.has(

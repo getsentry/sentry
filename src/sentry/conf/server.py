@@ -2181,6 +2181,15 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
     ),
 }
 
+# Role scopes a member needs before a bundle in their token counts for them. Endpoints with no
+# granular scope yet accept a bundle by name next to their broad read scope, and roles never
+# grant bundles, so access checks keep a bundle only for members whose role grants every
+# broad read scope it stands in for. tests/sentry/auth/test_scope_bundles.py checks that each
+# endpoint accepting a bundle also accepts one of these.
+SENTRY_SCOPE_BUNDLE_ROLE_SCOPES: dict[str, frozenset[str]] = {
+    "bundle:read_only": frozenset(["event:read", "org:read", "project:read"]),
+}
+
 SENTRY_SCOPE_SETS = (
     (
         ("org:admin", "Read, write, and admin access to organization details."),

@@ -25,6 +25,7 @@ from sentry.api.helpers.group_index import (
     update_groups_with_search_fn,
 )
 from sentry.api.helpers.group_index.validators import GroupValidator
+from sentry.api.permissions import with_read_only_bundle
 from sentry.api.serializers import GroupSerializer, GroupSerializerSnuba, serialize
 from sentry.api.serializers.models.group import (
     BaseGroupSerializerResponse,
@@ -113,7 +114,7 @@ class GroupDetailsPermission(GroupPermission):
 class GroupDetailsEndpoint(GroupEndpoint):
     owner = ApiOwner.ISSUES
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
-    permission_classes = (GroupDetailsPermission,)
+    permission_classes = (with_read_only_bundle(GroupDetailsPermission),)
     publish_status = {
         "DELETE": ApiPublishStatus.PUBLIC,
         "GET": ApiPublishStatus.PUBLIC,
