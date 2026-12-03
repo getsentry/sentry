@@ -49,7 +49,7 @@ export function getLocaleSnapshot() {
  * translation functions, as this mutates a singleton translation object used
  * to lookup translations at runtime.
  */
-export function setLocale(translations: any): Jed {
+export function setLocale(translations: any) {
   const client = new Jed({
     domain: 'sentry',
     missing_key_callback: () => {},
@@ -61,7 +61,6 @@ export function setLocale(translations: any): Jed {
     (translations['']?.lang ?? translations['']?.language ?? 'en').replace('_', '-')
   );
   localeListeners.forEach(onChange => onChange());
-  return client;
 }
 
 function createLocaleSnapshot(

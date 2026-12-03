@@ -24,11 +24,8 @@ export type Field = {
   disabledReason?: string;
   help?: React.ReactNode;
   isSet?: boolean;
-  max?: number;
-  min?: number;
   placeholder?: string;
   required?: boolean;
-  step?: number;
 };
 
 // This are ordered based on their display order visually

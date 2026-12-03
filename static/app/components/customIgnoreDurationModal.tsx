@@ -39,7 +39,7 @@ export function CustomIgnoreDurationModal(props: Props) {
     const minutes = selectedIgnoreMinutes();
 
     if (minutes <= 0) {
-      setDateWarning(minutes <= 0);
+      setDateWarning(true);
       return;
     }
 
