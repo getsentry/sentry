@@ -6,7 +6,7 @@ from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from datetime import timedelta
 from threading import Lock
-from typing import Any, Protocol
+from typing import Any
 
 import grpc
 from django.utils import timezone
@@ -17,6 +17,7 @@ from google.cloud.bigtable.row_data import DEFAULT_RETRY_READ_ROWS
 from google.cloud.bigtable.row_set import RowSet
 from google.cloud.bigtable.table import DEFAULT_RETRY as DEFAULT_RETRY_MUTATE_ROWS
 from google.cloud.bigtable.table import Table, _BigtableRetryableError
+from google.rpc.status_pb2 import Status
 from sentry_sdk import traces
 
 from sentry.utils import metrics
@@ -57,20 +58,13 @@ class BigtableTransientError(BigtableError):
     """
 
 
-class _MutationStatus(Protocol):
-    """The parts of ``google.rpc.status_pb2.Status`` we read; it has no type stubs."""
-
-    code: int
-    message: str
-
-
 # ``StatusCode`` values are ``(code, name)`` pairs.
 _TRANSIENT_STATUS_CODES = frozenset(
     code.value[0] for code in (grpc.StatusCode.DEADLINE_EXCEEDED, grpc.StatusCode.UNAVAILABLE)
 )
 
 
-def _mutation_error(status: _MutationStatus | None) -> BigtableError | None:
+def _mutation_error(status: Status | None) -> BigtableError | None:
     """
     Returns the error for a row's mutation status, or ``None`` if it succeeded.
     A ``None`` status means the mutation ran out of time.
@@ -357,7 +351,7 @@ class BigtableKVStorage(KVStorage[str, bytes]):
 
         self._commit(row)
 
-    def _mutate_rows(self, table: Table, rows: Sequence[Row]) -> list[_MutationStatus | None]:
+    def _mutate_rows(self, table: Table, rows: Sequence[Row]) -> list[Status | None]:
         """
         Calls ``table.mutate_rows``, applying any contextual timeout. Rows
         whose mutations ran out of time have a ``None`` status.
