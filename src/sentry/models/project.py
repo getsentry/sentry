@@ -178,6 +178,7 @@ GETTING_STARTED_DOCS_PLATFORMS = [
     "ruby-rails",
     "rust",
     "rust-actix",
+    "rust-axum",
     "rust-laravel",
     "rust-tracing",
     "unity",
