@@ -74,6 +74,7 @@ class ResumableMergeTest(TestCase):
         ):
             run_merge_operation(self.project.id, operation.id)
             args = dispatch.call_args.args
+            operation.update(lease_expires_at=before_now(minutes=1))
             run_merge_operation(*args)
             later_hash.refresh_from_db()
             assert later_hash.group_id == survivor.id

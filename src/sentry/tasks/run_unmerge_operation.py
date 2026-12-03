@@ -17,6 +17,7 @@ from sentry.issues.models.issuemergeoperation import (
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
+from sentry.models.grouphash import GroupHash
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
@@ -122,7 +123,7 @@ def run_unmerge_operation(
             return
     else:
         token = UUID(worker_token)
-        if operation.worker_token != token:
+        if not operation.renew_move_lease(token, LEASE):
             return
     if paused:
         # Keep the hashes locked and the cursor intact for the next worker.
@@ -153,22 +154,38 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     destination_groups = Group.objects.filter(
         project_id=project_id, id=operation.destination_group_id
     )
-    creating_destination = operation.destination_group_id is None
-    if not creating_destination and "eventstream_state" not in cursor:
-        destination = destination_groups.get()
+    destination_id = operation.destination_group_id
+    creating_destination = destination_id is None
+    if destination_id is not None and "eventstream_state" not in cursor:
         replacement = PrimaryHashUnmergeReplacement(hashes)
         # Snuba ignores start_unmerge. A retry here can send another start, but only the
         # state committed with the hash move is used to send the historical end_unmerge.
-        state = replacement.start_snuba_replacement(project, source.id, destination.id)
-        with advance(next_cursor={"eventstream_state": state}):
+        state = None
+        if destination_groups.exists():
+            state = replacement.start_snuba_replacement(project, source.id, destination_id)
+        with advance() as locked:
+            if not destination_groups.select_for_update().exists():
+                # Creating the destination locked these hashes on the source. The cursor
+                # still precedes the hash move, so they can be released without an end_unmerge.
+                GroupHash.objects.filter(
+                    project_id=project_id,
+                    group_id=source.id,
+                    hash__in=hashes,
+                    state=GroupHash.State.LOCKED_IN_MIGRATION,
+                ).update(state=GroupHash.State.UNLOCKED)
+                locked.update(
+                    status=OperationStatus.NEEDS_ATTENTION, worker_token=None, lease_expires_at=None
+                )
+                return False
             move_hashes_and_record_activity(
                 project,
                 source.id,
-                destination.id,
+                destination_id,
                 operation.actor_id,
                 replacement,
                 hashes,
             )
+            locked.batch_cursor = {"eventstream_state": state}
         return True
 
     # One event supplies the destination's initial fields. Copying starts from the
@@ -214,6 +231,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             move_event_records(project_id, destination.id, [event.event_id for event in events])
             fields = get_group_backfill_attributes(caches, destination, events)
             fields["times_seen"] = F("times_seen") + len(events)
+            fields["last_seen"] = max(destination.last_seen, events[0].datetime)
             destination.update(**fields)
             repair_group_environment_data(caches, project, events)
             repair_group_release_data(caches, project, events)

@@ -97,6 +97,20 @@ class BaseIssueOperation(DefaultFieldsModel):
         )
         return token if claimed else None
 
+    def renew_move_lease(self, worker_token: UUID, lease_duration: timedelta) -> bool:
+        """A delayed batch may renew an expired lease until another worker claims it."""
+        return (
+            type(self)
+            .objects.filter(
+                project_id=self.project_id,
+                pk=self.pk,
+                status=OperationStatus.MOVING,
+                worker_token=worker_token,
+            )
+            .update(lease_expires_at=Now() + lease_duration)
+            == 1
+        )
+
     def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
         """Update the operation only if it is still waiting for Snuba.
 

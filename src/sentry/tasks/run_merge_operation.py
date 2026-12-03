@@ -59,7 +59,7 @@ def run_merge_operation(
             return
     else:
         token = UUID(worker_token)
-        if operation.worker_token != token:
+        if not operation.renew_move_lease(token, LEASE):
             return
     if paused:
         release_claim(operation, token, OperationStatus.QUEUED)
