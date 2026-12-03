@@ -668,6 +668,8 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 
 # Service accounts
 /src/sentry/service_accounts/                               @getsentry/owners-api
+/tests/sentry/service_accounts/                             @getsentry/owners-api
+/static/app/views/settings/organizationServiceAccounts/     @getsentry/owners-api
 ## End of APIs
 
 
