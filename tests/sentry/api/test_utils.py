@@ -31,6 +31,7 @@ from sentry.exceptions import (
     InvalidSearchQuery,
     SearchQueryParseError,
 )
+from sentry.search.events.constants import UNSUPPORTED_ARRAY_GROUP_BY_ERROR_MESSAGE
 from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import freeze_time
@@ -412,7 +413,7 @@ class HandleQueryErrorsTest(APITestCase):
                 raise SnubaRPCUnsupportedArrayGroupBy(message)
 
         assert raised.value.status_code == 400
-        assert raised.value.detail == message
+        assert raised.value.detail == UNSUPPORTED_ARRAY_GROUP_BY_ERROR_MESSAGE
         mock_capture_exception.assert_not_called()
 
 

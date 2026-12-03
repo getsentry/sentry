@@ -51,6 +51,7 @@ from sentry.search.events.constants import (
     RATE_LIMIT_ERROR_MESSAGE,
     TIMEOUT_ERROR_MESSAGE,
     TIMEOUT_RPC_ERROR_MESSAGE,
+    UNSUPPORTED_ARRAY_GROUP_BY_ERROR_MESSAGE,
 )
 from sentry.search.events.types import SnubaParams
 from sentry.search.utils import InvalidQuery, parse_datetime_string
@@ -448,10 +449,10 @@ def handle_query_errors() -> Iterator[None]:
         sentry_sdk.set_tag("query.error_reason", "InvalidRegex")
         sentry_sdk.set_attribute("query.error_reason", "InvalidRegex")
         raise ParseError(detail=INVALID_REGEX_ERROR_MESSAGE)
-    except SnubaRPCUnsupportedArrayGroupBy as error:
+    except SnubaRPCUnsupportedArrayGroupBy:
         sentry_sdk.set_tag("query.error_reason", "UnsupportedArrayGroupBy")
         sentry_sdk.set_attribute("query.error_reason", "UnsupportedArrayGroupBy")
-        raise ParseError(detail=str(error))
+        raise ParseError(detail=UNSUPPORTED_ARRAY_GROUP_BY_ERROR_MESSAGE)
     except SnubaRPCRateLimitExceeded:
         sentry_sdk.set_tag("query.error_reason", "RateLimitExceeded")
         sentry_sdk.set_attribute("query.error_reason", "RateLimitExceeded")
