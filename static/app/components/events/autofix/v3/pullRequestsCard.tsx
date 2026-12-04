@@ -6,7 +6,7 @@ import {IconRefresh} from '@sentry/icons/refresh';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
-import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
@@ -181,26 +181,12 @@ function PullRequestRow({
   href?: string;
 }) {
   const content = (
-    <Grid
-      columns="max-content minmax(0, 1fr)"
-      gap="2xs md"
-      align="start"
-      padding="sm md"
-      flexGrow={1}
-    >
-      <Flex paddingTop="2xs">
-        <IconPullRequest size="sm" variant="muted" />
-      </Flex>
+    <Stack gap="2xs" padding="sm md" flexGrow={1} minWidth="0">
       <Text bold ellipsis>
         {title}
       </Text>
-      {details && (
-        <Fragment>
-          <span />
-          {details}
-        </Fragment>
-      )}
-    </Grid>
+      {details}
+    </Stack>
   );
 
   return (
