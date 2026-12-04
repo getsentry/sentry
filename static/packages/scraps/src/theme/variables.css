@@ -74,6 +74,7 @@
       --scraps-shadow-low: 0px 1px 0px 0px #0000120e;
       --scraps-shadow-medium: 0px 2px 0px 1px #00002407, 0px 1px 0px 0px #00002407;
       --scraps-background-accent-vibrant: #7553ff;
+      --scraps-background-backdrop: #00000c40;
       --scraps-background-danger-vibrant: #ff002b;
       --scraps-background-overlay: #ffffff;
       --scraps-background-primary: #ffffff;
@@ -342,6 +343,7 @@
       --scraps-shadow-low: 0px 1px 0px 0px #03000d5f;
       --scraps-shadow-medium: 0px 2px 0px 1px #00000a19, 0px 1px 0px 0px #00000a19;
       --scraps-background-accent-vibrant: #7553ff;
+      --scraps-background-backdrop: #02000d7a;
       --scraps-background-danger-vibrant: #ff002b;
       --scraps-background-overlay: #38363b;
       --scraps-background-primary: #2d2b30;
@@ -611,6 +613,7 @@
         --scraps-shadow-low: 0px 1px 0px 0px #03000d5f;
         --scraps-shadow-medium: 0px 2px 0px 1px #00000a19, 0px 1px 0px 0px #00000a19;
         --scraps-background-accent-vibrant: #7553ff;
+        --scraps-background-backdrop: #02000d7a;
         --scraps-background-danger-vibrant: #ff002b;
         --scraps-background-overlay: #38363b;
         --scraps-background-primary: #2d2b30;
@@ -936,7 +939,7 @@
     @scope ([data-theme-dark='midnight']) to ([data-theme-dark]) {
       :scope[data-color-scheme='dark'],
       [data-color-scheme='dark'] {
-        --scraps-background-overlay: #232125;
+        --scraps-background-overlay: #2d2b30;
         --scraps-background-primary: #232125;
         --scraps-background-secondary: #1a191c;
         --scraps-background-tertiary: #131215;
@@ -1057,7 +1060,7 @@
       @scope ([data-theme-dark='midnight']) to ([data-theme-dark]) {
         :scope[data-color-scheme='system'],
         [data-color-scheme='system'] {
-          --scraps-background-overlay: #232125;
+          --scraps-background-overlay: #2d2b30;
           --scraps-background-primary: #232125;
           --scraps-background-secondary: #1a191c;
           --scraps-background-tertiary: #131215;

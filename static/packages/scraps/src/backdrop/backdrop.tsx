@@ -14,8 +14,6 @@ export interface BackdropProps extends Omit<
 
 export function Backdrop({onClick, zIndex, ...props}: BackdropProps) {
   const theme = useTheme();
-  // TODO(design-engineering): These should be exposed as `theme.tokens`
-  const background = theme.type === 'light' ? '#10082845' : '#10082080';
   return (
     <motion.div
       onClick={onClick}
@@ -24,7 +22,7 @@ export function Backdrop({onClick, zIndex, ...props}: BackdropProps) {
       transition={theme.motion.framer.smooth.slow}
       initial={{
         opacity: 0,
-        background,
+        background: theme.tokens.background.backdrop,
         position: 'fixed',
         inset: '0',
         zIndex: theme.zIndex[zIndex],
