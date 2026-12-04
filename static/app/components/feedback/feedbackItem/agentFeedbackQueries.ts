@@ -97,6 +97,11 @@ export function getCallToolName(call: AgentToolCall) {
   return call[SEARCH_GEN_AI__TOOL__NAME] || call[SEARCH_MCP__TOOL__NAME];
 }
 
+/** Span statuses other than `ok` that mark a call as failed. */
+export function isFailedCall(status: string | null) {
+  return !!status && status !== 'ok' && status !== 'unknown' && status !== 'unset';
+}
+
 export function getAgentToolCallsOptions({
   search,
   organizationSlug,

@@ -31,6 +31,7 @@ import {
   getAgentToolCallsOptions,
   getCallToolName,
   getReportedTool,
+  isFailedCall,
   TOOL_CALL_FIELDS,
   TOOL_CALL_LOOKBACK_MINUTES,
   type AgentToolCall,
@@ -340,11 +341,11 @@ function formatCallDuration(milliseconds: number) {
 }
 
 function CallStatus({status}: {status: string | null}) {
-  if (!status || status === 'unknown' || status === 'unset') {
-    return <Text variant="muted">—</Text>;
-  }
   if (status === 'ok') {
     return <Tag variant="success">{t('OK')}</Tag>;
+  }
+  if (!status || !isFailedCall(status)) {
+    return <Text variant="muted">—</Text>;
   }
   // Span statuses are snake_case, such as `internal_error`.
   const label = status.replaceAll('_', ' ');

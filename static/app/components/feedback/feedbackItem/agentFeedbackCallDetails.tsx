@@ -5,12 +5,13 @@ import {
   SEARCH_GEN_AI__TOOL__CALL__RESULT,
   SEARCH_MCP__TOOL__RESULT__CONTENT,
 } from '@sentry/conventions/attributes/search';
-import {useQuery} from '@tanstack/react-query';
+import {useQuery, type UseQueryResult} from '@tanstack/react-query';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Markdown} from '@sentry/scraps/markdown';
+import {Tabs} from '@sentry/scraps/tabs';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -22,13 +23,14 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   traceItemDetailsApiOptions,
+  type TraceItemDetailsResponse,
   type TraceItemResponseAttribute,
 } from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
-import type {AgentToolCall} from './agentFeedbackQueries';
+import {isFailedCall, type AgentToolCall} from './agentFeedbackQueries';
 
 const ARGUMENT_PREFIXES = [
   `${SEARCH_GEN_AI__TOOL__CALL__ARGUMENTS}.`,
@@ -47,7 +49,7 @@ export function AgentFeedbackCallDetails({
   const organization = useOrganization();
   const location = useLocation();
   const timestamp = getTimeStampFromTableDateField(call.timestamp);
-  const {data, isLoading, isError, refetch} = useQuery(
+  const details = useQuery(
     traceItemDetailsApiOptions({
       organizationSlug: organization.slug,
       projectSlug: project.slug,
@@ -68,42 +70,80 @@ export function AgentFeedbackCallDetails({
     timestamp,
     source: TraceViewSources.FEEDBACK_DETAILS,
   });
-  const attributes = data?.attributes ?? [];
 
   return (
-    <Stack background="secondary" gap="md" minWidth={0} padding="md" width="100%">
-      {isLoading ? (
-        <Fragment>
-          <VisuallyHidden role="status">{t('Loading tool details…')}</VisuallyHidden>
-          <Stack aria-hidden background="primary" gap="sm" padding="md" radius="md">
-            <Placeholder width="35%" height="10px" />
-            <Placeholder width="58%" height="10px" />
-            <Placeholder width="24%" height="10px" />
-          </Stack>
-        </Fragment>
-      ) : isError ? (
-        <LoadingError message={t('Unable to load tool details.')} onRetry={refetch} />
-      ) : (
-        <Fragment>
-          <ToolPayload
-            title={t('Input')}
-            value={getToolInput(attributes)}
-            emptyMessage={t('No input was captured.')}
-          />
-          <ToolPayload
-            title={t('Output')}
-            value={getToolOutput(attributes)}
-            emptyMessage={t('No output was captured.')}
-            markdown
-          />
-        </Fragment>
-      )}
-      <Flex justify="end">
-        <LinkButton to={traceUrl} size="xs">
-          {t('View Trace')}
-        </LinkButton>
-      </Flex>
+    <Stack background="secondary" minWidth={0} padding="sm md md" width="100%">
+      <Tabs
+        size="sm"
+        aria-label={t('Tool call details')}
+        defaultValue={isFailedCall(call['span.status']) ? 'output' : 'input'}
+      >
+        {({TabList, TabPanels}) => (
+          <Fragment>
+            <Flex align="center" justify="between" gap="sm">
+              <TabList>
+                <TabList.Item key="input">{t('Input')}</TabList.Item>
+                <TabList.Item key="output">{t('Output')}</TabList.Item>
+              </TabList>
+              <LinkButton to={traceUrl} size="xs">
+                {t('View Trace')}
+              </LinkButton>
+            </Flex>
+            <TabPanels>
+              <TabPanels.Item key="input">
+                <CallPayload details={details} kind="input" />
+              </TabPanels.Item>
+              <TabPanels.Item key="output">
+                <CallPayload details={details} kind="output" />
+              </TabPanels.Item>
+            </TabPanels>
+          </Fragment>
+        )}
+      </Tabs>
     </Stack>
+  );
+}
+
+function CallPayload({
+  details,
+  kind,
+}: {
+  details: UseQueryResult<TraceItemDetailsResponse>;
+  kind: 'input' | 'output';
+}) {
+  if (details.isLoading) {
+    return (
+      <Container paddingTop="sm">
+        <VisuallyHidden role="status">{t('Loading tool details…')}</VisuallyHidden>
+        <Stack aria-hidden background="primary" gap="sm" padding="md" radius="md">
+          <Placeholder width="35%" height="10px" />
+          <Placeholder width="58%" height="10px" />
+          <Placeholder width="24%" height="10px" />
+        </Stack>
+      </Container>
+    );
+  }
+  if (details.isError) {
+    return (
+      <LoadingError
+        message={t('Unable to load tool details.')}
+        onRetry={details.refetch}
+      />
+    );
+  }
+
+  const attributes = details.data?.attributes ?? [];
+  return kind === 'input' ? (
+    <ToolPayload
+      value={getToolInput(attributes)}
+      emptyMessage={t('No input was captured.')}
+    />
+  ) : (
+    <ToolPayload
+      value={getToolOutput(attributes)}
+      emptyMessage={t('No output was captured.')}
+      markdown
+    />
   );
 }
 
@@ -150,13 +190,11 @@ function parseJsonOrText(value: unknown): unknown {
 }
 
 function ToolPayload({
-  title,
   value,
   emptyMessage,
   markdown,
 }: {
   emptyMessage: string;
-  title: string;
   value: unknown;
   markdown?: boolean;
 }) {
@@ -185,14 +223,10 @@ function ToolPayload({
     content = <CodeBlock wrapMode="wrap">{payload}</CodeBlock>;
   }
 
+  // Tool output can run to thousands of lines, so it scrolls inside the row.
   return (
-    <Stack gap="xs" minWidth={0}>
-      <Text size="sm" bold variant="muted">
-        {title}
-      </Text>
-      <Container maxHeight="320px" overflow="auto" radius="md" tabIndex={0}>
-        {content}
-      </Container>
-    </Stack>
+    <Container maxHeight="400px" overflow="auto" paddingTop="sm" tabIndex={0}>
+      {content}
+    </Container>
   );
 }
