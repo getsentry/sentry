@@ -80,6 +80,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   const theme = useTheme();
   const {t} = useTranslation();
   const closeEvents = options.closeEvents ?? 'all';
+  const {getReturnFocus} = options;
 
   const closeModal = useCallback(
     (reason?: 'close-button' | 'backdrop-click' | 'escape-key') => {
@@ -120,7 +121,8 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
       scrollLock.release();
       restoreBackground();
       document.removeEventListener('keydown', handleEscapeClose);
-      triggerElement?.focus();
+      const target = getReturnFocus?.();
+      (target?.isConnected ? target : triggerElement)?.focus();
     };
 
     if (visible) {
@@ -144,7 +146,15 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     }
 
     return reset;
-  }, [portal, handleEscapeClose, visible, scrollLock, triggerElement, getAppElement]);
+  }, [
+    portal,
+    handleEscapeClose,
+    visible,
+    scrollLock,
+    triggerElement,
+    getAppElement,
+    getReturnFocus,
+  ]);
 
   const pathname = location?.pathname;
   // A modal can open before this host mounts. Keep it open on mount and close
