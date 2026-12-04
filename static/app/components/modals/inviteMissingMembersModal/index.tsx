@@ -288,7 +288,6 @@ export function InviteMissingMembersModal({
                   <SimpleTable.RowCell>
                     <RoleSelectControl
                       aria-label={t('Role')}
-                      data-test-id="select-role"
                       disabled={false}
                       value={member.role}
                       roles={allowedRoles}
@@ -302,7 +301,6 @@ export function InviteMissingMembersModal({
                     <TeamSelector
                       value={Array.from(member.teamSlugs)}
                       aria-label={t('Add to Team')}
-                      data-test-id="select-teams"
                       disabled={!isTeamRolesAllowed}
                       placeholder={
                         isTeamRolesAllowed ? t('None') : t('Role cannot join teams')
