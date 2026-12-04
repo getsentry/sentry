@@ -78,7 +78,7 @@ def _ensure_not_null(k: str, v: Any) -> Any:
 
 
 def _current_caller() -> str:
-    """The endpoint (method:url_name) or task running on this thread."""
+    """The endpoint (method:url_name) or task running a synchronous drain."""
     request = env.request
     if request is not None and request.resolver_match is not None:
         return f"{request.method}:{request.resolver_match.url_name or 'unknown'}"
