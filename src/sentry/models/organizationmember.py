@@ -570,9 +570,18 @@ class OrganizationMember(ReplicatedCellModel):
         return self.organization.get_scopes(organization_roles.get(self.role))
 
     def get_scopes(self) -> frozenset[str]:
-        from sentry.replays.permissions import filter_replay_scopes
+        return self.apply_member_scope_settings(self.get_org_role_scopes())
 
-        return filter_replay_scopes(self, self.get_org_role_scopes())
+    def apply_member_scope_settings(self, scopes: frozenset[str]) -> frozenset[str]:
+        """
+        Return the scopes that an org or team role grants after the organization's
+        per-member settings, such as replay access, remove the ones this member lacks.
+        """
+        from sentry.replays.permissions import REPLAY_SCOPES, member_has_replay_access
+
+        if not member_has_replay_access(self):
+            scopes = scopes - REPLAY_SCOPES
+        return scopes
 
     def validate_invitation(
         self, user_to_approve: User | RpcUser, allowed_roles: Iterable[OrganizationRole]

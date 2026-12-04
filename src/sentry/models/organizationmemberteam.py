@@ -77,10 +77,7 @@ class OrganizationMemberTeam(Model):
             )
         has_team_roles = team_roles_cache.get(self.organizationmember.organization.id, False)
         if has_team_roles:
-            from sentry.replays.permissions import filter_replay_scopes
-
-            return filter_replay_scopes(
-                self.organizationmember,
-                self.organizationmember.organization.get_scopes(self.get_team_role()),
+            return self.organizationmember.apply_member_scope_settings(
+                self.organizationmember.organization.get_scopes(self.get_team_role())
             )
         return frozenset()
