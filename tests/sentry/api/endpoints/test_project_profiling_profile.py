@@ -121,3 +121,20 @@ class ProjectProfilingChunkAttachmentTest(APITestCase):
         with self.feature(self.features):
             response = self.client.get(self.get_url(), {"download": "1"})
         assert response.status_code == 403
+
+    def test_attachment_read_token_can_access(self) -> None:
+        token = self.create_user_auth_token(user=self.user, scope_list=["attachment:read"])
+        with self.feature(self.features):
+            response = self.client.get(self.get_url(), HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 200, response.content
+
+    def test_attachment_read_token_cannot_access_for_higher_attachments_role(self) -> None:
+        self.organization.update_option("sentry:attachments_role", "owner")
+        member = self.create_user()
+        self.create_member(
+            user=member, organization=self.organization, role="member", teams=[self.team]
+        )
+        token = self.create_user_auth_token(user=member, scope_list=["attachment:read"])
+        with self.feature(self.features):
+            response = self.client.get(self.get_url(), HTTP_AUTHORIZATION=f"Bearer {token.token}")
+        assert response.status_code == 403, response.content

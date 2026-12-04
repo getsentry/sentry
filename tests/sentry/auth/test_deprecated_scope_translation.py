@@ -71,10 +71,18 @@ def test_translate_replaces_deprecated_scope() -> None:
 
 
 def test_translate_keeps_untranslated_scopes() -> None:
-    assert translate_deprecated_scopes(["project:read", "event:write"]) == {
-        "project:read",
+    assert translate_deprecated_scopes(["event:read", "event:write"]) == {
+        "event:read",
         "event:write",
     }
+
+
+def test_translate_project_read_adds_attachment_read() -> None:
+    assert translate_deprecated_scopes(["project:read"]) == {"project:read", "attachment:read"}
+
+
+def test_translate_project_admin_adds_attachment_write() -> None:
+    assert translate_deprecated_scopes(["project:admin"]) == {"project:admin", "attachment:write"}
 
 
 def test_translate_empty() -> None:
@@ -99,13 +107,8 @@ def test_get_deprecated_scope_translations_skips_scopes_already_held() -> None:
     assert get_deprecated_scope_translations(["org:read", *ORG_READ_GRANULAR_SCOPES]) == {}
 
 
-def test_deprecated_scope_without_replacements_is_unchanged() -> None:
-    assert translate_deprecated_scopes(["project:read"]) == {"project:read"}
-    assert get_deprecated_scope_translations(["project:read"]) == {}
-
-
 def test_get_deprecated_scope_translations_without_deprecated_scopes() -> None:
-    assert get_deprecated_scope_translations(["project:read"]) == {}
+    assert get_deprecated_scope_translations(["event:read"]) == {}
 
 
 @patch("sentry.auth.deprecated_scope_translation.sentry_sdk.metrics")
@@ -122,7 +125,7 @@ def test_record_deprecated_scope_translation(mock_metrics: MagicMock) -> None:
 def test_record_deprecated_scope_translation_noop_without_added_scopes(
     mock_metrics: MagicMock,
 ) -> None:
-    record_deprecated_scope_translation(["project:read"], tags={"endpoint": "SomeEndpoint"})
+    record_deprecated_scope_translation(["event:read"], tags={"endpoint": "SomeEndpoint"})
     mock_metrics.count.assert_not_called()
 
 
