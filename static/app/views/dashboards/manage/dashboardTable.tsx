@@ -36,6 +36,8 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {defined} from 'sentry/utils/defined';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
@@ -50,10 +52,6 @@ import type {
 } from 'sentry/views/dashboards/types';
 import {PREBUILT_DASHBOARD_LABEL} from 'sentry/views/dashboards/types';
 import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHasEditAccess';
-import {
-  applyQueryParamsUpdates,
-  parseAsScalar,
-} from 'sentry/views/explore/queryParams/parsers';
 
 const dashboardTableParsers = {sort: parseAsScalar};
 

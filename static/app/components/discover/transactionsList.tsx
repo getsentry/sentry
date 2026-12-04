@@ -24,9 +24,9 @@ import {getFieldDefinition} from 'sentry/utils/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {TrendsEventsDiscoverQuery} from 'sentry/utils/performance/trends/trendsDiscoverQuery';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useLocation} from 'sentry/utils/useLocation';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {getExploreUrl} from 'sentry/views/explore/utils';
 import type {TrendChangeType, TrendView} from 'sentry/views/performance/trends/types';
 

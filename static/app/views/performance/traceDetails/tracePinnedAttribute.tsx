@@ -26,9 +26,9 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {formatTraceDuration} from 'sentry/utils/duration/formatTraceDuration';
 import {formatDollars} from 'sentry/utils/formatters';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {parseAsSingleScalar} from 'sentry/views/explore/queryParams/parsers';
 
 import type {TraceTree} from './traceModels/traceTree';
 import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
