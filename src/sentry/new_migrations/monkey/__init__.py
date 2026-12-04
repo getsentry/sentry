@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 from django import VERSION
 
+from sentry.new_migrations.monkey.autodetector import SentryMigrationAutodetector
 from sentry.new_migrations.monkey.executor import SentryMigrationExecutor
 from sentry.new_migrations.monkey.fields import deconstruct
 
@@ -24,6 +25,13 @@ monkeypatching still works as expected. Currently the main things to check are:
     Django is importing it and make sure that we're still patching correctly.
     We also need to verify that the patched `SentryProjectState` isn't missing new
     features added by Django.
+ - `SentryMigrationAutodetector` detects `db_table_parameters` changes from an
+    override of `MigrationAutodetector.generate_altered_db_table_comment`. Check that
+    `_detect_changes` still calls it, and that `makemigrations.Command` and
+    `migrate.Command` still read their `autodetector` attribute.
+ - `sentry.db.postgres.table_parameters` adds `db_table_parameters` to
+    `django.db.models.options.DEFAULT_NAMES` and to the copy that
+    `django.db.migrations.state` imports. Check that nothing else binds its own copy.
 
 When you're happy that these changes are good to go, update
 `LAST_VERIFIED_DJANGO_VERSION` to the version of Django you're upgrading to. If the
@@ -92,7 +100,7 @@ def _ensure_patched[**P](f: Callable[P, None]) -> Callable[P, None]:
 
 
 def monkey_migrations() -> None:
-    from django.core.management.commands import migrate
+    from django.core.management.commands import makemigrations, migrate
     from django.db import models
 
     # This import needs to be below the other imports for `executor` and `writer` so
@@ -103,6 +111,8 @@ def monkey_migrations() -> None:
 
     # monkeypatch Django's migration executor and template.
     migrate.MigrationExecutor = executor.MigrationExecutor = SentryMigrationExecutor  # type: ignore[attr-defined, misc]
+    # Django's `commands.E001` check requires both commands to use the same autodetector.
+    makemigrations.Command.autodetector = migrate.Command.autodetector = SentryMigrationAutodetector
     migration.Migration.initial = None
     writer.MIGRATION_TEMPLATE = SENTRY_MIGRATION_TEMPLATE
     models.Field.deconstruct = deconstruct  # type: ignore[method-assign]
