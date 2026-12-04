@@ -1,4 +1,3 @@
-import type {Theme} from '@emotion/react';
 import {SvgIcon} from '@sentry/icons/svgIcon';
 import type {Location} from 'history';
 
@@ -254,7 +253,6 @@ export function getContextIcon({
   contextIconProps = {},
 }: {
   alias: string;
-  theme: Theme;
   type: string;
   contextIconProps?: Partial<ContextIconProps>;
   value?: Record<string, any>;

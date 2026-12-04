@@ -29,11 +29,13 @@ import {SizeProvider} from '@sentry/scraps/sizeContext';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Override} from 'sentry/components/override';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
-import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
+import {sortProjectsByBookmarkAndMembership} from 'sentry/utils/project/sortProjects';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {getReturnPath} from 'sentry/utils/useReturnPath';
+import {useSessionStorage} from 'sentry/utils/useSessionStorage';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {getDefaultExploreRoute} from 'sentry/views/explore/utils';
@@ -259,9 +261,10 @@ export function SettingsPrimaryNavigationItems({
   organizationSlug: string;
 }) {
   const {projects} = useProjects();
+  const {selection} = usePageFilters();
   const {scope: activeScope, projectSlug: activeProjectSlug} = useSettingsScope();
   // Stored by ID, not slug, so renaming the project does not lose it.
-  const [lastProjectId, setLastProjectId] = useLocalStorageState<string | null>(
+  const [lastProjectId, setLastProjectId] = useSessionStorage<string | null>(
     getSettingsLastProjectKey(organizationSlug),
     null
   );
@@ -274,8 +277,18 @@ export function SettingsPrimaryNavigationItems({
   }, [activeProjectId, lastProjectId, setLastProjectId]);
 
   // The remembered project can be deleted or lose access since it was stored.
-  const rememberedProjectSlug = projects.find(({id}) => id === lastProjectId)?.slug;
-  const projectSlug = activeProjectSlug ?? rememberedProjectSlug ?? projects[0]?.slug;
+  const rememberedProject = projects.find(({id}) => id === lastProjectId);
+  const filteredProject =
+    selection.projects.length === 1
+      ? projects.find(({id}) => id === String(selection.projects[0]))
+      : undefined;
+  const projectSlug =
+    activeProjectSlug ??
+    (
+      rememberedProject ??
+      filteredProject ??
+      sortProjectsByBookmarkAndMembership(projects)[0]
+    )?.slug;
   const projectSettingsPath = `/settings/${organizationSlug}/projects/`;
   const items: Array<{key: SettingsScope; label: string; to: string}> = [
     {key: 'org', label: t('Org'), to: `/settings/${organizationSlug}/`},
