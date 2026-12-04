@@ -409,19 +409,17 @@ export class ReplayReader {
     feedbackFrames: BreadcrumbFrame[];
   }): ClipWindow => {
     const submittedAtMs = clipWindow.endTimestampMs;
-    const endsAtWidgetFeedback =
-      submittedAtMs === eventTimestampMs &&
-      feedbackFrames.some(
-        frame =>
-          isFeedbackFrame(frame) &&
-          frame.timestampMs === submittedAtMs &&
-          feedbackEvents?.some(
-            event =>
-              event.id === frame.data.eventId &&
-              event.contexts?.feedback?.source === 'widget'
-          )
-      );
-    if (!endsAtWidgetFeedback) {
+    if (submittedAtMs !== eventTimestampMs) {
+      return clipWindow;
+    }
+
+    const feedbackFrame = feedbackFrames
+      .filter(isFeedbackFrame)
+      .find(frame => frame.timestampMs === submittedAtMs);
+    const feedbackEvent = feedbackEvents?.find(
+      event => event.id === feedbackFrame?.data.eventId
+    );
+    if (feedbackEvent?.contexts?.feedback?.source !== 'widget') {
       return clipWindow;
     }
 
