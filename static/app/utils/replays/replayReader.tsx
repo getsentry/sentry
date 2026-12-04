@@ -11,6 +11,7 @@ import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 
 import type {Extraction} from './extractDomNodes';
 import {extractDomNodes} from './extractDomNodes';
+import {getFeedbackWidgetOpenedAtMs} from './getFeedbackWidgetOpenedAtMs';
 import {hydrateBreadcrumbs, replayInitBreadcrumb} from './hydrateBreadcrumbs';
 import {hydrateErrors} from './hydrateErrors';
 import {hydrateFrames} from './hydrateFrames';
@@ -41,6 +42,7 @@ import {
   isConsoleFrame,
   isDeadClick,
   isDeadRageClick,
+  isFeedbackFrame,
   isMetaFrame,
   isMemoryFrame,
   isSlowClickFrame,
@@ -358,7 +360,15 @@ export class ReplayReader {
     this._duration = this._replayRecord.duration;
 
     if (clipWindow) {
-      this._applyClipWindow(clipWindow, eventTimestampMs);
+      this._applyClipWindow(
+        this._moveClipBeforeFeedbackWidget({
+          clipWindow,
+          eventTimestampMs,
+          feedbackEvents,
+          feedbackFrames,
+        }),
+        eventTimestampMs
+      );
     }
   }
 
@@ -380,6 +390,58 @@ export class ReplayReader {
   private _replayerQuery: ReturnType<
     typeof replayerDomQuery<ReplayFrame | RecordingFrame, Extraction>
   > | null = null;
+
+  /**
+   * When the clip ends at a feedback sent from the SDK's feedback widget, shift
+   * it earlier so it ends right before the widget opened, keeping its length.
+   * The clip then shows what happened before the user wrote feedback, instead
+   * of the writing.
+   */
+  private _moveClipBeforeFeedbackWidget = ({
+    clipWindow,
+    eventTimestampMs,
+    feedbackEvents,
+    feedbackFrames,
+  }: {
+    clipWindow: ClipWindow;
+    eventTimestampMs: number | undefined;
+    feedbackEvents: FeedbackEvent[] | undefined;
+    feedbackFrames: BreadcrumbFrame[];
+  }): ClipWindow => {
+    const submittedAtMs = clipWindow.endTimestampMs;
+    const endsAtWidgetFeedback =
+      submittedAtMs === eventTimestampMs &&
+      feedbackFrames.some(
+        frame =>
+          isFeedbackFrame(frame) &&
+          frame.timestampMs === submittedAtMs &&
+          feedbackEvents?.some(
+            event =>
+              event.id === frame.data.eventId &&
+              event.contexts?.feedback?.source === 'widget'
+          )
+      );
+    if (!endsAtWidgetFeedback) {
+      return clipWindow;
+    }
+
+    const openedAtMs = getFeedbackWidgetOpenedAtMs({
+      rrwebFrames: this._sortedRRWebEvents,
+      submittedAtMs,
+    });
+    if (openedAtMs === undefined) {
+      return clipWindow;
+    }
+    // The widget's dialog renders in the same rrweb event that marks it open.
+    const endTimestampMs = openedAtMs - 1;
+    // Keep the clip when nothing was recorded before the widget opened.
+    if (endTimestampMs <= this._replayRecord.started_at.getTime()) {
+      return clipWindow;
+    }
+
+    const shiftMs = submittedAtMs - endTimestampMs;
+    return {startTimestampMs: clipWindow.startTimestampMs - shiftMs, endTimestampMs};
+  };
 
   private _applyClipWindow = (clipWindow: ClipWindow, eventTimestampMs?: number) => {
     let clipStartTimestampMs: number;
