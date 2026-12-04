@@ -2,6 +2,7 @@ import datetime
 from collections.abc import Mapping, MutableMapping
 from datetime import timezone
 from functools import cached_property
+from unittest.mock import MagicMock, patch
 
 import pytest
 import responses
@@ -142,6 +143,44 @@ class BitbucketRepositoryProviderTest(TestCase):
         self.repo.refresh_from_db()
         assert self.repo.name == "renamed"
         assert self.repo.config == {"name": "sentryuser/newsdiffs", "webhook_id": "hook-uuid"}
+
+    @patch("sentry.integrations.bitbucket.repository.update_repository_webhook.delay")
+    def test_on_create_repository_refreshes_existing_hook_with_stale_secret(
+        self, delay: MagicMock
+    ) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(
+                metadata={**self.integration.metadata, "pending_webhook_secret": "pending"}
+            )
+        self.repo.update(config={**self.repo.config, "webhook_id": "hook-uuid"})
+
+        self.provider.on_create_repository(
+            serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+        )
+
+        delay.assert_called_once_with(self.integration.id, self.organization.id, self.repo.id)
+
+    @patch("sentry.integrations.bitbucket.repository.update_repository_webhook.delay")
+    def test_on_create_repository_skips_existing_hook_with_current_secret(
+        self, delay: MagicMock
+    ) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(
+                metadata={**self.integration.metadata, "webhook_secret": "current"}
+            )
+        self.repo.update(
+            config={
+                **self.repo.config,
+                "webhook_id": "hook-uuid",
+                "webhook_secret_fingerprint": webhook_secret_fingerprint("current"),
+            }
+        )
+
+        self.provider.on_create_repository(
+            serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+        )
+
+        delay.assert_not_called()
 
     @responses.activate
     def test_on_create_repository_uses_pending_secret(self) -> None:

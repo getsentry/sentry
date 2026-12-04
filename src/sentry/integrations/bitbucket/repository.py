@@ -4,6 +4,7 @@ import logging
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
+from sentry.integrations.bitbucket.tasks import update_repository_webhook
 from sentry.integrations.bitbucket.webhook_config import (
     WEBHOOK_SECRET_FINGERPRINT_KEY,
     build_repository_webhook_data,
@@ -80,11 +81,19 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
         }
 
     def on_create_repository(self, repo: RpcRepository, organization: RpcOrganization) -> None:
-        if repo.config.get("webhook_id"):
-            return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
-        client = installation.get_client()
         secret = target_webhook_secret(installation.model.metadata)
+        if repo.config.get("webhook_id"):
+            # A restored or relinked repository keeps its hook, which may predate the
+            # integration's current secret.
+            if secret and repo.config.get(
+                WEBHOOK_SECRET_FINGERPRINT_KEY
+            ) != webhook_secret_fingerprint(secret):
+                update_repository_webhook.delay(
+                    installation.model.id, repo.organization_id, repo.id
+                )
+            return
+        client = installation.get_client()
         try:
             resp = client.create_hook(
                 repo.config["name"],
