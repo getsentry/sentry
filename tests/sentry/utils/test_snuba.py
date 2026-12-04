@@ -22,6 +22,7 @@ from sentry.utils import json
 from sentry.utils.snuba import (
     ROUND_UP,
     EmptyGroupIdIntersectionError,
+    QueryExecutionError,
     QuerySizeExceeded,
     RateLimitExceeded,
     RetrySkipTimeout,
@@ -608,6 +609,47 @@ class SnubaQueryRateLimitTest(TestCase):
 
         with pytest.raises(QuerySizeExceeded):
             _bulk_snuba_query([self.snuba_request])
+
+    def _clickhouse_error_response(self, code: int, message: str) -> mock.Mock:
+        mock_response = mock.Mock(spec=HTTPResponse)
+        mock_response.status = 400
+        mock_response.data = json.dumps(
+            {"error": {"type": "clickhouse", "code": code, "message": message}}
+        ).encode()
+        return mock_response
+
+    @mock.patch("sentry.utils.snuba._snuba_query")
+    def test_clickhouse_max_query_size_error(self, mock_snuba_query: mock.MagicMock) -> None:
+        mock_snuba_query.return_value = (
+            "test_referrer",
+            self._clickhouse_error_response(
+                62,
+                "DB::Exception: Syntax error: failed at position 262144: Max query size "
+                "exceeded (can be increased with the `max_query_size` setting).",
+            ),
+            lambda x: x,
+            lambda x: x,
+        )
+
+        with pytest.raises(QuerySizeExceeded):
+            _bulk_snuba_query([self.snuba_request])
+
+    @mock.patch("sentry.utils.snuba._snuba_query")
+    def test_clickhouse_syntax_error_is_not_query_size(
+        self, mock_snuba_query: mock.MagicMock
+    ) -> None:
+        mock_snuba_query.return_value = (
+            "test_referrer",
+            self._clickhouse_error_response(
+                62, "DB::Exception: Syntax error: failed at position 10: Expected one of: ..."
+            ),
+            lambda x: x,
+            lambda x: x,
+        )
+
+        with pytest.raises(QueryExecutionError) as exc_info:
+            _bulk_snuba_query([self.snuba_request])
+        assert not isinstance(exc_info.value, QuerySizeExceeded)
 
     @mock.patch("sentry.utils.snuba._snuba_query")
     def test_rate_limit_error_handling_without_quota_details(
