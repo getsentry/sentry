@@ -211,7 +211,9 @@ class CountFlusher:
             try:
                 with metrics.timer("dependency_health.collect.flush"):
                     write_counts(
-                        settings.SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER, counts.fields, counts.volume
+                        settings.SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER,
+                        counts.fields,
+                        counts.volume,
                     )
             except Exception:
                 metrics.incr("dependency_health.collect.flush_error")
