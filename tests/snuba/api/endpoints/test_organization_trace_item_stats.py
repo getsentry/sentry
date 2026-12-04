@@ -496,17 +496,23 @@ class OrganizationTraceItemStatsEndpointTest(
         assert response.status_code == 200, response.data
         assert len(response.data["data"]) == 1
         attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
-        city_data = attribute_distribution["tags[user.geo.city,string]"]
+        # Which copy survives the dedupe (`sentry.` attribute or raw tag) depends on Snuba's
+        # order for tied attributes, so accept either key but require exactly one.
+        city_keys = {"user.geo.city", "tags[user.geo.city,string]"} & attribute_distribution.keys()
+        assert len(city_keys) == 1
+        city_data = attribute_distribution[city_keys.pop()]
         assert {"label": "world", "value": 4.0} in city_data
         assert {"label": "foobar", "value": 3.0} in city_data
 
-        region_data = attribute_distribution["tags[user.geo.subregion,string]"]
+        region_keys = {
+            "user.geo.subregion",
+            "tags[user.geo.subregion,string]",
+        } & attribute_distribution.keys()
+        assert len(region_keys) == 1
+        region_data = attribute_distribution[region_keys.pop()]
         assert {"label": "hello", "value": 5.0} in region_data
         assert {"label": "woop", "value": 1.0} in region_data
         assert {"label": "oop", "value": 1.0} in region_data
-
-        assert "user.geo.subregion" not in attribute_distribution
-        assert "user.geo.city" not in attribute_distribution
 
     def test_preflight_narrows_time_range_to_sampled_items(self) -> None:
         oldest = before_now(hours=3).replace(microsecond=750_000)
