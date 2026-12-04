@@ -43,8 +43,9 @@ export function ProjectBaseEventsChart({
   const {projects, environments, datetime} = selection;
   const {start, end, period, utc} = datetime;
 
+  // selectionKey is an argument so the effect below can depend on it without
+  // the lint rule flagging it as an unnecessary dependency.
   const fetchTotals = useEffectEvent(
-    // selectionKey is only passed so the effect below depends on it.
     async (_selectionKey: string, isCancelled: () => boolean) => {
       try {
         const totals = await fetchTotalCount(api, organization.slug, {
@@ -67,9 +68,12 @@ export function ProjectBaseEventsChart({
     }
   );
 
-  // Only re-fetch when the non-utc values of the selection change. utc is not
-  // compared as it can flip between undefined | null | boolean, and dates are
-  // compared by value rather than identity.
+  // Re-fetch only when the non-utc values of the selection change.
+  //
+  // utc is not compared as there is a problem somewhere in the selection data
+  // flow that results in it being undefined | null | boolean instead of
+  // null | boolean. Dates are compared as strings because we aren't interested
+  // in their identity.
   const selectionKey = JSON.stringify([
     projects,
     environments,
