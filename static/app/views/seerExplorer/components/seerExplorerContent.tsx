@@ -11,7 +11,7 @@ import {
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
-import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
+import {skipToken, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ComposerValue} from '@sentry/scraps/composer';
@@ -19,7 +19,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {toast} from '@sentry/scraps/toast';
 
-import {useAutofixCreditCheck} from 'sentry/components/events/autofix/autofixCredits';
 import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {
   AutofixChatProvider,
@@ -35,11 +34,7 @@ import {
   canManageIntegrations,
   integrationRequiresUpgrade,
 } from 'sentry/utils/integrationUtil';
-import {
-  seerCreditCheckApiOptions,
-  useSeerCreditCheck,
-  type SeerCreditDenialReason,
-} from 'sentry/utils/seer/useSeerCreditCheck';
+import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useDeferredSessionStorage} from 'sentry/utils/useDeferredSessionStorage';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
@@ -50,6 +45,7 @@ import {useUser} from 'sentry/utils/useUser';
 import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversations/utils/urlParams';
 import {PRIMARY_HEADER_HEIGHT} from 'sentry/views/navigation/constants';
 import {getBlockChatPrompt} from 'sentry/views/seerExplorer/chatPrompt';
+import {useChatCreditCheck} from 'sentry/views/seerExplorer/hooks/useChatCreditCheck';
 import {useChatSuggestions} from 'sentry/views/seerExplorer/hooks/useChatSuggestions';
 import {useCopySessionDataToClipboard} from 'sentry/views/seerExplorer/hooks/useCopySessionDataToClipboard';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
@@ -163,7 +159,6 @@ export function SeerExplorerContent({
   sidebarPosition?: SeerExplorerSidebarPosition;
 }) {
   const organization = useOrganization({allowNull: true});
-  const queryClient = useQueryClient();
   const {projects} = useProjects();
   const user = useUser();
   const {
@@ -354,65 +349,34 @@ export function SeerExplorerContent({
   const showQuestionBar = isQuestionPending && !!currentQuestion;
 
   // - Credits ----------------------------------------------------------------
-  // Checked only while the composer is up. A read-only or failed chat takes no
-  // message, and the approval and question bars replace the composer while Seer
-  // waits on an answer to a message it already has.
+  // Checked only while the composer is up. The approval and question bars
+  // replace it while Seer waits on an answer to a message it already has.
   const isComposerShown =
     !readOnly && !showLoadError && !showFileApprovalBar && !showQuestionBar;
-  // Chat state does not expose attribution. The send endpoint checks replies
-  // against the single run's saved feature.
-  const isSingleRunReply = featureId === SINGLE_RUN_FEATURE_ID && !pendingRestart;
-  const chatCreditCheck = useSeerCreditCheck('agent_chat_message', {
-    enabled: isComposerShown && !isSingleRunReply && !pendingRestart,
-  });
-  const restartCreditCheck = useAutofixCreditCheck('root_cause', {
-    enabled: isComposerShown && !!pendingRestart,
-  });
-  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = pendingRestart
-    ? restartCreditCheck
-    : chatCreditCheck;
-  const isOutOfCredits = !hasEnoughCredits;
-  // Each forward remounts the panel, so an answer cached by an earlier panel can
-  // be out of date: a billing member may have topped up since. Only this
-  // panel's own check counts.
-  const isCheckingCredits = !hasCheckedSinceMount;
-  // Seer stopped a reply, or the backend refused a send, for credits. Recheck so the
-  // notice shows and sending is disabled. Every refused send rechecks, since an
-  // earlier recheck may have failed open or the balance may have moved since.
-  const refusedForCredits = requestError?.isOutOfCredits ? requestError : null;
-  const isRunOutOfCredits = sessionData?.failure_reason === 'out_of_credits';
-  const showSingleRunCreditError =
-    isSingleRunReply && (refusedForCredits !== null || isRunOutOfCredits);
-  useEffect(() => {
-    if (!isSingleRunReply && organization && (refusedForCredits || isRunOutOfCredits)) {
-      queryClient.invalidateQueries({
-        queryKey: seerCreditCheckApiOptions(organization, 'agent_chat_message').queryKey,
-      });
-    }
-  }, [refusedForCredits, isRunOutOfCredits, isSingleRunReply, organization, queryClient]);
-  // A question forwarded from elsewhere waits for that check (see the
-  // auto-submit below) and goes first. Until it does, the user's own sends wait
-  // too, or one would land ahead of it and the forwarded question would be
-  // dropped, or sent after it.
+  const {hasEnoughCredits, hasCheckedSinceMount, isChatOutOfCredits, chatDenialReason} =
+    useChatCreditCheck({
+      enabled: isComposerShown,
+      featureId,
+      isRestartPending: !!pendingRestart,
+      requestError,
+      sessionData,
+    });
+  // A forwarded question waits for the check (see the auto-submit below) and goes
+  // first. The user's own sends wait too, or one would land ahead of it and the
+  // forwarded question would be dropped, or sent after it.
   const isForwardedQueryWaiting =
-    isCheckingCredits && !!initialQuery?.trim() && (isEmptyState || !!appendInitialQuery);
+    !hasCheckedSinceMount &&
+    !!initialQuery?.trim() &&
+    (isEmptyState || !!appendInitialQuery);
   // Gates every way this panel starts a message: the composer, suggestions, retry,
   // `/investigate`, and the autofix embeds.
-  const isSendBlocked = isOutOfCredits || isForwardedQueryWaiting;
+  const isSendBlocked = !hasEnoughCredits || isForwardedQueryWaiting;
   // An autofix card that can't afford its next step keeps its buttons, disabled,
-  // and leaves the notice to the composer, where it stays in view. The chat's
-  // own notice wins, so the card's waits for the chat's check to answer. While
-  // the approval or question bar stands in for the composer, there's nowhere to
-  // put it, so cards show their own.
+  // and leaves the notice to the composer. The chat's own notice wins, so the
+  // card's waits for the chat's check to answer. While an approval or question
+  // bar replaces the composer, the card shows its own.
   const {isAutofixOutOfCredits, autofixDenialReason, reportOutOfCredits} =
     useAutofixOutOfCreditsEmbeds();
-  const isChatOutOfCredits = isOutOfCredits || showSingleRunCreditError;
-  // Single runs skip the credit check, so the reason comes from the stop itself.
-  const chatDenialReason = isSingleRunReply
-    ? refusedForCredits
-      ? (refusedForCredits.creditDenialReason ?? null)
-      : (sessionData?.credit_denial_reason ?? null)
-    : denialReason;
 
   const suggestions = useChatSuggestions({
     enabled: isEmptyState && !chatPrompt && !showLoadError && !isPolling && !readOnly,
@@ -485,11 +449,11 @@ export function SeerExplorerContent({
       return;
     }
     // The panel opens with the check in flight; sending before it answers would skip it.
-    if (isCheckingCredits) {
+    if (!hasCheckedSinceMount) {
       return;
     }
     lastAutoSubmittedQueryRef.current = query;
-    if (isOutOfCredits) {
+    if (!hasEnoughCredits) {
       // Keep the question for after an auto-reload, unless the user has a draft there already.
       setInputValue(current =>
         (typeof current === 'string' ? current : current.text).trim()
@@ -509,8 +473,8 @@ export function SeerExplorerContent({
     initialQuery,
     appendInitialQuery,
     isEmptyState,
-    isCheckingCredits,
-    isOutOfCredits,
+    hasCheckedSinceMount,
+    hasEnoughCredits,
     showLoadError,
     sendMessage,
     setInputValue,
@@ -880,7 +844,7 @@ export function SeerExplorerContent({
         }),
     isComposerShown,
     isOutOfCredits: isChatOutOfCredits,
-    isAutofixOutOfCredits: isAutofixOutOfCredits && !isCheckingCredits,
+    isAutofixOutOfCredits: isAutofixOutOfCredits && hasCheckedSinceMount,
     isRestartPending: !!pendingRestart,
     // A send refused for credits shows no error of its own. The recheck brings up the
     // credits notice instead.
@@ -959,7 +923,7 @@ export function SeerExplorerContent({
                   showReauth ||
                   (isAwaitingUserInput && pendingInput?.input_type === 'connect_scm')
                 }
-                outOfCredits={isRunOutOfCredits}
+                outOfCredits={sessionData?.failure_reason === 'out_of_credits'}
                 creditDenialReason={sessionData?.credit_denial_reason ?? null}
                 pendingInput={pendingInput}
                 readOnly={readOnly}
