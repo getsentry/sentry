@@ -215,6 +215,7 @@ class WorkflowStorageTest(APITestCase):
             "updated_at": "2020-01-01T00:02:00Z",
             "next_check_at": "2020-01-01T00:03:00Z",
         }
+        ready_node = {**next_node, "status": "ready"}
         update = {
             "version": 1,
             "run": {"status": "running"},
@@ -227,7 +228,7 @@ class WorkflowStorageTest(APITestCase):
                     "lease_token": str(uuid4()),
                     "lease_expires_at": "2020-01-01T00:04:00Z",
                 },
-                {**next_node, "status": "ready"},
+                ready_node,
                 {**next_node, "id": str(uuid4()), "node_id": "new", "status": "ready"},
             ],
         }
@@ -268,7 +269,7 @@ class WorkflowStorageTest(APITestCase):
                 "version": 2,
                 "nodes": [
                     {
-                        **update["nodes"][1],
+                        **ready_node,
                         "state": {"phase": "next"},
                         "explorer_run_id": 101,
                         "updated_at": "2020-01-01T00:03:00Z",
