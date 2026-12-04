@@ -608,6 +608,18 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
             roles.get("manager"),
         ]
 
+    def test_get_allowed_org_roles_to_invite_without_replay_access(self) -> None:
+        self.organization.update_option("sentry:granular-replay-permissions", True)
+        member = self.create_member(
+            user=self.create_user(), organization=self.organization, role="manager"
+        )
+
+        assert member.get_allowed_org_roles_to_invite() == [
+            roles.get("member"),
+            roles.get("admin"),
+            roles.get("manager"),
+        ]
+
     def test_get_allowed_org_roles_to_invite_subset_logic(self) -> None:
         mock_org_roles = MockOrganizationRoles()
         with (

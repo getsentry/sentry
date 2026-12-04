@@ -670,7 +670,9 @@ class OrganizationMember(ReplicatedCellModel):
         Return a list of org-level roles which that member could invite
         Must check if member member has member:admin first before checking
         """
-        member_scopes = self.get_scopes()
+        # Compare unfiltered role scopes: get_scopes() can remove replay scopes, which every
+        # role grants, so no role would be a subset of a member without replay access.
+        member_scopes = self.organization.get_scopes(organization_roles.get(self.role))
 
         # NOTE: We must fetch scopes using self.organization.get_scopes(role) instead of r.scopes
         # because this accounts for the org option that allows/restricts members from having the
