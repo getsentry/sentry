@@ -22,7 +22,7 @@ type ManualPause = {
   /**
    * Null for an organization pause.
    */
-  project: {id: string; slug: string | null} | null;
+  project: {id: string; slug: string} | null;
   reason: string;
 };
 
@@ -71,10 +71,8 @@ export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
       columnsForRow={(row: ManualPause) => [
         <SimpleTable.RowCell key="project">
           {row.project ? (
-            <Link
-              to={`/_admin/customers/${orgId}/projects/${row.project.slug ?? row.project.id}/`}
-            >
-              {row.project.slug ?? row.project.id}
+            <Link to={`/_admin/customers/${orgId}/projects/${row.project.slug}/`}>
+              {row.project.slug}
             </Link>
           ) : (
             'All projects'
@@ -137,7 +135,7 @@ export function CategoryPauseNotice({orgId, category}: CategoryPauseNoticeProps)
 
   const listed = data.json
     .slice(0, MAX_LISTED_PROJECTS)
-    .map(pause => pause.project?.slug ?? pause.project?.id);
+    .map(pause => pause.project?.slug);
   const more =
     projectCount > listed.length ? ` and ${projectCount - listed.length} more` : '';
   return (
