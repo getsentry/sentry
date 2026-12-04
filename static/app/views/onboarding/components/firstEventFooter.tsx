@@ -1,3 +1,4 @@
+import {useEffect, useState} from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {useQuery} from '@tanstack/react-query';
@@ -5,6 +6,7 @@ import type {Variants} from 'framer-motion';
 import {motion} from 'framer-motion';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
+import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 
 import {CreateSampleEventButton} from 'sentry/components/onboarding/createSampleEventButton';
@@ -22,6 +24,27 @@ import {ONBOARDING_ENTER, ONBOARDING_STAGGER} from 'sentry/views/onboarding/anim
 
 import {GridFooter} from './genericFooter';
 
+// Long enough for a typical SDK install and test run, so the hint shows up for
+// users who are stuck rather than ones who are still working through the docs.
+const TROUBLESHOOTING_HINT_DELAY_MS = 2 * 60 * 1000;
+
+function useShowTroubleshootingHint(isWaiting: boolean) {
+  const [delayElapsed, setDelayElapsed] = useState(false);
+
+  useEffect(() => {
+    if (!isWaiting) {
+      return;
+    }
+    const timeout = window.setTimeout(
+      () => setDelayElapsed(true),
+      TROUBLESHOOTING_HINT_DELAY_MS
+    );
+    return () => window.clearTimeout(timeout);
+  }, [isWaiting]);
+
+  return isWaiting && delayElapsed;
+}
+
 interface FirstEventFooterProps {
   onClickSetupLater: () => void;
   organization: Organization;
@@ -36,6 +59,7 @@ export function FirstEventFooter({
   leading,
 }: FirstEventFooterProps) {
   const {discardOnboardingSession} = useOnboardingContext();
+  const showTroubleshootingHint = useShowTroubleshootingHint(!project.firstEvent);
   const {data: issues} = useQuery({
     ...apiOptions.as<Group[]>()(
       '/projects/$organizationIdOrSlug/$projectIdOrSlug/issues/',
@@ -72,8 +96,23 @@ export function FirstEventFooter({
               errorReceived={!!project.firstEvent}
               variants={indicatorAnimation}
             >
-              {project.firstEvent ? t('Error Received') : t('Waiting for error')}
+              {project.firstEvent
+                ? t('Error Received')
+                : showTroubleshootingHint
+                  ? t('Still waiting for error')
+                  : t('Waiting for error')}
             </AnimatedText>
+            {showTroubleshootingHint ? (
+              <Container as="span" display="inline-flex" marginLeft="sm">
+                <InfoTip
+                  size="sm"
+                  variant="muted"
+                  title={t(
+                    'Not seeing your error? Ad blockers and privacy extensions can block events sent from the browser, so try disabling them for this page. Errors thrown from the browser developer console are not captured; trigger the error from your application code instead.'
+                  )}
+                />
+              </Container>
+            ) : null}
           </motion.div>
         )}
       </Flex>
