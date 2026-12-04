@@ -20,6 +20,7 @@ BACKEND = ClientClass(
         + ["sentry.javascript.bun", "sentry.javascript.deno", "sentry.javascript.cloudflare"]
         + ["sentry.javascript.aws-serverless", "sentry.javascript.google-cloud-serverless"]
         + ["sentry.javascript.nestjs", "sentry.javascript.vercel-edge"]
+        + ["sentry.javascript.hono", "sentry.javascript.node-core", "sentry.javascript.elysia"]
     ),
     platforms=frozenset({"csharp", "elixir", "go", "java", "node", "php", "python", "ruby"}),
 )
@@ -35,7 +36,10 @@ MOBILE = ClientClass(
         + ["sentry.javascript.react-native", "sentry.javascript.capacitor", "sentry.unity"]
         + ["sentry.dotnet.unity", "sentry.dotnet.maui", "sentry.dotnet.xamarin"]
         + ["sentry.dotnet.xamarin-forms", "sentry.dotnet.android", "sentry.dotnet.cocoa"]
-        + ["sentry.javascript.cordova"]
+        + ["sentry.javascript.cordova", "sentry.javascript.react.expo"]
+        # Capacitor apps that use a web framework run in a phone's webview.
+        + ["sentry.javascript.browser.capacitor", "sentry.javascript.react.capacitor"]
+        + ["sentry.javascript.angular.capacitor", "sentry.javascript.vue.capacitor"]
     ),
     platforms=frozenset({"cocoa"}),
 )
