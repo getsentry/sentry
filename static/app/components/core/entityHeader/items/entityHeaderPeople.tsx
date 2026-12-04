@@ -78,10 +78,6 @@ export function EntityHeaderPeople({
     return null;
   }
 
-  // AvatarList calls back with `Actor | AvatarUser`; look each one up again so
-  // the callbacks receive the `AvatarUser` they were given.
-  const usersById = new Map(users.map(user => [user.id, user]));
-
   // The stack is read as text, not as a group of images.
   //
   // An uploaded avatar reaches the accessibility tree as an `img` with the
@@ -119,29 +115,19 @@ export function EntityHeaderPeople({
               avatarSize={24}
               maxVisibleAvatars={maxVisibleAvatars}
               total={total}
-              getAvatarVariant={
-                getUserVariant
-                  ? user => {
-                      const avatarUser = usersById.get(user.id);
-                      return avatarUser ? getUserVariant(avatarUser) : 'default';
-                    }
-                  : undefined
-              }
-              renderTooltip={user => {
-                const avatarUser = usersById.get(user.id);
-                return (
-                  <Fragment>
-                    <Tooltip.Header>{label}</Tooltip.Header>
-                    <Tooltip.Grid>
-                      {renderTooltip && avatarUser ? (
-                        renderTooltip(avatarUser)
-                      ) : (
-                        <Tooltip.Row>{userDisplayName(user)}</Tooltip.Row>
-                      )}
-                    </Tooltip.Grid>
-                  </Fragment>
-                );
-              }}
+              getAvatarVariant={getUserVariant}
+              renderTooltip={user => (
+                <Fragment>
+                  <Tooltip.Header>{label}</Tooltip.Header>
+                  <Tooltip.Grid>
+                    {renderTooltip ? (
+                      renderTooltip(user)
+                    ) : (
+                      <Tooltip.Row>{userDisplayName(user)}</Tooltip.Row>
+                    )}
+                  </Tooltip.Grid>
+                </Fragment>
+              )}
             />
           </Flex>
         </Fragment>

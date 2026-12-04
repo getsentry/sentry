@@ -25,6 +25,8 @@ import {EntityHeader} from '@sentry/scraps/entityHeader';
 import {ContainerQueryContext} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import type {AvatarUser} from 'sentry/types/user';
+
 describe('EntityHeader', () => {
   describe('title', () => {
     it('renders the title as an h2, leaving the h1 to the TopBar', () => {
@@ -1120,6 +1122,31 @@ describe('EntityHeader', () => {
 
       expect(getUserVariant).toHaveBeenCalledWith(users[0]);
       expect(getUserVariant).toHaveBeenCalledWith(users[1]);
+    });
+
+    it('hands the callbacks the very user objects it was given', () => {
+      const users = [
+        UserFixture({id: '1', name: 'Alice'}),
+        UserFixture({id: '2', name: 'Bob'}),
+      ];
+      const getUserVariant = jest.fn((_user: AvatarUser) => 'default' as const);
+      const renderTooltip = jest.fn((_user: AvatarUser) => (
+        <Tooltip.Row>Row</Tooltip.Row>
+      ));
+
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{users, label: 'Viewed by', getUserVariant, renderTooltip}}
+        />
+      );
+
+      for (const mock of [getUserVariant, renderTooltip]) {
+        const received = mock.mock.calls.map(([user]) => user);
+        expect(received).toHaveLength(2);
+        expect(received.find(user => user.id === '1')).toBe(users[0]);
+        expect(received.find(user => user.id === '2')).toBe(users[1]);
+      }
     });
 
     it('keeps the label header above a custom tooltip', async () => {

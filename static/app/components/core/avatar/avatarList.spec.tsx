@@ -187,6 +187,32 @@ describe('AvatarList', () => {
     }
   });
 
+  it('hands the callbacks the very user objects it was given', () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+    ];
+    const getAvatarVariant = jest.fn(
+      (_user: (typeof users)[number]) => 'default' as const
+    );
+    const renderTooltip = jest.fn((_user: (typeof users)[number]) => 'tooltip');
+
+    render(
+      <AvatarList
+        users={users}
+        getAvatarVariant={getAvatarVariant}
+        renderTooltip={renderTooltip}
+      />
+    );
+
+    for (const mock of [getAvatarVariant, renderTooltip]) {
+      const received = mock.mock.calls.map(([u]) => u);
+      expect(received).toHaveLength(2);
+      expect(received.find(u => u.id === '1')).toBe(users[0]);
+      expect(received.find(u => u.id === '2')).toBe(users[1]);
+    }
+  });
+
   it('describes the collapsed avatars in the overflow tooltip', async () => {
     const users = [
       {...user, id: '1', name: 'AB'},

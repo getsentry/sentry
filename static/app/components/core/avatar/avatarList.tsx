@@ -14,7 +14,7 @@ import {UserAvatar, type UserAvatarProps} from './userAvatar';
 
 export type AvatarVariant = 'default' | 'muted';
 
-type Props = {
+type Props<U extends Actor | AvatarUser> = {
   avatarSize?: number;
   className?: string;
   /**
@@ -24,9 +24,9 @@ type Props = {
    *
    * @default every user is 'default'
    */
-  getAvatarVariant?: (user: Actor | AvatarUser) => AvatarVariant;
+  getAvatarVariant?: (user: U) => AvatarVariant;
   maxVisibleAvatars?: number;
-  renderTooltip?: UserAvatarProps['renderTooltip'];
+  renderTooltip?: (user: U) => React.ReactNode;
   teams?: Team[];
   tooltipOptions?: UserAvatarProps['tooltipOptions'];
   /**
@@ -36,7 +36,7 @@ type Props = {
    */
   total?: number;
   typeAvatars?: string;
-  users?: Array<Actor | AvatarUser>;
+  users?: U[];
 };
 
 export function CollapsedAvatars({
@@ -54,7 +54,7 @@ export function CollapsedAvatars({
   );
 }
 
-export function AvatarList({
+export function AvatarList<U extends Actor | AvatarUser = Actor | AvatarUser>({
   avatarSize = 28,
   maxVisibleAvatars = 5,
   typeAvatars = 'users',
@@ -65,7 +65,7 @@ export function AvatarList({
   total,
   renderTooltip,
   getAvatarVariant,
-}: Props) {
+}: Props<U>) {
   const {t} = useTranslation();
   const numTeams = teams.length;
   const numVisibleTeams = maxVisibleAvatars - numTeams > 0 ? numTeams : maxVisibleAvatars;
@@ -110,7 +110,7 @@ export function AvatarList({
           user={user}
           size={avatarSize}
           tooltipOptions={resolvedTooltipOptions}
-          renderTooltip={renderTooltip}
+          renderTooltip={renderTooltip ? () => renderTooltip(user) : undefined}
           variant={getAvatarVariant?.(user) ?? 'default'}
           hasTooltip
         />
