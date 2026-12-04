@@ -921,8 +921,10 @@ class TestDenseWorkerCheckpoint(TestCase):
             for dim in range(MAX_SLICES)
             for metric in signal.metrics
         ]
-        # A full, non-repeating slice cohort at all project slots, shorter than warmup.
-        warm_minutes = 128
+        # A full, non-repeating slice cohort at all project slots, shorter than warmup and
+        # past the baseline's minimum points. Evaluation cost grows with the square of the
+        # depth; full history depth has its own round-trip test.
+        warm_minutes = 32
         first_end = _at(warm_minutes)
         second_end = _at(warm_minutes + 1)
 
