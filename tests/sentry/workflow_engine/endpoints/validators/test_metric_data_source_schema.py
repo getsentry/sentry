@@ -79,6 +79,8 @@ def test_errors_aggregates_pass_column_support_check(aggregate: str) -> None:
             "Spans",
         ),
         (_data_source("events_analytics_platform", ["trace_item_log"], "count(message)"), "Logs"),
+        (_data_source("events_analytics_platform", ["trace_item_log"], "eps()"), "Logs"),
+        (_data_source("events_analytics_platform", ["trace_item_log"], "epm()"), "Logs"),
         (
             _data_source(
                 "events_analytics_platform",

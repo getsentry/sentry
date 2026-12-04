@@ -1,8 +1,10 @@
 import pytest
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import Expression
+from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
     ExtrapolationMode as ProtoExtrapolationMode,
 )
+from sentry_protos.snuba.v1.trace_item_attribute_pb2 import Function as ProtoFunction
 from snuba_sdk import And, Column, Condition, Entity, Function, Join, Op, Relationship
 
 from sentry.exceptions import InvalidQuerySubscription, UnsupportedQuerySubscription
@@ -20,7 +22,7 @@ from sentry.snuba.entity_subscription import (
     get_entity_subscription,
 )
 from sentry.snuba.metrics.naming_layer.mri import SessionMRI
-from sentry.snuba.models import ExtrapolationMode, SnubaQuery
+from sentry.snuba.models import ExtrapolationMode, SnubaQuery, SnubaQueryEventType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.skips import requires_snuba
 
@@ -486,3 +488,26 @@ class EntitySubscriptionTestCase(TestCase):
             expression.formula.right.aggregation.extrapolation_mode
             == ProtoExtrapolationMode.EXTRAPOLATION_MODE_SAMPLE_WEIGHTED
         )
+
+    def test_get_entity_subscription_for_eap_logs_eps(self) -> None:
+        entity_subscription = get_entity_subscription(
+            query_type=SnubaQuery.Type.PERFORMANCE,
+            dataset=Dataset.EventsAnalyticsPlatform,
+            aggregate="eps()",
+            time_window=600,
+            extra_fields={
+                "org_id": self.organization.id,
+                "event_types": [SnubaQueryEventType.EventType.TRACE_ITEM_LOG],
+            },
+        )
+
+        rpc_timeseries_request = entity_subscription.build_rpc_request("", [self.project.id], None)
+
+        assert rpc_timeseries_request.meta.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_LOG
+        assert rpc_timeseries_request.granularity_secs == 600
+        assert len(rpc_timeseries_request.expressions) == 1
+        expression = rpc_timeseries_request.expressions[0]
+        assert expression.label == "eps()"
+        assert expression.formula.op == Expression.BinaryFormula.OP_DIVIDE
+        assert expression.formula.left.aggregation.aggregate == ProtoFunction.FUNCTION_COUNT
+        assert expression.formula.right.literal.val_double == 600
