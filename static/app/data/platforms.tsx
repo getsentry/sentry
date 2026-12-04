@@ -798,6 +798,13 @@ export const platforms: PlatformIntegration[] = [
     link: 'https://docs.sentry.io/platforms/rust/',
   },
   {
+    id: 'rust-axum',
+    name: 'axum',
+    type: 'framework',
+    language: 'rust',
+    link: 'https://docs.sentry.io/platforms/rust/guides/axum/',
+  },
+  {
     id: 'unity',
     name: 'Unity',
     type: 'framework',
