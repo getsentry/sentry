@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
+# The Seer workflow an anomaly starts.
+ANOMALY_INVESTIGATION_WORKFLOW = "anomaly_verification_then_full"
 
 
 @detector_outcome_registry.add(DetectorOutcome.SEER_INVESTIGATION)
@@ -55,7 +57,7 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             detector_id=detector.id,
             detector_type=detector.type,
             service_account_id=service_account_id,
-            investigation_workflow="anomaly_verification_then_full",
+            investigation_workflow=ANOMALY_INVESTIGATION_WORKFLOW,
             source=_investigation_source(detector.id, investigation.decision),
             occurrence_id=investigation.id,
         )
