@@ -1,4 +1,4 @@
-import {useRef, type PointerEvent, type ReactNode} from 'react';
+import {useEffect, useRef, type PointerEvent, type ReactNode} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {
   DismissButton,
@@ -12,7 +12,6 @@ import {AnimatePresence, motion, useDragControls, useIsPresent} from 'framer-mot
 
 import {Backdrop} from '@sentry/scraps/backdrop';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';
-import {useStableMergeRef} from '@sentry/scraps/useStableMergeRef';
 
 export type BottomSheetProps = {
   children: ReactNode;
@@ -70,8 +69,10 @@ export function BottomSheetPanel({
 }
 
 // Focus the dialog, not its first input, so phones don't open the keyboard.
-// Refs attach before useModalOverlay makes the page inert, which drops focus to
-// the body. focusSafely defers keyboard (virtual) clicks past that point.
+// Call it from an effect: Overlay's FocusScope registers in a layout effect,
+// and a parent FocusScope, like a blocking drawer's, pulls focus back until
+// then. Don't use focusSafely: it defers keyboard (virtual) clicks until after
+// useModalOverlay makes the page inert, which drops focus to the body.
 function focusSheet(sheet: HTMLDivElement | null) {
   if (sheet && !sheet.contains(sheet.ownerDocument.activeElement)) {
     focusWithoutScrolling(sheet);
@@ -113,7 +114,6 @@ function SheetOverlay(props: SheetContentProps) {
 
 function SheetContent({children, state, ...label}: SheetContentProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const mergeRef = useStableMergeRef(focusSheet);
   const theme = useTheme();
   const {height} = useViewportSize();
   const isPresent = useIsPresent();
@@ -124,6 +124,8 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
     state,
     ref
   );
+
+  useEffect(() => focusSheet(ref.current), []);
 
   return (
     // The underlay wraps the sheet so useModalOverlay does not make it inert.
@@ -144,7 +146,7 @@ function SheetContent({children, state, ...label}: SheetContentProps) {
       <MotionSheet
         {...label}
         modalProps={modalProps}
-        ref={mergeRef(ref)}
+        ref={ref}
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
