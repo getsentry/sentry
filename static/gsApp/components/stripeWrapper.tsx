@@ -6,7 +6,7 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
-import {useStripeInstance} from 'getsentry/hooks/useStripeInstance';
+import {useStripeInstance, useStripePublishKey} from 'getsentry/hooks/useStripeInstance';
 
 export function StripeWrapper({
   paymentElementMode,
@@ -18,6 +18,7 @@ export function StripeWrapper({
   paymentElementMode?: 'setup' | 'payment';
 }) {
   const stripe = useStripeInstance();
+  const publishKey = useStripePublishKey();
   const theme = useResolvedTheme();
   const prefersDarkMode = useStore(ConfigStore, state => state.theme) === 'dark';
 
@@ -35,6 +36,8 @@ export function StripeWrapper({
 
   return (
     <Elements
+      // Elements can't switch Stripe instances, so a new account remounts it.
+      key={publishKey}
       stripe={stripe}
       options={{
         currency: 'usd',

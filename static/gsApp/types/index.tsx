@@ -379,6 +379,11 @@ export type Subscription = {
     eventsPrev30d: number;
   };
   stripeCustomerID?: string;
+  /**
+   * Stripe.js key of the Stripe account a billing platform organization is
+   * billed through. Unset means the key in the client config.
+   */
+  stripePublishKey?: string;
 };
 
 export type Feature = {description: string; name: string};
