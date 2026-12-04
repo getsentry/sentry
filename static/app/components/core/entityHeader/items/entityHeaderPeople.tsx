@@ -64,6 +64,14 @@ export interface EntityHeaderPeopleProps {
    */
   renderTooltip?: (user: AvatarUser) => React.ReactNode;
   /**
+   * Passed straight through to each avatar's tooltip: its position, delay,
+   * `maxWidth` and so on. A richer `renderTooltip` may need a wider
+   * `maxWidth`, for example.
+   *
+   * @default {position: 'top'}
+   */
+  tooltipOptions?: React.ComponentProps<typeof AvatarList>['tooltipOptions'];
+  /**
    * How many people there are in all, when `users` is only the first page.
    * The overflow chip counts the rest, and screen readers hear "and N others".
    *
@@ -78,6 +86,7 @@ export function EntityHeaderPeople({
   label,
   maxVisibleAvatars = 5,
   renderTooltip,
+  tooltipOptions,
   total,
   users,
 }: EntityHeaderPeopleProps) {
@@ -122,6 +131,7 @@ export function EntityHeaderPeople({
               avatarSize={24}
               maxVisibleAvatars={maxVisibleAvatars}
               totalUsers={total}
+              tooltipOptions={tooltipOptions}
               getAvatarVariant={
                 getUserStatus
                   ? (user): AvatarVariant => getUserStatus(user)?.variant ?? 'default'

@@ -1224,6 +1224,22 @@ describe('EntityHeader', () => {
       expect(screen.queryByText('viewed 2 hours ago')).not.toBeInTheDocument();
     });
 
+    it('passes tooltip options through to the people tooltips', () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            tooltipOptions: {forceVisible: true},
+          }}
+        />
+      );
+
+      // Shown without a hover, so the option reached the avatar's tooltip.
+      expect(screen.getByText('Alice (alice@example.com)')).toBeInTheDocument();
+    });
+
     it('replaces the whole tooltip, label header included, with a custom one', async () => {
       render(
         <EntityHeader
