@@ -7,6 +7,7 @@ from uuid import UUID
 from django.db.models import F
 from django.db.models.functions import Now
 from django.utils import timezone
+from taskbroker_client.state import current_task
 
 from sentry import eventstream
 from sentry.issues.action_log import ActionSource, action_context_scope
@@ -34,7 +35,9 @@ from sentry.tasks.unmerge import (
     unlock_hashes,
 )
 from sentry.taskworker.namespaces import issues_merge_tasks
+from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.unmerge import PrimaryHashUnmergeReplacement
+from sentry.utils import metrics
 from sentry.utils.query import TaskBulkQueryState
 from sentry.utils.snuba import raw_query
 
@@ -42,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 LEASE = timedelta(minutes=10)
 MAX_EVENTS = 100
+_TASK_KEY = "run_unmerge_operation"
 
 
 class UnmergeHashesUnavailable(Exception):
@@ -103,6 +107,11 @@ def read_batch(
 def run_unmerge_operation(
     project_id: int, operation_id: int, worker_token: str | None = None
 ) -> None:
+    task = current_task()
+    if task and already_spawned(_TASK_KEY, task.id):
+        metrics.incr("taskworker.selfchain.duplicate_skipped", tags={"task": _TASK_KEY})
+        return
+
     operation = IssueUnmergeOperation.objects.get_or_none(
         project_id=project_id,
         id=operation_id,
@@ -139,6 +148,8 @@ def run_unmerge_operation(
             return
     if more:
         run_unmerge_operation.delay(project_id, operation_id, str(token))
+        if task:
+            mark_spawned(_TASK_KEY, task.id)
 
 
 def release_unmerge_claim(
