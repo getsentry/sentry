@@ -1,5 +1,4 @@
 import logging
-from uuid import UUID
 
 from django.db import router, transaction
 from django.utils import timezone
@@ -16,8 +15,8 @@ from sentry.taskworker.namespaces import seer_tasks
 
 logger = logging.getLogger(__name__)
 
-REPORT_READY_NODE = "notebook/metadata"
-HYPOTHESIS_KEY_PREFIX = "hypothesis-"
+# The alert goes out once the hypotheses are judged, then gets the summary when the report is ready.
+ANNOUNCE_NODES = ("judge", "notebook/metadata")
 
 
 def enqueue_workflow_run_events(run_id: int) -> None:
@@ -27,29 +26,17 @@ def enqueue_workflow_run_events(run_id: int) -> None:
         logger.exception("investigations.workflow_events.enqueue_failed", extra={"run_id": run_id})
 
 
-def _is_report_ready(event: WorkflowRunEvent) -> bool:
+def _is_announce_event(event: WorkflowRunEvent) -> bool:
     return (
         event.kind == WorkflowRunEvent.Kind.NODE_STATUS_CHANGED
-        and event.payload.get("node_id") == REPORT_READY_NODE
+        and event.payload.get("node_id") in ANNOUNCE_NODES
         and event.payload.get("status") == "succeeded"
     )
 
 
-def _has_supported_primary_hypothesis(run_id: int) -> bool:
-    outputs = WorkflowNodeRun.objects.filter(
-        run_id=run_id, checkpoint__node_id=REPORT_READY_NODE
-    ).values_list("checkpoint__state__output", flat=True)[:1]
-    metadata = next(iter(outputs), None)
-    key = (metadata or {}).get("primaryHypothesisKey")
-    if not isinstance(key, str) or not key.startswith(HYPOTHESIS_KEY_PREFIX):
-        return False
-    try:
-        judgment_id = UUID(key.removeprefix(HYPOTHESIS_KEY_PREFIX))
-    except ValueError:
-        return False
+def _has_supported_hypothesis(run_id: int) -> bool:
     return WorkflowNodeRun.objects.filter(
         run_id=run_id,
-        uuid=judgment_id,
         checkpoint__state__output_schema="HypothesisJudgmentArtifact",
         checkpoint__state__output__verdict="supported",
     ).exists()
@@ -71,18 +58,16 @@ def handle_workflow_run_events(run_id: int) -> None:
         WorkflowRunEvent.objects.filter(id__in=[event.id for event in events]).update(
             handled_at=timezone.now()
         )
-    if any(_is_report_ready(event) for event in events) and _has_supported_primary_hypothesis(
-        run_id
-    ):
-        announce_workflow_report.delay(run_id)
+    if any(_is_announce_event(event) for event in events) and _has_supported_hypothesis(run_id):
+        announce_workflow_run.delay(run_id)
 
 
 @instrumented_task(
-    name="sentry.investigations.tasks.announce_workflow_report",
+    name="sentry.investigations.tasks.announce_workflow_run",
     namespace=seer_tasks,
     at_most_once=True,
 )
-def announce_workflow_report(run_id: int) -> None:
+def announce_workflow_run(run_id: int) -> None:
     try:
         run = WorkflowRun.objects.select_related("organization").get(id=run_id)
     except WorkflowRun.DoesNotExist:
@@ -107,7 +92,7 @@ def announce_workflow_report(run_id: int) -> None:
     )
     if not integrations:
         logger.info(
-            "investigations.workflow_report.no_slack_integration",
+            "investigations.workflow_announce.no_slack_integration",
             extra={"run_id": run_id, "organization_id": organization.id},
         )
         return

@@ -491,22 +491,21 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         from sentry.integrations.slack.utils.escape import escape_slack_text
 
         text = escape_slack_text(data.headline)
-        return SlackRenderable(
-            blocks=[
-                cls._render_section(text),
-                cls._render_section(escape_slack_text(data.summary)),
-                ActionsBlock(
-                    elements=[
-                        ButtonElement(
-                            text="View investigation",
-                            url=link_decorator.decorate_url(data.investigation_url),
-                            value="link_clicked",
-                        )
-                    ]
-                ),
-            ],
-            text=text,
+        blocks: list[Block] = [cls._render_section(text)]
+        if data.summary:
+            blocks.append(cls._render_section(escape_slack_text(data.summary)))
+        blocks.append(
+            ActionsBlock(
+                elements=[
+                    ButtonElement(
+                        text="View investigation",
+                        url=link_decorator.decorate_url(data.investigation_url),
+                        value="link_clicked",
+                    )
+                ]
+            )
         )
+        return SlackRenderable(blocks=blocks, text=text)
 
     @classmethod
     def _render_agent_response(

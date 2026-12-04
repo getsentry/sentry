@@ -89,6 +89,7 @@ class SlackInvestigationThreadState(TypedDict, total=False):
     last_sent_state: str | None
     final_sent: bool
     announced_run_id: str
+    summary_sent: bool
 
 
 class SlackInvestigationEntrypoint(
@@ -492,7 +493,7 @@ class SlackInvestigationEntrypoint(
 def announce_investigation(
     *, investigation: Notebook, workflow_run_id: str, integration_id: int, channel_id: str
 ) -> None:
-    """Posts the investigation's alert in a Slack channel, once per workflow run."""
+    """Posts the investigation's alert in a Slack channel once per workflow run, then edits it to add the summary."""
     investigation_id = investigation.id
     organization_id = investigation.organization_id
     with SlackEntrypointEventLifecycleMetric(
@@ -535,10 +536,12 @@ def _announce_once(
 ) -> None:
     investigation_id = investigation.id
     organization_id = investigation.organization_id
-    if _is_announced(investigation_id=investigation_id, workflow_run_id=workflow_run_id):
-        return
-    if not investigation.summary:
-        lifecycle.record_halt(halt_reason="summary_missing")
+    thread = _get_announcement_thread(
+        investigation_id=investigation_id, workflow_run_id=workflow_run_id
+    )
+    if thread is not None and (
+        thread.provider_data.get("summary_sent") or not investigation.summary
+    ):
         return
     install = _get_install(integration_id=integration_id, organization_id=organization_id)
     if install is None:
@@ -552,7 +555,7 @@ def _announce_once(
     data = SeerInvestigationAnnouncement(
         organization_id=organization_id,
         headline=investigation.title,
-        summary=investigation.summary,
+        summary=investigation.summary or None,
         investigation_url=investigation.get_absolute_url(),
     )
     renderable, links = NotificationService.render_template(
@@ -560,6 +563,22 @@ def _announce_once(
         template=SeerInvestigationAnnouncementTemplate(),
         provider=provider_registry.get(NotificationProviderKey.SLACK),
     )
+    state = SlackInvestigationThreadState(
+        announced_run_id=workflow_run_id, summary_sent=bool(data.summary)
+    )
+    if thread is not None:
+        try:
+            install.update_message(
+                channel_id=thread.target_id,
+                message_ts=thread.thread_identifier,
+                renderable=renderable,
+            )
+        except (IntegrationError, IntegrationConfigurationError) as e:
+            lifecycle.record_halt(halt_reason=e)
+            return
+        _record_sent(data=data, links=links, provider=provider_key)
+        thread.update(provider_data={**thread.provider_data, **state})
+        return
     try:
         response = install.send_notification(
             target=IntegrationNotificationTarget(
@@ -579,21 +598,26 @@ def _announce_once(
         lifecycle.record_halt(halt_reason="announcement_not_sent")
         return
     _record_sent(data=data, links=links, provider=provider_key)
-    thread = _get_investigation_thread(
+    _get_investigation_thread(
         investigation_id=investigation_id,
         integration_id=integration_id,
         channel_id=channel_id,
         thread_ts=message_ts,
-    )
-    thread.update(provider_data=SlackInvestigationThreadState(announced_run_id=workflow_run_id))
+    ).update(provider_data=state)
 
 
-def _is_announced(*, investigation_id: int, workflow_run_id: str) -> bool:
-    return any(
-        thread.provider_data.get("announced_run_id") == workflow_run_id
-        for thread in ThreadingService.get_threads_for_object(
-            object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation_id
-        )
+def _get_announcement_thread(
+    *, investigation_id: int, workflow_run_id: str
+) -> NotificationThread | None:
+    return next(
+        (
+            thread
+            for thread in ThreadingService.get_threads_for_object(
+                object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation_id
+            )
+            if thread.provider_data.get("announced_run_id") == workflow_run_id
+        ),
+        None,
     )
 
 

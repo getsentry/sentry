@@ -27,6 +27,9 @@ class AnnounceInvestigationTest(TestCase):
         self.mock_post_message = self.enterContext(
             mock_slack_response("chat_postMessage", body={"ok": True, "ts": ANNOUNCEMENT_TS})
         )
+        self.mock_update_message = self.enterContext(
+            mock_slack_response("chat_update", body={"ok": True, "ts": ANNOUNCEMENT_TS})
+        )
         self.enterContext(self.feature("organizations:investigations-first-class-slack"))
 
     def create_slack_install(self, provider: str) -> Any:
@@ -71,6 +74,26 @@ class AnnounceInvestigationTest(TestCase):
         self.announce()
 
         assert len(self.posts()) == 1
+
+    def test_alert_without_a_summary_is_edited_once_the_summary_arrives(self) -> None:
+        self.investigation.update(summary="")
+        self.announce()
+
+        ((_headline, _actions),) = [message["blocks"] for message in self.posts()]
+        self.mock_update_message.assert_not_called()
+
+        self.investigation.update(summary="A slow query blocked checkout")
+        self.announce()
+        self.announce()
+
+        assert len(self.posts()) == 1
+        (call,) = self.mock_update_message.call_args_list
+        assert call.kwargs["channel"] == CHANNEL_ID
+        assert call.kwargs["ts"] == ANNOUNCEMENT_TS
+        _headline, summary, _actions = call.kwargs["blocks"]
+        assert summary.text.text == "A slow query blocked checkout"
+        thread = NotificationThread.objects.get(object_id=self.investigation.id)
+        assert thread.provider_data["summary_sent"] is True
 
     def test_failed_alert_can_be_sent_again(self) -> None:
         self.mock_post_message.side_effect = IntegrationError("ratelimited")
