@@ -329,6 +329,20 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         assert response.status_code == 403, response.content
 
     @with_feature("organizations:event-attachments")
+    def test_read_only_bundle_token_can_access(self) -> None:
+        token = self.create_member_token(["bundle:read_only"])
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 200, response.content
+        close_streaming_response(response)
+
+    @with_feature("organizations:event-attachments")
+    def test_read_only_bundle_token_cannot_access_for_owner_role(self) -> None:
+        self.organization.update_option("sentry:attachments_role", "owner")
+        token = self.create_member_token(["bundle:read_only"])
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 403, response.content
+
+    @with_feature("organizations:event-attachments")
     def test_member_cannot_delete(self) -> None:
         self.assert_member_cannot_access(self.path, method="DELETE")
 

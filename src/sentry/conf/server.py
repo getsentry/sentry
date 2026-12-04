@@ -2198,6 +2198,7 @@ SENTRY_SCOPE_BUNDLES: dict[str, frozenset[str]] = {
     "bundle:read_only": frozenset(
         [
             "alerts:read",
+            "attachment:read",
             "dashboard:read",
             "replay:read",
             "saved_query:read",
