@@ -10,7 +10,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import workflow_engine_tasks
 from sentry.utils import metrics
-from sentry.viewer_context import ActorId, ActorType
+from sentry.viewer_context import viewer_context_scope
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorId
 
@@ -22,7 +22,7 @@ class SkipReason(StrEnum):
     DETECTOR_MISSING = "detector_missing"
     PROJECT_INACTIVE = "project_inactive"
     CREATOR_REJECTED = "creator_rejected"
-    ALREADY_INVESTIGATING = "already_investigating"
+    REJECTED = "rejected"
 
 
 def record_investigation_started(detector_type: str) -> None:
@@ -52,8 +52,8 @@ def create_detector_investigation(
     detector_id: DetectorId,
     detector_type: str,
     service_account_id: int,
-    title: str,
-    source: dict[str, Any],
+    workflow: str,
+    workflow_input: dict[str, Any],
     occurrence_id: str,
 ) -> None:
     """
@@ -65,11 +65,9 @@ def create_detector_investigation(
 
     A rejected service account can't succeed on retry and is skipped.
     """
-    from sentry.investigations.services import create_agentic_detector_investigation
-    from sentry.notebooks.services.notebooks import (
-        MAX_NOTEBOOK_TITLE_LENGTH,
-        NotebookValidationError,
-    )
+    from sentry.investigations.services.actor_access import resolve_investigation_service_account
+    from sentry.investigations.services.workflow_client import forward_workflow_request
+    from sentry.notebooks.services.notebooks import NotebookValidationError
 
     detector = Detector.objects.select_related("project__organization").get_or_none(
         id=detector_id, project__isnull=False
@@ -84,16 +82,11 @@ def create_detector_investigation(
         return
 
     try:
-        _, created = create_agentic_detector_investigation(
+        viewer = resolve_investigation_service_account(
             organization=project.organization,
-            creator=ActorId(ActorType.SERVICE_ACCOUNT, service_account_id),
-            title=title[:MAX_NOTEBOOK_TITLE_LENGTH],
-            source=source,
-            detector_id=detector.id,
-            occurrence_id=occurrence_id,
+            account_id=service_account_id,
             project_ids=[project.id],
         )
-
     except (PermissionDenied, NotebookValidationError) as error:
         # An expected configuration state, not a bug: the account was disabled, lost its
         # investigation scope, or can't reach the project.
@@ -108,8 +101,25 @@ def create_detector_investigation(
         record_investigation_skipped(detector_type, SkipReason.CREATOR_REJECTED)
         return
 
-    if not created:
-        record_investigation_skipped(detector_type, SkipReason.ALREADY_INVESTIGATING)
+    with viewer_context_scope(viewer):
+        response = forward_workflow_request(
+            "POST",
+            "/runs",
+            operation="runs",
+            data={"workflow": workflow, "requestId": occurrence_id, "input": workflow_input},
+        )
+    if response.status_code >= 500 or response.status_code in (408, 429):
+        raise RuntimeError(f"Seer returned {response.status_code}")
+    if response.status_code >= 400:
+        logger.warning(
+            "workflow_engine.seer_investigation.rejected",
+            extra={
+                "detector_id": detector.id,
+                "status": response.status_code,
+                "detail": str(response.data)[:1000],
+            },
+        )
+        record_investigation_skipped(detector_type, SkipReason.REJECTED)
         return
 
     record_investigation_started(detector_type)

@@ -596,7 +596,7 @@ class TestAnomalySchedule(TestCase):
         assert isinstance(investigation, DetectorInvestigation)
         assert handle.call_args.args[0].project_id == self.project.id
         assert evaluation.priority == DetectorPriorityLevel.HIGH
-        assert investigation.detection_time == START
+        assert investigation.decision.timestamp == START
         state = self.stored_state()
         assert state.next_minute == END
         stored = codec.decode(state.checkpoint)
@@ -606,13 +606,14 @@ class TestAnomalySchedule(TestCase):
     @freeze_time(NOW)
     def test_replay_after_failed_commit_publishes_once(self) -> None:
         self.make_detector(self.project)
+        original_decision = decision(self.project.id)
         with (
             self.feature(FEATURES),
             patch.object(schedule, "collect", return_value=[]),
             patch.object(schedule, "load_shapes", side_effect=covering_shapes),
             patch.object(schedule, "collect_new_failure_modes", return_value=[]),
             patch.object(
-                schedule, "advance_org", return_value=([decision(self.project.id)], CHECKPOINT)
+                schedule, "advance_org", return_value=([original_decision], CHECKPOINT)
             ) as advance,
             outcome() as handle,
         ):
@@ -630,7 +631,7 @@ class TestAnomalySchedule(TestCase):
         [investigation] = results(handle)
         assert isinstance(investigation, DetectorInvestigation)
         assert handle.call_args.args[0].project_id == self.project.id
-        assert investigation.detection_time == START
+        assert investigation.decision == original_decision
         state = self.stored_state()
         assert state.next_minute == END
         assert state.checkpoint == BLOB

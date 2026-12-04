@@ -125,13 +125,13 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
             self.state_manager.enqueue_state_update(group_key, is_open, priority)
             if is_open:
                 assert group_key is not None, "extract_value always groups by anomaly key"
-                decision = packet.decisions[AnomalyKey(group_key)]
                 evaluations[group_key] = DetectorEvaluation.create_issue(
                     group_key, priority
                 ).with_result(
-                    # The platform's occurrence id for this open: replaying the minute
-                    # yields the same id, so it can't start a second investigation.
-                    _investigation(decision, self.get_occurrence_id(group_key, str(minute)))
+                    DetectorInvestigation(
+                        id=self.get_occurrence_id(group_key, str(minute)),
+                        decision=packet.decisions[AnomalyKey(group_key)],
+                    )
                 )
 
         self.state_manager.commit_state_updates()
@@ -142,29 +142,6 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         self, evaluation: DetectorEvaluation, data_packet: DataPacket[MinuteDecisions]
     ) -> tuple[DetectorOccurrence, EventData]:
         raise NotImplementedError("Anomalies start investigations and never create occurrences")
-
-
-def _investigation(decision: AnomalyDecision, investigation_id: str) -> DetectorInvestigation:
-    evidence = decision.evidence
-    display: list[tuple[str, object]] = [
-        ("Signal", evidence["signal"]),
-        ("Change", evidence["change_type"]),
-        ("Urgency", decision.urgency),
-        ("Started", evidence["started_at"]),
-    ]
-    if "actual" in evidence:
-        display.append(("Observed", evidence["actual"]))
-    if "expected" in evidence:
-        display.append(("Expected", evidence["expected"]))
-    return DetectorInvestigation(
-        id=investigation_id,
-        title=decision.title,
-        subtitle="Anomaly detected",
-        detection_time=decision.timestamp,
-        environment=decision.env or None,
-        evidence_display=[(name, str(value)) for name, value in display],
-        evidence_data=evidence,
-    )
 
 
 @detector_settings_registry.register(DetectorType.ANOMALY_DETECTION)

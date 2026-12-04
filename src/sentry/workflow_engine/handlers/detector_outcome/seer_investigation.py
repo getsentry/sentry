@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from typing import Any
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 
-from sentry.notebooks.models import NotebookSourceType
+from sentry.anomaly_detection.contracts import ChangeType
+from sentry.anomaly_detection.inputs.query import utc
 from sentry.workflow_engine.handlers.detector_outcome.base import DetectorOutcomeHandler
 from sentry.workflow_engine.handlers.detector_outcome.supported_outcomes import (
     DetectorOutcome,
@@ -16,6 +18,9 @@ from sentry.workflow_engine.tasks.seer_investigation import (
     record_investigation_skipped,
 )
 from sentry.workflow_engine.types import DetectorInvestigation
+
+if TYPE_CHECKING:
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
@@ -51,28 +56,44 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             detector_id=detector.id,
             detector_type=detector.type,
             service_account_id=service_account_id,
-            title=investigation.title,
-            source=_investigation_source(detector, evaluation, investigation),
+            workflow="anomaly_verification_then_full",
+            workflow_input=_investigation_source(detector.id, investigation.decision),
             occurrence_id=investigation.id,
         )
 
 
-def _investigation_source(
-    detector: Detector, evaluation: DetectorEvaluation, investigation: DetectorInvestigation
-) -> dict[str, Any]:
-    detected = f"Detected at {investigation.detection_time.isoformat()}"
-    if investigation.environment:
-        detected += f" in the {investigation.environment} environment"
-    lines = [investigation.title, investigation.subtitle, f"{detected}."]
-    lines.extend(f"{name}: {value}" for name, value in investigation.evidence_display)
-    lines.append("Decide whether this needs action and, if it does, find the cause.")
+def _investigation_source(detector_id: int, decision: AnomalyDecision) -> dict[str, Any]:
+    evidence = decision.evidence
+    detected = utc(decision.timestamp)
+    started = utc(evidence["started_at"])
     return {
-        "type": NotebookSourceType.MANUAL,
-        "prompt": "\n".join(line for line in lines if line),
+        "detectorId": detector_id,
+        "projectIds": [decision.project_id],
+        "monitor": {
+            "id": detector_id,
+            "name": decision.title,
+            "detectionType": "anomaly",
+            "direction": "below"
+            if evidence["change_type"] in (ChangeType.DROP, ChangeType.SILENCE)
+            else "above",
+            "environment": decision.env or None,
+        },
+        "queryWindows": {
+            "incident": {
+                "start": started.isoformat(),
+                "end": (detected + timedelta(minutes=1)).isoformat(),
+            },
+            "baseline": {
+                "start": (started - timedelta(hours=1)).isoformat(),
+                "end": started.isoformat(),
+            },
+        },
         "seed": {
-            "detectorId": detector.id,
-            "detectorType": detector.type,
-            "groupKey": evaluation.data["group_key"],
-            "evidence": investigation.evidence_data,
+            "anomalyDetectionV2": True,
+            "groupKey": decision.group_key,
+            "urgency": decision.urgency,
+            "detectedAt": detected.isoformat(),
+            # Seer's "other" variant represents a trigger without a runnable series.
+            "evidence": {**evidence, "detector_signal": evidence["signal"], "signal": "other"},
         },
     }
