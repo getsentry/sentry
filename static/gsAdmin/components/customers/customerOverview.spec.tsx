@@ -1,6 +1,7 @@
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import {OrganizationManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
 import {MetricHistoryFixture} from 'getsentry-test/fixtures/metricHistory';
 import {SeerReservedBudgetFixture} from 'getsentry-test/fixtures/reservedBudget';
 import {
@@ -32,15 +33,7 @@ describe('CustomerOverview', () => {
     const subscription = SubscriptionFixture({organization});
     MockApiClient.addMockResponse({
       url: `/_admin/customers/${organization.slug}/pauses/`,
-      body: [
-        {
-          id: '1',
-          project: null,
-          category: null,
-          dateCreated: '2026-12-01T10:00:00Z',
-          reason: 'organization_pause',
-        },
-      ],
+      body: [OrganizationManualPauseFixture()],
     });
 
     render(
