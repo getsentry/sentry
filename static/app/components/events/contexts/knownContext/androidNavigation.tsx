@@ -2,27 +2,27 @@ import {getContextKeys} from 'sentry/components/events/contexts/dataUtils';
 import {t} from 'sentry/locale';
 import type {KeyValueListData} from 'sentry/types/group';
 
-enum NavigationContextKeys {
+enum AndroidNavigationContextKeys {
   BACK_STACK = 'back_stack',
 }
 
-export interface NavigationContext {
+export interface AndroidNavigationContext {
   [key: string]: any;
   // A list of `{entry, entry_arguments}` objects. The card renders nested data, but
   // KeyValueListDataItem's value type only allows flat records.
-  [NavigationContextKeys.BACK_STACK]?: any;
+  [AndroidNavigationContextKeys.BACK_STACK]?: any;
 }
 
-export function getNavigationContextData({
+export function getAndroidNavigationContextData({
   data,
   meta,
 }: {
-  data: NavigationContext;
-  meta?: Record<keyof NavigationContext, any>;
+  data: AndroidNavigationContext;
+  meta?: Record<keyof AndroidNavigationContext, any>;
 }): KeyValueListData {
   return getContextKeys({data}).map(ctxKey => {
     switch (ctxKey) {
-      case NavigationContextKeys.BACK_STACK:
+      case AndroidNavigationContextKeys.BACK_STACK:
         return {key: ctxKey, subject: t('Back Stack'), value: data.back_stack};
       default:
         return {

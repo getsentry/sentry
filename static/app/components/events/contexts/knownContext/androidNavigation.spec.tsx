@@ -4,9 +4,12 @@ import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {ContextCard} from 'sentry/components/events/contexts/contextCard';
 
-import {getNavigationContextData, type NavigationContext} from './navigation';
+import {
+  getAndroidNavigationContextData,
+  type AndroidNavigationContext,
+} from './androidNavigation';
 
-const MOCK_NAVIGATION_CONTEXT: NavigationContext = {
+const MOCK_ANDROID_NAVIGATION_CONTEXT: AndroidNavigationContext = {
   back_stack: [{entry: '/Home'}, {entry: '/Checkout', entry_arguments: {id: '42'}}],
   // Extra data is still valid and preserved
   extra_data: 'something',
@@ -15,13 +18,15 @@ const MOCK_NAVIGATION_CONTEXT: NavigationContext = {
 
 const MOCK_REDACTION = {extra_data: {'': {rem: [['organization:0', 's', 0, 0]], len: 9}}};
 
-describe('NavigationContext', () => {
+describe('AndroidNavigationContext', () => {
   it('returns values according to the parameters', () => {
-    expect(getNavigationContextData({data: MOCK_NAVIGATION_CONTEXT})).toEqual([
+    expect(
+      getAndroidNavigationContextData({data: MOCK_ANDROID_NAVIGATION_CONTEXT})
+    ).toEqual([
       {
         key: 'back_stack',
         subject: 'Back Stack',
-        value: MOCK_NAVIGATION_CONTEXT.back_stack,
+        value: MOCK_ANDROID_NAVIGATION_CONTEXT.back_stack,
       },
       {key: 'extra_data', subject: 'extra_data', value: 'something', meta: undefined},
       {key: 'unknown_key', subject: 'unknown_key', value: 123, meta: undefined},
@@ -29,14 +34,14 @@ describe('NavigationContext', () => {
   });
 
   it('renders with meta annotations correctly', () => {
-    const event = EventFixture({_meta: {contexts: {navigation: MOCK_REDACTION}}});
+    const event = EventFixture({_meta: {contexts: {android_navigation: MOCK_REDACTION}}});
 
     render(
       <ContextCard
         event={event}
-        type="navigation"
-        alias="navigation"
-        value={{...MOCK_NAVIGATION_CONTEXT, extra_data: ''}}
+        type="android_navigation"
+        alias="android_navigation"
+        value={{...MOCK_ANDROID_NAVIGATION_CONTEXT, extra_data: ''}}
       />
     );
 
