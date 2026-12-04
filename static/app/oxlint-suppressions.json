@@ -509,9 +509,6 @@
   "components/modals/inviteMembersModal/index.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/modals/inviteMissingMembersModal/index.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/modals/issueOwnershipRuleModal.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },

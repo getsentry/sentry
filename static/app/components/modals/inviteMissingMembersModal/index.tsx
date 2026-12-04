@@ -1,18 +1,17 @@
 import {Fragment, useMemo, useState} from 'react';
-import {css, type Theme} from '@emotion/react';
-import styled from '@emotion/styled';
+import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCommit} from '@sentry/icons/commit';
 import {IconGithub} from '@sentry/icons/github';
-import {IconInfo} from '@sentry/icons/info';
 import {useMutation} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
-import {Flex, Grid} from '@sentry/scraps/layout';
+import {InfoTip} from '@sentry/scraps/info';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import type {TableColumnConfig} from '@sentry/scraps/table';
-import {Tooltip} from '@sentry/scraps/tooltip';
+import {Heading, Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import type {InviteStatus} from 'sentry/components/modals/inviteMembersModal/types';
@@ -226,11 +225,11 @@ export function InviteMissingMembersModal({
   }) => (
     <Fragment>
       <Header closeButton>
-        <h4>{t('Invite Your Dev Team')}</h4>
+        <Heading as="h4">{t('Invite Your Dev Team')}</Heading>
       </Header>
       <Body>
         {headerInfo}
-        <StyledSimpleTable columns={INVITE_COLUMNS} customSections>
+        <SimpleTable columns={INVITE_COLUMNS} customSections maxHeight="475px" scrollable>
           <SimpleTable.Head sticky>
             <SimpleTable.HeaderRow>
               <SimpleTable.HeaderCell>
@@ -242,11 +241,12 @@ export function InviteMissingMembersModal({
               </SimpleTable.HeaderCell>
               <SimpleTable.HeaderCell>{t('User Information')}</SimpleTable.HeaderCell>
               <SimpleTable.HeaderCell>
-                <Flex gap="xs">
+                <Flex gap="xs" align="center">
                   {t('Recent Commits')}
-                  <Tooltip title={t('Based on the last 30 days of commit data')}>
-                    <IconInfo size="xs" />
-                  </Tooltip>
+                  <InfoTip
+                    title={t('Based on the last 30 days of commit data')}
+                    size="xs"
+                  />
                 </Flex>
               </SimpleTable.HeaderCell>
               <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
@@ -269,18 +269,22 @@ export function InviteMissingMembersModal({
                     />
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell align="start" direction="column" justify="center">
-                    <InlineContentRow>
+                    <Flex align="center" gap="sm">
                       <IconGithub size="sm" />
                       <StyledExternalLink href={`https://github.com/${username}`}>
                         @{username}
                       </StyledExternalLink>
-                    </InlineContentRow>
-                    <MemberEmail>{member.email}</MemberEmail>
+                    </Flex>
+                    <Container maxWidth="150px">
+                      <Text as="div" size="sm" variant="muted" ellipsis>
+                        {member.email}
+                      </Text>
+                    </Container>
                   </SimpleTable.RowCell>
-                  <ContentRow>
+                  <SimpleTable.RowCell gap="sm">
                     <IconCommit size="sm" />
                     {member.commitCount}
-                  </ContentRow>
+                  </SimpleTable.RowCell>
                   <SimpleTable.RowCell>
                     <RoleSelectControl
                       aria-label={t('Role')}
@@ -316,17 +320,17 @@ export function InviteMissingMembersModal({
               );
             })}
           </SimpleTable.Body>
-        </StyledSimpleTable>
+        </SimpleTable>
       </Body>
       <Footer>
         <Flex justify="between" align="center" flex="1">
-          <div>
+          <Container>
             <InviteStatusMessage
               complete={complete}
               inviteStatus={inviteStatus}
               sendingInvites={sendingInvites}
             />
-          </div>
+          </Container>
           <Grid flow="column" align="center" gap="md">
             <Button
               size="sm"
@@ -367,36 +371,6 @@ export function InviteMissingMembersModal({
     </InviteModalHook>
   );
 }
-
-const StyledSimpleTable = styled(SimpleTable)`
-  overflow: scroll;
-  max-height: 475px;
-`;
-
-const contentRowStyle = (p: {theme: Theme}) => css`
-  display: flex;
-  align-items: center;
-  font-size: ${p.theme.font.size.md};
-  gap: ${p.theme.space.sm};
-`;
-
-const ContentRow = styled(SimpleTable.RowCell)`
-  ${contentRowStyle}
-`;
-
-const InlineContentRow = styled('div')`
-  ${contentRowStyle}
-`;
-
-const MemberEmail = styled('div')`
-  display: block;
-  max-width: 150px;
-  font-size: ${p => p.theme.font.size.sm};
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  color: ${p => p.theme.tokens.content.secondary};
-  text-overflow: ellipsis;
-  overflow: hidden;
-`;
 
 export const modalCss = css`
   width: 80%;
