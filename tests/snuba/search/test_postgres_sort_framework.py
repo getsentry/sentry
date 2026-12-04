@@ -10,6 +10,7 @@ import pytest
 from django.utils import timezone
 
 from sentry.grouping.grouptype import ErrorGroupType
+from sentry.issues.grouptype import PerformanceNPlusOneGroupType
 from sentry.issues.issue_search import convert_query_values, parse_search_query
 from sentry.issues.progress_state import IssueProgressState
 from sentry.models.environment import Environment
@@ -461,6 +462,17 @@ class TestRecommendedV2Sort(PostgresSortTestBase):
         assert self._query(actor=None) == [self.groups[2], self.groups[1], self.groups[0]]
         # Individual assignment outranks team assignment outranks unassigned.
         assert self._query(actor=self.user) == [self.groups[0], self.groups[1], self.groups[2]]
+
+    def test_issue_type_filters(self) -> None:
+        self.groups[0].update(type=PerformanceNPlusOneGroupType.type_id)
+
+        errors = self.make_query("recommended_v2", query="issue.category:error")
+        assert set(errors) == {self.groups[1], self.groups[2]}
+
+        not_n_plus_one = self.make_query(
+            "recommended_v2", query="!issue.type:performance_n_plus_one_db_queries"
+        )
+        assert set(not_n_plus_one) == {self.groups[1], self.groups[2]}
 
     def test_fixability_boost(self) -> None:
         self.groups[0].update(seer_fixability_score=1.0)
