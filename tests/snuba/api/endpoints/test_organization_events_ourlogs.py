@@ -384,6 +384,27 @@ class OrganizationEventsOurLogsEndpointTest(OrganizationEventsEndpointTestBase, 
             "request retried",
         ]
 
+    def test_cross_attribute_filter_with_an_operator_sign(self) -> None:
+        self.store_eap_items(
+            [
+                self.create_ourlog(
+                    {"body": "slow request"},
+                    attributes={"latency": ">5s"},
+                    timestamp=self.ten_mins_ago,
+                ),
+                self.create_ourlog(
+                    {"body": "fast request"},
+                    attributes={"latency": "5s"},
+                    timestamp=self.nine_mins_ago,
+                ),
+            ]
+        )
+
+        response = self._request_cross_attribute_logs("*:>5s")
+
+        assert response.status_code == 200, response.content
+        assert [log["log.body"] for log in response.data["data"]] == ["slow request"]
+
     def test_cross_attribute_filter_list(self) -> None:
         self._store_cross_attribute_logs()
 
