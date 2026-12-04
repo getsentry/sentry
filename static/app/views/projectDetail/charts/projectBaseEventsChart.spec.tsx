@@ -17,11 +17,17 @@ describe('ProjectBaseEventsChart', () => {
   const baseSelection: PageFilters = {
     projects: [1, 2],
     environments: ['prod'],
+    datetime: {period: '14d', start: null, end: null, utc: null},
+  };
+
+  const absoluteSelection: PageFilters = {
+    projects: [1, 2],
+    environments: ['prod'],
     datetime: {
-      period: '14d',
+      period: null,
       start: new Date(2021, 0, 28, 12, 13, 14),
       end: new Date(2021, 0, 28, 23, 59, 59),
-      utc: null,
+      utc: false,
     },
   };
 
@@ -144,13 +150,19 @@ describe('ProjectBaseEventsChart', () => {
   });
 
   it.each([
-    {name: 'projects', changedSelection: {...baseSelection, projects: [1]}},
+    {
+      name: 'projects',
+      initialSelection: baseSelection,
+      changedSelection: {...baseSelection, projects: [1]},
+    },
     {
       name: 'environments',
+      initialSelection: baseSelection,
       changedSelection: {...baseSelection, environments: ['staging']},
     },
     {
       name: 'period',
+      initialSelection: baseSelection,
       changedSelection: {
         ...baseSelection,
         datetime: {...baseSelection.datetime, period: '7d'},
@@ -158,19 +170,69 @@ describe('ProjectBaseEventsChart', () => {
     },
     {
       name: 'start',
+      initialSelection: absoluteSelection,
       changedSelection: {
-        ...baseSelection,
-        datetime: {...baseSelection.datetime, start: new Date(2021, 0, 27, 12, 13, 14)},
+        ...absoluteSelection,
+        datetime: {
+          ...absoluteSelection.datetime,
+          start: new Date(2021, 0, 27, 12, 13, 14),
+        },
       },
     },
     {
       name: 'end',
+      initialSelection: absoluteSelection,
       changedSelection: {
-        ...baseSelection,
-        datetime: {...baseSelection.datetime, end: new Date(2021, 0, 29, 23, 59, 59)},
+        ...absoluteSelection,
+        datetime: {...absoluteSelection.datetime, end: new Date(2021, 0, 29, 23, 59, 59)},
       },
     },
-  ])('re-fetches once when $name changes', async ({changedSelection}) => {
+    {
+      name: 'utc of an absolute range',
+      initialSelection: absoluteSelection,
+      changedSelection: {
+        ...absoluteSelection,
+        datetime: {...absoluteSelection.datetime, utc: true},
+      },
+    },
+  ])(
+    're-fetches once when $name changes',
+    async ({initialSelection, changedSelection}) => {
+      const onTotalValuesChange = jest.fn();
+      const {rerender} = render(
+        <ProjectBaseEventsChart
+          api={api}
+          organization={organization}
+          location={location}
+          selection={initialSelection}
+          title="Test Chart"
+          yAxis="count()"
+          query=""
+          onTotalValuesChange={onTotalValuesChange}
+        />,
+        {organization}
+      );
+      await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(1));
+
+      rerender(
+        <ProjectBaseEventsChart
+          api={api}
+          organization={organization}
+          location={location}
+          selection={changedSelection}
+          title="Test Chart"
+          yAxis="count()"
+          query=""
+          onTotalValuesChange={onTotalValuesChange}
+        />
+      );
+
+      await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(2));
+      expect(eventsMetaMock).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('re-fetches when the query changes', async () => {
     const onTotalValuesChange = jest.fn();
     const {rerender} = render(
       <ProjectBaseEventsChart
@@ -192,26 +254,29 @@ describe('ProjectBaseEventsChart', () => {
         api={api}
         organization={organization}
         location={location}
-        selection={changedSelection}
+        selection={baseSelection}
         title="Test Chart"
         yAxis="count()"
-        query=""
+        query="level:error"
         onTotalValuesChange={onTotalValuesChange}
       />
     );
 
     await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(2));
-    expect(eventsMetaMock).toHaveBeenCalledTimes(2);
+    expect(eventsMetaMock).toHaveBeenLastCalledWith(
+      `/organizations/${organization.slug}/events-meta/`,
+      expect.objectContaining({query: expect.objectContaining({query: 'level:error'})})
+    );
   });
 
-  it('does not re-fetch when only utc, date identity or other props change', async () => {
+  it('does not re-fetch when date identity or display props change', async () => {
     const onTotalValuesChange = jest.fn();
     const {rerender} = render(
       <ProjectBaseEventsChart
         api={api}
         organization={organization}
         location={location}
-        selection={baseSelection}
+        selection={absoluteSelection}
         title="Test Chart"
         yAxis="count()"
         query=""
@@ -231,21 +296,66 @@ describe('ProjectBaseEventsChart', () => {
           projects: [1, 2],
           environments: ['prod'],
           datetime: {
+            period: null,
+            start: new Date(2021, 0, 28, 12, 13, 14),
+            end: new Date(2021, 0, 28, 23, 59, 59),
+            utc: false,
+          },
+        }}
+        title="Changed title"
+        help="Changed help"
+        yAxis="count_unique(user)"
+        query=""
+        onTotalValuesChange={jest.fn()}
+      />
+    );
+
+    // The chart re-requests its series for the new yAxis
+    await waitFor(() => expect(eventsStatsMock).toHaveBeenCalledTimes(2));
+    expect(eventsMetaMock).toHaveBeenCalledTimes(1);
+    expect(onTotalValuesChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-fetch when dates or utc change while a period is set', async () => {
+    const onTotalValuesChange = jest.fn();
+    const {rerender} = render(
+      <ProjectBaseEventsChart
+        api={api}
+        organization={organization}
+        location={location}
+        selection={baseSelection}
+        title="Test Chart"
+        yAxis="count()"
+        query=""
+        onTotalValuesChange={onTotalValuesChange}
+      />,
+      {organization}
+    );
+    await waitFor(() => expect(onTotalValuesChange).toHaveBeenCalledTimes(1));
+
+    // The request only sends statsPeriod when a period is set
+    rerender(
+      <ProjectBaseEventsChart
+        api={api}
+        organization={organization}
+        location={location}
+        selection={{
+          projects: [1, 2],
+          environments: ['prod'],
+          datetime: {
             period: '14d',
             start: new Date(2021, 0, 28, 12, 13, 14),
             end: new Date(2021, 0, 28, 23, 59, 59),
             utc: true,
           },
         }}
-        title="Changed title"
-        help="Changed help"
-        yAxis="count_unique(user)"
-        query="level:error"
-        onTotalValuesChange={jest.fn()}
+        title="Test Chart"
+        yAxis="count()"
+        query=""
+        onTotalValuesChange={onTotalValuesChange}
       />
     );
 
-    // The chart re-requests its series for the new query and yAxis
     await waitFor(() => expect(eventsStatsMock).toHaveBeenCalledTimes(2));
     expect(eventsMetaMock).toHaveBeenCalledTimes(1);
   });

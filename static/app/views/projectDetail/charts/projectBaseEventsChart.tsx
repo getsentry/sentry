@@ -1,9 +1,9 @@
 import {useEffect, useEffectEvent} from 'react';
-import * as Sentry from '@sentry/react';
+import {useQuery} from '@tanstack/react-query';
 
 import {InfoTip} from '@sentry/scraps/info';
 
-import {fetchTotalCount} from 'sentry/actionCreators/events';
+import {eventsMetaApiOptions} from 'sentry/actionCreators/events';
 import type {EventsChartProps} from 'sentry/components/charts/eventsChart';
 import {EventsChart} from 'sentry/components/charts/eventsChart';
 import {HeaderTitleLegend} from 'sentry/components/charts/styles';
@@ -43,52 +43,33 @@ export function ProjectBaseEventsChart({
   const {projects, environments, datetime} = selection;
   const {start, end, period, utc} = datetime;
 
-  // selectionKey is an argument so the effect below can depend on it without
-  // the lint rule flagging it as an unnecessary dependency.
-  const fetchTotals = useEffectEvent(
-    async (_selectionKey: string, isCancelled: () => boolean) => {
-      try {
-        const totals = await fetchTotalCount(api, organization.slug, {
-          field: [],
-          query,
-          dataset,
-          environment: environments,
-          project: projects.map(String),
-          ...normalizeDateTimeParams(datetime),
-        });
-        if (!isCancelled()) {
-          onTotalValuesChange(totals);
-        }
-      } catch (err) {
-        if (!isCancelled()) {
-          onTotalValuesChange(null);
-        }
-        Sentry.captureException(err);
-      }
-    }
+  const {data, isError} = useQuery(
+    eventsMetaApiOptions({
+      orgSlug: organization.slug,
+      query: {
+        field: [],
+        query,
+        dataset,
+        environment: environments,
+        project: projects.map(String),
+        ...normalizeDateTimeParams(datetime),
+      },
+      staleTime: 0,
+    })
   );
 
-  // Re-fetch only when the non-utc values of the selection change.
-  //
-  // utc is not compared as there is a problem somewhere in the selection data
-  // flow that results in it being undefined | null | boolean instead of
-  // null | boolean. Dates are compared as strings because we aren't interested
-  // in their identity.
-  const selectionKey = JSON.stringify([
-    projects,
-    environments,
-    period,
-    start?.toString(),
-    end?.toString(),
-  ]);
+  // Report only when the result changes, not when the parent passes a new callback.
+  const reportTotal = useEffectEvent((total: number | null) => {
+    onTotalValuesChange(total);
+  });
 
   useEffect(() => {
-    let cancelled = false;
-    fetchTotals(selectionKey, () => cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [selectionKey]);
+    if (isError) {
+      reportTotal(null);
+    } else if (data) {
+      reportTotal(data.count);
+    }
+  }, [data, isError]);
 
   return getDynamicText({
     value: (
