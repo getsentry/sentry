@@ -12,6 +12,7 @@ from fixtures.bitbucket import COMMIT_DIFF_PATCH, COMPARE_COMMITS_EXAMPLE, REPO
 from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidIdentity
 from sentry.integrations.bitbucket.repository import BitbucketRepositoryProvider
+from sentry.integrations.bitbucket.webhook_config import webhook_secret_fingerprint
 from sentry.integrations.services.repository.serial import serialize_repository
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization.serial import serialize_rpc_organization
@@ -145,6 +146,33 @@ class BitbucketRepositoryProviderTest(TestCase):
         self.repo.refresh_from_db()
         assert self.repo.name == "renamed"
         assert self.repo.config == {"name": "sentryuser/newsdiffs", "webhook_id": "hook-uuid"}
+
+    @responses.activate
+    def test_on_create_repository_uses_pending_secret(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration.update(
+                metadata={**self.integration.metadata, "pending_webhook_secret": "pending"}
+            )
+        responses.add(
+            responses.POST,
+            "https://api.bitbucket.org/2.0/repositories/sentryuser/newsdiffs/hooks",
+            json={"uuid": "hook-uuid"},
+            status=201,
+            match=[
+                responses.matchers.json_params_matcher({"secret": "pending"}, strict_match=False)
+            ],
+        )
+
+        self.provider.on_create_repository(
+            serialize_repository(self.repo), serialize_rpc_organization(self.organization)
+        )
+
+        self.repo.refresh_from_db()
+        assert self.repo.config == {
+            "name": "sentryuser/newsdiffs",
+            "webhook_id": "hook-uuid",
+            "webhook_secret_fingerprint": webhook_secret_fingerprint("pending"),
+        }
 
     @responses.activate
     def test_build_repository_config(self) -> None:
