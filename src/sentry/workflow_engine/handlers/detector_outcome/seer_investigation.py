@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
-from sentry.notebooks.models import NotebookSourceType
+from sentry.anomaly_detection.inputs.query import utc
 from sentry.workflow_engine.handlers.detector_outcome.base import DetectorOutcomeHandler
 from sentry.workflow_engine.handlers.detector_outcome.supported_outcomes import (
     DetectorOutcome,
@@ -17,8 +17,14 @@ from sentry.workflow_engine.tasks.seer_investigation import (
 )
 from sentry.workflow_engine.types import DetectorInvestigation
 
+if TYPE_CHECKING:
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
+    from sentry.investigations.services.orchestration import AnomalyInput
+
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
+# The Seer workflow an anomaly starts.
+ANOMALY_INVESTIGATION_WORKFLOW = "anomaly_verification_then_full"
 
 
 @detector_outcome_registry.add(DetectorOutcome.SEER_INVESTIGATION)
@@ -51,28 +57,20 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             detector_id=detector.id,
             detector_type=detector.type,
             service_account_id=service_account_id,
-            title=investigation.title,
-            source=_investigation_source(detector, evaluation, investigation),
+            investigation_workflow=ANOMALY_INVESTIGATION_WORKFLOW,
+            source=_investigation_source(detector.id, investigation.decision),
             occurrence_id=investigation.id,
         )
 
 
-def _investigation_source(
-    detector: Detector, evaluation: DetectorEvaluation, investigation: DetectorInvestigation
-) -> dict[str, Any]:
-    detected = f"Detected at {investigation.detection_time.isoformat()}"
-    if investigation.environment:
-        detected += f" in the {investigation.environment} environment"
-    lines = [investigation.title, investigation.subtitle, f"{detected}."]
-    lines.extend(f"{name}: {value}" for name, value in investigation.evidence_display)
-    lines.append("Decide whether this needs action and, if it does, find the cause.")
+def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalyInput:
     return {
-        "type": NotebookSourceType.MANUAL,
-        "prompt": "\n".join(line for line in lines if line),
-        "seed": {
-            "detectorId": detector.id,
-            "detectorType": detector.type,
-            "groupKey": evaluation.data["group_key"],
-            "evidence": investigation.evidence_data,
-        },
+        "type": "anomaly",
+        "detectorId": detector_id,
+        "projectIds": [decision.project_id],
+        "environment": decision.env,
+        "groupKey": decision.group_key,
+        "urgency": decision.urgency,
+        "detectedAt": utc(decision.timestamp).isoformat(),
+        "evidence": decision.evidence,
     }
