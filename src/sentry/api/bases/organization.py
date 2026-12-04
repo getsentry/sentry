@@ -233,15 +233,17 @@ class OrganizationTelemetryPermission(OrganizationPermission):
         "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
     }
 
-    def get_allowed_scopes(
-        self,
-        request: Request,
-        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
-    ) -> set[str]:
-        allowed_scopes = super().get_allowed_scopes(request, organization)
-        if request.GET.get("dataset") in ISSUE_DATASETS:
-            allowed_scopes.discard("telemetry:read")
-        return allowed_scopes
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        if not super().has_permission(request, view):
+            return False
+        # Checked against the token's own scopes so the rule holds for every token type.
+        if request.auth is None or request.GET.get("dataset") not in ISSUE_DATASETS:
+            return True
+        issue_scopes = set(self.scope_map.get(request.method or "", [])) - {"telemetry:read"}
+        if any(scope in issue_scopes for scope in request.auth.get_scopes()):
+            return True
+        setattr(request, INSUFFICIENT_SCOPE_ATTR, issue_scopes)
+        return False
 
 
 # These are based on ProjectReleasePermission
