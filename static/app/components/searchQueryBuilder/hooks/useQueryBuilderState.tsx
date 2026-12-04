@@ -624,7 +624,7 @@ function isTokenInRange(token: TokenResult<Token>, start: number, end: number) {
   return token.location.start.offset >= start && token.location.end.offset <= end;
 }
 
-function getParenBalance(tokens: ParseResult) {
+function getParenBalance(tokens: Array<TokenResult<Token>>) {
   const countOf = (type: Token) => tokens.filter(token => token.type === type).length;
   return countOf(Token.L_PAREN) - countOf(Token.R_PAREN);
 }
@@ -689,12 +689,10 @@ function getQueryAroundTokens(
 
   const start = firstToken.location.start.offset;
   const end = lastToken.location.end.offset;
-  const parsedQuery = parseQuery(query) ?? [];
-  const replacedTokens = parsedQuery.filter(token => isTokenInRange(token, start, end));
   const partners =
-    getParenBalance(replacedTokens) === getParenBalance(parseQuery(text) ?? [])
+    getParenBalance(tokens) === getParenBalance(parseQuery(text) ?? [])
       ? []
-      : getOutOfRangeParenPartners(parsedQuery, start, end);
+      : getOutOfRangeParenPartners(parseQuery(query) ?? [], start, end);
 
   let before = sliceQueryWithout(query, 0, start, partners);
   let after = sliceQueryWithout(query, end, query.length, partners);
