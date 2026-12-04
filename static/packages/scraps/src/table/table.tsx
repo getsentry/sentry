@@ -144,6 +144,15 @@ function HeaderCell({
   );
 }
 
+type CustomHeaderCellProps = Omit<
+  ComponentProps<typeof TableCore.HeadCell>,
+  'align' | 'onSort' | 'overlays' | 'replace' | 'sort' | 'to'
+>;
+
+function CustomHeaderCell(props: CustomHeaderCellProps) {
+  return <TableCore.HeadCell scope="col" {...props} />;
+}
+
 function HeaderRow(props: Omit<ComponentProps<typeof StyledHeaderRow>, 'density'>) {
   const density = useContext(DensityContext);
 
@@ -417,6 +426,7 @@ Table.Body = TableCore.Body;
 Table.Head = TableCore.Head;
 Table.HeaderRow = HeaderRow;
 Table.HeaderCell = HeaderCell;
+Table.CustomHeaderCell = CustomHeaderCell;
 Table.Row = Row;
 Table.RowCell = RowCell;
 Table.rowLinkStyle = rowLinkStyle;

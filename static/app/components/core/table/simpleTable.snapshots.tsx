@@ -96,4 +96,34 @@ describe('SimpleTable', () => {
       tags: {area: 'core'},
     })
   );
+
+  it.snapshot(
+    'custom header cell beside a truncated header cell',
+    () => (
+      <Text as="div">
+        <Container padding="md" width="320px">
+          <Table
+            columns={[
+              {key: 'truncated', width: '1fr'},
+              {key: 'custom', width: '1fr'},
+            ]}
+            header={
+              <Table.HeaderRow>
+                <Table.HeaderCell>A long header that truncates</Table.HeaderCell>
+                <Table.CustomHeaderCell>
+                  <Container padding="md">A long custom header that wraps</Container>
+                </Table.CustomHeaderCell>
+              </Table.HeaderRow>
+            }
+          >
+            <Table.Row>
+              <Table.RowCell>1</Table.RowCell>
+              <Table.RowCell>2</Table.RowCell>
+            </Table.Row>
+          </Table>
+        </Container>
+      </Text>
+    ),
+    {tags: {area: 'core'}}
+  );
 });
