@@ -1,4 +1,4 @@
-import {Fragment, useMemo, useState} from 'react';
+import {Fragment, useMemo} from 'react';
 import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCommit} from '@sentry/icons/commit';
@@ -115,53 +115,62 @@ export function InviteMissingMembersModal({
   Footer,
 }: InviteMissingMembersModalProps) {
   const referrer = 'github_nudge_invite';
-  const [inviteStatus, setInviteStatus] = useState<InviteStatus>({});
-  const [complete, setComplete] = useState(false);
 
-  const {mutateAsync: createMember} = useMutation({
-    mutationFn: (data: {email: string; role: string; teams: string[]}) =>
-      fetchMutation({
-        url: getApiUrl('/organizations/$organizationIdOrSlug/members/', {
-          path: {organizationIdOrSlug: String(organization?.slug)},
-        }),
-        method: 'POST',
-        data,
-        options: {query: {referrer}},
-      }),
+  const {
+    mutateAsync: sendInvites,
+    data: inviteStatus = {},
+    isPending: sendingInvites,
+    isSuccess: complete,
+  } = useMutation({
+    mutationFn: async (invites: MissingMemberInvite[]) => {
+      const statuses = await Promise.all(
+        invites.map(async invite => {
+          try {
+            await fetchMutation({
+              url: getApiUrl('/organizations/$organizationIdOrSlug/members/', {
+                path: {organizationIdOrSlug: organization.slug},
+              }),
+              method: 'POST',
+              data: {email: invite.email, teams: invite.teamSlugs, role: invite.role},
+              options: {query: {referrer}},
+            });
+            const status: InviteStatus[string] = {sent: true};
+            return [invite.email, status] as const;
+          } catch (err: any) {
+            const errorResponse = err.responseJSON;
+
+            // Use the email error message if available. This inconsistently is
+            // returned as either a list of errors for the field, or a single error.
+            const emailError = errorResponse?.email
+              ? Array.isArray(errorResponse.email)
+                ? errorResponse.email[0]
+                : errorResponse.email
+              : false;
+
+            const status: InviteStatus[string] = {
+              sent: false,
+              error: emailError || t('Could not invite user'),
+            };
+            return [invite.email, status] as const;
+          }
+        })
+      );
+      const inviteStatuses: InviteStatus = Object.fromEntries(statuses);
+      return inviteStatuses;
+    },
+    onSuccess: () => {
+      trackAnalytics(
+        'missing_members_invite_modal.requests_sent',
+        {organization},
+        {startSession: true}
+      );
+    },
   });
 
   const allowedRolesMap = useMemo<Record<string, OrgRole>>(
     () => allowedRoles.reduce((rolesMap, role) => ({...rolesMap, [role.id]: role}), {}),
     [allowedRoles]
   );
-
-  const sendMemberInvite = async (invite: MissingMemberInvite) => {
-    const data = {email: invite.email, teams: invite.teamSlugs, role: invite.role};
-
-    try {
-      await createMember(data);
-    } catch (err: any) {
-      const errorResponse = err.responseJSON;
-
-      // Use the email error message if available. This inconsistently is
-      // returned as either a list of errors for the field, or a single error.
-      const emailError = errorResponse?.email
-        ? Array.isArray(errorResponse.email)
-          ? errorResponse.email[0]
-          : errorResponse.email
-        : false;
-
-      const error = emailError || t('Could not invite user');
-
-      setInviteStatus(prevInviteStatus => {
-        return {...prevInviteStatus, [invite.email]: {sent: false, error}};
-      });
-    }
-
-    setInviteStatus(prevInviteStatus => {
-      return {...prevInviteStatus, [invite.email]: {sent: true}};
-    });
-  };
 
   const defaultValues: z.infer<typeof schema> = {
     invites: (missingMembers || []).map(member => ({
@@ -178,25 +187,14 @@ export function InviteMissingMembersModal({
     ...defaultFormOptions,
     defaultValues,
     validators: {onDynamic: schema},
-    onSubmit: async ({value}) => {
-      await Promise.all(
-        value.invites
-          .filter(invite => value.selectedEmails.includes(invite.email))
-          .map(sendMemberInvite)
-      );
-      setComplete(true);
-
-      trackAnalytics(
-        'missing_members_invite_modal.requests_sent',
-        {organization},
-        {startSession: true}
-      );
-    },
+    onSubmit: ({value}) =>
+      sendInvites(
+        value.invites.filter(invite => value.selectedEmails.includes(invite.email))
+      ).catch(() => {}),
   });
 
   const memberInvites = useStore(form.store, state => state.values.invites);
   const selectedEmails = useStore(form.store, state => state.values.selectedEmails);
-  const sendingInvites = useStore(form.store, state => state.isSubmitting);
 
   if (memberInvites.length === 0 || !organization.access.includes('org:write')) {
     return null;

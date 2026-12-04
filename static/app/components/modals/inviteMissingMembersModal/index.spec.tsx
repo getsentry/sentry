@@ -222,4 +222,36 @@ describe('InviteMissingMembersModal', () => {
       })
     );
   });
+
+  it('reports invites that failed to send', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      match: [MockApiClient.matchData({email: 'hello@sentry.io'})],
+      statusCode: 400,
+      body: {email: ['User already invited']},
+    });
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Select abcd@sentry.io'));
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(await screen.findByText(/1 failed to send/)).toBeInTheDocument();
+    expect(screen.getByText('1 invite')).toBeInTheDocument();
+  });
 });
