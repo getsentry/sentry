@@ -15,6 +15,8 @@ from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.environments import get_environments
 from sentry.api.permissions import StaffPermissionMixin
 from sentry.api.utils import get_date_range_from_params
+from sentry.auth.superuser import superuser_has_permission
+from sentry.auth.system import is_system_auth
 from sentry.constants import ObjectStatus
 from sentry.exceptions import InvalidParams
 from sentry.models.project import Project
@@ -59,6 +61,36 @@ class ProjectPermission(OrganizationPermission):
         assert request.method is not None
         allowed_scopes = set(self.scope_map.get(request.method, []))
         return request.access.has_any_project_scope(project, allowed_scopes)
+
+
+class ProjectAttachmentPermission(ProjectPermission):
+    """
+    Attachments can contain sensitive data, so reading them requires attachment:read.
+    Members hold it only when their role meets the organization's attachments role, see
+    Organization.get_scopes.
+    """
+
+    scope_map = {
+        "GET": ["attachment:read"],
+        "DELETE": ["project:admin"],
+    }
+
+    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
+        if not super().has_object_permission(request, view, project):
+            return False
+
+        if is_system_auth(request.auth) or superuser_has_permission(request):
+            return True
+
+        if not request.user.is_authenticated:
+            return False
+
+        # A caller with no role, such as a service account, isn't filtered by
+        # Organization.get_scopes, so it can read attachments only where any member can.
+        if request.access.role is None and not project.organization.can_role_read_attachments(None):
+            return False
+
+        return request.access.has_scope("attachment:read")
 
 
 class ProjectAndStaffPermission(StaffPermissionMixin, ProjectPermission):

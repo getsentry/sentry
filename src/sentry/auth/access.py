@@ -1367,7 +1367,11 @@ def _sentry_app_scopes(
     # Sentry App scopes aren't capped by member role scopes, so add granular
     # scopes only where the organization's roles grant them too.
     if features.has("organizations:granular-permission-scopes", organization):
-        return translate_deprecated_scopes(scope_list)
+        scopes = translate_deprecated_scopes(scope_list)
+        # project:read never let a Sentry App read attachments, so only an explicit grant does.
+        if "attachment:read" not in scope_list:
+            scopes -= {"attachment:read"}
+        return scopes
     return frozenset(scope_list)
 
 
