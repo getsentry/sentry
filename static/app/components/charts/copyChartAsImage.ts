@@ -4,9 +4,17 @@ import {CanvasRenderer} from 'echarts/renderers';
 
 echarts.use([CanvasRenderer]);
 
+// Every copied image has the same size, whatever size the chart has on the
+// page, so images line up when they're pasted next to each other. 1200x630
+// is the usual link-preview size, which Slack, docs, and GitHub all display
+// well.
+const IMAGE_WIDTH = 1200;
+const IMAGE_HEIGHT = 630;
 const PIXEL_RATIO = 2;
 const PADDING = 16;
 const TITLE_HEIGHT = 32;
+const CHART_WIDTH = IMAGE_WIDTH - PADDING * 2;
+const CHART_HEIGHT = IMAGE_HEIGHT - TITLE_HEIGHT - PADDING * 2;
 
 interface ChartImageTitle {
   color: string;
@@ -44,7 +52,8 @@ export function copyChartAsImage(
 }
 
 /**
- * Renders the chart's current option into a throwaway canvas-renderer chart.
+ * Renders the chart's current option into a throwaway canvas-renderer chart
+ * at the fixed image size.
  * Our charts use the SVG renderer, and drawing that SVG through an `<img>`
  * would lose the page's web fonts.
  */
@@ -52,13 +61,10 @@ async function renderChartImage(
   chart: ECharts,
   {backgroundColor, title}: CopyChartAsImageOptions
 ): Promise<Blob> {
-  const width = chart.getWidth();
-  const height = chart.getHeight();
-
   const offscreen = echarts.init(document.createElement('div'), null, {
     renderer: 'canvas',
-    width,
-    height,
+    width: CHART_WIDTH,
+    height: CHART_HEIGHT,
     devicePixelRatio: PIXEL_RATIO,
   });
 
@@ -70,10 +76,9 @@ async function renderChartImage(
     offscreen.dispose();
   }
 
-  const headerHeight = title ? TITLE_HEIGHT : 0;
   const canvas = document.createElement('canvas');
-  canvas.width = (width + PADDING * 2) * PIXEL_RATIO;
-  canvas.height = (height + headerHeight + PADDING * 2) * PIXEL_RATIO;
+  canvas.width = IMAGE_WIDTH * PIXEL_RATIO;
+  canvas.height = IMAGE_HEIGHT * PIXEL_RATIO;
 
   const context = canvas.getContext('2d');
   if (!context) {
@@ -82,16 +87,22 @@ async function renderChartImage(
 
   context.scale(PIXEL_RATIO, PIXEL_RATIO);
   context.fillStyle = backgroundColor;
-  context.fillRect(0, 0, width + PADDING * 2, height + headerHeight + PADDING * 2);
+  context.fillRect(0, 0, IMAGE_WIDTH, IMAGE_HEIGHT);
 
   if (title) {
     context.font = title.font;
     context.fillStyle = title.color;
     context.textBaseline = 'middle';
-    context.fillText(title.text, PADDING, PADDING + headerHeight / 2, width);
+    context.fillText(title.text, PADDING, PADDING + TITLE_HEIGHT / 2, CHART_WIDTH);
   }
 
-  context.drawImage(chartCanvas, PADDING, PADDING + headerHeight, width, height);
+  context.drawImage(
+    chartCanvas,
+    PADDING,
+    PADDING + TITLE_HEIGHT,
+    CHART_WIDTH,
+    CHART_HEIGHT
+  );
 
   return await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(blob => {
