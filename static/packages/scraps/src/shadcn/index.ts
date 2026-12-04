@@ -7,9 +7,10 @@ import {baseTheme, themeVariables} from '@sentry/scraps/theme';
 function colors() {
   const {background, border, content, dataviz, focus} = themeVariables.tokens;
   const button = themeVariables.tokens.interactive.chonky.embossed;
+  const accent = themeVariables.tokens.interactive.transparent.accent;
 
   return {
-    background: background.primary,
+    background: background.secondary,
     foreground: content.primary,
     card: background.primary,
     'card-foreground': content.primary,
@@ -17,11 +18,11 @@ function colors() {
     'popover-foreground': content.primary,
     primary: button.accent.background,
     'primary-foreground': button.accent.content,
-    secondary: background.tertiary,
+    secondary: background.transparent.neutral.muted,
     'secondary-foreground': content.primary,
     muted: background.secondary,
     'muted-foreground': content.secondary,
-    accent: background.tertiary,
+    accent: accent.background.hover,
     'accent-foreground': content.primary,
     // shadcn uses `destructive` as text too (`text-destructive`, form errors,
     // destructive menu items), and dims it for dark buttons, so it needs the
@@ -34,11 +35,11 @@ function colors() {
     ...Object.fromEntries(
       dataviz.categorical[4].map((color, index) => [`chart-${index + 1}`, color])
     ),
-    sidebar: background.secondary,
+    sidebar: background.primary,
     'sidebar-foreground': content.primary,
     'sidebar-primary': button.accent.background,
     'sidebar-primary-foreground': button.accent.content,
-    'sidebar-accent': background.tertiary,
+    'sidebar-accent': accent.background.hover,
     'sidebar-accent-foreground': content.primary,
     'sidebar-border': border.transparent.neutral.muted,
     'sidebar-ring': focus.default,

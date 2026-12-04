@@ -61,6 +61,8 @@ describe('generateShadcnRegistry', () => {
   it('points Tailwind colors at the same variables as the shadcn aliases', () => {
     const {radius: _radius, ...colors} = item.cssVars.light;
 
+    expect(item.cssVars.dark).toEqual(item.cssVars.light);
+
     for (const [name, value] of Object.entries(colors)) {
       expect(item.cssVars.theme).toHaveProperty(`color-${name}`, value);
     }

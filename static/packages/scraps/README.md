@@ -194,6 +194,10 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/theme-provider
 ```
 
 For a dark-only site, set `class="dark" data-color-scheme="dark"` on `<html>`.
+In either scheme, the page and muted blocks use Scraps' `background.secondary`.
+Cards and sidebars use `background.primary`, and popovers use
+`background.overlay`.
+
 If you installed an earlier version of the theme, remove its
 `@sentry/scraps/theme.css` import to drop the Scraps reset.
 
