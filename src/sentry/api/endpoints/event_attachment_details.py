@@ -9,7 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from sentry import features, roles
+from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -25,7 +25,6 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.auth.superuser import superuser_has_permission
 from sentry.auth.system import is_system_auth
-from sentry.constants import ATTACHMENTS_ROLE_DEFAULT
 from sentry.issues.action_log import (
     action_context_scope,
 )
@@ -67,6 +66,11 @@ DOWNLOAD_PARAM = OpenApiParameter(
 
 
 class EventAttachmentDetailsPermission(ProjectPermission):
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "attachment:read"],
+        "DELETE": ["project:admin"],
+    }
+
     def has_object_permission(
         self,
         request: Request,
@@ -86,18 +90,18 @@ class EventAttachmentDetailsPermission(ProjectPermission):
             return False
 
         organization = project.organization
-        required_role = (
-            organization.get_option("sentry:attachments_role") or ATTACHMENTS_ROLE_DEFAULT
-        )
-
         role = request.access.role
         if role is None:
-            # A service account has no role: it can read attachments only where any member can.
-            return is_service_account_auth(request.auth) and required_role == roles.get_default().id
+            # A caller with no role can read attachments only where any member can.
+            return organization.can_role_read_attachments(None) and (
+                is_service_account_auth(request.auth) or request.access.has_scope("attachment:read")
+            )
 
-        required_role = roles.get(required_role)
-        om_role = roles.get(role)
-        return om_role.priority >= required_role.priority
+        # Members hold attachment:read only when their role meets the attachments role, see
+        # Organization.get_scopes. The role check covers roles that don't grant the scope yet.
+        return request.access.has_scope(
+            "attachment:read"
+        ) or organization.can_role_read_attachments(role)
 
 
 @extend_schema(tags=["Events"])

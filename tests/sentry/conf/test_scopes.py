@@ -121,6 +121,15 @@ class ScopesTest(TestCase):
         assert team_readers == {"contributor", "admin"}
         assert team_writers == {"admin"}
 
+    def test_attachment_read_granted_to_org_roles(self) -> None:
+        # Organization.get_scopes withdraws it from roles below sentry:attachments_role.
+        for roles in (settings.SENTRY_ROLES, settings.SENTRY_GRANULAR_ROLES):
+            readers = {role["id"] for role in roles if "attachment:read" in role["scopes"]}
+            assert readers == {"member", "admin", "manager", "owner"}
+
+        # The attachments role is an organization role, so team roles don't grant the scope.
+        assert not any("attachment:read" in r["scopes"] for r in settings.SENTRY_TEAM_ROLES)
+
     def test_service_account_scopes_not_grantable_to_non_humans(self) -> None:
         assert SERVICE_ACCOUNT_SCOPES <= SENTRY_SCOPES
         assert SERVICE_ACCOUNT_SCOPES.isdisjoint(GRANTABLE_SCOPES)

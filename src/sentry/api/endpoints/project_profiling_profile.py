@@ -9,7 +9,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from sentry import features, roles
+from sentry import features
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
@@ -25,7 +25,6 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.superuser import superuser_has_permission
 from sentry.auth.system import is_system_auth
-from sentry.constants import ATTACHMENTS_ROLE_DEFAULT
 from sentry.models.profilechunkattachment import ProfileChunkAttachment
 from sentry.models.project import Project
 from sentry.models.release import Release
@@ -40,6 +39,10 @@ class ProfileChunkAttachmentPermission(ProjectPermission):
     mirroring ``EventAttachmentDetailsPermission`` for event attachments.
     """
 
+    scope_map = {
+        "GET": ["project:read", "project:write", "project:admin", "attachment:read"],
+    }
+
     def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]
         result = super().has_object_permission(request, view, project)
         if not result:
@@ -52,15 +55,16 @@ class ProfileChunkAttachmentPermission(ProjectPermission):
             return False
 
         organization = project.organization
-        required_role = (
-            organization.get_option("sentry:attachments_role") or ATTACHMENTS_ROLE_DEFAULT
-        )
-
         role = request.access.role
         if role is None:
-            return False
+            return organization.can_role_read_attachments(None) and request.access.has_scope(
+                "attachment:read"
+            )
 
-        return roles.get(role).priority >= roles.get(required_role).priority
+        # The role check covers roles that don't grant attachment:read yet.
+        return request.access.has_scope(
+            "attachment:read"
+        ) or organization.can_role_read_attachments(role)
 
 
 PROFILE_ID_PATH_PARAM = OpenApiParameter(

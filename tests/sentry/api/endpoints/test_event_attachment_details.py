@@ -281,6 +281,25 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         self.assert_member_cannot_access(self.path)
         close_streaming_response(self.assert_can_access(self.owner, self.path))
 
+    def create_member_attachment_read_token(self) -> str:
+        user = self.create_user()
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+        return self.create_user_auth_token(user=user, scope_list=["attachment:read"]).token
+
+    @with_feature("organizations:event-attachments")
+    def test_attachment_read_token_can_access(self) -> None:
+        token = self.create_member_attachment_read_token()
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 200, response.content
+        close_streaming_response(response)
+
+    @with_feature("organizations:event-attachments")
+    def test_attachment_read_token_cannot_access_for_owner_role(self) -> None:
+        self.organization.update_option("sentry:attachments_role", "owner")
+        token = self.create_member_attachment_read_token()
+        response = self.client.get(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 403, response.content
+
     @with_feature("organizations:event-attachments")
     def test_random_user_cannot_access(self) -> None:
         self.organization.update_option("sentry:attachments_role", "owner")

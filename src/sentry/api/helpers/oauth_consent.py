@@ -188,6 +188,14 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "attachments",
+        "Attachments",
+        ("attachment:read",),
+        access_descriptions={
+            "read": "View and download event and profile attachments.",
+        },
+    ),
+    OAuthPermissionResource(
         "dashboards",
         "Dashboards",
         ("dashboard:read", "dashboard:write"),

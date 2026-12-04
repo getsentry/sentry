@@ -38,6 +38,8 @@ class ApiScopes(Sequence[str]):
 
     alerts = (("alerts:read"), ("alerts:write"))
 
+    attachment = (("attachment:read"),)
+
     dashboard = (("dashboard:read"), ("dashboard:write"))
 
     membership = (
@@ -63,6 +65,7 @@ class ApiScopes(Sequence[str]):
             + self.__class__.org
             + self.__class__.member
             + self.__class__.alerts
+            + self.__class__.attachment
             + self.__class__.dashboard
             + self.__class__.membership
             + self.__class__.replay
