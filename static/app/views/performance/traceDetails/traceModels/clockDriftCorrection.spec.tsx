@@ -618,6 +618,77 @@ describe('clock drift correction', () => {
       expect(server.clockDriftOffsetMs).toBeCloseTo(-20_406.1);
     });
 
+    it('does not correct spans again when enabled twice', () => {
+      const tree = build(
+        makePageload([
+          makeRequest({
+            id: '1',
+            clientStart: 0,
+            clientDuration: 537,
+            serverStartGap: 20_655.9,
+            serverDuration: 287.2,
+          }),
+        ])
+      );
+      const server = findSpan(tree, 'server-1');
+      const correctedStart = server.space[0];
+      const recordedSpace = tree.recorded_space;
+
+      expect(tree.setClockDriftCorrection(true, {organization, preferences})).toBe(1);
+      expect(server.space[0]).toBe(correctedStart);
+      expect(server.clockDriftOffsetMs).toBeCloseTo(-20_406.1);
+      expect(tree.recorded_space).toEqual(recordedSpace);
+    });
+
+    it('keeps the children of a client span in the order they are shown', () => {
+      const clientStart = T;
+      const tree = build(
+        makePageload([
+          makeEAPSpan({
+            event_id: 'client-1',
+            op: 'http.client',
+            project_id: 1,
+            sdk_name: 'sentry.javascript.react',
+            start_timestamp: clientStart,
+            end_timestamp: clientStart + ms(500),
+            children: [
+              makeEAPSpan({
+                event_id: 'sibling',
+                op: 'resource.script',
+                project_id: 1,
+                sdk_name: 'sentry.javascript.react',
+                start_timestamp: clientStart + ms(400),
+                end_timestamp: clientStart + ms(450),
+              }),
+              makeEAPSpan({
+                event_id: 'server-1',
+                op: 'http.server',
+                is_transaction: true,
+                project_id: 2,
+                sdk_name: 'sentry.python.django',
+                start_timestamp: clientStart + ms(2000),
+                end_timestamp: clientStart + ms(2200),
+              }),
+            ],
+          }),
+        ])
+      );
+      const client = findSpan(tree, 'client-1');
+      const childIds = () =>
+        client.children.map(child =>
+          isEAPSpanNode(child) ? child.value.event_id : null
+        );
+
+      // The server span is moved to 300ms, before the sibling at 400ms
+      expect(findSpan(tree, 'server-1').space[0]).toBeCloseTo(
+        (clientStart + ms(300)) * 1e3
+      );
+      expect(childIds()).toEqual(['server-1', 'sibling']);
+
+      tree.setClockDriftCorrection(false, {organization, preferences});
+      expect(childIds()).toEqual(['sibling', 'server-1']);
+    });
+
     it('corrects a server rendered pageload the same way when toggled later', () => {
       // The server handler renders the page whose pageload continues its trace. The pageload is
       // swapped above the server handler, so it is not a client server pair anymore.

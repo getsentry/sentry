@@ -4,6 +4,7 @@ import {isEAPSpanNode} from 'sentry/views/performance/traceDetails/traceGuards';
 
 import type {BaseNode} from './traceTreeNode/baseNode';
 import type {EapSpanNode} from './traceTreeNode/eapSpanNode';
+import {traceChronologicalSort} from './traceTreeNode/utils';
 
 /**
  * Clock drift smaller than this is not corrected. A few milliseconds of overlap are invisible at
@@ -267,10 +268,12 @@ export function applyClockDriftCorrection(root: BaseNode): number {
   for (const server of correctedRoots) {
     if (Math.abs(server.clockDriftOffsetMs) < CANCELLED_SHIFT_MS) {
       shiftSubtree(server, -server.clockDriftOffsetMs);
-      continue;
+    } else {
+      server.isClockDriftCorrectionRoot = true;
+      correctedCount++;
     }
-    server.isClockDriftCorrectionRoot = true;
-    correctedCount++;
+    // A shifted server can now start before or after other children of its client span
+    server.parent?.children.sort(traceChronologicalSort);
   }
 
   return correctedCount;
@@ -312,7 +315,11 @@ export function getRecordedSubtreeSpace(
  * Restores the original spaces of all nodes moved by {@link applyClockDriftCorrection}.
  */
 export function removeClockDriftCorrection(root: BaseNode): void {
+  const parentsOfMovedNodes = new Set<BaseNode>();
   const restore = (node: BaseNode) => {
+    if (node.isClockDriftCorrectionRoot && node.parent) {
+      parentsOfMovedNodes.add(node.parent);
+    }
     node.isClockDriftCorrectionRoot = false;
     if (node.clockDriftOffsetMs !== 0) {
       node.space = getRecordedSpace(node);
@@ -322,4 +329,8 @@ export function removeClockDriftCorrection(root: BaseNode): void {
 
   restore(root);
   root.forEachChild(restore);
+
+  for (const parent of parentsOfMovedNodes) {
+    parent.children.sort(traceChronologicalSort);
+  }
 }
