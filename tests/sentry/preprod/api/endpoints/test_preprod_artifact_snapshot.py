@@ -1486,6 +1486,25 @@ class ProjectPreprodSnapshotGetTest(APITestCase):
         assert response.data["approvers"][0]["source"] == "sentry"
 
     @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
+    def test_get_snapshot_hides_approval_for_a_changed_result(
+        self, mock_get_session: MagicMock
+    ) -> None:
+        artifact, _, _, manifest_json, _ = self._create_artifact_with_manifest()
+        self.create_preprod_comparison_approval(
+            preprod_artifact=artifact,
+            approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+            approved_by_id=self.user.id,
+            extras={"result": {"comparison_id": 123, "state": 3}},
+        )
+        mock_get_session.return_value = self._create_mock_session(manifest_json)
+
+        response = self.client.get(self._get_detail_url(artifact.id))
+
+        assert response.status_code == 200
+        assert response.data["approval_status"] is None
+        assert response.data["approvers"] == []
+
+    @patch("sentry.preprod.api.endpoints.snapshots.preprod_artifact_snapshot.get_snapshot_storage")
     def test_get_snapshot_flat_fields_auto_approved(self, mock_get_session: MagicMock) -> None:
         artifact, _, _, manifest_json, _ = self._create_artifact_with_manifest()
         self.create_preprod_comparison_approval(

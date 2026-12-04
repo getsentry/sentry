@@ -546,7 +546,7 @@ describe('AutofixRef embed', () => {
       render(<AutofixRefFor step="root_cause" />, {organization});
 
       expect(await screen.findByTestId('autofix-single-run-stop')).toHaveTextContent(
-        'Seer stopped early: The error comes from a flaky upstream.'
+        'The error comes from a flaky upstream.'
       );
       expect(
         within(screen.getByTestId('seer-autofix-embed')).queryByTestId(
@@ -561,7 +561,7 @@ describe('AutofixRef embed', () => {
       render(<AutofixRefFor step="root_cause" />, {organization});
 
       expect(await screen.findByTestId('autofix-single-run-stop')).toHaveTextContent(
-        'Next step: Ignore the issue until it escalates.'
+        'Ignore the issue until it escalates.'
       );
       expect(screen.queryByTestId('seer-autofix-embed')).not.toBeInTheDocument();
     });
