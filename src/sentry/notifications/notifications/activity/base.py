@@ -11,7 +11,6 @@ from django.utils.safestring import SafeString
 
 from sentry.db.models import Model
 from sentry.integrations.types import ExternalProviders
-from sentry.models.groupassignee import GroupAssignee
 from sentry.notifications.helpers import get_reason_context
 from sentry.notifications.notifications.base import ProjectNotification
 from sentry.notifications.platform.inbox import get_inbox_notified_user_ids
@@ -110,9 +109,8 @@ class GroupActivityNotification(ActivityNotification, abc.ABC):
         return get_participants_for_group(
             self.group,
             self.activity.user_id,
-            exclude_user_ids=GroupAssignee.objects.get_already_assigned_user_ids(self.activity)
             # TODO(ISWF-3771): Temporary, until inbox notifications replace this notification.
-            | get_inbox_notified_user_ids(self.activity),
+            exclude_user_ids=get_inbox_notified_user_ids(self.activity),
         )
 
     def get_unsubscribe_key(self) -> UnsubscribeContext | None:

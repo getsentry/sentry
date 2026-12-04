@@ -301,42 +301,6 @@ class GroupAssigneeTestCase(TestCase):
             ).values_list("user_id", flat=True)
         ) == {shared_member.id}
 
-    def test_already_assigned_user_ids(self) -> None:
-        subteam = self.create_team(organization=self.organization)
-        shared_member = self.create_user()
-        self.create_member(
-            organization=self.organization, user=shared_member, teams=[self.team, subteam]
-        )
-        new_member = self.create_user()
-        self.create_member(organization=self.organization, user=new_member, teams=[subteam])
-        previous_user = self.create_user()
-        self.create_member(organization=self.organization, user=previous_user, teams=[subteam])
-
-        GroupAssignee.objects.assign(self.group, self.team)
-        GroupAssignee.objects.assign(self.group, subteam)
-        GroupAssignee.objects.assign(self.group, previous_user)
-        GroupAssignee.objects.assign(self.group, subteam)
-
-        activities = Activity.objects.filter(
-            group=self.group, type=ActivityType.ASSIGNED.value
-        ).order_by("id")
-        assert [GroupAssignee.objects.get_already_assigned_user_ids(a) for a in activities] == [
-            set(),
-            {shared_member.id},
-            set(),
-            {previous_user.id},
-        ]
-
-    def test_already_assigned_user_ids_after_unassignment(self) -> None:
-        GroupAssignee.objects.assign(self.group, self.team)
-        GroupAssignee.objects.deassign(self.group)
-        GroupAssignee.objects.assign(self.group, self.team)
-
-        activity = Activity.objects.filter(
-            group=self.group, type=ActivityType.ASSIGNED.value
-        ).latest("id")
-        assert GroupAssignee.objects.get_already_assigned_user_ids(activity) == set()
-
     @mock.patch.object(ExampleIntegration, "sync_assignee_outbound")
     def test_assignee_sync_outbound_assign(
         self, mock_sync_assignee_outbound: mock.MagicMock

@@ -543,34 +543,3 @@ class AssignedNotificationAPITest(APITestCase):
         self.validate_slack_message(msg, group, project, user2.id, mock_post, index=3)
         self.validate_slack_message(msg, group, project, user3.id, mock_post, index=4)
         self.validate_slack_message(msg, group, project, user4.id, mock_post, index=5)
-
-    def test_reassignment_to_team_skips_members_of_previous_team(
-        self, mock_post: MagicMock
-    ) -> None:
-        old_member = self.create_user("old@example.com")
-        shared_member = self.create_user("shared@example.com")
-        new_member = self.create_user("new@example.com")
-        team1 = self.create_team()
-        team2 = self.create_team()
-        project = self.create_project(teams=[team1, team2])
-        group = self.create_group(project=project)
-        self.setup_user(old_member, team1)
-        self.setup_user(shared_member, team1)
-        self.create_team_membership(team2, user=shared_member)
-        self.setup_user(new_member, team2)
-        self.login_as(old_member)
-        url = f"/api/0/organizations/{group.organization.slug}/issues/{group.id}/"
-
-        with self.tasks():
-            response = self.client.put(url, format="json", data={"assignedTo": f"team:{team1.id}"})
-        assert response.status_code == 200, response.content
-        mail.outbox.clear()
-
-        with self.tasks():
-            response = self.client.put(url, format="json", data={"assignedTo": f"team:{team2.id}"})
-        assert response.status_code == 200, response.content
-
-        assert sorted(email for msg in mail.outbox for email in msg.to) == [
-            new_member.email,
-            old_member.email,
-        ]
