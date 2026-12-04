@@ -12,21 +12,21 @@ describe('ManualPauses', () => {
   const organizationPause = {
     id: '1',
     project: null,
-    categories: ['error', 'replay'],
+    category: null,
     dateCreated: '2026-12-01T10:00:00Z',
     reason: 'organization_pause',
   };
   const frontendPause = {
     id: '2',
     project: {id: '1', slug: 'frontend'},
-    categories: ['replay'],
+    category: 'replay',
     dateCreated: '2026-12-02T10:00:00Z',
     reason: 'project_category_pause',
   };
   const backendPause = {
     id: '3',
     project: {id: '2', slug: 'backend'},
-    categories: ['error'],
+    category: 'error',
     dateCreated: '2026-12-03T10:00:00Z',
     reason: 'project_category_pause_growth_limits',
   };
@@ -45,7 +45,7 @@ describe('ManualPauses', () => {
       render(<ManualPausesTable orgId={org.slug} />);
 
       const orgRow = await screen.findByRole('row', {name: /All projects/});
-      expect(within(orgRow).getByText('Errors, Session Replays')).toBeInTheDocument();
+      expect(within(orgRow).getByText('All categories')).toBeInTheDocument();
       expect(within(orgRow).getByText('organization_pause')).toBeInTheDocument();
 
       const frontendRow = screen.getByRole('row', {name: /frontend/});

@@ -13,9 +13,10 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
 type ManualPause = {
   /**
-   * The API names of the categories that the pause rejects.
+   * The API name of the paused category. Null for an organization pause, which
+   * pauses every category that can be paused.
    */
-  categories: string[];
+  category: string | null;
   dateCreated: string;
   id: string;
   /**
@@ -63,7 +64,7 @@ export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
       useQueryString={false}
       columns={[
         {key: 'project', label: 'Project'},
-        {key: 'categories', label: 'Categories'},
+        {key: 'category', label: 'Category'},
         {key: 'reason', label: 'Reason'},
         {key: 'since', label: 'Paused Since', align: 'right'},
       ]}
@@ -79,8 +80,8 @@ export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
             'All projects'
           )}
         </SimpleTable.RowCell>,
-        <SimpleTable.RowCell key="categories">
-          {row.categories.map(getCategoryTitle).join(', ') || 'None'}
+        <SimpleTable.RowCell key="category">
+          {row.category ? getCategoryTitle(row.category) : 'All categories'}
         </SimpleTable.RowCell>,
         <SimpleTable.RowCell key="reason">{row.reason}</SimpleTable.RowCell>,
         <SimpleTable.RowCell key="since" justify="end">
@@ -109,7 +110,7 @@ export function CategoryPauseNotice({orgId, category}: CategoryPauseNoticeProps)
   const {data} = useQuery({
     ...apiOptions.as<ManualPause[]>()('/_admin/customers/$organizationIdOrSlug/pauses/', {
       path: {organizationIdOrSlug: orgId},
-      query: {category: apiName, per_page: MAX_LISTED_PROJECTS + 1},
+      query: {category: apiName, per_page: MAX_LISTED_PROJECTS},
       staleTime: 0,
     }),
     select: selectJsonWithHeaders,
@@ -120,9 +121,8 @@ export function CategoryPauseNotice({orgId, category}: CategoryPauseNoticeProps)
   }
 
   // The organization pause, which has no project, comes first.
-  const [first, ...rest] = data.json;
-  const organizationPause = first && !first.project ? first : undefined;
-  if (organizationPause?.categories.includes(apiName)) {
+  const organizationPause = data.json[0]?.project === null ? data.json[0] : undefined;
+  if (organizationPause) {
     return (
       <Alert variant="danger">
         {`Paused for the whole organization since ${formatSince(organizationPause.dateCreated)} (${organizationPause.reason}).`}
@@ -130,14 +130,12 @@ export function CategoryPauseNotice({orgId, category}: CategoryPauseNoticeProps)
     );
   }
 
-  const projectPauses = organizationPause ? rest : data.json;
-  const totalHits = Number(data.headers['X-Hits'] ?? data.json.length);
-  const projectCount = organizationPause ? totalHits - 1 : totalHits;
-  if (projectCount <= 0) {
+  const projectCount = Number(data.headers['X-Hits'] ?? data.json.length);
+  if (projectCount === 0) {
     return null;
   }
 
-  const listed = projectPauses
+  const listed = data.json
     .slice(0, MAX_LISTED_PROJECTS)
     .map(pause => pause.project?.slug ?? pause.project?.id);
   const more =

@@ -36,7 +36,7 @@ describe('CustomerOverview', () => {
         {
           id: '1',
           project: null,
-          categories: ['error'],
+          category: null,
           dateCreated: '2026-12-01T10:00:00Z',
           reason: 'organization_pause',
         },
