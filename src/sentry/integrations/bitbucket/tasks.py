@@ -1,9 +1,15 @@
 """
 Bring a Bitbucket Cloud integration's repository hooks up to date with its webhook secret.
 
-``update_repository_webhook`` updates a repository's hook with the integration's target
-secret (a staged pending secret, else the current one), or recreates the hook if Bitbucket
-lost it, and records the secret's fingerprint on the repository.
+The secret is rolled out in three steps so deliveries never fail mid-way:
+
+1. A new secret is staged under the integration's pending key.
+2. ``update_repository_webhook`` updates the repository's hook with that secret, or
+   recreates the hook if Bitbucket lost it, and records the secret's fingerprint on the
+   repository.
+3. Once every active repository of an organization carries the fingerprint, the
+   organization integration records it too. Once every active organization integration
+   does, the pending secret becomes the integration's ``webhook_secret``.
 """
 
 from __future__ import annotations
@@ -16,7 +22,9 @@ from taskbroker_client.retry import Retry
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.webhook_config import (
+    PENDING_WEBHOOK_SECRET_KEY,
     WEBHOOK_SECRET_FINGERPRINT_KEY,
+    WEBHOOK_SECRET_KEY,
     build_repository_webhook_data,
     target_webhook_secret,
     webhook_secret_fingerprint,
@@ -54,6 +62,10 @@ WEBHOOK_RECONCILIATION_PER_SECOND = 1
 WEBHOOK_RECONCILIATION_REPOSITORY_COST = 8
 WEBHOOK_RECONCILIATION_RETRY_DELAY_SECONDS = 60
 
+# Organization integrations in these states can still have their hooks repaired. Only
+# active ones must finish before the secret is promoted; promotion logs the others.
+REPAIRABLE_ORG_INTEGRATION_STATUSES = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
+
 BITBUCKET_RETRY_CODES = (
     status.HTTP_429_TOO_MANY_REQUESTS,
     status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -62,6 +74,14 @@ BITBUCKET_RETRY_CODES = (
     status.HTTP_504_GATEWAY_TIMEOUT,
     errno.ECONNRESET,
 )
+
+
+def _integration_secret_lock(integration_id: int) -> Lock:
+    return locks.get(
+        f"bitbucket:webhook-secret:{integration_id}",
+        duration=60,
+        name="bitbucket_webhook_secret",
+    )
 
 
 def _repository_webhook_lock(repository_id: int) -> Lock:
@@ -79,6 +99,92 @@ def _get_active_integration(integration_id: int) -> RpcIntegration | None:
         provider="bitbucket",
         status=ObjectStatus.ACTIVE,
     )
+
+
+def _promote_pending_secret(integration_id: int, fingerprint: str) -> None:
+    with _integration_secret_lock(integration_id).blocking_acquire(initial_delay=0.1, timeout=5):
+        integration = _get_active_integration(integration_id)
+        if integration is None:
+            return
+        pending = integration.metadata.get(PENDING_WEBHOOK_SECRET_KEY)
+        if not isinstance(pending, str) or webhook_secret_fingerprint(pending) != fingerprint:
+            return
+
+        org_integrations = integration_service.get_organization_integrations(
+            integration_id=integration_id
+        )
+        waiting = [
+            oi.organization_id
+            for oi in org_integrations
+            if oi.status == ObjectStatus.ACTIVE
+            and oi.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) != fingerprint
+        ]
+        if waiting:
+            logger.info(
+                "bitbucket.webhook_secret.waiting_on_organizations",
+                extra={"integration_id": integration_id, "organization_ids": waiting},
+            )
+            return
+
+        metadata = {
+            key: value
+            for key, value in integration.metadata.items()
+            if key != PENDING_WEBHOOK_SECRET_KEY
+        }
+        metadata[WEBHOOK_SECRET_KEY] = pending
+        integration_service.update_integration(integration_id=integration_id, metadata=metadata)
+        logger.info(
+            "bitbucket.webhook_secret.promoted",
+            extra={
+                "integration_id": integration_id,
+                # Inactive organizations whose hooks may lack the secret; rerun the
+                # reconciliation for them if they are re-enabled.
+                "skipped_organization_ids": [
+                    oi.organization_id
+                    for oi in org_integrations
+                    if oi.status != ObjectStatus.ACTIVE
+                    and oi.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) != fingerprint
+                ],
+            },
+        )
+
+
+def _complete_organization_if_ready(
+    integration_id: int, organization_id: int, fingerprint: str
+) -> None:
+    """Record the fingerprint on the organization integration once all its hooks carry it."""
+    repositories = repository_service.get_repositories(
+        integration_id=integration_id,
+        organization_id=organization_id,
+        status=ObjectStatus.ACTIVE,
+    )
+    waiting = [
+        repo.id
+        for repo in repositories
+        if repo.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) != fingerprint
+    ]
+    if waiting:
+        logger.info(
+            "bitbucket.webhook_secret.waiting_on_repositories",
+            extra={
+                "integration_id": integration_id,
+                "organization_id": organization_id,
+                "repository_ids": waiting,
+            },
+        )
+        return
+
+    org_integration = integration_service.get_organization_integration(
+        integration_id=integration_id, organization_id=organization_id
+    )
+    if org_integration is None or org_integration.status not in REPAIRABLE_ORG_INTEGRATION_STATUSES:
+        return
+    if org_integration.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) != fingerprint:
+        integration_service.update_organization_integration(
+            org_integration_id=org_integration.id,
+            config={**org_integration.config, WEBHOOK_SECRET_FINGERPRINT_KEY: fingerprint},
+        )
+    _promote_pending_secret(integration_id, fingerprint)
 
 
 def _defer_update_repository_webhook(
@@ -223,6 +329,7 @@ def update_repository_webhook(
                 outcome = "repository_changed"
                 return
 
+        _complete_organization_if_ready(integration_id, organization_id, fingerprint)
     except (ApiUnauthorized, ApiForbiddenError) as e:
         outcome = "forbidden" if e.code == 403 else "unauthorized"
     except ApiRateLimitedError as e:
