@@ -21,7 +21,6 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
-import {ChangeARRAction} from 'admin/components/changeARRAction';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
@@ -804,12 +803,6 @@ export function CustomerOverview({customer, onAction, organization}: Props) {
           </DetailLabel>
           <DetailLabel title="ARR">
             {formatCurrency(customer.acv ?? 0)}
-            {customer.type === 'invoiced' && customer.billingInterval === 'annual' && (
-              <Fragment>
-                {' | '}
-                <ChangeARRAction customer={customer} onAction={runAction} />
-              </Fragment>
-            )}
           </DetailLabel>
         </DescriptionList>
 
