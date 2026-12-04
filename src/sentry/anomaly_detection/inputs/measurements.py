@@ -41,7 +41,7 @@ from snuba_sdk import (
 )
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
-from sentry.anomaly_detection.evaluation.series import DERIVED_RATES
+from sentry.anomaly_detection.evaluation.series import _DERIVED_RATES
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
     error_env,
@@ -478,8 +478,8 @@ _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.i
 
 def series_query(key: SeriesKey) -> SeriesQuery:
     """The query collection ran for the series' signal."""
-    if key.signal in DERIVED_RATES:
-        events, _ = DERIVED_RATES[key.signal]
+    if key.signal in _DERIVED_RATES:
+        events, _ = _DERIVED_RATES[key.signal]
         numerator = series_query(key._replace(signal=events, metric=Metric.COUNT))
         numerator["per"] = series_query(key._replace(signal=Signal.REQUESTS, metric=Metric.COUNT))
         return numerator
