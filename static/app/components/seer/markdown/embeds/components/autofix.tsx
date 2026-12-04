@@ -316,7 +316,7 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
   // organization can afford it again, so its retry waits for the credit check.
   // A read-only conversation offers no retry to pay for.
   const stoppedStep = section ? getOutOfCreditsStep(section) : null;
-  const hidesRetry =
+  const retriesSingleRunReply =
     isSingleRun &&
     defined(stoppedStep) &&
     !!section &&
@@ -324,8 +324,10 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
   const stepRetry = useOutOfCreditsRetry(
     isSingleRun ? 'root_cause' : (stoppedStep ?? step),
     {
-      billingFeature: isSingleRun ? undefined : runState?.billing_feature,
-      enabled: defined(stoppedStep) && !hidesRetry && !!sendMessage,
+      billingFeature:
+        isSingleRun && !retriesSingleRunReply ? undefined : runState?.billing_feature,
+      enabled: defined(stoppedStep) && !!sendMessage,
+      isSingleRunReply: retriesSingleRunReply,
     }
   );
   // Draft a pull request retries a create that failed for credits. The credit
@@ -381,7 +383,7 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
           iterationOutOfCredits={iterationOutOfCredits}
           iterationCreditDenialReason={codeChangesSection?.creditDenialReason}
         />
-        {section?.status === 'error' && !hidesRetry && (
+        {section?.status === 'error' && (
           <Flex>
             <Button
               size="sm"

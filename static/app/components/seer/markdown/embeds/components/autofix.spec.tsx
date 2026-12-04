@@ -739,19 +739,25 @@ describe('AutofixRef embed', () => {
       expect(rootCauseCheck).not.toHaveBeenCalled();
     });
 
-    it('offers no Try again on a single run stopped on a reply', async () => {
+    function makeReplyStoppedRun(): ExplorerAutofixState {
       const run = makeStoppedRun('root_cause');
       const userBlock = (id: string) => ({
         id,
         timestamp: '2026-01-01T00:00:00Z',
         message: {role: 'user' as const, content: 'Look again'},
       });
-      mockRun({
+      return {
         ...run,
         feature_id: 'autofix_single_run',
+        billing_feature: 3,
         blocks: [userBlock('user-1'), ...run.blocks, userBlock('user-2')],
-      });
-      const creditCheck = mockCreditCheck('autofix_single_run', false);
+      };
+    }
+
+    it('disables Try again on a single run stopped on a reply while the reply is unaffordable', async () => {
+      mockRun(makeReplyStoppedRun());
+      mockCreditCheck('autofix_single_run_reply', false);
+      const singleRunCheck = mockCreditCheck('autofix_single_run', true);
       render(
         <AutofixChatProvider sendMessage={jest.fn()}>
           <AutofixRefFor step="root_cause" />
@@ -765,11 +771,41 @@ describe('AutofixRef embed', () => {
       );
       await expandAll(1);
 
-      expect(
-        screen.getByText(/Seer stopped before finishing the root cause/)
-      ).toBeInTheDocument();
-      expect(getButtons('Try again')).toHaveLength(0);
-      expect(creditCheck).not.toHaveBeenCalled();
+      await expectDisabledForCredits(screen.getByRole('button', {name: 'Try again'}));
+      expect(singleRunCheck).not.toHaveBeenCalled();
+    });
+
+    it('checks the reply price under the run billing feature before resending a reply', async () => {
+      mockRun(makeReplyStoppedRun());
+      const replyCheck = mockCreditCheck('autofix_single_run_reply', true);
+      const singleRunCheck = mockCreditCheck('autofix_single_run', true);
+      const sendMessage = jest.fn();
+      render(
+        <AutofixChatProvider sendMessage={sendMessage}>
+          <AutofixRefFor step="root_cause" />
+        </AutofixChatProvider>,
+        {
+          organization: OrganizationFixture({
+            slug: 'org-slug',
+            features: ['token-billed-seer-enabled', 'autofix-single-run'],
+          }),
+        }
+      );
+      await expandAll(1);
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', {name: 'Try again'})).toHaveAttribute(
+          'aria-disabled',
+          'false'
+        )
+      );
+      expect(replyCheck).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({query: expect.objectContaining({billing_feature: 3})})
+      );
+      expect(singleRunCheck).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+      expect(sendMessage).toHaveBeenCalled();
     });
 
     it('does not check credits for a stopped step in a read-only conversation', async () => {

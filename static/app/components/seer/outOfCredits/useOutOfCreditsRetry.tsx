@@ -12,6 +12,7 @@ interface UseOutOfCreditsRetryOptions {
    */
   enabled: boolean;
   billingFeature?: number | null;
+  isSingleRunReply?: boolean;
 }
 
 /**

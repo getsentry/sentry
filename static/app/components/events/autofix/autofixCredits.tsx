@@ -36,6 +36,7 @@ const AUTOFIX_CREDIT_OPERATIONS: Record<AutofixAction, SeerCreditOperation> = {
 interface AutofixCreditCheckOptions {
   billingFeature?: number | null;
   enabled?: boolean;
+  isSingleRunReply?: boolean;
 }
 
 /**
@@ -44,7 +45,11 @@ interface AutofixCreditCheckOptions {
  */
 export function useAutofixCreditCheck(
   action: AutofixAction | null | undefined,
-  {billingFeature, enabled = true}: AutofixCreditCheckOptions = {}
+  {
+    billingFeature,
+    enabled = true,
+    isSingleRunReply = false,
+  }: AutofixCreditCheckOptions = {}
 ) {
   const organization = useOrganization();
   // The endpoint's default prices new runs as web Autofix. For an existing
@@ -56,9 +61,11 @@ export function useAutofixCreditCheck(
     organization.features.includes('autofix-single-run') &&
     organization.enableSeerCoding !== false;
   const creditCheck = useSeerCreditCheck(
-    startsSingleRunWithCode
-      ? 'autofix_single_run'
-      : AUTOFIX_CREDIT_OPERATIONS[action ?? 'root_cause'],
+    isSingleRunReply
+      ? 'autofix_single_run_reply'
+      : startsSingleRunWithCode
+        ? 'autofix_single_run'
+        : AUTOFIX_CREDIT_OPERATIONS[action ?? 'root_cause'],
     {
       billingFeature: isUnattributed ? undefined : billingFeature,
       enabled: enabled && defined(action) && !isUnattributed,
