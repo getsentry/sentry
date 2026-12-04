@@ -788,6 +788,26 @@ def any_attribute(
             id="not equals",
         ),
         pytest.param(
+            "*:>5",
+            any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str=">5")),
+            id="operator sign",
+        ),
+        pytest.param(
+            "*:!=foo",
+            any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="!=foo")),
+            id="not equals sign",
+        ),
+        pytest.param(
+            "!*:<=foo",
+            any_attribute(AnyAttributeFilter.OP_NOT_EQUALS, AttributeValue(val_str="<=foo")),
+            id="negated operator sign",
+        ),
+        pytest.param(
+            "*:>*foo*",
+            any_attribute(AnyAttributeFilter.OP_LIKE, AttributeValue(val_str=">%foo%")),
+            id="wildcard after an operator sign",
+        ),
+        pytest.param(
             '*:"foo bar"',
             any_attribute(AnyAttributeFilter.OP_EQUALS, AttributeValue(val_str="foo bar")),
             id="quoted",
