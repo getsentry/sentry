@@ -2,7 +2,11 @@ import type * as React from 'react';
 import {useCallback, useImperativeHandle, useRef, useState} from 'react';
 import styled from '@emotion/styled';
 
-import {DRAG_HANDLE_SIZE, DragHandle} from '@sentry/scraps/dragHandle';
+import {
+  DRAG_HANDLE_SIZE,
+  DragHandle,
+  type DragHandleProps,
+} from '@sentry/scraps/dragHandle';
 import {Flex, type Responsive, Stack} from '@sentry/scraps/layout';
 import {useResponsivePropValue} from '@sentry/scraps/layout/styles';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
@@ -23,6 +27,8 @@ interface SplitPanelProps {
   defaultSize: number;
   /** The pane with a draggable size. */
   sized: React.ReactNode;
+  /** Use `after` to draw the divider highlight toward the fill pane. */
+  dividerAccentPlacement?: DragHandleProps['accentPlacement'];
   /** The pane that fills the remaining space. Omit to render a single pane. */
   fill?: React.ReactNode;
   /** Minimum size of the `fill` pane in pixels. */
@@ -67,6 +73,7 @@ export function SplitPanel({
   ref,
   orientation: orientationProp = 'horizontal',
   defaultSize,
+  dividerAccentPlacement,
   initialSize = defaultSize,
   minSize = 0,
   maxSize,
@@ -185,6 +192,7 @@ export function SplitPanel({
     panes.push(
       <DragHandle
         key="divider"
+        accentPlacement={dividerAccentPlacement}
         aria-label={t('Resize panels')}
         disabled={!resizable}
         isSizedFirst

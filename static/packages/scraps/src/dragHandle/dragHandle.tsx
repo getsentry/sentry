@@ -38,6 +38,8 @@ export type DragHandleProps = DragHandleNameProps & {
   onMove: (delta: number) => void;
   orientation: Orientation;
   value: number;
+  /** Draw the highlight from the divider toward the pane after it. */
+  accentPlacement?: 'center' | 'after';
   /** Makes the handle inert: it cannot be dragged, focused, or hovered. */
   disabled?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
@@ -49,6 +51,7 @@ export type DragHandleProps = DragHandleNameProps & {
 export function DragHandle({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
+  accentPlacement = 'center',
   disabled,
   variant = 'solid',
   isSizedFirst,
@@ -81,6 +84,7 @@ export function DragHandle({
           $cursor={cursor}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledby}
+          data-accent-placement={accentPlacement}
           data-variant={variant}
           inert={disabled}
         />
@@ -94,24 +98,20 @@ const DragHandleLine = styled('div')<{$cursor: CSS['cursor']}>`
   touch-action: none;
   pointer-events: none;
 
-  /* Keep the hit area above pane content and below dropdowns and drawers. */
-  &::before {
+  /* Keep both the drag target and the highlight below menus and drawers. */
+  &::before,
+  &::after {
     content: '';
     position: absolute;
-    z-index: ${p => p.theme.zIndex.dropdown - 1};
+    z-index: ${p => p.theme.zIndex.dragHandle};
+  }
+
+  &::before {
     pointer-events: auto;
     cursor: ${p => p.$cursor};
   }
 
-  /*
-   * Accent bar that lights up on hover/drag. It overhangs the sized pane by 2px,
-   * so it sits above sticky page headers there (the app top bar is
-   * sidebarPanel - 1), or they clip its edge. It takes no pointer events.
-   */
   &::after {
-    content: '';
-    position: absolute;
-    z-index: ${p => p.theme.zIndex.sidebarPanel};
     opacity: 0.8;
     background: transparent;
     transition: background ${p => p.theme.motion.smooth.slow};
@@ -138,6 +138,10 @@ const DragHandleLine = styled('div')<{$cursor: CSS['cursor']}>`
       inset: 0 auto 0 -2px;
       width: 4px;
     }
+
+    &[data-accent-placement='after']::after {
+      left: -${DRAG_HANDLE_SIZE}px;
+    }
   }
 
   &[data-orientation='vertical'] {
@@ -154,6 +158,10 @@ const DragHandleLine = styled('div')<{$cursor: CSS['cursor']}>`
     &::after {
       inset: -2px 0 auto 0;
       height: 4px;
+    }
+
+    &[data-accent-placement='after']::after {
+      top: -${DRAG_HANDLE_SIZE}px;
     }
   }
 
