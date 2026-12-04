@@ -1,7 +1,7 @@
 import moment from 'moment-timezone';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {OrganizationManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
+import {ManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
 import {MetricHistoryFixture} from 'getsentry-test/fixtures/metricHistory';
 import {SeerReservedBudgetFixture} from 'getsentry-test/fixtures/reservedBudget';
 import {
@@ -28,12 +28,12 @@ describe('CustomerOverview', () => {
     MockApiClient.addMockResponse({url: '/_admin/customers/org-slug/pauses/', body: []});
   });
 
-  it('shows an organization pause under each paused category', async () => {
+  it('shows an organization pause', async () => {
     const organization = OrganizationFixture();
     const subscription = SubscriptionFixture({organization});
     MockApiClient.addMockResponse({
       url: `/_admin/customers/${organization.slug}/pauses/`,
-      body: [OrganizationManualPauseFixture()],
+      body: [ManualPauseFixture()],
     });
 
     render(
@@ -45,7 +45,7 @@ describe('CustomerOverview', () => {
     );
 
     expect(
-      await screen.findByText(/Paused for the whole organization since/)
+      await screen.findByText(/Ingestion is paused for the whole organization since/)
     ).toBeInTheDocument();
   });
 

@@ -1,10 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {
-  ManualPauseFixture,
-  OrganizationManualPauseFixture,
-} from 'getsentry-test/fixtures/manualPause';
-import {render, screen, within} from 'sentry-test/reactTestingLibrary';
+import {ManualPauseFixture} from 'getsentry-test/fixtures/manualPause';
+import {render, screen, waitFor, within} from 'sentry-test/reactTestingLibrary';
 
 import {ManualPausesTable} from 'admin/components/manualPausesTable';
 
@@ -20,10 +17,15 @@ describe('ManualPausesTable', () => {
     MockApiClient.addMockResponse({
       url,
       body: [
-        OrganizationManualPauseFixture(),
         ManualPauseFixture(),
         ManualPauseFixture({
           id: '2',
+          project: {id: '1', slug: 'frontend'},
+          category: 'replay',
+          reason: 'project_category_pause',
+        }),
+        ManualPauseFixture({
+          id: '3',
           project: {id: '2', slug: 'backend'},
           category: 'error',
           reason: 'project_category_pause_growth_limits',
@@ -49,7 +51,14 @@ describe('ManualPausesTable', () => {
   it('requests only the pauses that apply to a project', async () => {
     const mock = MockApiClient.addMockResponse({
       url,
-      body: [OrganizationManualPauseFixture(), ManualPauseFixture()],
+      body: [
+        ManualPauseFixture(),
+        ManualPauseFixture({
+          id: '2',
+          project: {id: '1', slug: 'frontend'},
+          category: 'replay',
+        }),
+      ],
     });
 
     render(<ManualPausesTable orgId={org.slug} projectId="1" />);
@@ -58,6 +67,22 @@ describe('ManualPausesTable', () => {
     expect(mock).toHaveBeenCalledWith(
       url,
       expect.objectContaining({data: expect.objectContaining({project: '1'})})
+    );
+  });
+
+  it('refetches when the project changes', async () => {
+    const mock = MockApiClient.addMockResponse({url, body: [ManualPauseFixture()]});
+
+    const {rerender} = render(<ManualPausesTable orgId={org.slug} projectId="1" />);
+    expect(await screen.findByRole('row', {name: /All projects/})).toBeInTheDocument();
+
+    rerender(<ManualPausesTable orgId={org.slug} projectId="2" />);
+
+    await waitFor(() =>
+      expect(mock).toHaveBeenLastCalledWith(
+        url,
+        expect.objectContaining({data: expect.objectContaining({project: '2'})})
+      )
     );
   });
 });

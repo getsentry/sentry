@@ -3,17 +3,10 @@ import {Link} from '@sentry/scraps/link';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
 import {SimpleTable} from 'sentry/components/tables/simpleTable';
-import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 
+import {getCategoryTitleFromApiName} from 'admin/utils';
 import type {ManualPause} from 'getsentry/types';
-
-function getCategoryTitle(apiName: string) {
-  return (
-    Object.values(DATA_CATEGORY_INFO).find(info => info.name === apiName)?.titleName ??
-    apiName
-  );
-}
 
 type ManualPausesTableProps = {
   orgId: string;
@@ -30,6 +23,8 @@ type ManualPausesTableProps = {
 export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
   return (
     <ResultGrid
+      // ResultGrid does not refetch when defaultParams change.
+      key={projectId}
       inPanel
       panelTitle="Ingestion Pauses"
       path={`/_admin/customers/${orgId}/`}
@@ -55,7 +50,7 @@ export function ManualPausesTable({orgId, projectId}: ManualPausesTableProps) {
           )}
         </SimpleTable.RowCell>,
         <SimpleTable.RowCell key="category">
-          {row.category ? getCategoryTitle(row.category) : 'All categories'}
+          {row.category ? getCategoryTitleFromApiName(row.category) : 'All categories'}
         </SimpleTable.RowCell>,
         <SimpleTable.RowCell key="reason">{row.reason}</SimpleTable.RowCell>,
         <SimpleTable.RowCell key="since" justify="end">

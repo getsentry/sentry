@@ -21,13 +21,13 @@ import {defined} from 'sentry/utils/defined';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
-import {CategoryPauseNotice} from 'admin/components/categoryPauseNotice';
 import {ChangeContractEndDateAction} from 'admin/components/changeContractEndDateAction';
 import {CustomerContact} from 'admin/components/customerContact';
 import {CustomerStatus} from 'admin/components/customerStatus';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer, DetailsHeading} from 'admin/components/detailsContainer';
 import {ExtendProductTrialAction} from 'admin/components/extendProductTrialAction';
+import {ManualPausesNotice} from 'admin/components/manualPausesNotice';
 import {getLogQuery} from 'admin/utils';
 import {BILLED_DATA_CATEGORY_INFO, UNLIMITED} from 'getsentry/constants';
 import type {
@@ -165,6 +165,7 @@ function ReservedData({customer}: ReservedDataProps) {
 
   return (
     <Fragment>
+      <ManualPausesNotice orgId={customer.slug} />
       {sortCategories(customer.categories).map(categoryHistory => {
         const category = categoryHistory.category;
         const categoryName = getPlanCategoryName({
@@ -225,7 +226,6 @@ function ReservedData({customer}: ReservedDataProps) {
                 </DetailLabel>
               }
             </DescriptionList>
-            <CategoryPauseNotice orgId={customer.slug} category={category} />
           </Fragment>
         );
       })}

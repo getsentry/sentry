@@ -1013,16 +1013,9 @@ export type BillingSeatAssignment = {
  * A manual ingestion pause, as returned by `/_admin/customers/{org}/pauses/`.
  */
 export type ManualPause = {
-  /**
-   * The API name of the paused category. Null for an organization pause, which
-   * pauses every category that can be paused.
-   */
   category: string | null;
   dateCreated: string;
   id: string;
-  /**
-   * Null for an organization pause.
-   */
   project: Pick<Project, 'id' | 'slug'> | null;
   reason: string;
 };

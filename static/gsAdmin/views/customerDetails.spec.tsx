@@ -563,6 +563,10 @@ describe('Customer Details', () => {
 
   beforeEach(() => {
     ConfigStore.set('user', mockUser);
+    MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/pauses/`,
+      body: [],
+    });
   });
 
   afterEach(() => {
