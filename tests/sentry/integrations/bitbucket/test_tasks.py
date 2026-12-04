@@ -9,6 +9,7 @@ import responses
 from sentry.constants import ObjectStatus
 from sentry.integrations.bitbucket.tasks import (
     _promote_pending_secret,
+    update_all_repository_webhooks,
     update_repository_webhook,
 )
 from sentry.integrations.bitbucket.webhook_config import (
@@ -214,3 +215,58 @@ class UpdateRepositoryWebhookTest(TestCase):
 
         assert apply_async.call_args.kwargs["kwargs"]["rate_limit_deferrals"] == 1
         assert apply_async.call_args.kwargs["countdown"] >= 60
+
+
+class UpdateAllRepositoryWebhooksTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.integration, _ = self.create_provider_integration_for(
+            self.organization,
+            self.user,
+            provider="bitbucket",
+            external_id="connect:1234567",
+            name="MyBitBucket",
+            metadata={"base_url": "https://api.bitbucket.org", "shared_secret": "234567890"},
+        )
+        self.repo = self.create_repo(
+            name="sentryuser/newsdiffs",
+            provider="integrations:bitbucket",
+            integration_id=self.integration.id,
+        )
+
+    def metadata(self) -> dict[str, Any]:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            return Integration.objects.get(id=self.integration.id).metadata
+
+    @patch("sentry.integrations.bitbucket.tasks.update_repository_webhook.delay")
+    def test_stores_pending_secret_and_fans_out(self, delay: MagicMock) -> None:
+        update_all_repository_webhooks(self.integration.id, self.organization.id)
+
+        assert self.metadata()[PENDING_WEBHOOK_SECRET_KEY]
+        assert WEBHOOK_SECRET_KEY not in self.metadata()
+        delay.assert_called_once_with(self.integration.id, self.organization.id, self.repo.id)
+
+    @patch("sentry.integrations.bitbucket.tasks.update_repository_webhook.delay")
+    def test_reuses_pending_secret(self, delay: MagicMock) -> None:
+        update_all_repository_webhooks(self.integration.id, self.organization.id)
+        secret = self.metadata()[PENDING_WEBHOOK_SECRET_KEY]
+
+        update_all_repository_webhooks(self.integration.id, self.organization.id)
+
+        assert self.metadata()[PENDING_WEBHOOK_SECRET_KEY] == secret
+
+    @patch("sentry.integrations.bitbucket.tasks.update_repository_webhook.apply_async")
+    def test_forced_runs_are_spread_out(self, apply_async: MagicMock) -> None:
+        update_all_repository_webhooks(self.integration.id, self.organization.id, force=True)
+
+        assert apply_async.call_args.kwargs["countdown"] >= 11
+
+    @patch("sentry.integrations.bitbucket.tasks.update_repository_webhook.delay")
+    def test_promotes_when_no_repository_is_pending(self, delay: MagicMock) -> None:
+        self.repo.delete()
+
+        update_all_repository_webhooks(self.integration.id, self.organization.id)
+
+        assert self.metadata()[WEBHOOK_SECRET_KEY]
+        assert PENDING_WEBHOOK_SECRET_KEY not in self.metadata()
+        delay.assert_not_called()
