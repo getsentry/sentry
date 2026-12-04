@@ -288,15 +288,15 @@ describe('AnnotationsPanel', () => {
     expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
   });
 
-  it('colors each type the same in the chart and the list', () => {
+  it('colors each type the same in the chart and the list, with a readable inbound filter icon', () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
         items={[
-          {...change('Delayed ingestion'), category: 'sentry_outage'},
-          change('deploy'),
+          {...change('flag'), category: 'feature_flag_change'},
+          {...change('filter'), category: 'inbound_filter_change'},
         ]}
       />
     );
@@ -306,13 +306,12 @@ describe('AnnotationsPanel', () => {
       [series].flat().map(({name, color}: any) => [name, color])
     );
     const table = screen.getByRole('table', {name: 'Annotations'});
-    expect(within(table).getByRole('img', {name: 'Sentry outage'})).toHaveStyle({
-      color: colorBySeries['Sentry outage'],
+    expect(within(table).getByRole('img', {name: 'Feature flags'})).toHaveStyle({
+      color: colorBySeries['Feature flags'],
     });
-    expect(within(table).getByRole('img', {name: 'Custom'})).toHaveStyle({
-      color: colorBySeries.Custom,
-    });
-    expect(colorBySeries['Sentry outage']).not.toEqual(colorBySeries.Custom);
+    expect(
+      within(table).getByRole('img', {name: 'Inbound filter change'})
+    ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
   });
 
   it('says when no types are selected', async () => {
@@ -375,34 +374,6 @@ describe('AnnotationsPanel', () => {
       'explore.chart_context.annotation_sort_changed',
       expect.objectContaining({sort: 'kind', direction: 'asc'})
     );
-  });
-
-  it('shades the bucket of a hovered or focused row in the chart', async () => {
-    setSixHourRange();
-
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        items={[change('deploy', Date.parse('2026-01-01T02:30:00Z'))]}
-      />
-    );
-
-    const hoverArea = () =>
-      [jest.mocked(BaseChart).mock.calls.at(-1)![0].series]
-        .flat()
-        .find(({id}: any) => id === 'hover');
-    const row = within(screen.getByRole('table', {name: 'Annotations'})).getByRole('row');
-
-    await userEvent.hover(row);
-    expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
-
-    await userEvent.unhover(row);
-    expect(hoverArea()).toBeUndefined();
-
-    act(() => row.focus());
-    expect(hoverArea()?.data).toEqual([[Date.parse('2026-01-01T02:00:00Z')]]);
   });
 
   it('focuses the bucket of a clicked bar', () => {

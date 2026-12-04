@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from 'react';
+import {useCallback, useMemo, useRef, useState} from 'react';
 import clamp from 'lodash/clamp';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
@@ -13,6 +13,7 @@ import type {
   AnnotationCategory,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
+import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
@@ -36,6 +37,8 @@ export const ANNOTATION_FOCUS_PARSERS = {
 };
 
 const CHART_HEIGHT = '112px';
+// Stronger than the hovered chip's wash, so the two can be told apart
+const FOCUS_AREA_OPACITY = 0.35;
 
 function bucketedRange(interval: number, timeRange: TimeRange): TimeRange {
   const bucketOf = (time: number) => Math.floor(time / interval) * interval;
@@ -121,7 +124,6 @@ export function annotationsToSeries(
 
 interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
-  hoveredBucket: number | null;
   interval: string;
   items: readonly AnnotationItem[];
   timeRange: TimeRange;
@@ -132,7 +134,6 @@ export function AnnotationsChart({
   colors,
   interval,
   timeRange,
-  hoveredBucket,
 }: AnnotationsChartProps) {
   const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
     {...ANNOTATION_FOCUS_PARSERS, contextPage: ANNOTATION_LIST_PARSERS.contextPage},
@@ -140,15 +141,22 @@ export function AnnotationsChart({
   );
   const {start: rangeStart, end: rangeEnd} = timeRange;
   const intervalMs = intervalToMilliseconds(interval);
+  const bounds = bucketedRange(intervalMs, timeRange);
+  const containerRef = useRef<HTMLDivElement>(null);
+  // One bar per annotations band chip, so the chart reads like the band
+  const chipDuration =
+    intervalMs *
+    useBarsPerAnnotationBucket(containerRef, (bounds.end - bounds.start) / intervalMs);
   const focusBucket = useCallback(
     ({start, end}: TimeRange) =>
       void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
     [setFocusQuery]
   );
+  const [hoveredChip, setHoveredChip] = useState<number | null>(null);
 
   const plottables = useMemo((): Plottable[] => {
     const range = {start: rangeStart, end: rangeEnd};
-    const series = annotationsToSeries(items, intervalMs, range);
+    const series = annotationsToSeries(items, chipDuration, range);
 
     const bars = annotationCategoriesIn(items).map(
       category =>
@@ -159,7 +167,16 @@ export function AnnotationsChart({
           color: colors[category],
           alias: ANNOTATION_CATEGORIES[category].label,
           onClick: ({timestamp}) =>
-            focusBucket({start: timestamp, end: timestamp + intervalMs}),
+            focusBucket({start: timestamp, end: timestamp + chipDuration}),
+          // The axis pointer highlights every category's value in the hovered
+          // chip, including empty ones, so only shade chips with annotations
+          onHighlight: ({timestamp, value}) => {
+            if (value) {
+              setHoveredChip(timestamp);
+            }
+          },
+          onDownplay: ({timestamp}) =>
+            setHoveredChip(chip => (chip === timestamp ? null : chip)),
         })
     );
     if (bars.length === 0) {
@@ -169,22 +186,28 @@ export function AnnotationsChart({
     const areas: FocusArea[] = [];
     const focus =
       defined(contextStart) && defined(contextEnd)
-        ? clipFocus({start: contextStart, end: contextEnd}, intervalMs, range)
+        ? clipFocus({start: contextStart, end: contextEnd}, chipDuration, range)
         : null;
     if (focus) {
       areas.push(
         new FocusArea(focus, {
           name: FOCUS_AREA_NAME,
           dataType: 'integer',
-          barInterval: intervalMs,
+          barInterval: chipDuration,
+          opacity: FOCUS_AREA_OPACITY,
         })
       );
     }
-    if (defined(hoveredBucket)) {
+    if (defined(hoveredChip)) {
       areas.push(
         new FocusArea(
-          {start: hoveredBucket, end: hoveredBucket + intervalMs},
-          {name: HOVER_AREA_NAME, dataType: 'integer', barInterval: intervalMs}
+          {start: hoveredChip, end: hoveredChip + chipDuration},
+          {
+            name: HOVER_AREA_NAME,
+            dataType: 'integer',
+            barInterval: chipDuration,
+            onClick: focusBucket,
+          }
         )
       );
     }
@@ -192,11 +215,11 @@ export function AnnotationsChart({
   }, [
     items,
     colors,
-    intervalMs,
+    chipDuration,
     focusBucket,
     contextStart,
     contextEnd,
-    hoveredBucket,
+    hoveredChip,
     rangeStart,
     rangeEnd,
   ]);
@@ -204,7 +227,7 @@ export function AnnotationsChart({
 
   return (
     <Stack gap="md">
-      <Container height={CHART_HEIGHT}>
+      <Container ref={containerRef} height={CHART_HEIGHT}>
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
@@ -213,6 +236,9 @@ export function AnnotationsChart({
             onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
+            showTooltip={false}
+            cursor="crosshair"
+            yAxisMinInterval={1}
           />
         ) : (
           <Flex height="100%" align="center">
