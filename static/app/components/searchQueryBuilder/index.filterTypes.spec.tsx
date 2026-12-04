@@ -3850,6 +3850,73 @@ describe('SearchQueryBuilder', () => {
 
       expect(screen.getByTestId('filter-value-editing')).not.toContainElement(listbox);
     });
+
+    it('offers example patterns when the regex value is empty', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowRegexOperators
+          initialQuery='browser.name:""'
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit operator for filter: browser.name'})
+      );
+      await userEvent.click(screen.getByRole('option', {name: 'matches regex'}));
+
+      expect(
+        await screen.findByRole('option', {name: 'IPv4-like address'})
+      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Email address'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'UUID'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'URL'})).toBeInTheDocument();
+      expect(
+        screen.getByRole('option', {name: 'Any of several phrases, ignoring case'})
+      ).toBeInTheDocument();
+    });
+
+    it('commits an example pattern when it is selected', async () => {
+      const mockOnChange = jest.fn();
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowRegexOperators
+          initialQuery='browser.name:""'
+          onChange={mockOnChange}
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit operator for filter: browser.name'})
+      );
+      await userEvent.click(screen.getByRole('option', {name: 'matches regex'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'UUID'}));
+
+      await waitFor(() => {
+        expect(mockOnChange).toHaveBeenCalledWith(
+          'browser.name://(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}//',
+          expect.anything()
+        );
+      });
+    });
+
+    it('does not offer example patterns when the regex value has text', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          allowRegexOperators
+          initialQuery="browser.name://firefox//"
+        />
+      );
+
+      await userEvent.click(
+        screen.getByRole('button', {name: 'Edit value for filter: browser.name'})
+      );
+
+      expect(await screen.findByRole('link', {name: 'RE2 syntax'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'UUID'})).not.toBeInTheDocument();
+    });
   });
 
   describe('regex pattern validation', () => {

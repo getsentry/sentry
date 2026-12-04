@@ -72,6 +72,7 @@ import type {SuggestionItem, SuggestionSection} from './valueSuggestions/types';
 import {cleanFilterValue, getValueSuggestions} from './valueSuggestions/utils';
 import {renderRegexPattern} from './highlightedRegexPattern';
 import {RegexDelimiter} from './regexDelimiter';
+import {REGEX_EXAMPLES} from './regexExamples';
 import {SpecificDatePicker} from './specificDatePicker';
 import {useFrozenSuggestionSectionItems} from './useFrozenSuggestionSectionItems';
 import {
@@ -463,9 +464,10 @@ function useFilterSuggestions({
         details: suggestion.description,
         textValue: typeof label === 'string' ? label : suggestion.value,
         hideCheck: true,
-        leadingItems: isSeverityFilterKey(keyName) ? (
-          <SeverityValueIndicator value={suggestion.value} />
-        ) : undefined,
+        leadingItems:
+          isSeverityFilterKey(keyName) && !isRegexValue ? (
+            <SeverityValueIndicator value={suggestion.value} />
+          ) : undefined,
         selectionMode: canSelectMultipleValues ? 'multiple' : 'single',
         trailingItems: ({disabled}: any) => {
           const count =
@@ -486,12 +488,25 @@ function useFilterSuggestions({
         },
       };
     },
-    [canSelectMultipleValues, filterValue, keyName, valueType]
+    [canSelectMultipleValues, filterValue, isRegexValue, keyName, valueType]
   );
 
   const suggestionGroups = useMemo(() => {
     if (isRegexValue) {
-      return [];
+      if (filterValue !== '') {
+        return [];
+      }
+
+      return [
+        {
+          sectionText: t('Examples'),
+          suggestions: REGEX_EXAMPLES.map(example => ({
+            label: example.label,
+            value: example.value,
+            description: renderRegexPattern(example.value),
+          })),
+        },
+      ];
     }
 
     let groups: SuggestionSection[];

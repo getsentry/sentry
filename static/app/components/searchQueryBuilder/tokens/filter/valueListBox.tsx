@@ -5,6 +5,7 @@ import styled from '@emotion/styled';
 import {ListBox} from '@sentry/scraps/compactSelect';
 import type {SelectOptionOrSectionWithKey} from '@sentry/scraps/compactSelect';
 import {Container} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
 import {Overlay} from '@sentry/scraps/overlay';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -13,7 +14,7 @@ import type {CustomComboboxMenuProps} from 'sentry/components/searchQueryBuilder
 import {itemIsSection} from 'sentry/components/searchQueryBuilder/tokens/utils';
 import {type Token, type TokenResult} from 'sentry/components/searchSyntax/parser';
 import {isRegexOperator, isWildcardOperator} from 'sentry/components/searchSyntax/utils';
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 
 interface ConstrainAndAlignListBoxArgs {
   popoverRef: React.RefObject<HTMLElement | null>;
@@ -80,7 +81,22 @@ function WildcardFooter({
   }
 
   if (isRegexOperator(token.operator)) {
-    return <Container>{t('Regular expression (RE2 syntax)')}</Container>;
+    return (
+      <Container>
+        {tct(
+          'Regular expression ([link:RE2 syntax]). Patterns match anywhere in the value. Write [code:^(pattern)$] to match the whole value.',
+          {
+            link: (
+              <ExternalLink
+                href="https://docs.sentry.io/concepts/search/#regular-expressions-logs-only"
+                onMouseDown={e => e.preventDefault()}
+              />
+            ),
+            code: <code />,
+          }
+        )}
+      </Container>
+    );
   }
 
   if (isWildcardOperator(token.operator)) {
