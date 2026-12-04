@@ -4,6 +4,7 @@ import {VisuallyHidden} from '@react-aria/visually-hidden';
 import {AvatarList, type AvatarVariant} from '@sentry/scraps/avatar';
 import {ROW_HEIGHT} from '@sentry/scraps/entityHeader/constants';
 import {Flex} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 import {tn} from '@sentry/scraps/translation';
 
@@ -54,7 +55,9 @@ export interface EntityHeaderPeopleProps {
    * `getUserStatus` description) under the label header in each avatar's
    * tooltip, so every tooltip still says what the people are. Use it for
    * content a string can't hold, such as a live relative time. The output
-   * goes inside `Tooltip.Grid`, so return `Tooltip.Row` elements.
+   * goes inside `Tooltip.Grid`, so return `Tooltip.Row` elements, each holding
+   * one element such as `<Text size="sm">`. A row is `display: contents`, so
+   * bare text in two rows would merge into one cell.
    */
   renderTooltip?: (user: AvatarUser) => React.ReactNode;
   /**
@@ -131,8 +134,14 @@ export function EntityHeaderPeople({
                         renderTooltip(user)
                       ) : (
                         <Fragment>
-                          <Tooltip.Row>{userDisplayName(user)}</Tooltip.Row>
-                          {description && <Tooltip.Row>{description}</Tooltip.Row>}
+                          <Tooltip.Row>
+                            <Text size="sm">{userDisplayName(user)}</Text>
+                          </Tooltip.Row>
+                          {description && (
+                            <Tooltip.Row>
+                              <Text size="sm">{description}</Text>
+                            </Tooltip.Row>
+                          )}
                         </Fragment>
                       )}
                     </Tooltip.Grid>

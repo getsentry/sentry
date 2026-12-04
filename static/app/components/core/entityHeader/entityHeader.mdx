@@ -690,7 +690,7 @@ An empty `link` value stays a link, colored accent rather than muted, and is rea
 
 People related to the entity, such as who viewed a replay or who is involved in an issue, get their own slot with a required `label`. It sits at the start of the stats row and keeps its space while `isLoading`. Once it resolves to nobody it renders nothing. After `maxVisibleAvatars` (default 5) the rest collapse into an overflow chip.
 
-When some people matter more right now, such as who is viewing beside who viewed earlier, return a status for each person from `getUserStatus`. Its `description` is read after their name by screen readers and shown under their name in the avatar's tooltip, and `variant: 'muted'` fades their avatar. A muted person needs a description, which the type enforces, so the difference is never shown by fading alone. Most callers need nothing else. For tooltip content a string can't hold, such as a live relative time, `renderTooltip` replaces both rows under the `label`; its output goes inside `Tooltip.Grid`, so return `Tooltip.Row` elements. When `users` is only the first page, pass `total`: the overflow chip counts everyone, and screen readers hear "and N others". `total` with no loaded users still renders nothing.
+When some people matter more right now, such as who is viewing beside who viewed earlier, return a status for each person from `getUserStatus`. Its `description` is read after their name by screen readers and shown under their name in the avatar's tooltip, and `variant: 'muted'` fades their avatar. A muted person needs a description, which the type enforces, so the difference is never shown by fading alone. Most callers need nothing else. For tooltip content a string can't hold, such as a live relative time, `renderTooltip` replaces both rows under the `label`; its output goes inside `Tooltip.Grid`, so return `Tooltip.Row` elements, each wrapping its content in an element such as `<Text size="sm">`. When `users` is only the first page, pass `total`: the overflow chip counts everyone, and screen readers hear "and N others". `total` with no loaded users still renders nothing.
 
 export const VIEWER_STATUS = {1: 'viewing now', 2: 'viewed 2 hours ago'};
 
@@ -740,10 +740,12 @@ export const VIEWER_STATUS = {1: 'viewing now', 2: 'viewed 2 hours ago'};
     // Only for what a string can't hold, such as a relative time that keeps ticking.
     renderTooltip: user => (
       <Tooltip.Row>
-        {tct('[name] viewed [time]', {
-          name: user.name,
-          time: <TimeSince date={lastSeen(user)} />,
-        })}
+        <Text size="sm">
+          {tct('[name] viewed [time]', {
+            name: user.name,
+            time: <TimeSince date={lastSeen(user)} />,
+          })}
+        </Text>
       </Tooltip.Row>
     ),
   }}
