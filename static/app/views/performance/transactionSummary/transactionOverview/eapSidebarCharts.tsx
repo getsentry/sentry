@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useMemo, useRef} from 'react';
 import {useTheme} from '@emotion/react';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -7,6 +7,7 @@ import {Stack} from '@sentry/scraps/layout';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {FieldKind} from 'sentry/utils/fields';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -120,6 +121,7 @@ function FailureRateWidget({transactionName}: FailureRateWidgetProps) {
   const organization = useOrganization();
   const theme = useTheme();
   const {selection} = usePageFilters();
+  const chartRef = useRef<ReactEchartsRef>(null);
 
   const transactionSearch = new MutableSearch('');
   transactionSearch.addFilterValue('transaction', transactionName);
@@ -175,13 +177,16 @@ function FailureRateWidget({transactionName}: FailureRateWidgetProps) {
       TitleBadges={failureRateBadge}
       Actions={
         <Widget.WidgetToolbar>
+          <Widget.WidgetShareMenu chartRef={chartRef} title={t('Failure Rate')} />
           <Widget.WidgetDescription
             title={t('Failure Rate')}
             description={getTermHelp(organization, PerformanceTerm.FAILURE_RATE)}
           />
         </Widget.WidgetToolbar>
       }
-      Visualization={<TimeSeriesWidgetVisualization plottables={plottables} />}
+      Visualization={
+        <TimeSeriesWidgetVisualization ref={chartRef} plottables={plottables} />
+      }
       height={200}
       borderless
     />

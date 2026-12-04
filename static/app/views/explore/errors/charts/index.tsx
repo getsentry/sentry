@@ -43,11 +43,10 @@ function Chart() {
 
   const chartRef = useRef<ReactEchartsRef>(null);
 
+  const title = prettifyAggregation('count(errors)') ?? 'count(errors)';
   const Title = (
     <Flex>
-      <Widget.WidgetTitle
-        title={prettifyAggregation('count(errors)') ?? 'count(errors)'}
-      />
+      <Widget.WidgetTitle title={title} />
     </Flex>
   );
 
@@ -89,6 +88,7 @@ function Chart() {
           options={intervalOptions}
         />
       </Tooltip>
+      {chartVisible ? <Widget.WidgetShareMenu chartRef={chartRef} title={title} /> : null}
       <ChartContextMenu visible={chartVisible} setVisible={setChartVisible} />
     </Fragment>
   );
