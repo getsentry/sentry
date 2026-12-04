@@ -357,10 +357,6 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
             }
           }
 
-          .event-details-container {
-            background-color: ${theme.tokens.background.primary};
-          }
-
           /* Global Selection header date picker */
           .rdrCalendarWrapper {
             background: ${theme.tokens.background.primary};
