@@ -49,6 +49,7 @@ from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.search.eap.occurrences.rollout_utils import EAPOccurrencesComparator
 from sentry.search.eap.occurrences.search_executor import EAP_SORT_STRATEGIES, run_eap_group_search
+from sentry.search.events.constants import EQUALITY_OPERATORS
 from sentry.search.events.filter import convert_search_filter_to_snuba_query, format_search_filter
 from sentry.snuba.dataset import Dataset
 from sentry.types.activity import ActivityType
@@ -1278,6 +1279,13 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
         group_queryset: BaseQuerySet[Group],
         search_filters: Sequence[SearchFilter] | None,
     ) -> BaseQuerySet[Group]:
+        # The queryset builder already applied any positive issue.category or issue.type filter.
+        # Repeating that type IN makes Postgres pick the bare type index and scan every org.
+        if any(
+            sf.key.name in ("issue.category", "issue.type") and sf.operator in EQUALITY_OPERATORS
+            for sf in search_filters or ()
+        ):
+            return group_queryset
         return group_queryset.filter(type__in=group_types_from(search_filters))
 
     def _execute_postgres_sort(

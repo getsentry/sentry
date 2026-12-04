@@ -494,6 +494,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         return SlackRenderable(
             blocks=[
                 cls._render_section(text),
+                cls._render_section(escape_slack_text(data.summary)),
                 ActionsBlock(
                     elements=[
                         ButtonElement(
