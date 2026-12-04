@@ -5,9 +5,12 @@
       "name": "scraps",
       "type": "registry:theme",
       "title": "Scraps",
-      "description": "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and fonts from @sentry/scraps/theme.css.",
-      "dependencies": ["@sentry/scraps@>=0.8.0"],
-      "css": {"@import \"@sentry/scraps/theme.css\" layer(base)": {}},
+      "description": "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and bundled fonts.",
+      "dependencies": ["@sentry/scraps@>=0.9.0"],
+      "css": {
+        "@import \"@sentry/scraps/fonts.css\" layer(base)": {},
+        "@import \"@sentry/scraps/variables.css\" layer(base)": {}
+      },
       "cssVars": {
         "theme": {
           "font-sans": "var(--scraps-font-family-sans)",
@@ -147,7 +150,7 @@
           "promotion-foreground": "var(--scraps-interactive-chonky-embossed-promotion-content)"
         }
       },
-      "docs": "Scraps colors follow data-color-scheme on <html>, not the .dark class. For dark mode, also add the scraps/theme-provider item, which replaces components/theme-provider.tsx and sets both."
+      "docs": "For a dark-only site, set class=\"dark\" and data-color-scheme=\"dark\" on <html>. For theme switching in Vite, add the scraps/theme-provider item."
     },
     {
       "name": "scraps/button",

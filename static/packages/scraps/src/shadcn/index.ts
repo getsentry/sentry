@@ -54,9 +54,8 @@ function colors() {
 /**
  * Builds the shadcn registry in `static/packages/scraps/registry.json`, which
  * the repository's root `registry.json` includes. Its `scraps` item installs
- * `@sentry/scraps`, imports `theme.css`, and points shadcn's variables at the
- * `--scraps-*` variables, so `data-color-scheme` and `data-theme-dark` pick the
- * colors for shadcn and Scraps components alike.
+ * `@sentry/scraps`, imports its fonts and variables, and maps shadcn's tokens
+ * to `--scraps-*` variables.
  */
 export function generateShadcnRegistry() {
   const shadcnColors = colors();
@@ -77,12 +76,12 @@ export function generateShadcnRegistry() {
     type: 'registry:theme',
     title: 'Scraps',
     description:
-      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and fonts from @sentry/scraps/theme.css.",
-    // 0.8.0 is the first release whose `theme.css` loads the fonts.
-    dependencies: ['@sentry/scraps@>=0.8.0'],
-    // shadcn writes this after `@import "tailwindcss"`, so without `layer(base)`
-    // the `scraps` layers would sort above Tailwind's utilities and beat them.
-    css: {'@import "@sentry/scraps/theme.css" layer(base)': {}},
+      "Sentry's Scraps design tokens for shadcn/ui: colors, status colors, chart colors, radii, breakpoints, and bundled fonts.",
+    dependencies: ['@sentry/scraps@>=0.9.0'],
+    css: {
+      '@import "@sentry/scraps/fonts.css" layer(base)': {},
+      '@import "@sentry/scraps/variables.css" layer(base)': {},
+    },
     cssVars: {
       theme: {
         'font-sans': 'var(--scraps-font-family-sans)',
@@ -102,7 +101,7 @@ export function generateShadcnRegistry() {
       light: cssVars,
       dark: cssVars,
     },
-    docs: 'Scraps colors follow data-color-scheme on <html>, not the .dark class. For dark mode, also add the scraps/theme-provider item, which replaces components/theme-provider.tsx and sets both.',
+    docs: 'For a dark-only site, set class="dark" and data-color-scheme="dark" on <html>. For theme switching in Vite, add the scraps/theme-provider item.',
   };
 
   const themeProvider = {

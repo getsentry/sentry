@@ -18,7 +18,7 @@ describe('generateShadcnRegistry', () => {
     expect(committed).toEqual(registry);
   });
 
-  it('only references variables that theme.css declares', () => {
+  it('only references variables that variables.css declares', () => {
     const css = readFileSync(
       path.join(import.meta.dirname, '../theme/variables.css'),
       'utf8'

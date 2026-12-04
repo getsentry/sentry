@@ -169,10 +169,12 @@ how they render yet.
 
 ## shadcn/ui theme
 
-The getsentry/sentry repository is a shadcn GitHub registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css` into
-Tailwind's `base` layer so utilities still override it, and points the CSS variables that stock shadcn/ui components read at `--scraps-*`
-variables. It also adds `success`, `warning`, and `promotion` colors, Scraps
-radii, and the Rubik and Roboto Mono font stacks.
+The getsentry/sentry repository is a shadcn GitHub registry. Its `scraps` item
+installs `@sentry/scraps` and imports `fonts.css` and `variables.css` into
+Tailwind's `base` layer. The theme supplies Scraps colors, radii, and
+breakpoints and keeps shadcn's typography scale and line height. It also adds
+`success`, `warning`, and `promotion` colors and configures the bundled Rubik
+and Roboto Mono font stacks.
 
 ```sh
 pnpm dlx shadcn@latest add getsentry/sentry/scraps
@@ -191,7 +193,9 @@ works unchanged.
 pnpm dlx shadcn@latest add getsentry/sentry/scraps/theme-provider
 ```
 
-The theme loads the bundled Rubik and Roboto Mono fonts through `theme.css`.
+For a dark-only site, set `class="dark" data-color-scheme="dark"` on `<html>`.
+If you installed an earlier version of the theme, remove its
+`@sentry/scraps/theme.css` import to drop the Scraps reset.
 
 The same registry is also hosted at `https://scraps.sentry.dev/r/{name}.json`.
 Map the `@sentry` namespace to it in `components.json`:
