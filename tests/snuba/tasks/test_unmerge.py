@@ -15,7 +15,7 @@ from unittest.mock import patch
 import pytest
 from django.utils import timezone
 
-from sentry import eventstream, nodestore, tsdb
+from sentry import eventstream, nodestore, release_health, tsdb
 from sentry.db.models.fields.bounded import BoundedPositiveIntegerField
 from sentry.issues.action_log.types import (
     ActionSource,
@@ -243,6 +243,63 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert "eventstream_state" in operation.batch_cursor
         assert operation.lease_expires_at is not None
         assert operation.lease_expires_at > timezone.now()
+
+    def test_redelivered_continuation_does_not_run_another_batch(self) -> None:
+        event = self.store_group_event({"message": "selected"})
+        operation = self.create_issue_unmerge_operation(event.group_id, [event.get_primary_hash()])
+        with patch.object(run_unmerge_operation, "delay") as dispatch:
+            run_unmerge_operation(self.project.id, operation.id)
+            continuation = dispatch.call_args.args
+            dispatch.reset_mock()
+            with patch(
+                "sentry.tasks.run_unmerge_operation.current_task",
+                return_value=SimpleNamespace(id=uuid.uuid4().hex),
+            ):
+                run_unmerge_operation(*continuation)
+                operation.refresh_from_db()
+                cursor_after_first_delivery = operation.batch_cursor
+                run_unmerge_operation(*continuation)
+            dispatch.assert_called_once_with(*continuation)
+            operation.refresh_from_db()
+            assert operation.batch_cursor == cursor_after_first_delivery
+
+    def test_moves_events_that_reference_a_deleted_release(self) -> None:
+        now = before_now(minutes=2).replace(microsecond=0)
+        selected = self.store_group_event(
+            {"message": "selected", "release": "kept", "timestamp": now.isoformat()}
+        )
+        for timestamp in (now - timedelta(minutes=1), now + timedelta(minutes=1)):
+            self.store_group_event(
+                {
+                    "message": "selected",
+                    "environment": "staging",
+                    "release": "removed",
+                    "timestamp": timestamp.isoformat(),
+                }
+            )
+        removed = Release.objects.get(organization=self.organization, version="removed")
+        with patch.object(release_health.backend, "check_has_health_data", return_value=False):
+            removed.safe_delete()
+
+        operation = self.create_issue_unmerge_operation(
+            selected.group_id, [selected.get_primary_hash()]
+        )
+        with self.tasks():
+            run_unmerge_operation(self.project.id, operation.id)
+
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+        destination = Group.objects.get(id=operation.destination_group_id)
+        assert destination.times_seen == 3
+        assert destination.first_release and destination.first_release.version == "kept"
+        assert (
+            GroupRelease.objects.get(group_id=destination.id).release_id
+            == destination.first_release_id
+        )
+        staging = GroupEnvironment.objects.get(group=destination, environment__name="staging")
+        assert staging.first_release_id is None
+        assert staging.first_seen == now - timedelta(minutes=1)
+        assert GroupHash.objects.get(group=destination).state == GroupHash.State.UNLOCKED
 
     def test_destination_last_seen_includes_events_arriving_after_creation(self) -> None:
         seed_time = before_now(minutes=3).replace(microsecond=0)

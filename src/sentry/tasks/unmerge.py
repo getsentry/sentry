@@ -95,7 +95,8 @@ def get_caches() -> dict[str, Callable[..., Any]]:
         ),
         "Project": cache(lambda id: Project.objects.get(id=id)),
         "Release": cache(
-            lambda organization_id, version: Release.objects.get(
+            # A retained event can still name a release that has been deleted.
+            lambda organization_id, version: Release.objects.get_or_none(
                 organization_id=organization_id, version=version
             )
         ),
@@ -123,18 +124,22 @@ def get_group_event_fields(event: GroupEvent) -> dict[str, Any]:
     }
 
 
+def get_first_release(
+    caches: Mapping[str, Any], data: dict[str, Any], event: GroupEvent
+) -> Release | None:
+    if version := event.get_tag("sentry:release"):
+        release = caches["Release"](caches["Project"](event.project_id).organization_id, version)
+        if release is not None:
+            return release
+    return data.get("first_release")
+
+
 backfill_fields: dict[str, Callable[[Mapping[str, Any], dict[str, Any], GroupEvent], Any]] = {
     "platform": lambda caches, data, event: event.platform,
     "logger": lambda caches, data, event: event.get_tag("logger") or DEFAULT_LOGGER_NAME,
     "first_seen": lambda caches, data, event: event.datetime,
     "active_at": lambda caches, data, event: event.datetime,
-    "first_release": lambda caches, data, event: (
-        caches["Release"](
-            caches["Project"](event.project_id).organization_id, event.get_tag("sentry:release")
-        )
-        if event.get_tag("sentry:release")
-        else data.get("first_release", None)
-    ),
+    "first_release": get_first_release,
     "times_seen": lambda caches, data, event: data["times_seen"] + 1,
 }
 
@@ -324,8 +329,8 @@ def repair_group_environment_data(
         events
     ).items():
         fields: dict[str, Any] = {"first_seen": first_seen}
-        if first_release:
-            fields["first_release"] = caches["Release"](project.organization_id, first_release)
+        if first_release and (release := caches["Release"](project.organization_id, first_release)):
+            fields["first_release"] = release
 
         GroupEnvironment.objects.update_or_create(
             environment_id=caches["Environment"](project.organization_id, env_name).id,
@@ -340,20 +345,15 @@ def get_environment_name(event: GroupEvent) -> str:
 
 def collect_release_data(
     caches: Mapping[str, Any], project: Project, events: Sequence[GroupEvent]
-) -> dict[tuple[int, str, Release], tuple[datetime, datetime]]:
-    results: dict[tuple[int, str, Release], tuple[datetime, datetime]] = {}
+) -> dict[tuple[int, str, int], tuple[datetime, datetime]]:
+    results: dict[tuple[int, str, int], tuple[datetime, datetime]] = {}
 
     for event in events:
-        release = event.get_tag("sentry:release")
-
-        if not release:
+        version = event.get_tag("sentry:release")
+        if not version or (release := caches["Release"](project.organization_id, version)) is None:
             continue
 
-        key = (
-            event.group_id,
-            get_environment_name(event),
-            caches["Release"](project.organization_id, release).id,
-        )
+        key = (event.group_id, get_environment_name(event), release.id)
 
         if key in results:
             _, last_seen = results[key]
