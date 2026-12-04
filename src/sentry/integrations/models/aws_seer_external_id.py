@@ -1,3 +1,9 @@
+"""
+This can be replaced with "sentry-org-<organization_id>" as the external_id. You don't
+need to keep this table. The organization_id is stable. Because organization_ids are
+created in the control silo this is multi-region safe.
+"""
+
 from django.db import models
 
 from sentry.backup.scopes import RelocationScope
@@ -8,8 +14,6 @@ from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_m
 class AwsSeerExternalId(DefaultFieldsModel):
     """The AWS trust identifier issued to an organization before it installs AWS for Seer."""
 
-    # The customer's IAM trust policy binds this ID to the original organization.
-    # Preserve it in a full instance restore, but never carry it into a relocated org.
     __relocation_scope__ = RelocationScope.Global
 
     organization = FlexibleForeignKey("sentry.Organization", db_index=False)
