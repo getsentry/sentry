@@ -40,6 +40,7 @@ class AuthenticationForm(forms.Form):
     )
     password = forms.CharField(
         label=_("Password"),
+        strip=False,
         widget=forms.PasswordInput(attrs={"placeholder": _("password"), "tabindex": 2}),
     )
 

@@ -24,6 +24,7 @@ from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.organizations.services.organization import RpcOrganizationMemberSummary
+from sentry.users.api.parsers.password import UserPasswordField
 from sentry.users.api.serializers.user import DetailedSelfUserSerializer
 from sentry.users.models.authenticator import Authenticator
 from sentry.users.models.user import User
@@ -42,7 +43,7 @@ class AuthLoginRequest(TypedDict):
 
 class AuthLoginRequestSerializer(CamelSnakeSerializer[AuthLoginRequest]):
     username = serializers.CharField(allow_blank=True)
-    password = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    password = UserPasswordField(allow_blank=True)
     org_slug = serializers.CharField(allow_null=True, default=None, required=False)
 
 

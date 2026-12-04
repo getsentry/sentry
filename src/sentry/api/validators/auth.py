@@ -1,13 +1,12 @@
 from typing import Any, NotRequired, TypedDict
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from sentry import newsletter
-from sentry.auth import password_validation
 from sentry.auth.email import ascii_casefold
+from sentry.users.api.parsers.password import UserPasswordField
 from sentry.users.models.user import User
 from sentry.utils.dates import get_timezone_choices
 from sentry.utils.email.address import is_valid_email_address
@@ -31,7 +30,7 @@ class AuthVerifyRequest(TypedDict, total=False):
 
 
 class AuthVerifyValidator(serializers.Serializer[AuthVerifyRequest]):
-    password = serializers.CharField(required=False, trim_whitespace=False)
+    password = UserPasswordField(required=False)
     # For u2f
     challenge = serializers.CharField(required=False, trim_whitespace=False)
     response = serializers.CharField(required=False, trim_whitespace=False)
@@ -50,7 +49,7 @@ class AuthVerifyValidator(serializers.Serializer[AuthVerifyRequest]):
 class RegistrationValidator(serializers.Serializer[RegistrationRequest]):
     email = serializers.EmailField(max_length=128)
     name = serializers.CharField(max_length=200)
-    password = serializers.CharField(trim_whitespace=False)
+    password = UserPasswordField(user_from_field="email")
     subscribe = serializers.BooleanField(required=True)
     timezone = serializers.ChoiceField(
         choices=get_timezone_choices(), required=False, allow_blank=True
@@ -72,10 +71,3 @@ class RegistrationValidator(serializers.Serializer[RegistrationRequest]):
         ).exists():
             raise serializers.ValidationError(EMAIL_ALREADY_REGISTERED)
         return ascii_casefold(value)
-
-    def validate(self, data: RegistrationRequest) -> RegistrationRequest:
-        try:
-            password_validation.validate_password(data["password"], user=User(email=data["email"]))
-        except DjangoValidationError as error:
-            raise serializers.ValidationError({"password": error.messages}) from error
-        return data
