@@ -117,6 +117,7 @@ class AgentChatRequest(TypedDict):
     ui_tools: NotRequired[str | None]
     monitoring_providers: NotRequired[list[dict[str, Any]]]
     available_monitoring_providers: NotRequired[list[dict[str, Any]]]
+    enable_turn_queue: NotRequired[bool]
 
 
 class AgentUpdateRequest(TypedDict):
