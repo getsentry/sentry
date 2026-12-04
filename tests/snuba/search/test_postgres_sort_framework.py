@@ -464,6 +464,7 @@ class TestRecommendedV2Sort(PostgresSortTestBase):
         assert self._query(actor=self.user) == [self.groups[0], self.groups[1], self.groups[2]]
 
     def test_issue_type_filters(self) -> None:
+        """Positive and negated issue type filters still narrow the results."""
         self.groups[0].update(type=PerformanceNPlusOneGroupType.type_id)
 
         errors = self.make_query("recommended_v2", query="issue.category:error")
