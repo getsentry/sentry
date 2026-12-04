@@ -1,6 +1,13 @@
 from datetime import datetime
 
-from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Episode, Urgency
+from sentry.anomaly_detection.contracts import (
+    AnomalyKey,
+    ChangeType,
+    Episode,
+    Metric,
+    Signal,
+    Urgency,
+)
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
 
 
@@ -18,7 +25,6 @@ def anomaly_decision(
     group_key: str = "group",
     urgency: Urgency = Urgency.MEDIUM,
     is_resolved: bool = False,
-    title: str = "Errors increased",
     evidence: AnomalyEvidence | None = None,
 ) -> AnomalyDecision:
     return AnomalyDecision(
@@ -27,12 +33,13 @@ def anomaly_decision(
         timestamp=timestamp,
         urgency=urgency,
         is_resolved=is_resolved,
-        title=title,
         evidence=evidence
         or {
-            "signal": "errors",
+            "signal": Signal.ERRORS,
             "change_type": ChangeType.SPIKE,
             "started_at": timestamp.isoformat(),
+            "metric": Metric.COUNT,
+            "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
         },
         env="production",
     )

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from rest_framework.response import Response
 
-from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Urgency
+from sentry.anomaly_detection.contracts import AnomalyKey, ChangeType, Metric, Signal, Urgency
 from sentry.anomaly_detection.detector import (
     TRIGGERED,
     AnomalyDetectionDetectorHandler,
@@ -38,11 +38,13 @@ PRODUCE = (
     "sentry.workflow_engine.handlers.detector_outcome.issue_platform.produce_occurrence_to_kafka"
 )
 EVIDENCE: AnomalyEvidence = {
-    "signal": "errors",
+    "signal": Signal.ERRORS,
     "change_type": ChangeType.SPIKE,
     "started_at": "2025-01-01T11:57:00",
     "actual": 200.0,
     "expected": 10.0,
+    "metric": Metric.COUNT,
+    "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
 }
 
 
@@ -90,7 +92,6 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             group_key=group_key,
             urgency=urgency,
             is_resolved=resolved,
-            title="Errors increased in production",
             evidence=EVIDENCE,
         )
 
@@ -153,7 +154,6 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "detectorId": self.detector.id,
                     "projectIds": [self.project.id],
                     "environment": "production",
-                    "title": "Errors increased in production",
                     "groupKey": "group",
                     "urgency": "medium",
                     "detectedAt": MINUTE.isoformat(),

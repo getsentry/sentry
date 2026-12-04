@@ -67,7 +67,6 @@ class AnomalyInput(TypedDict):
     detectorId: int
     projectIds: list[int]
     environment: str | None
-    title: str
     groupKey: str
     urgency: str
     detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
@@ -80,7 +79,6 @@ def _investigation_source(detector_id: int, decision: AnomalyDecision) -> Anomal
         "detectorId": detector_id,
         "projectIds": [decision.project_id],
         "environment": decision.env or None,
-        "title": decision.title,
         "groupKey": decision.group_key,
         "urgency": decision.urgency,
         "detectedAt": utc(decision.timestamp).isoformat(),
