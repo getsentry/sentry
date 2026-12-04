@@ -750,14 +750,16 @@ def test_membership_permissions_accept_one_membership_scope() -> None:
 
 def test_telemetry_read_only_replaces_org_read() -> None:
     """org:read translates to telemetry:read, so telemetry:read must not open anything that
-    org:read doesn't already open."""
+    org:read doesn't already open. The one exception is project telemetry, which lets org:read
+    tokens read project profiles that they can already read through the org profiling
+    endpoints."""
     broadened = {
         (permission_cls.__qualname__, method)
         for permission_cls in _all_permission_classes()
         for method, scopes in permission_cls.scope_map.items()
         if "telemetry:read" in scopes and "org:read" not in scopes
     }
-    assert broadened == set()
+    assert broadened == {("ProjectTelemetryPermission", "GET")}
 
 
 class BaseOrganizationEndpointTest(TestCase):

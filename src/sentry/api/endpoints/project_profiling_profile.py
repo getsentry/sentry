@@ -5,6 +5,7 @@ from typing import Any
 import orjson
 from django.http import HttpResponse, StreamingHttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -13,7 +14,7 @@ from sentry import features, roles
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectPermission
+from sentry.api.bases.project import ProjectEndpoint, ProjectPermission, ProjectTelemetryPermission
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.profilechunkattachment import (
@@ -74,6 +75,7 @@ PROFILE_ID_PATH_PARAM = OpenApiParameter(
 
 class ProjectProfilingBaseEndpoint(ProjectEndpoint):
     owner = ApiOwner.PROFILING
+    permission_classes: tuple[type[BasePermission], ...] = (ProjectTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
