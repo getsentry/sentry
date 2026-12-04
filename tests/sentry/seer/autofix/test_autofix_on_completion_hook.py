@@ -3497,6 +3497,31 @@ class TestMaybeReactToCompletedIteration(TestCase):
 
         assert {call.kwargs["comment_id"] for call in mock_react.call_args_list} == {111, 999}
 
+    @patch(f"{REACT_PATH}.make_scm")
+    @patch(f"{REACT_PATH}._add_comment_reaction", return_value="r-new")
+    def test_hooray_on_earlier_feedback_when_ui_feedback_finishes_the_work(
+        self, mock_react: MagicMock, mock_make_scm: MagicMock
+    ) -> None:
+        state = self._state_with([])
+        state.blocks[0].message.metadata = {
+            **self._feedback_metadata([]),
+            "feedback": serialize_feedback(
+                [Feedback(source=UserUIFeedbackSource(user_id=1, user_feedback="x"))]
+            ),
+        }
+        state.blocks = [
+            self._synced_pr_iteration_block([self._top_level_source(999)]),
+            *state.blocks,
+        ]
+        self._seed(self._top_level_source(999), "eyes")
+
+        self._run(state)
+
+        assert [
+            (call.kwargs["comment_id"], call.kwargs["reaction"])
+            for call in mock_react.call_args_list
+        ] == [(999, "hooray")]
+
 
 class TestAutofixOnCompletionHookMilestones(TestCase):
     def setUp(self) -> None:

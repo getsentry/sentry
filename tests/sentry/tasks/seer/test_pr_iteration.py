@@ -1812,6 +1812,24 @@ class ConsumeQueuedAutofixFeedbackTest(TestCase):
         assert row.triggered is False
         assert row.data[FAILURE_REASON_DATA_KEY] == PrIterationOutcome.SENTRY_OUT_OF_CREDITS.value
 
+    @patch(f"{TASK_PATH}.react_to_feedback_held_for_credits", side_effect=RuntimeError("boom"))
+    @patch(f"{TASK_PATH}.trigger_autofix_agent", side_effect=SeerOutOfCreditsException())
+    @patch(f"{TASK_PATH}.fetch_run_status")
+    def test_a_failed_held_reaction_still_holds_the_batch(
+        self,
+        mock_fetch: MagicMock,
+        _mock_trigger: MagicMock,
+        _mock_react: MagicMock,
+    ) -> None:
+        self.create_seer_run(organization=self.organization, seer_run_state_id=67890)
+        mock_fetch.return_value = self._state()
+        self._open_iteration_row()
+        self._enqueue_ui_feedback("fix it")
+
+        self._call()
+
+        assert [item.feedback.text for item in peek_queued_autofix_feedback(67890)] == ["fix it"]
+
     def _state_with_pr_number(self) -> SeerRunState:
         state = self._state()
         state.repo_pr_states = {"owner/repo": RepoPRState(repo_name="owner/repo", pr_number=7)}
@@ -3401,7 +3419,7 @@ class ReviewReactionTest(TestCase):
     def test_adds_reaction_by_review_id(self, mock_scm_actions: MagicMock) -> None:
         scm = MagicMock(spec=_ReviewReactionScmProtocols)
 
-        _add_review_reaction(scm, pr_number=7, review_id=500, reaction="eyes")
+        assert _add_review_reaction(scm, pr_number=7, review_id=500, reaction="eyes")
 
         mock_scm_actions.create_pull_request_review_reaction.assert_called_once_with(
             scm, "7", "500", "eyes"
@@ -3409,7 +3427,9 @@ class ReviewReactionTest(TestCase):
 
     @patch(f"{REACTIONS_PATH}.scm_actions")
     def test_add_skips_unsupported_provider(self, mock_scm_actions: MagicMock) -> None:
-        _add_review_reaction(MagicMock(spec=[]), pr_number=7, review_id=500, reaction="eyes")
+        assert not _add_review_reaction(
+            MagicMock(spec=[]), pr_number=7, review_id=500, reaction="eyes"
+        )
 
         mock_scm_actions.create_pull_request_review_reaction.assert_not_called()
 
@@ -3420,7 +3440,7 @@ class ReviewReactionTest(TestCase):
     ) -> None:
         mock_scm_actions.create_pull_request_review_reaction.side_effect = RuntimeError("boom")
 
-        _add_review_reaction(
+        assert not _add_review_reaction(
             MagicMock(spec=_ReviewReactionScmProtocols), pr_number=7, review_id=500, reaction="eyes"
         )
 

@@ -1100,9 +1100,12 @@ def _hold_for_credits(
         run_id=run_id, organization_id=organization_id, state=state, denial_reason=denial_reason
     )
     # Last, so the slower GitHub calls run once the batch is safely held.
-    react_to_feedback_held_for_credits(
-        group.organization, run_id, state, [item.feedback for item in items]
-    )
+    try:
+        react_to_feedback_held_for_credits(
+            group.organization, run_id, state, [item.feedback for item in items]
+        )
+    except Exception:
+        log_ctx.error("autofix.pr_iteration.consume_feedback.hold_reactions_failed")
 
 
 def _stop_after_drain_failure(
