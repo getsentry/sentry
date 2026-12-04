@@ -302,6 +302,9 @@ def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
     }
 
 
+WORKFLOW_TERMINAL_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
+
+
 def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
     with transaction.atomic(using=router.db_for_write(WorkflowRun)):
         run = WorkflowRun.objects.select_for_update().get(pk=run.pk)
@@ -368,6 +371,20 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
+        notebook_id = run.checkpoint.get("notebook_id")
+        if (
+            notebook_id is not None
+            and run.checkpoint["status"] in WORKFLOW_TERMINAL_STATUSES
+            and previous["status"] not in WORKFLOW_TERMINAL_STATUSES
+        ):
+            # Automation runs that wait on this notebook can finish now. Imported here like
+            # orchestration_events does, to keep the task module out of this import graph.
+            from sentry.seer_workflow_outputs.tasks import finish_investigation_executions
+
+            transaction.on_commit(
+                lambda: finish_investigation_executions.delay(investigation_id=notebook_id),
+                using=router.db_for_write(WorkflowRun),
+            )
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:
