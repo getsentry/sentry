@@ -89,6 +89,8 @@ class AnomalyDecision:
     timestamp: datetime
     urgency: Urgency
     is_resolved: bool
+    # Not sent to Seer, which reads the signal and the series instead.
+    title: str
     evidence: AnomalyEvidence
     env: str  # Empty means no environment.
 
@@ -680,6 +682,9 @@ def _has_nearby_harm(episode: Episode, minute: datetime, harms: Sequence[Episode
 def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     root = action.root
     assert root is not None  # Correlator.step attaches the final root to every action.
+    title = _PUBLIC_TITLES.get(root.key.signal, "Unexpected change detected")
+    if root.key.metric == Metric.FAILURE_RATE:
+        title = "More requests failed"
     evidence = AnomalyEvidence(
         signal=root.key.signal,
         change_type=root.change_type,
@@ -701,9 +706,22 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         timestamp=action.t,
         urgency=action.anomaly.urgency,
         is_resolved=False,
+        title=title,
         evidence=evidence,
         env=root.key.env,
     )
+
+
+_PUBLIC_TITLES = {
+    Signal.ERROR_RATE: "Error rate increased",
+    Signal.FAILED_RATE: "More requests failed",
+    Signal.ERRORS: "Errors increased",
+    Signal.REQUESTS: "Request volume dropped",
+    Signal.ENDPOINTS: "Endpoint latency increased",
+    Signal.OUTBOUND_DB: "Database latency increased",
+    Signal.OUTBOUND_HTTP: "Outbound request latency increased",
+    Signal.NEW_ISSUE: "New failure detected",
+}
 
 
 def _minute_ceiling(t: datetime) -> datetime:

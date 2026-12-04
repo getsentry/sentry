@@ -25,6 +25,7 @@ def anomaly_decision(
     group_key: str = "group",
     urgency: Urgency = Urgency.MEDIUM,
     is_resolved: bool = False,
+    title: str = "Errors increased",
     evidence: AnomalyEvidence | None = None,
 ) -> AnomalyDecision:
     return AnomalyDecision(
@@ -33,6 +34,7 @@ def anomaly_decision(
         timestamp=timestamp,
         urgency=urgency,
         is_resolved=is_resolved,
+        title=title,
         evidence=evidence
         or {
             "signal": Signal.ERRORS,
