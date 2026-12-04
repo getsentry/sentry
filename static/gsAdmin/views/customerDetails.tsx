@@ -1029,7 +1029,7 @@ export function CustomerDetails() {
               />
             ),
           },
-          {name: 'Ingestion Pauses', content: <ManualPausesTable orgId={orgId} />},
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},

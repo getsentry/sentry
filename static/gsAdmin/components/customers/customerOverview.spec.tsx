@@ -24,10 +24,7 @@ import {AddOnCategory} from 'getsentry/types';
 
 describe('CustomerOverview', () => {
   beforeEach(() => {
-    MockApiClient.addMockResponse({
-      url: '/_admin/customers/org-slug/pauses/',
-      body: {enabled: true, organizationPause: null, projectPauses: []},
-    });
+    MockApiClient.addMockResponse({url: '/_admin/customers/org-slug/pauses/', body: []});
   });
 
   it('shows an organization pause under each paused category', async () => {
@@ -35,15 +32,15 @@ describe('CustomerOverview', () => {
     const subscription = SubscriptionFixture({organization});
     MockApiClient.addMockResponse({
       url: `/_admin/customers/${organization.slug}/pauses/`,
-      body: {
-        enabled: true,
-        organizationPause: {
+      body: [
+        {
+          id: '1',
+          project: null,
           categories: ['error'],
           dateCreated: '2026-12-01T10:00:00Z',
           reason: 'organization_pause',
         },
-        projectPauses: [],
-      },
+      ],
     });
 
     render(

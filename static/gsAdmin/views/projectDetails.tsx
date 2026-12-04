@@ -168,7 +168,7 @@ export function ProjectDetails() {
             ),
           },
           {
-            name: 'Ingestion Pauses',
+            noPanel: true,
             content: <ManualPausesTable orgId={orgId} projectId={data.id} />,
           },
           {noPanel: true, content: eventUsers},
