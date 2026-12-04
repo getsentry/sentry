@@ -574,7 +574,7 @@ class AnomalyInput(TypedDict):
     type: Literal["anomaly"]
     detectorId: int
     projectIds: list[int]
-    environment: str | None
+    environment: str  # Empty means events with no environment, never all environments.
     groupKey: str
     urgency: str
     detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.

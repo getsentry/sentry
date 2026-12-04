@@ -55,7 +55,7 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             detector_id=detector.id,
             detector_type=detector.type,
             service_account_id=service_account_id,
-            workflow="anomaly_verification_then_full",
+            investigation_workflow="anomaly_verification_then_full",
             source=_investigation_source(detector.id, investigation.decision),
             occurrence_id=investigation.id,
         )
@@ -66,7 +66,7 @@ def _investigation_source(detector_id: int, decision: AnomalyDecision) -> Anomal
         "type": "anomaly",
         "detectorId": detector_id,
         "projectIds": [decision.project_id],
-        "environment": decision.env or None,
+        "environment": decision.env,
         "groupKey": decision.group_key,
         "urgency": decision.urgency,
         "detectedAt": utc(decision.timestamp).isoformat(),

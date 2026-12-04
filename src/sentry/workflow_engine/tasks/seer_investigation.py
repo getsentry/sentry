@@ -57,7 +57,7 @@ def create_detector_investigation(
     detector_id: DetectorId,
     detector_type: str,
     service_account_id: int,
-    workflow: str,
+    investigation_workflow: str,
     source: AnomalyInput,
     occurrence_id: str,
 ) -> None:
@@ -90,7 +90,7 @@ def create_detector_investigation(
             organization=project.organization,
             service_account_id=service_account_id,
             project_ids=[project.id],
-            workflow=workflow,
+            workflow=investigation_workflow,
             input=source,
             request_id=occurrence_id,
         )
