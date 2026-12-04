@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, MutableMapping, Sequence
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, TypedDict, cast
 
 from django.contrib.auth.models import AnonymousUser
@@ -664,7 +664,7 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
 
 
 # omitted here, where the fields are defined, so every subclass and union branch leaves them out.
-# role has no date yet, so callers get the deprecation header but no brownout
+# role's brownouts only reach organizations on the deprecated-response-fields-brownout flag
 @sentry_schema_serializer(
     omit_from_public_schema={
         "ingestThroughTrustedRelaysOnly": "Internal relay ingestion setting.",
@@ -673,7 +673,9 @@ class OnboardingTasksSerializer(Serializer[OnboardingTasksSerializerResponse]):
         "dashboardsAsyncQueueParallelLimit": "Internal query-queue tuning value.",
         "storedAgenticTriageCohort": "Internal Seer billing cohort as stored, set by staff.",
     },
-    deprecate={"role": DeprecatedField("Use orgRole.", replacement="orgRole")},
+    deprecate={
+        "role": DeprecatedField("Use orgRole.", replacement="orgRole", date=date(2027, 3, 1))
+    },
 )
 class _OrganizationSerializerResponseOptional(OrganizationSummarySerializerResponse, total=False):
     # TODO: replace with enum/literal

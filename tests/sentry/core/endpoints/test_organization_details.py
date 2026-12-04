@@ -126,7 +126,7 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
         response = self.get_success_response(self.organization.slug)
 
         assert response.data["role"] == "owner"
-        assert response[DEPRECATED_FIELDS_HEADER] == "role"
+        assert response[DEPRECATED_FIELDS_HEADER] == 'role;date="2027-03-01"'
 
     def test_include_feature_flag_query_param(self) -> None:
         response = self.get_success_response(
@@ -472,7 +472,7 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         response = self.get_success_response(self.organization.slug, name="hello world")
 
         assert response.data["role"] == "owner"
-        assert response[DEPRECATED_FIELDS_HEADER] == "role"
+        assert response[DEPRECATED_FIELDS_HEADER] == 'role;date="2027-03-01"'
 
     def test_include_feature_flag_query_param(self) -> None:
         response = self.get_success_response(
