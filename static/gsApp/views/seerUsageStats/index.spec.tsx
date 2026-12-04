@@ -30,7 +30,7 @@ describe('SeerUsageStats', () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
   });
 
-  it('shows the credits of each product and the total', async () => {
+  it('shows what each product spent and the total', async () => {
     const request = MockApiClient.addMockResponse({
       url: endpoint,
       body: {
@@ -62,10 +62,10 @@ describe('SeerUsageStats', () => {
     render(<SeerUsageStats />, {organization, initialRouterConfig});
 
     expect(await screen.findByRole('cell', {name: 'Autofix'})).toBeInTheDocument();
-    expect(screen.getByRole('cell', {name: '300'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '$3.00'})).toBeInTheDocument();
     expect(screen.getByRole('cell', {name: 'Agent'})).toBeInTheDocument();
-    expect(screen.getByRole('cell', {name: '50'})).toBeInTheDocument();
-    expect(screen.getByRole('cell', {name: '350'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '$0.50'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: '$3.50'})).toBeInTheDocument();
     expect(request).toHaveBeenCalled();
   });
 

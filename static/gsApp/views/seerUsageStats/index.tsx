@@ -29,7 +29,7 @@ import {isDisplayUtc} from 'sentry/views/organizationStats/utils';
 
 import type {SeerUsageStatsResponse, ProductCredits} from './utils';
 import {
-  formatCredits,
+  formatCreditsAsDollars,
   getProductColors,
   groupCreditsByProduct,
   seerUsageStatsOptions,
@@ -69,11 +69,14 @@ function CreditsChart({
       legend={{right: 10, top: 5}}
       yAxis={{
         min: 0,
-        // Fractional ticks would round to repeated whole-credit labels.
+        // Ticks below a cent would round to repeated labels.
         minInterval: 1,
-        axisLabel: {formatter: (value: number) => formatCredits(value)},
+        axisLabel: {formatter: (value: number) => formatCreditsAsDollars(value)},
       }}
-      tooltip={{trigger: 'axis', valueFormatter: (value: number) => formatCredits(value)}}
+      tooltip={{
+        trigger: 'axis',
+        valueFormatter: (value: number) => formatCreditsAsDollars(value),
+      }}
       series={series}
     />
   );
@@ -112,7 +115,7 @@ function SeerCredits() {
         header={
           <SimpleTable.HeaderRow>
             <SimpleTable.HeaderCell>{t('Feature')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell align="right">{t('Credits')}</SimpleTable.HeaderCell>
+            <SimpleTable.HeaderCell align="right">{t('Spend')}</SimpleTable.HeaderCell>
           </SimpleTable.HeaderRow>
         }
       >
@@ -128,7 +131,7 @@ function SeerCredits() {
               <SimpleTable.Row key={product.label}>
                 <SimpleTable.RowCell>{product.label}</SimpleTable.RowCell>
                 <SimpleTable.RowCell justify="end">
-                  {formatCredits(product.totalCredits)}
+                  {formatCreditsAsDollars(product.totalCredits)}
                 </SimpleTable.RowCell>
               </SimpleTable.Row>
             ))}
@@ -137,7 +140,7 @@ function SeerCredits() {
                 <Text bold>{t('Total')}</Text>
               </SimpleTable.RowCell>
               <SimpleTable.RowCell justify="end">
-                <Text bold>{formatCredits(totalCredits)}</Text>
+                <Text bold>{formatCreditsAsDollars(totalCredits)}</Text>
               </SimpleTable.RowCell>
             </SimpleTable.Row>
           </Fragment>
