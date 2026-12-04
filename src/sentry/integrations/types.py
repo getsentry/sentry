@@ -110,6 +110,7 @@ class IntegrationProviderSlug(StrEnum):
     GRAFANA = "grafana"
     LINEAR = "linear"
     SUPABASE = "supabase"
+    PLANETSCALE = "planetscale"
 
 
 MONITORING_PROVIDERS: frozenset[str] = frozenset(

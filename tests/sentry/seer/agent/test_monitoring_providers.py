@@ -10,6 +10,11 @@ from django.utils import timezone
 from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcException
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
+from sentry.integrations.planetscale.client import (
+    PLANETSCALE_API_URL,
+    PLANETSCALE_SCOPES,
+    PLANETSCALE_TOKEN_URL,
+)
 from sentry.integrations.supabase.client import SUPABASE_TOKEN_URL
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
@@ -962,4 +967,132 @@ class TestSupabaseMonitoringConnections(TestCase):
     @with_feature({"organizations:seer-infra-telemetry": False})
     def test_requires_infra_telemetry_feature(self) -> None:
         self.create_supabase()
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+
+@override_settings(
+    SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY,
+    PLANETSCALE_FOR_SEER_CLIENT_ID="sentry-app-id",
+    PLANETSCALE_FOR_SEER_CLIENT_SECRET="sentry-app-secret",
+)
+@with_feature(["organizations:seer-infra-telemetry", "organizations:integrations-planetscale"])
+class TestPlanetScaleMonitoringConnections(TestCase):
+    def create_planetscale(
+        self,
+        *,
+        status: int = ObjectStatus.ACTIVE,
+        org_integration_status: int = ObjectStatus.ACTIVE,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
+        self.create_integration(
+            organization=self.organization,
+            provider="planetscale",
+            external_id="org-id",
+            metadata=metadata
+            if metadata is not None
+            else {
+                "access_token": "planetscale-token",
+                "refresh_token": "planetscale-refresh-token",
+                "expires_at": (timezone.now() + timedelta(hours=1)).isoformat(),
+            },
+            status=status,
+            oi_params={"status": org_integration_status},
+        )
+
+    def test_shared_read_only_organization_connection(self) -> None:
+        self.create_planetscale()
+
+        result = get_monitoring_provider_connections(self.organization, None)
+
+        assert len(result) == 1
+        connection = result[0]
+        assert connection["type"] == "header_auth"
+        assert connection["provider_key"] == "planetscale"
+        assert connection["url"] == PLANETSCALE_API_URL
+        assert connection["identity_id"] is None
+        assert connection["integration_id"] is not None
+        assert connection["auth_method"] == "oauth"
+        assert connection["refreshable"] is True
+        assert (
+            Fernet(TEST_FERNET_KEY.encode())
+            .decrypt(connection["encrypted_auth_headers"]["Authorization"].encode())
+            .decode()
+            == "Bearer planetscale-token"
+        )
+        assert "planetscale-refresh-token" not in str(result)
+        [user_connection] = get_monitoring_provider_connections(self.organization, self.user.id)
+        assert user_connection["integration_id"] == connection["integration_id"]
+        assert user_connection["identity_id"] is None
+        assert (
+            Fernet(TEST_FERNET_KEY.encode())
+            .decrypt(user_connection["encrypted_auth_headers"]["Authorization"].encode())
+            .decode()
+            == "Bearer planetscale-token"
+        )
+
+    def test_disabled_integration_is_not_connected(self) -> None:
+        self.create_planetscale(status=ObjectStatus.DISABLED)
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_uninstalled_integration_is_not_connected(self) -> None:
+        self.create_planetscale(org_integration_status=ObjectStatus.PENDING_DELETION)
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    def test_does_not_share_credentials_with_unconnected_organization(self) -> None:
+        self.create_planetscale()
+        other_org = self.create_organization()
+        assert get_monitoring_provider_connections(other_org, None) == []
+
+    def test_missing_credentials_are_skipped(self) -> None:
+        self.create_planetscale(metadata={})
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    @responses.activate
+    def test_refreshes_without_a_user_identity(self) -> None:
+        self.create_planetscale(metadata={"refresh_token": "planetscale-refresh-token"})
+        responses.add(
+            responses.POST,
+            PLANETSCALE_TOKEN_URL,
+            status=200,
+            json={
+                "access_token": "renewed-token",
+                "refresh_token": "renewed-refresh-token",
+                "token_type": "Bearer",
+                "expires_in": 3600,
+                "scope": " ".join(PLANETSCALE_SCOPES),
+            },
+        )
+
+        result = get_monitoring_provider_connections(self.organization, None)
+
+        assert len(result) == 1
+        assert result[0]["identity_id"] is None
+        assert (
+            Fernet(TEST_FERNET_KEY.encode())
+            .decrypt(result[0]["encrypted_auth_headers"]["Authorization"].encode())
+            .decode()
+            == "Bearer renewed-token"
+        )
+        assert "renewed-refresh-token" not in str(result)
+
+    @responses.activate
+    def test_refresh_failure_does_not_fail_seer_run(self) -> None:
+        self.create_planetscale(metadata={"refresh_token": "planetscale-refresh-token"})
+        responses.add(responses.POST, PLANETSCALE_TOKEN_URL, status=503)
+        assert get_monitoring_provider_connections(self.organization, None) == []
+        assert len(responses.calls) == 1
+
+    @override_settings(SEER_GHE_ENCRYPT_KEY=None)
+    def test_encryption_failure_does_not_expose_credentials(self) -> None:
+        self.create_planetscale()
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    @with_feature({"organizations:integrations-planetscale": False})
+    def test_requires_planetscale_feature(self) -> None:
+        self.create_planetscale()
+        assert get_monitoring_provider_connections(self.organization, None) == []
+
+    @with_feature({"organizations:seer-infra-telemetry": False})
+    def test_requires_infra_telemetry_feature(self) -> None:
+        self.create_planetscale()
         assert get_monitoring_provider_connections(self.organization, None) == []
