@@ -117,6 +117,8 @@ def poll_issue_merge_operation(kind: str, operation_id: int, project_id: int) ->
             tags={"kind": kind},
             sample_rate=1.0,
         )
+        if isinstance(operation, IssueUnmergeOperation):
+            refresh_unmerge_source_group_records.delay(project_id, operation_id)
 
 
 def advance_if_events_moved(operation: IssueMergeOperation | IssueUnmergeOperation) -> bool:

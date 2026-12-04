@@ -278,8 +278,9 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             historical_cutoff=before_now(hours=1),
         )
         with patch.object(refresh_unmerge_source_group_records, "delay") as refresh:
-            assert advance_if_events_moved(operation)
-            # A second poll that read the same waiting row must not queue another refresh.
+            poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
+            poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
+            # A poll that read the old status also loses the conditional update.
             assert not advance_if_events_moved(operation)
         refresh.assert_called_once_with(operation.project_id, operation.id)
         operation.refresh_from_db()
