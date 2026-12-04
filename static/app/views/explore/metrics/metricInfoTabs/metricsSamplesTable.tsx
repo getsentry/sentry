@@ -1,8 +1,9 @@
 import {useMemo} from 'react';
 import styled from '@emotion/styled';
 
+import {Table} from '@sentry/scraps/table';
+
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
@@ -96,7 +97,7 @@ export function MetricsSamplesTable({
         </LoadingMaskRow>
       )}
       {!overrideTableData?.length && error ? (
-        <SimpleTable.Error />
+        <Table.Error />
       ) : overrideTableData?.length || data?.length ? (
         (overrideTableData ?? data ?? []).map((row, i) => (
           <SampleTableRow
@@ -109,13 +110,13 @@ export function MetricsSamplesTable({
           />
         ))
       ) : isFetching ? (
-        <SimpleTable.Empty style={{minHeight: '140px'}}>
+        <Table.Empty style={{minHeight: '140px'}}>
           <LoadingIndicator size={40} style={{margin: '1em 1em'}} />
-        </SimpleTable.Empty>
+        </Table.Empty>
       ) : (
-        <SimpleTable.Empty style={{minHeight: '140px'}}>
+        <Table.Empty style={{minHeight: '140px'}}>
           <GenericWidgetEmptyStateWarning title={t('No samples found')} message="" />
-        </SimpleTable.Empty>
+        </Table.Empty>
       )}
     </SimpleTableGrid>
   );

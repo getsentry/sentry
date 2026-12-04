@@ -1,11 +1,9 @@
 import styled from '@emotion/styled';
 
 import {Link} from '@sentry/scraps/link';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
-
-export const BuildsTableGrid = styled(SimpleTable)`
+export const BuildsTableGrid = styled(Table)`
   overflow: auto;
 `;
 

@@ -66,7 +66,7 @@ function SortableTable({control}: {control: 'button' | 'link'}) {
   );
 }
 
-describe('SimpleTable', () => {
+describe('Table', () => {
   it.snapshot.each(['default', 'compressed', 'comfortable'] as const)(
     '%s density',
     density => <ExampleTable density={density} />,

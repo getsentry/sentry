@@ -15,7 +15,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Heading, Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {toast} from '@sentry/scraps/toast';
@@ -28,7 +28,6 @@ import {MiniBarChart} from 'sentry/components/charts/miniBarChart';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
@@ -291,14 +290,14 @@ function FilteredVolumeCells({
   if (isPending) {
     return (
       <Fragment>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Placeholder height={`${CHART_HEIGHT}px`} width={`${CHART_WIDTH}px`} />
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <Flex height={`${CHART_HEIGHT}px`} align="center">
             <Placeholder height="16px" width="40px" />
           </Flex>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       </Fragment>
     );
   }
@@ -306,16 +305,16 @@ function FilteredVolumeCells({
   if (isError) {
     return (
       <Fragment>
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <Flex height={`${CHART_HEIGHT}px`} align="center">
             <Text variant="muted">{'—'}</Text>
           </Flex>
-        </SimpleTable.RowCell>
-        <SimpleTable.RowCell>
+        </Table.RowCell>
+        <Table.RowCell>
           <Flex height={`${CHART_HEIGHT}px`} align="center">
             <Text variant="muted">{'—'}</Text>
           </Flex>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       </Fragment>
     );
   }
@@ -368,7 +367,7 @@ function FilteredVolumeCells({
 
   return (
     <Fragment>
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Container
           width={`${CHART_WIDTH}px`}
           height={`${CHART_HEIGHT}px`}
@@ -394,14 +393,14 @@ function FilteredVolumeCells({
             series={series}
           />
         </Container>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Flex height={`${CHART_HEIGHT}px`} align="center">
           <Text tabular variant={total === 0 ? 'muted' : 'primary'}>
             {formatAbbreviatedNumber(total)}
           </Text>
         </Flex>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </Fragment>
   );
 }
@@ -583,51 +582,33 @@ export function CustomFilters({project}: {project: Project}) {
       ) : (
         <Container containerType="inline-size">
           <CustomFiltersTable columns={CUSTOM_FILTER_COLUMNS} customSections scrollable>
-            <SimpleTable.Head sticky>
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Active')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Name')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Data Type')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Conditions')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Trend')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Filtered')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Created')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Edited')}
-                </SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell divider={false}>
-                  {t('Action')}
-                </SimpleTable.HeaderCell>
-              </SimpleTable.HeaderRow>
-            </SimpleTable.Head>
-            <SimpleTable.Body>
+            <Table.Head sticky>
+              <Table.HeaderRow>
+                <Table.HeaderCell divider={false}>{t('Active')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Name')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Data Type')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Conditions')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Trend')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Filtered')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Created')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Edited')}</Table.HeaderCell>
+                <Table.HeaderCell divider={false}>{t('Action')}</Table.HeaderCell>
+              </Table.HeaderRow>
+            </Table.Head>
+            <Table.Body>
               {visibleFilters.length === 0 && (
-                <SimpleTable.Empty>
+                <Table.Empty>
                   {filters.length === 0
                     ? t('No custom inbound filters yet')
                     : t('No filters match your search')}
-                </SimpleTable.Empty>
+                </Table.Empty>
               )}
               {visibleFilters.map(filter => (
-                <SimpleTable.Row
+                <Table.Row
                   key={filter.id}
                   variant={filter.active && hasPlanFeature ? 'default' : 'faded'}
                 >
-                  <SimpleTable.RowCell>
+                  <Table.RowCell>
                     <Switch
                       aria-label={
                         filter.active ? t('Disable filter') : t('Enable filter')
@@ -636,18 +617,18 @@ export function CustomFilters({project}: {project: Project}) {
                       disabled={!canWrite}
                       onChange={() => handleToggleActive(filter)}
                     />
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <InfoText mode="overflowOnly" title={filter.name}>
                       {filter.name}
                     </InfoText>
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <Text ellipsis variant="muted">
                       {getDataTypeLabel(filter)}
                     </Text>
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <Stack gap="xs" minWidth="0">
                       {filter.conditions.map((condition, index) => (
                         <Fragment key={index}>
@@ -660,7 +641,7 @@ export function CustomFilters({project}: {project: Project}) {
                         </Fragment>
                       ))}
                     </Stack>
-                  </SimpleTable.RowCell>
+                  </Table.RowCell>
                   <FilteredVolumeCells
                     intervals={stats?.intervals ?? []}
                     seriesByCategory={stats?.seriesByReason.get(
@@ -669,13 +650,13 @@ export function CustomFilters({project}: {project: Project}) {
                     isPending={isStatsPending}
                     isError={isStatsError}
                   />
-                  <SimpleTable.RowCell whiteSpace="nowrap">
+                  <Table.RowCell whiteSpace="nowrap">
                     <TimeSince date={filter.dateCreated} unitStyle="short" />
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell whiteSpace="nowrap">
+                  </Table.RowCell>
+                  <Table.RowCell whiteSpace="nowrap">
                     <TimeSince date={filter.dateUpdated} unitStyle="short" />
-                  </SimpleTable.RowCell>
-                  <SimpleTable.RowCell>
+                  </Table.RowCell>
+                  <Table.RowCell>
                     <Flex gap="sm">
                       {canWrite ? (
                         <Button
@@ -718,10 +699,10 @@ export function CustomFilters({project}: {project: Project}) {
                         />
                       </Confirm>
                     </Flex>
-                  </SimpleTable.RowCell>
-                </SimpleTable.Row>
+                  </Table.RowCell>
+                </Table.Row>
               ))}
-            </SimpleTable.Body>
+            </Table.Body>
           </CustomFiltersTable>
         </Container>
       )}
@@ -747,7 +728,7 @@ const CUSTOM_FILTER_COLUMNS: TableColumnConfig[] = [
 // A fixed height keeps the search box and the sections below the table in place
 // while a search shrinks or grows the list. The grid would otherwise stretch its
 // rows to fill the spare height.
-const CustomFiltersTable = styled(SimpleTable)`
+const CustomFiltersTable = styled(Table)`
   height: 480px;
   align-content: start;
 `;
