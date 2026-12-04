@@ -576,6 +576,49 @@ def _drain_timer_tags(mock_timer: Mock) -> list[dict[str, str]]:
     ]
 
 
+def _context_opened_tags(mock_incr: Mock) -> list[dict[str, str]]:
+    return [
+        c.kwargs["tags"]
+        for c in mock_incr.call_args_list
+        if c.args and c.args[0] == "outbox.context.opened"
+    ]
+
+
+class OutboxContextDepthTest(TestCase):
+    @patch("sentry.hybridcloud.models.outbox.metrics.incr")
+    def test_reports_contexts_at_or_beyond_min_depth(self, mock_incr: Mock) -> None:
+        request = RequestFactory().put("/")
+        request.resolver_match = ResolverMatch(
+            lambda: None, (), {}, url_name="sentry-api-0-organization-details"
+        )
+        with env.active_request(request):
+            with outbox_context(flush=False), outbox_context(flush=False):
+                pass
+            assert _context_opened_tags(mock_incr) == []
+
+            with override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 2}):
+                with outbox_context(flush=False):
+                    with outbox_context(flush=False), outbox_context(flush=False):
+                        pass
+                    with outbox_context(flush=False):
+                        pass
+
+        caller = "PUT:sentry-api-0-organization-details"
+        assert _context_opened_tags(mock_incr) == [
+            {"depth": "2", "caller": caller},
+            {"depth": "3", "caller": caller},
+            {"depth": "2", "caller": caller},
+        ]
+
+    @override_options({"hybridcloud.outbox.context_depth_metric.min_depth": 1})
+    @patch("sentry.hybridcloud.models.outbox._current_caller", side_effect=RuntimeError)
+    def test_context_still_opens_when_reporting_fails(self, mock_current_caller: Mock) -> None:
+        with outbox_context(flush=False):
+            pass
+
+        mock_current_caller.assert_called_once_with()
+
+
 class CellOutboxTest(TestCase):
     @patch.object(CellOutbox, "drain_shard")
     @patch("sentry.hybridcloud.models.outbox.metrics.timer")
