@@ -157,7 +157,6 @@ class OrganizationReplayEventsMetaEndpoint(OrganizationEventsEndpointBase):
                 "auto_fields": True,
                 "auto_aggregations": True,
                 "use_aggregate_conditions": True,
-                "allow_metric_aggregates": False,
                 "transform_alias_to_input_format": True,
             }
 
