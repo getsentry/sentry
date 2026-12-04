@@ -8,20 +8,20 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.auth import password_validation
 from sentry.auth.principal import require_user
 from sentry.auth.twofactor import reset_2fa_rate_limits
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.security.utils import capture_security_activity
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.api.bases.user import UserEndpoint
+from sentry.users.api.parsers.password import UserPasswordField
 from sentry.users.models.user import User
 
 
 class UserPasswordSerializer(serializers.Serializer[User]):
-    password = serializers.CharField(required=True, trim_whitespace=False)
-    passwordNew = serializers.CharField(required=True, trim_whitespace=False)
-    passwordVerify = serializers.CharField(required=True, trim_whitespace=False)
+    password = UserPasswordField()
+    passwordNew = UserPasswordField(user_from_context="user")
+    passwordVerify = UserPasswordField()
 
     def validate_password(self, value: str) -> str:
         user = self.context["user"]
@@ -30,9 +30,7 @@ class UserPasswordSerializer(serializers.Serializer[User]):
         return value
 
     def validate_passwordNew(self, value: str) -> str:
-        # this will raise a ValidationError if password is invalid
         user = self.context["user"]
-        password_validation.validate_password(value, user=user)
 
         if user.is_managed:
             raise serializers.ValidationError(

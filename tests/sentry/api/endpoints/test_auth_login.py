@@ -866,6 +866,15 @@ class AuthLoginEndpointTest(APITestCase):
         response = self.get_success_response(username=self.user.username, password="admin")
         assert response.data["nextUri"] == "/organizations/new/"
 
+    def test_login_preserves_password_whitespace(self) -> None:
+        password = "  a-secure-password  "
+        self.user.set_password(password)
+        self.user.save()
+
+        self.get_success_response(username=self.user.username, password=password)
+
+        assert self.client.session["_auth_user_id"] == str(self.user.id)
+
     def test_login_valid_credentials_with_organization(self) -> None:
         organization = self.create_organization(owner=self.user)
 

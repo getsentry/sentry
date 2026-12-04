@@ -1,6 +1,5 @@
 from typing import TypedDict
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import router, transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -18,9 +17,9 @@ from sentry.api.serializers.models.auth import (
 )
 from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_TOO_MANY_REQUESTS
-from sentry.auth import password_validation
 from sentry.auth.twofactor import reset_2fa_rate_limits
 from sentry.security.utils import capture_security_activity
+from sentry.users.api.parsers.password import UserPasswordField
 from sentry.users.models.lostpasswordhash import LostPasswordHash
 from sentry.users.models.user import User
 from sentry.users.services.user.service import user_service
@@ -47,7 +46,11 @@ class AuthRecoveryConfirmRequest(AuthRecoveryTokenRequest):
 class AuthRecoveryConfirmRequestSerializer(CamelSnakeSerializer[AuthRecoveryConfirmRequest]):
     user_id = serializers.IntegerField(min_value=1)
     token = serializers.CharField(max_length=64)
-    password = serializers.CharField(max_length=256, trim_whitespace=False)
+    password = UserPasswordField(max_length=256)
+
+
+class AuthRecoveryPasswordSerializer(serializers.Serializer[dict[str, str]]):
+    password = UserPasswordField(user_from_context="user")
 
 
 class AuthRecoveryTokenRequestSerializer(CamelSnakeSerializer[AuthRecoveryTokenRequest]):
@@ -178,10 +181,10 @@ class AuthRecoveryConfirmEndpoint(Endpoint):
             password_hash.delete()
             return Response({"detail": "Invalid or expired recovery token"}, status=400)
 
-        try:
-            password_validation.validate_password(password, user=user)
-        except DjangoValidationError as error:
-            raise serializers.ValidationError({"password": error.messages}) from error
+        password_serializer = AuthRecoveryPasswordSerializer(
+            data={"password": password}, context={"user": user}
+        )
+        password_serializer.is_valid(raise_exception=True)
 
         database = router.db_for_write(User)
         with transaction.atomic(database):
