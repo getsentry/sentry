@@ -1,4 +1,5 @@
 import {useCallback, useMemo} from 'react';
+import {generatePath, useLocation, useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import {PlatformIcon} from 'platformicons';
 import {z} from 'zod';
@@ -45,15 +46,12 @@ import {getDynamicText} from 'sentry/utils/getDynamicText';
 import {handleXhrErrorResponse} from 'sentry/utils/handleXhrErrorResponse';
 import {useUpdateProjectMutationOptions} from 'sentry/utils/project/useUpdateProject';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {recreateRoute} from 'sentry/utils/recreateRoute';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {slugify} from 'sentry/utils/slugify';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useRoutes} from 'sentry/utils/useRoutes';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermissionAlert';
 import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
@@ -1064,24 +1062,21 @@ export function ProjectGeneralSettings({project, onChangeSlug}: Props) {
 }
 
 export default function ProjectGeneralSettingsContainer() {
-  const routes = useRoutes();
   const navigate = useNavigate();
   const organization = useOrganization();
-  const location = useLocation();
+  const {search, hash} = useLocation();
   const {project} = useProjectSettingsOutlet();
 
   const handleChangeSlug = useCallback(
     (newSlug: string) => {
-      navigate(
-        recreateRoute('', {
-          params: {orgId: organization.slug, projectId: newSlug},
-          routes,
-          location,
-        }),
-        {replace: true}
-      );
+      const pattern = normalizeUrl('/settings/:orgId/projects/:projectId/');
+      const pathname = generatePath(pattern, {
+        orgId: organization.slug,
+        projectId: newSlug,
+      });
+      navigate({pathname: `${pathname}/`, search, hash}, {replace: true});
     },
-    [navigate, organization.slug, routes, location]
+    [navigate, organization.slug, search, hash]
   );
 
   if (!project?.id) {

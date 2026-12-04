@@ -736,6 +736,29 @@ def _declared_elements(value: ast.expr) -> list[ast.expr]:
     return [value]
 
 
+def _extend_schema_view_entries(decorators: list[ast.expr], method: str) -> list[ast.expr]:
+    """The `@extend_schema` calls a class's `@extend_schema_view` gives one method
+    `decorators` the class's decorators
+    `method` the method's name, i.e "post"
+    Returns the calls. drf-spectacular applies them to the method, so they count as its own
+    """
+    entries: list[ast.expr] = []
+    for dec in decorators:
+        if not isinstance(dec, ast.Call):
+            continue
+        if _name_of(dec.func).rsplit(".", 1)[-1] != "extend_schema_view":
+            continue
+        for kw in dec.keywords:
+            if kw.arg != method:
+                continue
+            # a method can take one extend_schema or a list of them
+            if isinstance(kw.value, (ast.List, ast.Tuple)):
+                entries.extend(kw.value.elts)
+            else:
+                entries.append(kw.value)
+    return entries
+
+
 def _declared_names(decorators: list[ast.expr], keyword: str) -> set[str]:
     """Short names declared under `@extend_schema(<keyword>=...)`. A serializer
     written with arguments, like `MySerializer(partial=True)`, counts as `MySerializer`"""
@@ -2461,7 +2484,11 @@ class SentryVisitor(ast.NodeVisitor):
         declared_body: set[str] = set()
 
         if publish_status is not None:
-            decorators = self._class_decorators + node.decorator_list
+            decorators = (
+                self._class_decorators
+                + _extend_schema_view_entries(self._class_decorators, node.name)
+                + node.decorator_list
+            )
             declared_params = _declared_names(decorators, "parameters")
             declared_body = _declared_names(decorators, "request")
 
@@ -2584,6 +2611,20 @@ class SentryVisitor(ast.NodeVisitor):
         if enforced or os.environ.get(INPUT_LINT_ALL_ENV):
             self.errors.append((start_end.line, start_end.column, msg))
 
+    def _with_same_file_bases(self, declared: set[str]) -> set[str]:
+        """The declared serializers plus every class in this file they inherit from
+        `declared` short names from @extend_schema
+        Returns the names. A declared subclass documents all of its parent's fields, so reading the
+        parent through a serializer is documented too
+        """
+        names: set[str] = set()
+        for name in declared:
+            for cls in self._handle_inheritance_method_lookup(name):
+                # a base from another file isn't followed since its fields can't be checkedd here
+                if cls == name or cls in self._module_classes:
+                    names.add(cls)
+        return names
+
     def _report_checked_inputs(self) -> None:
         """Report input reads and hand-offs for each checked endpoint method after traversing through the complete file"""
         checked: list[_InputCtx] = []
@@ -2596,14 +2637,16 @@ class SentryVisitor(ast.NodeVisitor):
         for http_ctx in checked:
             # the HTTP method's own facts plus those of every same-file helper it reaches
             ctx = self._merged_http_method_inputs(http_ctx)
+            declared_params = self._with_same_file_bases(ctx.declared_params)
+            declared_body = self._with_same_file_bases(ctx.declared_body)
             for start_end, name in ctx.query_validators:
-                if name not in ctx.declared_params:
+                if name not in declared_params:
                     msg = S025_query_msg.format(name)
                     self._report_input(
                         ctx, start_end, msg, "declared", name, "query string", ApiRule.S025
                     )
             for start_end, name in ctx.body_validators:
-                if name not in ctx.declared_body:
+                if name not in declared_body:
                     msg = S025_body_msg.format(name)
                     self._report_input(
                         ctx, start_end, msg, "declared", name, "request body", ApiRule.S025

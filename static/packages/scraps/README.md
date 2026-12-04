@@ -4,51 +4,118 @@ Scraps is the implementation of Sentry's design system. It contains the componen
 
 The source code is open, but the system is designed for Sentry and is not intended for use in other products. This package is not a general-purpose design system.
 
-## Development in Sentry
-
-The package source lives in [src](./src). Component docs (`.mdx`) sit next to their components and render in the app's Scraps viewer; `.npmignore` and the build config keep them out of the published package.
-
-Move components, their tests, and their docs into `src` as they become isolated. The [Scraps contribution guide](../../app/components/core/overview/contributing.mdx) covers component contributions and the Figma process for changing design tokens.
-
-Run package checks from the repository root:
+## Install
 
 ```sh
-pnpm --dir static/packages/scraps test
-pnpm --dir static/packages/scraps typecheck
+pnpm add @sentry/scraps @sentry/icons @emotion/react react react-dom @tanstack/react-form @tanstack/react-query zod
 ```
 
-Typechecking checks source and tests together and emits declarations into the
-ignored `.types` directory. The app uses these declarations through a TypeScript
-project reference. Run `pnpm run typecheck` to check the full project in
-dependency order. The release build continues to use `dist`.
+`react`, `react-dom` (19), `@emotion/react`, `@tanstack/react-form`, `@tanstack/react-query`, and `zod` are peer dependencies. Install them in your app so Scraps shares your copies. `@emotion/react`, `@tanstack/react-form`, `@tanstack/react-query`, and `zod` are optional, so an app that only imports the stylesheets, such as one using the shadcn theme, can leave them out. `@sentry/icons` is a regular dependency of Scraps. It's in the command because the examples below import icons; leave it out if your app doesn't.
 
-To check package imports through the Sentry app's aliases, run the app integration test:
+## Set up
 
-```sh
-pnpm test-ci static/app/components/core/scraps.spec.tsx
+Import the theme stylesheet once. It loads the fonts, the theme variables, and a small reset:
+
+```css
+/* main.css */
+@import '@sentry/scraps/theme.css';
 ```
 
-## Build and pack
+Wrap your app once in `ScrapsProvider`:
 
-```sh
-pnpm --dir static/packages/scraps pack --pack-destination .artifacts
+```tsx
+// main.tsx
+import './main.css';
+
+import {StrictMode} from 'react';
+import {createRoot} from 'react-dom/client';
+
+import {ScrapsProvider} from '@sentry/scraps/provider';
+
+import {App} from './app';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ScrapsProvider colorScheme="system">
+      <App />
+    </ScrapsProvider>
+  </StrictMode>
+);
 ```
 
-The `prepack` hook builds JavaScript and declarations with
-[Rslib](./rslib.config.mjs), including from a clean checkout. The package ships `dist`, the font stylesheet and WOFF2 assets, the manifest, README, and licenses.
+`ScrapsProvider` sets up the Emotion theme and mounts the hosts for modals, toasts, and drawers. You don't need a separate `ThemeProvider`, `ToastProvider`, `GlobalModal`, or `GlobalDrawer`. See [ScrapsProvider](#scrapsprovider) for its props.
 
-The `exports` field in [package.json](./package.json) defines the published API.
-Import from its explicit subpaths, including `@sentry/scraps/code/inlineCode`
-and `@sentry/scraps/hotkey/kbd`. The package has no root export; unlisted module
-paths remain private.
-Add an entry only when its runtime and type dependencies belong to the package
-or are declared dependencies. Both `Hotkey` and `Kbd` are isolated and exported
-from `@sentry/scraps/hotkey`; `Kbd` also has its own `@sentry/scraps/hotkey/kbd`
-entry point. App stories cover more components than this API. Published consumers
-have no fallback to app components.
+## First component
 
-Consumers provide Emotion's `ThemeProvider` with `lightTheme` or `darkTheme`.
-Load Rubik, Roboto Mono, and their metric-adjusted fallbacks in your app stylesheet.
+```tsx
+// app.tsx
+import {IconAdd} from '@sentry/icons/add';
+
+import {Button} from '@sentry/scraps/button';
+import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
+
+export function App() {
+  return (
+    <Stack gap="md" padding="xl">
+      <Heading as="h1">Deploys</Heading>
+      <Text variant="muted">Scraps is set up.</Text>
+      <Flex gap="sm">
+        <Button
+          variant="primary"
+          icon={<IconAdd />}
+          onClick={() => toast.success('Deploy started')}
+        >
+          Deploy
+        </Button>
+        <DropdownMenu
+          triggerLabel="More"
+          items={[
+            {
+              key: 'rollback',
+              label: 'Roll back',
+              onAction: () => toast.message('Rolled back'),
+            },
+          ]}
+        />
+      </Flex>
+    </Stack>
+  );
+}
+```
+
+## Imports
+
+The package has no root export. Import each component from its own subpath, such as `@sentry/scraps/button` or `@sentry/scraps/layout`. The `exports` field in [package.json](https://github.com/getsentry/sentry/blob/master/static/packages/scraps/package.json) lists every public subpath; other module paths are private.
+
+Icons come from `@sentry/icons`, one subpath per icon: `import {IconAdd} from '@sentry/icons/add'`.
+
+Each component has a `.mdx` doc next to its source in [`src`](https://github.com/getsentry/sentry/tree/master/static/packages/scraps/src). The docs aren't included in the npm package.
+
+## Common pitfalls
+
+- **`toast` is an object, not a function.** Call `toast.message()`, `toast.success()`, `toast.error()`, or `toast.loading()`.
+- **Custom menu triggers need `OverlayTrigger`.** The `trigger` prop of `DropdownMenu` and `CompactSelect` only accepts `OverlayTrigger.Button` or `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger`. Spreading the trigger props onto a plain `Button` fails type-checking with a message that ends in "only use `OverlayTrigger.Button` or `OverlayTrigger.IconButton` for the trigger prop!".
+
+  ```tsx
+  import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+  import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+
+  <DropdownMenu
+    items={items}
+    trigger={triggerProps => (
+      <OverlayTrigger.Button {...triggerProps}>Actions</OverlayTrigger.Button>
+    )}
+  />;
+  ```
+
+- **"Invalid hook call" in Vite after adding an import.** If a new `@sentry/scraps/*` import crashes the dev server with "Invalid hook call", the app is loading two copies of React and Emotion. Restart the dev server with `vite --force` to rebuild its dependency cache.
+
+## Fonts
+
+`theme.css` already loads Rubik, Roboto Mono, and their metric-adjusted fallbacks. To load only the fonts, import the font stylesheet:
 
 ```css
 @import '@sentry/scraps/fonts.css';
@@ -78,9 +145,7 @@ the variables, so load `variables.css` with it.
 ## Theme CSS variables
 
 `@sentry/scraps/variables.css` declares the theme's semantic tokens as `--scraps-*`
-custom properties in `@layer scraps.tokens`. It is generated from the
-[design tokens](https://github.com/getsentry/design-engineering/tree/main/packages/tokens);
-do not edit `src/theme/variables.css` or `src/theme/variables.tsx` by hand.
+custom properties in `@layer scraps.tokens`.
 
 ```css
 @import '@sentry/scraps/variables.css';
@@ -104,8 +169,7 @@ how they render yet.
 
 ## shadcn/ui theme
 
-The repository root `registry.json` makes getsentry/sentry a shadcn GitHub
-registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css` into
+The getsentry/sentry repository is a shadcn GitHub registry. Its `scraps` item installs `@sentry/scraps`, imports `theme.css` into
 Tailwind's `base` layer so utilities still override it, and points the CSS variables that stock shadcn/ui components read at `--scraps-*`
 variables. It also adds `success`, `warning`, and `promotion` colors, Scraps
 radii, and the Rubik and Roboto Mono font stacks.
@@ -129,17 +193,8 @@ pnpm dlx shadcn@latest add getsentry/sentry/scraps/theme-provider
 
 The theme loads the bundled Rubik and Roboto Mono fonts through `theme.css`.
 
-[registry.json](./registry.json) is generated from `themeVariables`, and a test
-fails when it is stale or names a variable that theme.css doesn't declare.
-Regenerate it after token changes:
-
-```sh
-pnpm --dir static/packages/scraps build:registry
-```
-
-The same registry is also hosted at `https://scraps.sentry.dev/r/{name}.json`,
-which [vercel.json](./vercel.json) builds from master with
-`build:registry:hosted`. Map the `@sentry` namespace to it in `components.json`:
+The same registry is also hosted at `https://scraps.sentry.dev/r/{name}.json`.
+Map the `@sentry` namespace to it in `components.json`:
 
 ```json
 {"registries": {"@sentry": "https://scraps.sentry.dev/r/{name}.json"}}
@@ -317,6 +372,27 @@ import {Grid} from '@/components/ui/scraps/grid';
   <div>Replays</div>
 </Grid>;
 ```
+
+### Heading
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/heading
+```
+
+`as` sets the heading level, and each level gets a default Scraps size. `size`
+changes the size without changing the level.
+
+```tsx
+import {Heading} from '@/components/ui/scraps/heading';
+
+<Heading as="h1">Issues</Heading>
+<Heading as="h2">Unresolved</Heading>
+<Heading as="h3" size="xl">Assigned to me</Heading>
+```
+
+Heading sets its own margin, color, and font, and those styles win over
+Tailwind utilities in `className`. Space headings from the parent, such as with
+`gap`, and use `variant` for color.
 
 ### Hotkey
 
@@ -544,6 +620,39 @@ import {Surface} from '@/components/ui/scraps/surface';
 </Surface>;
 ```
 
+### Text
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/text
+```
+
+`as` picks the element (`span` by default, or `p`, `div`, `label`, `time`,
+`legend`). `size`, `variant`, and the other props set typography from Scraps
+tokens. `size`, `align`, `density`, and `display` also take responsive objects:
+`screen:` keys such as `{zero: 'sm', 'screen:md': 'lg'}` follow the viewport,
+and bare keys such as `md` follow the nearest query container
+(`container-type`).
+
+```tsx
+import {Text} from '@/components/ui/scraps/text';
+
+<Text as="p" size="lg">
+  Paragraph text
+</Text>
+<Text as="label" htmlFor="email" bold>
+  Email
+</Text>
+<Text as="time" dateTime="2026-01-01" variant="muted" size="sm" tabular>
+  Jan 1, 2026
+</Text>
+<Text variant="danger" monospace>
+  Error code 500
+</Text>
+<Text as="div" ellipsis>
+  A long line that truncates with an ellipsis
+</Text>
+```
+
 ## Date and duration formatting
 
 Components and plain formatters share the same presentation options:
@@ -606,7 +715,7 @@ Month and year conversions remain approximate elapsed durations.
 
 Wrap the app once in `ScrapsProvider` and import `@sentry/scraps/theme.css`
 in your stylesheet (see [Theme CSS](#theme-css)). It sets up the theme and
-mounts the hosts that `openModal()`, `openConfirmModal()`, `toast()`, and
+mounts the hosts that `openModal()`, `openConfirmModal()`, `toast.*()`, and
 `useDrawer().openDrawer()` render into. Without those hosts the calls do
 nothing, and development builds log a warning.
 
@@ -642,10 +751,6 @@ import {ThemeScope} from '@sentry/scraps/theme';
 </ThemeScope>;
 ```
 
-## Prepare a release
+## Contributing
 
-Run the `Release` GitHub workflow and select the `static/packages/scraps` workspace.
-Leave the version blank to use the workspace's automatic versioning policy.
-Craft uses conventional commits to choose the next version and update
-[CHANGELOG.md](./CHANGELOG.md). To override the version, enter an exact version
-or `major`, `minor`, `patch`, or `auto`.
+Scraps is developed in the [getsentry/sentry](https://github.com/getsentry/sentry) repository. To work on the package, build it, or cut a release, see [CONTRIBUTING.md](https://github.com/getsentry/sentry/blob/master/static/packages/scraps/CONTRIBUTING.md).

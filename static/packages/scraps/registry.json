@@ -39,7 +39,7 @@
           "color-muted-foreground": "var(--scraps-content-secondary)",
           "color-accent": "var(--scraps-background-tertiary)",
           "color-accent-foreground": "var(--scraps-content-primary)",
-          "color-destructive": "var(--scraps-interactive-chonky-embossed-danger-background)",
+          "color-destructive": "var(--scraps-content-danger)",
           "color-destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
           "color-border": "var(--scraps-border-primary)",
           "color-input": "var(--scraps-border-primary)",
@@ -80,7 +80,7 @@
           "muted-foreground": "var(--scraps-content-secondary)",
           "accent": "var(--scraps-background-tertiary)",
           "accent-foreground": "var(--scraps-content-primary)",
-          "destructive": "var(--scraps-interactive-chonky-embossed-danger-background)",
+          "destructive": "var(--scraps-content-danger)",
           "destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
           "border": "var(--scraps-border-primary)",
           "input": "var(--scraps-border-primary)",
@@ -121,7 +121,7 @@
           "muted-foreground": "var(--scraps-content-secondary)",
           "accent": "var(--scraps-background-tertiary)",
           "accent-foreground": "var(--scraps-content-primary)",
-          "destructive": "var(--scraps-interactive-chonky-embossed-danger-background)",
+          "destructive": "var(--scraps-content-danger)",
           "destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
           "border": "var(--scraps-border-primary)",
           "input": "var(--scraps-border-primary)",
@@ -272,6 +272,20 @@
           "path": "src/shadcn/ui/grid.tsx",
           "type": "registry:ui",
           "target": "components/ui/scraps/grid.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/heading",
+      "type": "registry:ui",
+      "title": "Scraps Heading",
+      "description": "The Heading component from Sentry's Scraps design system: a semantic h1 to h6 heading with a default size for each level. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/heading.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/heading.tsx"
         }
       ]
     },
@@ -440,6 +454,20 @@
           "path": "src/shadcn/ui/surface.tsx",
           "type": "registry:ui",
           "target": "components/ui/scraps/surface.tsx"
+        }
+      ]
+    },
+    {
+      "name": "scraps/text",
+      "type": "registry:ui",
+      "title": "Scraps Text",
+      "description": "The Text component from Sentry's Scraps design system: body text with token-based sizes, color variants, and responsive typography props. Render it inside ScrapsProvider from @sentry/scraps/provider.",
+      "dependencies": ["@sentry/scraps@>=0.8.0", "@emotion/react@^11.14.0"],
+      "files": [
+        {
+          "path": "src/shadcn/ui/text.tsx",
+          "type": "registry:ui",
+          "target": "components/ui/scraps/text.tsx"
         }
       ]
     },
