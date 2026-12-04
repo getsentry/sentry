@@ -1271,10 +1271,6 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         # Run once a day at 04:00 UTC, off-peak.
         "schedule": crontab("0", "4", "*", "*", "*"),
     },
-    "on-demand-metrics-schedule-on-demand-check": {
-        "task": "performance:sentry.tasks.on_demand_metrics.schedule_on_demand_check",
-        "schedule": crontab("*/5", "*", "*", "*", "*"),
-    },
     "uptime-detection-scheduler": {
         "task": "uptime:sentry.uptime.detectors.tasks.schedule_detections",
         "schedule": crontab("*/1", "*", "*", "*", "*"),

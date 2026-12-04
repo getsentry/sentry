@@ -1,5 +1,4 @@
 import re
-from collections.abc import Sequence
 from datetime import datetime, timedelta
 from enum import Enum
 from math import floor
@@ -10,7 +9,7 @@ from django.db.models import Max
 from rest_framework import serializers
 from sentry_sdk import traces
 
-from sentry import features, options
+from sentry import features
 from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.helpers.timeseries_transformations import parse_transformations
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
@@ -29,7 +28,6 @@ from sentry.models.dashboard_widget import (
     DashboardWidgetDisplayTypes,
     DashboardWidgetLegendType,
     DashboardWidgetQuery,
-    DashboardWidgetQueryOnDemand,
     DashboardWidgetTypes,
     DatasetSourcesTypes,
     get_max_widget_limit,
@@ -37,7 +35,6 @@ from sentry.models.dashboard_widget import (
 )
 from sentry.models.project import Project
 from sentry.models.team import Team
-from sentry.relay.config.metric_extraction import get_current_widget_specs, widget_exceeds_max_specs
 from sentry.search.eap.constants import QueryPriorities
 from sentry.search.eap.trace_metrics.validator import extract_trace_metric_from_aggregate
 from sentry.search.events.builder.discover import UnresolvedQuery
@@ -45,11 +42,6 @@ from sentry.search.events.fields import is_function
 from sentry.search.events.types import ParamsType, QueryBuilderConfig
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.errors import PARSER_CONFIG_OVERRIDES as ERROR_PARSER_CONFIG_OVERRIDES
-from sentry.tasks.on_demand_metrics import (
-    _get_widget_on_demand_specs,
-    check_field_cardinality,
-    set_or_create_on_demand_state,
-)
 from sentry.utils.dates import parse_stats_period
 from sentry.utils.sdk import sdk_logger
 from sentry.utils.snuba import UnqualifiedQueryError
@@ -59,24 +51,17 @@ AGGREGATE_PATTERN = r"^(\w+)\((.*)?\)$"
 AGGREGATE_BASE = r".*(\w+)\((.*)?\)"
 EQUATION_PREFIX = "equation|"
 
-OnDemandExtractionState = DashboardWidgetQueryOnDemand.OnDemandExtractionState
 DATASET_SOURCE_MAP = {source[1]: source[0] for source in DatasetSourcesTypes.as_choices()}
 
 
 class QueryWarning(TypedDict):
     queries: Annotated[
         list[str | None],
-        ApiDescription(
-            "One entry per widget query, in order: the reason on-demand metric extraction is "
-            "disabled for that query, or null if there is nothing to warn about."
-        ),
+        ApiDescription("One entry per widget query, in order. Null indicates no warning."),
     ]
     columns: Annotated[
         dict[str, str],
-        ApiDescription(
-            "Columns that disable on-demand metric extraction, mapped to the reason, such as "
-            "high cardinality."
-        ),
+        ApiDescription("Widget query columns mapped to their warnings."),
     ]
 
 
@@ -756,12 +741,8 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
             return self._validate_text_widget(data)
 
         query_errors = []
-        all_columns: set[str] = set()
         has_columns = False
         has_query_error = False
-        max_cardinality_allowed = options.get("on_demand.max_widget_cardinality.on_query_count")
-        current_widget_specs = None
-        organization = self.context["organization"]
 
         if "interval" in data:
             self._validate_interval(data)
@@ -769,10 +750,6 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
         # missing for partial updates (use existing) or default in create_widget.
         if "widget_type" in data:
             data["widget_type"] = self._validate_widget_type(data)
-
-        ondemand_feature = features.has(
-            "organizations:on-demand-metrics-extraction-widgets", organization
-        )
 
         if not data.get("id") and data.get("widget_type") == DashboardWidgetTypes.TRANSACTION_LIKE:
             raise serializers.ValidationError(
@@ -870,42 +847,7 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                 else:
                     query_errors.append({})
 
-                if (
-                    ondemand_feature
-                    and data.get("widget_type")
-                    in [DashboardWidgetTypes.DISCOVER, DashboardWidgetTypes.TRANSACTION_LIKE]
-                    and not query.get("on_demand_extraction_disabled", False)
-                ):
-                    if query.get("columns"):
-                        all_columns = all_columns.union(query.get("columns"))
-                    # If this query wants ondemand check if we'll go over spec
-                    widget_query = DashboardWidgetQuery(
-                        fields=query["fields"],
-                        aggregates=query.get("aggregates"),
-                        columns=query.get("columns"),
-                        field_aliases=query.get("field_aliases"),
-                        conditions=query["conditions"],
-                        name=query.get("name", ""),
-                        orderby=query.get("orderby", ""),
-                    )
-                    # Get widget specs if we haven't yet
-
-                    if current_widget_specs is None:
-                        current_widget_specs = get_current_widget_specs(organization)
-                    widget_specs = _get_widget_on_demand_specs(widget_query, organization)
-                    if len(widget_specs) == 0:
-                        # Disabled since there are no applicable widgets
-                        self.query_warnings["queries"].append(
-                            OnDemandExtractionState.DISABLED_NOT_APPLICABLE
-                        )
-                    elif widget_exceeds_max_specs(widget_specs, current_widget_specs, organization):
-                        self.query_warnings["queries"].append(
-                            OnDemandExtractionState.DISABLED_SPEC_LIMIT
-                        )
-                    else:
-                        self.query_warnings["queries"].append(None)
-                else:
-                    self.query_warnings["queries"].append(None)
+                self.query_warnings["queries"].append(None)
         if has_query_error:
             raise serializers.ValidationError({"queries": query_errors})
         if not data.get("id"):
@@ -1029,16 +971,6 @@ class DashboardWidgetSerializer(CamelSnakeSerializer[Dashboard]):
                         }
                     }
                 )
-        if len(all_columns) > 0:
-            field_cardinality = check_field_cardinality(
-                list(all_columns), self.context["organization"], max_cardinality_allowed
-            )
-            for field, low_cardinality in field_cardinality.items():
-                if not low_cardinality:
-                    self.query_warnings["columns"][field] = (
-                        OnDemandExtractionState.DISABLED_HIGH_CARDINALITY
-                    )
-
         widget_type = data.get("widget_type")
         if widget_type and widget_type in {
             DashboardWidgetTypes.ERROR_EVENTS,
@@ -1450,36 +1382,6 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
                     query_obj, query_data.get("linked_dashboards", []), widget
                 )
 
-        if widget.widget_type in [
-            DashboardWidgetTypes.DISCOVER,
-            DashboardWidgetTypes.TRANSACTION_LIKE,
-        ]:
-            self._check_query_cardinality(new_queries)
-
-    def _check_query_cardinality(self, new_queries: Sequence[DashboardWidgetQuery]) -> None:
-        organization = self.context["organization"]
-
-        max_cardinality_allowed = options.get("on_demand.max_widget_cardinality.on_query_count")
-        # To match the format of the extraction state function in ondemand
-        ondemand_feature = features.has(
-            "organizations:on-demand-metrics-extraction-widgets", organization
-        )
-        current_widget_specs = get_current_widget_specs(organization)
-
-        for new_query in new_queries:
-            query_cardinality = all(
-                check_field_cardinality(
-                    new_query.columns, organization, max_cardinality_allowed
-                ).values()
-            )
-            set_or_create_on_demand_state(
-                new_query,
-                organization,
-                query_cardinality,
-                ondemand_feature,
-                current_widget_specs,
-            )
-
     def _update_or_create_field_links(
         self,
         query: DashboardWidgetQuery,
@@ -1722,12 +1624,6 @@ class DashboardDetailsSerializer(CamelSnakeSerializer[Dashboard]):
                     query_entry["query_data"].get("linked_dashboards", []),
                     widget,
                 )
-
-        if widget.widget_type in [
-            DashboardWidgetTypes.DISCOVER,
-            DashboardWidgetTypes.TRANSACTION_LIKE,
-        ]:
-            self._check_query_cardinality(new_queries + update_queries)
 
     def update_widget_query(
         self, query: DashboardWidgetQuery, data: dict[str, Any], order: int
