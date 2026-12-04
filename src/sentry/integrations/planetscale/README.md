@@ -12,13 +12,13 @@ Create an OAuth application under **Settings > OAuth applications** in a Sentry-
 PlanetScale organization. The callback is `https://<sentry-host>/extensions/planetscale/setup/`
 and must use HTTPS. Grant exactly these scopes; any other scope fails the connection:
 
-| Level        | Scope                  | Purpose                                |
-| ------------ | ---------------------- | -------------------------------------- |
-| User         | `read_organizations`   | Identify the authorized organization   |
-| Organization | `read_databases`       | Discover databases                     |
-| Organization | `read_branches`        | Read branches and their metrics        |
-| Organization | `read_insights`        | Read query insights                    |
-| Organization | `read_deploy_requests` | Correlate problems with schema changes |
+| Level        | Scope                  | Purpose                                      |
+| ------------ | ---------------------- | -------------------------------------------- |
+| User         | `read_organizations`   | Identify the authorized organization         |
+| Organization | `read_databases`       | Discover databases                           |
+| Organization | `read_branches`        | Read branches and their metrics              |
+| Organization | `read_insights`        | Read query insights                          |
+| Organization | `read_deploy_requests` | Not used by Seer yet (Vitess databases only) |
 
 Set `PLANETSCALE_FOR_SEER_CLIENT_ID` and `PLANETSCALE_FOR_SEER_CLIENT_SECRET` in Sentry's
 server configuration, and enable `organizations:integrations-planetscale` and
@@ -39,4 +39,4 @@ HTTPS origin.
 ## Rollout Check
 
 Before enabling this for customers, verify against a PlanetScale organization with a
-database that insights, metrics and deploy requests are readable and writes are refused.
+database that insights, metrics and schemas are readable and writes are refused.

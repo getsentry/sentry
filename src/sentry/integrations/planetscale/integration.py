@@ -55,12 +55,12 @@ PLANETSCALE_REDIRECT_URL = "/extensions/planetscale/setup/"
 metadata = IntegrationMetadata(
     description=(
         "Connect your PlanetScale organization so Seer can read query insights, branch "
-        "metrics and deploy requests for its databases. The connection is read-only and "
-        "shared with your Sentry organization."
+        "metrics and schemas for its databases. The connection is read-only and shared "
+        "with your Sentry organization."
     ),
     features=[
         FeatureDescription(
-            "Give Seer access to query insights, branch metrics and deploy requests.",
+            "Give Seer access to query insights, branch metrics and schemas.",
             IntegrationFeatures.SEER_CONTEXT,
         )
     ],
@@ -144,8 +144,8 @@ class PlanetScaleIntegration(IntegrationInstallation):
             "configure_integration": {
                 "instructions": [
                     _(
-                        "Seer can read query insights, metrics and deploy requests for the "
-                        "authorized databases. Reconnect PlanetScale to update its authorization."
+                        "Seer can read query insights, metrics and schemas for the authorized "
+                        "databases. Reconnect PlanetScale to update its authorization."
                     )
                 ]
             }
