@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, TypedDict
 
 from django.db.models import Count, DateTimeField, Exists, Func, Model, OuterRef, Q, QuerySet
 from django.db.models.functions import Extract
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -29,7 +30,6 @@ from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_endpoint import (
     TimeseriesAnnotationPermission,
-    _parse_labels,
 )
 from sentry.timeseries_annotations.endpoints.serializers import TimeseriesAnnotationSerializer
 from sentry.timeseries_annotations.models import (
@@ -46,6 +46,26 @@ _SPAN_OP = "timeseries_annotations.stats"
 
 _TYPE_LABELS = dict(AnnotationType.as_choices())
 _CATEGORY_LABELS = [label for _, label in AnnotationType.as_choices()] + [RELEASES_KEY]
+_SCOPE_BY_LABEL = {label: value for value, label in AnnotationScope.as_choices()}
+
+
+class TimeseriesAnnotationStatsQuery(TypedDict, total=False):
+    scope: set[str]
+
+
+class TimeseriesAnnotationStatsQuerySerializer(
+    serializers.Serializer[None, TimeseriesAnnotationStatsQuery]
+):
+    scope = serializers.MultipleChoiceField(
+        choices=sorted(_SCOPE_BY_LABEL),
+        required=False,
+        help_text=(
+            "Dataset scope. Repeat the parameter to include more than one "
+            "(`scope=spans&scope=global`). Each value is exact, so `scope=spans` does not "
+            "include `global`. Omit `scope` to include every scope. "
+            f"One of: {', '.join(sorted(_SCOPE_BY_LABEL))}."
+        ),
+    )
 
 
 @extend_schema(tags=["Timeseries Annotations"])
@@ -55,6 +75,7 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
     publish_status = {"GET": ApiPublishStatus.PRIVATE}
     permission_classes = (TimeseriesAnnotationPermission,)
 
+    @extend_schema(parameters=[TimeseriesAnnotationStatsQuerySerializer])
     @traces.trace
     def get(self, request: Request, organization: Organization) -> Response:
         """
@@ -84,9 +105,13 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
 
         categories = _requested_categories(request.GET.getlist("annotationType"))
         type_filter = [value for value, label in AnnotationType.as_choices() if label in categories]
+        query = TimeseriesAnnotationStatsQuerySerializer(data=request.GET)
+        if not query.is_valid():
+            raise ParseError(detail=f"Invalid scope: must be one of {sorted(_SCOPE_BY_LABEL)}")
         # Empty means no scope predicate: every scope, matching the list endpoint and the
         # counts this route returned before `scope` existed. A present value is exact.
-        scopes = _parse_labels(request.GET.getlist("scope"), AnnotationScope, "scope")
+        raw_scopes = query.validated_data.get("scope") or set()
+        scopes = [_SCOPE_BY_LABEL[label] for label in raw_scopes]
 
         projects = self.get_projects(request, organization)
         project_ids = [p.id for p in projects]
