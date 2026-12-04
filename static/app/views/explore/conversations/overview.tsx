@@ -103,8 +103,12 @@ function ConversationsOverviewPage() {
     'table',
     agentsTableTabParser.withOptions({history: 'replace'})
   );
+  const hasPromptCacheTab = organization.features.includes(
+    'gen-ai-prompt-cache-insights'
+  );
   const activeTab: AgentsTableTab =
-    selectedTab ?? (hasConversations ? 'conversations' : 'traces');
+    (selectedTab === 'promptCache' && !hasPromptCacheTab ? null : selectedTab) ??
+    (hasConversations ? 'conversations' : 'traces');
   const isConversationsTab = activeTab === 'conversations';
   const conversationsResult = useConversations({enabled: isConversationsTab});
   const {
@@ -130,7 +134,9 @@ function ConversationsOverviewPage() {
       ? CONVERSATION_SEARCH_PLACEHOLDER
       : activeTab === 'traces'
         ? t('Search by trace ID, operation, service, or user')
-        : t('Search by model, provider, tokens, or operation');
+        : activeTab === 'promptCache'
+          ? t('Filter LLM calls by model, provider, or agent')
+          : t('Search by model, provider, tokens, or operation');
   const selectedTabShowsOnboarding =
     !isOnboardingError && (isConversationsTab ? !hasConversations : !hasAgenticSpans);
 
@@ -256,6 +262,7 @@ function ConversationsOverviewPage() {
           onConversationOnboardingDismiss={refetchOnboarding}
           onTabChange={handleTabChange}
           searchBar={tableSearchBar}
+          showPromptCacheTab={hasPromptCacheTab}
         />
       </Fragment>
     );
