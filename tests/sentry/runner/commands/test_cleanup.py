@@ -11,6 +11,7 @@ from django.db import DatabaseError
 
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.constants import ObjectStatus
+from sentry.models.artifactbundle import ArtifactBundle
 from sentry.models.files.file import File
 from sentry.models.group import Group
 from sentry.models.groupopenperiodactivity import GroupOpenPeriodActivity
@@ -46,6 +47,7 @@ from sentry.seer.models.workflow import (
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.timeseries_annotations.models import AnnotationType, TimeseriesAnnotation
 from sentry.uptime.models import UptimeResponseCapture, UptimeSubscription
@@ -526,6 +528,54 @@ class PartitionValidationTest(TestCase):
     def test_partition_zero_total(self) -> None:
         with pytest.raises(click.ClickException, match="--partition-total: must be greater than 0"):
             self._run_cleanup_with_partition(partition_bucket=0, partition_total=0)
+
+
+class ArtifactBundleCleanupTest(TestCase):
+    def _create_bundle(self, days_old: int) -> ArtifactBundle:
+        bundle = self.create_artifact_bundle()
+        ArtifactBundle.objects.filter(id=bundle.id).update(date_added=before_now(days=days_old))
+        return bundle
+
+    def _run_artifact_bundle_cleanup(self, days: int) -> None:
+        run_bulk_deletes_in_deletes(
+            SynchronousTaskQueue(),  # type: ignore[arg-type]  # It partially implements the queue protocol
+            models_which_use_deletions_code_path(),
+            lambda model: model is not ArtifactBundle,
+            days,
+            None,
+            None,
+            set(),
+        )
+
+    @override_options({"system.debug-files-renewal-age-threshold-days": 7})
+    def test_days_below_retention_keeps_bundles_until_retention(self) -> None:
+        within_retention = self._create_bundle(days_old=95)
+        past_retention = self._create_bundle(days_old=98)
+
+        self._run_artifact_bundle_cleanup(days=90)
+
+        assert ArtifactBundle.objects.filter(id=within_retention.id).exists()
+        assert not ArtifactBundle.objects.filter(id=past_retention.id).exists()
+
+    @override_options({"system.debug-files-renewal-age-threshold-days": 7})
+    def test_days_above_retention_extends_cutoff(self) -> None:
+        kept = self._create_bundle(days_old=105)
+        deleted = self._create_bundle(days_old=111)
+
+        self._run_artifact_bundle_cleanup(days=110)
+
+        assert ArtifactBundle.objects.filter(id=kept.id).exists()
+        assert not ArtifactBundle.objects.filter(id=deleted.id).exists()
+
+    @override_options({"system.debug-files-renewal-age-threshold-days": 30})
+    def test_cutoff_follows_renewal_threshold(self) -> None:
+        kept = self._create_bundle(days_old=115)
+        deleted = self._create_bundle(days_old=121)
+
+        self._run_artifact_bundle_cleanup(days=97)
+
+        assert ArtifactBundle.objects.filter(id=kept.id).exists()
+        assert not ArtifactBundle.objects.filter(id=deleted.id).exists()
 
 
 class ExpiryDeletionsCodePathTest(TestCase):

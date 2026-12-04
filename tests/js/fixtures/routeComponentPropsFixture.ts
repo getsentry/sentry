@@ -1,7 +1,9 @@
 import type {Location} from 'history';
-import {RouterFixture, type InjectedRouter} from 'sentry-fixture/routerFixture';
-
-import type {PlainRoute} from 'sentry/types/legacyReactRouter';
+import {
+  RouterFixture,
+  type InjectedRouter,
+  type PlainRoute,
+} from 'sentry-fixture/routerFixture';
 
 export interface RouteComponentProps<
   P = Record<string, string | undefined>,
