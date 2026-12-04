@@ -15,7 +15,6 @@ from sentry.taskworker.namespaces import seer_tasks
 
 logger = logging.getLogger(__name__)
 
-# The alert goes out once the hypotheses are judged, then gets the summary when the report is ready.
 ANNOUNCE_NODES = ("judge", "notebook/metadata")
 
 
@@ -59,15 +58,15 @@ def handle_workflow_run_events(run_id: int) -> None:
             handled_at=timezone.now()
         )
     if any(_is_announce_event(event) for event in events) and _has_supported_hypothesis(run_id):
-        announce_workflow_run.delay(run_id)
+        announce_workflow_report.delay(run_id)
 
 
 @instrumented_task(
-    name="sentry.investigations.tasks.announce_workflow_run",
+    name="sentry.investigations.tasks.announce_workflow_report",
     namespace=seer_tasks,
     at_most_once=True,
 )
-def announce_workflow_run(run_id: int) -> None:
+def announce_workflow_report(run_id: int) -> None:
     try:
         run = WorkflowRun.objects.select_related("organization").get(id=run_id)
     except WorkflowRun.DoesNotExist:
@@ -92,7 +91,7 @@ def announce_workflow_run(run_id: int) -> None:
     )
     if not integrations:
         logger.info(
-            "investigations.workflow_announce.no_slack_integration",
+            "investigations.workflow_report.no_slack_integration",
             extra={"run_id": run_id, "organization_id": organization.id},
         )
         return

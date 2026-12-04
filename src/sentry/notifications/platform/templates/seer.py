@@ -500,7 +500,6 @@ class SeerInvestigationAnnouncement(NotificationData):
 
     headline: str
     investigation_url: str
-    # Seer writes the summary after the alert goes out, so the alert is edited to add it.
     summary: str | None = None
     source: NotificationSource = NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT
 
