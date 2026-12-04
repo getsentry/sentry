@@ -1637,37 +1637,6 @@ describe('SeerExplorerContent', () => {
       );
     });
 
-    it('enables input on a shared run owned by another user', async () => {
-      ConfigStore.set('user', UserFixture({id: '1'}));
-      jest
-        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({
-          ...defaultHookReturn,
-          ownerOnly: false,
-          sessionData: {
-            blocks: [],
-            status: 'completed',
-            updated_at: '2024-01-01T00:00:00Z',
-            owner_user_id: 2,
-          },
-        });
-
-      render(
-        <PictureInPictureProvider>
-          <SeerExplorerSessionsProvider>
-            <SeerExplorerContent
-              getPageReferrer={mockGetPageReferrer}
-              onClose={() => {}}
-            />
-          </SeerExplorerSessionsProvider>
-        </PictureInPictureProvider>,
-        {organization}
-      );
-
-      const textarea = await screen.findByTestId('seer-explorer-input');
-      await waitFor(() => expect(textarea).toBeEnabled());
-    });
-
     it('keeps write approval with the owner on a shared run', async () => {
       ConfigStore.set('user', UserFixture({id: '1'}));
       jest
