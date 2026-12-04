@@ -976,7 +976,12 @@ export function SeerExplorerContent({
           onCancelRestart={() =>
             chatDispatch({type: 'set pending restart', payload: null})
           }
-          pendingUserInput={{ownedByOther, pendingUserInputState, respondToUserInput, runId}}
+          pendingUserInput={{
+            ownedByOther,
+            pendingUserInputState,
+            respondToUserInput,
+            runId,
+          }}
           retry={
             retryTarget && !readOnly
               ? {disabled: isSendBlocked, onRetry: handleRetry}
