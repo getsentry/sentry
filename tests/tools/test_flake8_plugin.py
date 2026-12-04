@@ -1719,6 +1719,57 @@ class E(Endpoint):
     assert _run_input(src) == []
 
 
+def test_S025_declared_in_extend_schema_view_counts() -> None:
+    src = """\
+@extend_schema_view(post=extend_schema(request=BodySerializer))
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_extend_schema_view_list_entry_counts() -> None:
+    src = """\
+@extend_schema_view(get=[extend_schema(parameters=[QuerySerializer])])
+class E(Endpoint):
+    publish_status = {"GET": ApiPublishStatus.PUBLIC}
+
+    def get(self, request) -> Response[X]:
+        QuerySerializer(data=request.GET)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_extend_schema_view_entry_for_another_method_is_still_reported() -> None:
+    src = """\
+@extend_schema_view(get=extend_schema(request=BodySerializer))
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    errors = _run_input(src)
+    assert len(errors) == 1
+    assert "validates the request body" in errors[0]
+
+
+def test_S027_loop_over_serializer_declared_in_extend_schema_view_is_silent() -> None:
+    src = """\
+@extend_schema_view(put=extend_schema(request=ProjectAdminSerializer))
+class E(Endpoint):
+    publish_status = {"PUT": ApiPublishStatus.PUBLIC}
+
+    def put(self, request) -> Response[X]:
+        for key in ProjectAdminSerializer().fields.keys():
+            request.data.get(key)
+"""
+    assert _run_input(src, SHAPED) == []
+
+
 def test_S025_read_through_a_local_alias_is_seen() -> None:
     src = """\
 class E(Endpoint):
@@ -1876,6 +1927,67 @@ class E(Endpoint):
     errors = _run_input(src)
     assert len(errors) == 1
     assert "validates the request body" in errors[0]
+
+
+def test_S025_a_parent_of_the_declared_serializer_is_silent() -> None:
+    src = """\
+class RoleSerializer(serializers.Serializer):
+    role = serializers.CharField()
+
+
+class BodySerializer(RoleSerializer):
+    email = serializers.EmailField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=BodySerializer)
+    def post(self, request) -> Response[X]:
+        RoleSerializer(data=request.data, partial=True)
+        BodySerializer(data=request.data)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_a_child_of_the_declared_serializer_is_still_reported() -> None:
+    src = """\
+class RoleSerializer(serializers.Serializer):
+    role = serializers.CharField()
+
+
+class BodySerializer(RoleSerializer):
+    email = serializers.EmailField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=RoleSerializer)
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    errors = _run_input(src)
+    assert len(errors) == 1
+    assert "BodySerializer validates the request body" in errors[0]
+
+
+def test_S025_a_base_from_another_file_is_still_reported() -> None:
+    src = """\
+class BodySerializer(CamelSnakeSerializer):
+    email = serializers.EmailField()
+
+
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    @extend_schema(request=BodySerializer)
+    def post(self, request) -> Response[X]:
+        CamelSnakeSerializer(data=request.data)
+"""
+    errors = _run_input(src)
+    assert len(errors) == 1
+    assert "CamelSnakeSerializer validates the request body" in errors[0]
 
 
 SHAPED = frozenset({"shaped"})

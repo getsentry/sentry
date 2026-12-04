@@ -441,8 +441,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             new_dashboard_positions=[d_c.id, d_a.id, d_b.id],
         )
         self.login_as(self.user)
-        with self.feature("organizations:dashboards-starred"):
-            response = self.client.get(self.url, data={"filter": "onlyFavorites"})
+        response = self.client.get(self.url, data={"filter": "onlyFavorites"})
         assert response.status_code == 200, response.content
         assert [row["title"] for row in response.data] == ["Charlie", "Alpha", "Bravo"]
 
@@ -497,7 +496,7 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         values = [row["title"] for row in response.data]
         assert values == ["Dashboard 4", "Dashboard 3", "Dashboard 5"]
 
-    def test_get_only_favorites_explicit_sort_overrides_position_with_flag(self) -> None:
+    def test_get_only_favorites_explicit_sort_overrides_position(self) -> None:
         d_a = Dashboard.objects.create(
             title="Alpha", created_by_id=self.user.id, organization=self.organization
         )
@@ -517,12 +516,11 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             new_dashboard_positions=[d_c.id, d_b.id, d_a.id],
         )
         self.login_as(self.user)
-        with self.feature("organizations:dashboards-starred"):
-            response = self.client.get(
-                self.url, data={"filter": "onlyFavorites", "sort": "dateCreated"}
-            )
+        response = self.client.get(
+            self.url, data={"filter": "onlyFavorites", "sort": "dateCreated"}
+        )
         assert response.status_code == 200, response.content
-        # Explicit sort wins over per-user position order even with the flag on
+        # Explicit sort wins over per-user position order
         assert [row["title"] for row in response.data] == ["Alpha", "Bravo", "Charlie"]
 
     def test_get_exclude_favorites_with_no_sort(self) -> None:
@@ -936,7 +934,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
     @with_feature(
         [
             "organizations:service-accounts",
-            "organizations:dashboards-starred",
             "organizations:dashboards-prebuilt-insights-dashboards",
         ]
     )
@@ -1007,6 +1004,18 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.data[0].get("projects") == [-1]
         assert response.data[0].get("environment") == ["alpha"]
         assert response.data[0].get("filters") == {"release": ["v1"]}
+
+    def test_get_with_null_environment_filter(self) -> None:
+        Dashboard.objects.create(
+            title="Dashboard with null environment",
+            organization=self.organization,
+            created_by_id=self.user.id,
+            filters={"environment": None},
+        )
+        response = self.client.get(self.url, data={"query": "Dashboard with null environment"})
+        assert response.status_code == 200, response.content
+        assert len(response.data) == 1
+        assert response.data[0]["environment"] == []
 
     def test_recently_viewed_sort_is_per_user(self) -> None:
         Dashboard.objects.all().delete()
@@ -2610,7 +2619,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2645,7 +2653,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2663,23 +2670,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert first_autostar.favorited is True
         assert first_autostar.position == 2
 
-    def test_endpoint_does_not_create_favorites_without_starred_flag(self) -> None:
-        with self.feature(
-            [
-                "organizations:dashboards-prebuilt-insights-dashboards",
-                "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-            ]
-        ):
-            response = self.do_request("get", self.url)
-        assert response.status_code == 200
-
-        assert (
-            DashboardFavoriteUser.objects.filter(
-                organization=self.organization, user_id=self.user.id
-            ).count()
-            == 0
-        )
-
     def test_endpoint_does_not_re_favorite_unstarred_prebuilt_dashboards(self) -> None:
         pre_favorited_prebuilt_ids = {
             d["prebuilt_id"] for d in PREBUILT_DASHBOARDS if d.get("pre_favorited")
@@ -2689,7 +2679,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2736,7 +2725,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url)
@@ -2764,7 +2752,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             [
                 "organizations:dashboards-prebuilt-insights-dashboards",
                 "organizations:dashboards-sync-all-registered-prebuilt-dashboards",
-                "organizations:dashboards-starred",
             ]
         ):
             response = self.do_request("get", self.url, {"filter": "onlyFavorites"})
@@ -3291,6 +3278,25 @@ class OrganizationDashboardsScopeTest(OrganizationDashboardWidgetTestCase):
         assert response.status_code == 200, response.content
         self.dashboard.refresh_from_db()
         assert self.dashboard.title == "Old Title"
+
+    def test_read_only_bundle_can_read(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 200
+        assert self.client.get(self.details_url).status_code == 200
+
+    def test_read_only_bundle_cannot_write(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.post(self.url, data={"title": "Created"}).status_code == 403
+        response = self.client.put(self.details_url, data={"title": "Renamed"}, format="json")
+        assert response.status_code == 403
+        assert self.client.delete(self.details_url).status_code == 403
+        self.dashboard.refresh_from_db()
+        assert self.dashboard.title == "Dashboard 1"
+
+    @override_settings(SENTRY_SCOPE_BUNDLES={"bundle:read_only": frozenset()})
+    def test_read_only_bundle_expands_per_request(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 403
 
 
 @with_feature("organizations:granular-permission-scopes")

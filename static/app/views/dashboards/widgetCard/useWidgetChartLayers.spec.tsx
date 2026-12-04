@@ -98,40 +98,26 @@ describe('useWidgetChartLayers', () => {
     });
   });
 
-  it('adds the dropped data layer once it loads, and toggles and tracks the band', async () => {
+  it('draws the dropped data band without a Dropped data layer', async () => {
     const {result} = renderHookWithProviders(
       () => useWidgetChartLayers({widget: spansWidget, interval: '5m'}),
       {organization}
     );
 
-    await waitFor(() =>
-      expect(result.current.layerControl?.layers.map(layer => layer.label)).toEqual([
-        'Releases',
-        'Dropped Spans',
-      ])
-    );
-
-    act(() => result.current.layerControl?.onChange('dropped-data', false));
-
-    expect(result.current.droppedData.band).toBeUndefined();
-    expect(trackAnalytics).toHaveBeenCalledWith('explore.dropped_data.layer_toggled', {
-      organization,
-      dataset: 'spans',
-      source: 'dashboards',
-      selected: false,
-    });
+    await waitFor(() => expect(result.current.droppedData.band).toBeDefined());
+    expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
+      'releases',
+    ]);
   });
 
-  it('leaves out the dropped data layer when the band is hidden', async () => {
+  it('draws no dropped data band when hidden', async () => {
     const {result} = renderHookWithProviders(
       () => useWidgetChartLayers({widget: spansWidget, interval: '5m', hidden: true}),
       {organization}
     );
 
-    await waitFor(() => expect(result.current.droppedData.layerControl).toBeDefined());
-    expect(result.current.layerControl?.layers.map(layer => layer.value)).toEqual([
-      'releases',
-    ]);
+    await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
+    expect(result.current.droppedData.band).toBeUndefined();
   });
 
   describe('confidence', () => {

@@ -602,7 +602,7 @@ function RenderTraceRow(props: {
   const onExpandProp = props.onExpand;
   const onExpand = useCallback(
     (e: React.MouseEvent) => {
-      onExpandProp(e, node, !node.canCollapse);
+      onExpandProp(e, node, !node.expanded);
     },
     [node, onExpandProp]
   );

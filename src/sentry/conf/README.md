@@ -163,11 +163,13 @@ schemas may retire before individual row deletion once those paths cannot use
 configuration rows. Keep inventory and restore tooling through table-removal gates.
 Remove obsolete watcher IAM, RBAC, and restart permissions last.
 
-The six application-state keys remain on the existing `options.get()`,
-`options.set()`, and `options.delete()` APIs and their Option/ControlOption store
-and cache. The keys are `sentry:system-token`, `sentry:install-id`,
-`sentry:latest_version`, `sentry:last_worker_ping`, `sentry:last_worker_version`,
-and `sentry:version-configured`.
+Application state stays on the Option/ControlOption store, but only
+self-hosted uses most of it. The beacon returns early outside monolith mode,
+so it never stores `sentry:latest_version` in SaaS. Only self-hosted reads it;
+SaaS reports its own version as the latest. Only self-hosted reads and writes `sentry:version-configured`, which
+drives its setup wizard. Nothing schedules the ping task that wrote
+`sentry:last_worker_ping` and `sentry:last_worker_version`, which nothing read.
+`sentry:system-token` and `sentry:install-id` remain options.
 
 After the settings rollout, SaaS single organization login always uses the direct
 integration app credential pair, including empty partners. Retired app option

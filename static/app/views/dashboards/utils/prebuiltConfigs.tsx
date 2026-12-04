@@ -5,6 +5,7 @@ import {
   type Widget,
   type WidgetLayout,
 } from 'sentry/views/dashboards/types';
+import {WEB_VITALS_TRACE_METRICS_FEATURE} from 'sentry/views/insights/browser/webVitals/utils/useWebVitalsDataset';
 import type {ModulesWithOnboarding} from 'sentry/views/insights/common/components/modulesOnboarding';
 
 import {AI_AGENTS_MODELS_PREBUILT_CONFIG} from './prebuiltConfigs/ai/aiAgentsModels';
@@ -20,6 +21,7 @@ import {ELIXIR_RUNTIME_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/elixirRu
 import {FRONTEND_ASSETS_PREBUILT_CONFIG} from './prebuiltConfigs/frontendAssets/frontendAssets';
 import {FRONTEND_ASSETS_DETAILS_PREBUILT_CONFIG} from './prebuiltConfigs/frontendAssets/frontendAssetsDetails';
 import {FRONTEND_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/frontendOverview/frontendOverview';
+import {FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/frontendOverview/traceMetrics/frontendOverview';
 import {HTTP_DOMAIN_SUMMARY_PREBUILT_CONFIG} from './prebuiltConfigs/http/domainSummary';
 import {HTTP_PREBUILT_CONFIG} from './prebuiltConfigs/http/http';
 import {LARAVEL_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/laravelOverview/laravelOverview';
@@ -29,6 +31,7 @@ import {MOBILE_VITALS_PREBUILT_CONFIG} from './prebuiltConfigs/mobileVitals/mobi
 import {MOBILE_VITALS_SCREEN_LOADS_PREBUILT_CONFIG} from './prebuiltConfigs/mobileVitals/screenLoads';
 import {MOBILE_VITALS_SCREEN_RENDERING_PREBUILT_CONFIG} from './prebuiltConfigs/mobileVitals/screenRendering';
 import {NEXTJS_FRONTEND_OVERVIEW_PREBUILT_CONFIG} from './prebuiltConfigs/nextJsOverview/nextJsOverview';
+import {NEXTJS_FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/nextJsOverview/traceMetrics/nextJsOverview';
 import {NODE_RUNTIME_METRICS_PREBUILT_CONFIG} from './prebuiltConfigs/nodeRuntimeMetrics/nodeRuntimeMetrics';
 import {QUERIES_PREBUILT_CONFIG} from './prebuiltConfigs/queries/queries';
 import {QUERIES_DETAILS_PREBUILT_CONFIG} from './prebuiltConfigs/queries/queryDetails';
@@ -176,12 +179,20 @@ export const PREBUILT_DASHBOARD_VARIANTS: Partial<
   Record<PrebuiltDashboardId, PrebuiltDashboardVariant>
 > = {
   [PrebuiltDashboardId.WEB_VITALS]: {
-    feature: 'dashboards-web-vitals-trace-metrics',
+    feature: WEB_VITALS_TRACE_METRICS_FEATURE,
     config: WEB_VITALS_TRACE_METRICS_PREBUILT_CONFIG,
   },
   [PrebuiltDashboardId.WEB_VITALS_SUMMARY]: {
-    feature: 'dashboards-web-vitals-trace-metrics',
+    feature: WEB_VITALS_TRACE_METRICS_FEATURE,
     config: WEB_VITALS_DETAILS_TRACE_METRICS_PREBUILT_CONFIG,
+  },
+  [PrebuiltDashboardId.FRONTEND_OVERVIEW]: {
+    feature: WEB_VITALS_TRACE_METRICS_FEATURE,
+    config: FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG,
+  },
+  [PrebuiltDashboardId.NEXTJS_FRONTEND_OVERVIEW]: {
+    feature: WEB_VITALS_TRACE_METRICS_FEATURE,
+    config: NEXTJS_FRONTEND_OVERVIEW_TRACE_METRICS_PREBUILT_CONFIG,
   },
 };
 

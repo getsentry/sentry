@@ -17,7 +17,7 @@ from rest_framework.exceptions import PermissionDenied
 from sentry_sdk import capture_exception
 
 from bitfield.types import BitHandler
-from sentry import analytics, audit_log, roles
+from sentry import analytics, audit_log, features, roles
 from sentry.analytics.events.organization_removed import OrganizationRemoved
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ONE_DAY, cell_silo_endpoint
@@ -246,6 +246,12 @@ ORG_OPTIONS = (
         AUTO_ENABLE_CODE_REVIEW,
     ),
     (
+        "seerInvestigationSlackChannelId",
+        "sentry:first_class_slack_seer_channel",
+        str,
+        None,
+    ),
+    (
         "defaultCodeReviewTriggers",
         "sentry:default_code_review_triggers",
         list,
@@ -362,6 +368,9 @@ class OrganizationSerializer(BaseOrganizationSerializer):
         allow_null=True,
     )
     defaultCodingAgentIntegrationId = serializers.IntegerField(required=False, allow_null=True)
+    seerInvestigationSlackChannelId = serializers.CharField(
+        required=False, allow_null=True, max_length=255
+    )
     defaultAutomatedRunStoppingPoint = serializers.CharField(required=False)
     autoOpenPrs = serializers.BooleanField(required=False)
     autoEnableCodeReview = serializers.BooleanField(required=False)
@@ -408,6 +417,16 @@ class OrganizationSerializer(BaseOrganizationSerializer):
             integration_id=value, organization_id=organization.id
         ):
             raise serializers.ValidationError("Integration does not exist.")
+        return value
+
+    def validate_seerInvestigationSlackChannelId(self, value: str | None) -> str | None:
+        # Clearing the channel always works, so only setting one needs the flag.
+        if value is not None and not features.has(
+            "organizations:investigations-first-class-slack",
+            self.context["organization"],
+            actor=self.context["user"],
+        ):
+            raise serializers.ValidationError("This organization can't choose a channel yet.")
         return value
 
     def validate_defaultAutomatedRunStoppingPoint(self, value: str) -> str:

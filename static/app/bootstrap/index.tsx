@@ -1,6 +1,8 @@
 import type {ApiResult, ResponseMeta} from 'sentry/types/api';
+import type {Organization} from 'sentry/types/organization';
 import type {Config, PreloadRequestName, PreloadRequestResult} from 'sentry/types/system';
 import {extractSlug, getDevUiOrganizationSlug} from 'sentry/utils/extractSlug';
+import {getThemeDark} from 'sentry/utils/getThemeDark';
 import {shouldPreloadData} from 'sentry/utils/shouldPreloadData';
 
 const BOOTSTRAP_URL = '/api/client-config/';
@@ -45,8 +47,34 @@ async function bootWithHydration() {
 
   bootApplication(data);
   preloadOrganizationData(data);
+  applyPreloadedThemeDark(data);
 
   return data;
+}
+
+/**
+ * Django renders `data-theme-dark` on <html>, and in SPA mode the inline script in
+ * index.ejs sets it from client config. Backends that predate `themeDark` leave it
+ * out, so derive it from the preloaded organization instead, before React mounts.
+ */
+function applyPreloadedThemeDark(config: Config) {
+  const organizationRequest = window.__sentry_preload?.organization;
+  if (config.themeDark !== undefined || !organizationRequest) {
+    return;
+  }
+  organizationRequest.then(
+    ([organization]: ApiResult<Organization>) => {
+      const themeDark = getThemeDark(
+        config.user?.options.themeVariantDark,
+        organization.features.includes('theme-variants')
+      );
+      if (themeDark) {
+        document.documentElement.dataset.themeDark = themeDark;
+      }
+    },
+    // A failed preload is reported by reportPreloadRequestMetrics.
+    () => {}
+  );
 }
 
 class PreloadRequestError extends Error {

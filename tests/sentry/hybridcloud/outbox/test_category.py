@@ -41,7 +41,9 @@ def test_control_model_replication_records_success(mock_incr: Mock) -> None:
         )
         AuthProvider.objects.create(organization_id=org.id, provider="abc", config={"a": 1})
 
-    assert _processed_calls(mock_incr) == [call("hybridcloud.replication.processed", tags=expected)]
+    assert _processed_calls(mock_incr) == [
+        call("hybridcloud.replication.processed", tags=expected, sample_rate=1.0)
+    ]
 
 
 @django_db_all(transaction=True)
@@ -62,7 +64,9 @@ def test_control_model_deletion_records_delete_action(mock_incr: Mock) -> None:
         )
         auth_provider.delete()
 
-    assert _processed_calls(mock_incr) == [call("hybridcloud.replication.processed", tags=expected)]
+    assert _processed_calls(mock_incr) == [
+        call("hybridcloud.replication.processed", tags=expected, sample_rate=1.0)
+    ]
 
 
 @django_db_all(transaction=True)
@@ -91,7 +95,9 @@ def test_failing_tombstone_lookup_records_failure_without_action(mock_incr: Mock
         expected = _tags("AUTH_PROVIDER_UPDATE", "control_to_cell", result="failure")
         auth_provider.delete()
 
-    assert _processed_calls(mock_incr) == [call("hybridcloud.replication.processed", tags=expected)]
+    assert _processed_calls(mock_incr) == [
+        call("hybridcloud.replication.processed", tags=expected, sample_rate=1.0)
+    ]
 
 
 @patch("sentry.hybridcloud.outbox.category.metrics.incr")
@@ -105,6 +111,7 @@ def test_record_replication_records_failure_and_reraises(mock_incr: Mock) -> Non
         call(
             "hybridcloud.replication.processed",
             tags=_tags("TEAM_UPDATE", "cell_to_control", action="delete", result="failure"),
+            sample_rate=1.0,
         )
     ]
 

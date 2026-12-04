@@ -29,11 +29,10 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 
+import {makeDistributionsDrawerLocation} from './groupDistributions/distributionsDrawerQuery';
 import type {GroupTag} from './groupTags/useGroupTags';
 import {useGroupTags} from './groupTags/useGroupTags';
 import {useEventQuery} from './hooks/useEventQuery';
-import {Tab, TabPaths} from './types';
-import {useGroupDetailsRoute} from './useGroupDetailsRoute';
 import {usePrefetchTagValues} from './utils';
 
 const DEFAULT_TAGS = ['transaction', 'environment', 'release'];
@@ -81,7 +80,6 @@ function SegmentedBar({segments}: {segments: Segment[]}) {
 
 function TagPreviewProgressBar({tag, groupId}: {groupId: string; tag: GroupTag}) {
   const theme = useTheme();
-  const {baseUrl} = useGroupDetailsRoute();
   const location = useLocation();
 
   const [isHovered, setIsHovered] = useState(false);
@@ -143,10 +141,7 @@ function TagPreviewProgressBar({tag, groupId}: {groupId: string; tag: GroupTag})
     <Tooltip title={tooltipContent} skipWrapper maxWidth={420}>
       <TagPreviewGrid
         replace
-        to={{
-          pathname: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}${tag.key}/`,
-          query: location.query,
-        }}
+        to={makeDistributionsDrawerLocation({location, tagKey: tag.key})}
         onMouseEnter={() => {
           setIsHovered(true);
           setPrefetchTagValue(tag.key);
@@ -174,7 +169,6 @@ function DistributionsDrawerButton({
   tags: GroupTag[];
   searchQuery?: string;
 }) {
-  const {baseUrl} = useGroupDetailsRoute();
   const location = useLocation();
   const organization = useOrganization();
 
@@ -183,7 +177,7 @@ function DistributionsDrawerButton({
       <VerticalDistributionsDrawerButton
         aria-label={t('View issue tag distributions')}
         size="xs"
-        to={{pathname: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}`, query: location.query}}
+        to={makeDistributionsDrawerLocation({location})}
         replace
         disabled={tags.length === 0}
       >
@@ -201,7 +195,7 @@ function DistributionsDrawerButton({
   return (
     <DistributionsDrawerLink
       replace
-      to={{pathname: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}`, query: location.query}}
+      to={makeDistributionsDrawerLocation({location})}
       onClick={() => {
         trackAnalytics('issue_details.issue_tags_click', {organization});
       }}

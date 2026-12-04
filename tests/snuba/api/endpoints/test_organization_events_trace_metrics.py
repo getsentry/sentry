@@ -1075,6 +1075,33 @@ class OrganizationEventsTraceMetricsEndpointTest(OrganizationEventsEndpointTestB
         assert data[0]["transaction"] == "/api/users"
         assert data[0]["sum(value)"] == 400
 
+    def test_profile_id_mapped(self) -> None:
+        profile_id = "4c79f60c11214eb38604f4ae0781bfb0"
+        self.store_eap_items(
+            [
+                self.create_trace_metric(
+                    "browser.web_vital.lcp",
+                    100.0,
+                    "distribution",
+                    attributes={"sentry.profile_id": profile_id},
+                ),
+                self.create_trace_metric("browser.web_vital.lcp", 200.0, "distribution"),
+            ]
+        )
+
+        response = self.do_request(
+            {
+                "field": ["profile.id", "value"],
+                "query": f"profile.id:{profile_id}",
+                "dataset": self.dataset,
+            }
+        )
+        assert response.status_code == 200, response.content
+        data = response.data["data"]
+        assert len(data) == 1
+        assert data[0]["profile.id"] == profile_id
+        assert data[0]["value"] == 100
+
     def _create_web_vital_score(
         self, vital: str, ratio: float, transaction: str = "/"
     ) -> TraceItem:
