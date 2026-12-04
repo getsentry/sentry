@@ -180,7 +180,34 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('annotation-0')).toBeInTheDocument();
   });
 
-  it('filters annotations by type', async () => {
+  it('selects only the clicked type', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[release, change('deploy'), change('rollback')]}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
+    await userEvent.click(
+      within(screen.getByRole('grid')).getByRole('row', {name: /Custom/})
+    );
+
+    expect(router.location.query.contextTypes).toBe('custom');
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_types_changed',
+      expect.objectContaining({categories: ['custom']})
+    );
+  });
+
+  it('toggles a type with its checkbox', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/releases/`,
       body: [],
@@ -192,31 +219,41 @@ describe('AnnotationsPanel', () => {
         interval="1h"
         source="explore"
         items={[
-          {
-            id: 'release:frontend@1.2.0',
-            kind: 'release',
-            category: 'release',
-            start: 0,
-            title: 'frontend@1.2.0',
-          },
+          release,
           change('deploy'),
-          change('rollback'),
+          {...change('outage'), category: 'sentry_outage'},
         ]}
-      />
+      />,
+      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'release'}}}}
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
-    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
+    await userEvent.click(screen.getByRole('button', {name: 'Release'}));
+    await userEvent.click(screen.getByRole('checkbox', {name: 'Select Custom'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
 
-    expect(router.location.query.contextTypes).toBe('release');
-    expect(
-      await screen.findByRole('heading', {name: '1 annotation'})
-    ).toBeInTheDocument();
-    expect(screen.queryByText('deploy')).not.toBeInTheDocument();
-    expect(trackAnalytics).toHaveBeenCalledWith(
-      'explore.chart_context.annotation_types_changed',
-      expect.objectContaining({categories: ['release']})
+    expect(router.location.query.contextTypes).toBe('release,custom');
+  });
+
+  it('resets to every type', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/releases/`,
+      body: [],
+    });
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[release, change('deploy')]}
+      />,
+      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Custom'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Reset'}));
+
+    expect(router.location.query.contextTypes).toBeUndefined();
   });
 
   it('lists only the clicked stretch while the chart keeps every annotation', () => {
@@ -268,8 +305,12 @@ describe('AnnotationsPanel', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
 
-    expect(screen.getByRole('option', {name: /Custom/})).toHaveTextContent('2');
-    expect(screen.queryByRole('option', {name: /Sentry outage/})).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('grid')).getByRole('row', {name: /Custom/})
+    ).toHaveTextContent('2');
+    expect(
+      within(screen.getByRole('grid')).queryByRole('row', {name: /Sentry outage/})
+    ).not.toBeInTheDocument();
   });
 
   it('draws a marker for pinned annotations in the chart, without a band', () => {
@@ -312,23 +353,6 @@ describe('AnnotationsPanel', () => {
     expect(
       within(table).getByRole('img', {name: 'Inbound filter change'})
     ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
-  });
-
-  it('says when no types are selected', async () => {
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        items={[change('deploy')]}
-      />
-    );
-
-    await userEvent.click(screen.getByRole('button', {name: 'All Annotations'}));
-    await userEvent.click(screen.getByRole('option', {name: /Custom/}));
-
-    expect(await screen.findByText('No annotation types selected.')).toBeInTheDocument();
-    expect(screen.queryByRole('table', {name: 'Annotations'})).not.toBeInTheDocument();
   });
 
   it('sorts annotations by kind and flips the direction', async () => {
