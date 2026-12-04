@@ -54,7 +54,7 @@ describe('WidgetShareMenu', () => {
     const [[item]] = write.mock.calls[0];
     const image = await item.items['image/png'];
     expect(image.type).toBe('image/png');
-    // jest-canvas-mock encodes 4 bytes per pixel: 2400x1260 is 1200x630 at 2x
+    // jest-canvas-mock encodes 4 bytes per pixel: 2400x1260 is 600x315 at 4x
     expect(image.size).toBe(2400 * 1260 * 4);
     expect(mockOffscreenChart.setOption).toHaveBeenCalledWith({
       series: [{type: 'line', data: [1, 3, 2]}],

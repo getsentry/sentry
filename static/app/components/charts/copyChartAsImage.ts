@@ -5,12 +5,13 @@ import {CanvasRenderer} from 'echarts/renderers';
 echarts.use([CanvasRenderer]);
 
 // Every copied image has the same size, whatever size the chart has on the
-// page, so images line up when they're pasted next to each other. 1200x630
-// is the usual link-preview size, which Slack, docs, and GitHub all display
-// well.
-const IMAGE_WIDTH = 1200;
-const IMAGE_HEIGHT = 630;
-const PIXEL_RATIO = 2;
+// page, so images line up when they're pasted next to each other. Slack and
+// GitHub show images inline at roughly 400-600px wide, so the chart is laid
+// out at 600x315 and drawn at 4x (2400x1260 pixels): its 11-12px axis text
+// stays readable inline and sharp when the image is opened full size.
+const IMAGE_WIDTH = 600;
+const IMAGE_HEIGHT = 315;
+const PIXEL_RATIO = 4;
 const PADDING = 16;
 const TITLE_HEIGHT = 32;
 const CHART_WIDTH = IMAGE_WIDTH - PADDING * 2;
