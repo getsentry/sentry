@@ -1719,6 +1719,57 @@ class E(Endpoint):
     assert _run_input(src) == []
 
 
+def test_S025_declared_in_extend_schema_view_counts() -> None:
+    src = """\
+@extend_schema_view(post=extend_schema(request=BodySerializer))
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_extend_schema_view_list_entry_counts() -> None:
+    src = """\
+@extend_schema_view(get=[extend_schema(parameters=[QuerySerializer])])
+class E(Endpoint):
+    publish_status = {"GET": ApiPublishStatus.PUBLIC}
+
+    def get(self, request) -> Response[X]:
+        QuerySerializer(data=request.GET)
+"""
+    assert _run_input(src) == []
+
+
+def test_S025_extend_schema_view_entry_for_another_method_is_still_reported() -> None:
+    src = """\
+@extend_schema_view(get=extend_schema(request=BodySerializer))
+class E(Endpoint):
+    publish_status = {"POST": ApiPublishStatus.PUBLIC}
+
+    def post(self, request) -> Response[X]:
+        BodySerializer(data=request.data)
+"""
+    errors = _run_input(src)
+    assert len(errors) == 1
+    assert "validates the request body" in errors[0]
+
+
+def test_S027_loop_over_serializer_declared_in_extend_schema_view_is_silent() -> None:
+    src = """\
+@extend_schema_view(put=extend_schema(request=ProjectAdminSerializer))
+class E(Endpoint):
+    publish_status = {"PUT": ApiPublishStatus.PUBLIC}
+
+    def put(self, request) -> Response[X]:
+        for key in ProjectAdminSerializer().fields.keys():
+            request.data.get(key)
+"""
+    assert _run_input(src, SHAPED) == []
+
+
 def test_S025_read_through_a_local_alias_is_seen() -> None:
     src = """\
 class E(Endpoint):
