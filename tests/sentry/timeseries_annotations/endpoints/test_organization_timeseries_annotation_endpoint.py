@@ -160,12 +160,14 @@ class OrganizationTimeseriesAnnotationEndpointTest(APITestCase):
             scope=AnnotationScope.SPANS,
             severity=Severity.HIGH,
             environment_id=env.id,
+            title="Legacy browsers filtered",
             tags={"filter": "legacy-browsers"},
             created_by_label="statuspage",
         )
         response = self.get_success_response(self.organization.slug, statsPeriod="14d")
         row = response.data[0]
         assert row["id"] == str(annotation.id)
+        assert row["title"] == "Legacy browsers filtered"
         assert row["organizationId"] == str(self.organization.id)
         assert row["projectId"] is None
         assert row["environmentId"] == str(env.id)
@@ -312,7 +314,7 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
 
     def test_creates_point_annotation(self) -> None:
         response = self.get_success_response(
-            self.organization.slug, **self._payload(), status_code=201
+            self.organization.slug, **self._payload(title="Prod deploy"), status_code=201
         )
         annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
         assert annotation.organization_id == self.organization.id
@@ -321,9 +323,19 @@ class CreateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         assert annotation.scope == AnnotationScope.GLOBAL
         assert annotation.severity == Severity.LOW
         assert annotation.pinned is False
+        assert annotation.title == "Prod deploy"
         assert annotation.created_by_id == self.user.id
         assert response.data["createdBy"] == {"type": "user", "id": str(self.user.id)}
         assert response.data["pinned"] is False
+        assert response.data["title"] == "Prod deploy"
+
+    def test_title_defaults_to_empty(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug, **self._payload(), status_code=201
+        )
+        annotation = TimeseriesAnnotation.objects.get(id=response.data["id"])
+        assert annotation.title == ""
+        assert response.data["title"] == ""
 
     def test_creates_pinned_annotation(self) -> None:
         response = self.get_success_response(
@@ -471,12 +483,14 @@ class UpdateOrganizationTimeseriesAnnotationEndpointTest(APITestCase):
         response = self.get_success_response(
             self.organization.slug,
             filters={"id": annotation.id, "tags": {"region": "us"}},
+            title="Outage resolved",
             description="resolved",
             severity="high",
             endTimestamp=end.isoformat(),
         )
         annotation.refresh_from_db()
         other.refresh_from_db()
+        assert annotation.title == "Outage resolved"
         assert annotation.description == "resolved"
         assert annotation.severity == Severity.HIGH
         assert annotation.end_timestamp is not None

@@ -299,7 +299,11 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
     sdk_options["trace_lifecycle"] = "stream"
     sdk_options.setdefault("_experiments", {}).update(
         transport_http2=options.get("sdk_http2_experiment.enabled"),
-        metrics_target_per_second=True,
+        metrics_default_target_per_second=5.0,
+        metrics_target_per_second={
+            "viewer_context.observation": 0.4,
+            "sentry.billing.service.method.called": 2.0,
+        },
     )
 
     # Remove legacy keys to avoid cross-deploy problems.

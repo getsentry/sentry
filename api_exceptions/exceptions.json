@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-01",
-  "commit": "cf1783ef4869f2a6b4067632a3b7cb6b269114be",
+  "generated": "2026-12-03",
+  "commit": "1045079e7f8084f3e582f36158f92ca0fa82919d",
   "entries": [
     {
       "rule": "S026",
@@ -1046,6 +1046,18 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
       "first_seen": "2026-11-19"
+    },
+    {
+      "rule": "S026",
+      "path": "src/sentry/api/endpoints/organization_events_facets.py",
+      "scope": "OrganizationEventsFacetsEndpoint.get",
+      "key": "query:dataset",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-02"
     },
     {
       "rule": "S026",
@@ -2947,42 +2959,6 @@
       "rule": "S026",
       "path": "src/sentry/core/endpoints/organization_member_index.py",
       "scope": "OrganizationMemberIndexEndpoint.post",
-      "key": "body:orgRole",
-      "count": 1,
-      "owner": "foundations",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/core/endpoints/organization_member_index.py",
-      "scope": "OrganizationMemberIndexEndpoint.post",
-      "key": "body:referrer",
-      "count": 1,
-      "owner": "foundations",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/core/endpoints/organization_member_index.py",
-      "scope": "OrganizationMemberIndexEndpoint.post",
-      "key": "body:role",
-      "count": 1,
-      "owner": "foundations",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/core/endpoints/organization_member_index.py",
-      "scope": "OrganizationMemberIndexEndpoint.post",
       "key": "query:referrer",
       "count": 1,
       "owner": "foundations",
@@ -3013,18 +2989,6 @@
       "publish_status": "private",
       "status": "debt-breaking",
       "reason": "legacy: predates S025",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/core/endpoints/organization_member_requests_invite_details.py",
-      "scope": "OrganizationInviteRequestDetailsEndpoint.put",
-      "key": "body:referrer",
-      "count": 1,
-      "owner": "unowned",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
       "first_seen": "2026-11-26"
     },
     {
@@ -4105,18 +4069,6 @@
       "publish_status": "public",
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S025",
-      "path": "src/sentry/integrations/api/endpoints/organization_code_mappings.py",
-      "scope": "OrganizationCodeMappingsEndpoint.post",
-      "key": "body:RepositoryProjectPathConfigSerializer",
-      "count": 1,
-      "owner": "agent-interfaces-sentry-backend",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S025",
       "first_seen": "2026-11-19"
     },
     {

@@ -298,6 +298,7 @@ export function ConversationSpanDetail({
         <Container display="contents">
           {tabsRootProps => (
             <Tabs
+              aria-label={t('Span details')}
               value={getVisibleTab(activeTab, combinedTab)}
               onChange={onTabChange}
               {...tabsRootProps}

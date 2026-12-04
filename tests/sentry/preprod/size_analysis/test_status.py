@@ -107,6 +107,42 @@ def test_size_approval_turns_action_required_into_success(default_project: Proje
 
 
 @django_db_all
+@pytest.mark.parametrize("error_code", [ErrorCode.SKIPPED, ErrorCode.NO_QUOTA])
+def test_size_approval_unblocks_skipped_or_no_quota_build(
+    default_project: Project, error_code: int
+) -> None:
+    default_project.update_option(RULES_OPTION_KEY, LOW_LIMIT_RULES)
+    artifact = _create_build(
+        default_project, metrics_state=SizeState.NOT_RAN, error_code=error_code
+    )
+
+    assert get_size_status(artifact) is None
+
+    Factories.create_preprod_comparison_approval(
+        artifact,
+        preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+        approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+    )
+
+    assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
+
+
+@django_db_all
+def test_size_approval_does_not_override_disabled_checks(default_project: Project) -> None:
+    default_project.update_option(ENABLED_OPTION_KEY, False)
+    artifact = _create_build(
+        default_project, metrics_state=SizeState.NOT_RAN, error_code=ErrorCode.SKIPPED
+    )
+    Factories.create_preprod_comparison_approval(
+        artifact,
+        preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+        approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+    )
+
+    assert get_size_status(artifact) is None
+
+
+@django_db_all
 @pytest.mark.parametrize("measurement", ["absolute_diff", "relative_diff"])
 @pytest.mark.parametrize(
     ("with_base", "expected"),
@@ -143,6 +179,31 @@ def test_diff_rule_requires_completed_base(
     Factories.create_preprod_artifact_size_metrics(artifact)
 
     assert get_size_status(artifact) == expected
+
+
+@django_db_all
+def test_size_approval_unblocks_missing_diff_base(default_project: Project) -> None:
+    default_project.update_option(
+        RULES_OPTION_KEY,
+        '[{"id": "r1", "metric": "install_size", "measurement": "absolute_diff", "value": 1}]',
+    )
+    artifact = Factories.create_preprod_artifact(
+        project=default_project,
+        commit_comparison=Factories.create_commit_comparison(
+            organization=default_project.organization, base_sha="b" * 40
+        ),
+    )
+    Factories.create_preprod_artifact_size_metrics(artifact)
+
+    assert get_size_status(artifact) is None
+
+    Factories.create_preprod_comparison_approval(
+        artifact,
+        preprod_feature_type=PreprodComparisonApproval.FeatureType.SIZE,
+        approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+    )
+
+    assert get_size_status(artifact) == StatusCheckStatus.SUCCESS
 
 
 @django_db_all

@@ -164,6 +164,8 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    */
   renderTooltipSeriesDetails?: (seriesNames: string[], timestamp: number) => string;
 
+  showAnnotationBand?: boolean;
+
   /**
    * Marks low-confidence buckets on the plot and in the tooltip.
    *
@@ -553,17 +555,18 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
-    items: props.annotations,
+    items: (props.showAnnotationBand ?? true) ? props.annotations : undefined,
     onClick: props.onAnnotationClick,
   });
   const annotationMarkers = useAnnotationMarkers({
     buckets: bandBuckets,
     chartRef,
     items: props.annotations,
+    onClick: props.onAnnotationClick,
     utc,
   });
   const annotationMarkerSeries = annotationMarkers
-    ? {...annotationMarkers, yAxisIndex: yAxes.length}
+    ? {...annotationMarkers.series, yAxisIndex: yAxes.length}
     : null;
   if (annotationMarkerSeries) {
     yAxes.push(BAND_Y_AXIS);
@@ -843,6 +846,10 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   };
 
   const handleClick: EChartClickHandler = event => {
+    if (annotationMarkers && event.seriesId === annotationMarkers.series.id) {
+      annotationMarkers.onClick(event.dataIndex);
+      return;
+    }
     runHandler(event, 'onClick');
   };
 

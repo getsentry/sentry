@@ -41,17 +41,17 @@ seer: 0053_drop_seer_workflow_trigger_binding
 
 seer_workflow_outputs: 0001_initial
 
-sentry: 1274_drop_group_inbox_table
+sentry: 1277_fold_issue_operation_step_into_status
 
 service_accounts: 0008_add_owner_kind
 
 social_auth: 0001_squashed_0003_social_auth_json_field
 
-telemetry_classifiers: 0001_create_telemetry_classifier
+telemetry_classifiers: 0002_json_compiled_prompt_and_unique_result_attribute
 
 tempest: 0001_squashed_0003_use_encrypted_char_field
 
-timeseries_annotations: 0003_add_pinned
+timeseries_annotations: 0004_add_title
 
 uptime: 0056_encrypt_uptime_subscription_headers_body
 
