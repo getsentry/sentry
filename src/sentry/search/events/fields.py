@@ -32,6 +32,7 @@ from sentry.search.events.constants import (
     DEFAULT_PROJECT_THRESHOLD,
     DEFAULT_PROJECT_THRESHOLD_METRIC,
     DURATION_PATTERN,
+    ERROR_HANDLED_ALIAS,
     ERROR_UNHANDLED_ALIAS,
     FUNCTION_ALIASES,
     FUNCTION_PATTERN,
@@ -395,6 +396,18 @@ def normalize_count_if_value(args: Mapping[str, str]) -> float | str | int:
             normalized_value = int(code)
         except Exception:
             raise InvalidSearchQuery(f"{value} is not a valid value for transaction.status")
+    elif column == ERROR_HANDLED_ALIAS:
+        # error.handled resolves to isHandled(), which returns a UInt8, so boolean-like
+        # values need to be converted to integers before being sent to ClickHouse
+        boolean_value = value.strip("'").lower()
+        if boolean_value in ("1", "true", "yes"):
+            normalized_value = 1
+        elif boolean_value in ("0", "false", "no"):
+            normalized_value = 0
+        else:
+            raise InvalidSearchQuery(
+                f"{value} is not a valid value to compare with {column}. Accepted values are true, false, 1, 0"
+            )
     # TODO: not supporting field aliases
     elif column in FIELD_ALIASES:
         raise InvalidSearchQuery(f"{column} is not supported by count_if")
