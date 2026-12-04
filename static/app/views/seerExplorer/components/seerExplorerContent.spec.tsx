@@ -1750,8 +1750,7 @@ describe('SeerExplorerContent', () => {
 
   describe('Picture-in-Picture', () => {
     afterEach(() => {
-      // @ts-expect-error - cleaning up the stub
-      delete window.documentPictureInPicture;
+      delete (window as {documentPictureInPicture?: unknown}).documentPictureInPicture;
     });
 
     it('does not show the pop-out button when PiP is unsupported', async () => {
