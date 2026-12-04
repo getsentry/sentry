@@ -177,7 +177,6 @@ function SeerExplorerSidebarLayoutInSidebarMode({
     >
       <SplitPanel
         ref={seedSplitPanelSize}
-        dividerAccentPlacement="after"
         orientation={isRight ? 'horizontal' : 'vertical'}
         defaultSize={defaultContentSize}
         initialSize={contentSize}

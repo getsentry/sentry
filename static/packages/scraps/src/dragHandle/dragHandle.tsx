@@ -38,8 +38,6 @@ export type DragHandleProps = DragHandleNameProps & {
   onMove: (delta: number) => void;
   orientation: Orientation;
   value: number;
-  /** Draw the highlight from the divider toward the pane after it. */
-  accentPlacement?: 'center' | 'after';
   /** Makes the handle inert: it cannot be dragged, focused, or hovered. */
   disabled?: boolean;
   onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
@@ -51,7 +49,6 @@ export type DragHandleProps = DragHandleNameProps & {
 export function DragHandle({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
-  accentPlacement = 'center',
   disabled,
   variant = 'solid',
   isSizedFirst,
@@ -84,7 +81,6 @@ export function DragHandle({
           $cursor={cursor}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledby}
-          data-accent-placement={accentPlacement}
           data-variant={variant}
           inert={disabled}
         />
@@ -138,10 +134,6 @@ const DragHandleLine = styled('div')<{$cursor: CSS['cursor']}>`
       inset: 0 auto 0 -2px;
       width: 4px;
     }
-
-    &[data-accent-placement='after']::after {
-      left: -${DRAG_HANDLE_SIZE}px;
-    }
   }
 
   &[data-orientation='vertical'] {
@@ -158,10 +150,6 @@ const DragHandleLine = styled('div')<{$cursor: CSS['cursor']}>`
     &::after {
       inset: -2px 0 auto 0;
       height: 4px;
-    }
-
-    &[data-accent-placement='after']::after {
-      top: -${DRAG_HANDLE_SIZE}px;
     }
   }
 
