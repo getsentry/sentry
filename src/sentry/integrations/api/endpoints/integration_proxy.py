@@ -502,7 +502,10 @@ class InternalIntegrationProxyEndpoint(Endpoint):
         if isinstance(exc, IdentityNotValid):
             logger.warning("hybrid_cloud.integration_proxy.invalid_identity", extra=self.log_extra)
             self._add_failure_metric(IntegrationProxyFailureMetricType.INVALID_IDENTITY)
-            return self.respond(status=400)
+            # The integration's credentials can't be refreshed (e.g. a revoked refresh token).
+            # Answer 401 like a relayed third-party 401, so the cell silo client raises
+            # ApiUnauthorized, which callers already handle as an auth failure.
+            return self.respond(status=401)
         elif isinstance(exc, ApiHostError):
             logger.info(
                 "hybrid_cloud.integration_proxy.host_unreachable_error", extra=self.log_extra
