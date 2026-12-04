@@ -3,9 +3,11 @@ import {css} from '@emotion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
+import {ExternalLink} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
 
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {AuthConfig} from 'sentry/types/auth';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {AccountAuthentication} from 'sentry/views/authV2/authLogin/components/accountAuthentication';
@@ -40,6 +42,7 @@ export function OAuthAuthentication({
   const organizationQuery = useAuthOrganization(organizationSlug);
   const organization = organizationQuery.data;
   const requiresSso = organization?.ssoRequired && !organization.authenticated;
+  const signupUrl = authConfig.canRegister ? '/auth/register/' : authConfig.signupUrl;
   const pendingMfa =
     mfaMethods === undefined
       ? authConfig.pendingMfa?.mfaMethods
@@ -107,6 +110,15 @@ export function OAuthAuthentication({
           )}
         </AccountAuthentication.Context>
       </AccountAuthentication>
+      {signupUrl && !requiresSso && !pendingMfa && (
+        <Container paddingTop="lg">
+          <Text as="p" align="center" size="sm">
+            {tct('New to Sentry? [register:Create an account]', {
+              register: <ExternalLink href={signupUrl} openInNewTab={false} />,
+            })}
+          </Text>
+        </Container>
+      )}
     </fieldset>
   );
 }
