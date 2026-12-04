@@ -321,3 +321,24 @@ class InvalidNonceReasonTest(TestCase):
         with patch.object(user_service, "get_many", side_effect=Exception("control down")):
             incr = self._reject(cookie_nonce="current")
         incr.assert_any_call("auth.invalid_nonce", tags={"reason": "check_failed"}, sample_rate=1.0)
+
+    @override_options({"auth.invalid-nonce.check-control.enabled": True})
+    def test_second_rejection_in_window_is_throttled(self) -> None:
+        first_incr = self._reject(cookie_nonce="current")
+        second_incr = self._reject(cookie_nonce="current")
+        first_incr.assert_any_call(
+            "auth.invalid_nonce", tags={"reason": "stale_cache"}, sample_rate=1.0
+        )
+        second_incr.assert_any_call(
+            "auth.invalid_nonce", tags={"reason": "throttled"}, sample_rate=1.0
+        )
+
+    @override_options({"auth.invalid-nonce.check-control.enabled": True})
+    def test_redis_failure_skips_the_control_lookup(self) -> None:
+        with (
+            patch("sentry.middleware.auth._claim_nonce_check", side_effect=Exception("redis down")),
+            patch.object(user_service, "get_many") as get_many,
+        ):
+            incr = self._reject(cookie_nonce="current")
+        get_many.assert_not_called()
+        incr.assert_any_call("auth.invalid_nonce", tags={"reason": "check_failed"}, sample_rate=1.0)

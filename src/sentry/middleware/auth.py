@@ -26,7 +26,7 @@ from sentry.silo.base import SiloMode
 from sentry.users.models.user import User
 from sentry.users.models.userip import UserIP
 from sentry.users.services.user.service import user_service
-from sentry.utils import metrics
+from sentry.utils import metrics, redis
 from sentry.utils.auth import AuthUserPasswordExpired, logger
 
 # Same order as the API, so rate limits key on the identity the endpoint gets.
@@ -39,6 +39,16 @@ TOKEN_AUTHENTICATION = (
     ApiKeyAuthentication,
 )
 
+# At most one nonce lookup per user and cell in this window, however fast a client retries.
+NONCE_CHECK_WINDOW_SECONDS = 10
+
+
+def _claim_nonce_check(user_id: int) -> bool:
+    client = redis.redis_clusters.get(settings.SENTRY_RATE_LIMIT_REDIS_CLUSTER)
+    key = f"auth.invalid-nonce.checked.{user_id}"
+    claimed = client.set(key, "1", ex=NONCE_CHECK_WINDOW_SECONDS, nx=True)
+    return bool(claimed)
+
 
 def _invalid_nonce_reason(user_id: int, session_nonce: str) -> str:
     if not session_nonce:
@@ -48,6 +58,13 @@ def _invalid_nonce_reason(user_id: int, session_nonce: str) -> str:
         return "old_session"
     if not options.get("auth.invalid-nonce.check-control.enabled"):
         return "unchecked"
+    try:
+        claimed = _claim_nonce_check(user_id)
+    except Exception:
+        logger.exception("user.auth.invalid-nonce.throttle-failed")
+        return "check_failed"
+    if not claimed:
+        return "throttled"
     try:
         current_users = user_service.get_many(filter={"user_ids": [user_id]})
     except Exception:
