@@ -1,8 +1,12 @@
 from collections.abc import Mapping
 from typing import Any
 from unittest.mock import patch
+from uuid import uuid4
 
-from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.investigations.models import (
+    InvestigationOrchestrationEventStatus,
+    InvestigationOrchestrationRun,
+)
 from sentry.investigations.models.orchestration import (
     InvestigationOrchestrationPhase,
     InvestigationOrchestrationStatus,
@@ -76,6 +80,20 @@ class AnnounceInvestigationTest(TestCase):
         )
         return NotificationThread.objects.get(object_id=self.investigation.id)
 
+    def add_notification(self, sequence: int, text: str) -> None:
+        self.create_investigation_orchestration_event(
+            orchestration_run=self.orchestration_run,
+            event_id=uuid4(),
+            sequence=sequence,
+            type="notification_requested",
+            application_status=InvestigationOrchestrationEventStatus.APPLIED,
+            payload={
+                "generation": 1,
+                "payload": {"key": f"k{sequence}", "text": text},
+            },
+        )
+        self.set_run(last_event_sequence=sequence)
+
     def update(self) -> None:
         SlackInvestigationEntrypoint.on_investigation_update(
             cache_payload=None, run=self.orchestration_run
@@ -83,6 +101,9 @@ class AnnounceInvestigationTest(TestCase):
 
     def posts(self) -> list[Mapping[str, Any]]:
         return [call.kwargs for call in self.mock_post_message.call_args_list]
+
+    def replies(self) -> list[Mapping[str, Any]]:
+        return [post for post in self.posts() if post.get("thread_ts")]
 
     def test_announcement_is_a_title_and_a_button(self) -> None:
         thread = self.announce()
@@ -215,3 +236,60 @@ class AnnounceInvestigationTest(TestCase):
             self.update()
 
         self.mock_post_message.assert_not_called()
+
+    def test_updates_are_replied_in_order_once_from_the_start_of_the_run(self) -> None:
+        self.add_notification(5, "Found before the announcement.")
+        self.set_announce_channel()
+        self.update()
+        self.add_notification(8, "Ruled out the 14:00 deploy <!channel>.")
+        self.add_notification(10, "Likely cause: `payments-db` pool is exhausted.")
+
+        self.update()
+        self.update()
+
+        assert [(reply["thread_ts"], reply["text"]) for reply in self.replies()] == [
+            (ANNOUNCEMENT_TS, "Found before the announcement."),
+            (ANNOUNCEMENT_TS, "Ruled out the 14:00 deploy &lt;!channel&gt;."),
+            (ANNOUNCEMENT_TS, "Likely cause: `payments-db` pool is exhausted."),
+        ]
+        (thread,) = NotificationThread.objects.filter(object_id=self.investigation.id)
+        assert thread.provider_data["last_update_sequence"] == 10
+
+    def test_a_failed_reply_is_retried_before_later_updates(self) -> None:
+        thread = self.announce()
+        self.add_notification(8, "First.")
+        self.add_notification(9, "Second.")
+        self.mock_post_message.side_effect = IntegrationError("ratelimited")
+
+        self.update()
+
+        thread.refresh_from_db()
+        assert "last_update_sequence" not in thread.provider_data
+        self.mock_post_message.side_effect = None
+
+        self.update()
+
+        assert [reply["text"] for reply in self.replies()] == ["First.", "First.", "Second."]
+
+    def test_completed_run_gets_its_conclusion_after_the_updates_once(self) -> None:
+        self.announce()
+        self.add_notification(8, "Likely cause: pool exhausted.")
+        Notebook.objects.filter(id=self.investigation.id).update(summary="The pool ran out")
+        self.set_run(status=InvestigationOrchestrationStatus.COMPLETED)
+
+        self.update()
+        self.update()
+
+        assert [reply["text"] for reply in self.replies()] == [
+            "Likely cause: pool exhausted.",
+            "Seer finished the investigation",
+        ]
+
+    def test_updates_stop_when_the_feature_is_turned_off(self) -> None:
+        self.announce()
+        self.add_notification(8, "Likely cause: pool exhausted.")
+
+        with self.feature({"organizations:investigations-first-class-slack": False}):
+            self.update()
+
+        assert self.replies() == []
