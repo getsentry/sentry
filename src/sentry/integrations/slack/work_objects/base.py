@@ -32,7 +32,7 @@ from sentry.integrations.services.integration import RpcIntegration, integration
 from sentry.models.organization import Organization, OrganizationStatus
 from sentry.users.services.user.service import user_service
 
-WORK_OBJECTS_FEATURE = "organizations:slack-work-objects"
+WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
 USER_TYPE = "slack#/types/user"
 MAX_USERS = 3
 

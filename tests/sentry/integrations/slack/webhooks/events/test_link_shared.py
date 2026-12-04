@@ -200,7 +200,9 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
         )
         assert resp.status_code == 200, resp.content
 
-    @with_feature(["organizations:slack-work-objects", "organizations:investigations"])
+    @with_feature(
+        ["organizations:investigations-first-class-slack", "organizations:investigations"]
+    )
     def test_investigation_link(self, mock_unfurl: MagicMock) -> None:
         self.share(self.investigation_url, self.investigation_url)
 
@@ -211,7 +213,9 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
         assert entity["entity_type"] == "slack#/entities/incident"
         assert entity["entity_payload"]["attributes"]["title"] == {"text": "Spike"}
 
-    @with_feature(["organizations:slack-work-objects", "organizations:investigations"])
+    @with_feature(
+        ["organizations:investigations-first-class-slack", "organizations:investigations"]
+    )
     def test_investigation_and_issue_links(self, mock_unfurl: MagicMock) -> None:
         group = self.create_group(project=self.project)
         issue_url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"
@@ -224,7 +228,9 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
             entity["app_unfurl_url"] for entity in kwargs["metadata"].to_dict()["entities"]
         ] == [self.investigation_url]
 
-    @with_feature(["organizations:slack-work-objects", "organizations:investigations"])
+    @with_feature(
+        ["organizations:investigations-first-class-slack", "organizations:investigations"]
+    )
     def test_rejected_work_object_keeps_issue_unfurls(self, mock_unfurl: MagicMock) -> None:
         group = self.create_group(project=self.project)
         issue_url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"

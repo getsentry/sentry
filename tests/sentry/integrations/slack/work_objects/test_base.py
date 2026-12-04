@@ -47,11 +47,11 @@ class ResolveOrganizationTest(TestCase):
     def setUp(self) -> None:
         self.integration = self.create_slack_integration(self.organization)
 
-    @with_feature("organizations:slack-work-objects")
+    @with_feature("organizations:investigations-first-class-slack")
     def test_unknown_org(self) -> None:
         assert resolve_organization(integration=self.integration, organization_slug="nope") is None
 
-    @with_feature("organizations:slack-work-objects")
+    @with_feature("organizations:investigations-first-class-slack")
     def test_rejects_org_not_on_this_integration(self) -> None:
         other_org = self.create_organization(owner=self.user)
         assert (
