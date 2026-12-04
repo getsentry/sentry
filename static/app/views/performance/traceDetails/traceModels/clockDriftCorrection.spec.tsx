@@ -213,6 +213,31 @@ describe('clock drift correction', () => {
       ).toEqual([202.5, 202.5]);
     });
 
+    it('does not let a request just outside the tolerance pull along requests that fit', () => {
+      const aligned = Array.from({length: 99}, (): [number, number] => [-50, 0]);
+      expect(new Set(getClockDriftShifts([...aligned, [20, 50]]))).toEqual(
+        new Set([0, null])
+      );
+      expect(
+        getClockDriftShifts([
+          [-50, 0],
+          [-50, 0],
+          [-50, 0],
+          [20, 50],
+        ])
+      ).toEqual([0, 0, 0, null]);
+
+      const shifted = Array.from({length: 5}, (): [number, number] => [1000, 1050]);
+      expect(getClockDriftShifts([...shifted, [1070, 1100]])).toEqual([
+        1000,
+        1000,
+        1000,
+        1000,
+        1000,
+        null,
+      ]);
+    });
+
     it('skips requests that cannot be aligned', () => {
       expect(getClockDriftShifts([[100, 200], null])).toEqual([100, null]);
     });
@@ -759,6 +784,51 @@ describe('clock drift correction', () => {
       expect(nested.clockDriftOffsetMs).toBeCloseTo(1000);
       // Its own clock agrees with its caller, so it is not corrected on its own
       expect(nested.isClockDriftCorrectionRoot).toBe(false);
+      expect(tree.clock_drift_correction_count).toBe(1);
+    });
+    it('does not mark a service as shifted if its shift cancels the shift of its caller', () => {
+      // Service A's clock is 1s behind, the service it calls has the same clock as the browser. The
+      // first shift moves the called service along with A, the second one moves it back.
+      const serverStart = T + ms(-1000);
+      const calledStart = T + ms(60);
+      const tree = build(
+        makePageload([
+          makeRequest({
+            id: '1',
+            clientStart: 0,
+            clientDuration: 300,
+            serverStartGap: -1000,
+            serverDuration: 200,
+            serverChildren: [
+              makeEAPSpan({
+                event_id: 'client-nested',
+                op: 'http.client',
+                project_id: 2,
+                sdk_name: 'sentry.python.django',
+                start_timestamp: serverStart + ms(50),
+                end_timestamp: serverStart + ms(150),
+                children: [
+                  makeEAPSpan({
+                    event_id: 'server-nested',
+                    op: 'http.server',
+                    is_transaction: true,
+                    project_id: 3,
+                    sdk_name: 'sentry.python',
+                    start_timestamp: calledStart,
+                    end_timestamp: T + ms(150),
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ])
+      );
+
+      const nested = findSpan(tree, 'server-nested');
+      expect(nested.clockDriftOffsetMs).toBe(0);
+      expect(nested.space[0]).toBeCloseTo(calledStart * 1e3);
+      expect(nested.isClockDriftCorrectionRoot).toBe(false);
+      expect(findSpan(tree, 'server-1').isClockDriftCorrectionRoot).toBe(true);
       expect(tree.clock_drift_correction_count).toBe(1);
     });
   });

@@ -111,14 +111,44 @@ export function getSmallestShift([min, max]: [number, number]): number {
   return 0;
 }
 
-/**
- * Whether the shift lies within the range, give or take {@link MIN_CLOCK_DRIFT_CORRECTION_MS}.
- * Requests whose ranges miss each other by that much still count as agreeing on a shift: their
- * timestamps come from timers with limited precision, so exact agreement is too strict.
- */
-function isWithinRange(range: [number, number], shift: number): boolean {
-  const tolerance = MIN_CLOCK_DRIFT_CORRECTION_MS;
+function isWithinRange(
+  range: [number, number],
+  shift: number,
+  tolerance: number
+): boolean {
   return range[0] - tolerance <= shift && shift <= range[1] + tolerance;
+}
+
+/**
+ * Returns the shift that a strict majority of the ranges contain, give or take the tolerance, or
+ * null if there is no such shift.
+ */
+function findConsensus(
+  ranges: Array<[number, number]>,
+  tolerance: number
+): number | null {
+  // The best shift is either 0 or at the edge of a range, so these are the only candidates to check
+  const candidates = [0];
+  for (const [min, max] of ranges) {
+    candidates.push(min - tolerance, max + tolerance);
+  }
+
+  let consensus = 0;
+  let consensusCount = 0;
+  for (const candidate of candidates) {
+    const count = ranges.filter(range =>
+      isWithinRange(range, candidate, tolerance)
+    ).length;
+    if (
+      count > consensusCount ||
+      (count === consensusCount && Math.abs(candidate) < Math.abs(consensus))
+    ) {
+      consensus = candidate;
+      consensusCount = count;
+    }
+  }
+
+  return consensusCount * 2 > ranges.length ? consensus : null;
 }
 
 /**
@@ -126,6 +156,11 @@ function isWithinRange(range: [number, number], shift: number): boolean {
  * same amount. We look for the shift that most requests agree on, and only correct the requests
  * that agree with it. A request that disagrees is misaligned for another reason (e.g. a retry or a
  * reused trace header), which shifting would only hide.
+ *
+ * Requests whose ranges miss each other by up to {@link MIN_CLOCK_DRIFT_CORRECTION_MS} can still
+ * agree on a shift: their timestamps come from timers with limited precision, so exact agreement can
+ * be too strict. We only fall back to this tolerance if no strict majority agrees exactly, otherwise
+ * a request just outside the tolerance would pull the requests that already fit along with it.
  *
  * If there is no strict majority, the requests contradict each other and we can't tell which ones
  * are off, so we correct none of them.
@@ -138,34 +173,15 @@ export function getClockDriftShifts(
     return ranges.map(() => null);
   }
 
-  // The best shift is either 0 or at the edge of a range, so these are the only candidates to check
-  const candidates = [0];
-  for (const [min, max] of validRanges) {
-    candidates.push(
-      min - MIN_CLOCK_DRIFT_CORRECTION_MS,
-      max + MIN_CLOCK_DRIFT_CORRECTION_MS
-    );
-  }
-
-  let consensus = 0;
-  let consensusCount = 0;
-  for (const candidate of candidates) {
-    const count = validRanges.filter(range => isWithinRange(range, candidate)).length;
-    if (
-      count > consensusCount ||
-      (count === consensusCount && Math.abs(candidate) < Math.abs(consensus))
-    ) {
-      consensus = candidate;
-      consensusCount = count;
-    }
-  }
-
-  if (consensusCount * 2 <= validRanges.length) {
+  const exactConsensus = findConsensus(validRanges, 0);
+  const tolerance = exactConsensus === null ? MIN_CLOCK_DRIFT_CORRECTION_MS : 0;
+  const consensus = exactConsensus ?? findConsensus(validRanges, tolerance);
+  if (consensus === null) {
     return ranges.map(() => null);
   }
 
   const agrees = (range: [number, number] | null): range is [number, number] =>
-    range !== null && isWithinRange(range, consensus);
+    range !== null && isWithinRange(range, consensus, tolerance);
 
   // Use the smallest shift that fits all agreeing requests exactly. If they only agree within the
   // tolerance, split the difference so no request is off by more than the others.
@@ -190,8 +206,13 @@ function shiftSubtree(server: BaseNode, offsetMs: number): void {
 
   shift(server);
   server.forEachChild(shift);
-  server.isClockDriftCorrectionRoot = true;
 }
+
+/**
+ * Net shifts below what formatted durations can show. These are left over when a shift cancels
+ * the one before it, plus floating point error.
+ */
+const CANCELLED_SHIFT_MS = 0.005;
 
 /**
  * Moves server subtrees into the client spans that made the requests, if the clocks of both
@@ -218,7 +239,7 @@ export function applyClockDriftCorrection(root: BaseNode): number {
     }
   }
 
-  let correctedCount = 0;
+  const correctedRoots: BaseNode[] = [];
 
   // Groups are ordered by their first pair in depth-first order, so a client further up the tree
   // is corrected before the services it calls. Ranges are computed per group, after the groups
@@ -235,8 +256,21 @@ export function applyClockDriftCorrection(root: BaseNode): number {
         continue;
       }
       shiftSubtree(server, shift);
-      correctedCount++;
+      correctedRoots.push(server);
     }
+  }
+
+  // A service can be shifted back by the amount its caller was shifted, e.g. a service with a
+  // synced clock called by a service with a drifting clock. It ends up where it was recorded, so
+  // it should not be shown or counted as shifted.
+  let correctedCount = 0;
+  for (const server of correctedRoots) {
+    if (Math.abs(server.clockDriftOffsetMs) < CANCELLED_SHIFT_MS) {
+      shiftSubtree(server, -server.clockDriftOffsetMs);
+      continue;
+    }
+    server.isClockDriftCorrectionRoot = true;
+    correctedCount++;
   }
 
   return correctedCount;
