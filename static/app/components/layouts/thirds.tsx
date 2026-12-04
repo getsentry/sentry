@@ -10,7 +10,7 @@ import {
  * Main container for a page.
  */
 export function Page(props: {children: React.ReactNode}) {
-  return <Stack as="main" flex="1" background="primary" {...props} />;
+  return <Stack as="main" flex="1" background="secondary" {...props} />;
 }
 
 /**
@@ -86,7 +86,7 @@ export function Body({noRowGap, ...props}: BodyProps) {
       columns={{zero: 'minmax(0, 1fr)', '4xl': 'minmax(100px, auto) 325px'}}
       alignContent="start"
       gap={noRowGap ? '0 2xl' : '2xl'}
-      background="primary"
+      background="secondary"
       padding={{xl: 'lg', '3xl': 'lg xl'}}
       {...props}
     />

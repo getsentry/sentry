@@ -51,7 +51,7 @@ function SidebarFrame({children, pathname, version}: SidebarFrameProps) {
           <Global styles={linkReset} />
           <Container
             width={`${SECONDARY_SIDEBAR_WIDTH}px`}
-            background="secondary"
+            background="primary"
             borderRightColor="primary"
           >
             {children}

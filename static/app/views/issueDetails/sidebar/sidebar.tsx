@@ -92,7 +92,7 @@ export function IssueDetailsSidebar({group, event, project}: Props) {
       position={isBottomSidebar ? 'top' : 'left-start'}
     >
       {tourProps => (
-        <Side {...tourProps} isBottomSidebar={isBottomSidebar}>
+        <Side {...tourProps} background="primary" isBottomSidebar={isBottomSidebar}>
           <FirstLastSeenSection group={group} event={event} />
           <StyledBreak />
           {showSeerSection && (

@@ -32,7 +32,7 @@ function GroupLayoutBody({children}: {children: React.ReactNode}) {
   return (
     <Container
       data-test-id="group-event-details"
-      background="primary"
+      background="secondary"
       display={{zero: 'flex', '4xl': 'grid'}}
       flexGrow={{zero: 1, '4xl': 0}}
       style={{
