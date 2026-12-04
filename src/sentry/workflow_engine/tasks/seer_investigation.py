@@ -22,6 +22,7 @@ class SkipReason(StrEnum):
     DETECTOR_MISSING = "detector_missing"
     PROJECT_INACTIVE = "project_inactive"
     CREATOR_REJECTED = "creator_rejected"
+    ALREADY_INVESTIGATING = "already_investigating"
     REJECTED = "rejected"
 
 
@@ -104,6 +105,8 @@ def create_detector_investigation(
         record_investigation_skipped(detector_type, SkipReason.CREATOR_REJECTED)
         return
 
+    # TODO: Record ALREADY_INVESTIGATING once Seer's /runs response says whether it reused
+    # an existing run for this requestId.
     if not started:
         record_investigation_skipped(detector_type, SkipReason.REJECTED)
         return
