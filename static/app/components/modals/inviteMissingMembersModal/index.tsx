@@ -96,6 +96,9 @@ export function InviteMissingMembersModal({
   allowedRoles,
   closeModal,
   modalContainerRef,
+  Header,
+  Body,
+  Footer,
 }: InviteMissingMembersModalProps) {
   const initialMemberInvites = (missingMembers || []).map(member => ({
     email: member.email,
@@ -222,129 +225,135 @@ export function InviteMissingMembersModal({
     headerInfo,
   }) => (
     <Fragment>
-      <h4>{t('Invite Your Dev Team')}</h4>
-      {headerInfo}
-      <StyledSimpleTable columns={INVITE_COLUMNS} customSections>
-        <SimpleTable.Head sticky>
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>
-              <Checkbox
-                aria-label={selectedAll ? t('Deselect All') : t('Select All')}
-                onChange={() => selectAll(!selectedAll)}
-                checked={selectedAll}
-              />
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('User Information')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>
-              <Flex gap="xs">
-                {t('Recent Commits')}
-                <Tooltip title={t('Based on the last 30 days of commit data')}>
-                  <IconInfo size="xs" />
-                </Tooltip>
-              </Flex>
-            </SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Team')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
-        </SimpleTable.Head>
-        <SimpleTable.Body>
-          {memberInvites?.map((member, i) => {
-            const checked = memberInvites[i]!.selected;
-            const username = member.externalId.split(':').pop();
-            const isTeamRolesAllowed =
-              allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
-            return (
-              <SimpleTable.Row key={i}>
-                <SimpleTable.RowCell>
-                  <Checkbox
-                    aria-label={t('Select %s', member.email)}
-                    checked={checked}
-                    onChange={() => toggleCheckbox(!checked, i)}
-                  />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell align="start" direction="column" justify="center">
-                  <InlineContentRow>
-                    <IconGithub size="sm" />
-                    <StyledExternalLink href={`https://github.com/${username}`}>
-                      @{username}
-                    </StyledExternalLink>
-                  </InlineContentRow>
-                  <MemberEmail>{member.email}</MemberEmail>
-                </SimpleTable.RowCell>
-                <ContentRow>
-                  <IconCommit size="sm" />
-                  {member.commitCount}
-                </ContentRow>
-                <SimpleTable.RowCell>
-                  <RoleSelectControl
-                    aria-label={t('Role')}
-                    data-test-id="select-role"
-                    disabled={false}
-                    value={member.role}
-                    roles={allowedRoles}
-                    disableUnallowed
-                    onChange={value => setRole(value?.value, i)}
-                    menuPortalTarget={modalContainerRef?.current}
-                    isInsideModal
-                  />
-                </SimpleTable.RowCell>
-                <SimpleTable.RowCell>
-                  <TeamSelector
-                    value={Array.from(member.teamSlugs)}
-                    aria-label={t('Add to Team')}
-                    data-test-id="select-teams"
-                    disabled={!isTeamRolesAllowed}
-                    placeholder={
-                      isTeamRolesAllowed ? t('None') : t('Role cannot join teams')
-                    }
-                    onChange={(opts: any) =>
-                      setTeams(opts ? opts.map((v: any) => v.value) : [], i)
-                    }
-                    multiple
-                    clearable
-                    menuPortalTarget={modalContainerRef?.current}
-                    isInsideModal
-                  />
-                </SimpleTable.RowCell>
-              </SimpleTable.Row>
-            );
-          })}
-        </SimpleTable.Body>
-      </StyledSimpleTable>
-      <Flex justify="between">
-        <div>
-          <InviteStatusMessage
-            complete={complete}
-            inviteStatus={inviteStatus}
-            sendingInvites={sendingInvites}
-          />
-        </div>
-        <Grid flow="column" align="center" gap="md">
-          <Button
-            size="sm"
-            onClick={() => {
-              closeModal();
-            }}
-          >
-            {t('Cancel')}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            aria-label={t('Send Invites')}
-            onClick={sendInvites}
-            disabled={!canSend || selectedCount === 0}
-            analyticsEventName="Github Invite Modal: Invite"
-            analyticsEventKey="github_invite_modal.invite"
-            analyticsParams={{
-              invited_all: memberInvites.length === selectedCount,
-              invited_count: selectedCount,
-            }}
-          >
-            {inviteButtonLabel()}
-          </Button>
-        </Grid>
-      </Flex>
+      <Header closeButton>
+        <h4>{t('Invite Your Dev Team')}</h4>
+      </Header>
+      <Body>
+        {headerInfo}
+        <StyledSimpleTable columns={INVITE_COLUMNS} customSections>
+          <SimpleTable.Head sticky>
+            <SimpleTable.HeaderRow>
+              <SimpleTable.HeaderCell>
+                <Checkbox
+                  aria-label={selectedAll ? t('Deselect All') : t('Select All')}
+                  onChange={() => selectAll(!selectedAll)}
+                  checked={selectedAll}
+                />
+              </SimpleTable.HeaderCell>
+              <SimpleTable.HeaderCell>{t('User Information')}</SimpleTable.HeaderCell>
+              <SimpleTable.HeaderCell>
+                <Flex gap="xs">
+                  {t('Recent Commits')}
+                  <Tooltip title={t('Based on the last 30 days of commit data')}>
+                    <IconInfo size="xs" />
+                  </Tooltip>
+                </Flex>
+              </SimpleTable.HeaderCell>
+              <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
+              <SimpleTable.HeaderCell>{t('Team')}</SimpleTable.HeaderCell>
+            </SimpleTable.HeaderRow>
+          </SimpleTable.Head>
+          <SimpleTable.Body>
+            {memberInvites?.map((member, i) => {
+              const checked = memberInvites[i]!.selected;
+              const username = member.externalId.split(':').pop();
+              const isTeamRolesAllowed =
+                allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
+              return (
+                <SimpleTable.Row key={i}>
+                  <SimpleTable.RowCell>
+                    <Checkbox
+                      aria-label={t('Select %s', member.email)}
+                      checked={checked}
+                      onChange={() => toggleCheckbox(!checked, i)}
+                    />
+                  </SimpleTable.RowCell>
+                  <SimpleTable.RowCell align="start" direction="column" justify="center">
+                    <InlineContentRow>
+                      <IconGithub size="sm" />
+                      <StyledExternalLink href={`https://github.com/${username}`}>
+                        @{username}
+                      </StyledExternalLink>
+                    </InlineContentRow>
+                    <MemberEmail>{member.email}</MemberEmail>
+                  </SimpleTable.RowCell>
+                  <ContentRow>
+                    <IconCommit size="sm" />
+                    {member.commitCount}
+                  </ContentRow>
+                  <SimpleTable.RowCell>
+                    <RoleSelectControl
+                      aria-label={t('Role')}
+                      data-test-id="select-role"
+                      disabled={false}
+                      value={member.role}
+                      roles={allowedRoles}
+                      disableUnallowed
+                      onChange={value => setRole(value?.value, i)}
+                      menuPortalTarget={modalContainerRef?.current}
+                      isInsideModal
+                    />
+                  </SimpleTable.RowCell>
+                  <SimpleTable.RowCell>
+                    <TeamSelector
+                      value={Array.from(member.teamSlugs)}
+                      aria-label={t('Add to Team')}
+                      data-test-id="select-teams"
+                      disabled={!isTeamRolesAllowed}
+                      placeholder={
+                        isTeamRolesAllowed ? t('None') : t('Role cannot join teams')
+                      }
+                      onChange={(opts: any) =>
+                        setTeams(opts ? opts.map((v: any) => v.value) : [], i)
+                      }
+                      multiple
+                      clearable
+                      menuPortalTarget={modalContainerRef?.current}
+                      isInsideModal
+                    />
+                  </SimpleTable.RowCell>
+                </SimpleTable.Row>
+              );
+            })}
+          </SimpleTable.Body>
+        </StyledSimpleTable>
+      </Body>
+      <Footer>
+        <Flex justify="between" align="center" flex="1">
+          <div>
+            <InviteStatusMessage
+              complete={complete}
+              inviteStatus={inviteStatus}
+              sendingInvites={sendingInvites}
+            />
+          </div>
+          <Grid flow="column" align="center" gap="md">
+            <Button
+              size="sm"
+              onClick={() => {
+                closeModal();
+              }}
+            >
+              {t('Cancel')}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              aria-label={t('Send Invites')}
+              onClick={sendInvites}
+              disabled={!canSend || selectedCount === 0}
+              analyticsEventName="Github Invite Modal: Invite"
+              analyticsEventKey="github_invite_modal.invite"
+              analyticsParams={{
+                invited_all: memberInvites.length === selectedCount,
+                invited_count: selectedCount,
+              }}
+            >
+              {inviteButtonLabel()}
+            </Button>
+          </Grid>
+        </Flex>
+      </Footer>
     </Fragment>
   );
 
