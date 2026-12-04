@@ -38,9 +38,14 @@ register(
     default=0,
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# A lookup renews a debug file, release file or artifact bundle only once it is older than this
+# many days. Artifact bundles are documented to stay for 90 days after their last use, so they
+# are deleted, and expire in Objectstore, 90 days plus this threshold after `date_added` (see
+# `artifact_bundle_retention`). The `cleanup` command never uses a shorter cutoff for them.
+# Raising the threshold keeps bundles longer; lowering it renews them more often.
 register(
     "system.debug-files-renewal-age-threshold-days",
-    default=30,
+    default=7,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register("system.secret-key", flags=FLAG_CREDENTIAL | FLAG_NOSTORE)
