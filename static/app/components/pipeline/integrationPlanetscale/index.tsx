@@ -48,7 +48,7 @@ function PlanetScaleOAuthLoginStep({
         serviceName="PlanetScale"
         onOAuthCallback={handleOAuthCallback}
         description={t(
-          'Connect your PlanetScale organization so Seer can read query insights, branch metrics and deploy requests for the databases you authorize. Sentry requests read-only access. Choose a single organization. This connection is shared with your Sentry organization.'
+          'Connect your PlanetScale organization so Seer can read query insights, branch metrics and schemas for the databases you authorize. Sentry requests read-only access. Choose a single organization. This connection is shared with your Sentry organization.'
         )}
       />
     </Stack>
