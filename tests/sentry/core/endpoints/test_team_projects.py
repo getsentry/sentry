@@ -306,6 +306,20 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
 
         assert response.data["detail"] == DISABLED_FEATURE_ERROR_STRING
 
+    @override_options({"projects.max_per_org.default": 1})
+    def test_project_limit(self) -> None:
+        self.create_project(organization=self.organization, teams=[self.team])
+
+        response = self.get_error_response(
+            self.organization.slug,
+            self.team.slug,
+            **self.data,
+            status_code=403,
+        )
+
+        assert response.data["detail"] == "You may not exceed 1 projects per organization."
+        assert not Project.objects.filter(organization=self.organization, slug="bar").exists()
+
     @with_feature("organizations:team-roles")
     def test_disable_member_project_creation(self) -> None:
         test_org = self.create_organization(flags=256)
