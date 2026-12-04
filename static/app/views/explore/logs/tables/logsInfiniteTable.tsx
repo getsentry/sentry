@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import styled from '@emotion/styled';
+import {useObjectRef} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
 import * as Sentry from '@sentry/react';
 import type {Virtualizer} from '@tanstack/react-virtual';
@@ -34,6 +35,7 @@ import type {EventsMetaType} from 'sentry/utils/discover/eventView';
 import type {ColumnType} from 'sentry/utils/discover/fields';
 import {FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
 import {isRateLimitError} from 'sentry/utils/requestError/requestError';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useElementOffset} from 'sentry/utils/useElementOffset';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -87,7 +89,6 @@ import {
   useQueryParamsSortBys,
   useSetQueryParamsSortBys,
 } from 'sentry/views/explore/queryParams/context';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import {EmptyStateText} from 'sentry/views/explore/tables/tracesTable/styles';
 
 import {calculateLogsTableMinWidth} from './calculateLogsTableMinWidth';
@@ -273,9 +274,9 @@ export function LogsInfiniteTable({
     };
   }, [baseData]);
 
-  const tableRef = useRef<HTMLTableElement>(null);
+  const {ref: measureTableRef, width: tableWidth} = useDimensions();
+  const tableRef = useObjectRef<HTMLTableElement>(measureTableRef);
   const tableBodyRef = useRef<HTMLTableSectionElement>(null);
-  const {width: tableWidth} = useDimensions({elementRef: tableRef});
   const {top: backToTopOffset} = useElementOffset(tableBodyRef, tableRef);
   const [expandedLogRows, setExpandedLogRows] = useState(
     new Set([

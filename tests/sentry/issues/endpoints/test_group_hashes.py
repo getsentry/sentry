@@ -10,7 +10,6 @@ from sentry.issues.endpoints.group_hashes import GroupHashesEndpoint
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.grouphash import GroupHash
 from sentry.tasks.unmerge import start_unmerge
@@ -300,8 +299,7 @@ class GroupHashesTest(APITestCase, SnubaTestCase):
         assert operation.source_group_id == event.group_id
         assert operation.destination_group_id == group_hash.group_id != event.group_id
         assert operation.batch_cursor["event_id"] == event.event_id
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
-        assert operation.status == OperationStatus.RUNNING
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.historical_cutoff is not None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
