@@ -17,8 +17,6 @@ import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 
-import {SharedIssueStackTrace} from './sharedIssueStackTrace';
-
 type StacktraceWithFrames = StacktraceType & {
   frames: NonNullable<StacktraceType['frames']>;
 };
@@ -342,9 +340,9 @@ describe('IssueStackTrace', () => {
   });
 
   describe.each([
-    {view: 'issue details', StackTrace: IssueStackTrace},
-    {view: 'shared issue', StackTrace: SharedIssueStackTrace},
-  ])('$view', ({StackTrace}) => {
+    {view: 'issue details', isShared: false},
+    {view: 'shared issue', isShared: true},
+  ])('$view', ({isShared}) => {
     it.each(['missing', 'empty'])(
       'opens the first available stack trace when the outer trace is %s',
       async outerTrace => {
@@ -379,7 +377,7 @@ describe('IssueStackTrace', () => {
           },
         ];
 
-        render(<StackTrace event={event} values={values} />);
+        render(<IssueStackTrace event={event} values={values} isShared={isShared} />);
 
         expect(await screen.findByRole('button', {name: 'OuterError'})).toHaveAttribute(
           'aria-expanded',
@@ -1111,6 +1109,45 @@ describe('IssueStackTrace', () => {
 
       expect(await screen.findByText('ExceptionGroup')).toBeInTheDocument();
       expect(screen.getAllByTestId('related-exceptions-tree')).toHaveLength(2);
+    });
+  });
+
+  describe('shared issue', () => {
+    it('renders a single exception', async () => {
+      const {event, stacktrace} = makeStackTraceData();
+      render(
+        <IssueStackTrace
+          isShared
+          event={event}
+          values={[
+            {
+              type: 'ValueError',
+              value: 'list index out of range',
+              module: 'raven.base',
+              mechanism: {handled: false, type: 'generic'},
+              stacktrace,
+              threadId: null,
+              rawStacktrace: null,
+            },
+          ]}
+        />
+      );
+
+      expect(await screen.findByText('ValueError')).toBeInTheDocument();
+      expect(screen.getByText('list index out of range')).toBeInTheDocument();
+      expect(screen.getAllByTestId('core-stacktrace-frame-row').length).toBeGreaterThan(
+        0
+      );
+    });
+
+    it('renders a standalone stack trace', async () => {
+      const {event, stacktrace} = makeStackTraceData();
+      render(<IssueStackTrace isShared event={event} stacktrace={stacktrace} />);
+
+      expect(await screen.findByText('Stack Trace')).toBeInTheDocument();
+      expect(screen.getAllByTestId('core-stacktrace-frame-row').length).toBeGreaterThan(
+        0
+      );
     });
   });
 });

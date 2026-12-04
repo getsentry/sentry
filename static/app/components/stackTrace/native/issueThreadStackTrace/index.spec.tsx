@@ -1,5 +1,6 @@
 import {EventFixture} from 'sentry-fixture/event';
 import {EventStacktraceFrameFixture} from 'sentry-fixture/eventStacktraceFrame';
+import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {DetailedProjectFixture} from 'sentry-fixture/project';
 
@@ -178,8 +179,6 @@ function renderThreadStackTrace(
       data={threadsEntry.data}
       event={event}
       projectSlug={project.slug}
-      groupingCurrentLevel={0}
-      group={undefined}
     />,
     {organization}
   );
@@ -516,7 +515,20 @@ describe('IssueThreadStackTrace', () => {
       }),
     ]);
 
-    renderThreadStackTrace(event);
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${project.slug}/events/${event.id}/committers/`,
+      body: {committers: []},
+    });
+    const threadsEntry = event.entries.find(entry => entry.type === EntryType.THREADS)!;
+    render(
+      <IssueThreadStackTrace
+        data={threadsEntry.data}
+        event={event}
+        group={GroupFixture({metadata: {current_level: 0}})}
+        projectSlug={project.slug}
+      />,
+      {organization}
+    );
 
     expect(await screen.findByText('grouping_frame')).toBeInTheDocument();
     expect(

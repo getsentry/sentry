@@ -13,6 +13,7 @@ import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/dis
 import type {Event, Thread} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
 import type {Project} from 'sentry/types/project';
+import {defined} from 'sentry/utils/defined';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {setActiveThreadId as setCopyIssueDetailsActiveThreadId} from 'sentry/views/issueDetails/hooks/useCopyIssueDetails';
@@ -27,9 +28,10 @@ interface IssueThreadStackTraceContextValue {
   changeThread: (direction: 'previous' | 'next') => void;
   event: Event;
   group: Group | undefined;
-  groupingCurrentLevel: Group['metadata']['current_level'];
+  groupingCurrentLevel: Group['metadata']['current_level'] | undefined;
   hasScmSourceContext: boolean;
-  projectSlug: Project['slug'];
+  isShared: boolean;
+  projectSlug: Project['slug'] | undefined;
   setActiveThread: (thread: Thread | undefined) => void;
   threads: Thread[];
 }
@@ -38,8 +40,8 @@ interface IssueThreadStackTraceProvidersProps {
   children: ReactNode;
   event: Event;
   group: Group | undefined;
-  groupingCurrentLevel: Group['metadata']['current_level'];
-  projectSlug: Project['slug'];
+  isShared: boolean;
+  projectSlug: Project['slug'] | undefined;
   threads: Thread[];
 }
 
@@ -64,16 +66,19 @@ export function IssueThreadStackTraceProviders({
   children,
   event,
   group,
-  groupingCurrentLevel,
+  isShared,
   projectSlug,
   threads,
 }: IssueThreadStackTraceProvidersProps) {
   const organization = useOrganization();
-  const storageKey = `issue-details-stracktrace-display-${organization.slug}-${projectSlug}`;
-  const {data: detailedProject} = useDetailedProject({
-    orgSlug: organization.slug,
-    projectSlug,
-  });
+  const groupingCurrentLevel = group?.metadata.current_level;
+  const storageKey = projectSlug
+    ? `issue-details-stracktrace-display-${organization.slug}-${projectSlug}`
+    : undefined;
+  const {data: detailedProject} = useDetailedProject(
+    {orgSlug: organization.slug, projectSlug: projectSlug ?? ''},
+    {enabled: defined(projectSlug)}
+  );
   const hasScmSourceContext = !!detailedProject?.scmSourceContextEnabled;
   const [selectedThreadId, setSelectedThreadId] = useState(
     () => findBestThread(threads)?.id
@@ -113,6 +118,7 @@ export function IssueThreadStackTraceProviders({
       group,
       groupingCurrentLevel,
       hasScmSourceContext,
+      isShared,
       projectSlug,
       setActiveThread,
       threads,
@@ -124,6 +130,7 @@ export function IssueThreadStackTraceProviders({
       group,
       groupingCurrentLevel,
       hasScmSourceContext,
+      isShared,
       projectSlug,
       setActiveThread,
       threads,

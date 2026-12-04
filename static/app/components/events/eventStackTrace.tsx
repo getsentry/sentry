@@ -164,7 +164,6 @@ export function EventStackTrace({
               event={event}
               data={threads.data}
               projectSlug={projectSlug}
-              groupingCurrentLevel={groupingCurrentLevel}
               group={group}
             />
           ) : (
