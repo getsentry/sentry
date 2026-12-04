@@ -633,13 +633,6 @@ function AutoTopUpForm({
                         <Text bold variant={isSelected ? 'accent' : 'primary'}>
                           {displayPrice({cents})}
                         </Text>
-                        <Text size="sm" variant="muted" align="center">
-                          {tct('[credits] credits', {
-                            credits: Math.floor(
-                              cents / creditPriceCents
-                            ).toLocaleString(),
-                          })}
-                        </Text>
                       </AmountCard>
                     );
                   })}

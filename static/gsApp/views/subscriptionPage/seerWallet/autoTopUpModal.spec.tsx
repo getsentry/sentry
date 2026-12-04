@@ -104,15 +104,15 @@ describe('openSeerAutoTopUpModal', () => {
     expect(
       screen.getByText('Whenever your credits are at or below $5, purchase this amount')
     ).toBeInTheDocument();
-    expect(screen.getByRole('radio', {name: '$15 1,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$15'})).toBeChecked();
     expect(
       screen.queryByRole('textbox', {name: 'Custom credit amount'})
     ).not.toBeInTheDocument();
     expect(screen.getByText('Due now')).toBeInTheDocument();
     expect(screen.getByText('$15.00')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(screen.getByText('$25.00')).toBeInTheDocument();
 
     await userEvent.click(
@@ -262,12 +262,12 @@ describe('openSeerAutoTopUpModal', () => {
       autoTopUp: AutoTopUpFixture({enabled: true, topUpCredits: 2500}),
     });
 
-    expect(await screen.findByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(await screen.findByRole('radio', {name: '$25'})).toBeChecked();
     expect(
       screen.queryByRole('textbox', {name: 'Custom credit amount'})
     ).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('radio', {name: '$50 5,000 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$50'}));
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     expect(saveMock).toHaveBeenCalledWith(
@@ -424,7 +424,7 @@ describe('openSeerAutoTopUpModal', () => {
     });
 
     // An amount picked before switching off is hidden, so it isn't saved.
-    await userEvent.click(await screen.findByRole('radio', {name: '$50 5,000 credits'}));
+    await userEvent.click(await screen.findByRole('radio', {name: '$50'}));
     await toggleAutoReload();
     expect(
       screen.queryByRole('radiogroup', {name: 'Credit amount'})
@@ -634,13 +634,13 @@ describe('openSeerAutoTopUpModal', () => {
     openAutoTopUpModal();
 
     await toggleAutoReload();
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
     await userEvent.click(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     );
 
     expect(await screen.findByText('No payment method on file.')).toBeInTheDocument();
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(intentMock).toHaveBeenCalledTimes(1);
   });
 
@@ -727,7 +727,7 @@ describe('openSeerAutoTopUpModal', () => {
     openAutoTopUpModal();
 
     await toggleAutoReload();
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
     await userEvent.click(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     );
@@ -736,7 +736,7 @@ describe('openSeerAutoTopUpModal', () => {
     );
 
     expect(await screen.findByText(/authentication failed/)).toBeInTheDocument();
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     ).toBeInTheDocument();
@@ -759,13 +759,13 @@ describe('openSeerAutoTopUpModal', () => {
     openAutoTopUpModal();
 
     await toggleAutoReload();
-    await userEvent.click(screen.getByRole('radio', {name: '$25 2,500 credits'}));
+    await userEvent.click(screen.getByRole('radio', {name: '$25'}));
     await userEvent.click(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     );
     await userEvent.click(await screen.findByRole('button', {name: 'Cancel'}));
 
-    expect(screen.getByRole('radio', {name: '$25 2,500 credits'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: '$25'})).toBeChecked();
     expect(
       screen.getByRole('button', {name: 'Save and pay $25.00 + tax'})
     ).toBeInTheDocument();
