@@ -165,7 +165,7 @@ def compute_configs(
         for organization in Organization.objects.filter(id=organization_id):
             projects = list(Project.objects.filter(organization_id=organization_id))
             keys_by_project_id: dict[int, list[ProjectKey]] = defaultdict(list)
-            for key in ProjectKey.objects.filter(project_id__in=[p.id for p in projects]):
+            for key in ProjectKey.objects.filter(project__organization_id=organization_id):
                 keys_by_project_id[key.project_id].append(key)
             for project in projects:
                 project.set_cached_field_value("organization", organization)
