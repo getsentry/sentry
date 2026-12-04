@@ -31,6 +31,7 @@ import {
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
 import {resolveStoredTraceMetric} from 'sentry/views/explore/metrics/utils';
+import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {
   useQueryParamsSearch,
   useQueryParamsSortBys,
@@ -142,7 +143,17 @@ function useMetricsQueryOptions({
   const {selection, isReady: pageFiltersReady} = usePageFilters();
   const location = useLocation();
 
-  const fieldsToUse = useMemo(() => getMetricSamplesFields(fields), [fields]);
+  // A virtual metric's samples show and sort by the attribute it reads.
+  const attribute = traceMetric && findVirtualTraceMetric(traceMetric)?.attribute;
+  const fieldsToUse = useMemo(
+    () => getMetricSamplesFields(attribute ? [...fields, attribute] : fields),
+    [fields, attribute]
+  );
+  const sorts = sortBys.map(sort =>
+    attribute && sort.field === TraceMetricKnownFieldKey.METRIC_VALUE
+      ? {...sort, field: attribute}
+      : sort
+  );
   const queryString = useMetricSamplesQueryString(traceMetric, requiredQuery);
 
   const baseDatetime = useMemo(() => {
@@ -169,7 +180,7 @@ function useMetricsQueryOptions({
   const eventView = getEventView(
     queryString,
     fieldsToUse,
-    sortBys.slice(),
+    sorts,
     pageFilters,
     dataset,
     pageFilters.projects
@@ -181,7 +192,7 @@ function useMetricsQueryOptions({
 
   const eventViewPayload = eventView.getEventsAPIPayload(location);
 
-  const orderby = sortBys.map(formatSort);
+  const orderby = sorts.map(formatSort);
 
   const params = {
     query: {
