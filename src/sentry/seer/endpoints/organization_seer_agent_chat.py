@@ -66,6 +66,8 @@ from sentry.utils import json
 
 logger = logging.getLogger(__name__)
 
+_RETRY_NOT_ALLOWED_DETAIL = "This message can't be retried."
+
 
 _CODE_MODE_VALUES = frozenset({"off", "only"})
 
@@ -265,7 +267,12 @@ def _is_dashboard_generate_run(organization: Organization, resolved: ResolvedSee
 
 
 def _maybe_reply_to_single_run(
-    request: Request, organization: Organization, resolved: ResolvedSeerRun, reply: str
+    request: Request,
+    organization: Organization,
+    resolved: ResolvedSeerRun,
+    reply: str,
+    retry_block_id: str | None,
+    retry_input_revision: int | None,
 ) -> Response | None:
     """Continue an Autofix single run with the reply; None if the run isn't one."""
     single_run = (
@@ -307,12 +314,16 @@ def _maybe_reply_to_single_run(
             billing_feature=get_run_billing_feature(run_state),
             user=replier,
             can_publish=request.access.has_any_project_scope(project, PUBLISH_SCOPES),
+            retry_block_id=retry_block_id,
+            retry_input_revision=retry_input_revision,
         )
     except SeerOutOfCreditsException as e:
         return seer_out_of_credits_response(SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL, e.denial_reason)
     except SeerApiError as e:
         if e.status == 404:
             return Response({"session": None}, status=404)
+        if retry_block_id and e.status == 409:
+            return Response({"detail": _RETRY_NOT_ALLOWED_DETAIL}, status=409)
         sentry_sdk.capture_exception(e)
         return Response({"detail": "Failed to start or continue chat session"}, status=500)
     except ValueError:
@@ -412,7 +423,8 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         Parameters:
         - run_id: Optional session ID to continue an existing session (from URL).
         - query: The user's query.
-        - insert_index: Optional index to insert the message at. Ignored without retry_block_id.
+        - insert_index: Optional index to insert the message at. Ignored without retry_block_id,
+          and for Autofix single runs, where Seer finds the retried message itself.
         - retry_block_id: Optional ID of the user message being retried.
         - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
@@ -484,7 +496,14 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 return result
             resolved = result
 
-            single_run_response = _maybe_reply_to_single_run(request, organization, resolved, query)
+            single_run_response = _maybe_reply_to_single_run(
+                request,
+                organization,
+                resolved,
+                query,
+                retry_block_id,
+                validated_data.get("retry_input_revision"),
+            )
             if single_run_response is not None:
                 if single_run_response.status_code == 200:
                     record_manual_continuation(request, run_id=resolved.seer_run_state_id)
@@ -574,13 +593,16 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     else None
                 ),
                 request=request,
+                enable_turn_queue=features.has(
+                    "organizations:seer-explorer-turn-queue", organization, actor=request.user
+                ),
             )
             return Response({"run_id": run.seer_run_state_id, "sentry_run_id": str(run.uuid)})
         except SeerPermissionError as e:
             raise PermissionDenied(e.message) from e
         except SeerApiError as e:
             if retry_block_id and e.status == 409:
-                return Response({"detail": "This message can't be retried."}, status=409)
+                return Response({"detail": _RETRY_NOT_ALLOWED_DETAIL}, status=409)
             sentry_sdk.capture_exception(e)
             return Response(
                 {"detail": "Failed to start or continue chat session"},

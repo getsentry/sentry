@@ -128,7 +128,7 @@ function useTokenValidation(
     const style = tokenElementRef.current.style;
 
     style.animation = 'none';
-    void tokenElementRef.current.offsetTop;
+    tokenElementRef.current.getBoundingClientRect();
 
     window.requestAnimationFrame(
       () => (style.animation = `${shakeAnimation.name} 300ms`)

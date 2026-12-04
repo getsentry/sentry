@@ -23,3 +23,10 @@ export function getAnnotationCategoryColors(theme: Theme): AnnotationCategoryCol
     sdk_update: lime,
   };
 }
+
+export function getAnnotationIconColors(theme: Theme): AnnotationCategoryColors {
+  return {
+    ...getAnnotationCategoryColors(theme),
+    inbound_filter_change: theme.tokens.content.warning,
+  };
+}

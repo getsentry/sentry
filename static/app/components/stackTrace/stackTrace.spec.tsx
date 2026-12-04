@@ -265,7 +265,7 @@ describe('Core StackTrace', () => {
     expect(screen.getByText('dsn')).toBeInTheDocument();
   });
 
-  it('renders variable redaction metadata like legacy frame variables', async () => {
+  it('renders variable redaction metadata', async () => {
     const {event, stacktrace} = makeStackTraceData();
     const frame = stacktrace.frames[stacktrace.frames.length - 1]!;
     const organization = OrganizationFixture();
