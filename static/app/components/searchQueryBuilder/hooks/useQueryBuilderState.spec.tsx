@@ -626,7 +626,7 @@ describe('replacing tokens with text', () => {
       'browser.name:firefox (custom_tag_name:123)',
     ],
   ] as const)(
-    'removes the matching paren from %s when deleting %s #%i',
+    'removes the deleted paren and its match, if any, from %s when deleting %s #%i',
     (initialQuery, parenType, parenIndex, expectedQuery) => {
       const {parsedQuery, result} = setup(initialQuery);
       const paren = getParens(parsedQuery, parenType)[parenIndex]!;
@@ -641,7 +641,7 @@ describe('replacing tokens with text', () => {
     'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
     'browser.name:firefox ((custom_tag_name:123)) browser.name:chrome',
   ])(
-    'removes parens left unmatched or empty when deleting a selection that ends with parens from %s',
+    'removes the matching parens when deleting a selection that ends with parens from %s',
     initialQuery => {
       const {parsedQuery, result, token} = setup(initialQuery);
       const lastParen = getParens(parsedQuery, Token.R_PAREN).at(-1)!;
@@ -658,7 +658,7 @@ describe('replacing tokens with text', () => {
     }
   );
 
-  it('removes the matching paren when typing a space over a selected paren', () => {
+  it('removes the matching paren when typing over a selected paren', () => {
     const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
     const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
 
@@ -666,10 +666,10 @@ describe('replacing tokens with text', () => {
       result.current.dispatch({
         type: 'REPLACE_TOKENS_WITH_TEXT_ON_KEY_DOWN',
         tokens: [closingParen],
-        text: ' ',
+        text: 'a',
       })
     );
 
-    expect(result.current.state.query).toBe('browser.name:firefox custom_tag_name:123');
+    expect(result.current.state.query).toBe('browser.name:firefox custom_tag_name:123 a');
   });
 });

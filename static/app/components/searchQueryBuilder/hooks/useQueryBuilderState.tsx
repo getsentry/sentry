@@ -620,13 +620,16 @@ function updateFreeText(
   };
 }
 
+function isTokenInRange(token: TokenResult<Token>, start: number, end: number) {
+  return token.location.start.offset >= start && token.location.end.offset <= end;
+}
+
 function getParensMatchedAcrossRange(
   parsedQuery: ParseResult | null,
   start: number,
   end: number
 ): Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> {
-  const isInRange = (token: TokenResult<Token>) =>
-    token.location.start.offset >= start && token.location.end.offset <= end;
+  const isInRange = (token: TokenResult<Token>) => isTokenInRange(token, start, end);
   const openParens: Array<TokenResult<Token.L_PAREN>> = [];
   const partners: Array<TokenResult<Token.L_PAREN | Token.R_PAREN>> = [];
 
@@ -653,7 +656,7 @@ function sliceQueryWithout(
   const parts: string[] = [];
   let partStart = start;
   for (const token of tokens) {
-    if (token.location.start.offset >= start && token.location.end.offset <= end) {
+    if (isTokenInRange(token, start, end)) {
       parts.push(query.slice(partStart, token.location.start.offset));
       partStart = token.location.end.offset;
     }
@@ -681,14 +684,11 @@ function getQueryAroundTokens(
 
   const start = firstToken.location.start.offset;
   const end = lastToken.location.end.offset;
-  const isDeletion = text.trim() === '';
-  const partners = isDeletion
-    ? getParensMatchedAcrossRange(parseQuery(query), start, end)
-    : [];
+  const partners = getParensMatchedAcrossRange(parseQuery(query), start, end);
 
   let before = sliceQueryWithout(query, 0, start, partners);
   let after = sliceQueryWithout(query, end, query.length, partners);
-  if (isDeletion) {
+  if (text === '') {
     while (before.trimEnd().endsWith('(') && after.trimStart().startsWith(')')) {
       before = before.trimEnd().slice(0, -1);
       after = after.trimStart().slice(1);
