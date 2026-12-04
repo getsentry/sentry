@@ -42,17 +42,12 @@ const inviteSchema = z.object({
   email: z.string(),
   externalId: z.string(),
   role: z.string(),
-  selected: z.boolean(),
   teamSlugs: z.array(z.string()),
 });
 
 const schema = z.object({
-  invites: z
-    .array(inviteSchema)
-    .refine(
-      invites => invites.some(invite => invite.selected),
-      t('Select at least one member to invite')
-    ),
+  invites: z.array(inviteSchema),
+  selectedEmails: z.array(z.string()).min(1, t('Select at least one member to invite')),
 });
 
 type MissingMemberInvite = z.infer<typeof inviteSchema>;
@@ -175,8 +170,8 @@ export function InviteMissingMembersModal({
       role: organization.defaultRole,
       teamSlugs: [],
       externalId: member.externalId,
-      selected: true,
     })),
+    selectedEmails: (missingMembers || []).map(member => member.email),
   };
 
   const form = useScrapsForm({
@@ -184,7 +179,11 @@ export function InviteMissingMembersModal({
     defaultValues,
     validators: {onDynamic: schema},
     onSubmit: async ({value}) => {
-      await Promise.all(value.invites.filter(i => i.selected).map(sendMemberInvite));
+      await Promise.all(
+        value.invites
+          .filter(invite => value.selectedEmails.includes(invite.email))
+          .map(sendMemberInvite)
+      );
       setComplete(true);
 
       trackAnalytics(
@@ -196,13 +195,14 @@ export function InviteMissingMembersModal({
   });
 
   const memberInvites = useStore(form.store, state => state.values.invites);
+  const selectedEmails = useStore(form.store, state => state.values.selectedEmails);
   const sendingInvites = useStore(form.store, state => state.isSubmitting);
 
   if (memberInvites.length === 0 || !organization.access.includes('org:write')) {
     return null;
   }
 
-  const selectedCount = memberInvites.filter(i => i.selected).length;
+  const selectedCount = selectedEmails.length;
   const selectedAll = memberInvites.length === selectedCount;
 
   const inviteButtonLabel = () => {
@@ -224,7 +224,7 @@ export function InviteMissingMembersModal({
           <SimpleTable.Head sticky>
             <SimpleTable.HeaderRow>
               <SimpleTable.HeaderCell>
-                <form.AppField name="invites">
+                <form.AppField name="selectedEmails">
                   {field => (
                     <field.Base<HTMLInputElement>>
                       {baseProps => (
@@ -234,10 +234,7 @@ export function InviteMissingMembersModal({
                           checked={selectedAll}
                           onChange={() =>
                             field.handleChange(
-                              field.state.value.map(invite => ({
-                                ...invite,
-                                selected: !selectedAll,
-                              }))
+                              selectedAll ? [] : memberInvites.map(invite => invite.email)
                             )
                           }
                         />
@@ -268,20 +265,17 @@ export function InviteMissingMembersModal({
               return (
                 <SimpleTable.Row key={i}>
                   <SimpleTable.RowCell>
-                    <form.AppField name={`invites[${i}].selected`}>
-                      {field => (
-                        <field.Base<HTMLInputElement>>
-                          {baseProps => (
-                            <Checkbox
-                              {...baseProps}
-                              aria-label={t('Select %s', member.email)}
-                              checked={field.state.value}
-                              onChange={e => field.handleChange(e.target.checked)}
-                            />
-                          )}
-                        </field.Base>
-                      )}
-                    </form.AppField>
+                    <Checkbox
+                      aria-label={t('Select %s', member.email)}
+                      checked={selectedEmails.includes(member.email)}
+                      onChange={e =>
+                        form.setFieldValue('selectedEmails', emails =>
+                          e.target.checked
+                            ? [...emails, member.email]
+                            : emails.filter(email => email !== member.email)
+                        )
+                      }
+                    />
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell align="start" direction="column" justify="center">
                     <Flex align="center" gap="sm">
