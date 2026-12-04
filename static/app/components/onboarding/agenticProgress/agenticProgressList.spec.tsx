@@ -55,9 +55,14 @@ describe('AgenticProgressList', () => {
       />
     );
 
-    expect(screen.getByText('Connect agent')).toBeInTheDocument();
+    expect(screen.getByText('Connected agent')).toBeInTheDocument();
     expect(screen.getByText('Confirm test error')).toBeInTheDocument();
-    expect(screen.getByText('Analyzing your application')).toBeInTheDocument();
+    expect(screen.getByText('Analyzed application')).toBeInTheDocument();
+    expect(screen.getByText('Create project')).toBeInTheDocument();
+    expect(screen.getByText('Instrument app')).toBeInTheDocument();
+    expect(screen.getByText('Plan test error')).toBeInTheDocument();
+    expect(screen.getByText('Sending test error')).toBeInTheDocument();
+    expect(screen.getByText('Preparing for production')).toBeInTheDocument();
     expect(screen.getByText('Detected a Next.js application.')).toBeInTheDocument();
     expect(screen.getAllByText('Done')).toHaveLength(2);
     expect(screen.getByText('Skipped')).toBeInTheDocument();
@@ -77,10 +82,45 @@ describe('AgenticProgressList', () => {
       />
     );
 
-    expect(screen.getByText('Plan test error')).toBeInTheDocument();
+    expect(screen.getByText('Planning test error')).toBeInTheDocument();
     expect(screen.getByText('Check your agent')).toBeInTheDocument();
     expect(screen.queryByText('Awaiting Input')).not.toBeInTheDocument();
   });
+
+  it.each([
+    {status: null, label: 'Instrument app'},
+    {status: 'active', label: 'Instrumenting app'},
+    {status: 'waiting', label: 'Instrumenting app'},
+    {status: 'completed', label: 'Instrumented app'},
+    {status: 'skipped', label: 'Instrument app'},
+    {status: 'bypassed', label: 'Instrument app'},
+    {status: 'failed', label: 'Instrument app'},
+  ] as const)('labels a $status step as "$label"', ({status, label}) => {
+    render(
+      <AgenticProgressList
+        stages={[{stage: 'instrument_app', status, eventNote: null, extra: null}]}
+      />
+    );
+
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it.each([
+    {status: null, label: 'Create project'},
+    {status: 'active', label: 'Creating project'},
+    {status: 'completed', label: 'Created project'},
+  ] as const)(
+    'labels a $status project step as "$label" before projects are known',
+    ({status, label}) => {
+      render(
+        <AgenticProgressList
+          stages={[{stage: 'create_project', status, eventNote: null, extra: null}]}
+        />
+      );
+
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+  );
 
   it('renders send and confirmation progress as separate rows', () => {
     render(
@@ -102,8 +142,8 @@ describe('AgenticProgressList', () => {
       />
     );
 
-    expect(screen.getByText('Send test error')).toBeInTheDocument();
-    expect(screen.getByText('Confirm test error')).toBeInTheDocument();
+    expect(screen.getByText('Sent test error')).toBeInTheDocument();
+    expect(screen.getByText('Confirming test error')).toBeInTheDocument();
     expect(screen.getByText('In progress')).toBeInTheDocument();
     expect(
       screen.getByText('Waiting for Sentry to process the event.')
@@ -124,7 +164,33 @@ describe('AgenticProgressList', () => {
     expect(screen.getByText('Created 2 projects')).toBeInTheDocument();
   });
 
-  it('composes created projects from the run', async () => {
+  it('names the project it created', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/projects/',
+      body: [ProjectFixture({slug: 'react-frontend', platform: 'javascript-react'})],
+    });
+
+    render(
+      <AgenticProgress
+        run={AgenticProgressRunFixture({
+          stages: [
+            {
+              stage: 'create_project',
+              status: 'completed',
+              eventNote: null,
+              extra: {projectSlugs: ['react-frontend']},
+            },
+          ],
+        })}
+      />
+    );
+
+    expect(screen.getByText('Created project')).toBeInTheDocument();
+    expect(await screen.findByText('react-frontend')).toBeInTheDocument();
+    expect(screen.queryByText(/Created 1 project/)).not.toBeInTheDocument();
+  });
+
+  it('names every project it created', async () => {
     const projectsRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/projects/',
       body: [
@@ -149,6 +215,8 @@ describe('AgenticProgressList', () => {
     );
 
     expect(screen.getByText('Created 2 projects')).toBeInTheDocument();
+    expect(await screen.findByText('react-frontend')).toBeInTheDocument();
+    expect(screen.getByText('python-backend')).toBeInTheDocument();
     expect(screen.getByText(/Last update/)).toBeInTheDocument();
     await waitFor(() => expect(projectsRequest).toHaveBeenCalled());
   });
