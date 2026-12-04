@@ -5,6 +5,7 @@ from typing import Any, cast
 import sentry_sdk
 from django.http import HttpResponseRedirect, StreamingHttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -68,7 +69,7 @@ DOWNLOAD_PARAM = OpenApiParameter(
 class EventAttachmentDetailsPermission(ProjectPermission):
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "attachment:read"],
-        "DELETE": ["project:admin"],
+        "DELETE": ["project:admin", "attachment:write"],
     }
 
     def has_object_permission(
@@ -82,6 +83,10 @@ class EventAttachmentDetailsPermission(ProjectPermission):
 
         if not result:
             return result
+
+        # The attachments role gates reading attachments. Deleting is gated by scope alone.
+        if request.method not in SAFE_METHODS:
+            return True
 
         if is_system_auth(request.auth) or superuser_has_permission(request):
             return True

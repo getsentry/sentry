@@ -301,6 +301,32 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         assert response.status_code == 403, response.content
 
     @with_feature("organizations:event-attachments")
+    def test_member_cannot_delete(self) -> None:
+        self.assert_member_cannot_access(self.path, method="DELETE")
+
+    @with_feature("organizations:event-attachments")
+    def test_manager_can_delete_for_owner_role(self) -> None:
+        # The attachments role only gates reading attachments.
+        self.organization.update_option("sentry:attachments_role", "owner")
+        self.assert_manager_can_access(self.path, method="DELETE")
+
+    @with_feature("organizations:event-attachments")
+    def test_attachment_write_token_can_delete(self) -> None:
+        user = self.create_user()
+        self.create_member(user=user, organization=self.organization, role="manager")
+        token = self.create_user_auth_token(user=user, scope_list=["attachment:write"]).token
+        response = self.client.delete(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 204, response.content
+
+    @with_feature("organizations:event-attachments")
+    def test_attachment_read_token_cannot_delete(self) -> None:
+        user = self.create_user()
+        self.create_member(user=user, organization=self.organization, role="manager")
+        token = self.create_user_auth_token(user=user, scope_list=["attachment:read"]).token
+        response = self.client.delete(self.path, HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert response.status_code == 403, response.content
+
+    @with_feature("organizations:event-attachments")
     def test_random_user_cannot_access(self) -> None:
         self.organization.update_option("sentry:attachments_role", "owner")
         user = self.create_user()
