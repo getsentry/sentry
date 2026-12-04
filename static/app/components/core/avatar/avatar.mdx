@@ -246,7 +246,7 @@ export const VIEWING_NOW = new Set(['1']);
 
 Pass `getAvatarVariant` when some users matter more than others right now, such as who is viewing beside who viewed earlier. It's called with each visible user, the same object you passed in `users` and typed as it, and returns `'default'` or `'muted'`. `renderTooltip` receives the same object. A muted avatar fades its image or initials on a solid backing, so overlapping avatars never show through, and returns to full opacity on hover. Teams always use the default look.
 
-Fading alone says nothing to a screen reader, or to anyone who can't see the difference. Pair muting with text that explains it, as `EntityHeader`'s `people` slot does with `getUserDescription`.
+Fading alone says nothing to a screen reader, or to anyone who can't see the difference. Pair muting with text that explains it, as `EntityHeader`'s `people` slot does with `getUserStatus`.
 
 <Storybook.Demo>
   <AvatarList

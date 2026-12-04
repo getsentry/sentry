@@ -11,6 +11,10 @@ import {Placeholder} from 'sentry/components/placeholder';
 import type {AvatarUser} from 'sentry/types/user';
 import {userDisplayName} from 'sentry/utils/formatters';
 
+type UserStatus =
+  | {description?: string; variant?: 'default'}
+  | {description: string; variant: 'muted'};
+
 export interface EntityHeaderPeopleProps {
   /**
    * How these people relate to the entity, e.g. "Viewed by" or "Participants".
@@ -24,18 +28,14 @@ export interface EntityHeaderPeopleProps {
    */
   users: AvatarUser[];
   /**
-   * Text a screen reader hears after a person's name, e.g. "viewing now". This
-   * is what gives `getUserVariant` meaning to anyone who can't see the fade.
-   */
-  getUserDescription?: (user: AvatarUser) => string | undefined;
-  /**
-   * Fades people who matter less right now, such as earlier viewers beside
-   * the ones viewing now. Pair it with `getUserDescription`, so the
-   * difference is read out rather than shown only.
+   * How each person stands right now, such as viewing now or viewed earlier.
+   * A screen reader hears `description` after their name: "Alice Chen
+   * (viewing now)". `variant: 'muted'` fades their avatar, and needs a
+   * description, so the difference is never shown only as a fade.
    *
-   * @default every person is 'default'
+   * @default every person is 'default', with no description
    */
-  getUserVariant?: (user: AvatarUser) => AvatarVariant;
+  getUserStatus?: (user: AvatarUser) => UserStatus | undefined;
   /**
    * Independent of the header's `isLoading`: these usually load on their own
    * schedule, separate from the entity.
@@ -65,8 +65,7 @@ export interface EntityHeaderPeopleProps {
 }
 
 export function EntityHeaderPeople({
-  getUserDescription,
-  getUserVariant,
+  getUserStatus,
   isLoading,
   label,
   maxVisibleAvatars = 5,
@@ -91,7 +90,7 @@ export function EntityHeaderPeople({
   // screen reader announcing a `group` role.
   const names = users.map(user => {
     const name = userDisplayName(user, false);
-    const description = getUserDescription?.(user);
+    const description = getUserStatus?.(user)?.description;
     return description ? `${name} (${description})` : name;
   });
   if (total !== undefined && total > users.length) {
@@ -115,7 +114,11 @@ export function EntityHeaderPeople({
               avatarSize={24}
               maxVisibleAvatars={maxVisibleAvatars}
               totalUsers={total}
-              getAvatarVariant={getUserVariant}
+              getAvatarVariant={
+                getUserStatus
+                  ? (user): AvatarVariant => getUserStatus(user)?.variant ?? 'default'
+                  : undefined
+              }
               renderTooltip={user => (
                 <Fragment>
                   <Tooltip.Header>{label}</Tooltip.Header>

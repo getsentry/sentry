@@ -18,6 +18,7 @@ import {DateTimeProvider} from '@sentry/scraps/dateTime';
 import type {
   EntityHeaderMetadataItemProps,
   EntityHeaderMetadataListEntry,
+  EntityHeaderPeopleProps,
   EntityHeaderProps,
   EntityHeaderStatProps,
 } from '@sentry/scraps/entityHeader';
@@ -1030,8 +1031,10 @@ describe('EntityHeader', () => {
               UserFixture({id: '2', name: 'Bob'}),
             ],
             label: 'Viewed by',
-            getUserDescription: user =>
-              user.id === '1' ? 'viewing now' : 'viewed 2 hours ago',
+            getUserStatus: user =>
+              user.id === '1'
+                ? {description: 'viewing now'}
+                : {variant: 'muted', description: 'viewed 2 hours ago'},
           }}
         />
       );
@@ -1106,22 +1109,25 @@ describe('EntityHeader', () => {
       expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+8');
     });
 
-    it('asks for the variant of each person it draws', () => {
+    it('asks for the status of each person it names and draws', () => {
       const users = [
         UserFixture({id: '1', name: 'Alice'}),
         UserFixture({id: '2', name: 'Bob'}),
       ];
-      const getUserVariant = jest.fn(() => 'muted' as const);
+      const getUserStatus = jest.fn(() => ({
+        variant: 'muted' as const,
+        description: 'viewed earlier',
+      }));
 
       render(
         <EntityHeader
           title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by', getUserVariant}}
+          people={{users, label: 'Viewed by', getUserStatus}}
         />
       );
 
-      expect(getUserVariant).toHaveBeenCalledWith(users[0]);
-      expect(getUserVariant).toHaveBeenCalledWith(users[1]);
+      expect(getUserStatus).toHaveBeenCalledWith(users[0]);
+      expect(getUserStatus).toHaveBeenCalledWith(users[1]);
     });
 
     it('hands the callbacks the very user objects it was given', () => {
@@ -1129,7 +1135,9 @@ describe('EntityHeader', () => {
         UserFixture({id: '1', name: 'Alice'}),
         UserFixture({id: '2', name: 'Bob'}),
       ];
-      const getUserVariant = jest.fn((_user: AvatarUser) => 'default' as const);
+      const getUserStatus = jest.fn((_user: AvatarUser) => ({
+        description: 'viewing now',
+      }));
       const renderTooltip = jest.fn((_user: AvatarUser) => (
         <Tooltip.Row>Row</Tooltip.Row>
       ));
@@ -1137,16 +1145,30 @@ describe('EntityHeader', () => {
       render(
         <EntityHeader
           title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by', getUserVariant, renderTooltip}}
+          people={{users, label: 'Viewed by', getUserStatus, renderTooltip}}
         />
       );
 
-      for (const mock of [getUserVariant, renderTooltip]) {
+      for (const mock of [getUserStatus, renderTooltip]) {
         const received = mock.mock.calls.map(([user]) => user);
-        expect(received).toHaveLength(2);
-        expect(received.find(user => user.id === '1')).toBe(users[0]);
-        expect(received.find(user => user.id === '2')).toBe(users[1]);
+        expect(new Set(received.map(user => user.id))).toEqual(new Set(['1', '2']));
+        for (const user of received) {
+          expect(user).toBe(user.id === '1' ? users[0] : users[1]);
+        }
       }
+    });
+
+    // Type-only: typecheck is the assertion.
+    it('needs a description before a person can be muted', () => {
+      type Status = NonNullable<
+        ReturnType<NonNullable<EntityHeaderPeopleProps['getUserStatus']>>
+      >;
+      expectTypeOf<{description: string; variant: 'muted'}>().toExtend<Status>();
+      expectTypeOf<{description: string}>().toExtend<Status>();
+      expectTypeOf<{variant: 'default'}>().toExtend<Status>();
+      // A fade alone says nothing to a screen reader.
+      // @ts-expect-error a muted person needs a description
+      expectTypeOf<{variant: 'muted'}>().toExtend<Status>();
     });
 
     it('keeps the label header above a custom tooltip', async () => {
