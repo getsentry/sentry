@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sentry_sdk
+from django.core.cache import cache
 from slack_sdk.models.metadata import EntityMetadata, EntityStringField, IncidentEntityFields
 
 from sentry.charts import backend as charts
@@ -44,6 +45,8 @@ RUN_STATUSES = {
 }
 # Wide and short, so the chart doesn't take over the card.
 CHART_SIZE: ChartSize = {"width": 600, "height": 130}
+OPEN_CHART_TTL = 60 * 5
+CLOSED_CHART_TTL = 60 * 60 * 24
 
 
 def get_notebook(*, organization: Organization, notebook_id: str) -> Notebook | None:
@@ -99,15 +102,24 @@ def get_breached_metric_chart(notebook: Notebook) -> str | None:
         ref = notebook.source.get("ref") or {}
         monitor = (notebook.source.get("snapshot") or {}).get("monitor") or {}
         organization = notebook.organization
-        detector = Detector.objects.get_or_none(
-            id=monitor.get("id"), project__organization_id=organization.id
-        )
         open_period = GroupOpenPeriod.objects.get_or_none(
             id=ref.get("openPeriodId"),
             group_id=ref.get("groupId"),
             group__project__organization_id=organization.id,
         )
-        if detector is None or open_period is None:
+        if open_period is None:
+            return None
+        # Renders run inside Slack's webhook timeout, so repeat shares and retries reuse the chart.
+        # A closed period's chart won't change; an open one's is refreshed after a short TTL.
+        ended = open_period.date_ended.timestamp() if open_period.date_ended else "open"
+        cache_key = f"slack-work-object:investigation-chart:{notebook.id}:{open_period.id}:{ended}"
+        chart_url = cache.get(cache_key)
+        if chart_url is not None:
+            return chart_url
+        detector = Detector.objects.get_or_none(
+            id=monitor.get("id"), project__organization_id=organization.id
+        )
+        if detector is None:
             return None
         # A metric detector has a single snuba query subscription.
         subscription = QuerySubscription.objects.select_related("snuba_query").get_or_none(
@@ -121,7 +133,7 @@ def get_breached_metric_chart(notebook: Notebook) -> str | None:
         )
         if subscription is None or subscription.snuba_query is None:
             return None
-        return build_metric_alert_chart(
+        chart_url = build_metric_alert_chart(
             organization=organization,
             snuba_query=subscription.snuba_query,
             # The chart only reads the detector from this, to find its open periods.
@@ -144,6 +156,12 @@ def get_breached_metric_chart(notebook: Notebook) -> str | None:
             detector_serialized_response=get_detector_serializer(detector),
             size=CHART_SIZE,
         )
+        cache.set(
+            cache_key,
+            chart_url,
+            timeout=CLOSED_CHART_TTL if open_period.date_ended else OPEN_CHART_TTL,
+        )
+        return chart_url
     except Exception as e:
         # A missing chart shouldn't stop the rest of the Work Object from rendering.
         sentry_sdk.capture_exception(e)

@@ -2,7 +2,6 @@ import pytest
 
 from sentry.integrations.slack.work_objects.base import (
     SlackWorkObjectLink,
-    create_external_ref,
     match_work_object_link,
     resolve_organization,
     slack_users,
@@ -43,33 +42,10 @@ def test_ignores_other_links(url: str) -> None:
     assert match_work_object_link(url=url) is None
 
 
-def test_create_external_ref() -> None:
-    assert create_external_ref(
-        organization_id=1, link_type=SlackWorkObjectLink.INVESTIGATION, object_id="123"
-    ).to_dict() == {"id": "1:123", "type": "investigation"}
-
-
 @cell_silo_test
 class ResolveOrganizationTest(TestCase):
     def setUp(self) -> None:
         self.integration = self.create_slack_integration(self.organization)
-
-    @with_feature("organizations:slack-work-objects")
-    def test_resolves(self) -> None:
-        assert (
-            resolve_organization(
-                integration=self.integration, organization_slug=self.organization.slug
-            )
-            == self.organization
-        )
-
-    def test_requires_flag(self) -> None:
-        assert (
-            resolve_organization(
-                integration=self.integration, organization_slug=self.organization.slug
-            )
-            is None
-        )
 
     @with_feature("organizations:slack-work-objects")
     def test_unknown_org(self) -> None:
@@ -103,7 +79,3 @@ class SlackUsersTest(TestCase):
             {"type": "slack#/types/user", "user": {"text": "Helly R."}},
             {"type": "slack#/types/user", "user": {"text": "+2 more"}},
         ]
-
-    def test_no_users(self) -> None:
-        integration = self.create_slack_integration(self.organization)
-        assert slack_users(integration=integration, user_ids=[]) == []

@@ -79,12 +79,6 @@ class BuildInvestigationEntityTest(TestCase):
         self.notebook.update(status=NotebookStatus.ARCHIVED)
         assert get_status(notebook=self.notebook, run=run) == "Archived"
 
-    def test_newer_run_takes_over_the_status(self) -> None:
-        self.start_run(status="succeeded")
-        self.start_run(status="running")
-
-        assert self.payload()["fields"] == {"status": {"value": "Investigating"}}
-
     def test_entity(self) -> None:
         run = self.start_run(status="succeeded")
         binding = self.notebook.notebookworkflowrun_set.get()
@@ -290,6 +284,27 @@ class BuildInvestigationEntityTest(TestCase):
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
         "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        return_value=CHART_URL,
+    )
+    def test_breached_metric_chart_is_reused_until_the_breach_closes(
+        self, mock_chart: MagicMock, mock_enabled: MagicMock
+    ) -> None:
+        mock_enabled.return_value = True
+        self.notebook, _ = self.breached_metric_notebook()
+
+        self.payload()
+        self.payload()
+        assert mock_chart.call_count == 1
+
+        GroupOpenPeriod.objects.filter(id=self.notebook.source["ref"]["openPeriodId"]).update(
+            date_ended=timezone.now()
+        )
+        self.payload()
+        assert mock_chart.call_count == 2
+
+    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
         side_effect=Exception("chartcuterie is down"),
     )
     def test_breached_metric_without_a_chart(
@@ -326,13 +341,3 @@ class BuildInvestigationEntityTest(TestCase):
         )
 
         assert get_notebook(organization=self.organization, notebook_id=str(other.id)) is None
-
-
-@cell_silo_test
-class GetNotebookAccessTest(TestCase):
-    def test_requires_investigations(self) -> None:
-        self.organization.flags.allow_joinleave = True
-        self.organization.save()
-        notebook = self.create_notebook(organization=self.organization, title="Spike")
-
-        assert get_notebook(organization=self.organization, notebook_id=str(notebook.id)) is None

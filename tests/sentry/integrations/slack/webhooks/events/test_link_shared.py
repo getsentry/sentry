@@ -224,6 +224,34 @@ class WorkObjectLinkSharedEventTest(BaseEventTest):
             entity["app_unfurl_url"] for entity in kwargs["metadata"].to_dict()["entities"]
         ] == [self.investigation_url]
 
+    @with_feature(["organizations:slack-work-objects", "organizations:investigations"])
+    def test_rejected_work_object_keeps_issue_unfurls(self, mock_unfurl: MagicMock) -> None:
+        group = self.create_group(project=self.project)
+        issue_url = f"http://testserver/organizations/{self.organization.slug}/issues/{group.id}/"
+        ok = mock_unfurl.return_value
+        mock_unfurl.side_effect = [
+            TypedSlackApiError(
+                message="beep boop",
+                response=SlackResponse(
+                    client=None,
+                    http_verb="POST",
+                    api_url="https://slack.com/api/chat.unfurl",
+                    req_args={},
+                    data={"ok": False, "error": "invalid_metadata"},
+                    headers={},
+                    status_code=200,
+                ),
+            ),
+            ok,
+        ]
+
+        self.share(self.investigation_url, issue_url)
+
+        assert mock_unfurl.call_count == 2
+        retry = mock_unfurl.call_args.kwargs
+        assert list(retry["unfurls"]) == [issue_url]
+        assert "metadata" not in retry
+
     @with_feature("organizations:investigations")
     def test_investigation_link_without_flag(self, mock_unfurl: MagicMock) -> None:
         self.share(self.investigation_url)

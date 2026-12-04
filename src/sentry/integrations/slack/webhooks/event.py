@@ -371,26 +371,44 @@ class SlackEventEndpoint(SlackDMEndpoint):
         if not results and not entities:
             return False
 
+        client = SlackSdkClient(integration_id=slack_request.integration.id)
+        if entities:
+            with MessagingInteractionEvent(
+                interaction_type=MessagingInteractionType.UNFURL_WORK_OBJECTS,
+                spec=SlackMessagingSpec(),
+            ).capture() as lifecycle:
+                try:
+                    client.chat_unfurl(
+                        channel=data["channel"],
+                        ts=data["message_ts"],
+                        unfurls=results or None,
+                        metadata=EventAndEntityMetadata(entities=list(entities)),
+                    )
+                    return True
+                except SlackApiError as e:
+                    lifecycle.add_extras(logger_params)
+                    if options.get("slack.log-unfurl-payload", False):
+                        lifecycle.add_extras(
+                            {
+                                "unfurls": results,
+                                "entities": [entity.to_dict() for entity in entities],
+                            }
+                        )
+                    lifecycle.record_failure(e)
+            if not results:
+                return False
+
+        # TODO(Leander): Until we replace unfurls entirlely, fall back after a failed Work Object attempt
         with MessagingInteractionEvent(
             interaction_type=MessagingInteractionType.UNFURL_LINK,
             spec=SlackMessagingSpec(),
         ).capture() as lifecycle:
-            client = SlackSdkClient(integration_id=slack_request.integration.id)
-            unfurls = results or None
-            metadata = EventAndEntityMetadata(entities=list(entities)) if entities else None
             try:
-                client.chat_unfurl(
-                    channel=data["channel"],
-                    ts=data["message_ts"],
-                    unfurls=unfurls,
-                    metadata=metadata,
-                )
+                client.chat_unfurl(channel=data["channel"], ts=data["message_ts"], unfurls=results)
             except SlackApiError as e:
                 lifecycle.add_extras(logger_params)
                 if options.get("slack.log-unfurl-payload", False):
-                    lifecycle.add_extras(
-                        {"unfurls": unfurls, "entities": [entity.to_dict() for entity in entities]}
-                    )
+                    lifecycle.add_extra("unfurls", results)
                 lifecycle.record_failure(e)
                 return False
 
