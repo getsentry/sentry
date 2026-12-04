@@ -138,7 +138,13 @@ function IntegrationAction({
 }) {
   const {startFlow} = useAddIntegration();
 
-  if (provider.key === 'linear' || provider.key === 'supabase') {
+  const reconnectLabel = {
+    linear: t('Reconnect Linear'),
+    planetscale: t('Reconnect PlanetScale'),
+    supabase: t('Reconnect Supabase'),
+  }[provider.key];
+
+  if (reconnectLabel) {
     return (
       <Button
         onClick={() =>
@@ -157,7 +163,7 @@ function IntegrationAction({
         disabled={!canManageIntegrations(organization)}
         size="sm"
       >
-        {provider.key === 'linear' ? t('Reconnect Linear') : t('Reconnect Supabase')}
+        {reconnectLabel}
       </Button>
     );
   }
