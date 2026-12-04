@@ -560,6 +560,34 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
             )
         ]
 
+    def test_anomaly_detection_condition_requires_dynamic_detection_type(self) -> None:
+        data = {
+            **self.valid_anomaly_detection_data,
+            "config": {"detectionType": AlertRuleDetectionType.STATIC.value},
+        }
+        validator = MetricIssueDetectorValidator(data=data, context=self.context)
+        assert not validator.is_valid()
+        assert validator.errors.get("nonFieldErrors") == [
+            ErrorDetail(
+                string="Anomaly detection conditions require `detectionType` 'dynamic', not 'static'.",
+                code="invalid",
+            )
+        ]
+
+    def test_dynamic_detection_type_requires_anomaly_detection_condition(self) -> None:
+        data = {
+            **self.valid_data,
+            "config": {"detectionType": AlertRuleDetectionType.DYNAMIC.value},
+        }
+        validator = MetricIssueDetectorValidator(data=data, context=self.context)
+        assert not validator.is_valid()
+        assert validator.errors.get("nonFieldErrors") == [
+            ErrorDetail(
+                string="Detectors with `detectionType` 'dynamic' require an anomaly detection condition.",
+                code="invalid",
+            )
+        ]
+
     def test_too_many_conditions(self) -> None:
         data = {
             **self.valid_data,
@@ -738,12 +766,12 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
         )
 
         valid_configs = [
-            {"detectionType": static_type},
-            {"detectionType": anomaly_detection_type},
-            {"detectionType": percent_type, "comparisonDelta": 3600},
+            (self.valid_data, {"detectionType": static_type}),
+            (self.valid_anomaly_detection_data, {"detectionType": anomaly_detection_type}),
+            (self.valid_data, {"detectionType": percent_type, "comparisonDelta": 3600}),
         ]
-        for config in valid_configs:
-            data = {**self.valid_data, "config": config}
+        for base_data, config in valid_configs:
+            data = {**base_data, "config": config}
             validator = MetricIssueDetectorValidator(data=data, context=self.context)
             assert validator.is_valid(), (config, validator.errors)
 
@@ -1081,6 +1109,93 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         assert update_validator.is_valid(), update_validator.errors
         updated_detector = update_validator.save()
         assert updated_detector.name == new_name
+
+    @mock.patch(
+        "sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request",
+        return_value=HTTPResponse(b'{"success":true}', status=200),
+    )
+    def test_update_detection_type_to_static_keeps_stored_anomaly_condition(
+        self, mock_seer_store_request: mock.MagicMock
+    ) -> None:
+        detector = self.create_dynamic_detector()
+
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector,
+            data={"config": {"detectionType": AlertRuleDetectionType.STATIC.value}},
+            context=self.context,
+            partial=True,
+        )
+        assert not update_validator.is_valid()
+        assert update_validator.errors.get("nonFieldErrors") == [
+            ErrorDetail(
+                string="Anomaly detection conditions require `detectionType` 'dynamic', not 'static'.",
+                code="invalid",
+            )
+        ]
+
+    def test_update_detection_type_to_dynamic_keeps_stored_static_conditions(self) -> None:
+        detector = self.create_static_detector()
+
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector,
+            data={"config": {"detectionType": AlertRuleDetectionType.DYNAMIC.value}},
+            context=self.context,
+            partial=True,
+        )
+        assert not update_validator.is_valid()
+        assert update_validator.errors.get("nonFieldErrors") == [
+            ErrorDetail(
+                string="Detectors with `detectionType` 'dynamic' require an anomaly detection condition.",
+                code="invalid",
+            )
+        ]
+
+    def test_update_anomaly_condition_keeps_stored_static_detection_type(self) -> None:
+        detector = self.create_static_detector()
+
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector,
+            data={"conditionGroup": self.valid_anomaly_detection_data["conditionGroup"]},
+            context=self.context,
+            partial=True,
+        )
+        assert not update_validator.is_valid()
+        assert update_validator.errors.get("nonFieldErrors") == [
+            ErrorDetail(
+                string="Anomaly detection conditions require `detectionType` 'dynamic', not 'static'.",
+                code="invalid",
+            )
+        ]
+
+    @mock.patch(
+        "sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request",
+        return_value=HTTPResponse(b'{"success":true}', status=200),
+    )
+    def test_update_detector_with_mismatched_detection_type(
+        self, mock_seer_store_request: mock.MagicMock
+    ) -> None:
+        detector = self.create_dynamic_detector()
+        detector.update(config={"detection_type": AlertRuleDetectionType.STATIC.value})
+        mock_seer_store_request.reset_mock()
+
+        rename = MetricIssueDetectorValidator(
+            instance=detector, data={"name": "Renamed"}, context=self.context, partial=True
+        )
+        assert rename.is_valid(), rename.errors
+        assert rename.save().name == "Renamed"
+
+        repair = MetricIssueDetectorValidator(
+            instance=detector,
+            data={"config": {"detectionType": AlertRuleDetectionType.DYNAMIC.value}},
+            context=self.context,
+            partial=True,
+        )
+        assert repair.is_valid(), repair.errors
+        repair.save()
+
+        assert mock_seer_store_request.call_count == 1
+        detector.refresh_from_db()
+        assert detector.config == {"detection_type": AlertRuleDetectionType.DYNAMIC.value}
 
     def test_update_enabled_ignores_subscription_outside_detector_project(self) -> None:
         detector = self.create_static_detector()
