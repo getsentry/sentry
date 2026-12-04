@@ -1,3 +1,8 @@
+/**
+ * SearchQueryBuilder tests for editing a query by typing: creating new tokens,
+ * keyboard navigation and deletion, and editing token values.
+ */
+
 import {
   act,
   render,

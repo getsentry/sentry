@@ -1,3 +1,10 @@
+/**
+ * SearchQueryBuilder tests for optional props that change behavior, such as
+ * the disallow* flags, invalid filter keys and messages, autofocus, explicitly
+ * typed tags, suggestions, case sensitivity, replaceRawSearchKeys, Ask Seer,
+ * field definitions, and async filter keys.
+ */
+
 import {Fragment} from 'react';
 import {mutationOptions} from '@tanstack/react-query';
 

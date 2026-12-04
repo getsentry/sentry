@@ -1,3 +1,10 @@
+/**
+ * SearchQueryBuilder tests for how each filter type and operator is parsed,
+ * displayed, and edited: is, has, string, numeric, duration, size, percentage,
+ * currency, date, device, and aggregate filters, plus wildcard and regex
+ * operators and regex validation.
+ */
+
 import {type ComponentProps} from 'react';
 
 import {

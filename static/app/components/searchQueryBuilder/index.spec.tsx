@@ -1,3 +1,13 @@
+/**
+ * SearchQueryBuilder tests for the component shell: rendering, portals,
+ * callbacks, the actions menu, the disabled and plain text modes, the filter
+ * key menu, mouse interactions, and filter key suggestions.
+ *
+ * Tests for typing and keyboard editing are in index.editing.spec.tsx, tests
+ * for individual filter types and operators are in index.filterTypes.spec.tsx,
+ * and tests for optional props are in index.props.spec.tsx.
+ */
+
 import {Fragment, useState} from 'react';
 
 import {

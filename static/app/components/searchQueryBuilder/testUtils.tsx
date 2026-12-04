@@ -1,3 +1,7 @@
+/**
+ * Setup and helpers shared by the SearchQueryBuilder spec files (index*.spec.tsx).
+ */
+
 import type {ComponentProps} from 'react';
 import {destroyAnnouncer} from '@react-aria/live-announcer';
 import {OrganizationFixture} from 'sentry-fixture/organization';
