@@ -12,7 +12,7 @@ from sentry.incidents.typings.metric_detector import (
     OpenPeriodContext,
 )
 from sentry.integrations.metric_alerts import build_workflow_link, incident_attachment_info
-from sentry.investigations.services import agentic_breached_metric_source_key
+from sentry.investigations.services.orchestration import metric_workflow_source_key
 from sentry.models.activity import Activity
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
@@ -188,7 +188,7 @@ def _get_metric_alert_investigation_url(
                 Notebook.objects.using(database)
                 .filter(
                     organization=organization,
-                    source_key=agentic_breached_metric_source_key(
+                    source_key=metric_workflow_source_key(
                         {"ref": {"groupId": group_id, "openPeriodId": open_period_id}}
                     ),
                     status=NotebookStatus.ACTIVE,

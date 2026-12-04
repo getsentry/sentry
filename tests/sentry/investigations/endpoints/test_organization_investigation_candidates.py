@@ -236,7 +236,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             return Response(status=502)
 
         with mock.patch(
-            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request",
+            "sentry.investigations.services.workflow_launch.forward_workflow_request",
             side_effect=accept,
         ) as start:
             beta = self.client.post(url, payload, format="json")
@@ -322,7 +322,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
             assert not NotebookWorkflowRun.objects.get(run_id=run.uuid).preserve_title
             assert notebook.source["snapshot"]["groupTitle"] == group.title
         with mock.patch(
-            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request"
+            "sentry.investigations.services.workflow_launch.forward_workflow_request"
         ) as start:
             response = self.client.post(
                 self.start_url + "?version=2", {"source": source}, format="json"
@@ -342,7 +342,7 @@ class OrganizationInvestigationCandidatesTest(APITestCase):
         }
         url = self.start_url + "?version=2"
         with mock.patch(
-            "sentry.investigations.endpoints.organization_investigation_start.forward_workflow_request",
+            "sentry.investigations.services.workflow_launch.forward_workflow_request",
             side_effect=[
                 Response(status=502),
                 Response({"detail": "Notebook access disabled."}, status=403),

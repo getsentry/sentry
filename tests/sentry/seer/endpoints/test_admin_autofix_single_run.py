@@ -295,7 +295,7 @@ class SeerAdminMetricBreachesTest(BaseMetricIssueTest, APITestCase):
         with (
             self.tasks(),
             patch(
-                "sentry.seer.workflows.breached_metrics.create_agentic_breached_metric_investigation",
+                "sentry.seer.workflows.breached_metrics.start_metric_workflow",
                 return_value=(notebook, True),
             ) as investigate,
         ):

@@ -418,6 +418,66 @@ def _mark_command_dispatch_acknowledged(
 
 
 @instrumented_task(
+    name="sentry.tasks.seer.investigation.dispatch_metric_workflow",
+    namespace=seer_tasks,
+    retry=Retry(times=ORCHESTRATION_DISPATCH_RETRIES, delay=2, on=(SeerApiError,)),
+)
+def dispatch_metric_workflow(notebook_id: int, attempt_id: str) -> None:
+    from sentry.investigations.services.actor_access import actor_can_investigate
+    from sentry.investigations.services.orchestration import breached_metric_orchestration_source
+    from sentry.investigations.services.orchestration_events import schedule_investigation_updates
+    from sentry.investigations.services.workflow_launch import (
+        launch_rejection,
+        record_launch_response,
+        submit_workflow_launch,
+    )
+
+    notebook = (
+        Notebook.objects.select_related("organization")
+        .filter(pk=notebook_id, status="active")
+        .get_or_none()
+    )
+    if (
+        notebook is None
+        or not (attempt := notebook.workflow_launch)
+        or attempt["attempt"] != attempt_id
+        or attempt["status"] != "starting"
+    ):
+        return
+    actor = notebook.creator_actor
+    error: str | None
+    if actor is None or not actor_can_investigate(
+        organization=notebook.organization,
+        actor=actor,
+        project_ids=notebook.projects.values_list("id", flat=True),
+    ):
+        error = "The investigation owner no longer has access."
+    else:
+        with viewer_context_scope(
+            ViewerContext(
+                organization_id=notebook.organization_id,
+                actor=Actor(type=actor.type, actor_id=actor.id),
+            )
+        ):
+            response = submit_workflow_launch(
+                notebook, attempt, breached_metric_orchestration_source(notebook.source)
+            )
+        error = launch_rejection(response)
+        if error is None:
+            if not Notebook.objects.filter(pk=notebook.id, workflow_launch=attempt).exists():
+                return
+            # Seer commits the binding before acknowledging the launch. Retry ambiguous
+            # responses with the same request ID, even if the first reply was lost.
+            if not _is_last_dispatch_attempt():
+                raise SeerApiError(
+                    "Awaiting confirmation of the investigation launch.", response.status_code
+                )
+            error = "Could not confirm the start of the investigation."
+    if record_launch_response(notebook, attempt, error=error):
+        schedule_investigation_updates(notebook.id, router.db_for_write(Notebook))
+
+
+@instrumented_task(
     name="sentry.tasks.seer.investigation.dispatch_investigation_orchestration_create",
     namespace=seer_tasks,
     retry=Retry(

@@ -722,6 +722,10 @@ def agentic_breached_metric_source_key(source: dict[str, Any]) -> str:
     return f"metric_open_period:{ref['groupId']}:{ref['openPeriodId']}"
 
 
+def metric_workflow_source_key(source: dict[str, Any]) -> str:
+    return f"v2:{agentic_breached_metric_source_key(source)}"
+
+
 def get_or_create_metric_workflow_notebook(
     *,
     organization: Organization,
@@ -732,7 +736,7 @@ def get_or_create_metric_workflow_notebook(
     filters: dict[str, Any],
 ) -> tuple[Notebook, bool]:
     """Persist the canonical v2 notebook for an authorized actor and resolved breach."""
-    source_key = f"v2:{agentic_breached_metric_source_key(resolved_source.source)}"
+    source_key = metric_workflow_source_key(resolved_source.source)
     return get_or_create_source_notebook(
         organization=organization,
         source_key=source_key,
@@ -772,7 +776,7 @@ def create_agentic_breached_metric_investigation(
     if not org_wide_workflow and resolved_source.project_id not in project_ids:
         raise NotebookValidationError({"projectIds": "The metric project must be selected."})
     if use_workflow:
-        return get_or_create_metric_workflow_notebook(
+        investigation, created = get_or_create_metric_workflow_notebook(
             organization=organization,
             creator=creator,
             title=title,
@@ -780,31 +784,32 @@ def create_agentic_breached_metric_investigation(
             project_ids=project_ids,
             filters=filters,
         )
-    normalized_source = resolved_source.source
-    source_key = agentic_breached_metric_source_key(normalized_source)
+    else:
+        normalized_source = resolved_source.source
+        source_key = agentic_breached_metric_source_key(normalized_source)
 
-    def create(revision: int) -> Notebook:
-        investigation, _ = _create_agentic_investigation(
-            organization=organization,
-            creator=creator,
-            title=title,
-            source=normalized_source,
-            orchestration_source=breached_metric_orchestration_source(normalized_source),
-            project_ids=project_ids,
-            filters=filters,
-            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source_key=source_key,
-            source_revision=revision,
+        def create(revision: int) -> Notebook:
+            investigation, _ = _create_agentic_investigation(
+                organization=organization,
+                creator=creator,
+                title=title,
+                source=normalized_source,
+                orchestration_source=breached_metric_orchestration_source(normalized_source),
+                project_ids=project_ids,
+                filters=filters,
+                source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+                source_key=source_key,
+                source_revision=revision,
+            )
+            return investigation
+
+        investigation, created = get_or_create_source_notebook(
+            organization=organization, source_key=source_key, create=create
         )
-        return investigation
-
-    investigation, created = get_or_create_source_notebook(
-        organization=organization, source_key=source_key, create=create
-    )
     if created:
         record_investigation_started(
             investigation=investigation,
-            group_id=int(normalized_source["ref"]["groupId"]),
+            group_id=int(resolved_source.source["ref"]["groupId"]),
             project_id=resolved_source.project_id,
         )
     return investigation, created

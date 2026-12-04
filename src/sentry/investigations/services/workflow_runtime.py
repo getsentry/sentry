@@ -17,6 +17,7 @@ from sentry.investigations.services.breached_metrics import resolve_investigatio
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
+from sentry.investigations.services.orchestration_events import schedule_investigation_updates
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -293,6 +294,11 @@ def cancel_notebook_workflows(notebook: Notebook) -> None:
         run.checkpoint.update(status="cancelled", finished_at=now.isoformat(), next_check_at=None)
         run.update(checkpoint=run.checkpoint, version=run.version + 1)
 
+    if (notebook.source_key or "").startswith("v2:metric_open_period:") and (
+        runs or notebook.workflow_launch
+    ):
+        schedule_investigation_updates(notebook.id, router.db_for_write(WorkflowRun))
+
 
 def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
     return {
@@ -368,6 +374,18 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
+
+        if (
+            previous.get("notebook_id")
+            and run.definition.get("name") == "breached_metrics"
+            and run.checkpoint.get("input", {}).get("type") != "manual"
+            and (previous["status"] != run.checkpoint["status"] or data["nodes"])
+        ):
+            schedule_investigation_updates(
+                int(previous["notebook_id"]),
+                router.db_for_write(WorkflowRun),
+                check_executions=run.checkpoint["status"] in {"succeeded", "failed", "cancelled"},
+            )
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:
