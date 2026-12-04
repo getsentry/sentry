@@ -1,12 +1,14 @@
-import {Fragment, useMemo, useState} from 'react';
+import {Fragment, useMemo} from 'react';
 import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCommit} from '@sentry/icons/commit';
 import {IconGithub} from '@sentry/icons/github';
 import {useMutation} from '@tanstack/react-query';
+import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
+import {defaultFormOptions, useScrapsForm, useStore} from '@sentry/scraps/form';
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
@@ -36,12 +38,20 @@ const INVITE_COLUMNS: TableColumnConfig[] = [
   {key: 'team', width: '1fr'},
 ];
 
-interface MissingMemberInvite {
-  member: MissingMember;
-  role: string;
-  selected: boolean;
-  teamSlugs: string[];
-}
+const inviteSchema = z.object({
+  commitCount: z.number(),
+  email: z.string(),
+  externalId: z.string(),
+  role: z.string(),
+  teamSlugs: z.array(z.string()),
+});
+
+const schema = z.object({
+  invites: z.array(inviteSchema),
+  selectedEmails: z.array(z.string()).min(1, t('Select at least one member to invite')),
+});
+
+type MissingMemberInvite = z.infer<typeof inviteSchema>;
 
 function getInviteErrorMessage(error: unknown): string {
   // Use the email error message if available. This inconsistently is
@@ -119,16 +129,14 @@ export function InviteMissingMembersModal({
   const referrer = 'github_nudge_invite';
 
   const {
-    mutate: sendMemberInvites,
+    mutateAsync: sendInvites,
     data: inviteStatus = {},
     isPending: sendingInvites,
     isSuccess: complete,
   } = useMutation({
-    mutationFn: async (
-      selectedInvites: Array<{email: string; role: string; teamSlugs: string[]}>
-    ): Promise<InviteStatus> => {
+    mutationFn: async (invites: MissingMemberInvite[]): Promise<InviteStatus> => {
       const statuses = await Promise.all(
-        selectedInvites.map(
+        invites.map(
           async ({email, role, teamSlugs}): Promise<[string, InviteStatus[string]]> => {
             try {
               await fetchMutation({
@@ -162,37 +170,36 @@ export function InviteMissingMembersModal({
     [allowedRoles]
   );
 
-  const [invites, setInvites] = useState<MissingMemberInvite[]>(() =>
-    missingMembers.map(member => ({
-      member,
-      selected: true,
+  const defaultValues: z.infer<typeof schema> = {
+    invites: missingMembers.map(member => ({
+      email: member.email,
+      commitCount: member.commitCount,
       role: organization.defaultRole,
       teamSlugs: [],
-    }))
-  );
-
-  const updateInvite = (
-    email: string,
-    patch: Partial<Omit<MissingMemberInvite, 'member'>>
-  ) => {
-    setInvites(prev =>
-      prev.map(invite => (invite.member.email === email ? {...invite, ...patch} : invite))
-    );
+      externalId: member.externalId,
+    })),
+    selectedEmails: missingMembers.map(member => member.email),
   };
 
-  const setAllSelected = (selected: boolean) => {
-    setInvites(prev => prev.map(invite => ({...invite, selected})));
-  };
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues,
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) =>
+      sendInvites(
+        value.invites.filter(invite => value.selectedEmails.includes(invite.email))
+      ).catch(() => {}),
+  });
 
-  if (invites.length === 0 || !organization.access.includes('org:write')) {
+  const memberInvites = useStore(form.store, state => state.values.invites);
+  const selectedEmails = useStore(form.store, state => state.values.selectedEmails);
+
+  if (memberInvites.length === 0 || !organization.access.includes('org:write')) {
     return null;
   }
 
-  const selectedInvites = invites
-    .filter(invite => invite.selected)
-    .map(({member, role, teamSlugs}) => ({email: member.email, role, teamSlugs}));
-  const selectedCount = selectedInvites.length;
-  const selectedAll = invites.length === selectedCount;
+  const selectedCount = selectedEmails.length;
+  const selectedAll = memberInvites.length === selectedCount;
 
   const inviteButtonLabel = () => {
     return tct('Invite [prefix][memberCount] missing member[isPlural]', {
@@ -202,11 +209,7 @@ export function InviteMissingMembersModal({
     });
   };
 
-  const overrideRenderer: InviteModalRenderFunc = ({
-    sendInvites,
-    canSend,
-    headerInfo,
-  }) => (
+  const overrideRenderer: InviteModalRenderFunc = ({canSend, headerInfo}) => (
     <Fragment>
       <Header closeButton>
         <Heading as="h4">{t('Invite Your Dev Team')}</Heading>
@@ -217,11 +220,24 @@ export function InviteMissingMembersModal({
           <SimpleTable.Head sticky>
             <SimpleTable.HeaderRow>
               <SimpleTable.HeaderCell>
-                <Checkbox
-                  aria-label={selectedAll ? t('Deselect All') : t('Select All')}
-                  checked={selectedAll}
-                  onChange={() => setAllSelected(!selectedAll)}
-                />
+                <form.AppField name="selectedEmails">
+                  {field => (
+                    <field.Base<HTMLInputElement>>
+                      {baseProps => (
+                        <Checkbox
+                          {...baseProps}
+                          aria-label={selectedAll ? t('Deselect All') : t('Select All')}
+                          checked={selectedAll}
+                          onChange={() =>
+                            field.handleChange(
+                              selectedAll ? [] : memberInvites.map(invite => invite.email)
+                            )
+                          }
+                        />
+                      )}
+                    </field.Base>
+                  )}
+                </form.AppField>
               </SimpleTable.HeaderCell>
               <SimpleTable.HeaderCell>{t('User Information')}</SimpleTable.HeaderCell>
               <SimpleTable.HeaderCell>
@@ -238,19 +254,22 @@ export function InviteMissingMembersModal({
             </SimpleTable.HeaderRow>
           </SimpleTable.Head>
           <SimpleTable.Body>
-            {invites.map(invite => {
-              const {member} = invite;
+            {memberInvites.map((member, i) => {
               const username = member.externalId.split(':').pop();
               const isTeamRolesAllowed =
-                allowedRolesMap[invite.role]?.isTeamRolesAllowed ?? true;
+                allowedRolesMap[member.role]?.isTeamRolesAllowed ?? true;
               return (
                 <SimpleTable.Row key={member.email}>
                   <SimpleTable.RowCell>
                     <Checkbox
                       aria-label={t('Select %s', member.email)}
-                      checked={invite.selected}
+                      checked={selectedEmails.includes(member.email)}
                       onChange={e =>
-                        updateInvite(member.email, {selected: e.target.checked})
+                        form.setFieldValue('selectedEmails', emails =>
+                          e.target.checked
+                            ? [...emails, member.email]
+                            : emails.filter(email => email !== member.email)
+                        )
                       }
                     />
                   </SimpleTable.RowCell>
@@ -272,43 +291,62 @@ export function InviteMissingMembersModal({
                     {member.commitCount}
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell>
-                    <RoleSelectControl
-                      aria-label={t('Role')}
-                      disabled={false}
-                      value={invite.role}
-                      roles={allowedRoles}
-                      disableUnallowed
-                      onChange={value => {
-                        const role = value?.value;
-                        updateInvite(
-                          member.email,
-                          allowedRolesMap[role]?.isTeamRolesAllowed
-                            ? {role}
-                            : {role, teamSlugs: []}
-                        );
+                    <form.AppField
+                      name={`invites[${i}].role`}
+                      listeners={{
+                        onChange: ({value}) => {
+                          if (!allowedRolesMap[value]?.isTeamRolesAllowed) {
+                            form.setFieldValue(`invites[${i}].teamSlugs`, []);
+                          }
+                        },
                       }}
-                      menuPortalTarget={modalContainerRef?.current}
-                      isInsideModal
-                    />
+                    >
+                      {field => (
+                        <field.Base>
+                          {() => (
+                            <RoleSelectControl
+                              aria-label={t('Role')}
+                              disabled={false}
+                              value={field.state.value}
+                              roles={allowedRoles}
+                              disableUnallowed
+                              onChange={value => field.handleChange(value?.value)}
+                              menuPortalTarget={modalContainerRef?.current}
+                              isInsideModal
+                            />
+                          )}
+                        </field.Base>
+                      )}
+                    </form.AppField>
                   </SimpleTable.RowCell>
                   <SimpleTable.RowCell>
-                    <TeamSelector
-                      value={invite.teamSlugs}
-                      aria-label={t('Add to Team')}
-                      disabled={!isTeamRolesAllowed}
-                      placeholder={
-                        isTeamRolesAllowed ? t('None') : t('Role cannot join teams')
-                      }
-                      onChange={(opts: any) =>
-                        updateInvite(member.email, {
-                          teamSlugs: opts ? opts.map((v: any) => v.value) : [],
-                        })
-                      }
-                      multiple
-                      clearable
-                      menuPortalTarget={modalContainerRef?.current}
-                      isInsideModal
-                    />
+                    <form.AppField name={`invites[${i}].teamSlugs`}>
+                      {field => (
+                        <field.Base>
+                          {() => (
+                            <TeamSelector
+                              value={field.state.value}
+                              aria-label={t('Add to Team')}
+                              disabled={!isTeamRolesAllowed}
+                              placeholder={
+                                isTeamRolesAllowed
+                                  ? t('None')
+                                  : t('Role cannot join teams')
+                              }
+                              onChange={(opts: any) =>
+                                field.handleChange(
+                                  opts ? opts.map((v: any) => v.value) : []
+                                )
+                              }
+                              multiple
+                              clearable
+                              menuPortalTarget={modalContainerRef?.current}
+                              isInsideModal
+                            />
+                          )}
+                        </field.Base>
+                      )}
+                    </form.AppField>
                   </SimpleTable.RowCell>
                 </SimpleTable.Row>
               );
@@ -318,11 +356,13 @@ export function InviteMissingMembersModal({
       </Body>
       <Footer>
         <Flex justify="between" align="center" flex="1">
-          <InviteStatusMessage
-            complete={complete}
-            inviteStatus={inviteStatus}
-            sendingInvites={sendingInvites}
-          />
+          <Container>
+            <InviteStatusMessage
+              complete={complete}
+              inviteStatus={inviteStatus}
+              sendingInvites={sendingInvites}
+            />
+          </Container>
           <Flex align="center" gap="md">
             <Button
               size="sm"
@@ -332,18 +372,16 @@ export function InviteMissingMembersModal({
             >
               {t('Cancel')}
             </Button>
-            <Button
+            <form.SubmitButton
               size="sm"
-              variant="primary"
               aria-label={t('Send Invites')}
-              onClick={sendInvites}
-              disabled={!canSend || selectedCount === 0 || sendingInvites}
+              disabled={!canSend}
               analyticsEventName="Github Invite Modal: Invite"
               analyticsEventKey="github_invite_modal.invite"
               analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
             >
               {inviteButtonLabel()}
-            </Button>
+            </form.SubmitButton>
           </Flex>
         </Flex>
       </Footer>
@@ -351,13 +389,15 @@ export function InviteMissingMembersModal({
   );
 
   return (
-    <InviteModalHook
-      organization={organization}
-      willInvite
-      onSendInvites={() => sendMemberInvites(selectedInvites)}
-    >
-      {overrideRenderer}
-    </InviteModalHook>
+    <form.AppForm form={form}>
+      <InviteModalHook
+        organization={organization}
+        willInvite
+        onSendInvites={form.handleSubmit}
+      >
+        {overrideRenderer}
+      </InviteModalHook>
+    </form.AppForm>
   );
 }
 
