@@ -36,6 +36,7 @@ export function EventAttachmentActions({
 }: Props) {
   const organization = useOrganization();
   const hasAttachmentRole = hasEveryAccess(['attachment:read'], {organization});
+  const canDelete = hasEveryAccess(['attachment:write'], {organization});
   const url = resolveHostname(
     `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/`
   );
@@ -84,15 +85,15 @@ export function EventAttachmentActions({
         message={t('Are you sure you wish to delete this file?')}
         priority="danger"
         onConfirm={onDelete}
-        disabled={!hasAttachmentRole}
+        disabled={!canDelete}
       >
         <Button
           size="xs"
           icon={<IconDelete />}
           aria-label={t('Delete')}
-          disabled={!hasAttachmentRole}
+          disabled={!canDelete}
           tooltipProps={{
-            title: hasAttachmentRole
+            title: canDelete
               ? t('Delete')
               : t('Insufficient permissions to delete attachments'),
           }}

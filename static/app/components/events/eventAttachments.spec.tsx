@@ -266,4 +266,23 @@ describe('EventAttachments', () => {
     });
     expect(screen.queryByTestId('pic_1.png')).not.toBeInTheDocument();
   });
+
+  it('disables delete without attachment:write', async () => {
+    const {organization: orgWithoutWrite} = initializeOrg({
+      organization: {features: ['event-attachments'], access: ['attachment:read']},
+    });
+    MockApiClient.addMockResponse({
+      url: attachmentsUrl,
+      body: [EventAttachmentFixture({id: '1', name: 'pic_1.png'})],
+    });
+
+    render(<EventAttachments {...props} />, {organization: orgWithoutWrite});
+
+    expect(await screen.findByText('Attachments (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Delete'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByRole('button', {name: 'Download'})).toBeEnabled();
+  });
 });
