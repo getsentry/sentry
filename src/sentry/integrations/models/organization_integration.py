@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, ClassVar, Self
 
-from django.db import connections, models, router, transaction
+from django.db import models, router, transaction
 from django.utils import timezone
 
 from sentry.backup.dependencies import NormalizedModelName, get_model_name
@@ -63,50 +63,32 @@ class OrganizationIntegration(ReplicatedControlModel):
         A supplied config replaces the whole config. None leaves a field untouched; to clear
         the grace period, pass set_grace_period_end_null=True.
         """
-        using = router.db_for_write(cls)
-        if (
-            config is None
-            and status is None
-            and grace_period_end is None
-            and not set_grace_period_end_null
-        ):
-            # With no fields to write, check the primary without producing an outbox record.
-            q = cls.objects.db_manager(using)
-            return q.get_or_none(pk=org_integration_id, config=expected_config)
+        updates: dict[str, Any] = {}
+        if config is not None:
+            updates["config"] = config
+        if status is not None:
+            updates["status"] = status
+        if grace_period_end is not None or set_grace_period_end_null:
+            updates["grace_period_end"] = None if set_grace_period_end_null else grace_period_end
 
-        # Raw SQL bypasses JSONField's parameter conversion. Keep an omitted config as SQL
-        # NULL (not JSON null) so COALESCE preserves the stored value.
-        adapt_json = connections[using].ops.adapt_json_value
+        using = router.db_for_write(cls)
+        matching = cls.objects.using(using).filter(pk=org_integration_id, config=expected_config)
+
+        # If nothing to update then we can return the model as is.
+        if not updates:
+            return matching.get_or_none()
 
         with outbox_context(transaction.atomic(using=using), flush=False):
-            # Compare and write in one statement so a concurrent edit cannot slip between
-            # the two. RETURNING supplies the updated row without a second lookup.
-            rows = cls.objects.raw(
-                """
-                UPDATE sentry_organizationintegration
-                   SET config = COALESCE(%s::jsonb, config),
-                       status = COALESCE(%s, status),
-                       grace_period_end = CASE WHEN %s THEN NULL
-                                               ELSE COALESCE(%s, grace_period_end) END
-                 WHERE id = %s AND config = %s::jsonb
-                RETURNING *
-                """,
-                [
-                    adapt_json(config, encoder=None) if config is not None else None,
-                    status,
-                    set_grace_period_end_null,
-                    grace_period_end,
-                    org_integration_id,
-                    adapt_json(expected_config, encoder=None),
-                ],
-                using=using,
-            )
-            oi = next(iter(rows), None)
-            if oi is not None:
-                # Raw SQL also bypasses the model's outbox hooks. Save the outboxes here so
-                # a failure rolls back the update; leave delivery to the outbox worker.
-                for outbox in oi.outboxes_for_update():
-                    outbox.save()
+            # CAS query. A sucessfully updated row returns the id. If nothing updated then
+            # this is a no-op and we exit.
+            if not matching.update(**updates):
+                return None
+
+            # QuerySet.update() bypasses the model's outbox hooks. Save the outboxes here so
+            # a failure rolls back the update.
+            oi = cls.objects.using(using).get(pk=org_integration_id)
+            for outbox in oi.outboxes_for_update():
+                outbox.save()
             return oi
 
     def handle_async_replication(self, cell_name: str, shard_identifier: int) -> None:
