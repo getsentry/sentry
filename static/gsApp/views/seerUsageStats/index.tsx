@@ -102,7 +102,7 @@ function SeerCredits() {
     <Fragment>
       <Panel>
         <ChartContainer>
-          <HeaderTitleLegend>{t('Seer Credits')}</HeaderTitleLegend>
+          <HeaderTitleLegend>{t('Seer Spend')}</HeaderTitleLegend>
           {isPending ? (
             <Placeholder height="200px" />
           ) : (
@@ -123,7 +123,7 @@ function SeerCredits() {
           <SimpleTable.Loading />
         ) : products.length === 0 ? (
           <SimpleTable.Empty>
-            <Text variant="muted">{t('No Seer credits used in this date range.')}</Text>
+            <Text variant="muted">{t('No Seer spend in this date range.')}</Text>
           </SimpleTable.Empty>
         ) : (
           <Fragment>

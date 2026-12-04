@@ -69,7 +69,7 @@ describe('SeerUsageStats', () => {
     expect(request).toHaveBeenCalled();
   });
 
-  it('says when no credits were used in the date range', async () => {
+  it('says when nothing was spent in the date range', async () => {
     MockApiClient.addMockResponse({
       url: endpoint,
       body: {
@@ -83,7 +83,7 @@ describe('SeerUsageStats', () => {
     render(<SeerUsageStats />, {organization, initialRouterConfig});
 
     expect(
-      await screen.findByText('No Seer credits used in this date range.')
+      await screen.findByText('No Seer spend in this date range.')
     ).toBeInTheDocument();
   });
 
