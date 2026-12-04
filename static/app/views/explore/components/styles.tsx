@@ -36,16 +36,7 @@ export function ExploreControlSection({expanded, ...props}: ExploreControlSectio
 }
 
 export function ExploreContentSection(props: FlexProps) {
-  return (
-    <Stack
-      {...props}
-      background="primary"
-      flex="1 1 auto"
-      minHeight="0"
-      minWidth="0"
-      padding="xl"
-    />
-  );
+  return <Stack {...props} flex="1 1 auto" minHeight="0" minWidth="0" padding="xl" />;
 }
 
 export function ExploreFilterSection(props: GridProps) {
@@ -88,7 +79,6 @@ export const ExploreBodySearch = styled(StuckAwareExploreBodySearch)`
 export function ExploreBodyContent(props: FlexProps) {
   return (
     <Flex
-      background="primary"
       flexGrow={1}
       direction={{zero: 'column', xl: 'row'}}
       padding="0"
