@@ -21,10 +21,8 @@ import {
   TraceMetricKnownFieldKey,
   type TraceMetricEventsResponseItem,
 } from 'sentry/views/explore/metrics/types';
-import {
-  mapMetricUnitToFieldType,
-  resolveStoredTraceMetric,
-} from 'sentry/views/explore/metrics/utils';
+import {mapMetricUnitToFieldType} from 'sentry/views/explore/metrics/utils';
+import {findVirtualTraceMetric} from 'sentry/views/explore/metrics/virtualMetrics';
 import {GenericWidgetEmptyStateWarning} from 'sentry/views/performance/landing/widgets/components/selectableList';
 
 import {
@@ -80,16 +78,22 @@ export function MetricsSamplesTable({
   });
 
   const metaWithValueUnit = useMemo<EventsMetaType>(() => {
-    // Samples of a virtual metric are the samples of its stored metric.
-    const {fieldType, unit} = mapMetricUnitToFieldType(
-      traceMetric && resolveStoredTraceMetric(traceMetric).unit
-    );
+    const {fieldType, unit} = mapMetricUnitToFieldType(traceMetric?.unit);
     return {
       ...meta,
       fields: {...meta.fields, [TraceMetricKnownFieldKey.METRIC_VALUE]: fieldType},
       units: {...meta.units, [TraceMetricKnownFieldKey.METRIC_VALUE]: unit ?? ''},
     };
-  }, [meta, traceMetric]);
+  }, [meta, traceMetric?.unit]);
+
+  // A virtual metric's value is the attribute it reads off each sample.
+  const attribute = traceMetric && findVirtualTraceMetric(traceMetric)?.attribute;
+  const rows = attribute
+    ? data?.map(row => ({
+        ...row,
+        [TraceMetricKnownFieldKey.METRIC_VALUE]: Number(row[attribute]),
+      }))
+    : data;
 
   return (
     <SimpleTableGrid
@@ -103,8 +107,8 @@ export function MetricsSamplesTable({
       )}
       {!overrideTableData?.length && error ? (
         <SimpleTable.Error />
-      ) : overrideTableData?.length || data?.length ? (
-        (overrideTableData ?? data ?? []).map((row, i) => (
+      ) : overrideTableData?.length || rows?.length ? (
+        (overrideTableData ?? rows ?? []).map((row, i) => (
           <SampleTableRow
             key={i}
             row={row}
