@@ -51,7 +51,10 @@ jobs:
         id: nodemodulescache
         with:
           path: ${{ steps.workspace-cache.outputs.paths }}
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.node-version') }}
+          # Not shared with setup-node-pnpm: this job installs pnpm with pnpm/action-setup,
+          # and snapshot runs that restored node_modules saved by setup-node-pnpm (which
+          # uses pnpm/setup) can't resolve @stripe/react-stripe-js from static/gsApp.
+          key: ${{ runner.os }}-${{ runner.arch }}-snapshots-node-modules-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.node-version') }}
 
       - name: Install Javascript Dependencies
         if: steps.nodemodulescache.outputs.cache-hit != 'true'
