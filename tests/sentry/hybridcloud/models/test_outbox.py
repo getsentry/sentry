@@ -567,6 +567,47 @@ class OutboxDrainTest(TransactionTestCase):
 
         assert mock_process_cell_outbox.call_count == 2
 
+    def _claim_shard_with_three_messages(self) -> tuple[dict[str, Any], CellOutbox]:
+        with outbox_context(flush=False):
+            Organization(id=1).outbox_for_update().save()
+            OrganizationMember(id=1, organization_id=1, user_id=1).outbox_for_update().save()
+            OrganizationMember(id=2, organization_id=1, user_id=2).outbox_for_update().save()
+        (shard,) = CellOutbox.find_scheduled_shards()
+        outbox = CellOutbox.prepare_next_from_shard(shard)
+        assert outbox is not None
+        # Claiming the shard backs off its schedule.
+        assert CellOutbox.find_scheduled_shards() == []
+        return dict(shard), outbox
+
+    @patch("sentry.hybridcloud.models.outbox.time")
+    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    def test_drain_shard_flush_all__stops_starting_after_deadline(
+        self, mock_send: Mock, mock_time: Mock
+    ) -> None:
+        mock_time.monotonic.return_value = 100.0
+        shard, outbox = self._claim_shard_with_three_messages()
+
+        outbox.drain_shard(flush_all=True, stop_starting_at=50.0)
+
+        # At least one message is always processed, even past the deadline.
+        assert mock_send.call_count == 1
+        assert CellOutbox.objects.count() == 2
+        # The unprocessed messages are due again rather than backed off.
+        assert CellOutbox.find_scheduled_shards() == [shard]
+
+    @patch("sentry.hybridcloud.models.outbox.time")
+    @patch("sentry.hybridcloud.models.outbox.process_cell_outbox.send")
+    def test_drain_shard_flush_all__drains_before_deadline(
+        self, mock_send: Mock, mock_time: Mock
+    ) -> None:
+        mock_time.monotonic.return_value = 0.0
+        _, outbox = self._claim_shard_with_three_messages()
+
+        outbox.drain_shard(flush_all=True, stop_starting_at=50.0)
+
+        assert mock_send.call_count == 3
+        assert CellOutbox.objects.count() == 0
+
 
 def _drain_timer_tags(mock_timer: Mock) -> list[dict[str, str]]:
     return [

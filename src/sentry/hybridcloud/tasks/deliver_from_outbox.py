@@ -73,7 +73,7 @@ def enqueue_outbox_jobs(
 # non coalesced work.
 CONCURRENCY = 5
 
-# Leaves headroom for the last shard to finish before the processing deadline.
+# Leaves headroom for the last message to finish before the processing deadline.
 DRAIN_PROCESSING_DEADLINE = 90
 DRAIN_STOP_STARTING_AFTER = timedelta(seconds=60)
 
@@ -308,17 +308,18 @@ def process_outbox_batch(
     *,
     stop_starting_after: timedelta | None = None,
 ) -> int:
-    # stop_starting_after limits when new shards start, not total runtime: the shard in progress
-    # runs to completion, so leave headroom for it. Unstarted shards are left for a later batch.
-    started_at = time.monotonic()
+    # stop_starting_after limits when new messages start, not total runtime: the message in
+    # progress runs to completion, so leave headroom for it. Unstarted work is left for a later batch.
+    stop_starting_at = (
+        time.monotonic() + stop_starting_after.total_seconds()
+        if stop_starting_after is not None
+        else None
+    )
     processed_count: int = 0
     for shard_attributes in outbox_model.find_scheduled_shards(
         outbox_identifier_low, outbox_identifier_hi
     ):
-        if (
-            stop_starting_after is not None
-            and time.monotonic() - started_at >= stop_starting_after.total_seconds()
-        ):
+        if stop_starting_at is not None and time.monotonic() >= stop_starting_at:
             metrics.incr(
                 "deliver_from_outbox.batch_stopped_early",
                 tags={"outbox_name": outbox_model._meta.label},
@@ -332,7 +333,7 @@ def process_outbox_batch(
 
         try:
             processed_count += 1
-            shard_outbox.drain_shard(flush_all=True)
+            shard_outbox.drain_shard(flush_all=True, stop_starting_at=stop_starting_at)
         except Exception as e:
             # A deadline that fires mid-transaction can leave the connection inside an open
             # transaction while Django believes it is in autocommit. Continuing to drain on that

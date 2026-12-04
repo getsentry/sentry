@@ -67,7 +67,7 @@ class ProcessOutboxBatchTest(TestCase):
             process_outbox_batch(ALL_IDS, 0, CellOutbox, stop_starting_after=timedelta(seconds=60))
             == 1
         )
-        assert mock_drain.call_count == 1
+        mock_drain.assert_called_once_with(flush_all=True, stop_starting_at=60.0)
         # The unstarted shard was not claimed, so the next batch picks it up.
         assert len(CellOutbox.find_scheduled_shards()) == 1
 
