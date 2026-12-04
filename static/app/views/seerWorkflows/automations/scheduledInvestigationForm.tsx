@@ -183,12 +183,12 @@ export function ScheduledInvestigationForm(
     value: z.infer<typeof schema>
   ): Promise<SeerWorkflowConfigResponse> => {
     const fields = {
-      ...(form.getFieldMeta('slackChannel')?.isDirty
+      slackChannel: form.getFieldMeta('slackChannel')?.isDirty
         ? getSlackChannelChange(
             value.slackChannel,
             form.options.defaultValues?.slackChannel ?? null
           )
-        : {}),
+        : undefined,
       cronSchedules: value.crontabs.map(crontab => ({crontab, timezone: value.timezone})),
       projectIds: value.projects.allProjects
         ? [ALL_ACCESS_PROJECTS]

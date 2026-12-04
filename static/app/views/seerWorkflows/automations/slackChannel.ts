@@ -41,9 +41,9 @@ export function getSlackChannelDraft(
 export function getSlackChannelChange(
   draft: SlackChannelDraft,
   initial: SlackChannelDraft
-): Pick<SeerWorkflowConfigUpdateRequest, 'slackChannel'> {
+): SeerWorkflowConfigUpdateRequest['slackChannel'] {
   if (!draft) {
-    return initial ? {slackChannel: null} : {};
+    return initial ? null : undefined;
   }
 
   if (
@@ -51,15 +51,13 @@ export function getSlackChannelChange(
     draft.recipient === initial.recipient &&
     draft.method === initial.method
   ) {
-    return {};
+    return undefined;
   }
 
   return {
-    slackChannel: {
-      integrationId: draft.integrationId,
-      ...(draft.method === 'name'
-        ? {channelName: draft.recipient}
-        : {channelId: draft.recipient}),
-    },
+    integrationId: draft.integrationId,
+    ...(draft.method === 'name'
+      ? {channelName: draft.recipient}
+      : {channelId: draft.recipient}),
   };
 }

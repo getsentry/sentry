@@ -383,7 +383,8 @@ describe('MetricAutomationForm', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
       await screen.findByRole('button', {name: 'Edit'});
       expect(update).toHaveBeenCalledTimes(1);
-      expect(update.mock.calls[0]?.[1]?.data).not.toHaveProperty('slackChannel');
+      const updateBody = JSON.stringify(update.mock.calls[0]?.[1]?.data);
+      expect(JSON.parse(updateBody)).not.toHaveProperty('slackChannel');
       expect(screen.getByText('deploys')).toBeInTheDocument();
 
       MockApiClient.addMockResponse({url: configsUrl, body: {configs: [cleared]}});

@@ -11,10 +11,10 @@ describe('getSlackChannelChange', () => {
     channelName: 'deploys',
   });
 
-  it('omits a destination when the same Slack ID is entered again', () => {
+  it('returns no change when the same Slack ID is entered again', () => {
     expect(
       getSlackChannelChange({integrationId: '1', method: 'id', recipient: 'C123'}, saved)
-    ).toEqual({});
+    ).toBeUndefined();
   });
 
   it('rejects incomplete destinations', () => {

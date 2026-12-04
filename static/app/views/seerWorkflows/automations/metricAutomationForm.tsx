@@ -106,12 +106,12 @@ export function MetricAutomationForm(props: Props) {
     value: z.infer<typeof schema>
   ): Promise<SeerWorkflowConfigResponse> => {
     const fields = {
-      ...(form.getFieldMeta('slackChannel')?.isDirty
+      slackChannel: form.getFieldMeta('slackChannel')?.isDirty
         ? getSlackChannelChange(
             value.slackChannel,
             form.options.defaultValues?.slackChannel ?? null
           )
-        : {}),
+        : undefined,
       monitorIds: value.monitorIds.map(Number),
       serviceAccount: {
         scopes: value.scopes,
