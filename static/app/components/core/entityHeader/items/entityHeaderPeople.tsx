@@ -30,8 +30,9 @@ export interface EntityHeaderPeopleProps {
   /**
    * How each person stands right now, such as viewing now or viewed earlier.
    * A screen reader hears `description` after their name: "Alice Chen
-   * (viewing now)". `variant: 'muted'` fades their avatar, and needs a
-   * description, so the difference is never shown only as a fade.
+   * (viewing now)", and the default tooltip shows it under their name.
+   * `variant: 'muted'` fades their avatar, and needs a description, so the
+   * difference is never shown only as a fade.
    *
    * @default every person is 'default', with no description
    */
@@ -49,10 +50,11 @@ export interface EntityHeaderPeopleProps {
    */
   maxVisibleAvatars?: number;
   /**
-   * Replaces the default row (the person's name and email) under the label
-   * header in each avatar's tooltip, so every tooltip still says what the
-   * people are. The output goes inside `Tooltip.Grid`, so return
-   * `Tooltip.Row` elements.
+   * Replaces the default rows (the person's name and email, then their
+   * `getUserStatus` description) under the label header in each avatar's
+   * tooltip, so every tooltip still says what the people are. Use it for
+   * content a string can't hold, such as a live relative time. The output
+   * goes inside `Tooltip.Grid`, so return `Tooltip.Row` elements.
    */
   renderTooltip?: (user: AvatarUser) => React.ReactNode;
   /**
@@ -119,18 +121,24 @@ export function EntityHeaderPeople({
                   ? (user): AvatarVariant => getUserStatus(user)?.variant ?? 'default'
                   : undefined
               }
-              renderTooltip={user => (
-                <Fragment>
-                  <Tooltip.Header>{label}</Tooltip.Header>
-                  <Tooltip.Grid>
-                    {renderTooltip ? (
-                      renderTooltip(user)
-                    ) : (
-                      <Tooltip.Row>{userDisplayName(user)}</Tooltip.Row>
-                    )}
-                  </Tooltip.Grid>
-                </Fragment>
-              )}
+              renderTooltip={user => {
+                const description = getUserStatus?.(user)?.description;
+                return (
+                  <Fragment>
+                    <Tooltip.Header>{label}</Tooltip.Header>
+                    <Tooltip.Grid>
+                      {renderTooltip ? (
+                        renderTooltip(user)
+                      ) : (
+                        <Fragment>
+                          <Tooltip.Row>{userDisplayName(user)}</Tooltip.Row>
+                          {description && <Tooltip.Row>{description}</Tooltip.Row>}
+                        </Fragment>
+                      )}
+                    </Tooltip.Grid>
+                  </Fragment>
+                );
+              }}
             />
           </Flex>
         </Fragment>

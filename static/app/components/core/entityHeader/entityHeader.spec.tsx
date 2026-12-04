@@ -1171,6 +1171,45 @@ describe('EntityHeader', () => {
       expectTypeOf<{variant: 'muted'}>().toExtend<Status>();
     });
 
+    it('shows a description under the name in the default tooltip', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            getUserStatus: () => ({description: 'viewing now'}),
+          }}
+        />
+      );
+
+      // What a screen reader hears after the name is what a mouse user sees.
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('viewing now')).toBeInTheDocument();
+      expect(screen.getByText('Viewed by')).toBeInTheDocument();
+      expect(screen.getByText('Alice (alice@example.com)')).toBeInTheDocument();
+    });
+
+    it('replaces both default tooltip rows with a custom tooltip', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            getUserStatus: () => ({description: 'viewed 2 hours ago'}),
+            renderTooltip: () => <Tooltip.Row>Alice viewed a moment ago</Tooltip.Row>,
+          }}
+        />
+      );
+
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('Alice viewed a moment ago')).toBeInTheDocument();
+      expect(screen.getByText('Viewed by')).toBeInTheDocument();
+      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
+      expect(screen.queryByText('viewed 2 hours ago')).not.toBeInTheDocument();
+    });
+
     it('keeps the label header above a custom tooltip', async () => {
       render(
         <EntityHeader
