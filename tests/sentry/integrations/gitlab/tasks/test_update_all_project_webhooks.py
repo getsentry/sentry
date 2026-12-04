@@ -291,6 +291,19 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
             }
             self.repo3.save()
 
+    def repo_ids(self) -> list[int]:
+        return sorted([self.repo1.id, self.repo2.id, self.repo3.id])
+
+    def dispatched_repository_ids(
+        self, mock_delay: MagicMock, mock_apply_async: MagicMock
+    ) -> list[int]:
+        """Repository IDs a fan-out dispatched, checking each went to this integration and org."""
+        dispatched = [c.args for c in mock_delay.call_args_list] + [
+            c.kwargs["args"] for c in mock_apply_async.call_args_list
+        ]
+        assert {args[:2] for args in dispatched} == {(self.integration.id, self.organization.id)}
+        return sorted(args[2] for args in dispatched)
+
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.apply_async")
     @patch("sentry.integrations.gitlab.tasks.update_project_webhook.delay")
@@ -347,17 +360,11 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
             organization_id=self.organization.id,
         )
 
-        mock_delay.assert_called_once_with(self.integration.id, self.organization.id, self.repo1.id)
-        assert mock_apply_async.call_args_list == [
-            call(
-                args=(self.integration.id, self.organization.id, self.repo2.id),
-                countdown=8,
-            ),
-            call(
-                args=(self.integration.id, self.organization.id, self.repo3.id),
-                countdown=13,
-            ),
-        ]
+        # Repositories are fanned out in query order, which isn't guaranteed; assert the
+        # schedule and that each repository is dispatched once.
+        assert mock_delay.call_count == 1
+        assert [c.kwargs["countdown"] for c in mock_apply_async.call_args_list] == [8, 13]
+        assert self.dispatched_repository_ids(mock_delay, mock_apply_async) == self.repo_ids()
         assert mock_randint.call_args_list == [call(0, 5), call(0, 5)]
 
     @override_options(
@@ -386,20 +393,8 @@ class UpdateAllProjectWebhooksTest(GitLabTestCase):
         )
 
         mock_delay.assert_not_called()
-        assert mock_apply_async.call_args_list == [
-            call(
-                args=(self.integration.id, self.organization.id, self.repo1.id),
-                countdown=300,
-            ),
-            call(
-                args=(self.integration.id, self.organization.id, self.repo2.id),
-                countdown=305,
-            ),
-            call(
-                args=(self.integration.id, self.organization.id, self.repo3.id),
-                countdown=310,
-            ),
-        ]
+        assert [c.kwargs["countdown"] for c in mock_apply_async.call_args_list] == [300, 305, 310]
+        assert self.dispatched_repository_ids(mock_delay, mock_apply_async) == self.repo_ids()
         assert mock_randint.call_args_list == [call(11, 601), call(11, 601), call(11, 601)]
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
