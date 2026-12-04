@@ -19,7 +19,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 import msgspec
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeries
@@ -40,7 +40,8 @@ from snuba_sdk import (
     Query,
 )
 
-from sentry.anomaly_detection.contracts import Metric, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.evaluation.series import rate_parts
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
     error_env,
@@ -52,6 +53,7 @@ from sentry.anomaly_detection.inputs.query import (
     utc,
 )
 from sentry.anomaly_detection.state import client, org_key
+from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
 from sentry.search.eap.rpc_utils import and_trace_item_filters, or_trace_item_filters
 from sentry.search.events.types import SnubaParams, SnubaRow
 from sentry.snuba.referrer import Referrer
@@ -454,6 +456,38 @@ SPAN_SLICES = (
         (*SPAN_LATENCY, Metric.FAILURE_RATE),
     ),
 )
+_SPAN_SIGNALS = {span.name: span for span in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
+
+
+class SeriesQuery(TypedDict):
+    dataset: Literal["errors", "spans"]
+    aggregate: str
+    query: str
+    per: NotRequired[SeriesQuery]
+
+
+def series_query(key: SeriesKey) -> SeriesQuery:
+    """The events query for one measured series in its project and environment."""
+    if parts := rate_parts(key):
+        numerator, denominator, _ = parts
+        series = series_query(numerator)
+        series["per"] = series_query(denominator)
+        return series
+
+    aggregate = AGGREGATES[key.metric]
+    if key.signal == Signal.ERRORS:
+        return SeriesQuery(dataset="errors", aggregate=aggregate, query="")
+    if key.signal == Signal.ERRORS_BY_RELEASE:
+        return SeriesQuery(
+            dataset="errors",
+            aggregate=aggregate,
+            query=build_escaped_term_filter("release", [key.dim_value]),
+        )
+    span = _SPAN_SIGNALS[key.signal]
+    query = span.query
+    if span.dimension:
+        query += " " + build_escaped_term_filter(span.dimension, [key.dim_value])
+    return SeriesQuery(dataset="spans", aggregate=aggregate, query=query)
 
 
 @dataclass(frozen=True)

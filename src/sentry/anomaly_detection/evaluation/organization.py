@@ -45,7 +45,9 @@ from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, Dev
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftSeriesState, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import Series, build
+from sentry.anomaly_detection.inputs.measurements import SeriesQuery, series_query
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
+from sentry.exceptions import InvalidSearchQuery
 
 _MINUTE = timedelta(minutes=1)
 # A failure in the same service starting this long before a routine dependency change, or
@@ -66,8 +68,7 @@ _VOUCHABLE_SIGNALS = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.ER
 
 
 class AnomalyEvidence(TypedDict):
-    """Occurrence evidence. Only project-scoped facts about the root change, never
-    dimensions, other services or free-form issue evidence."""
+    """Project-scoped evidence for the root change."""
 
     signal: str  # The root's Signal, or "other" for signals without a public description.
     change_type: ChangeType
@@ -75,6 +76,10 @@ class AnomalyEvidence(TypedDict):
     actual: NotRequired[float]
     expected: NotRequired[float]
     confidence: NotRequired[float]
+    metric: NotRequired[str]
+    dimension_value: NotRequired[str]
+    series: NotRequired[SeriesQuery]
+    issue_query: NotRequired[str]
 
 
 @dataclass(frozen=True)
@@ -689,6 +694,20 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
         evidence["expected"] = root.expected
     if isfinite(root.confidence):
         evidence["confidence"] = root.confidence
+    if signal != "other":
+        evidence["metric"] = str(root.key.metric)
+        if root.key.dim_value:
+            evidence["dimension_value"] = root.key.dim_value
+        if root.key.signal == Signal.NEW_ISSUE:
+            # This threshold counts distinct users across all matching issues since onset.
+            if root.issue_ids:
+                evidence["issue_query"] = f"issue.id:[{','.join(map(str, root.issue_ids))}]"
+        else:
+            try:
+                evidence["series"] = series_query(root.key)
+            except InvalidSearchQuery:
+                # Some literal tag values have no exact search expression.
+                pass
     return AnomalyDecision(
         group_key=action.anomaly.id,
         project_id=root.key.project_id,

@@ -94,6 +94,8 @@ def _investigation_source(detector_id: int, decision: AnomalyDecision) -> dict[s
             "urgency": decision.urgency,
             "detectedAt": detected.isoformat(),
             # Seer's "other" variant represents a trigger without a runnable series.
-            "evidence": {**evidence, "detector_signal": evidence["signal"], "signal": "other"},
+            "evidence": evidence
+            if "series" in evidence
+            else {**evidence, "detector_signal": evidence["signal"], "signal": "other"},
         },
     }

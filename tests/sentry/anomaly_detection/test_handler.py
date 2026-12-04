@@ -38,7 +38,14 @@ PRODUCE = (
     "sentry.workflow_engine.handlers.detector_outcome.issue_platform.produce_occurrence_to_kafka"
 )
 EVIDENCE: AnomalyEvidence = {
-    "signal": "errors",
+    "signal": "endpoints",
+    "metric": "failure_rate",
+    "dimension_value": "POST /api/pay",
+    "series": {
+        "dataset": "spans",
+        "aggregate": "failure_rate()",
+        "query": 'is_transaction:true transaction:"POST /api/pay"',
+    },
     "change_type": ChangeType.SPIKE,
     "started_at": "2025-01-01T11:57:00",
     "actual": 200.0,
@@ -90,7 +97,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             group_key=group_key,
             urgency=urgency,
             is_resolved=resolved,
-            title="Errors increased in production",
+            title="Endpoint failure rate increased",
             evidence=EVIDENCE,
         )
 
@@ -153,7 +160,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "projectIds": [self.project.id],
                     "monitor": {
                         "id": self.detector.id,
-                        "name": "Errors increased in production",
+                        "name": "Endpoint failure rate increased",
                         "detectionType": "anomaly",
                         "direction": "above",
                         "environment": "production",
@@ -173,7 +180,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                         "groupKey": "group",
                         "urgency": "medium",
                         "detectedAt": MINUTE.isoformat(),
-                        "evidence": {**EVIDENCE, "detector_signal": "errors", "signal": "other"},
+                        "evidence": EVIDENCE,
                     },
                 },
             },

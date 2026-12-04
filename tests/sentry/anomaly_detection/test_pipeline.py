@@ -77,7 +77,7 @@ def test_minute_observations_open_and_resolve_the_same_anomaly() -> None:
     assert opened.env == "prod"
     assert opened.evidence["actual"] == 480.0
     assert opened.evidence["started_at"] == start.isoformat()
-    assert "primary" not in str(opened.evidence)
+    assert opened.evidence["dimension_value"] == "primary"
     assert opened.timestamp >= start + 30 * MINUTE
     assert resolved == replace(opened, timestamp=resolved.timestamp, is_resolved=True)
     assert T0 + 165 * MINUTE < resolved.timestamp < end
@@ -91,6 +91,23 @@ def test_minute_observations_open_and_resolve_the_same_anomaly() -> None:
         footprints=NoFootprints(),
         projects=(PROJECT,),
     )
+
+
+def test_unqueryable_db_name_still_opens_the_anomaly() -> None:
+    db_name = "primary\\"
+    rows = [
+        row._replace(key=row.key._replace(dim_value=db_name)) for row in latency_rows(spike_end=165)
+    ]
+    opened, _ = evaluate_org(
+        rows=rows,
+        shapes={},
+        start=T0 + 120 * MINUTE,
+        end=T0 + 250 * MINUTE,
+        footprints=NoFootprints(),
+        projects=(PROJECT,),
+    )
+    assert opened.evidence["dimension_value"] == db_name
+    assert "series" not in opened.evidence
 
 
 def test_absent_sample_source_does_not_resolve_an_open_change() -> None:
@@ -274,13 +291,14 @@ def test_new_failure_mode_opens_only_after_crossing_the_standalone_threshold() -
     weak_at = T0 + 3 * MINUTE
     detected_at = T0 + 5 * MINUTE
     issue = Episode(
-        SeriesKey(PROJECT, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "PRIVATE-42"),
+        SeriesKey(PROJECT, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "42"),
         ChangeType.NEW_FAILURE_MODE,
         T0,
         actual=60.0,
         expected=60.0,
         confidence=0.9,
         detected_at=detected_at,
+        issue_ids=(42, 43),
     )
     weak = issue.replace(actual=10.0, confidence=0.5, detected_at=weak_at)
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
@@ -296,7 +314,8 @@ def test_new_failure_mode_opens_only_after_crossing_the_standalone_threshold() -
     )
     assert opened.timestamp == detected_at
     assert not opened.is_resolved
-    assert "PRIVATE-42" not in repr(opened)
+    assert opened.evidence["issue_query"] == "issue.id:[42,43]"
+    assert "series" not in opened.evidence
     assert issue.ended_at is None
 
 
@@ -337,6 +356,13 @@ def test_first_qualification_pins_the_owner_through_reroot_and_merge() -> None:
         "actual": 700.0,
         "expected": 40.0,
         "confidence": 0.9,
+        "metric": "p95",
+        "dimension_value": "/private",
+        "series": {
+            "dataset": "spans",
+            "aggregate": "p95(span.duration)",
+            "query": 'is_transaction:true transaction:"/private"',
+        },
     }
 
     anomaly.urgency = Urgency.HIGH

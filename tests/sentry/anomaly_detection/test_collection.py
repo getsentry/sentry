@@ -35,7 +35,9 @@ from sentry.anomaly_detection.inputs.measurements import (
     MAX_SLICES,
     REQUEST_QUERY,
     IncompleteCollection,
+    SeriesQuery,
     collect,
+    series_query,
 )
 from sentry.anomaly_detection.inputs.query import ScopedSpans
 from sentry.anomaly_detection.inputs.shapes import DailyShapes
@@ -689,3 +691,38 @@ def test_failure_thresholds_scale_with_each_days_median_users() -> None:
     assert thresholds.at(Service(10, "unobserved"), day) == 10.0
     # Neither covered day: no audience to scale by.
     assert thresholds.at(prod, day + timedelta(days=1)) == 10.0
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        (
+            SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, 'POST /pay "now"*'),
+            {
+                "dataset": "spans",
+                "aggregate": "failure_rate()",
+                "query": r'is_transaction:true transaction:"POST /pay \"now\"\*"',
+            },
+        ),
+        (
+            SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST),
+            {
+                "dataset": "errors",
+                "aggregate": "count()",
+                "query": "",
+                "per": {"dataset": "spans", "aggregate": "count()", "query": "is_transaction:true"},
+            },
+        ),
+        (
+            SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST),
+            {
+                "dataset": "spans",
+                "aggregate": "count()",
+                "query": "is_transaction:true http.response_status_code:>=500",
+                "per": {"dataset": "spans", "aggregate": "count()", "query": "is_transaction:true"},
+            },
+        ),
+    ],
+)
+def test_firing_series_query(key: SeriesKey, expected: SeriesQuery) -> None:
+    assert series_query(key) == expected
