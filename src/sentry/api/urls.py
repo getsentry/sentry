@@ -493,9 +493,6 @@ from sentry.notebooks.endpoints.organization_notebook_index import (
 from sentry.notebooks.endpoints.organization_notebook_presence import (
     OrganizationNotebookPresenceEndpoint,
 )
-from sentry.notebooks.endpoints.organization_notebook_title_generation import (
-    OrganizationNotebookTitleGenerationEndpoint,
-)
 from sentry.notebooks.endpoints.organization_notebook_workflow import (
     OrganizationNotebookWorkflowEndpoint,
     OrganizationNotebookWorkflowWriterEndpoint,
@@ -873,9 +870,6 @@ from .endpoints.organization_measurements_meta import OrganizationMeasurementsMe
 from .endpoints.organization_metrics_meta import (
     OrganizationMetricsCompatibility,
     OrganizationMetricsCompatibilitySums,
-)
-from .endpoints.organization_on_demand_metrics_estimation_stats import (
-    OrganizationOnDemandMetricsEstimationStatsEndpoint,
 )
 from .endpoints.organization_onboarding_continuation_email import (
     OrganizationOnboardingContinuationEmail,
@@ -1971,11 +1965,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-trace-item-stats",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/metrics-estimation-stats/$",
-        OrganizationOnDemandMetricsEstimationStatsEndpoint.as_view(),
-        name="sentry-api-0-organization-metrics-estimation-stats",
-    ),
-    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/events-facets/$",
         OrganizationEventsFacetsEndpoint.as_view(),
         name="sentry-api-0-organization-events-facets",
@@ -2601,11 +2590,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/notebooks/(?P<notebook_id>[^/]+)/presence/$",
         OrganizationNotebookPresenceEndpoint.as_view(),
         name="sentry-api-0-organization-notebook-presence",
-    ),
-    re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/notebooks/(?P<notebook_id>[^/]+)/title-generation/$",
-        OrganizationNotebookTitleGenerationEndpoint.as_view(),
-        name="sentry-api-0-organization-notebook-title-generation",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/issue-view-title/generate/$",

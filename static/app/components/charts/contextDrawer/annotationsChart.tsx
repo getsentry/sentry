@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useCallback, useMemo} from 'react';
 import clamp from 'lodash/clamp';
 import {parseAsInteger, useQueryStates} from 'nuqs';
 
@@ -25,6 +25,7 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/timeSeriesWidget/timeSeriesWidgetVisualization';
 
 import type {AnnotationCategoryColors} from './annotationCategoryColors';
+import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
 
 const STACK_NAME = 'annotations';
 const FOCUS_AREA_NAME = 'focus';
@@ -134,9 +135,17 @@ export function AnnotationsChart({
   timeRange,
   hoveredBucket,
 }: AnnotationsChartProps) {
-  const [{contextStart, contextEnd}] = useQueryStates(ANNOTATION_FOCUS_PARSERS);
+  const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
+    {...ANNOTATION_FOCUS_PARSERS, contextPage: ANNOTATION_LIST_PARSERS.contextPage},
+    {history: 'replace'}
+  );
   const {start: rangeStart, end: rangeEnd} = timeRange;
   const intervalMs = intervalToMilliseconds(interval);
+  const focusBucket = useCallback(
+    ({start, end}: TimeRange) =>
+      void setFocusQuery({contextStart: start, contextEnd: end, contextPage: null}),
+    [setFocusQuery]
+  );
 
   const plottables = useMemo((): Plottable[] => {
     const range = {start: rangeStart, end: rangeEnd};
@@ -150,6 +159,8 @@ export function AnnotationsChart({
           barWidth: '50%',
           color: colors[category],
           alias: ANNOTATION_CATEGORIES[category].label,
+          onClick: ({timestamp}) =>
+            focusBucket({start: timestamp, end: timestamp + intervalMs}),
         })
     );
     if (bars.length === 0) {
@@ -183,12 +194,14 @@ export function AnnotationsChart({
     items,
     colors,
     intervalMs,
+    focusBucket,
     contextStart,
     contextEnd,
     hoveredBucket,
     rangeStart,
     rangeEnd,
   ]);
+  const pinnedItems = useMemo(() => items.filter(item => item.pinned), [items]);
 
   return (
     <Stack gap="md">
@@ -204,6 +217,9 @@ export function AnnotationsChart({
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
+            annotations={pinnedItems}
+            showAnnotationBand={false}
+            onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
           />

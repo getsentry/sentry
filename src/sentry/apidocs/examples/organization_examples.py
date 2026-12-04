@@ -569,9 +569,7 @@ class OrganizationExamples:
                     "authenticators": [],
                     "canReset2fa": True,
                 },
-                "role": "member",
                 "orgRole": "member",
-                "roleName": "Member",
                 "pending": False,
                 "expired": False,
                 "flags": {
