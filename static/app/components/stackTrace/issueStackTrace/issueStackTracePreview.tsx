@@ -6,7 +6,7 @@ import {NativeStackTracePreview} from 'sentry/components/stackTrace/native/nativ
 import {StackTraceViewStateProvider} from 'sentry/components/stackTrace/stackTraceContext';
 import {StackTraceFrames} from 'sentry/components/stackTrace/stackTraceFrames';
 import {StackTraceProvider} from 'sentry/components/stackTrace/stackTraceProvider';
-import type {Event, ExceptionValue, Thread} from 'sentry/types/event';
+import type {Entry, Event, ExceptionValue} from 'sentry/types/event';
 import {EntryType} from 'sentry/types/event';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {isNativePlatform} from 'sentry/utils/platform';
@@ -17,8 +17,9 @@ import {IssueFrameActions} from './issueFrameActions';
 export function getStackTracePreviewData(
   event: Event
 ): {stacktrace: StacktraceType; exception?: ExceptionValue} | null {
-  const exceptions: ExceptionValue[] =
-    event.entries.find(entry => entry.type === EntryType.EXCEPTION)?.data?.values ?? [];
+  const entries: readonly Entry[] = event.entries;
+  const exceptions =
+    entries.find(entry => entry.type === EntryType.EXCEPTION)?.data?.values ?? [];
   const exceptionsWithStacktrace = exceptions.filter(
     value => value.stacktrace?.frames?.length
   );
@@ -31,8 +32,8 @@ export function getStackTracePreviewData(
     return {stacktrace: exception.stacktrace, exception};
   }
 
-  const threads: Thread[] =
-    event.entries.find(e => e.type === EntryType.THREADS)?.data?.values ?? [];
+  const threads =
+    entries.find(entry => entry.type === EntryType.THREADS)?.data?.values ?? [];
   const bestThread = findBestThread(
     threads.filter(thread => thread.stacktrace?.frames?.length)
   );
@@ -40,9 +41,7 @@ export function getStackTracePreviewData(
     return {stacktrace: bestThread.stacktrace};
   }
 
-  const standalone = event.entries.find(
-    entry => entry.type === EntryType.STACKTRACE
-  )?.data;
+  const standalone = entries.find(entry => entry.type === EntryType.STACKTRACE)?.data;
   return standalone?.frames?.length ? {stacktrace: standalone} : null;
 }
 
