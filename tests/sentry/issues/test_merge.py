@@ -13,7 +13,6 @@ from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     IssueUnmergeOperation,
     OperationStatus,
-    OperationStep,
     StaleOperationBatch,
     UnfinishedIssueOperations,
     unfinished_operations_for_group,
@@ -192,10 +191,9 @@ class IssueMergeOperationTest(TestCase):
         operation = self.create_issue_merge_operation(
             [11],
             12,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             lease_expires_at=timezone.now() - self.lease,
         )
         assert operation.claim(lease_duration=self.lease) is None
-        operation.update(status=OperationStatus.NEEDS_ATTENTION, step=OperationStep.MOVE)
+        operation.update(status=OperationStatus.NEEDS_ATTENTION)
         assert operation.claim(lease_duration=self.lease) is None

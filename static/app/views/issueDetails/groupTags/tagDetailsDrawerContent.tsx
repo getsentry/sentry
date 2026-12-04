@@ -1,5 +1,4 @@
 import {Fragment, useState} from 'react';
-import {useTheme} from '@emotion/react';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconOpen} from '@sentry/icons/open';
 import {useQuery} from '@tanstack/react-query';
@@ -230,7 +229,6 @@ function TagDetailsValue({
   tagValue: TagValueRow;
   valueLocation: LocationDescriptor;
 }) {
-  const theme = useTheme();
   const userValues = getUserTagValue(tagValue);
   const value =
     tagValue.value === '' ? <Text variant="muted">{t('(empty)')}</Text> : tagValue.value;
@@ -244,7 +242,6 @@ function TagDetailsValue({
             type: 'user',
             value: tagValue,
             contextIconProps: {size: 'md'},
-            theme,
           })}
           <Flex wrap="wrap" gap="xs" minWidth={0}>
             <Text>{userValues.title}</Text>
