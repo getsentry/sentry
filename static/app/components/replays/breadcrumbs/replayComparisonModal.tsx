@@ -11,7 +11,6 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Tooltip, TooltipContext} from '@sentry/scraps/tooltip';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
-import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {Hovercard} from 'sentry/components/hovercard';
 import {DiffCompareContextProvider} from 'sentry/components/replays/diff/diffCompareContext';
 import {LearnMoreButton} from 'sentry/components/replays/diff/learnMoreButton';
@@ -38,7 +37,6 @@ export default function ReplayComparisonModal({
   initialLeftOffsetMs,
   initialRightOffsetMs,
   replay,
-  setFocusContainmentPaused,
 }: Props) {
   const {container} = useContext(TooltipContext);
   const portalContainer = container instanceof HTMLElement ? container : undefined;
@@ -71,28 +69,18 @@ export default function ReplayComparisonModal({
                 <IconInfo />
               </Tooltip>
             </Title>
-            <Flex gap="md">
-              {isHydrateCrumb(frameOrEvent) ? (
-                <AutoWideHovercard
-                  body={<DiffTimestampPicker />}
-                  portalContainer={portalContainer}
-                >
-                  <Button
-                    aria-label={t('Adjust diff')}
-                    icon={<IconSliders size="md" />}
-                    variant="transparent"
-                  />
-                </AutoWideHovercard>
-              ) : null}
-              <FeedbackButton
-                variant="secondary"
-                feedbackOptions={{
-                  onFormOpen: () => setFocusContainmentPaused?.(true),
-                  onFormClose: () => setFocusContainmentPaused?.(false),
-                  onFormSubmitted: () => setFocusContainmentPaused?.(false),
-                }}
-              />
-            </Flex>
+            {isHydrateCrumb(frameOrEvent) ? (
+              <AutoWideHovercard
+                body={<DiffTimestampPicker />}
+                portalContainer={portalContainer}
+              >
+                <Button
+                  aria-label={t('Adjust diff')}
+                  icon={<IconSliders size="md" />}
+                  variant="transparent"
+                />
+              </AutoWideHovercard>
+            ) : null}
           </Flex>
         </Header>
         <Body>
