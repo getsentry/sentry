@@ -55,6 +55,7 @@ from sentry.anomaly_detection.state import get_state
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import cell_silo_test
 from sentry.workflow_engine.types import DetectorType
 
@@ -956,6 +957,8 @@ class TestDenseWorkerCheckpoint(TestCase):
             self.organization.id, DailyShapes(day_of(first_end), frozenset(project_ids), {}, {})
         )
         with (
+            # The second run resumes only while its checkpoint is within the resume lag of now.
+            freeze_time(second_end + timedelta(minutes=2)),
             self.feature(schedule.FEATURE),
             patch.object(schedule, "collect", side_effect=collect),
             patch.object(schedule, "collect_new_failure_modes", return_value=[]),

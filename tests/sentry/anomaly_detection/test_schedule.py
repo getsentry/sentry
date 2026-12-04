@@ -189,6 +189,7 @@ class TestAnomalySchedule(TestCase):
             other_type.id,
         }
 
+    @freeze_time(NOW)
     def test_collects_only_enabled_scoped_projects_with_bounded_catchup(self) -> None:
         self.make_detector(self.project)
         self.make_detector(self.project)
@@ -389,6 +390,59 @@ class TestAnomalySchedule(TestCase):
         state = self.stored_state()
         assert state.next_minute == END
         assert codec.decode(state.checkpoint) == CHECKPOINT
+
+    @freeze_time(NOW)
+    def test_delayed_task_measures_checkpoint_lag_from_now(self) -> None:
+        self.make_detector(self.project)
+        # The task waited in a backlog, so the checkpoint is only an hour behind its minute.
+        delayed = END - timedelta(minutes=2)
+        self.save_state(END - timedelta(minutes=61))
+        with (
+            self.feature(FEATURES),
+            patch.object(schedule, "collect", return_value=[]),
+            patch.object(schedule, "load_shapes", side_effect=covering_shapes),
+            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(metrics, "incr") as incr,
+        ):
+            schedule.run_anomaly_detection(self.organization.id, delayed.isoformat())
+
+        advance.assert_called_once()
+        assert advance.call_args.kwargs["checkpoint"] is None
+        assert advance.call_args.kwargs["start"] == delayed - timedelta(minutes=1)
+        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        enqueue.assert_not_called()
+        assert self.stored_state().next_minute == delayed
+
+    @freeze_time(NOW)
+    def test_task_delayed_past_resume_lag_evaluates_the_latest_closed_minute(self) -> None:
+        self.make_detector(self.project)
+        self.save_state(END - timedelta(hours=3))
+        with (
+            self.feature(FEATURES),
+            patch.object(schedule, "collect", return_value=[]) as collect,
+            patch.object(schedule, "load_shapes", side_effect=covering_shapes),
+            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(schedule, "advance_org", return_value=([], CHECKPOINT)) as advance,
+            patch.object(schedule.run_anomaly_detection, "delay") as enqueue,
+            patch.object(metrics, "incr") as incr,
+        ):
+            schedule.run_anomaly_detection(
+                self.organization.id, (END - timedelta(hours=2)).isoformat()
+            )
+
+        # Cold, at the latest closed minute: nothing publishes the task's two-hour-old minute.
+        collect.assert_called_once_with(
+            self.organization, [self.project], START - timedelta(hours=5), END, "1m"
+        )
+        advance.assert_called_once()
+        assert advance.call_args.kwargs["checkpoint"] is None
+        assert advance.call_args.kwargs["start"] == START
+        incr.assert_any_call("anomaly_detection.stale_target_advanced")
+        incr.assert_any_call("anomaly_detection.checkpoint_expired")
+        enqueue.assert_not_called()
+        assert self.stored_state().next_minute == END
 
     def open_anomalies(self, detector: Detector, *decisions: AnomalyDecision) -> None:
         """Open groups in Workflow Engine, as an earlier run would have."""
