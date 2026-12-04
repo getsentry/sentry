@@ -27,6 +27,7 @@ from sentry.api.bases.organization import (
     OrganizationEndpoint,
     OrganizationPermission,
     OrganizationReleasesBaseEndpoint,
+    OrganizationTelemetryPermission,
 )
 from sentry.api.endpoints.organization_recent_searches import OrganizationRecentSearchPermission
 from sentry.api.endpoints.prompts_activity import PromptsActivityPermission
@@ -593,6 +594,37 @@ class RejectsDeprecatedScopesTest(TestCase):
     @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_keeps_deprecated_scopes_unless_opted_in(self) -> None:
         assert self.allowed_scopes(OrganizationPermission) == {"org:read", "org:write", "org:admin"}
+
+
+class OrganizationTelemetryPermissionTest(TestCase):
+    def has_perm(self, scope_list: list[str], dataset: str | None = None) -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        request = drf_request_from_request(
+            self.make_request(
+                user=self.user,
+                auth=token,
+                method="GET",
+                GET={"dataset": dataset} if dataset else None,
+            )
+        )
+        permission = OrganizationTelemetryPermission()
+        return permission.has_permission(request, APIView()) and permission.has_object_permission(
+            request, APIView(), self.organization
+        )
+
+    def test_telemetry_read_reads_telemetry_datasets(self) -> None:
+        assert self.has_perm(["telemetry:read"])
+        for dataset in ("errors", "discover", "spans", "logs", "tracemetrics", "preprodSize"):
+            assert self.has_perm(["telemetry:read"], dataset), dataset
+
+    def test_telemetry_read_does_not_read_issue_datasets(self) -> None:
+        for dataset in ("issuePlatform", "occurrences"):
+            assert not self.has_perm(["telemetry:read"], dataset), dataset
+
+    def test_org_read_reads_issue_datasets(self) -> None:
+        for dataset in ("issuePlatform", "occurrences"):
+            assert self.has_perm(["org:read"], dataset), dataset
 
 
 # Every permission class that stops accepting deprecated scopes in orgs with granular scopes.

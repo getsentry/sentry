@@ -52,6 +52,7 @@ from sentry.organizations.services.organization import (
     RpcUserOrganizationContext,
     organization_service,
 )
+from sentry.search.eap.types import SupportedTraceItemType
 from sentry.seer.agent_token import is_agent_auth
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.types.cell import subdomain_is_locality
@@ -215,16 +216,32 @@ class OrganizationEventPermission(OrganizationPermission):
     }
 
 
-class OrganizationTelemetryPermission(OrganizationPermission):
-    """For endpoints that only read telemetry: spans, logs, trace metrics, and profiles.
+# `dataset` values that return issue data instead of telemetry.
+ISSUE_DATASETS = frozenset({"issuePlatform", SupportedTraceItemType.OCCURRENCES.value})
 
-    Endpoints that can also return issues or replays, depending on a dataset or item type
-    parameter, don't use this.
+
+class OrganizationTelemetryPermission(OrganizationPermission):
+    """For endpoints that read telemetry: errors, transactions, spans, logs, trace metrics,
+    and profiles.
+
+    telemetry:read doesn't cover issue data, so a request for an issue dataset still needs
+    an org scope. Endpoints that select data with something other than `dataset`, such as
+    an item type parameter, don't use this.
     """
 
     scope_map = {
         "GET": ["org:read", "org:write", "org:admin", "telemetry:read"],
     }
+
+    def get_allowed_scopes(
+        self,
+        request: Request,
+        organization: Organization | RpcOrganization | RpcUserOrganizationContext,
+    ) -> set[str]:
+        allowed_scopes = super().get_allowed_scopes(request, organization)
+        if request.GET.get("dataset") in ISSUE_DATASETS:
+            allowed_scopes.discard("telemetry:read")
+        return allowed_scopes
 
 
 # These are based on ProjectReleasePermission

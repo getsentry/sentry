@@ -12,6 +12,7 @@ from sentry import features
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase, UnknownEnvironments
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.parameters import GlobalParams, OrganizationParams, VisibilityParams
@@ -96,6 +97,7 @@ def check_attributes_exist(
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationEventsValidateEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.EXPERIMENTAL,
     }

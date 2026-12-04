@@ -118,9 +118,9 @@ SORTABLE_COLUMNS = [
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationTraceLogsEndpoint(OrganizationEventsEndpointBase):
-    permission_classes = (OrganizationTelemetryPermission,)
     """Replaces a call to events that isn't possible for team plans because of projects restrictions"""
 
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
