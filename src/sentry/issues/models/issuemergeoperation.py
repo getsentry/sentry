@@ -222,14 +222,9 @@ class IssueUnmergeOperation(BaseIssueOperation):
         )
 
     def on_snuba_completion(self) -> bool:
-        from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
-
-        if not self.update_if_waiting_for_snuba(
+        return self.update_if_waiting_for_snuba(
             status=OperationStatus.REFRESHING_SOURCE, batch_cursor={}
-        ):
-            return False
-        refresh_unmerge_source_group_records.delay(self.project_id, self.id)
-        return True
+        )
 
 
 def release_claim(

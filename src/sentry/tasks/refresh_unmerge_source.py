@@ -1,4 +1,5 @@
 from datetime import UTC, timedelta
+from functools import partial
 from typing import Any
 
 from django.db import router, transaction
@@ -9,6 +10,7 @@ from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
 )
+from sentry.killswitches import killswitch_matches_context
 from sentry.models.environment import Environment
 from sentry.models.group import Group
 from sentry.models.groupenvironment import GroupEnvironment
@@ -18,6 +20,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.tasks.unmerge import get_group_event_fields
 from sentry.taskworker.namespaces import issues_merge_tasks
+from sentry.utils.cache import cache
 from sentry.utils.snuba import parse_snuba_datetime, raw_query
 
 
@@ -34,6 +37,8 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
     only reads events being moved. Run this refresh after Snuba confirms the move, when
     querying the source returns the events that stayed behind.
     """
+    if killswitch_matches_context("unmerge.killswitch-projects", {"project_id": project_id}):
+        return
     operation = IssueUnmergeOperation.objects.get_or_none(id=operation_id, project_id=project_id)
     if operation is None:
         return
@@ -62,6 +67,18 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
         )
         return
     org_id = source_group.project.organization_id
+
+    # Only remove links that already existed when we started reading Snuba. Ingestion
+    # can create a link while the query runs, before its event appears in the results.
+    source_environments = GroupEnvironment.objects.filter(group_id=source_id)
+    source_releases = GroupRelease.objects.filter(project_id=project_id, group_id=source_id)
+    environment_links_to_remove = set(source_environments.values_list("id", flat=True))
+    release_links_to_remove = {
+        link_id: (release_id, environment)
+        for link_id, release_id, environment in source_releases.values_list(
+            "id", "release_id", "environment"
+        )
+    }
 
     # Snuba returns a count and first/last seen for each environment and release pair.
     # Fetch every page before deciding which pairs no longer exist on the source.
@@ -118,7 +135,8 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
 
     # Keep the environment and release records that still have events. Remove the others
     # after all remaining pairs have been accounted for.
-    with transaction.atomic(using=router.db_for_write(Group)):
+    db = router.db_for_write(Group)
+    with transaction.atomic(using=db):
         # This update locks the operation and commits with the source writes below. A worker
         # whose lease expired during the Snuba read must discard its results.
         if not owned.update(
@@ -129,19 +147,19 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
         ):
             return
         seen_environments: set[int] = set()
-        seen_releases: list[int] = []
         first_release_id = None
         for row in rows:
             env_name = Environment.get_name_or_default(row["environment"])
             env_id = environments.get(env_name)
             release_id = releases.get(row["release"])
             if env_id is not None and env_id not in seen_environments:
-                GroupEnvironment.objects.update_or_create(
+                link, _ = GroupEnvironment.objects.update_or_create(
                     group_id=source_id,
                     environment_id=env_id,
                     defaults={"first_seen": row["first_seen"], "first_release_id": release_id},
                 )
                 seen_environments.add(env_id)
+                environment_links_to_remove.discard(link.id)
             if release_id is not None:
                 first_release_id = first_release_id or release_id
                 release, _ = GroupRelease.objects.update_or_create(
@@ -151,13 +169,15 @@ def refresh_unmerge_source_group_records(project_id: int, operation_id: int) -> 
                     release_id=release_id,
                     defaults={"first_seen": row["first_seen"], "last_seen": row["last_seen"]},
                 )
-                seen_releases.append(release.id)
-        GroupEnvironment.objects.filter(group_id=source_id).exclude(
-            environment_id__in=seen_environments
-        ).delete()
-        GroupRelease.objects.filter(project_id=project_id, group_id=source_id).exclude(
-            id__in=seen_releases
-        ).delete()
+                release_links_to_remove.pop(release.id, None)
+        source_environments.filter(id__in=environment_links_to_remove).delete()
+        if release_links_to_remove:
+            source_releases.filter(id__in=release_links_to_remove).delete()
+            cache_keys = [
+                GroupRelease.get_cache_key(source_id, release_id, environment)
+                for release_id, environment in release_links_to_remove.values()
+            ]
+            transaction.on_commit(partial(cache.delete_many, cache_keys), using=db)
 
         # Combine the per-pair counts and dates into the summary on the source issue.
         fields.update(

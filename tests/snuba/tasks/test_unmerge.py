@@ -650,6 +650,67 @@ class UnmergeTestCase(TestCase, SnubaTestCase):
         assert source.times_seen == limit
         assert operation.status == OperationStatus.COMPLETE
 
+    def test_refresh_preserves_links_created_during_the_snuba_read(self) -> None:
+        source = self.create_group()
+        operation = self.create_issue_unmerge_operation(
+            source.id, ["a" * 32], status=OperationStatus.REFRESHING_SOURCE
+        )
+        environment = self.create_environment(project=self.project, name="new-environment")
+        release = self.create_release(project=self.project)
+
+        def ingest_during_read(**kwargs: Any) -> dict[str, Any]:
+            GroupEnvironment.get_or_create(source.id, environment.id)
+            GroupRelease.get_or_create(source, release, environment, timezone.now())
+            return {"data": []}
+
+        with patch("sentry.tasks.refresh_unmerge_source.raw_query", side_effect=ingest_during_read):
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.COMPLETE
+        assert GroupEnvironment.objects.filter(group=source, environment=environment).exists()
+        assert GroupRelease.objects.filter(
+            group_id=source.id, release_id=release.id, environment=environment.name
+        ).exists()
+
+    def test_ingestion_can_recreate_a_release_link_deleted_by_refresh(self) -> None:
+        source = self.create_group()
+        operation = self.create_issue_unmerge_operation(
+            source.id, ["a" * 32], status=OperationStatus.REFRESHING_SOURCE
+        )
+        environment = self.create_environment(project=self.project)
+        release = self.create_release(project=self.project)
+        original = GroupRelease.get_or_create(source, release, environment, timezone.now())
+
+        with self.capture_on_commit_callbacks(execute=True):
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+        assert not GroupRelease.objects.filter(id=original.id).exists()
+
+        recreated = GroupRelease.get_or_create(source, release, environment, timezone.now())
+        assert recreated.id != original.id
+        assert GroupRelease.objects.filter(id=recreated.id).exists()
+
+    def test_killswitch_leaves_refresh_unclaimed_until_maintenance_resumes_it(self) -> None:
+        source = self.create_group()
+        operation = self.create_issue_unmerge_operation(
+            source.id, ["a" * 32], status=OperationStatus.REFRESHING_SOURCE
+        )
+        with (
+            self.options({"unmerge.killswitch-projects": [{"project_id": self.project.id}]}),
+            patch("sentry.tasks.refresh_unmerge_source.raw_query") as query,
+        ):
+            refresh_unmerge_source_group_records(self.project.id, operation.id)
+        query.assert_not_called()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.REFRESHING_SOURCE
+        assert operation.worker_token is None
+        assert operation.lease_expires_at is None
+
+        with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
+            maintain_issue_merge_and_unmerge_operations()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.COMPLETE
+
     def test_replaced_refresh_worker_discards_its_results(self) -> None:
         source = self.create_group(times_seen=15)
         operation = self.create_issue_unmerge_operation(
