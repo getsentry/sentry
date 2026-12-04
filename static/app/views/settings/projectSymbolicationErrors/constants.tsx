@@ -38,15 +38,15 @@ interface GuideStep {
   command?: (context: GuideContext) => string;
 }
 
-function target({orgSlug, projectSlug}: GuideContext) {
-  return `--org ${orgSlug} --project ${projectSlug}`;
+function targetEnv({orgSlug, projectSlug}: GuideContext) {
+  return `SENTRY_ORG=${orgSlug} SENTRY_PROJECT=${projectSlug}`;
 }
 
 const uploadDebugFiles = (context: GuideContext) =>
-  `sentry debug-files upload ${target(context)} <path-to-debug-files>`;
+  `${targetEnv(context)} sentry debug-files upload <path-to-debug-files>`;
 
 const uploadSourceMaps = (context: GuideContext) =>
-  `sentry sourcemap inject <build-directory>\nsentry sourcemap upload ${target(context)} <build-directory>`;
+  `sentry sourcemap inject <build-directory>\n${targetEnv(context)} sentry sourcemap upload <build-directory>`;
 
 export const GUIDES: Record<GuideKey, GuideStep[]> = {
   'missing-debug-file': [
@@ -78,7 +78,7 @@ export const GUIDES: Record<GuideKey, GuideStep[]> = {
     {
       text: t('Upload the mapping file of each affected build.'),
       command: context =>
-        `sentry proguard upload ${target(context)} <path-to-mapping.txt>`,
+        `${targetEnv(context)} sentry proguard upload <path-to-mapping.txt>`,
     },
     {
       text: t(

@@ -197,7 +197,7 @@ export function ReleasesPromo({organization, project}: Props) {
   };
 
   const setupExample = `# Install the cli
-curl -fsSL https://cli.sentry.dev/install | bash
+curl -sL https://sentry.io/get-cli/ | sh
 
 # Setup configuration values
 export SENTRY_AUTH_TOKEN=${

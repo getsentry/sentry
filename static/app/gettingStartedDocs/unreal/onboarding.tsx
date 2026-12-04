@@ -288,7 +288,7 @@ export SENTRY_AUTH_TOKEN=___ORG_AUTH_TOKEN___`,
         {
           type: 'code',
           language: 'bash',
-          code: `SENTRY_AUTH_TOKEN=___ORG_AUTH_TOKEN___ sentry debug-files upload --org ${params.organization.slug} --project ${params.project.slug} PATH_TO_SYMBOLS`,
+          code: 'sentry debug-files upload PATH_TO_SYMBOLS',
         },
         {
           type: 'text',
