@@ -55,7 +55,6 @@ export function IssueThreadStackTrace({
       threads={threads}
     >
       <FoldSection
-        // Same keys as the legacy Threads section so anchors and Jump To links keep working.
         sectionKey={hasMoreThanOneThread ? SectionKey.STACKTRACE : SectionKey.THREADS}
         title={
           hasMoreThanOneThread

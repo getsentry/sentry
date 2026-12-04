@@ -92,8 +92,7 @@ export function getActiveThreadStackTraceModel({
     activeException,
     activeThread,
     defaultIsNewestFirst: isStacktraceNewestFirst(),
-    // Matches the legacy threads section, which locks traces without both
-    // app and system frames to the full view.
+    // Traces without both app and system frames only have the full view.
     forceFullView: !hasSystemFrames,
     exception,
     hasMinifiedStacktrace,

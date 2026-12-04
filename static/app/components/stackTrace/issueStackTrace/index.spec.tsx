@@ -175,7 +175,7 @@ describe('IssueStackTrace', () => {
     }
   );
 
-  it('renders native frames in a non-native event as regular rows without the native flag', async () => {
+  it('renders native frames in a non-native event as native rows', async () => {
     const {stacktrace} = makeCopyTestData();
     stacktrace.frames = [FrameFixture({platform: 'cocoa', function: 'nativeCrash'})];
     const exception = ExceptionValueFixture({stacktrace});
@@ -183,7 +183,7 @@ describe('IssueStackTrace', () => {
 
     render(<IssueStackTrace event={event} values={[exception]} />);
 
-    expect(await screen.findByTestId('core-stacktrace-frame-title')).toHaveTextContent(
+    expect(await screen.findByTestId('native-stack-trace-frame-title')).toHaveTextContent(
       'nativeCrash'
     );
   });

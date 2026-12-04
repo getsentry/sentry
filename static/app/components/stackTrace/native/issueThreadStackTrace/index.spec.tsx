@@ -14,11 +14,7 @@ import type {PlatformKey} from 'sentry/types/platform';
 import type {StacktraceType} from 'sentry/types/stacktrace';
 import {localStorageWrapper} from 'sentry/utils/localStorage';
 
-// Thread stack traces only render with the native stack trace flag.
-const organization = OrganizationFixture({
-  slug: 'org-slug',
-  features: ['issue-details-native-stack-trace'],
-});
+const organization = OrganizationFixture({slug: 'org-slug'});
 const project = DetailedProjectFixture({slug: 'project-slug'});
 const storageKey = `issue-details-stracktrace-display-${organization.slug}-${project.slug}`;
 
@@ -264,7 +260,7 @@ describe('IssueThreadStackTrace', () => {
     {threadCount: 1, sectionKey: 'threads'},
     {threadCount: 2, sectionKey: 'stacktrace'},
   ])(
-    'uses the legacy $sectionKey section for $threadCount thread(s)',
+    'uses the $sectionKey section for $threadCount thread(s)',
     async ({threadCount, sectionKey}) => {
       const threads = [
         makeThread({crashed: true, id: 7}),
@@ -846,8 +842,8 @@ EOF`,
 
     await userEvent.click(screen.getByRole('button', {name: 'Next Thread'}));
 
-    // Matches old StackTraceContent raw behavior: native threads without a
-    // matching exception render formatted stacktrace frames, not a .crash report.
+    // Native threads without a matching exception render formatted frames,
+    // not a .crash report.
     expect(await screen.findByText(/Worker\.run/)).toBeInTheDocument();
     expect(screen.queryByText(/Thread 8/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Download'})).toHaveAttribute(

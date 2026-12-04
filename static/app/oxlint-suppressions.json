@@ -205,16 +205,9 @@
   "components/events/highlights/highlightsIconSummary.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/events/interfaces/crashContent/exception/content.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/events/interfaces/crashContent/exception/mechanism.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
-  "components/events/interfaces/crashContent/exception/relatedExceptions.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/interfaces/csp/help/index.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -228,17 +221,6 @@
   "components/events/interfaces/frame/assembly.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/events/interfaces/frame/context.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-primitives": {"count": 4}
-  },
-  "components/events/interfaces/frame/defaultTitle/index.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/events/interfaces/frame/deprecatedLine.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/prefer-container-responsive-props": {"count": 1}
-  },
   "components/events/interfaces/frame/frameRegisters/index.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -246,9 +228,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/interfaces/frame/stacktraceLink.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "components/events/interfaces/nativeFrame.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
   "components/events/interfaces/performance/anrRootCause.tsx": {
@@ -270,9 +249,6 @@
     "@sentry/scraps/prefer-container-responsive-props": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/events/interfaces/threads.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
   "components/events/interfaces/threads/threadSelector/index.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
@@ -287,9 +263,6 @@
   },
   "components/events/rrwebReplayer/baseRRWebReplayer.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 13}
-  },
-  "components/events/traceEventDataSection.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/events/viewHierarchy/detailsPanel.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
