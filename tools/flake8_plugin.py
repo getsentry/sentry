@@ -1282,6 +1282,10 @@ class _InputCtx:
         self.body_validators: list[tuple[_StartEnd, str]] = []
         # (start_end, key, source) reads with a literal key
         self.literal_reads: list[tuple[_StartEnd, str, str]] = []
+        # (start_end, key, source) for each `source.pop("key")` whose result is thrown away
+        self.discarded_pops: list[tuple[_StartEnd, str, str]] = []
+        # (source, serializer) for each serializer built from a source with data=
+        self.validated_sources: list[tuple[str, str]] = []
         # (start_end, rendered key, source) reads whose key is computed
         self.computed_reads: list[tuple[_StartEnd, str, str]] = []
         # loop variable names currently marked safe (i.e, keys that are known/fixed)
@@ -1699,6 +1703,8 @@ class SentryVisitor(ast.NodeVisitor):
         # Module-level classes, indexed as encountered. A base is always defined
         # before its subclass at module level, so in-order indexing suffices.
         self._module_classes: dict[str, ast.ClassDef] = {}
+        # calls written as a statement of their own, whose result nothing uses
+        self._discarded_calls: set[ast.Call] = set()
         # {name : count of how many times `name` is bound at the module level} filled before the walk
         self._module_bindings: dict[str, int] = {}
         # { class name : its body's binding counts} filled when a lookup first needs them
@@ -2484,6 +2490,14 @@ class SentryVisitor(ast.NodeVisitor):
             source = ctx.source_of(func.value)
             if source is not None and node.args:
                 ctx.record_read(node.args[0], source, node)
+                key = node.args[0]
+                if (
+                    func.attr == "pop"
+                    and node in self._discarded_calls
+                    and isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                ):
+                    ctx.discarded_pops.append((_start_and_end(node), key.value, source))
             # On anything but the request this is an ordinary lookup, and
             # `options.get("k", request.GET)` passes a default, not the dict.
             return
@@ -2528,6 +2542,9 @@ class SentryVisitor(ast.NodeVisitor):
             if not _looks_like_a_class(node.func):
                 continue
             name = _name_of(node.func).rsplit(".", 1)[-1]
+            source = ctx.source_of(keyword.value)
+            if source is not None:
+                ctx.validated_sources.append((source, name))
             if ctx.is_query(keyword.value):
                 ctx.query_validators.append((_start_and_end(node), name))
             elif ctx.is_body(keyword.value):
@@ -2598,10 +2615,31 @@ class SentryVisitor(ast.NodeVisitor):
                     names.add(cls)
         return names
 
+    def _drop_validated_discarded_pops(self, ctx: _InputCtx) -> None:
+        """Stops counting a thrown-away `.pop("key")` as a read when a serializer with that field
+        validates the same data, since the value never gets read raw
+        `ctx` one function's facts, changed in place before any merging
+        """
+        dropped: set[_StartEnd] = set()
+        for start_end, key, source in ctx.discarded_pops:
+            for validated, serializer in ctx.validated_sources:
+                cls = self._module_classes.get(serializer)
+                # a serializer from another file can't be checked for the field so the pop stays
+                if validated != source or cls is None:
+                    continue
+                if key in _class_field_names(cls, self._module_classes):
+                    dropped.add(start_end)
+        kept = []
+        for read in ctx.literal_reads:
+            if read[0] not in dropped:
+                kept.append(read)
+        ctx.literal_reads = kept
+
     def _report_checked_inputs(self) -> None:
         """Report input reads and hand-offs for each checked endpoint method after traversing through the complete file"""
         checked: list[_InputCtx] = []
         for ctx in self._function_ctxs:
+            self._drop_validated_discarded_pops(ctx)
             if ctx.publish_status is not None:
                 checked.append(ctx)
         # most public first, so a helper shared by a public and a private method is reported with the
@@ -3003,6 +3041,11 @@ class SentryVisitor(ast.NodeVisitor):
             self._merge_ctx_into(
                 new_ctx=new_ctx, ctx=helper_ctx, seen=seen, bindings=helper_bindings
             )
+
+    def visit_Expr(self, node: ast.Expr) -> None:
+        if isinstance(node.value, ast.Call):
+            self._discarded_calls.add(node.value)
+        self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         if (
