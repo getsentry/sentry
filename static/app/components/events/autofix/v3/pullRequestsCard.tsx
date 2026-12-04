@@ -1,12 +1,12 @@
-import {useMemo, type ReactNode} from 'react';
+import {Fragment, useMemo, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPullRequest} from '@sentry/icons/pullRequest';
 import {IconRefresh} from '@sentry/icons/refresh';
 
-import {Button} from '@sentry/scraps/button';
+import {Button, LinkButton} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
@@ -110,7 +110,20 @@ export function PullRequestsCard({autofix, section}: PullRequestsCardProps) {
                       .join(' · ')}
                   </Text>
                 }
-                actions={<CopyPullRequestUrlButton url={link.url} />}
+                actions={
+                  <Fragment>
+                    <LinkButton
+                      external
+                      href={link.url}
+                      size="xs"
+                      variant="transparent"
+                      icon={<IconOpen variant="muted" />}
+                      aria-label={t('Open PR')}
+                      tooltipProps={{title: t('Open PR')}}
+                    />
+                    <CopyPullRequestUrlButton url={link.url} />
+                  </Fragment>
+                }
               />
             );
           }
@@ -131,6 +144,7 @@ export function PullRequestsCard({autofix, section}: PullRequestsCardProps) {
               actions={
                 <Button
                   size="xs"
+                  variant="transparent"
                   icon={<IconRefresh size="xs" />}
                   aria-label={t('Retry PR in %s', pullRequest.repo_name)}
                   onClick={() => createPR(runId, pullRequest.repo_name)}
@@ -167,27 +181,31 @@ function PullRequestRow({
   href?: string;
 }) {
   const content = (
-    <Flex align="start" gap="md" padding="sm md" minWidth="0">
+    <Grid
+      columns="max-content minmax(0, 1fr)"
+      gap="2xs md"
+      align="center"
+      padding="sm md"
+      flexGrow={1}
+    >
       <IconPullRequest size="sm" variant="muted" />
-      <Stack gap="2xs" minWidth="0" flexGrow={1}>
-        <Text bold ellipsis>
-          {title}
-        </Text>
-        {details}
-      </Stack>
-      {href && (
-        <Flex paddingTop="xs">
-          <IconOpen size="xs" variant="muted" />
-        </Flex>
+      <Text bold ellipsis>
+        {title}
+      </Text>
+      {details && (
+        <Fragment>
+          <span />
+          {details}
+        </Fragment>
       )}
-    </Flex>
+    </Grid>
   );
 
   return (
     <Flex align="start" gap="xs" borderColor="secondary" radius="md">
       {href ? <PullRequestLink href={href}>{content}</PullRequestLink> : content}
       {actions && (
-        <Flex flexShrink={0} paddingTop="xs" paddingRight="sm" marginLeft="auto">
+        <Flex flexShrink={0} paddingRight="sm" marginLeft="auto">
           {actions}
         </Flex>
       )}
