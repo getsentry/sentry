@@ -3,7 +3,8 @@ Bring a Bitbucket Cloud integration's repository hooks up to date with its webho
 
 The secret is rolled out in three steps so deliveries never fail mid-way:
 
-1. A new secret is staged under the integration's pending key.
+1. ``update_all_repository_webhooks`` stores a new secret under the integration's
+   pending key (unless it already has one), then fans out one task per repository.
 2. ``update_repository_webhook`` updates the repository's hook with that secret, or
    recreates the hook if Bitbucket lost it, and records the secret's fingerprint on the
    repository.
@@ -35,10 +36,12 @@ from sentry.integrations.services.repository import repository_service
 from sentry.integrations.source_code_management.webhook_reconciliation import (
     check_rate_limit_deferral_budget,
     consume_webhook_reconciliation_capacity,
+    fanout_countdown,
     limiter_wait_countdown,
     retry_after_countdown,
 )
 from sentry.locks import locks
+from sentry.models.apitoken import generate_token
 from sentry.shared_integrations.exceptions import (
     ApiError,
     ApiForbiddenError,
@@ -61,6 +64,7 @@ WEBHOOK_RECONCILIATION_BURST = 16
 WEBHOOK_RECONCILIATION_PER_SECOND = 1
 WEBHOOK_RECONCILIATION_REPOSITORY_COST = 8
 WEBHOOK_RECONCILIATION_RETRY_DELAY_SECONDS = 60
+WEBHOOK_RECONCILIATION_FORCED_FANOUT_JITTER_MAX_SECONDS = 600
 
 # Organization integrations in these states can still have their hooks repaired. Only
 # active ones must finish before the secret is promoted; promotion logs the others.
@@ -99,6 +103,28 @@ def _get_active_integration(integration_id: int) -> RpcIntegration | None:
         provider="bitbucket",
         status=ObjectStatus.ACTIVE,
     )
+
+
+def _ensure_target_secret(integration_id: int) -> str | None:
+    """Return the secret hooks should carry, storing a new pending one if there is none."""
+    with _integration_secret_lock(integration_id).blocking_acquire(initial_delay=0.1, timeout=5):
+        integration = _get_active_integration(integration_id)
+        if integration is None:
+            return None
+        secret = target_webhook_secret(integration.metadata)
+        if secret:
+            return secret
+
+        secret = generate_token()
+        integration_service.update_integration(
+            integration_id=integration_id,
+            metadata={**integration.metadata, PENDING_WEBHOOK_SECRET_KEY: secret},
+        )
+        logger.info(
+            "bitbucket.webhook_secret.pending_stored",
+            extra={"integration_id": integration_id},
+        )
+        return secret
 
 
 def _promote_pending_secret(integration_id: int, fingerprint: str) -> None:
@@ -364,3 +390,63 @@ def update_repository_webhook(
         logger.info(
             "bitbucket.repository_webhook.reconcile", extra={**log_extra, "outcome": outcome}
         )
+
+
+@instrumented_task(
+    name="sentry.integrations.bitbucket.tasks.update_all_repository_webhooks",
+    namespace=integrations_tasks,
+    silo_mode=SiloMode.CELL,
+    retry=Retry(times=3, delay=60, on=(Exception,), ignore=(Integration.DoesNotExist,)),
+)
+def update_all_repository_webhooks(
+    integration_id: int, organization_id: int, force: bool = False
+) -> None:
+    """Fan out ``update_repository_webhook`` to every active repository of the organization."""
+    log_extra = {"integration_id": integration_id, "organization_id": organization_id}
+    org_integration = integration_service.get_organization_integration(
+        integration_id=integration_id, organization_id=organization_id
+    )
+    if org_integration is None or org_integration.status not in REPAIRABLE_ORG_INTEGRATION_STATUSES:
+        logger.info("bitbucket.repository_webhooks.org_integration_not_found", extra=log_extra)
+        return
+
+    secret = _ensure_target_secret(integration_id)
+    if secret is None:
+        logger.info("bitbucket.repository_webhooks.integration_not_found", extra=log_extra)
+        return
+    fingerprint = webhook_secret_fingerprint(secret)
+
+    repositories = repository_service.get_repositories(
+        integration_id=integration_id,
+        organization_id=organization_id,
+        status=ObjectStatus.ACTIVE,
+    )
+    pending = [
+        repo
+        for repo in repositories
+        if repo.config.get(WEBHOOK_SECRET_FINGERPRINT_KEY) != fingerprint
+    ]
+    if not pending:
+        _complete_organization_if_ready(integration_id, organization_id, fingerprint)
+        return
+
+    for index, repo in enumerate(pending):
+        countdown = fanout_countdown(
+            index,
+            cost=WEBHOOK_RECONCILIATION_REPOSITORY_COST,
+            burst_limit=WEBHOOK_RECONCILIATION_BURST,
+            drip_rate=WEBHOOK_RECONCILIATION_PER_SECOND,
+            force=force,
+            forced_jitter_max_seconds=WEBHOOK_RECONCILIATION_FORCED_FANOUT_JITTER_MAX_SECONDS,
+        )
+        if countdown is None:
+            update_repository_webhook.delay(integration_id, organization_id, repo.id)
+        else:
+            update_repository_webhook.apply_async(
+                args=(integration_id, organization_id, repo.id), countdown=countdown
+            )
+
+    logger.info(
+        "bitbucket.repository_webhooks.tasks_spawned",
+        extra={**log_extra, "total_repositories": len(pending)},
+    )
