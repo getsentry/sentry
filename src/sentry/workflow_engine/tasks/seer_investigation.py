@@ -1,7 +1,8 @@
+from __future__ import annotations
+
 import logging
-from collections.abc import Mapping
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING
 
 from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
@@ -13,6 +14,9 @@ from sentry.taskworker.namespaces import workflow_engine_tasks
 from sentry.utils import metrics
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorId
+
+if TYPE_CHECKING:
+    from sentry.investigations.services.orchestration import AnomalyInput
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +58,7 @@ def create_detector_investigation(
     detector_type: str,
     service_account_id: int,
     workflow: str,
-    source: Mapping[str, Any],
+    source: AnomalyInput,
     occurrence_id: str,
 ) -> None:
     """

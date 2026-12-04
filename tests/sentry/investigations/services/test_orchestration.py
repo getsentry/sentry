@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
+from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.constants import ObjectStatus
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
@@ -17,6 +18,7 @@ from sentry.investigations.models import (
 )
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
+    AnomalyInput,
     agentic_breached_metric_source_key,
     create_agentic_breached_metric_investigation,
     create_agentic_manual_investigation,
@@ -47,6 +49,23 @@ from sentry.viewer_context import Actor, ActorId, ActorType, get_viewer_context
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
+
+ANOMALY_INPUT: AnomalyInput = {
+    "type": "anomaly",
+    "detectorId": 1,
+    "projectIds": [1],
+    "environment": None,
+    "groupKey": "errors",
+    "urgency": "high",
+    "detectedAt": "2025-01-01T12:00:00+00:00",
+    "evidence": {
+        "signal": Signal.ERRORS,
+        "change_type": ChangeType.SPIKE,
+        "started_at": "2025-01-01T11:57:00",
+        "metric": Metric.COUNT,
+        "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
+    },
+}
 
 
 class BreachedMetricInvestigationTestCase(TestCase):
@@ -434,7 +453,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
                 service_account_id=self.creator.id,
                 project_ids=[self.project.id],
                 workflow="anomaly_verification",
-                input={"type": "anomaly"},
+                input=ANOMALY_INPUT,
                 request_id="trigger",
             )
         forward.assert_called_once_with(
@@ -444,7 +463,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             data={
                 "workflow": "anomaly_verification",
                 "requestId": "trigger",
-                "input": {"type": "anomaly"},
+                "input": ANOMALY_INPUT,
             },
         )
         return started
@@ -473,7 +492,7 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
                 service_account_id=other.id,
                 project_ids=[self.project.id],
                 workflow="anomaly_verification",
-                input={},
+                input=ANOMALY_INPUT,
                 request_id="trigger",
             )
         forward.assert_not_called()

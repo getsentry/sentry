@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 from uuid import UUID, uuid5
 
 from django.db import router, transaction
@@ -52,6 +52,9 @@ from sentry.notebooks.services.notebooks import (
 )
 from sentry.users.services.user.service import user_service
 from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
+
+if TYPE_CHECKING:
+    from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 
 logger = logging.getLogger(__name__)
 
@@ -565,13 +568,26 @@ def create_agentic_manual_investigation(
     )
 
 
+class AnomalyInput(TypedDict):
+    """The anomaly Seer's verification workflow investigates."""
+
+    type: Literal["anomaly"]
+    detectorId: int
+    projectIds: list[int]
+    environment: str | None
+    groupKey: str
+    urgency: str
+    detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
+    evidence: AnomalyEvidence
+
+
 def start_detector_investigation_workflow(
     *,
     organization: Organization,
     service_account_id: int,
     project_ids: list[int],
     workflow: str,
-    input: Mapping[str, Any],
+    input: AnomalyInput,
     request_id: str,
 ) -> bool:
     """Start Seer's `workflow` for one detector trigger, as the detector's service account.

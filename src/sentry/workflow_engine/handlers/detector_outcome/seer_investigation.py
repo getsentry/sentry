@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING
 
 from sentry.anomaly_detection.inputs.query import utc
 from sentry.workflow_engine.handlers.detector_outcome.base import DetectorOutcomeHandler
@@ -18,7 +18,8 @@ from sentry.workflow_engine.tasks.seer_investigation import (
 from sentry.workflow_engine.types import DetectorInvestigation
 
 if TYPE_CHECKING:
-    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
+    from sentry.investigations.services.orchestration import AnomalyInput
 
 # The detector config key naming the service account that creates investigations.
 SERVICE_ACCOUNT_CONFIG_KEY = "service_account_id"
@@ -58,19 +59,6 @@ class SeerInvestigationOutcomeHandler(DetectorOutcomeHandler):
             source=_investigation_source(detector.id, investigation.decision),
             occurrence_id=investigation.id,
         )
-
-
-class AnomalyInput(TypedDict):
-    """The anomaly Seer's verification workflow investigates."""
-
-    type: Literal["anomaly"]
-    detectorId: int
-    projectIds: list[int]
-    environment: str | None
-    groupKey: str
-    urgency: str
-    detectedAt: str  # ISO 8601, UTC: the start of the minute the detector fired in.
-    evidence: AnomalyEvidence
 
 
 def _investigation_source(detector_id: int, decision: AnomalyDecision) -> AnomalyInput:
