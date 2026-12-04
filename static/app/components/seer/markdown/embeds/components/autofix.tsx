@@ -319,13 +319,15 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
   const retriesSingleRunReply =
     isSingleRun &&
     defined(stoppedStep) &&
+    stoppedStep !== 'pr_iteration' &&
     !!section &&
     !hasSingleRunOutOfCreditsRetry(section, runState ?? null);
+  const startsNewSingleRun =
+    isSingleRun && !retriesSingleRunReply && stoppedStep !== 'pr_iteration';
   const stepRetry = useOutOfCreditsRetry(
-    isSingleRun ? 'root_cause' : (stoppedStep ?? step),
+    startsNewSingleRun ? 'root_cause' : (stoppedStep ?? step),
     {
-      billingFeature:
-        isSingleRun && !retriesSingleRunReply ? undefined : runState?.billing_feature,
+      billingFeature: startsNewSingleRun ? undefined : runState?.billing_feature,
       enabled: defined(stoppedStep) && !!sendMessage,
       isSingleRunReply: retriesSingleRunReply,
     }

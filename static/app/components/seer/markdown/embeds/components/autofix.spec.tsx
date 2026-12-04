@@ -12,6 +12,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {DiffFileType} from 'sentry/components/events/autofix/types';
 import type {
   AutofixExplorerStep,
   ExplorerAutofixState,
@@ -806,6 +807,82 @@ describe('AutofixRef embed', () => {
       expect(singleRunCheck).not.toHaveBeenCalled();
       await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
       expect(sendMessage).toHaveBeenCalled();
+    });
+
+    it('checks the PR iteration price under the run billing feature for a single run stopped on PR feedback', async () => {
+      const timestamp = '2026-01-01T00:00:00Z';
+      mockRun({
+        run_id: 42,
+        feature_id: 'autofix_single_run',
+        billing_feature: 3,
+        status: 'error',
+        failure_reason: 'out_of_credits',
+        updated_at: timestamp,
+        blocks: [
+          {
+            id: 'user-1',
+            timestamp,
+            message: {role: 'user', content: 'Fix it', metadata: {step: 'single_run'}},
+          },
+          {
+            id: 'block-1',
+            timestamp,
+            message: {role: 'assistant', content: 'Fixed'},
+            artifacts: [
+              {
+                key: 'single_run_root_cause',
+                reason: 'found',
+                data: {headline: 'Divides by zero', cause: 'Empty weights.'},
+              },
+            ],
+            merged_file_patches: [
+              {
+                repo_name: 'getsentry/sentry',
+                diff: 'diff',
+                patch: {
+                  added: 1,
+                  removed: 0,
+                  path: 'a.py',
+                  source_file: 'a.py',
+                  target_file: 'a.py',
+                  type: DiffFileType.MODIFIED,
+                  hunks: [],
+                },
+              },
+            ],
+          },
+          {
+            id: 'user-2',
+            timestamp,
+            message: {
+              role: 'user',
+              content: 'Rename the helper',
+              metadata: {step: 'pr_iteration'},
+            },
+          },
+        ],
+      });
+      const prIterationCheck = mockCreditCheck('autofix_pr_iteration', true);
+      const replyCheck = mockCreditCheck('autofix_single_run_reply', true);
+      render(
+        <AutofixChatProvider sendMessage={jest.fn()}>
+          <AutofixRefFor step="code_changes" />
+        </AutofixChatProvider>,
+        {
+          organization: OrganizationFixture({
+            slug: 'org-slug',
+            features: ['token-billed-seer-enabled', 'autofix-single-run'],
+          }),
+        }
+      );
+
+      await waitFor(() =>
+        expect(prIterationCheck).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({query: expect.objectContaining({billing_feature: 3})})
+        )
+      );
+      expect(replyCheck).not.toHaveBeenCalled();
     });
 
     it('does not check credits for a stopped step in a read-only conversation', async () => {
