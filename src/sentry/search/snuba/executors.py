@@ -313,6 +313,13 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
 
         return converted_filters
 
+    def _aggregation_aliases_in(self, expr: Any) -> set[str]:
+        if isinstance(expr, str):
+            return {expr} if expr in self.aggregation_defs else set()
+        if isinstance(expr, Sequence):
+            return set().union(*(self._aggregation_aliases_in(item) for item in expr))
+        return set()
+
     def _prepare_aggregations(
         self,
         sort_field: str,
@@ -325,8 +332,7 @@ class AbstractQueryExecutor(metaclass=ABCMeta):
         extra_aggregations = self.dependency_aggregations.get(sort_field, [])
         required_aggregations = set([sort_field, "total"] + extra_aggregations)
         for h in having:
-            alias = h[0]
-            required_aggregations.add(alias)
+            required_aggregations.update(self._aggregation_aliases_in(h))
 
         aggregations = []
         for alias in required_aggregations:

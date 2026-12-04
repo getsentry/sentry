@@ -549,10 +549,7 @@ class GroupAutofixEndpointTest(APITestCase, SnubaTestCase):
         )
 
         self.login_as(user=self.user)
-        with self.feature("organizations:issue-standardized-markdown-for-llm"):
-            response = self.client.get(
-                self._get_url(group.id) + "?llmFormat=markdown", format="json"
-            )
+        response = self.client.get(self._get_url(group.id) + "?llmFormat=markdown", format="json")
 
         assert response.status_code == 200, response.data
         assert response.data["formatted"]["format"] == "markdown"
@@ -2554,11 +2551,10 @@ class GroupAutofixConditionalGetTest(APITestCase):
     def test_llm_format_has_its_own_etag(self, mock_get_explorer_state: MagicMock) -> None:
         mock_get_explorer_state.return_value = self._run_state()
 
-        with self.feature("organizations:issue-standardized-markdown-for-llm"):
-            plain = self.client.get(self._get_url(self.group.id), format="json")
-            formatted = self.client.get(
-                self._get_url(self.group.id) + "?llmFormat=markdown", format="json"
-            )
+        plain = self.client.get(self._get_url(self.group.id), format="json")
+        formatted = self.client.get(
+            self._get_url(self.group.id) + "?llmFormat=markdown", format="json"
+        )
 
         assert "formatted" in formatted.data
         assert plain["ETag"] != formatted["ETag"]

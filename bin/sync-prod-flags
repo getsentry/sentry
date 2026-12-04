@@ -28,7 +28,7 @@ CONTEXT = {
 }
 
 REMOTE = "https://github.com/getsentry/sentry-options-automator"
-FLAGPOLE = "options/default/flagpole.yaml"
+FLAGPOLE = "option-values/getsentry-features/default/values.yaml"
 GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
 parser = argparse.ArgumentParser()
@@ -94,7 +94,7 @@ elif repo.is_dir():
     sys.stderr.write(f"can't reach {REMOTE}; using {repo}'s origin/main, which may be stale\n")
     source = git("show", f"origin/main:{FLAGPOLE}", cwd=repo)
 elif cached is not None:
-    sys.stderr.write(f"can't reach {REMOTE}; using flagpole.yaml cached from {cached[0][:12]}\n")
+    sys.stderr.write(f"can't reach {REMOTE}; using flags cached from {cached[0][:12]}\n")
     source = cached[1]
 else:
     sys.exit(f"can't reach {REMOTE}, and there's no {repo} checkout or {cache} to fall back to")

@@ -2584,6 +2584,20 @@ class SentryVisitor(ast.NodeVisitor):
         if enforced or os.environ.get(INPUT_LINT_ALL_ENV):
             self.errors.append((start_end.line, start_end.column, msg))
 
+    def _with_same_file_bases(self, declared: set[str]) -> set[str]:
+        """The declared serializers plus every class in this file they inherit from
+        `declared` short names from @extend_schema
+        Returns the names. A declared subclass documents all of its parent's fields, so reading the
+        parent through a serializer is documented too
+        """
+        names: set[str] = set()
+        for name in declared:
+            for cls in self._handle_inheritance_method_lookup(name):
+                # a base from another file isn't followed since its fields can't be checkedd here
+                if cls == name or cls in self._module_classes:
+                    names.add(cls)
+        return names
+
     def _report_checked_inputs(self) -> None:
         """Report input reads and hand-offs for each checked endpoint method after traversing through the complete file"""
         checked: list[_InputCtx] = []
@@ -2596,14 +2610,16 @@ class SentryVisitor(ast.NodeVisitor):
         for http_ctx in checked:
             # the HTTP method's own facts plus those of every same-file helper it reaches
             ctx = self._merged_http_method_inputs(http_ctx)
+            declared_params = self._with_same_file_bases(ctx.declared_params)
+            declared_body = self._with_same_file_bases(ctx.declared_body)
             for start_end, name in ctx.query_validators:
-                if name not in ctx.declared_params:
+                if name not in declared_params:
                     msg = S025_query_msg.format(name)
                     self._report_input(
                         ctx, start_end, msg, "declared", name, "query string", ApiRule.S025
                     )
             for start_end, name in ctx.body_validators:
-                if name not in ctx.declared_body:
+                if name not in declared_body:
                     msg = S025_body_msg.format(name)
                     self._report_input(
                         ctx, start_end, msg, "declared", name, "request body", ApiRule.S025

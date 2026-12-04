@@ -355,6 +355,11 @@ class ArtifactMatchesQuerySnapshotStatusFilterTest(TestCase):
             )
         return artifact
 
+    def test_snapshot_status_approved_matches_manual_approval_with_saved_result(self) -> None:
+        artifact = self._create_artifact_with_approval(extras={"result": {"comparison_id": None}})
+
+        assert artifact_matches_query(artifact, "snapshot_status:approved", self.organization)
+
     def test_snapshot_status_approved_matches_manual_only(self) -> None:
         manual = self._create_artifact_with_approval()
         auto = self._create_artifact_with_approval(extras={"auto_approval": True})

@@ -1,6 +1,7 @@
 import type * as React from 'react';
 import {Fragment} from 'react';
 import {expectTypeOf} from 'expect-type';
+import type {DistributedPick} from 'type-fest';
 
 import {
   FruitMultiValueLabel,
@@ -8,11 +9,29 @@ import {
   FruitValue,
   options,
 } from '../../test/selectFixtures';
+import type {SelectAsyncField} from '../form/field/selectAsyncField';
+import type {SelectFieldProps} from '../form/field/selectField';
 
 import {createFilter} from './filter';
 import {Select} from './select';
 import type {ControlProps} from './select';
 import type {SelectComponents, SelectValue, StylesConfig} from './types';
+
+it('allows a menu footer only when the menu renders inline', () => {
+  type MenuProps = DistributedPick<
+    | ControlProps<string>
+    | SelectFieldProps<string>
+    | Parameters<typeof SelectAsyncField<unknown, string>>[0],
+    'menuFooter' | 'menuPortalTarget'
+  >;
+
+  expectTypeOf<{menuFooter: string; menuPortalTarget: null}>().toExtend<MenuProps>();
+  expectTypeOf<{menuPortalTarget: HTMLElement | null}>().toExtend<MenuProps>();
+  expectTypeOf<{
+    menuFooter: string;
+    menuPortalTarget: HTMLElement | null;
+  }>().not.toExtend<MenuProps>();
+});
 
 describe('selection types', () => {
   it('checks option types and required props for content components', () => {
@@ -137,6 +156,24 @@ describe('selection types', () => {
     );
 
     void [single, clearable, multiple, withCallbacks];
+  });
+
+  it('requires searchable to be explicitly true when openMenuOnFocus is passed', () => {
+    type Option = (typeof options)[number];
+    type Props = {
+      onChange: (option: Option) => void;
+      openMenuOnFocus: boolean;
+      options: typeof options;
+      value: string;
+    };
+
+    expectTypeOf<Props & {searchable: true}>().toMatchTypeOf<
+      ControlProps<string, Option>
+    >();
+    expectTypeOf<Props>().not.toMatchTypeOf<ControlProps<string, Option>>();
+    expectTypeOf<Props & {searchable: false}>().not.toMatchTypeOf<
+      ControlProps<string, Option>
+    >();
   });
 
   it('requires onChange unless disabled is always true', () => {

@@ -15,7 +15,7 @@ from sentry.integrations.services.integration.model import RpcIntegration
 from sentry.models.organization import Organization
 from sentry.models.repository import Repository
 from sentry.preprod.analytics import PreprodStatusCheckApprovalCreatedEvent
-from sentry.preprod.approvals import can_approve
+from sentry.preprod.approvals import approval_matches, can_approve, get_approval_result
 from sentry.preprod.models import PreprodArtifact, PreprodComparisonApproval
 from sentry.preprod.vcs.status_checks.size.tasks import (
     APPROVE_SIZE_ACTION_IDENTIFIER,
@@ -164,10 +164,11 @@ def handle_preprod_check_run_event(
 
     for sibling in sibling_artifacts:
         latest_approval = latest_approval_by_artifact.get(sibling.id)
+        result = get_approval_result(sibling, feature_type)
 
         if latest_approval:
             existing_github_id = (latest_approval.extras or {}).get("github", {}).get("id")
-            if existing_github_id == sender.get("id"):
+            if existing_github_id == sender.get("id") and approval_matches(latest_approval, result):
                 logger.info(
                     Log.APPROVAL_ALREADY_EXISTS,
                     extra={**extra, "sibling_artifact_id": sibling.id},
@@ -183,7 +184,7 @@ def handle_preprod_check_run_event(
             approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
             approved_at=datetime.now(timezone.utc),
             approved_by_id=None,
-            extras=github_user_info,
+            extras={**github_user_info, "result": result},
         )
         approved_ids.append(sibling.id)
 

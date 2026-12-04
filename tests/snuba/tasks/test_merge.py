@@ -3,7 +3,6 @@ from sentry.issues.merge import handle_merge
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
-    OperationStep,
 )
 from sentry.models.grouphash import GroupHash
 from sentry.testutils.cases import SnubaTestCase, TestCase
@@ -70,6 +69,5 @@ class TrackedMergeTest(TestCase, SnubaTestCase):
             },
             str(empty.id): None,
         }
-        assert operation.status == OperationStatus.RUNNING
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.historical_cutoff is not None
