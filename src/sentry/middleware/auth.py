@@ -12,6 +12,7 @@ from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
 
+from sentry import options
 from sentry.api.authentication import (
     AgentTokenAuthentication,
     ApiKeyAuthentication,
@@ -21,8 +22,11 @@ from sentry.api.authentication import (
     ViewerContextAuthentication,
 )
 from sentry.auth.principal import set_request_principal
+from sentry.silo.base import SiloMode
 from sentry.users.models.user import User
 from sentry.users.models.userip import UserIP
+from sentry.users.services.user.service import user_service
+from sentry.utils import metrics
 from sentry.utils.auth import AuthUserPasswordExpired, logger
 
 # Same order as the API, so rate limits key on the identity the endpoint gets.
@@ -34,6 +38,25 @@ TOKEN_AUTHENTICATION = (
     AgentTokenAuthentication,
     ApiKeyAuthentication,
 )
+
+
+def _invalid_nonce_reason(user_id: int, session_nonce: str) -> str:
+    if not session_nonce:
+        return "no_nonce"
+    if SiloMode.get_current_mode() == SiloMode.CONTROL:
+        return "old_session"
+    if not options.get("auth.invalid-nonce.check-control.enabled"):
+        return "unchecked"
+    try:
+        current_users = user_service.get_many(filter={"user_ids": [user_id]})
+    except Exception:
+        logger.exception("user.auth.invalid-nonce.check-failed")
+        return "check_failed"
+    current_nonces = [current_user.session_nonce for current_user in current_users]
+    # Control accepts this session, so only this cell's cached copy of the user is behind.
+    if session_nonce in current_nonces:
+        return "stale_cache"
+    return "old_session"
 
 
 def get_user(request: HttpRequest) -> User | AnonymousUser:
@@ -51,13 +74,17 @@ def get_user(request: HttpRequest) -> User | AnonymousUser:
             # currently set on the User. By default, the value will
             # be None until the first action has been taken, at
             # which point, a nonce will always be required.
-            if user.session_nonce and request.session.get("_nonce", "") != user.session_nonce:
+            session_nonce = request.session.get("_nonce", "")
+            if user.session_nonce and session_nonce != user.session_nonce:
                 # If the nonces don't match, this session is anonymous.
+                reason = _invalid_nonce_reason(user.id, session_nonce)
+                metrics.incr("auth.invalid_nonce", tags={"reason": reason}, sample_rate=1.0)
                 logger.info(
                     "user.auth.invalid-nonce",
                     extra={
                         "ip_address": request.META["REMOTE_ADDR"],
                         "user_id": user.id,
+                        "reason": reason,
                     },
                 )
                 user = AnonymousUser()
