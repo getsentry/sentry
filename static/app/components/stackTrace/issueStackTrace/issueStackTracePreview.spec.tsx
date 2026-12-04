@@ -6,7 +6,7 @@ import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import type {StacktraceType} from 'sentry/types/stacktrace';
 
-import {StackTracePreviewContent} from './stackTracePreview';
+import {IssueStackTracePreview} from './issueStackTracePreview';
 
 function makeNativePreview() {
   const stacktrace: StacktraceType = {
@@ -28,7 +28,7 @@ function makeNativePreview() {
   return {event: EventFixture({platform: 'cocoa'}), stacktrace};
 }
 
-describe('StackTracePreviewContent', () => {
+describe('IssueStackTracePreview', () => {
   beforeEach(() => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/sentry-app-components/',
@@ -39,7 +39,7 @@ describe('StackTracePreviewContent', () => {
   it('renders legacy native stack trace previews without the feature flag', () => {
     const {event, stacktrace} = makeNativePreview();
 
-    render(<StackTracePreviewContent event={event} stacktrace={stacktrace} />);
+    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />);
 
     expect(screen.getByTestId('stack-trace-frame')).toBeInTheDocument();
     expect(
@@ -50,7 +50,7 @@ describe('StackTracePreviewContent', () => {
   it('renders new native stack trace previews with the feature flag', () => {
     const {event, stacktrace} = makeNativePreview();
 
-    render(<StackTracePreviewContent event={event} stacktrace={stacktrace} />, {
+    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />, {
       organization: OrganizationFixture({features: ['issue-details-native-stack-trace']}),
     });
 
@@ -65,7 +65,7 @@ describe('StackTracePreviewContent', () => {
     );
 
     render(
-      <StackTracePreviewContent
+      <IssueStackTracePreview
         event={event}
         stacktrace={stacktrace}
         maxDepth={1}
@@ -93,7 +93,7 @@ describe('StackTracePreviewContent', () => {
       })
     );
 
-    render(<StackTracePreviewContent event={event} stacktrace={stacktrace} />, {
+    render(<IssueStackTracePreview event={event} stacktrace={stacktrace} />, {
       organization: OrganizationFixture({features: ['issue-details-native-stack-trace']}),
     });
 

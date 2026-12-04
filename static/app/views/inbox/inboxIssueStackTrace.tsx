@@ -5,11 +5,11 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {getEventStackTraceSectionKey} from 'sentry/components/events/eventStackTrace';
+import {ExceptionDescription} from 'sentry/components/stackTrace/exceptionHeader';
 import {
   getStackTracePreviewData,
-  StackTracePreviewContent,
-} from 'sentry/components/group/stackTracePreview';
-import {ExceptionDescription} from 'sentry/components/stackTrace/exceptionHeader';
+  IssueStackTracePreview,
+} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Group} from 'sentry/types/group';
@@ -60,7 +60,7 @@ export function InboxIssueStackTrace({event, group}: {event: Event; group: Group
       {errorMessage && <ExceptionDescription value={errorMessage} mechanism={null} />}
       <Container borderColor="primary" radius="md" overflow="hidden">
         <ErrorBoundary mini>
-          <StackTracePreviewContent
+          <IssueStackTracePreview
             key={event.id}
             collapseAll={false}
             event={event}

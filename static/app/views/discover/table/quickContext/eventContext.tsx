@@ -7,8 +7,8 @@ import {getDuration} from '@sentry/scraps/duration';
 
 import {
   getStackTracePreviewData,
-  StackTracePreviewContent,
-} from 'sentry/components/group/stackTracePreview';
+  IssueStackTracePreview,
+} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
 import type {Event, EventTransaction} from 'sentry/types/event';
 import type {Project} from 'sentry/types/project';
@@ -147,7 +147,7 @@ export function EventContext(props: EventContextProps) {
         </ErrorTitleContainer>
       )}
       <StackTraceWrapper>
-        <StackTracePreviewContent event={data} stacktrace={stackTrace} />
+        <IssueStackTracePreview event={data} stacktrace={stackTrace} />
       </StackTraceWrapper>
     </Fragment>
   ) : (

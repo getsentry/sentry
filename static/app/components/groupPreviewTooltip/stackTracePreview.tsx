@@ -4,11 +4,11 @@ import styled from '@emotion/styled';
 import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {
   getStackTracePreviewData,
-  StackTracePreviewContent,
-} from 'sentry/components/group/stackTracePreview';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+  IssueStackTracePreview,
+} from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
 
 import {GroupPreviewHovercard} from './groupPreviewHovercard';
@@ -70,7 +70,7 @@ function StackTracePreviewBody({
   if (stacktrace && data) {
     return (
       <StackTracePreviewWrapper>
-        <StackTracePreviewContent
+        <IssueStackTracePreview
           event={data}
           stacktrace={stacktrace}
           groupingCurrentLevel={groupingCurrentLevel}
