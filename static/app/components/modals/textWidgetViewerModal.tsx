@@ -21,12 +21,10 @@ import type {
 import {PREBUILT_DASHBOARD_LABEL} from 'sentry/views/dashboards/types';
 import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHasEditAccess';
 import {WidgetCardChartContainer} from 'sentry/views/dashboards/widgetCard/widgetCardChartContainer';
-import type {WidgetLegendSelectionState} from 'sentry/views/dashboards/widgetLegendSelectionState';
 
 interface TextWidgetViewerModalOptions {
   organization: Organization;
   widget: Widget;
-  widgetLegendState: WidgetLegendSelectionState;
   dashboardCreator?: User;
   dashboardFilters?: DashboardFilters;
   dashboardPermissions?: DashboardPermissions;
@@ -47,7 +45,6 @@ function TextWidgetViewerModal(props: Props) {
     Header,
     closeModal,
     onEdit,
-    widgetLegendState,
     dashboardPermissions,
     dashboardCreator,
     isPrebuiltDashboard,
@@ -71,12 +68,7 @@ function TextWidgetViewerModal(props: Props) {
       </Header>
       <Body>
         <Flex maxHeight={`${HALF_CONTAINER_HEIGHT}px`} overflowY="auto">
-          <WidgetCardChartContainer
-            selection={selection}
-            widget={widget}
-            noPadding
-            widgetLegendState={widgetLegendState}
-          />
+          <WidgetCardChartContainer selection={selection} widget={widget} noPadding />
         </Flex>
       </Body>
       <Footer>
