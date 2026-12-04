@@ -9,7 +9,7 @@ import NoAlertsImage from 'sentry-images/features/alerts-not-found.svg';
 import {Button} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex} from '@sentry/scraps/layout';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 
 import {
   GridLineLabels,
@@ -391,14 +391,14 @@ const PositionedGridLineOverlay = styled(GridLineOverlay)`
   }
 `;
 
-const VisualizationHeaderCell = styled(Table.HeadCell)`
+const VisualizationHeaderCell = styled(TableCore.HeadCell)`
   grid-column: -3 / -1;
   border-left: 1px solid ${p => p.theme.tokens.border.secondary};
   min-height: 50px;
   min-width: 0;
 `;
 
-const VisualizationExpandButtonCell = styled(Table.HeadCell)`
+const VisualizationExpandButtonCell = styled(TableCore.HeadCell)`
   grid-row: 1;
   grid-column: -1;
   padding: ${p => p.theme.space.lg} ${p => p.theme.space.xl};
