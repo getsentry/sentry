@@ -11,7 +11,6 @@ import {makeCloseButton} from '@sentry/scraps/modal';
 
 import type {InviteMissingMembersModalProps} from 'sentry/components/modals/inviteMissingMembersModal';
 import {InviteMissingMembersModal} from 'sentry/components/modals/inviteMissingMembersModal';
-import {registerOverride} from 'sentry/overrideRegistry';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {OrgRole} from 'sentry/types/organization';
 
@@ -334,24 +333,5 @@ describe('InviteMissingMembersModal', () => {
 
     expect(await screen.findByText('5 invites')).toBeInTheDocument();
     expect(screen.getByLabelText('Send Invites')).toBeEnabled();
-  });
-  it('disables the invite button when the invite hook does not allow sending', () => {
-    registerOverride(
-      'member-invite-modal:customization',
-      () =>
-        ({children, onSendInvites}) =>
-          children({sendInvites: onSendInvites, canSend: false, isOverMemberLimit: true})
-    );
-
-    render(<InviteMissingMembersModal {...modalProps} missingMembers={missingMembers} />);
-
-    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
-
-    registerOverride(
-      'member-invite-modal:customization',
-      () =>
-        ({children, onSendInvites}) =>
-          children({sendInvites: onSendInvites, canSend: true, isOverMemberLimit: false})
-    );
   });
 });

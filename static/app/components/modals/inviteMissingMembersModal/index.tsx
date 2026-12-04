@@ -209,7 +209,7 @@ export function InviteMissingMembersModal({
     });
   };
 
-  const overrideRenderer: InviteModalRenderFunc = ({canSend, headerInfo}) => (
+  const overrideRenderer: InviteModalRenderFunc = ({headerInfo}) => (
     <Fragment>
       <Header closeButton>
         <Heading as="h4">{t('Invite Your Dev Team')}</Heading>
@@ -375,7 +375,6 @@ export function InviteMissingMembersModal({
             <form.SubmitButton
               size="sm"
               aria-label={t('Send Invites')}
-              disabled={!canSend}
               analyticsEventName="Github Invite Modal: Invite"
               analyticsEventKey="github_invite_modal.invite"
               analyticsParams={{invited_all: selectedAll, invited_count: selectedCount}}
