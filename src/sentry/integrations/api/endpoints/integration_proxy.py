@@ -406,7 +406,9 @@ class InternalIntegrationProxyEndpoint(Endpoint):
                         },
                     )
                     self._add_failure_metric(IntegrationProxyFailureMetricType.STREAM_INTERRUPTED)
-                    return
+                    # Re-raise so the server aborts the response. Ending it cleanly would hand the
+                    # caller a truncated body that looks complete.
+                    raise
 
         return StreamingHttpResponse(
             iter_response(resp),
