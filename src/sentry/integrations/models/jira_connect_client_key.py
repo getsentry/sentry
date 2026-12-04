@@ -28,7 +28,13 @@ class JiraConnectClientKey(DefaultFieldsModel):
 
 
 def get_jira_integration_by_client_key(client_key: str) -> Integration | None:
-    """The Jira integration for a Connect clientKey, whether or not it has been rekeyed."""
+    """
+    The Jira integration for a Connect clientKey, whether or not it has been rekeyed.
+
+    `external_id` is checked first on purpose: it also resolves an integration's current
+    key, such as the cloud ID that configure links are signed with after a rekey. Don't
+    reduce it to a lookup in this table alone.
+    """
     integration = Integration.objects.get_or_none(
         provider=IntegrationProviderSlug.JIRA.value, external_id=client_key
     )
