@@ -4,7 +4,6 @@ import {parseAsInteger, useQueryStates} from 'nuqs';
 
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
 
 import {
   ANNOTATION_CATEGORIES,
@@ -14,7 +13,7 @@ import type {
   AnnotationCategory,
   AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
-import {t, tn} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
@@ -205,14 +204,6 @@ export function AnnotationsChart({
 
   return (
     <Stack gap="md">
-      <Stack gap="sm">
-        <Heading as="h2" size="lg">
-          {tn('%s annotation', '%s annotations', items.length)}
-        </Heading>
-        <Text size="sm">
-          {t('Your releases, flag changes, and filters are listed below.')}
-        </Text>
-      </Stack>
       <Container height={CHART_HEIGHT}>
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
