@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from django.db.models import Count, DateTimeField, Exists, Func, Model, OuterRef, Q, QuerySet
 from django.db.models.functions import Extract
@@ -18,16 +19,24 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import SequencePaginator
+from sentry.api.serializers import serialize
 from sentry.api.utils import get_date_range_from_params
 from sentry.constants import MAX_ROLLUP_POINTS
+from sentry.db.models.manager.base_query_set import BaseQuerySet
 from sentry.models.organization import Organization
 from sentry.models.release import Release
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.timeseries_annotations.endpoints.organization_timeseries_annotation_endpoint import (
     TimeseriesAnnotationPermission,
+    _parse_labels,
 )
-from sentry.timeseries_annotations.models import AnnotationType, TimeseriesAnnotation
+from sentry.timeseries_annotations.endpoints.serializers import TimeseriesAnnotationSerializer
+from sentry.timeseries_annotations.models import (
+    AnnotationScope,
+    AnnotationType,
+    TimeseriesAnnotation,
+)
 from sentry.utils.dates import get_rollup_from_request
 
 # Releases become a real AnnotationType later; until then they're counted from the Release table.
@@ -51,8 +60,14 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
         """
         Bucket an organization's timeseries annotations (and releases) into counts per interval.
 
-        One row per bucket with a count per annotation type plus `releases`. Returns counts, not
-        rows, so the response is bounded by the bucket count and never by how many releases exist.
+        One row per bucket with a count per annotation type plus `releases`, and `pinned`: the
+        annotations pinned in that bucket, in the same shape as one list-GET annotation (without
+        the list endpoint's rarity fields). Counts stay counts. `pinned` is the only place rows
+        are returned, and releases stay on their own query.
+
+        `scope` is repeatable (`scope=spans&scope=global`). Each value is exact: `scope=spans`
+        does not include `global`. Omit `scope` to include every scope, which is what this
+        endpoint counted before the parameter existed.
         """
         if not features.has(
             "organizations:timeseries-annotations", organization, actor=request.user
@@ -69,6 +84,9 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
 
         categories = _requested_categories(request.GET.getlist("annotationType"))
         type_filter = [value for value, label in AnnotationType.as_choices() if label in categories]
+        # Empty means no scope predicate: every scope, matching the list endpoint and the
+        # counts this route returned before `scope` existed. A present value is exact.
+        scopes = _parse_labels(request.GET.getlist("scope"), AnnotationScope, "scope")
 
         projects = self.get_projects(request, organization)
         project_ids = [p.id for p in projects]
@@ -80,26 +98,33 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
         buckets: dict[int, dict[str, int]] = {
             ts: {category: 0 for category in categories} for ts in bucket_starts
         }
+        pinned_by_bucket: dict[int, list[Mapping[str, Any]]] = {ts: [] for ts in bucket_starts}
 
         if type_filter:
-            self._fill_annotations(
-                buckets,
+            annotations = _annotations_in_window(
                 organization,
                 project_ids,
                 environment_ids,
                 type_filter,
+                scopes,
                 start,
                 end,
-                origin,
-                rollup,
             )
+            self._fill_annotations(buckets, annotations, origin, rollup)
+            self._fill_pinned(pinned_by_bucket, annotations, request, rollup)
         if RELEASES_KEY in categories:
             self._fill_releases(
                 buckets, organization, project_ids, environment_ids, start, end, origin, rollup
             )
 
-        rows = [
-            {"bucketStart": ts, "bucketEnd": ts + rollup, **buckets[ts]} for ts in bucket_starts
+        rows: list[dict[str, Any]] = [
+            {
+                "bucketStart": ts,
+                "bucketEnd": ts + rollup,
+                **buckets[ts],
+                "pinned": pinned_by_bucket[ts],
+            }
+            for ts in bucket_starts
         ]
         return self.paginate(
             request=request,
@@ -112,26 +137,10 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
     def _fill_annotations(
         self,
         buckets: dict[int, dict[str, int]],
-        organization: Organization,
-        project_ids: list[int],
-        environment_ids: set[int],
-        type_filter: list[int],
-        start: datetime,
-        end: datetime,
+        queryset: BaseQuerySet[TimeseriesAnnotation],
         origin: datetime,
         rollup: int,
     ) -> None:
-        queryset = (
-            TimeseriesAnnotation.objects.within_retention(organization)
-            .filter(organization_id=organization.id)
-            .filter(annotation_type__in=type_filter)
-            .filter(start_timestamp__gte=start, start_timestamp__lte=end)
-            .filter(Q(project_id__in=project_ids) | Q(project_id__isnull=True))
-        )
-        if environment_ids:
-            queryset = queryset.filter(
-                Q(environment_id__in=environment_ids) | Q(environment_id__isnull=True)
-            )
         with traces.start_span(
             name=f"{_SPAN_OP}.annotations", attributes={"sentry.op": _SPAN_OP}
         ) as span:
@@ -146,6 +155,29 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
             counts = buckets.get(int(row["bucket"]))
             if counts is not None:
                 counts[_TYPE_LABELS[row["annotation_type"]]] += row["count"]
+
+    def _fill_pinned(
+        self,
+        pinned_by_bucket: dict[int, list[Mapping[str, Any]]],
+        queryset: BaseQuerySet[TimeseriesAnnotation],
+        request: Request,
+        rollup: int,
+    ) -> None:
+        # A second, narrow read: counts stay an aggregate, and this does not join releases.
+        # Pinned rows are few; the chart needs the whole annotation to draw the marker.
+        with traces.start_span(
+            name=f"{_SPAN_OP}.pinned", attributes={"sentry.op": _SPAN_OP}
+        ) as span:
+            pinned = list(queryset.filter(pinned=True).order_by("start_timestamp", "id"))
+            if span is not None:
+                span.set_attribute("pinned_count", len(pinned))
+        if not pinned:
+            return
+        serialized = serialize(pinned, request.user, TimeseriesAnnotationSerializer())
+        for annotation, payload in zip(pinned, serialized, strict=True):
+            bucket = pinned_by_bucket.get(_bucket_start(annotation.start_timestamp, rollup))
+            if bucket is not None:
+                bucket.append(payload)
 
     def _fill_releases(
         self,
@@ -194,6 +226,36 @@ class OrganizationTimeseriesAnnotationStatsEndpoint(OrganizationEndpoint):
                 counts[RELEASES_KEY] += row["count"]
 
 
+def _annotations_in_window(
+    organization: Organization,
+    project_ids: list[int],
+    environment_ids: set[int],
+    type_filter: list[int],
+    scopes: list[int],
+    start: datetime,
+    end: datetime,
+) -> BaseQuerySet[TimeseriesAnnotation]:
+    """Annotations whose start falls in the window, scoped like the list endpoint.
+
+    Project and environment filters still keep org-wide (null) rows. `scope` does not:
+    an empty `scopes` means every scope, and a non-empty list is an exact match.
+    """
+    queryset = (
+        TimeseriesAnnotation.objects.within_retention(organization)
+        .filter(organization_id=organization.id)
+        .filter(annotation_type__in=type_filter)
+        .filter(start_timestamp__gte=start, start_timestamp__lte=end)
+        .filter(Q(project_id__in=project_ids) | Q(project_id__isnull=True))
+    )
+    if environment_ids:
+        queryset = queryset.filter(
+            Q(environment_id__in=environment_ids) | Q(environment_id__isnull=True)
+        )
+    if scopes:
+        queryset = queryset.filter(scope__in=scopes)
+    return queryset
+
+
 def _requested_categories(labels: Iterable[str]) -> list[str]:
     """Categories to report. No filter means all annotation types plus releases."""
     requested = list(labels)
@@ -226,3 +288,14 @@ def _epoch(value: datetime) -> int:
 def _floor_to_rollup(value: datetime, rollup: int) -> datetime:
     epoch = _epoch(value)
     return datetime.fromtimestamp(epoch - (epoch % rollup), UTC)
+
+
+def _bucket_start(value: datetime, rollup: int) -> int:
+    """Epoch of the rollup bucket containing `value`.
+
+    The window origin is itself floored onto a rollup boundary, so Postgres
+    `date_bin` relative to that origin is the same as flooring to a multiple of
+    `rollup`. Counts use `date_bin`; pinned rows use this so both land together.
+    """
+    epoch = _epoch(value)
+    return epoch - (epoch % rollup)
