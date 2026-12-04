@@ -131,6 +131,8 @@ export function DrawerPanel({
             <TooltipContext value={{container: tooltipContainer}}>
               <DrawerContentContext value={{onClose, ariaLabel}}>
                 {children}
+                {/* Keep this last so the content's focus effects, including autoFocus,
+                    run before the drawer applies its default focus. */}
                 {isBlocking && isPresent && <DrawerInitialFocus panelRef={panelRef} />}
               </DrawerContentContext>
             </TooltipContext>
@@ -144,7 +146,6 @@ export function DrawerPanel({
 function DrawerInitialFocus({panelRef}: {panelRef: React.RefObject<HTMLDivElement>}) {
   const focusManager = useFocusManager();
 
-  // SlideOverPanel mounts this component after the drawer controls are ready.
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel || isModalOpen() || panel.contains(panel.ownerDocument.activeElement)) {
