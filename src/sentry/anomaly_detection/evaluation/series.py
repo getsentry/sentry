@@ -10,7 +10,7 @@ Series = dict[datetime, float | None]
 
 # Service rates derived from each project and environment's unsliced request totals: each
 # divides its events by requests (see rate_parts) and is stored under its metric.
-_DERIVED_RATES = {
+DERIVED_RATES = {
     Signal.ERROR_RATE: (Signal.ERRORS, Metric.ERRORS_PER_REQUEST),
     Signal.FAILED_RATE: (Signal.FAILED_REQUESTS, Metric.FAILED_PER_REQUEST),
 }
@@ -37,7 +37,7 @@ def uses_trials(key: SeriesKey) -> bool:
 
 def is_rate(key: SeriesKey) -> bool:
     """Whether the series divides events by a denominator: a share or a derived service rate."""
-    return is_share(key) or key.signal in _DERIVED_RATES
+    return is_share(key) or key.signal in DERIVED_RATES
 
 
 def rate_parts(key: SeriesKey) -> tuple[SeriesKey, SeriesKey, SeriesKey] | None:
@@ -46,9 +46,9 @@ def rate_parts(key: SeriesKey) -> tuple[SeriesKey, SeriesKey, SeriesKey] | None:
     Rates divide extrapolated counts, never sampled ones: sampled failures over sampled
     requests misstate the failed share whenever sample rates differ between them.
     """
-    if key.signal not in _DERIVED_RATES:
+    if key.signal not in DERIVED_RATES:
         return None
-    events, _ = _DERIVED_RATES[key.signal]
+    events, _ = DERIVED_RATES[key.signal]
     requests = SeriesSlice(key.project_id, key.env, Signal.REQUESTS)
     return (
         SeriesSlice(key.project_id, key.env, events).series(Metric.COUNT),
@@ -80,7 +80,7 @@ def _derive_rates(series: dict[SeriesKey, Series]) -> None:
         if key.signal == Signal.REQUESTS and not key.dim_value
     }
     for project_id, env in services:
-        for signal, (_, metric) in _DERIVED_RATES.items():
+        for signal, (_, metric) in DERIVED_RATES.items():
             rate = SeriesKey(project_id, env, signal, metric)
             parts = rate_parts(rate)
             assert parts is not None

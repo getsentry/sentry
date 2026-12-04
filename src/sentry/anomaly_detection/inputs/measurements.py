@@ -41,6 +41,7 @@ from snuba_sdk import (
 )
 
 from sentry.anomaly_detection.contracts import Metric, SeriesKey, SeriesRow, SeriesSlice, Signal
+from sentry.anomaly_detection.evaluation.series import DERIVED_RATES
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
     error_env,
@@ -473,13 +474,13 @@ class SeriesQuery(TypedDict):
 
 _SPAN_SIGNALS = {signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES)}
 _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
-_RATES = {Signal.ERROR_RATE: Signal.ERRORS, Signal.FAILED_RATE: Signal.FAILED_REQUESTS}
 
 
 def series_query(key: SeriesKey) -> SeriesQuery:
     """The query collection ran for the series' signal."""
-    if key.signal in _RATES:
-        numerator = series_query(key._replace(signal=_RATES[key.signal], metric=Metric.COUNT))
+    if key.signal in DERIVED_RATES:
+        events, _ = DERIVED_RATES[key.signal]
+        numerator = series_query(key._replace(signal=events, metric=Metric.COUNT))
         numerator["per"] = series_query(key._replace(signal=Signal.REQUESTS, metric=Metric.COUNT))
         return numerator
     if key.signal in _SPAN_SIGNALS:
