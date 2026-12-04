@@ -15,6 +15,8 @@ from sentry.sentry_apps.services.app import app_service
 if TYPE_CHECKING:
     from sentry.models.organization import Organization
 
+REPLAY_SCOPES = frozenset({"replay:read", "replay:write"})
+
 
 def has_replay_permission(request: HttpRequest, organization: Organization) -> bool:
     """
@@ -59,6 +61,20 @@ def has_replay_permission(request: HttpRequest, organization: Organization) -> b
     has_access = OrganizationMemberReplayAccess.objects.filter(organizationmember=member).exists()
 
     return has_access
+
+
+def filter_replay_scopes(member: OrganizationMember, scopes: frozenset[str]) -> frozenset[str]:
+    """
+    Remove the replay scopes from a member's scopes when granular replay permissions are on
+    and the member is not on the replay allowlist. An empty allowlist grants no one access.
+    """
+    if not scopes & REPLAY_SCOPES:
+        return scopes
+    if not member.organization.get_option("sentry:granular-replay-permissions"):
+        return scopes
+    if OrganizationMemberReplayAccess.objects.filter(organizationmember_id=member.id).exists():
+        return scopes
+    return scopes - REPLAY_SCOPES
 
 
 def is_sentry_app_with_permission(user: Any, organization: Organization) -> bool:

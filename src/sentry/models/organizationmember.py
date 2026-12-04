@@ -566,11 +566,13 @@ class OrganizationMember(ReplicatedCellModel):
         ).values("team", "role")
 
     def get_scopes(self) -> frozenset[str]:
+        from sentry.replays.permissions import filter_replay_scopes
+
         # include org roles from team membership
         role = organization_roles.get(self.role)
         scopes = self.organization.get_scopes(role)
 
-        return frozenset(scopes)
+        return filter_replay_scopes(self, frozenset(scopes))
 
     def validate_invitation(
         self, user_to_approve: User | RpcUser, allowed_roles: Iterable[OrganizationRole]
