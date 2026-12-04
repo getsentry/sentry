@@ -3,7 +3,8 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from enum import StrEnum
 from typing import Any, Concatenate, ParamSpec, TypeVar, cast
 
 import sentry_sdk
@@ -26,7 +27,19 @@ from sentry.utils import metrics
 from sentry.utils.settings import is_self_hosted
 
 GONE_MESSAGE = {"message": "This API no longer exists."}
+
+
+class DeprecationAction(StrEnum):
+    """What a deprecation did to a request, recorded as api.deprecated.action"""
+
+    HEADER = "header"  # only the deprecation headers were added
+    GONE = "gone"  # a brownout answered a deprecated endpoint with 410
+    STRIPPED = "stripped"  # a brownout left a deprecated field out of the response
+
+
 DEPRECATION_HEADER = "X-Sentry-Deprecation-Date"
+# the option prefix for the brownout schedule when no key is given
+DEFAULT_BROWNOUT_KEY = "api.deprecation.brownout"
 SUGGESTED_API_HEADER = "X-Sentry-Replacement-Endpoint"
 # orgs whose callers stop getting dated deprecated fields during a brownout
 DEPRECATED_FIELDS_BROWNOUT_FEATURE = "organizations:deprecated-response-fields-brownout"
@@ -63,7 +76,7 @@ def _should_be_blocked(deprecation_date: datetime, now: datetime, key: str) -> b
         return False
 
     # Will need to check redis if the hour fits into the brownout period
-    key = "api.deprecation.brownout" if not key else key
+    key = DEFAULT_BROWNOUT_KEY if not key else key
 
     # Retrieve any custom schedule saved
     # Fall back on the default schedule if there's any issue getting a custom one
@@ -193,8 +206,8 @@ def brown_out_deprecated_fields(
     for name, field in deprecated_response_fields(view_cls, request.method).items():
         if field.date is None:
             continue
-        starts = datetime(field.date.year, field.date.month, field.date.day, tzinfo=UTC)
-        if now > starts and _should_be_blocked(starts, now, ""):
+        starts = datetime.combine(field.date, time(), UTC)
+        if _should_be_blocked(starts, now, ""):
             due[name] = starts
     # the flag check only runs during a brownout window, which is a minute a day by default
     if not due:
@@ -205,16 +218,17 @@ def brown_out_deprecated_fields(
     if not features.has(DEPRECATED_FIELDS_BROWNOUT_FEATURE, organization, actor=request.user):
         return
 
+    names = set(due)
     removed: set[str] = set()
     if isinstance(response.data, list):
         items = []
         for item in response.data:
-            stripped, item_removed = _without(item, set(due))
+            stripped, item_removed = _without(item, names)
             items.append(stripped)
             removed |= item_removed
         data: Any = items
     else:
-        data, removed = _without(response.data, set(due))
+        data, removed = _without(response.data, names)
     if not removed:
         return
     response.data = data
@@ -226,13 +240,16 @@ def brown_out_deprecated_fields(
             {**endpoint_kwargs, "organization": organization},
             {
                 "api.deprecated.url_name": url_name or "unknown",
-                "api.deprecated.action": "stripped",
+                "api.deprecated.action": DeprecationAction.STRIPPED,
                 "api.deprecated.field": name,
                 "api.deprecated.deprecation_date": due[name].isoformat(),
-                "api.deprecated.brownout_key": "api.deprecation.brownout",
+                "api.deprecated.brownout_key": DEFAULT_BROWNOUT_KEY,
             },
         )
-        metrics.incr("api.deprecated.request", tags={"url_name": url_name, "action": "stripped"})
+        metrics.incr(
+            "api.deprecated.request",
+            tags={"url_name": url_name, "action": DeprecationAction.STRIPPED},
+        )
 
 
 def _resolve_route_name(route_name: str, request: Request) -> str | None:
@@ -384,7 +401,7 @@ def deprecated(
             now = timezone.now()
 
             blocked = now > deprecation_date and _should_be_blocked(deprecation_date, now, key)
-            metric_action = "gone" if blocked else "header"
+            metric_action = DeprecationAction.GONE if blocked else DeprecationAction.HEADER
             _record_caller_in_sentry(
                 request,
                 kwargs,
@@ -393,7 +410,7 @@ def deprecated(
                     "api.deprecated.url_name": url_name or "unknown",
                     "api.deprecated.action": metric_action,
                     "api.deprecated.deprecation_date": deprecation_date.isoformat(),
-                    "api.deprecated.brownout_key": key or "api.deprecation.brownout",
+                    "api.deprecated.brownout_key": key or DEFAULT_BROWNOUT_KEY,
                 },
             )
             if blocked:
