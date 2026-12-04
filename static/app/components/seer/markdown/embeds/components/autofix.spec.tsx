@@ -703,6 +703,75 @@ describe('AutofixRef embed', () => {
       );
     });
 
+    it('checks the single-run price before retrying a stopped single run', async () => {
+      mockRun({
+        ...makeStoppedRun('root_cause'),
+        feature_id: 'autofix_single_run',
+        billing_feature: 3,
+      });
+      const singleRunCheck = mockCreditCheck('autofix_single_run', true);
+      const rootCauseCheck = mockCreditCheck('autofix_root_cause', true);
+      render(
+        <AutofixChatProvider sendMessage={jest.fn()}>
+          <AutofixRefFor step="root_cause" />
+        </AutofixChatProvider>,
+        {
+          organization: OrganizationFixture({
+            slug: 'org-slug',
+            features: ['token-billed-seer-enabled', 'autofix-single-run'],
+          }),
+        }
+      );
+      await expandAll(1);
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', {name: 'Try again'})).toHaveAttribute(
+          'aria-disabled',
+          'false'
+        )
+      );
+      expect(singleRunCheck).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.not.objectContaining({billing_feature: expect.anything()}),
+        })
+      );
+      expect(rootCauseCheck).not.toHaveBeenCalled();
+    });
+
+    it('offers no Try again on a single run stopped on a reply', async () => {
+      const run = makeStoppedRun('root_cause');
+      const userBlock = (id: string) => ({
+        id,
+        timestamp: '2026-01-01T00:00:00Z',
+        message: {role: 'user' as const, content: 'Look again'},
+      });
+      mockRun({
+        ...run,
+        feature_id: 'autofix_single_run',
+        blocks: [userBlock('user-1'), ...run.blocks, userBlock('user-2')],
+      });
+      const creditCheck = mockCreditCheck('autofix_single_run', false);
+      render(
+        <AutofixChatProvider sendMessage={jest.fn()}>
+          <AutofixRefFor step="root_cause" />
+        </AutofixChatProvider>,
+        {
+          organization: OrganizationFixture({
+            slug: 'org-slug',
+            features: ['token-billed-seer-enabled', 'autofix-single-run'],
+          }),
+        }
+      );
+      await expandAll(1);
+
+      expect(
+        screen.getByText(/Seer stopped before finishing the root cause/)
+      ).toBeInTheDocument();
+      expect(getButtons('Try again')).toHaveLength(0);
+      expect(creditCheck).not.toHaveBeenCalled();
+    });
+
     it('does not check credits for a stopped step in a read-only conversation', async () => {
       mockRun(makeStoppedRun('code_changes'));
       const creditCheck = mockCreditCheck('autofix_code_changes', false);

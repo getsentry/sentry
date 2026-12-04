@@ -24,6 +24,7 @@ import {
   getOrderedAutofixSections,
   getOutOfCreditsStep,
   getSingleRunStop,
+  hasSingleRunOutOfCreditsRetry,
   isCodeChangesArtifact,
   isPullRequestsArtifact,
   isPullRequestsSection,
@@ -303,7 +304,8 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
    */
   // A single run goes from root cause to code changes on its own, so it never
   // offers a next step.
-  const nextStep = isSingleRunAutofix(runState ?? null) ? undefined : NEXT_STEP[step];
+  const isSingleRun = isSingleRunAutofix(runState ?? null);
+  const nextStep = isSingleRun ? undefined : NEXT_STEP[step];
   const pendingNextStep =
     nextStep && !findStepSection(sections, nextStep) ? nextStep : undefined;
   // A failed create also lands in `repo_pr_states`; that one should stay retryable.
@@ -314,10 +316,18 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
   // organization can afford it again, so its retry waits for the credit check.
   // A read-only conversation offers no retry to pay for.
   const stoppedStep = section ? getOutOfCreditsStep(section) : null;
-  const stepRetry = useOutOfCreditsRetry(stoppedStep ?? step, {
-    billingFeature: runState?.billing_feature,
-    enabled: defined(stoppedStep) && !!sendMessage,
-  });
+  const hidesRetry =
+    isSingleRun &&
+    defined(stoppedStep) &&
+    !!section &&
+    !hasSingleRunOutOfCreditsRetry(section, runState ?? null);
+  const stepRetry = useOutOfCreditsRetry(
+    isSingleRun ? 'root_cause' : (stoppedStep ?? step),
+    {
+      billingFeature: isSingleRun ? undefined : runState?.billing_feature,
+      enabled: defined(stoppedStep) && !hidesRetry && !!sendMessage,
+    }
+  );
   // Draft a pull request retries a create that failed for credits. The credit
   // check below holds it back like any other create; this only explains why.
   const prFailedForCredits = Object.values(runState?.repo_pr_states ?? {}).some(
@@ -371,7 +381,7 @@ function AutofixRefContent({id, shortId, step}: AutofixRefContentProps) {
           iterationOutOfCredits={iterationOutOfCredits}
           iterationCreditDenialReason={codeChangesSection?.creditDenialReason}
         />
-        {section?.status === 'error' && (
+        {section?.status === 'error' && !hidesRetry && (
           <Flex>
             <Button
               size="sm"
