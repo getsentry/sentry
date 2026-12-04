@@ -241,4 +241,84 @@ describe('InviteMissingMembersModal', () => {
     expect(await screen.findByText(/1 failed to send/)).toBeInTheDocument();
     expect(screen.getByText('1 invite')).toBeInTheDocument();
   });
+
+  it('clears teams when switching to a role that cannot join teams', async () => {
+    const teamRoles = [
+      {...roles[1]!, isTeamRolesAllowed: true},
+      {
+        id: 'billing',
+        name: 'Billing',
+        desc: 'This is the billing role',
+        isAllowed: true,
+        isTeamRolesAllowed: false,
+      },
+    ] as OrgRole[];
+
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={teamRoles}
+      />
+    );
+
+    const createMemberMock = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+    });
+
+    await userEvent.click(screen.getByLabelText('Deselect All'));
+    await userEvent.click(screen.getByLabelText('Select hello@sentry.io'));
+
+    const roleInput = screen.getAllByRole('combobox', {name: 'Role'})[0]!;
+    const teamInput = screen.getAllByRole('combobox', {name: 'Add to Team'})[0]!;
+
+    await selectEvent.select(teamInput, '#team-slug', {container: document.body});
+
+    await selectEvent.select(roleInput, 'Billing', {container: document.body});
+
+    expect(teamInput).toBeDisabled();
+    expect(screen.getByText('Role cannot join teams')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(createMemberMock).toHaveBeenCalledTimes(1);
+    expect(createMemberMock).toHaveBeenCalledWith(
+      `/organizations/${org.slug}/members/`,
+      expect.objectContaining({
+        data: {email: 'hello@sentry.io', role: 'billing', teams: []},
+      })
+    );
+  });
+
+  it('disables the invite button while invites are sending', async () => {
+    render(
+      <InviteMissingMembersModal
+        {...modalProps}
+        organization={OrganizationFixture({defaultRole: 'member'})}
+        missingMembers={missingMembers}
+        allowedRoles={roles}
+      />
+    );
+
+    const {promise, resolve} = Promise.withResolvers<void>();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/members/`,
+      method: 'POST',
+      body: {},
+      asyncDelay: promise,
+    });
+
+    await userEvent.click(screen.getByLabelText('Send Invites'));
+
+    expect(screen.getByText('Sending organization invitations…')).toBeInTheDocument();
+    expect(screen.getByLabelText('Send Invites')).toBeDisabled();
+
+    resolve();
+
+    expect(await screen.findByText('5 invites')).toBeInTheDocument();
+    expect(screen.getByLabelText('Send Invites')).toBeEnabled();
+  });
 });
