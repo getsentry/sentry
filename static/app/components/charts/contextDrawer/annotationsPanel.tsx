@@ -98,7 +98,11 @@ export function AnnotationsPanel({
         ? null
         : nextCategories;
     // Closing the menu commits even without changes, which would reset the page.
-    if (new Set(nextTypes).symmetricDifference(new Set(selectedCategories)).size === 0) {
+    const isUnchanged =
+      new Set(nextCategories).symmetricDifference(new Set(selectedCategories)).size ===
+        0 ||
+      (nextTypes === null && selectedTypes === null);
+    if (isUnchanged) {
       return;
     }
     setTypes(nextTypes);

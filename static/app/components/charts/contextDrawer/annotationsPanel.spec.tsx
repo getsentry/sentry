@@ -256,6 +256,38 @@ describe('AnnotationsPanel', () => {
     expect(router.location.query.contextTypes).toBeUndefined();
   });
 
+  it('keeps the type filter when the menu closes unchanged', async () => {
+    setSixHourRange();
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        items={[
+          change('deploy', Date.parse('2026-01-01T02:10:00Z')),
+          {
+            ...change('outage', Date.parse('2026-01-01T04:00:00Z')),
+            category: 'sentry_outage',
+          },
+        ]}
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            ...selectedStretch,
+            query: {...selectedStretch.query, contextTypes: 'custom'},
+          },
+        },
+      }
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Custom'}));
+    await userEvent.click(document.body);
+
+    expect(router.location.query.contextTypes).toBe('custom');
+  });
+
   it('lists only the clicked stretch while the chart keeps every annotation', () => {
     setSixHourRange();
 
