@@ -26,7 +26,7 @@ from sentry.tasks.post_process import fetch_buffered_group_stats
 from sentry.tasks.run_merge_operation import run_merge_operation
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
 from sentry.testutils.cases import SnubaTestCase, TestCase, TransactionTestCase
-from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.redis import mock_redis_buffer
 from sentry.utils import redis
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
@@ -110,11 +110,14 @@ class ResumableMergeTest(TestCase):
             run_merge_operation(self.project.id, operation.id)
             operation.refresh_from_db()
             assert operation.batch_cursor["source_index"] == len(operation.source_group_ids)
-            cutoff = operation.historical_cutoff
-            assert cutoff is not None
+            assert operation.historical_cutoff is None
             state = operation.batch_cursor["eventstream_state"]
             operation.update(lease_expires_at=before_now(minutes=1))
-            with patch.object(eventstream.backend, "end_merge", return_value=cutoff) as send:
+            cutoff = before_now()
+            with (
+                freeze_time(cutoff),
+                patch.object(eventstream.backend, "end_merge", return_value=cutoff) as send,
+            ):
                 run_merge_operation(self.project.id, operation.id)
                 run_merge_operation(*dispatch.call_args.args)
             send.assert_called_once_with(state, cutoff=cutoff)
@@ -141,7 +144,6 @@ class ResumableMergeTest(TestCase):
         operation = self.create_issue_merge_operation(
             [1],
             self.create_group().id,
-            historical_cutoff=cutoff,
             sample_event_ids_by_source={
                 "1": {"event_id": event_id, "event_day": cutoff.date().isoformat()}
             },
@@ -151,10 +153,14 @@ class ResumableMergeTest(TestCase):
         def interrupted_send(*args: Any, **kwargs: Any) -> None:
             operation.refresh_from_db()
             assert operation.status == OperationStatus.WAITING_FOR_SNUBA
+            assert operation.historical_cutoff == kwargs["cutoff"] == cutoff
             assert operation.worker_token is None
             raise RuntimeError("send interrupted")
 
-        with patch.object(eventstream.backend, "end_merge", side_effect=interrupted_send) as send:
+        with (
+            freeze_time(cutoff),
+            patch.object(eventstream.backend, "end_merge", side_effect=interrupted_send) as send,
+        ):
             with pytest.raises(RuntimeError, match="send interrupted"):
                 run_merge_operation(self.project.id, operation.id)
             run_merge_operation(self.project.id, operation.id)
@@ -171,6 +177,39 @@ class ResumableMergeTest(TestCase):
         operation.refresh_from_db()
         assert operation.status == OperationStatus.COMPLETE
         assert operation.batch_cursor == {}
+
+    def test_missing_source_reports_failure_once(self) -> None:
+        source = self.create_group()
+        operation = self.create_merge([source], self.create_group())
+        source.delete()
+        with patch("sentry.tasks.base.metrics.incr") as incr:
+            assert run_merge_operation(operation.project_id, operation.id) is False
+            incr.assert_any_call(
+                "group.update.async_response", sample_rate=1.0, tags={"status": 500}
+            )
+            incr.reset_mock()
+            run_merge_operation(operation.project_id, operation.id)
+            incr.assert_any_call(
+                "group.update.async_response", sample_rate=1.0, tags={"status": 200}
+            )
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
+
+    def test_backend_without_a_historical_move_reports_failure(self) -> None:
+        operation = self.create_issue_merge_operation(
+            [1],
+            self.create_group().id,
+            sample_event_ids_by_source={"1": None},
+            batch_cursor={"eventstream_state": {}, "source_index": 1},
+        )
+        with (
+            patch.object(eventstream.backend, "end_merge", return_value=None),
+            patch("sentry.tasks.base.metrics.incr") as incr,
+        ):
+            assert run_merge_operation(operation.project_id, operation.id) is False
+        incr.assert_any_call("group.update.async_response", sample_rate=1.0, tags={"status": 500})
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.NEEDS_ATTENTION
 
     def test_timed_out_merge_keeps_its_saved_command_for_investigation(self) -> None:
         cutoff = before_now(hours=26)

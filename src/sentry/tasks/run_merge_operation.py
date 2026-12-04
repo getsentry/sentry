@@ -37,7 +37,8 @@ LEASE = timedelta(minutes=10)
 @track_group_async_operation
 def run_merge_operation(
     project_id: int, operation_id: int, worker_token: str | None = None
-) -> None:
+) -> bool:
+    """Return False when this task marks the merge as needing attention."""
     operation = IssueMergeOperation.objects.get_or_none(
         project_id=project_id,
         id=operation_id,
@@ -46,37 +47,62 @@ def run_merge_operation(
         batch_cursor__has_key="eventstream_state",
     )
     if operation is None:
-        return
+        return True
     paused = killswitch_matches_context("merge.killswitch-projects", {"project_id": project_id})
     if worker_token is None:
         if paused:
-            return
+            return True
         token = operation.claim(lease_duration=LEASE)
         if token is None:
-            return
+            return True
         operation.refresh_from_db()
         if operation.status != OperationStatus.MOVING:
-            return
+            return True
     else:
         token = UUID(worker_token)
         if not operation.renew_move_lease(token, LEASE):
-            return
+            return True
     if paused:
         release_claim(operation, token, OperationStatus.QUEUED)
-        return
+        return True
     try:
-        more = apply_merge_batch(operation, token)
+        if operation.batch_cursor.get("source_index") == len(operation.source_group_ids):
+            return send_end_merge(operation, token)
+        apply_merge_batch(operation, token)
     except StaleOperationBatch:
-        return
+        return True
     except Group.DoesNotExist:
-        release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
-        return
-    if more:
-        run_merge_operation.delay(project_id, operation_id, str(token))
+        marked_failed = release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+        return not marked_failed
+    run_merge_operation.delay(project_id, operation_id, str(token))
+    return True
 
 
-def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
-    """Apply one batch and return whether another local task is needed."""
+def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
+    state = operation.batch_cursor["eventstream_state"]
+    invalidate_group_derived_data(operation.destination_group_id)
+    # Save the cutoff before sending so the poller can check the same move even if
+    # the worker dies before it learns whether the send succeeded.
+    with operation.apply_batch(
+        worker_token=token, next_cursor={"eventstream_state": state}, lease_duration=LEASE
+    ) as locked:
+        cutoff = timezone.now()
+        locked.update(
+            status=OperationStatus.WAITING_FOR_SNUBA,
+            historical_cutoff=cutoff,
+            worker_token=None,
+            lease_expires_at=None,
+        )
+    if eventstream.backend.end_merge(state, cutoff=cutoff) is None:
+        # This backend does not issue a historical move.
+        marked_failed = operation.update_if_waiting_for_snuba(
+            status=OperationStatus.NEEDS_ATTENTION
+        )
+        return not marked_failed
+    return True
+
+
+def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
     cursor = operation.batch_cursor
     state = cursor["eventstream_state"]
     advance = partial(operation.apply_batch, worker_token=token, lease_duration=LEASE)
@@ -88,25 +114,7 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
         with advance(next_cursor={**cursor, "source_index": 0}) as locked:
             locked.update(sample_event_ids_by_source=samples)
         metrics.incr("merge.started")
-        return True
-
-    cutoff = operation.historical_cutoff
-    if cutoff is not None:
-        invalidate_group_derived_data(operation.destination_group_id)
-        # A worker can die on either side of the send. Let the poller check the
-        # saved samples before deciding the move needs attention.
-        with advance(next_cursor={"eventstream_state": state}) as locked:
-            locked.update(
-                status=OperationStatus.WAITING_FOR_SNUBA, worker_token=None, lease_expires_at=None
-            )
-        if eventstream.backend.end_merge(state, cutoff=cutoff) is None:
-            # This backend does not issue a historical move.
-            IssueMergeOperation.objects.filter(
-                project_id=project_id,
-                id=operation.id,
-                status=OperationStatus.WAITING_FOR_SNUBA,
-            ).update(status=OperationStatus.NEEDS_ATTENTION, date_updated=timezone.now())
-        return False
+        return
 
     index = cursor["source_index"]
     groups = Group.objects.filter(project_id=project_id).select_related("project")
@@ -116,11 +124,10 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
     if batch:
         with advance(next_cursor={**cursor, **batch.position}):
             batch.move(destination, state.get("transaction_id"))
-        return True
+        return
 
-    last_source = index + 1 == len(operation.source_group_ids)
     next_cursor = {"eventstream_state": state, "source_index": index + 1}
-    with advance(next_cursor=next_cursor) as locked:
+    with advance(next_cursor=next_cursor):
         # Reload both issues under lock so overlapping contributions use the survivor's
         # latest counts and dates. Deleting the source commits with the cursor advance.
         locked_groups = groups.select_for_update(of=("self",))
@@ -137,8 +144,6 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
         )
         GroupRedirect.create_for_group(source, destination)
         source.delete()
-        if last_source:
-            locked.update(historical_cutoff=timezone.now())
     delete_logger.info(
         "object.delete.executed",
         extra={
@@ -147,4 +152,3 @@ def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> bool:
             "model": Group.__name__,
         },
     )
-    return True
