@@ -1543,6 +1543,30 @@ class WeeklyReportsTest(
             },
         )
 
+    @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_template_context")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.OrganizationReportBatch.send_email")
+    def test_duplicate_detection_across_utc_day_boundary(
+        self,
+        mock_send_email: mock.MagicMock,
+        mock_prepare_template_context: mock.MagicMock,
+    ) -> None:
+        mock_prepare_template_context.return_value = [
+            {"context": {"notification_uuid": "abc"}, "user_id": self.user.id}
+        ]
+        mock_send_email.return_value = True
+        self._set_option_value("always")
+        first_day = floor_to_utc_day(timezone.now()).timestamp()
+        next_day = first_day + ONE_DAY
+
+        first_ctx = OrganizationReportContext(first_day, ONE_DAY * 7, self.organization)
+        OrganizationReportBatch(first_ctx, "batch-1").deliver_reports()
+        assert mock_send_email.call_count == 1
+
+        # A retry that runs after midnight UTC uses the next day's timestamp.
+        next_ctx = OrganizationReportContext(next_day, ONE_DAY * 7, self.organization)
+        OrganizationReportBatch(next_ctx, "batch-2").deliver_reports()
+        assert mock_send_email.call_count == 1
+
     @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
     def test_schedule_organizations_with_redis_tracking(
         self, mock_prepare_organization_report: mock.MagicMock
