@@ -302,7 +302,29 @@ def _get_sdk_options() -> tuple[SdkConfig, Dsns]:
         metrics_default_target_per_second=5.0,
         metrics_target_per_second={
             "viewer_context.observation": 0.4,
-            "sentry.billing.service.method.called": 2.0,
+            # getsentry sends these through its experimental metrics backend without
+            # pre-sampling. Each runs on thousands of processes, so use the SDK minimum.
+            "sentry._get_flag_updates.check_quota_status": 0.4,
+            "sentry._get_flag_updates.determine_notification": 0.4,
+            "sentry._get_flag_updates.update_usage_flags": 0.4,
+            "sentry.apple_symbol_availability_v2": 0.4,
+            "sentry.billing.service.method.called": 0.4,
+            "sentry.billingmetricusage.get_period_usage.process_seat_assignments": 0.4,
+            "sentry.datascrubbing.config.num_applications": 0.4,
+            "sentry.event_manager.load_grouping_config": 0.4,
+            "sentry.event_manager.save_error_events": 0.4,
+            "sentry.events.post_save.normalize.errors": 0.4,
+            "sentry.events.since_received": 0.4,
+            "sentry.events.size.data.post_save": 0.4,
+            "sentry.metrics_consumer.process_message.message.avg_size_in_batch": 0.4,
+            "sentry.nodestore.set_bytes": 0.4,
+            "sentry.options.store.get": 0.4,
+            "sentry.spans.buffer.compression.compression_ratio": 0.4,
+            "sentry.tasks.post_process.run_post_process_job.pipeline.duration": 0.4,
+            "sentry.tasks.store.symbolicate_event.symbolication": 0.4,
+            "sentry.view.duration": 0.4,
+            "sentry.workflow_engine.data_condition.evaluation": 0.4,
+            "sentry.workflow_engine.data_condition.evaluation_duration": 0.4,
         },
     )
 
