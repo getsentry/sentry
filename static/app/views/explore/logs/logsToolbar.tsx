@@ -64,7 +64,7 @@ import {
 } from 'sentry/views/explore/utils/groupByValidation';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
-import {HiddenLogSearchFields} from './constants';
+import {HiddenLogSearchFields, NO_ARGUMENT_LOG_AGGREGATES} from './constants';
 import {OurLogKnownFieldKey, type OurLogsAggregate} from './types';
 import {useValidateLogsTab} from './useValidateLogsTab';
 
@@ -80,6 +80,8 @@ export const LOG_AGGREGATES: Array<SelectOption<OurLogsAggregate>> = [
   {label: t('p99'), value: AggregationKey.P99},
   {label: t('max'), value: AggregationKey.MAX},
   {label: t('min'), value: AggregationKey.MIN},
+  {label: t('per second'), value: AggregationKey.EPS},
+  {label: t('per minute'), value: AggregationKey.EPM},
 ];
 
 export function LogsToolbar() {
@@ -500,9 +502,14 @@ function updateVisualizeAggregate({
     return `${AggregationKey.COUNT_UNIQUE}(${OurLogKnownFieldKey.MESSAGE})`;
   }
 
+  if (NO_ARGUMENT_LOG_AGGREGATES.includes(newAggregate)) {
+    return `${newAggregate}()`;
+  }
+
   if (
     oldAggregate === AggregationKey.COUNT ||
-    oldAggregate === AggregationKey.COUNT_UNIQUE
+    oldAggregate === AggregationKey.COUNT_UNIQUE ||
+    NO_ARGUMENT_LOG_AGGREGATES.includes(oldAggregate)
   ) {
     return `${newAggregate}(${getDefaultArgument(newAggregate, firstNumberKey) || ''})`;
   }
@@ -516,6 +523,10 @@ function getDefaultArgument(
 ): string | null {
   if (aggregate === AggregationKey.COUNT || aggregate === AggregationKey.COUNT_UNIQUE) {
     return OurLogKnownFieldKey.MESSAGE;
+  }
+
+  if (NO_ARGUMENT_LOG_AGGREGATES.includes(aggregate)) {
+    return '';
   }
 
   return firstNumberKey;

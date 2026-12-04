@@ -1,5 +1,6 @@
 import type {FilterKeySection} from 'sentry/components/searchQueryBuilder/types';
 import {t} from 'sentry/locale';
+import {AggregationKey} from 'sentry/utils/fields';
 import {
   SENTRY_LOG_NUMBER_TAGS,
   SENTRY_LOG_STRING_TAGS,
@@ -15,6 +16,10 @@ export const LogAttributesHumanLabel: Partial<Record<OurLogFieldKey, string>> = 
 };
 
 export const MAX_LOG_INGEST_DELAY = 40_000;
+export const NO_ARGUMENT_LOG_AGGREGATES: string[] = [
+  AggregationKey.EPS,
+  AggregationKey.EPM,
+];
 export const QUERY_PAGE_LIMIT = 1000; // If this does not equal the limit with auto-refresh, the query keys will diverge and they will have separate caches. We may want to make this change in the future.
 /** Matches the OurLogs `max_per_page` cap on the events endpoint (organization_events.py). */
 export const AGGREGATE_EXPORT_MAX_ROWS = 9999;

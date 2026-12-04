@@ -15,6 +15,7 @@ import {
   prettifyTagKey,
 } from 'sentry/utils/fields';
 import {optionFromTag} from 'sentry/views/explore/components/attributeOption';
+import {NO_ARGUMENT_LOG_AGGREGATES} from 'sentry/views/explore/logs/constants';
 import {OurLogKnownFieldKey} from 'sentry/views/explore/logs/types';
 import {TraceItemDataset} from 'sentry/views/explore/types';
 import {sortKnownAttributes} from 'sentry/views/explore/utils/sortSearchedAttributes';
@@ -142,6 +143,10 @@ function getSupportedAttributes({
 
     if (functionName === AggregationKey.COUNT_UNIQUE) {
       return {...numberTags, ...stringTags, ...booleanTags};
+    }
+
+    if (NO_ARGUMENT_LOG_AGGREGATES.includes(functionName ?? '')) {
+      return {'': {name: t('logs'), key: ''}};
     }
 
     return numberTags;

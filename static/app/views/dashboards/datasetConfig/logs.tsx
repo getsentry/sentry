@@ -24,6 +24,7 @@ import {
   useTraceItemSearchQueryBuilderProps,
 } from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {useLogItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {NO_ARGUMENT_LOG_AGGREGATES} from 'sentry/views/explore/logs/constants';
 import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
 import {LOG_AGGREGATES} from 'sentry/views/explore/logs/logsToolbar';
 import {TraceItemDataset} from 'sentry/views/explore/types';
@@ -83,6 +84,8 @@ const EAP_AGGREGATIONS = LOG_AGGREGATES.map(
           },
         ],
       };
+    } else if (NO_ARGUMENT_LOG_AGGREGATES.includes(aggregate)) {
+      acc[aggregate] = {isSortable: true, outputType: null, parameters: []};
     } else {
       acc[aggregate] = {
         isSortable: true,
