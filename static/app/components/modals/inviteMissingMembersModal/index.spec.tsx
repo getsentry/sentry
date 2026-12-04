@@ -4,7 +4,7 @@ import {MissingMembersFixture} from 'sentry-fixture/missingMembers';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {TeamFixture} from 'sentry-fixture/team';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {makeCloseButton} from '@sentry/scraps/modal';
@@ -253,6 +253,17 @@ describe('InviteMissingMembersModal', () => {
 
     expect(await screen.findByText(/1 failed to send/)).toBeInTheDocument();
     expect(screen.getByText('1 invite')).toBeInTheDocument();
+
+    const rowFor = (email: string) =>
+      screen.getAllByRole('row').find(row => within(row).queryByText(email))!;
+
+    expect(
+      within(rowFor('hello@sentry.io')).getByText('User already invited')
+    ).toBeInTheDocument();
+    expect(within(rowFor('abcd@sentry.io')).getByText('Invite sent')).toBeInTheDocument();
+    expect(
+      within(rowFor('abcd@sentry.io')).queryByText('User already invited')
+    ).not.toBeInTheDocument();
   });
 
   it('clears teams when switching to a role that cannot join teams', async () => {
