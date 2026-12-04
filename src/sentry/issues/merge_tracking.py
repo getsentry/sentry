@@ -77,6 +77,9 @@ def record_unmerge_request(
         project_id=source.project_id,
         source_group_id=source.id,
         group_hashes=list(hashes),
+        # An explicit starting position distinguishes a missed first dispatch from a
+        # tracking-only unmerge, which had no resumable cursor or worker lease.
+        batch_cursor={"position": None},
         actor_id=creator["created_by_id"],
         service_account_id=creator["created_by_service_account_id"],
     )
