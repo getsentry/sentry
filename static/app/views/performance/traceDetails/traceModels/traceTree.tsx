@@ -543,12 +543,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
     });
 
     if (options.webVitalMetrics?.length) {
-      collectWebVitalMetrics(
-        tree,
-        traceNode,
-        options.webVitalMetrics,
-        traceSpaceBounds[0]!
-      );
+      // The trace space is computed after this, as the web vital markers can extend it
+      let traceStart = Number.POSITIVE_INFINITY;
+      traceNode.forEachChild(c => {
+        traceStart = Math.min(traceStart, c.space[0]);
+      });
+      collectWebVitalMetrics(tree, traceNode, options.webVitalMetrics, traceStart);
     }
 
     // The sum of all durations of traces that exist under a replay is not always
