@@ -798,6 +798,13 @@ export const platforms: PlatformIntegration[] = [
     link: 'https://docs.sentry.io/platforms/rust/',
   },
   {
+    id: 'rust-actix',
+    name: 'Actix Web',
+    type: 'framework',
+    language: 'rust',
+    link: 'https://docs.sentry.io/platforms/rust/guides/actix-web/',
+  },
+  {
     id: 'unity',
     name: 'Unity',
     type: 'framework',

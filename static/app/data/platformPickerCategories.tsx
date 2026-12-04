@@ -119,6 +119,7 @@ const server = new Set<PlatformKey>([
   'ruby-rack',
   'ruby-rails',
   'rust',
+  'rust-actix',
 ]);
 
 const mobile = new Set<PlatformKey>([
