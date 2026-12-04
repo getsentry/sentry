@@ -13,6 +13,7 @@ import {
 
 import {
   BooleanOperator,
+  CROSS_ATTRIBUTE_KEY,
   FilterType,
   regexOperators,
   TermOperator,
@@ -71,6 +72,13 @@ export const comparisonOperators = [
   TermOperator.LESS_THAN,
   TermOperator.EQUAL,
 ] as const;
+
+const crossAttributeRejectedOperators: readonly TermOperator[] = [
+  TermOperator.GREATER_THAN_EQUAL,
+  TermOperator.LESS_THAN_EQUAL,
+  TermOperator.GREATER_THAN,
+  TermOperator.LESS_THAN,
+];
 
 /**
  * Kept in sync with MAX_REGEX_PATTERN_LENGTH and regex_pattern_length in
@@ -270,6 +278,7 @@ export enum InvalidReason {
   PARENS_NOT_ALLOWED = 'parens-not-allowed',
   REGEX_PATTERN_TOO_LONG = 'regex-pattern-too-long',
   INVALID_REGEX = 'invalid-regex',
+  CROSS_ATTRIBUTE_COMPARISON_NOT_ALLOWED = 'cross-attribute-comparison-not-allowed',
 }
 
 /**
@@ -417,7 +426,9 @@ export class TokenConverter {
       value,
       negated,
       operator: operatorToUse,
-      invalid: this.checkInvalidFilter(filter, key, value, negated, operatorToUse),
+      invalid:
+        this.checkInvalidCrossAttributeOperator(key, operator) ??
+        this.checkInvalidFilter(filter, key, value, negated, operatorToUse),
       warning: this.checkFilterWarning(key),
     } as FilterResult;
 
@@ -802,8 +813,12 @@ export class TokenConverter {
   /**
    * Predicates weather a text filter have operators for specific keys.
    */
-  predicateTextOperator = (key: TextFilter['key']) =>
-    this.config.textOperatorKeys.has(getKeyName(key));
+  predicateTextOperator = (key: TextFilter['key']) => {
+    const keyName = getKeyName(key);
+    return keyName === CROSS_ATTRIBUTE_KEY || this.config.textOperatorKeys.has(keyName);
+  };
+
+  predicateCrossAttributeKey = () => this.config.allowCrossAttribute;
 
   /**
    * When flattenParenGroups is enabled, paren groups should not be parsed,
@@ -869,6 +884,28 @@ export class TokenConverter {
     };
   };
 
+  checkInvalidCrossAttributeOperator = (
+    key: FilterMap[FilterType]['key'],
+    operator: TermOperator | undefined
+  ) => {
+    if (
+      getKeyName(key) !== CROSS_ATTRIBUTE_KEY ||
+      !operator ||
+      !crossAttributeRejectedOperators.includes(operator)
+    ) {
+      return null;
+    }
+
+    return {
+      type: InvalidReason.CROSS_ATTRIBUTE_COMPARISON_NOT_ALLOWED,
+      reason: t(
+        'Comparison operators aren\'t supported when searching all attributes. To search for a value that starts with %s, quote it: *:"%s..."',
+        operator,
+        operator
+      ),
+    };
+  };
+
   /**
    * Checks a filter against some non-grammar validation rules
    */
@@ -905,12 +942,15 @@ export class TokenConverter {
     negated: FilterMap[T]['negated'],
     operator: FilterMap[T]['operator']
   ) => {
+    const keyName = getKeyName(key);
+
     // Text filter is the "fall through" filter that will match when other
     // filter predicates fail.
     if (
       this.config.validateKeys &&
       this.config.supportedTags &&
-      !Object.hasOwn(this.config.supportedTags, getKeyName(key))
+      keyName !== CROSS_ATTRIBUTE_KEY &&
+      !Object.hasOwn(this.config.supportedTags, keyName)
     ) {
       return {
         type: InvalidReason.INVALID_KEY,
@@ -1393,6 +1433,7 @@ export type AggregateFilter = AggregateFilterType & {
  * Configures behavior of search parsing
  */
 export type SearchConfig = {
+  allowCrossAttribute: boolean;
   /**
    * Whether key://pattern// values are parsed as regex filters rather than literals
    */
@@ -1518,6 +1559,7 @@ export const defaultConfig: SearchConfig = {
   sizeKeys: new Set(),
   disallowedLogicalOperators: new Set(),
   disallowFreeText: false,
+  allowCrossAttribute: false,
   allowRegex: false,
   disallowWildcard: false,
   disallowNegation: false,

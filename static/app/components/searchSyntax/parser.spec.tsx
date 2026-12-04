@@ -604,16 +604,17 @@ describe('searchSyntax/parser', () => {
     });
   });
 
+  const parseFilter = (query: string, config: Partial<SearchConfig>) => {
+    const filter = parseSearch(query, config)?.find(token => token.type === Token.FILTER);
+    if (filter?.type !== Token.FILTER) {
+      throw new Error('Expected a filter token');
+    }
+    return filter;
+  };
+
   describe('regex filters', () => {
-    const parseRegexFilter = (query: string, config: Partial<SearchConfig> = {}) => {
-      const filter = parseSearch(query, {allowRegex: true, ...config})?.find(
-        token => token.type === Token.FILTER
-      );
-      if (filter?.type !== Token.FILTER) {
-        throw new Error('Expected a filter token');
-      }
-      return filter;
-    };
+    const parseRegexFilter = (query: string, config: Partial<SearchConfig> = {}) =>
+      parseFilter(query, {allowRegex: true, ...config});
 
     it('parses a pattern with spaces and parens as a regex filter when allowRegex is set', () => {
       const result = parseSearch('message://GET (api) v2// level:error', {
@@ -743,5 +744,66 @@ describe('searchSyntax/parser', () => {
       );
       expect(validateRegexPattern).not.toHaveBeenCalled();
     });
+  });
+
+  describe('cross-attribute filters', () => {
+    const parseCrossAttributeFilter = (
+      query: string,
+      config: Partial<SearchConfig> = {}
+    ) => parseFilter(query, {allowCrossAttribute: true, ...config});
+
+    it('parses * filters inside parens and next to boolean operators', () => {
+      const result = parseSearch('(*:foo OR level:error) AND bar', {
+        allowCrossAttribute: true,
+      });
+
+      expect(result?.map(token => token.type)).toEqual([
+        Token.SPACES,
+        Token.LOGIC_GROUP,
+        Token.SPACES,
+        Token.LOGIC_BOOLEAN,
+        Token.SPACES,
+        Token.FREE_TEXT,
+        Token.SPACES,
+      ]);
+      expect(result?.[1]).toEqual(
+        expect.objectContaining({
+          inner: [
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({
+              type: Token.FILTER,
+              key: expect.objectContaining({value: '*'}),
+              value: expect.objectContaining({value: 'foo'}),
+            }),
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({type: Token.LOGIC_BOOLEAN, value: 'OR'}),
+            expect.objectContaining({type: Token.SPACES}),
+            expect.objectContaining({
+              type: Token.FILTER,
+              key: expect.objectContaining({value: 'level'}),
+            }),
+            expect.objectContaining({type: Token.SPACES}),
+          ],
+        })
+      );
+    });
+
+    it('does not flag the * key when validateKeys is set and supportedTags omits it', () => {
+      const filter = parseCrossAttributeFilter('*:foo', {
+        validateKeys: true,
+        supportedTags: {level: {key: 'level', name: 'level'}},
+      });
+
+      expect(filter.invalid).toBeNull();
+    });
+
+    it.each(['*:foo', '!*:foo', '*:!=foo', '!*:[foo,*bar*]', '*://^foo$//'])(
+      'stringifies %s back to its query',
+      query => {
+        const filter = parseCrossAttributeFilter(query, {allowRegex: true});
+
+        expect(stringifyToken(filter)).toBe(query);
+      }
+    );
   });
 });

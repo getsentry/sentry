@@ -17,7 +17,13 @@
  */
 
 import {parse as parseGrammar} from './grammar.pegjs';
-import {BooleanOperator, FilterType, TermOperator, Token} from './tokens';
+import {
+  BooleanOperator,
+  CROSS_ATTRIBUTE_KEY,
+  FilterType,
+  TermOperator,
+  Token,
+} from './tokens';
 
 export type SourcePosition = {column: number; line: number; offset: number};
 
@@ -201,6 +207,7 @@ export type ParseResult = ParseResultToken[];
 
 /** The structural part of the frontend's `SearchConfig`. */
 export type SearchConfig = {
+  allowCrossAttribute: boolean;
   /** Parse `key://pattern//` as a regex filter rather than literal text. */
   allowRegex: boolean;
   booleanKeys: Set<string>;
@@ -255,6 +262,7 @@ export const defaultConfig: SearchConfig = {
     'symbolicated_in_app',
   ]),
   sizeKeys: new Set(),
+  allowCrossAttribute: false,
   allowRegex: false,
 };
 
@@ -723,7 +731,12 @@ export class TokenConverter<C extends SearchConfig = SearchConfig> {
 
   /** Whether a text filter on this key may carry a comparison operator. */
   predicateTextOperator(key: KeyToken): boolean {
-    return this.config.textOperatorKeys.has(getKeyName(key));
+    const keyName = getKeyName(key);
+    return keyName === CROSS_ATTRIBUTE_KEY || this.config.textOperatorKeys.has(keyName);
+  }
+
+  predicateCrossAttributeKey(): boolean {
+    return this.config.allowCrossAttribute;
   }
 
   /** Whether to build {@link LogicGroupToken}s for parenthesized terms. */
