@@ -50,7 +50,7 @@ frontend_all: &frontend_all
   - added|modified: 'oxlint.*.ts'
   - added|modified: '**/*.{ts,tsx,js,jsx,mjs,pegjs}'
   - added|modified: 'static/**/*.{less,yml,md,mdx}'
-  - added|modified: 'static/**/!(oxlint-suppressions).json'
+  - added|modified: 'static/**/!(oxlint-suppressions|*.generated).json'
   - added|modified: '{vercel,tsconfig,biome,package}.json'
 
 frontend_lint:
