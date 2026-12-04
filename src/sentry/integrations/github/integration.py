@@ -372,6 +372,16 @@ class GitHubIntegration(
         response = client.search_repositories(full_query)
         return to_repo_info(response.get("items", []))
 
+    def get_repository_default_branch(self, repo: Repository) -> str | None:
+        """
+        Fetch the repository directly instead of going through the Search API, which is
+        fuzzy, heavily rate limited, and rejects queries GitHub cannot resolve.
+        https://docs.github.com/en/rest/repos/repos#get-a-repository
+        """
+        repo_name = (repo.config or {}).get("name") or repo.name
+        response = self.get_client().get_repo(repo_name)
+        return response.get("default_branch") or None
+
     def has_repo_access(self, repo: RpcRepository) -> bool:
         client = self.get_client()
         try:
