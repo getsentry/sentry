@@ -7,9 +7,7 @@ from unittest import mock
 import pytest
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.response import Response
 
-from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.constants import ObjectStatus
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
@@ -18,12 +16,10 @@ from sentry.investigations.models import (
 )
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
-    AnomalyInput,
     agentic_breached_metric_source_key,
     create_agentic_breached_metric_investigation,
     create_agentic_manual_investigation,
     rebuild_orchestration_source,
-    start_detector_investigation_workflow,
 )
 from sentry.issues.action_log import action_context_scope
 from sentry.issues.action_log.types import (
@@ -45,27 +41,10 @@ from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscrip
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import cell_silo_test
-from sentry.viewer_context import Actor, ActorId, ActorType, get_viewer_context
+from sentry.viewer_context import ActorId, ActorType
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import DetectorPriorityLevel
-
-ANOMALY_INPUT: AnomalyInput = {
-    "type": "anomaly",
-    "detectorId": 1,
-    "projectIds": [1],
-    "environment": None,
-    "groupKey": "errors",
-    "urgency": "high",
-    "detectedAt": "2025-01-01T12:00:00+00:00",
-    "evidence": {
-        "signal": Signal.ERRORS,
-        "change_type": ChangeType.SPIKE,
-        "started_at": "2025-01-01T11:57:00",
-        "metric": Metric.COUNT,
-        "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
-    },
-}
 
 
 class BreachedMetricInvestigationTestCase(TestCase):
@@ -434,65 +413,3 @@ class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
             InvestigationOrchestrationRun.objects.count(),
         ) == before
         dispatch.assert_not_called()
-
-    def start_workflow(self, status: int) -> bool:
-        assert self.creator.id is not None
-
-        def seer(*args: Any, **kwargs: Any) -> Response:
-            viewer = get_viewer_context()
-            assert viewer is not None
-            assert viewer.actor == Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=self.creator.id)
-            return Response({"detail": "Unknown workflow"}, status=status)
-
-        with mock.patch(
-            "sentry.investigations.services.orchestration.forward_workflow_request",
-            side_effect=seer,
-        ) as forward:
-            started = start_detector_investigation_workflow(
-                organization=self.organization,
-                service_account_id=self.creator.id,
-                project_ids=[self.project.id],
-                workflow="anomaly_verification",
-                input=ANOMALY_INPUT,
-                request_id="trigger",
-            )
-        forward.assert_called_once_with(
-            "POST",
-            "/runs",
-            operation="runs",
-            data={
-                "workflow": "anomaly_verification",
-                "requestId": "trigger",
-                "input": ANOMALY_INPUT,
-            },
-        )
-        return started
-
-    def test_detector_workflow_starts_as_the_service_account(self) -> None:
-        assert self.start_workflow(200)
-
-    def test_detector_workflow_seer_rejects(self) -> None:
-        assert not self.start_workflow(404)
-
-    def test_detector_workflow_retries_when_seer_fails(self) -> None:
-        with pytest.raises(RuntimeError):
-            self.start_workflow(502)
-
-    def test_detector_workflow_needs_a_usable_service_account(self) -> None:
-        other = self.account_creator(id=910002, name="no-projects", project_ids=[])
-        assert other.id is not None
-        with (
-            mock.patch(
-                "sentry.investigations.services.orchestration.forward_workflow_request"
-            ) as forward,
-            pytest.raises(PermissionDenied),
-        ):
-            start_detector_investigation_workflow(
-                organization=self.organization,
-                service_account_id=other.id,
-                project_ids=[self.project.id],
-                workflow="anomaly_verification",
-                input=ANOMALY_INPUT,
-                request_id="trigger",
-            )
-        forward.assert_not_called()

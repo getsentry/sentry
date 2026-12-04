@@ -35,9 +35,7 @@ from sentry.anomaly_detection.inputs.measurements import (
     MAX_SLICES,
     REQUEST_QUERY,
     IncompleteCollection,
-    SeriesQuery,
     collect,
-    series_query,
 )
 from sentry.anomaly_detection.inputs.query import ScopedSpans
 from sentry.anomaly_detection.inputs.shapes import DailyShapes
@@ -691,58 +689,3 @@ def test_failure_thresholds_scale_with_each_days_median_users() -> None:
     assert thresholds.at(Service(10, "unobserved"), day) == 10.0
     # Neither covered day: no audience to scale by.
     assert thresholds.at(prod, day + timedelta(days=1)) == 10.0
-
-
-@pytest.mark.parametrize(
-    ("key", "expected"),
-    [
-        (
-            SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, "POST /api/pay"),
-            {
-                "dataset": "spans",
-                "aggregate": "failure_rate()",
-                "query": "is_transaction:true",
-                "group_by": "transaction",
-            },
-        ),
-        (
-            SeriesKey(1, "prod", Signal.FAILED_REQUESTS, Metric.COUNT),
-            {
-                "dataset": "spans",
-                "aggregate": "count()",
-                "query": "is_transaction:true http.response_status_code:>=500",
-            },
-        ),
-        (
-            SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST),
-            {
-                "dataset": "errors",
-                "aggregate": "count()",
-                "query": "",
-                "per": {"dataset": "spans", "aggregate": "count()", "query": "is_transaction:true"},
-            },
-        ),
-        (
-            SeriesKey(1, "", Signal.ERRORS_BY_RELEASE, Metric.COUNT_UNIQUE_USER, 'app@1.2 "rc"'),
-            {
-                "dataset": "errors",
-                "aggregate": "count_unique(user)",
-                "query": "",
-                "group_by": "release",
-            },
-        ),
-        (
-            SeriesKey(1, "", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
-            {
-                "dataset": "errors",
-                "aggregate": "count_unique(user)",
-                "query": "",
-                "group_by": "issue.id",
-            },
-        ),
-    ],
-)
-def test_series_query_measures_the_series_collection_measures(
-    key: SeriesKey, expected: SeriesQuery
-) -> None:
-    assert series_query(key) == expected

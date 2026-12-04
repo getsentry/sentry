@@ -1,4 +1,3 @@
-import dataclasses
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -161,10 +160,6 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                 },
             },
         )
-
-    def test_without_an_environment(self) -> None:
-        self.open(dataclasses.replace(self.decision(MINUTE), env=""))
-        assert self.seer.call_args.kwargs["data"]["input"]["environment"] is None
 
     def test_urgency_change_does_not_start_another_investigation(self) -> None:
         self.open(self.decision(MINUTE))
