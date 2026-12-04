@@ -17,7 +17,7 @@ feedback: 0007_cleanup_failed_safe_deletes
 
 flags: 0005_increase_flag_max_length
 
-hybridcloud: 0046_drop_webhookpayload_provider_idx
+hybridcloud: 0047_disable_webhookpayload_vacuum_truncate
 
 insights: 0001_squashed_0002_backfill_team_starred
 
