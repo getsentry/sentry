@@ -638,14 +638,14 @@ describe('replacing tokens with text', () => {
   );
 
   it.each([
-    ['browser.name:firefox (custom_tag_name:123) browser.name:chrome', -1],
-    ['browser.name:firefox ((custom_tag_name:123)) browser.name:chrome', -1],
+    ['browser.name:firefox (custom_tag_name:123) browser.name:chrome', 0],
+    ['browser.name:firefox ((custom_tag_name:123)) browser.name:chrome', 1],
     ['browser.name:firefox ((custom_tag_name:123)) browser.name:chrome', 0],
   ])(
-    'removes the matching parens when deleting a selection from %s through closing paren %i',
+    'removes the matching parens when deleting a selection from %s through closing paren #%i',
     (initialQuery, parenIndex) => {
       const {parsedQuery, result, token} = setup(initialQuery);
-      const closingParen = getParens(parsedQuery, Token.R_PAREN).at(parenIndex)!;
+      const closingParen = getParens(parsedQuery, Token.R_PAREN)[parenIndex]!;
 
       act(() =>
         result.current.dispatch({
@@ -659,18 +659,61 @@ describe('replacing tokens with text', () => {
     }
   );
 
-  it('removes the matching paren when typing over a selected paren', () => {
-    const {parsedQuery, result} = setup('browser.name:firefox (custom_tag_name:123)');
-    const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
+  it.each([
+    {
+      selection: 'the closing paren',
+      text: 'a',
+      expectedQuery: 'browser.name:firefox custom_tag_name:123 a',
+    },
+    {
+      selection: 'the filter and closing paren',
+      text: 'os.name:linux)',
+      expectedQuery: 'browser.name:firefox ( os.name:linux)',
+    },
+    {
+      selection: 'the filter',
+      text: 'os.name:linux',
+      expectedQuery: 'browser.name:firefox ( os.name:linux )',
+    },
+  ] as const)(
+    'keeps the parens balanced when replacing $selection with $text',
+    ({selection, text, expectedQuery}) => {
+      const {parsedQuery, result, token} = setup(
+        'browser.name:firefox (custom_tag_name:123)'
+      );
+      const closingParen = getParens(parsedQuery, Token.R_PAREN)[0]!;
+      const tokens = {
+        'the closing paren': [closingParen],
+        'the filter and closing paren': [token, closingParen],
+        'the filter': [token],
+      }[selection];
+
+      act(() =>
+        result.current.dispatch({type: 'REPLACE_TOKENS_WITH_TEXT_ON_PASTE', tokens, text})
+      );
+
+      expect(result.current.state.query).toBe(expectedQuery);
+    }
+  );
+
+  it('merges two groups when deleting the parens and operator between them', () => {
+    const {parsedQuery, result} = setup(
+      '(browser.name:firefox OR browser.name:chrome) AND (custom_tag_name:123 OR custom_tag_name:456)'
+    );
 
     act(() =>
       result.current.dispatch({
-        type: 'REPLACE_TOKENS_WITH_TEXT_ON_KEY_DOWN',
-        tokens: [closingParen],
-        text: 'a',
+        type: 'REPLACE_TOKENS_WITH_TEXT_ON_DELETE',
+        tokens: [
+          getParens(parsedQuery, Token.R_PAREN)[0]!,
+          getParens(parsedQuery, Token.L_PAREN)[1]!,
+        ],
+        text: '',
       })
     );
 
-    expect(result.current.state.query).toBe('browser.name:firefox custom_tag_name:123 a');
+    expect(result.current.state.query).toBe(
+      '(browser.name:firefox OR browser.name:chrome custom_tag_name:123 OR custom_tag_name:456)'
+    );
   });
 });
