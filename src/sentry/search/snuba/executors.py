@@ -1982,6 +1982,10 @@ class PostgresSnubaQueryExecutor(AbstractQueryExecutor):
                 group_ids = original_group_ids[:max_candidates]
                 too_many_candidates = False
                 hits = None
+            elif too_many_candidates:
+                # The candidate query timed out, so there's nothing to truncate. Let the
+                # chunked loop post-filter rather than trusting the sampled estimate.
+                hits = None
             else:
                 return self.empty_result
 

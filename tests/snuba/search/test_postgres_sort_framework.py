@@ -416,6 +416,35 @@ class TestFallbackBehavior(PostgresSortTestBase):
             list(self.make_query("postgres_only"))
         assert snuba_spy.call_args.kwargs["group_ids"] == []
 
+    @override_options({"snuba.search.candidate-query-timeout-ms": 5000})
+    def test_candidate_query_timeout_ignores_zero_hit_estimate(self) -> None:
+        # With no candidate ids to fall back on, a zero sampled hit estimate (e.g. a selective
+        # filter the sample missed) must not short-circuit to an empty result.
+        with (
+            mock.patch(
+                "sentry.search.snuba.executors.statement_timeout", side_effect=_query_canceled()
+            ),
+            mock.patch.object(PostgresSnubaQueryExecutor, "calculate_hits", return_value=0),
+            mock.patch.object(
+                PostgresSnubaQueryExecutor,
+                "snuba_search",
+                return_value=([(g.id, 1) for g in self.groups], len(self.groups)),
+            ),
+        ):
+            results = self.backend.query(
+                [self.project],
+                search_filters=[],
+                environments=None,
+                count_hits=True,
+                sort_by="date",
+                date_from=None,
+                # An explicit end skips the Postgres-only `date` shortcut.
+                date_to=timezone.now(),
+                cursor=None,
+                referrer=Referrer.TESTING_TEST,
+            )
+        assert set(results) == set(self.groups)
+
     def test_overflow_fallback_uses_chunked_path_not_shortcut(self) -> None:
         # A Postgres sort with no Snuba equivalent that overflows falls back to `date`,
         # but must go through the chunked Snuba path (which hides non-default issue types),
