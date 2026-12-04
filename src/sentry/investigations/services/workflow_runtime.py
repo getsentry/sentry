@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -11,12 +12,13 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 from rest_framework.exceptions import APIException, PermissionDenied
 
-from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.actor_access import actor_can_investigate
 from sentry.investigations.services.breached_metrics import resolve_investigation_source
 from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
+from sentry.investigations.tasks import enqueue_workflow_run_events
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -75,7 +77,34 @@ class NodeCheckpoint(serializers.Serializer):
     next_check_at = serializers.DateTimeField(allow_null=True)
 
 
-def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> None:
+_NODE_EVENT_FIELDS = (
+    "node_id",
+    "item_index",
+    "status",
+    "attempt",
+    "created_at",
+    "updated_at",
+    "next_check_at",
+    "attempt_started_at",
+)
+
+
+def _node_event_payload(
+    run: WorkflowRun, node: WorkflowNodeRun, value: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "id": str(node.uuid),
+        "organization_id": run.organization_id,
+        "workflow_id": run.checkpoint.get("workflow_id"),
+        "workflow_run_id": str(run.uuid),
+        **{key: value.get(key) for key in _NODE_EVENT_FIELDS},
+    }
+
+
+def save_nodes(
+    run: WorkflowRun, values: list[dict[str, Any]], *, event_version: int | None = None
+) -> list[WorkflowRunEvent]:
+    events = []
     for value in values:
         node = NodeCheckpoint(data=value)
         node.is_valid(raise_exception=True)
@@ -89,11 +118,25 @@ def save_nodes(run: WorkflowRun, values: list[dict[str, Any]]) -> None:
             due = timezone.now() + PAUSED_RECOVERY_INTERVAL
         if due and value.get("lease_expires_at"):
             due = max(due, serializers.DateTimeField().to_internal_value(value["lease_expires_at"]))
-        WorkflowNodeRun.objects.update_or_create(
+        saved, created = WorkflowNodeRun.objects.select_for_update().get_or_create(
             run=run,
             uuid=node.validated_data["id"],
             defaults={"checkpoint": value, "next_check_at": due},
         )
+        if not created:
+            if event_version is not None and saved.checkpoint["status"] != value["status"]:
+                events.append(
+                    WorkflowRunEvent(
+                        run=run,
+                        version=event_version,
+                        kind=WorkflowRunEvent.Kind.NODE_STATUS_CHANGED,
+                        payload=_node_event_payload(run, saved, value),
+                    )
+                )
+            saved.checkpoint = value
+            saved.next_check_at = due
+            saved.save(update_fields=("checkpoint", "next_check_at", "date_updated"))
+    return events
 
 
 def _breach_source(
@@ -303,7 +346,8 @@ def worker_snapshot(run: WorkflowRun) -> dict[str, Any]:
 
 
 def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
-    with transaction.atomic(using=router.db_for_write(WorkflowRun)):
+    using = router.db_for_write(WorkflowRun)
+    with transaction.atomic(using=using):
         run = WorkflowRun.objects.select_for_update().get(pk=run.pk)
         if run.version != data["version"]:
             raise StaleWorkflow()
@@ -345,7 +389,7 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         if "usage" in data:
             run.checkpoint["usage"] = data["usage"]
-        save_nodes(run, data["nodes"])
+        events = save_nodes(run, data["nodes"], event_version=run.version + 1)
         if any(
             n["node_id"] == "notebook/metadata" and n["status"] == "succeeded"
             for n in data["nodes"]
@@ -368,6 +412,10 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         }
         run.version += 1
         run.save(update_fields=("checkpoint", "version", "date_updated"))
+
+        if events:
+            WorkflowRunEvent.objects.using(using).bulk_create(events)
+            transaction.on_commit(partial(enqueue_workflow_run_events, run.id), using=using)
 
 
 def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:

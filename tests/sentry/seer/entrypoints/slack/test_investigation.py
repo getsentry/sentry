@@ -1,7 +1,6 @@
 from collections.abc import Mapping
 from typing import Any
 
-from sentry.investigations.models.orchestration import InvestigationOrchestrationStatus
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import announce_investigation
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -10,6 +9,7 @@ from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_
 
 ANNOUNCEMENT_TS = "1712345678.111111"
 CHANNEL_ID = "CXXXXXXXXX3"
+WORKFLOW_RUN_ID = "11111111-1111-4111-8111-111111111111"
 
 
 class AnnounceInvestigationTest(TestCase):
@@ -18,13 +18,11 @@ class AnnounceInvestigationTest(TestCase):
         self.investigation = self.create_notebook(
             organization=self.organization,
             title="Checkout is slow",
+            summary="A slow query blocked checkout",
             source={
                 "type": "metric_open_period",
                 "snapshot": {"monitor": {"name": "Checkout p95 latency"}},
             },
-        )
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.investigation, status=InvestigationOrchestrationStatus.PROCESSING
         )
         self.mock_post_message = self.enterContext(
             mock_slack_response("chat_postMessage", body={"ok": True, "ts": ANNOUNCEMENT_TS})
@@ -41,7 +39,8 @@ class AnnounceInvestigationTest(TestCase):
 
     def announce(self, integration_id: int | None = None) -> None:
         announce_investigation(
-            run=self.orchestration_run,
+            investigation=self.investigation,
+            workflow_run_id=WORKFLOW_RUN_ID,
             integration_id=integration_id or self.integration.id,
             channel_id=CHANNEL_ID,
         )
