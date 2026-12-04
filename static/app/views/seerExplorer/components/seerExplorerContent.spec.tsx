@@ -81,6 +81,7 @@ async function getSeerExplorerInput() {
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
   featureId: null,
+  billingFeature: null,
   ownerOnly: true,
   isPolling: false,
   isError: false,
@@ -2533,6 +2534,22 @@ describe('SeerExplorerContent', () => {
       });
     }
 
+    function mockSingleRunReplyCreditCheck(
+      hasEnoughCredits: boolean,
+      denialReason: SeerCreditDenialReason | null = null
+    ) {
+      return MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
+        match: [
+          MockApiClient.matchQuery({
+            operation: 'autofix_single_run_reply',
+            billing_feature: 4,
+          }),
+        ],
+        body: {hasEnoughCredits, denialReason},
+      });
+    }
+
     function contentTree(initialQuery?: string) {
       return (
         <PictureInPictureProvider>
@@ -2845,10 +2862,12 @@ describe('SeerExplorerContent', () => {
       mockCreditCheck(false);
       const runId = 42;
       const url = `/organizations/${creditsOrganization.slug}/seer/explorer-chat/${runId}/`;
+      const replyCreditCheck = mockSingleRunReplyCreditCheck(true);
       MockApiClient.addMockResponse({
         url,
         body: {
           feature_id: 'autofix_single_run',
+          billing_feature: 4,
           session: {
             blocks: [
               {
@@ -2886,6 +2905,7 @@ describe('SeerExplorerContent', () => {
       );
 
       await screen.findByText('Autofix found the root cause.');
+      await waitFor(() => expect(replyCreditCheck).toHaveBeenCalled());
       await userEvent.type(await getSeerExplorerInput(), 'Continue with the fix{Enter}');
 
       expect(reply).toHaveBeenCalledWith(
@@ -2897,6 +2917,27 @@ describe('SeerExplorerContent', () => {
       expect(
         screen.queryByTestId('seer-explorer-out-of-credits')
       ).not.toBeInTheDocument();
+    });
+
+    it("blocks a reply to an Autofix single run that its billing feature can't afford", async () => {
+      mockSingleRunReplyCreditCheck(false);
+      const sendMessage = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 42,
+          featureId: 'autofix_single_run',
+          billingFeature: 4,
+          sendMessage,
+        });
+
+      renderContent();
+
+      await screen.findByTestId('seer-explorer-out-of-credits');
+      await userEvent.type(await getSeerExplorerInput(), 'Continue with the fix{Enter}');
+
+      expect(sendMessage).not.toHaveBeenCalled();
     });
 
     describe('an autofix card that cannot afford its next step', () => {
@@ -3192,6 +3233,32 @@ describe('SeerExplorerContent', () => {
         });
         rerender(tree());
         await waitFor(() => expect(creditCheck).toHaveBeenCalledTimes(3));
+      });
+
+      it("rechecks a single run's reply credits when a reply is refused for credits", async () => {
+        const singleRun = {
+          ...defaultHookReturn,
+          runId: 42,
+          featureId: 'autofix_single_run',
+          billingFeature: 4,
+        };
+        const useSeerExplorerSpy = jest
+          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+          .mockReturnValue(singleRun);
+        const replyCreditCheck = mockSingleRunReplyCreditCheck(true);
+        const {rerender} = render(tree(), {organization: creditsOrganization});
+        await waitFor(() => expect(replyCreditCheck).toHaveBeenCalled());
+
+        mockSingleRunReplyCreditCheck(false);
+        useSeerExplorerSpy.mockReturnValue({
+          ...singleRun,
+          requestError: {query: 'Continue with the fix', isOutOfCredits: true},
+        });
+        rerender(tree());
+
+        expect(
+          await screen.findByTestId('seer-explorer-out-of-credits')
+        ).toBeInTheDocument();
       });
     });
 

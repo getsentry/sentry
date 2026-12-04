@@ -27,6 +27,7 @@ const seerFeatures = ['seer-explorer'];
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
   featureId: null,
+  billingFeature: null,
   ownerOnly: true,
   isPolling: false,
   isError: false,

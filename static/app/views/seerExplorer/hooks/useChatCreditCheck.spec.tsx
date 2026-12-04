@@ -24,6 +24,7 @@ describe('useChatCreditCheck', () => {
     const {result} = renderHookWithProviders(
       () =>
         useChatCreditCheck({
+          billingFeature: null,
           enabled: true,
           featureId: null,
           isRestartPending: false,
@@ -47,6 +48,7 @@ describe('useChatCreditCheck', () => {
     const {result} = renderHookWithProviders(
       () =>
         useChatCreditCheck({
+          billingFeature: null,
           enabled: false,
           featureId: null,
           isRestartPending: false,
@@ -76,6 +78,7 @@ describe('useChatCreditCheck', () => {
     const {result} = renderHookWithProviders(
       () =>
         useChatCreditCheck({
+          billingFeature: null,
           enabled: true,
           featureId: 'autofix_single_run',
           isRestartPending: true,
@@ -102,6 +105,7 @@ describe('useChatCreditCheck', () => {
       body: {hasEnoughCredits: true},
     });
     const options: Parameters<typeof useChatCreditCheck>[0] = {
+      billingFeature: null,
       enabled: true,
       featureId: null,
       isRestartPending: false,
@@ -131,12 +135,44 @@ describe('useChatCreditCheck', () => {
     expect(result.current.isChatOutOfCredits).toBe(true);
   });
 
-  it('shows the notice for a refused single-run reply it could not check', () => {
+  it('checks a single-run reply against the run’s billing feature', async () => {
+    const replyCheck = MockApiClient.addMockResponse({
+      url,
+      match: [
+        MockApiClient.matchQuery({
+          operation: 'autofix_single_run_reply',
+          billing_feature: 4,
+        }),
+      ],
+      body: {hasEnoughCredits: false, denialReason: 'not_enough_credits'},
+    });
+
+    const {result} = renderHookWithProviders(
+      () =>
+        useChatCreditCheck({
+          billingFeature: 4,
+          enabled: true,
+          featureId: 'autofix_single_run',
+          isRestartPending: false,
+          requestError: null,
+          sessionData: null,
+        }),
+      {organization}
+    );
+
+    await waitFor(() => expect(result.current.hasEnoughCredits).toBe(false));
+    expect(result.current.isChatOutOfCredits).toBe(true);
+    expect(result.current.chatDenialReason).toBe('not_enough_credits');
+    expect(replyCheck).toHaveBeenCalled();
+  });
+
+  it('shows the notice for a refused single-run reply without a billing feature', () => {
     const creditCheck = MockApiClient.addMockResponse({url, body: {}});
 
     const {result} = renderHookWithProviders(
       () =>
         useChatCreditCheck({
+          billingFeature: null,
           enabled: true,
           featureId: 'autofix_single_run',
           isRestartPending: false,
@@ -152,12 +188,13 @@ describe('useChatCreditCheck', () => {
     expect(result.current.chatDenialReason).toBe('daily_cap_exceeded');
   });
 
-  it('shows the notice when Seer stops a single-run reply it could not check', () => {
+  it('shows the notice when Seer stops a single-run reply without a billing feature', () => {
     const creditCheck = MockApiClient.addMockResponse({url, body: {}});
 
     const {result} = renderHookWithProviders(
       () =>
         useChatCreditCheck({
+          billingFeature: null,
           enabled: true,
           featureId: 'autofix_single_run',
           isRestartPending: false,
