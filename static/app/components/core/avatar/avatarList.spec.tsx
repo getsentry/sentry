@@ -254,6 +254,17 @@ describe('AvatarList', () => {
 
     render(<AvatarList users={users} maxVisibleAvatars={2} totalUsers={10} />);
     await userEvent.hover(screen.getByTestId('avatarList-collapsedavatars'));
-    expect(await screen.findByText('8 other users')).toBeInTheDocument();
+    expect(await screen.findByText('8 others')).toBeInTheDocument();
+  });
+
+  it('uses the singular in the overflow tooltip for one hidden person', async () => {
+    const users = [
+      {...user, id: '1', name: 'AB'},
+      {...user, id: '2', name: 'BC'},
+    ];
+
+    render(<AvatarList users={users} maxVisibleAvatars={2} totalUsers={3} />);
+    await userEvent.hover(screen.getByTestId('avatarList-collapsedavatars'));
+    expect(await screen.findByText('1 other')).toBeInTheDocument();
   });
 });

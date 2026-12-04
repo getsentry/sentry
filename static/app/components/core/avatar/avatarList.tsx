@@ -3,7 +3,7 @@ import styled from '@emotion/styled';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Tooltip} from '@sentry/scraps/tooltip';
-import {useTranslation} from '@sentry/scraps/translation';
+import {tn} from '@sentry/scraps/translation';
 
 import type {Actor} from 'sentry/types/core';
 import type {Team} from 'sentry/types/organization';
@@ -35,7 +35,6 @@ type Props<U extends Actor | AvatarUser> = {
    * everyone who isn't shown. A value below `users.length` is ignored.
    */
   totalUsers?: number;
-  typeAvatars?: string;
   users?: U[];
 };
 
@@ -57,7 +56,6 @@ export function CollapsedAvatars({
 export function AvatarList<U extends Actor | AvatarUser = Actor | AvatarUser>({
   avatarSize = 28,
   maxVisibleAvatars = 5,
-  typeAvatars = 'users',
   tooltipOptions = {},
   className,
   users = [],
@@ -66,7 +64,6 @@ export function AvatarList<U extends Actor | AvatarUser = Actor | AvatarUser>({
   renderTooltip,
   getAvatarVariant,
 }: Props<U>) {
-  const {t} = useTranslation();
   const numTeams = teams.length;
   const numVisibleTeams = maxVisibleAvatars - numTeams > 0 ? numTeams : maxVisibleAvatars;
   const maxVisibleUsers =
@@ -97,7 +94,7 @@ export function AvatarList<U extends Actor | AvatarUser = Actor | AvatarUser>({
   return (
     <AvatarListWrapper className={className}>
       {!!numCollapsedAvatars && (
-        <Tooltip title={t('%s other %s', numCollapsedAvatars, typeAvatars)} skipWrapper>
+        <Tooltip title={tn('%s other', '%s others', numCollapsedAvatars)} skipWrapper>
           <CollapsedAvatars data-test-id="avatarList-collapsedavatars">
             {numCollapsedAvatars < 99 && '+'}
             {numCollapsedAvatars}

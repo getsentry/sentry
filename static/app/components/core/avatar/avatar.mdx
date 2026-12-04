@@ -7,8 +7,6 @@ resources:
   js: https://github.com/getsentry/sentry/blob/master/static/app/components/core/alert/index.tsx
 ---
 
-import {Fragment} from 'react';
-
 import {Flex, Stack} from '@sentry/scraps/layout';
 
 import {Placeholder} from 'sentry/components/placeholder';
@@ -191,34 +189,15 @@ export function TeamAndMembers() {
 <AvatarList teams={teams} users={members} />
 ```
 
-### Custom tooltip
+### Overflow tooltip
 
-Pass the `typeAvatars` to customize the tooltip on the summary avatar, for example "10 other users" would become "10 other users and teams".
-
-export function TypeAvatars() {
-    const {teams, isLoading} = useUserTeams();
-    const {members, fetching} = useLoadedMembers();
-
-    if (isLoading || fetching) {
-        return <Placeholder />;
-    }
-
-    return <Fragment>
-        <AvatarList
-            teams={teams}
-            users={members}
-            maxVisibleAvatars={10}
-            typeAvatars="users and teams"
-        />
-    </Fragment>
-
-}
+The overflow chip's tooltip counts the avatars that aren't drawn, as "1 other" or "2 others". It names no type, so it reads the same for users, teams or both, and translates with plural forms.
 
 <Storybook.Demo>
-  <TypeAvatars />
+  <AvatarList users={PEOPLE} maxVisibleAvatars={2} />
 </Storybook.Demo>
 ```jsx
-<AvatarList teams={teams} users={users} typeAvatars="users and teams" />
+<AvatarList users={users} maxVisibleAvatars={2} />
 ```
 
 ### Customizing display

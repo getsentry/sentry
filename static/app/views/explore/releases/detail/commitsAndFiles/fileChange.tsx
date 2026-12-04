@@ -23,7 +23,7 @@ export function FileChange({filename, authors}: FileChangeProps) {
         </FileIconWrapper>
         <TextOverflow>{filename}</TextOverflow>
       </Filename>
-      <AvatarList users={authors as AvatarUser[]} avatarSize={25} typeAvatars="authors" />
+      <AvatarList users={authors as AvatarUser[]} avatarSize={25} />
     </FileItem>
   );
 }

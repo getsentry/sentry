@@ -38,7 +38,7 @@ export function ReleaseCardCommits({release, withHeading}: Props) {
   return (
     <Flex className="release-stats" align="center">
       {withHeading && <ReleaseSummaryHeading>{releaseSummary}</ReleaseSummaryHeading>}
-      <AvatarList users={authors} avatarSize={25} typeAvatars="authors" />
+      <AvatarList users={authors} avatarSize={25} />
     </Flex>
   );
 }
