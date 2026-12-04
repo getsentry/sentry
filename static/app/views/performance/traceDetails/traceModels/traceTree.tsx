@@ -20,6 +20,7 @@ import type {
   TracePerformanceIssue as TracePerformanceIssueType,
 } from 'sentry/views/performance/traceDetails/traceApi/types';
 import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
+import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
   isEAPError,
@@ -47,7 +48,9 @@ import {traceChronologicalSort} from './traceTreeNode/utils';
 import {makeExampleTraceData} from './makeExampleTraceData';
 import {
   collectTraceMeasurements,
+  collectWebVitalMetrics,
   type RENDERABLE_MEASUREMENTS,
+  omitWebVitalMeasurements,
 } from './traceTree.measurements';
 import {TraceTreeEventDispatcher} from './traceTreeEventDispatcher';
 import {
@@ -396,6 +399,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
       // us to merge them into one trace. We still need to keep track of the original traceSlug
       // to be able to fetch the correct trace-item details from EAP, in the trace drawer.
       replayTraceSlug?: string;
+      webVitalMetrics?: WebVitalMetricRow[];
     }
   ): TraceTree {
     const tree = new TraceTree();
@@ -489,7 +493,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
             tree,
             c,
             traceNode.traceOrigin || c.space[0],
-            c.measurements,
+            // With trace metrics, the web vitals come from them instead.
+            options.webVitalMetrics
+              ? omitWebVitalMeasurements(c.measurements)
+              : c.measurements,
             tree.vitals,
             tree.vital_types
           )
@@ -513,6 +520,15 @@ export class TraceTree extends TraceTreeEventDispatcher {
         });
       }
     });
+
+    if (options.webVitalMetrics?.length) {
+      collectWebVitalMetrics(
+        tree,
+        traceNode,
+        options.webVitalMetrics,
+        traceSpaceBounds[0]!
+      );
+    }
 
     // The sum of all durations of traces that exist under a replay is not always
     // equal to the duration of the replay. We need to adjust the traceview bounds

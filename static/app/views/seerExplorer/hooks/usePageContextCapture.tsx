@@ -1,8 +1,9 @@
-import {useCallback, useDeferredValue, useSyncExternalStore} from 'react';
+import {useCallback, useSyncExternalStore} from 'react';
 import * as Sentry from '@sentry/react';
 
 import {
   useLLMContext,
+  useLLMContextPageScope,
   useLLMContextRegistry,
 } from 'sentry/views/seerExplorer/contexts/llmContext';
 import type {
@@ -12,67 +13,56 @@ import type {
 
 import {useAsciiSnapshot} from './useAsciiSnapshot';
 
-/** Routes where the LLMContext tree provides structured page context. */
-const STRUCTURED_CONTEXT_ROUTES = new Set([
-  '/dashboard/:dashboardId/',
-  '/dashboard/:dashboardId/widget-builder/widget/new/',
-  '/dashboard/:dashboardId/widget-builder/widget/:widgetIndex/edit/',
-  '/explore/logs/',
-  '/explore/logs/trace/:traceSlug/',
-  '/explore/metrics/',
-  '/explore/profiling/',
-  '/explore/releases/',
-  '/explore/replays/',
-  '/explore/replays/:replaySlug/',
-  '/explore/traces/',
-  '/explore/traces/trace/:traceSlug/',
-  '/issues/',
-  '/issues/views/:viewId/',
-  '/issues/errors-outages/',
-  '/issues/breached-metrics/',
-  '/issues/warnings/',
-  '/issues/:groupId/',
-  '/issues/:groupId/events/',
-  '/issues/:groupId/events/:eventId/',
-  '/issues/:groupId/replays/',
-  '/issues/:groupId/attachments/',
-  '/issues/:groupId/distributions/',
-  '/issues/:groupId/distributions/:tagKey/',
-  '/monitors/',
-  '/monitors/:detectorId/',
-  '/monitors/:detectorId/edit/',
-  '/monitors/alerts/',
-  '/monitors/alerts/:automationId/',
-  '/monitors/alerts/:automationId/edit/',
-  '/monitors/crons/',
-  '/monitors/errors/',
-  '/monitors/metrics/',
-  '/monitors/mobile-builds/',
-  '/monitors/my-monitors/',
-  '/monitors/uptime/',
-  '/seer/investigations/:investigationId/',
-]);
-
-/**
- * Routes whose page context is only complete once the page node(s) has loaded,
- * mapped to that node(s). If the node(s) registers before its data loads,
- * also pass `isLoading` to useLLMContext.
- */
-const PAGE_CONTEXT_READY_NODES = new Map<string, LLMContextNodeType[]>([
-  // The "dashboard" node registers before its widgets, which mount lazily,
-  // so at least one "widget" node must be ready. Prebuilt dashboards showing
-  // onboarding have no widgets, so "dashboard" node being ready is enough.
+/** Structured routes and the nodes that can publish their page context. */
+const PAGE_CONTEXT_READY_NODES = new Map<string, readonly LLMContextNodeType[]>([
+  // Dashboards with widgets wait for a widget. Onboarding publishes the dashboard.
   ['/dashboard/:dashboardId/', ['dashboard', 'widget']],
+  ['/dashboard/:dashboardId/widget-builder/widget/new/', ['widget-builder']],
+  [
+    '/dashboard/:dashboardId/widget-builder/widget/:widgetIndex/edit/',
+    ['widget-builder'],
+  ],
+  ['/explore/logs/', ['logs-explorer']],
+  ['/explore/logs/trace/:traceSlug/', ['trace']],
+  ['/explore/metrics/', ['metrics-explorer']],
+  ['/explore/profiling/', ['profiling-explorer']],
+  ['/explore/releases/', ['releases-list']],
+  ['/explore/replays/', ['replays-list']],
   ['/explore/replays/:replaySlug/', ['replay-detail']],
+  ['/explore/traces/', ['traces-explorer']],
+  ['/explore/traces/trace/:traceSlug/', ['trace']],
+  ['/issues/', ['issue-list']],
+  ['/issues/views/:viewId/', ['issue-list']],
+  ['/issues/errors-outages/', ['issue-list']],
+  ['/issues/breached-metrics/', ['issue-list']],
+  ['/issues/warnings/', ['issue-list']],
   ['/issues/:groupId/', ['issue-detail']],
   ['/issues/:groupId/events/', ['issue-detail']],
   ['/issues/:groupId/events/:eventId/', ['issue-detail']],
   ['/issues/:groupId/replays/', ['issue-detail']],
   ['/issues/:groupId/attachments/', ['issue-detail']],
-  ['/issues/:groupId/distributions/', ['issue-detail']],
-  ['/issues/:groupId/distributions/:tagKey/', ['issue-detail']],
+  ['/monitors/', ['monitor-list']],
+  ['/monitors/:detectorId/', ['monitor-detail']],
+  ['/monitors/:detectorId/edit/', ['monitor-builder']],
+  ['/monitors/alerts/', ['alert-list']],
+  ['/monitors/alerts/:automationId/', ['alert-detail']],
+  ['/monitors/alerts/:automationId/edit/', ['alert-builder']],
+  ['/monitors/crons/', ['monitor-list']],
+  ['/monitors/errors/', ['monitor-list']],
+  ['/monitors/metrics/', ['monitor-list']],
+  ['/monitors/mobile-builds/', ['monitor-list']],
+  ['/monitors/my-monitors/', ['monitor-list']],
+  ['/monitors/uptime/', ['monitor-list']],
   ['/seer/investigations/:investigationId/', ['investigation']],
 ]);
+
+/**
+ * Whether the route sends the structured snapshot as page context. Only that
+ * snapshot carries a table selection; other routes send an ASCII rendering.
+ */
+export function hasStructuredPageContext(route: string): boolean {
+  return PAGE_CONTEXT_READY_NODES.has(route);
+}
 
 type CapturedPageContext = {
   /** Whether `screenshot` is the structured snapshot rather than an ASCII rendering. */
@@ -93,22 +83,24 @@ export function usePageContextCapture() {
     ({
       route,
       allowStructured,
+      publishedSnapshot,
     }: {
       allowStructured: boolean;
       route: string;
+      publishedSnapshot?: LLMContextSnapshot;
     }): CapturedPageContext => {
       // The snapshot is the source of location for both branches below, so take it
       // once here rather than only on the structured path.
       let snapshot: LLMContextSnapshot | undefined;
       try {
-        snapshot = getLLMContext();
+        snapshot = publishedSnapshot ?? getLLMContext();
       } catch (e) {
         Sentry.captureException(e);
       }
 
       // Send structured LLMContext JSON on allowlisted pages; fall back to a
       // coarse ASCII screenshot everywhere else.
-      if (snapshot && allowStructured && STRUCTURED_CONTEXT_ROUTES.has(route)) {
+      if (snapshot && allowStructured && hasStructuredPageContext(route)) {
         try {
           return {snapshot, screenshot: JSON.stringify(snapshot), isStructured: true};
         } catch (e) {
@@ -125,21 +117,21 @@ export function usePageContextCapture() {
   );
 }
 
-/**
- * Whether the route's page context is registered and not loading anymore.
- * Routes not in PAGE_CONTEXT_READY_NODES only wait for the guard below.
- */
-export function usePageContextReady(route: string, contextKey: string): boolean {
-  const {subscribe, isNodeReady} = useLLMContextRegistry();
-  const expectedNodeTypes = PAGE_CONTEXT_READY_NODES.get(route);
-  const isReady = useSyncExternalStore(
+export function usePublishedPageContext(route: string) {
+  const {
     subscribe,
-    () => expectedNodeTypes === undefined || expectedNodeTypes.some(isNodeReady)
+    getPageSnapshot,
+    isPageReady: checkPageReady,
+  } = useLLMContextRegistry();
+  const scope = useLLMContextPageScope();
+  const requiredNodeTypes = PAGE_CONTEXT_READY_NODES.get(route);
+  const isPageReady = useSyncExternalStore(subscribe, () =>
+    checkPageReady(scope, requiredNodeTypes)
+  );
+  const readSnapshot = useCallback(
+    () => getPageSnapshot(scope, requiredNodeTypes),
+    [getPageSnapshot, scope, requiredNodeTypes]
   );
 
-  // After contextKey changes, this render still sees the previous page context, which
-  // updates when it commits. The deferred key catches up in a later render, after that.
-  const settledContextKey = useDeferredValue(contextKey, null);
-
-  return isReady && settledContextKey === contextKey;
+  return {isPageReady, readSnapshot};
 }

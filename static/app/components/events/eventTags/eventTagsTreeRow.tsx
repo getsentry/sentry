@@ -28,7 +28,8 @@ import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
+import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
+import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import {
   getSearchInExploreTarget,
@@ -143,10 +144,7 @@ function EventTagsTreeRowDropdown({
       key: 'tag-details',
       label: t('Tag breakdown'),
       hidden: !isIssueDetailsRoute,
-      to: {
-        pathname: `/organizations/${organization.slug}/issues/${event.groupID}/${TabPaths[Tab.DISTRIBUTIONS]}${encodeURIComponent(originalTag.key)}/`,
-        query: location.query,
-      },
+      to: makeDistributionsDrawerLocation({location, tagKey: originalTag.key}),
     },
     {
       key: 'view-events',
@@ -171,7 +169,7 @@ function EventTagsTreeRowDropdown({
       label: t('Search feedback with this tag value'),
       hidden: !isFeedback,
       to: {
-        pathname: `/organizations/${organization.slug}/issues/feedback/`,
+        pathname: makeFeedbackPathname({path: '/', organization}),
         query: {...globalSelectionParams, ...query},
       },
     },

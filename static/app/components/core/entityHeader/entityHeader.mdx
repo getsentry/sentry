@@ -387,6 +387,8 @@ title={{type: 'link', label: t('Branch'), value: build.headRef, externalHref: br
 
 A link title is accent-colored with no underline. The link wraps the `h2`, so a headings list and a links list both read "Replay user, anonymous@example.com".
 
+A title too long for the header is truncated with an ellipsis, and shows its full `value` in a tooltip on hover or keyboard focus. There is nothing to configure.
+
 ### Leading graphic
 
 `title.leadingGraphic` is data, not a node, so the header controls its size. `project` and `platform` draw the same badge: use `project` when you have projects (the header maps them to platforms) and `platform` when you only have a platform. When none of the projects has a known platform, the badge falls back to the generic platform tile.
@@ -1171,12 +1173,50 @@ export const tools = [
 />
 ```
 
+## Max width
+
+Pass `maxWidth` when the page body below the header is capped, so the header's content lines up with it. It takes a size on the `theme.container` scale, from `3xs` (320px) to `5xl` (1280px). Free CSS values such as `'960px'` don't type-check, so the header can only be capped to a width a body column can share. The content is centered, while the band's background and bottom border still span the page and line up with the TopBar. Leave it out to keep the content at full width.
+
+<Storybook.Demo resizable direction="column" align="stretch">
+  <EntityHeader
+    maxWidth="2xl"
+    title={{type: 'text', label: 'Replay user', value: 'anonymous@example.com'}}
+    stats={{
+      label: 'Replay stats',
+      items: [
+        {label: 'Dead Clicks', value: 0},
+        {label: 'Errors', value: 1},
+      ],
+    }}
+    metadata={{
+      label: 'Replay properties',
+      items: [
+        {label: 'Started at', type: 'date', date: '2026-02-11T09:56:00Z'},
+        {
+          label: 'Browser',
+          type: 'text',
+          value: 'Chrome',
+          secondary: {label: 'version', value: '144.0.0'},
+        },
+      ],
+    }}
+  />
+</Storybook.Demo>
+
+```jsx
+// Matches a body column capped with <Container maxWidth={theme.container['2xl']}>
+<EntityHeader maxWidth="2xl" title={title} stats={stats} metadata={metadata} />
+```
+
+> [!NOTE]
+> The stats move beside the title when the band, not the capped content, reaches the `xl` container breakpoint (768px). With a cap below `xl`, the stats would move up while the content is still too narrow for them, so use at least `xl` when the header has stats.
+
 ## Accessibility
 
-- **Title:** an `h2`, named "label, value" ("Replay user, anonymous@example.com"). A link title carries the same name.
+- **Title:** an `h2`, named "label, value" ("Replay user, anonymous@example.com"). A link title carries the same name. A truncated title shows its full value in a tooltip on hover or focus.
 - **Lists:** the stats and metadata rows are lists, each named by its `label` ("Replay stats", "Replay properties"). People sit beside the stats list, not inside it.
 - **Stats:** the label comes before the value on screen and in the DOM, and each half is read as shown: "Errors", then "3". A link is named by its own text, so a label link reads "Errors" and a value link reads "3". The other half, in the same list item, gives the context.
-- **Tab order:** only halves that link or have a tooltip are tab stops, label first. A tooltip on a link attaches to the link, so it adds no extra stop.
+- **Tab order:** only halves that link or have a tooltip are tab stops, label first. A tooltip on a link attaches to the link, so it adds no extra stop. A text title is a tab stop only while it is truncated, so its tooltip can be opened from the keyboard; a link title is reached through its link.
 - **No data:** the dash is hidden from screen readers and "No data" is read instead.
 - **People:** read as text ("Viewed by: Alice Chen, Bob Diaz"). The avatars are decorative and can't be focused.
 - **Metadata:** every key is in the DOM, as hidden text or in a link's name, so a value is never announced unexplained: "Browser, Chrome, Browser version, 144.0.0". Leading graphics are hidden from assistive technology, and the pipes that end properties are decorative and never announced.

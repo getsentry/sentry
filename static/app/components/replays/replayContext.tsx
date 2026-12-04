@@ -7,11 +7,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {Replayer, ReplayerEvents} from '@sentry/rrweb';
-import type {Mirror} from '@sentry/rrweb-snapshot';
 import isEqual from 'lodash/isEqual';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
@@ -65,16 +65,6 @@ interface ReplayPlayerContextProps extends HighlightCallbacks {
   fastForwardSpeed: number;
 
   /**
-   * Returns the replay DOM mirror
-   */
-  getMirror: () => Mirror | null;
-
-  /**
-   * Set to true while the library is reconstructing the DOM
-   */
-  isBuffering: boolean;
-
-  /**
    * Is the data inside the `replay` complete, or are we waiting for more.
    */
   isFetching: any;
@@ -91,7 +81,7 @@ interface ReplayPlayerContextProps extends HighlightCallbacks {
 
   /**
    * Set to true while the current video is loading (this is used
-   * only for video replays and in lieu of `isBuffering`)
+   * only for video replays)
    */
   isVideoBuffering: boolean;
 
@@ -137,7 +127,6 @@ const ReplayPlayerContext = createContext<ReplayPlayerContextProps>({
   dimensions: {height: 0, width: 0},
   fastForwardSpeed: 0,
   addHighlight: () => {},
-  isBuffering: false,
   isVideoBuffering: false,
   isFetching: false,
   isFinished: false,
@@ -148,7 +137,6 @@ const ReplayPlayerContext = createContext<ReplayPlayerContextProps>({
   setCurrentTime: () => {},
   setRoot: () => {},
   togglePlayPause: () => {},
-  getMirror: () => null,
 });
 
 type Props = {
@@ -239,7 +227,7 @@ export function Provider({
   const [prefs] = useReplayPrefs();
   const initialPrefsRef = useRef(prefs); // don't re-mount the player when prefs change, instead there's a useEffect
 
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const oldEvents = usePrevious(events);
   // Note we have to check this outside of hooks, see `usePrevious` comments
   const hasNewEvents = !hasSameFrames(events, oldEvents);
@@ -692,7 +680,6 @@ export function Provider({
           fastForwardSpeed,
           addHighlight,
           setRoot,
-          isBuffering: isBuffering && !isVideoReplay,
           isVideoBuffering,
           isFetching,
           isVideoReplay,
@@ -702,7 +689,6 @@ export function Provider({
           restart,
           setCurrentTime,
           togglePlayPause,
-          getMirror: () => replayerRef.current?.getMirror() ?? null,
         }}
       >
         {children}

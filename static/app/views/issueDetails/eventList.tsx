@@ -9,9 +9,9 @@ import type {Group} from 'sentry/types/group';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {decodeSorts} from 'sentry/utils/queryString';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {applyQueryParamsUpdates} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {applyQueryParamsUpdates} from 'sentry/views/explore/queryParams/parsers';
 import {EventsTable} from 'sentry/views/performance/transactionSummary/transactionEvents/eventsTable';
 
 import {useIssueDetailsEventView} from './hooks/issueDetailsEventsQuery';

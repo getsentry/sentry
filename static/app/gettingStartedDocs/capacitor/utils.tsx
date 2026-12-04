@@ -239,7 +239,7 @@ export class AppModule {}`,
   return configuration;
 }
 
-export function getNpmPackage(siblingOption: string): string {
+export function getNpmPackage(siblingOption: SiblingOption): string {
   const packages: Record<SiblingOption, string> = {
     [SiblingOption.ANGULARV14]: '@sentry/angular',
     [SiblingOption.ANGULARV12]: '@sentry/angular-ivy',
@@ -249,7 +249,6 @@ export function getNpmPackage(siblingOption: string): string {
     [SiblingOption.VUE2]: '@sentry/vue',
     [SiblingOption.NUXT]: '@sentry/nuxt',
   };
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
   return packages[siblingOption];
 }
 
