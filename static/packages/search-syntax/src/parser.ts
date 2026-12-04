@@ -17,13 +17,7 @@
  */
 
 import {parse as parseGrammar} from './grammar.pegjs';
-import {
-  BooleanOperator,
-  CROSS_ATTRIBUTE_KEY,
-  FilterType,
-  TermOperator,
-  Token,
-} from './tokens';
+import {BooleanOperator, FilterType, TermOperator, Token} from './tokens';
 
 export type SourcePosition = {column: number; line: number; offset: number};
 
@@ -731,8 +725,7 @@ export class TokenConverter<C extends SearchConfig = SearchConfig> {
 
   /** Whether a text filter on this key may carry a comparison operator. */
   predicateTextOperator(key: KeyToken): boolean {
-    const keyName = getKeyName(key);
-    return keyName === CROSS_ATTRIBUTE_KEY || this.config.textOperatorKeys.has(keyName);
+    return this.config.textOperatorKeys.has(getKeyName(key));
   }
 
   predicateCrossAttributeKey(): boolean {
