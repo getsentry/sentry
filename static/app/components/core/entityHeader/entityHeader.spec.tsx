@@ -24,6 +24,7 @@ import type {
 } from '@sentry/scraps/entityHeader';
 import {EntityHeader} from '@sentry/scraps/entityHeader';
 import {ContainerQueryContext} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {AvatarUser} from 'sentry/types/user';
@@ -1190,7 +1191,7 @@ describe('EntityHeader', () => {
       expect(screen.getByText('Alice (alice@example.com)')).toBeInTheDocument();
     });
 
-    it('replaces both default tooltip rows with a custom tooltip', async () => {
+    it('lets a custom tooltip compose its own header and rows', async () => {
       render(
         <EntityHeader
           title={{type: 'text', label: 'Replay user', value: 'Session'}}
@@ -1198,35 +1199,47 @@ describe('EntityHeader', () => {
             users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
             label: 'Viewed by',
             getUserStatus: () => ({description: 'viewed 2 hours ago'}),
-            renderTooltip: () => <Tooltip.Row>Alice viewed a moment ago</Tooltip.Row>,
-          }}
-        />
-      );
-
-      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
-      expect(await screen.findByText('Alice viewed a moment ago')).toBeInTheDocument();
-      expect(screen.getByText('Viewed by')).toBeInTheDocument();
-      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
-      expect(screen.queryByText('viewed 2 hours ago')).not.toBeInTheDocument();
-    });
-
-    it('keeps the label header above a custom tooltip', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{
-            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
-            label: 'Viewed by',
             renderTooltip: user => (
-              <Tooltip.Row>{`${user.name}, viewing now`}</Tooltip.Row>
+              <Fragment>
+                <Tooltip.Header trailingItems={<Text size="sm">2h</Text>}>
+                  Viewer
+                </Tooltip.Header>
+                <Tooltip.Grid>
+                  <Tooltip.Row>
+                    <Text size="sm">{`${user.name} viewed a moment ago`}</Text>
+                  </Tooltip.Row>
+                </Tooltip.Grid>
+              </Fragment>
             ),
           }}
         />
       );
 
       await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
+      expect(await screen.findByText('Alice viewed a moment ago')).toBeInTheDocument();
+      expect(screen.getByText('Viewer')).toBeInTheDocument();
+      expect(screen.getByText('2h')).toBeInTheDocument();
+      expect(screen.queryByText('Viewed by')).not.toBeInTheDocument();
+      expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
+      expect(screen.queryByText('viewed 2 hours ago')).not.toBeInTheDocument();
+    });
+
+    it('replaces the whole tooltip, label header included, with a custom one', async () => {
+      render(
+        <EntityHeader
+          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          people={{
+            users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
+            label: 'Viewed by',
+            renderTooltip: user => `${user.name}, viewing now`,
+          }}
+        />
+      );
+
+      // The caller owns the tooltip: no label header unless it renders one.
+      await userEvent.hover(screen.getByTestId('letter_avatar-avatar'));
       expect(await screen.findByText('Alice, viewing now')).toBeInTheDocument();
-      expect(screen.getByText('Viewed by')).toBeInTheDocument();
+      expect(screen.queryByText('Viewed by')).not.toBeInTheDocument();
       expect(screen.queryByText('Alice (alice@example.com)')).not.toBeInTheDocument();
     });
 

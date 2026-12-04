@@ -690,7 +690,7 @@ An empty `link` value stays a link, colored accent rather than muted, and is rea
 
 People related to the entity, such as who viewed a replay or who is involved in an issue, get their own slot with a required `label`. It sits at the start of the stats row and keeps its space while `isLoading`. Once it resolves to nobody it renders nothing. After `maxVisibleAvatars` (default 5) the rest collapse into an overflow chip.
 
-When some people matter more right now, such as who is viewing beside who viewed earlier, return a status for each person from `getUserStatus`. Its `description` is read after their name by screen readers and shown under their name in the avatar's tooltip, and `variant: 'muted'` fades their avatar. A muted person needs a description, which the type enforces, so the difference is never shown by fading alone. Most callers need nothing else. For tooltip content a string can't hold, such as a live relative time, `renderTooltip` replaces both rows under the `label`; its output goes inside `Tooltip.Grid`, so return `Tooltip.Row` elements, each wrapping its content in an element such as `<Text size="sm">`. When `users` is only the first page, pass `total`: the overflow chip counts everyone, and screen readers hear "and N others". `total` with no loaded users still renders nothing.
+When some people matter more right now, such as who is viewing beside who viewed earlier, return a status for each person from `getUserStatus`. Its `description` is read after their name by screen readers and shown under their name in the avatar's tooltip, and `variant: 'muted'` fades their avatar. A muted person needs a description, which the type enforces, so the difference is never shown by fading alone. Most callers need nothing else: by default each avatar's tooltip shows the `label`, then the person's name and description. To compose the tooltip yourself, such as a header with a live relative time, `renderTooltip` returns its whole content, the same as `AvatarList`'s: `Tooltip.Header`, `Tooltip.Grid` with any columns and rows, and so on. Wrap each row's content in an element such as `<Text size="sm">`, because a row is `display: contents` and bare text in two rows merges into one cell. When `users` is only the first page, pass `total`: the overflow chip counts everyone, and screen readers hear "and N others". `total` with no loaded users still renders nothing.
 
 export const VIEWER_STATUS = {1: 'viewing now', 2: 'viewed 2 hours ago'};
 
@@ -737,21 +737,31 @@ export const VIEWER_STATUS = {1: 'viewing now', 2: 'viewed 2 hours ago'};
       isViewingNow(user)
         ? {description: t('viewing now')}
         : {variant: 'muted', description: t('viewed earlier')},
-    // Only for what a string can't hold, such as a relative time that keeps ticking.
+    // Optional: replaces the whole default tooltip.
     renderTooltip: user => (
-      <Tooltip.Row>
-        <Text size="sm">
-          {tct('[name] viewed [time]', {
-            name: user.name,
-            time: <TimeSince date={lastSeen(user)} />,
-          })}
-        </Text>
-      </Tooltip.Row>
+      <Fragment>
+        <Tooltip.Header trailingItems={<TimeSince date={lastSeen(user)} />}>
+          {t('Viewed by')}
+        </Tooltip.Header>
+        <Tooltip.Grid>
+          <Tooltip.Row>
+            <Text size="sm">{userDisplayName(user)}</Text>
+          </Tooltip.Row>
+        </Tooltip.Grid>
+      </Fragment>
     ),
   }}
   stats={stats}
 />
 ```
+
+### Accessible tooltips
+
+The avatars are hidden from screen readers and can't be focused, so a tooltip is a visual extra that only mouse users see.
+
+- Put what a user needs in `getUserStatus`'s `description`. It's read after each name.
+- A tooltip should echo the description, not replace it.
+- Only `getUserStatus` can mute an avatar, and muting needs a description.
 
 ## Metadata
 
@@ -1209,7 +1219,7 @@ export const tools = [
 - **Stats:** the label comes before the value on screen and in the DOM, and each half is read as shown: "Errors", then "3". A link is named by its own text, so a label link reads "Errors" and a value link reads "3". The other half, in the same list item, gives the context.
 - **Tab order:** only halves that link or have a tooltip are tab stops, label first. A tooltip on a link attaches to the link, so it adds no extra stop. A text title is a tab stop only while it is truncated, so its tooltip can be opened from the keyboard; a link title is reached through its link.
 - **No data:** the dash is hidden from screen readers and "No data" is read instead.
-- **People:** read as text, with each person's description after their name and a count of anyone not loaded ("Viewed by: Alice Chen (viewing now), Bob Diaz (viewed 2 hours ago), and 3 others"). The avatars are decorative and can't be focused, so a muted avatar is never the only sign of a difference: `getUserStatus` won't accept `variant: 'muted'` without a `description`.
+- **People:** read as text, with each person's description after their name and a count of anyone not loaded ("Viewed by: Alice Chen (viewing now), Bob Diaz (viewed 2 hours ago), and 3 others"). The avatars are decorative and can't be focused, so a muted avatar is never the only sign of a difference: `getUserStatus` won't accept `variant: 'muted'` without a `description`. Their tooltips, default or from `renderTooltip`, are for mouse users only.
 - **Metadata:** every key is in the DOM, as hidden text or in a link's name, so a value is never announced unexplained: "Browser, Chrome, Browser version, 144.0.0". Leading graphics are hidden from assistive technology, and the pipes that end properties are decorative and never announced.
 - **Metadata lists:** a nested list named by its `label`. It holds the visible entries and the "+N more" button; activating the button reveals the rest and moves focus to the first of them.
 - **Color:** accent marks a link and an underline marks a tooltip. Links also show a focus ring on keyboard focus, so a keyboard user does not have to rely on color alone.

@@ -51,13 +51,16 @@ export interface EntityHeaderPeopleProps {
    */
   maxVisibleAvatars?: number;
   /**
-   * Replaces the default rows (the person's name and email, then their
-   * `getUserStatus` description) under the label header in each avatar's
-   * tooltip, so every tooltip still says what the people are. Use it for
-   * content a string can't hold, such as a live relative time. The output
-   * goes inside `Tooltip.Grid`, so return `Tooltip.Row` elements, each holding
-   * one element such as `<Text size="sm">`. A row is `display: contents`, so
-   * bare text in two rows would merge into one cell.
+   * Composes each avatar's whole tooltip, replacing the default: the `label`
+   * header, then the person's name and their `getUserStatus` description.
+   * Return any tooltip content, such as a `Tooltip.Header` with trailing
+   * items and a `Tooltip.Grid`, the same as `AvatarList`'s `renderTooltip`.
+   * Wrap each row's content in an element such as `<Text size="sm">`: a row
+   * is `display: contents`, so bare text in two rows merges into one cell.
+   *
+   * The avatars can't be focused, so a tooltip is a visual extra. Anything a
+   * user needs belongs in `getUserStatus`'s description, which screen readers
+   * hear; the tooltip should echo it, not replace it.
    */
   renderTooltip?: (user: AvatarUser) => React.ReactNode;
   /**
@@ -124,30 +127,27 @@ export function EntityHeaderPeople({
                   ? (user): AvatarVariant => getUserStatus(user)?.variant ?? 'default'
                   : undefined
               }
-              renderTooltip={user => {
-                const description = getUserStatus?.(user)?.description;
-                return (
-                  <Fragment>
-                    <Tooltip.Header>{label}</Tooltip.Header>
-                    <Tooltip.Grid>
-                      {renderTooltip ? (
-                        renderTooltip(user)
-                      ) : (
-                        <Fragment>
+              renderTooltip={
+                renderTooltip ??
+                (user => {
+                  const description = getUserStatus?.(user)?.description;
+                  return (
+                    <Fragment>
+                      <Tooltip.Header>{label}</Tooltip.Header>
+                      <Tooltip.Grid>
+                        <Tooltip.Row>
+                          <Text size="sm">{userDisplayName(user)}</Text>
+                        </Tooltip.Row>
+                        {description && (
                           <Tooltip.Row>
-                            <Text size="sm">{userDisplayName(user)}</Text>
+                            <Text size="sm">{description}</Text>
                           </Tooltip.Row>
-                          {description && (
-                            <Tooltip.Row>
-                              <Text size="sm">{description}</Text>
-                            </Tooltip.Row>
-                          )}
-                        </Fragment>
-                      )}
-                    </Tooltip.Grid>
-                  </Fragment>
-                );
-              }}
+                        )}
+                      </Tooltip.Grid>
+                    </Fragment>
+                  );
+                })
+              }
             />
           </Flex>
         </Fragment>
