@@ -3,6 +3,7 @@ import {css} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCommit} from '@sentry/icons/commit';
 import {IconGithub} from '@sentry/icons/github';
+import {IconWarning} from '@sentry/icons/warning';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -61,6 +62,48 @@ function getInviteErrorMessage(error: unknown): string {
   return typeof emailError === 'string' && emailError
     ? emailError
     : t('Could not invite user');
+}
+
+interface InviteRowStatusProps {
+  pending: boolean;
+  status: InviteStatus[string] | undefined;
+}
+
+function InviteRowStatus({pending, status}: InviteRowStatusProps) {
+  if (status?.sent) {
+    return (
+      <Flex gap="xs" align="center">
+        <IconCheckmark size="xs" variant="success" />
+        <Text size="sm" variant="success">
+          {t('Invite sent')}
+        </Text>
+      </Flex>
+    );
+  }
+
+  if (status?.error) {
+    return (
+      <Flex gap="xs" align="center">
+        <IconWarning size="xs" variant="danger" />
+        <Text size="sm" variant="danger">
+          {status.error}
+        </Text>
+      </Flex>
+    );
+  }
+
+  if (pending) {
+    return (
+      <Flex gap="xs" align="center">
+        <LoadingIndicator mini relative size={12} />
+        <Text size="sm" variant="muted">
+          {t('Sending\u2026')}
+        </Text>
+      </Flex>
+    );
+  }
+
+  return null;
 }
 
 interface InviteStatusMessageProps {
@@ -284,6 +327,10 @@ export function InviteMissingMembersModal({
                         {member.email}
                       </Text>
                     </Container>
+                    <InviteRowStatus
+                      pending={sendingInvites && selectedEmails.includes(member.email)}
+                      status={inviteStatus[member.email]}
+                    />
                   </Table.RowCell>
                   <Table.RowCell gap="sm">
                     <IconCommit size="sm" />
