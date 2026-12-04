@@ -114,7 +114,7 @@ export function EntityHeaderPeople({
               users={users}
               avatarSize={24}
               maxVisibleAvatars={maxVisibleAvatars}
-              total={total}
+              totalUsers={total}
               getAvatarVariant={getUserVariant}
               renderTooltip={user => (
                 <Fragment>

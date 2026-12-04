@@ -284,11 +284,11 @@ Fading alone says nothing to a screen reader, or to anyone who can't see the dif
 
 ### Server total
 
-When `users` is only the first page, pass `total` with how many people there are in all. The overflow chip counts everyone who isn't drawn, loaded or not. A `total` below the number of loaded users is ignored, so the chip never undercounts.
+When `users` is only the first page, pass `totalUsers` with how many users there are in all. Teams are counted on top, one avatar each. The overflow chip counts everyone who isn't drawn, loaded or not. A `totalUsers` below the number of loaded users is ignored, so the chip never undercounts.
 
 <Storybook.Demo>
-  <AvatarList users={PEOPLE.slice(0, 3)} maxVisibleAvatars={3} total={12} />
+  <AvatarList users={PEOPLE.slice(0, 3)} maxVisibleAvatars={3} totalUsers={12} />
 </Storybook.Demo>
 ```jsx
-<AvatarList users={firstPage} total={totalCount} />
+<AvatarList users={firstPageOfUsers} totalUsers={userCount} />
 ```

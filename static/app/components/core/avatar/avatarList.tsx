@@ -30,11 +30,11 @@ type Props<U extends Actor | AvatarUser> = {
   teams?: Team[];
   tooltipOptions?: UserAvatarProps['tooltipOptions'];
   /**
-   * How many people there are in all, when `users` is only the first page.
-   * The overflow chip counts everyone who isn't shown. A value below the
-   * loaded count is ignored.
+   * How many users there are in all, when `users` is only the first page.
+   * Teams are counted on top, one avatar each. The overflow chip counts
+   * everyone who isn't shown. A value below `users.length` is ignored.
    */
-  total?: number;
+  totalUsers?: number;
   typeAvatars?: string;
   users?: U[];
 };
@@ -62,7 +62,7 @@ export function AvatarList<U extends Actor | AvatarUser = Actor | AvatarUser>({
   className,
   users = [],
   teams = [],
-  total,
+  totalUsers,
   renderTooltip,
   getAvatarVariant,
 }: Props<U>) {
@@ -77,7 +77,8 @@ export function AvatarList<U extends Actor | AvatarUser = Actor | AvatarUser>({
   const visibleUserAvatars = users.slice(0, maxVisibleUsers).reverse();
   const numVisible = visibleUserAvatars.length + visibleTeamAvatars.length;
   const numKnown = users.length + teams.length;
-  let numCollapsedAvatars = Math.max(total ?? numKnown, numKnown) - numVisible;
+  let numCollapsedAvatars =
+    Math.max(totalUsers ?? users.length, users.length) + teams.length - numVisible;
 
   // Only fold the last hidden person into the list when they're loaded
   if (numCollapsedAvatars === 1 && numKnown - numVisible === 1) {
