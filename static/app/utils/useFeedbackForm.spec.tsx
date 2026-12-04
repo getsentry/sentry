@@ -15,9 +15,10 @@ const mockForm = {
   removeFromDom: jest.fn(),
 };
 
-const mockFeedback = {
-  createForm: jest.fn().mockResolvedValue(mockForm),
-} as unknown as FeedbackIntegration;
+const mockCreateForm = jest
+  .fn<Promise<typeof mockForm>, [UseFeedbackOptions]>()
+  .mockResolvedValue(mockForm);
+const mockFeedback = {createForm: mockCreateForm} as unknown as FeedbackIntegration;
 
 const defaultOptions: NonNullable<UseFeedbackOptions> = {
   colorScheme: 'light' as const,
@@ -46,6 +47,22 @@ describe('useFeedbackForm', () => {
     expect(mockFeedback.createForm).toHaveBeenCalledTimes(1);
     expect(mockForm.appendToDom).toHaveBeenCalledTimes(1);
     expect(mockForm.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('notifies the caller when the feedback form closes or finishes submitting', async () => {
+    const {result} = renderHook(useFeedbackForm, {wrapper: GlobalFeedbackForm});
+    const onFormClose = jest.fn();
+    const onFormSubmitted = jest.fn();
+    await result.current!({onFormClose, onFormSubmitted});
+
+    const options = mockCreateForm.mock.lastCall?.[0];
+    options?.onFormClose?.();
+    expect(onFormClose).toHaveBeenCalledTimes(1);
+    expect(mockForm.close).toHaveBeenCalledTimes(1);
+
+    options?.onFormSubmitted?.();
+    expect(onFormSubmitted).toHaveBeenCalledTimes(1);
+    expect(mockForm.removeFromDom).toHaveBeenCalledTimes(1);
   });
 
   it('reuses the old form instance if same options are provided', async () => {

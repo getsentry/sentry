@@ -1,16 +1,21 @@
 import type * as React from 'react';
-import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {css, useTheme} from '@emotion/react';
-import {ariaHideOutside} from '@react-aria/overlays';
-import type {FocusTrap} from 'focus-trap';
-import {createFocusTrap} from 'focus-trap';
-import {AnimatePresence, motion} from 'framer-motion';
+import {FocusScope} from '@react-aria/focus';
+import {ariaHideOutside, UNSAFE_PortalProvider} from '@react-aria/overlays';
+import {AnimatePresence, motion, useIsPresent} from 'framer-motion';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
-import {Container, ContainerQueryProvider, Flex, Surface} from '@sentry/scraps/layout';
+import {
+  Container,
+  ContainerQueryProvider,
+  Flex,
+  Surface,
+  type FlexProps,
+} from '@sentry/scraps/layout';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
 import {Heading} from '@sentry/scraps/text';
 import {TooltipContext} from '@sentry/scraps/tooltip';
@@ -27,7 +32,6 @@ import {
   modalStore,
   openModal,
   selectIsModalOpen,
-  setFocusTrap,
 } from './state';
 import type {ModalOptions, ModalRenderer, ModalRenderProps} from './types';
 
@@ -107,25 +111,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   // Use the portal's breakpoint here so responsive props agree with its CSS
   // container queries instead of inheriting the app's breakpoint.
   const portalRef = useRef(portal);
-  const focusTrap = useRef<FocusTrap | null>(null);
-
-  useEffect(() => {
-    focusTrap.current = createFocusTrap(portal, {
-      preventScroll: true,
-      escapeDeactivates: false,
-      fallbackFocus: portal,
-      allowOutsideClick: true,
-    });
-    const trap = focusTrap.current;
-    setFocusTrap(trap);
-    return () => {
-      trap.deactivate({returnFocus: false});
-      if (modalStore.getState().focusTrap === trap) {
-        setFocusTrap(undefined);
-      }
-    };
-  }, [portal]);
-
   useEffect(() => {
     const root = getAppElement?.();
     const previousAriaHidden = root?.getAttribute('aria-hidden');
@@ -134,7 +119,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     const reset = () => {
       scrollLock.release();
       restoreBackground();
-      focusTrap.current?.deactivate({returnFocus: false});
       document.removeEventListener('keydown', handleEscapeClose);
       triggerElement?.focus();
     };
@@ -153,7 +137,6 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
       } else if (!getAppElement) {
         restoreBackground = ariaHideOutside([portal]);
       }
-      focusTrap.current?.activate();
 
       document.addEventListener('keydown', handleEscapeClose);
     } else {
@@ -180,6 +163,15 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     closeEvents === 'all' || closeEvents === 'backdrop-click';
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const setContainerRef = useCallback((element: HTMLDivElement | null) => {
+    containerRef.current = element;
+    setContainer(element);
+  }, []);
+  const [pausedModalId, setPausedModalId] = useState<number>();
+  const setFocusContainmentPaused = (paused: boolean) => {
+    setPausedModalId(paused ? modalId : undefined);
+  };
   const clickClose = (e: React.MouseEvent) =>
     containerRef.current === e.target &&
     allowBackdropClickClose &&
@@ -187,15 +179,24 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
 
   const onCloseButtonClick = useCallback(() => closeModal('close-button'), [closeModal]);
 
+  const CloseButton = useMemo(
+    () => makeCloseButton(onCloseButtonClick),
+    [onCloseButtonClick]
+  );
+  const Header = useMemo(
+    () => makeClosableHeader(onCloseButtonClick),
+    [onCloseButtonClick]
+  );
+
   const renderProps: ModalRenderProps = {
-    CloseButton: makeCloseButton(onCloseButtonClick),
-    Header: makeClosableHeader(onCloseButtonClick),
+    CloseButton,
+    Header,
     Body: ModalBody,
     Footer: ModalFooter,
     modalContainerRef: containerRef,
+    setFocusContainmentPaused,
     closeModal,
   };
-  const {Header} = renderProps;
 
   return createPortal(
     <ContainerQueryProvider elementRef={portalRef}>
@@ -208,86 +209,92 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
           />
         )}
       </AnimatePresence>
-      <Flex
-        data-test-id="modal-backdrop"
-        ref={containerRef}
-        position="fixed"
-        top="0"
-        bottom="0"
-        left="0"
-        right="var(--scrollbar-size, 0)"
-        justify="center"
-        align="start"
-        overflowY="auto"
-        css={css`
-          z-index: ${theme.zIndex.modal};
-        `}
-        style={{pointerEvents: visible ? 'auto' : 'none'}}
-        onClick={backdrop ? clickClose : undefined}
-      >
-        <TooltipContext
-          value={{
-            // To ensure tooltips within the modal remain interactive (e.g., clickable or selectable),
-            // they need to be rendered inside the modal's DOM node.
-            container: portal,
-          }}
-        >
-          <AnimatePresence>
-            {visible && (
-              <MotionContainer
-                role="dialog"
-                aria-modal
-                width="640px"
-                maxWidth="100%"
-                pointerEvents="auto"
-                padding={{zero: 'xl lg', '3xl': '3xl xl'}}
-                css={[
-                  css`
-                    margin-top: 64px;
-                    @container (min-width: ${theme.container['3xl']}) {
-                      margin-top: 50px;
-                    }
-                  `,
-                  options.modalCss,
-                ]}
-                initial={{opacity: 0, scale: 0.98}}
-                animate={{opacity: 1, scale: 1}}
-                exit={{
-                  opacity: 0,
-                  scale: 0.99,
-                  transition: theme.motion.framer.exit.fast,
-                }}
-                transition={theme.motion.framer.enter.moderate}
-              >
-                <Surface variant="overlay" elevation="high">
-                  {p => (
-                    <Container
-                      role="document"
-                      position="relative"
-                      padding={{zero: '3xl 2xl', '3xl': '3xl'}}
-                      {...p}
-                    >
-                      <Boundary
-                        resetKey={modalId}
-                        onDismiss={onCloseButtonClick}
-                        header={
-                          <Header>
-                            <Heading as="h2">{t('Something went wrong')}</Heading>
-                          </Header>
-                        }
+      <AnimatePresence>
+        {visible && (
+          <ModalFrame
+            paused={pausedModalId === modalId}
+            data-test-id="modal-backdrop"
+            ref={setContainerRef}
+            position="fixed"
+            top="0"
+            bottom="0"
+            left="0"
+            right="var(--scrollbar-size, 0)"
+            justify="center"
+            align="start"
+            overflowY="auto"
+            css={css`
+              z-index: ${theme.zIndex.modal};
+            `}
+            onClick={backdrop ? clickClose : undefined}
+          >
+            <UNSAFE_PortalProvider getContainer={() => containerRef.current ?? portal}>
+              <TooltipContext value={{container}}>
+                <MotionContainer
+                  role="dialog"
+                  aria-modal
+                  tabIndex={-1}
+                  width="640px"
+                  maxWidth="100%"
+                  pointerEvents="auto"
+                  padding={{zero: 'xl lg', '3xl': '3xl xl'}}
+                  css={[
+                    css`
+                      margin-top: 64px;
+                      @container (min-width: ${theme.container['3xl']}) {
+                        margin-top: 50px;
+                      }
+                    `,
+                    options.modalCss,
+                  ]}
+                  initial={{opacity: 0, scale: 0.98}}
+                  animate={{opacity: 1, scale: 1}}
+                  exit={{
+                    opacity: 0,
+                    scale: 0.99,
+                    transition: theme.motion.framer.exit.fast,
+                  }}
+                  transition={theme.motion.framer.enter.moderate}
+                >
+                  <Surface variant="overlay" elevation="high">
+                    {p => (
+                      <Container
+                        role="document"
+                        position="relative"
+                        padding={{zero: '3xl 2xl', '3xl': '3xl'}}
+                        {...p}
                       >
-                        <ModalContent renderer={renderer} renderProps={renderProps} />
-                      </Boundary>
-                    </Container>
-                  )}
-                </Surface>
-              </MotionContainer>
-            )}
-          </AnimatePresence>
-        </TooltipContext>
-      </Flex>
+                        <Boundary
+                          resetKey={modalId}
+                          onDismiss={onCloseButtonClick}
+                          header={
+                            <Header>
+                              <Heading as="h2">{t('Something went wrong')}</Heading>
+                            </Header>
+                          }
+                        >
+                          <ModalContent renderer={renderer} renderProps={renderProps} />
+                        </Boundary>
+                      </Container>
+                    )}
+                  </Surface>
+                </MotionContainer>
+              </TooltipContext>
+            </UNSAFE_PortalProvider>
+          </ModalFrame>
+        )}
+      </AnimatePresence>
     </ContainerQueryProvider>,
     portal
+  );
+}
+
+function ModalFrame({paused, ...props}: FlexProps & {paused: boolean}) {
+  const isPresent = useIsPresent();
+  return (
+    <FocusScope autoFocus contain={isPresent && !paused}>
+      <Flex {...props} inert={!isPresent} />
+    </FocusScope>
   );
 }
 
@@ -314,13 +321,11 @@ interface UseModalReturn {
   openModal: (renderer: ModalRenderer, options?: ModalOptions) => void;
   /** @deprecated Use `isOpen` instead. */
   visible: boolean;
-  focusTrap?: FocusTrap;
 }
 
 export function useModal(): UseModalReturn {
   const isOpen = useStore(modalStore, selectIsModalOpen);
-  const focusTrap = useStore(modalStore, state => state.focusTrap);
-  return {openModal, closeModal: closeModalAction, isOpen, visible: isOpen, focusTrap};
+  return {openModal, closeModal: closeModalAction, isOpen, visible: isOpen};
 }
 
 export {openModal, closeModal, isModalOpen, subscribeToModalOpen} from './state';
