@@ -3,6 +3,8 @@ import styled from '@emotion/styled';
 
 import type {FormSize, Theme} from '@sentry/scraps/theme';
 
+import {getInputChrome} from '../input/inputStyles';
+
 export const CheckWrap = styled('div')<{isMultiple: boolean; isSelected: boolean}>`
   display: flex;
   justify-content: center;
@@ -58,9 +60,9 @@ export function getSelectStyles(
   }
 ) {
   const border = theme.tokens.border.primary;
-  const background = theme.tokens.interactive.chonky.debossed.neutral;
+  const chrome = getInputChrome(theme);
+  const background = theme.tokens.interactive.chonky.debossed.neutral.background;
   const color = disabled ? theme.tokens.content.disabled : theme.tokens.content.primary;
-  const insetShadow = `0 1px 0 0 ${background.chonk} inset`;
   const form = theme.form[size];
   // An empty input only needs room for the caret beside the last chip.
   const inputWidth = hasQuery ? '1em' : 2;
@@ -70,11 +72,10 @@ export function getSelectStyles(
       display: 'flex',
       alignItems: 'center',
       color,
-      background: disabled ? theme.tokens.background.primary : background.background,
-      border: `1px solid ${border}`,
+      background: disabled ? theme.tokens.background.primary : background,
       borderRadius: form.borderRadius,
-      boxShadow: insetShadow,
-      ...(focused && theme.focusRing(insetShadow)),
+      ...chrome,
+      ...(focused && theme.focusRing(chrome.boxShadow)),
       minHeight: form.minHeight,
       fontSize: form.fontSize,
       lineHeight: form.lineHeight,

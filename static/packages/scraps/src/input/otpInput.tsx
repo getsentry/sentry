@@ -10,7 +10,7 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
-import {inputStyles} from './inputStyles';
+import {getInputChrome, inputStyles} from './inputStyles';
 
 type FormatToken = '0' | 'A';
 type FormatParserState = 'start' | 'token' | 'separator';
@@ -155,9 +155,5 @@ const OTPInputSlot = styled(Flex)<{$isActive: boolean}>`
   padding: 0;
   width: ${p => p.theme.form.md.height};
 
-  ${p =>
-    p.$isActive &&
-    p.theme.focusRing(
-      `0 1px 0 0 ${p.theme.tokens.interactive.chonky.debossed.neutral.chonk} inset`
-    )};
+  ${p => p.$isActive && p.theme.focusRing(getInputChrome(p.theme).boxShadow)};
 `;
