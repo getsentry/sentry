@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated  # noqa: S012
 from rest_framework.request import Request
 
+from sentry import roles
 from sentry.api.exceptions import (
     INSUFFICIENT_SCOPE_ATTR,
     InsufficientScope,
@@ -45,7 +46,7 @@ if TYPE_CHECKING:
 
 def _least_privileged_scope(allowed_scopes: set[str]) -> str | None:
     """Choose the weakest user-grantable scope; break unrelated ties deterministically."""
-    grantable_scopes = allowed_scopes - settings.SENTRY_TOKEN_ONLY_SCOPES - settings.GRANULAR_SCOPES
+    grantable_scopes = allowed_scopes - settings.SENTRY_TOKEN_ONLY_SCOPES - roles.ungranted_scopes
     for scope in sorted(grantable_scopes):
         implied = set(settings.SENTRY_SCOPE_HIERARCHY_MAPPING.get(scope, ()))
         if not implied.intersection(grantable_scopes - {scope}):

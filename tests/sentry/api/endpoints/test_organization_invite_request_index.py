@@ -13,7 +13,7 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, SlackActivityNotificationTest
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.roles import granular_roles_granting
+from sentry.testutils.helpers.roles import roles_granting
 from sentry.testutils.hybrid_cloud import HybridCloudTestMixin
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
@@ -351,8 +351,7 @@ class OrganizationInviteRequestListMembershipScopeTest(OrganizationInviteRequest
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:read")
+    @roles_granting("membership:read")
     def test_membership_read_can_list_invite_requests(self) -> None:
         self._use_token(["membership:read"])
         response = self.get_success_response(self.org.slug)

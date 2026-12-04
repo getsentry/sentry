@@ -11,9 +11,9 @@ from drf_spectacular.plumbing import build_basic_type
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import Direction
 
+from sentry import roles
 from sentry.api.serializers.rest_framework.base import snake_to_camel_case
 from sentry.apidocs.spectacular_ports import resolve_type_hint
-from sentry.conf.server import GRANULAR_SCOPES
 
 
 def _json_schema_to_openapi(schema: dict[str, Any]) -> dict[str, Any]:
@@ -291,7 +291,7 @@ class TokenAuthExtension(_TypedExtension, OpenApiAuthenticationExtension):
             for s in getattr(permission, "scope_map", {}).get(auto_schema.method, []):
                 scopes.add(s)
 
-        scope_list = sorted(scopes - GRANULAR_SCOPES)
+        scope_list = sorted(scopes - roles.ungranted_scopes)
         return {self.name: scope_list}
 
     def get_security_definition(

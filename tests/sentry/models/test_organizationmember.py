@@ -408,7 +408,7 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
         assert "alerts:write" not in member.get_scopes()
         assert "alerts:write" in admin.get_scopes()
 
-    def test_scopes_without_granular_permission_scopes(self) -> None:
+    def test_scopes_include_granular_scopes(self) -> None:
         for role in roles.get_all():
             member = self.create_member(
                 organization=self.organization, role=role.id, email=f"{role.id}@example.com"
@@ -420,22 +420,6 @@ class OrganizationMemberTest(TestCase, HybridCloudTestMixin):
                 "saved_query:write",
             } <= member.get_scopes()
 
-    @with_feature("organizations:granular-permission-scopes")
-    def test_scopes_with_granular_permission_scopes(self) -> None:
-        for role in roles.get_all():
-            member = self.create_member(
-                organization=self.organization, role=role.id, email=f"{role.id}@example.com"
-            )
-            assert member.get_scopes() == role.scopes | {
-                "dashboard:read",
-                "dashboard:write",
-                "saved_query:read",
-                "saved_query:write",
-                "user_preference:read",
-                "user_preference:write",
-            }
-
-    @with_feature("organizations:granular-permission-scopes")
     def test_granular_scopes_respect_member_options(self) -> None:
         member = self.create_member(
             organization=self.organization, role="member", email="test@example.com"

@@ -95,11 +95,11 @@ class OrganizationPermission(DemoSafePermission):
         "PUT": ["org:write", "org:admin"],
         "DELETE": ["org:admin"],
     }
-    # Stop accepting `settings.DEPRECATED_SCOPES` in orgs with granular scopes while the
-    # deprecated scope translation is enabled. Members get the replacements from the granular
-    # roles, and tokens holding a deprecated scope get them from the translation. Only opt in
-    # once every deprecated scope in `scope_map` has a translated replacement that the granular
-    # roles grant and this permission accepts.
+    # Stop accepting `settings.DEPRECATED_SCOPES` in orgs with
+    # `organizations:granular-permission-scopes` while the deprecated scope translation is
+    # enabled. Members get the replacements from their roles, and tokens holding a deprecated
+    # scope get them from the translation. Only opt in once every deprecated scope in
+    # `scope_map` has a translated replacement that the roles grant and this permission accepts.
     rejects_deprecated_scopes = False
 
     def is_not_2fa_compliant(

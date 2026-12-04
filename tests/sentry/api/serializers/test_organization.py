@@ -61,12 +61,6 @@ def _serialize_organization_with_projects_and_teams(
     )
 
 
-granular_scopes = [
-    "dashboard:read",
-    "dashboard:write",
-    "saved_query:read",
-    "saved_query:write",
-]
 # Accepted by endpoints, but no role grants them yet.
 ungranted_scopes = [
     "membership:read",
@@ -173,19 +167,6 @@ class OrganizationSerializerTest(TestCase):
         assert isinstance(result["orgRoleList"], list)
         assert isinstance(result["teamRoleList"], list)
         assert result["requiresSso"] == acc.requires_sso
-
-    @with_feature("organizations:granular-permission-scopes")
-    def test_detailed_with_granular_permission_scopes(self) -> None:
-        user = self.create_user()
-        organization = self.create_organization(owner=user)
-        acc = access.from_user(user, organization)
-
-        serializer = OrganizationSerializer()
-        result = _serialize_organization(organization, user, serializer, acc)
-
-        assert result["access"] == sorted(default_owner_scopes | set(granular_scopes))
-        for role in result["orgRoleList"]:
-            assert set(granular_scopes) <= role["scopes"]
 
     def test_granular_replay_permissions_without_option(self) -> None:
         user = self.create_user()

@@ -568,7 +568,6 @@ class FromUserTest(AccessFactoryTestCase):
             assert result.scopes == frozenset({"org:read", "org:ci"})
             assert not result.has_scope("project:read")
 
-    @with_feature("organizations:granular-permission-scopes")
     @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_deprecated_token_scope_translated_to_granular_scopes(self) -> None:
         organization = self.create_organization()
@@ -588,15 +587,15 @@ class FromUserTest(AccessFactoryTestCase):
             assert result.has_scope("dashboard:read")
             assert result.has_scope("dashboard:write")
 
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_deprecated_token_scope_translation_capped_by_role(self) -> None:
-        # Without granular roles the member holds no dashboard scopes, so the
-        # translated scopes are dropped by the member/token intersection.
+        # No role grants membership:read yet, so the member/token intersection drops it.
         organization = self.create_organization()
         user = self.create_user()
         self.create_member(organization=organization, user=user)
 
         request = self.make_request(user=user)
-        token_scopes = AuthenticatedToken(kind="api_token", scopes=["org:read"]).get_scopes()
+        token_scopes = AuthenticatedToken(kind="api_token", scopes=["member:read"]).get_scopes()
 
         results = [
             self.from_user(user, organization, scopes=token_scopes),
@@ -604,8 +603,8 @@ class FromUserTest(AccessFactoryTestCase):
         ]
 
         for result in results:
-            assert result.has_scope("org:read")
-            assert not result.has_scope("dashboard:read")
+            assert result.has_scope("member:read")
+            assert not result.has_scope("membership:read")
 
 
 @all_silo_test
@@ -1035,17 +1034,15 @@ class FromSentryAppTest(AccessFactoryTestCase):
         self.create_sentry_app_installation(organization=self.org, slug=app.slug, user=self.user)
         return self.from_request(self.make_request(user=app.proxy_user), self.org)
 
-    @override_options({"auth.deprecated-scope-translation.enabled": True})
-    def test_deprecated_scope_not_translated_without_granular_scopes(self) -> None:
+    def test_deprecated_scope_not_translated_with_translation_off(self) -> None:
         result = self._org_read_app_access()
         assert result.scopes == frozenset({"org:read"})
         assert not result.has_scope("dashboard:write")
         assert not result.has_scope("saved_query:write")
         assert not result.has_scope("user_preference:write")
 
-    @with_feature("organizations:granular-permission-scopes")
     @override_options({"auth.deprecated-scope-translation.enabled": True})
-    def test_deprecated_scope_translated_with_granular_scopes(self) -> None:
+    def test_deprecated_scope_translated(self) -> None:
         result = self._org_read_app_access()
         assert result.has_scope("org:read")
         assert result.has_scope("dashboard:write")

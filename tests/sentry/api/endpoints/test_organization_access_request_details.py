@@ -5,8 +5,7 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers import Feature
-from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.roles import granular_roles_granting
+from sentry.testutils.helpers.roles import roles_granting
 from sentry.testutils.silo import assume_test_silo_mode
 
 
@@ -209,8 +208,7 @@ class OrganizationAccessRequestMembershipScopeTest(APITestCase):
             token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:read")
+    @roles_granting("membership:read")
     def test_membership_read_lists_access_requests_like_member_read(self) -> None:
         # Listing also needs org:write or team:write on the team, checked in the handler, so
         # neither read scope sees requests on its own.
@@ -220,8 +218,7 @@ class OrganizationAccessRequestMembershipScopeTest(APITestCase):
         membership_read = self.get_success_response(self.organization.slug)
         assert membership_read.data == member_read.data == []
 
-    @with_feature("organizations:granular-permission-scopes")
-    @granular_roles_granting("membership:read")
+    @roles_granting("membership:read")
     def test_membership_read_cannot_approve_access_request(self) -> None:
         self._use_token(["membership:read"])
         response = self.client.put(

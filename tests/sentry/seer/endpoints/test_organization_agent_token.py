@@ -27,6 +27,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
+from sentry import roles
 from sentry.api.endpoints.seer_models import SEER_MODELS_CACHE_KEY
 from sentry.apidocs.hooks import CustomEndpointEnumerator
 from sentry.attachments.base import CachedAttachment
@@ -2902,9 +2903,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                     endpoint.allowed_scopes
                     - agent_token.readonly_scopes()
                     - settings.SENTRY_TOKEN_ONLY_SCOPES
-                    # Roles only grant these once their rollout flag is on, so an owner
-                    # cannot approve them yet.
-                    - settings.GRANULAR_SCOPES
+                    # No role grants these yet, so an owner cannot approve them.
+                    - roles.ungranted_scopes
                 )
                 assert approved_scopes, endpoint
             elif authentication is MatrixAuthentication.SCOPED_DOWN_AGENT_TOKEN:
