@@ -6,6 +6,7 @@ from django.http import HttpRequest
 
 from sentry.auth.principal import is_owned_by_acting_user
 from sentry.auth.superuser import superuser_has_permission
+from sentry.models.apiscopes import ApiScopes
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.orgauthtoken import is_org_auth_token_auth
@@ -15,7 +16,7 @@ from sentry.sentry_apps.services.app import app_service
 if TYPE_CHECKING:
     from sentry.models.organization import Organization
 
-REPLAY_SCOPES = frozenset({"replay:read", "replay:write"})
+REPLAY_SCOPES = frozenset(ApiScopes.replay)
 
 
 def has_replay_permission(request: HttpRequest, organization: Organization) -> bool:

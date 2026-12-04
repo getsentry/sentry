@@ -570,7 +570,8 @@ class OrganizationMember(ReplicatedCellModel):
         return self.organization.get_scopes(organization_roles.get(self.role))
 
     def get_scopes(self) -> frozenset[str]:
-        return self.apply_member_scope_settings(self.get_org_role_scopes())
+        role_scopes = self.get_org_role_scopes()
+        return self.apply_member_scope_settings(role_scopes)
 
     def apply_member_scope_settings(self, scopes: frozenset[str]) -> frozenset[str]:
         """
