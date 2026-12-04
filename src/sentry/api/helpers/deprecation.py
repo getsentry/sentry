@@ -3,7 +3,7 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Callable, Mapping
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Concatenate, ParamSpec, TypeVar, cast
 
 import sentry_sdk
@@ -16,16 +16,20 @@ from rest_framework.response import Response
 from rest_framework.status import HTTP_410_GONE as GONE
 from sentry_conventions.attributes import ATTRIBUTE_NAMES
 
-from sentry import options
+from sentry import features, options
 from sentry.apidocs.deprecated_responses import deprecated_response_fields
 from sentry.auth.principal import acting_user_id, get_request_auth_kind
+from sentry.models.organization import Organization
 from sentry.options import UnknownOption
+from sentry.organizations.services.organization import RpcOrganization
 from sentry.utils import metrics
 from sentry.utils.settings import is_self_hosted
 
 GONE_MESSAGE = {"message": "This API no longer exists."}
 DEPRECATION_HEADER = "X-Sentry-Deprecation-Date"
 SUGGESTED_API_HEADER = "X-Sentry-Replacement-Endpoint"
+# orgs whose callers stop getting dated deprecated fields during a brownout
+DEPRECATED_FIELDS_BROWNOUT_FEATURE = "organizations:deprecated-response-fields-brownout"
 # its own header, since an endpoint deprecated with @deprecated already sends DEPRECATION_HEADER
 DEPRECATED_FIELDS_HEADER = "X-Sentry-Deprecated-Fields"
 
@@ -133,6 +137,102 @@ def add_deprecated_fields_header(
         # quoted, since a structured header (RFC 8941) value can't start with a digit
         entries.append(name if date is None else f'{name};date="{date.isoformat()}"')
     response[DEPRECATED_FIELDS_HEADER] = ", ".join(entries)
+
+
+def _organization_of(endpoint_kwargs: Mapping[str, Any]) -> Organization | RpcOrganization | None:
+    """The organization a request is for, from what convert_args resolved
+    `endpoint_kwargs` the endpoint method's keyword arguments
+    Returns the organization, or None for endpoints that don't resolve one, i.e team or user ones
+    """
+    organization = endpoint_kwargs.get("organization")
+    if organization is None:
+        organization = getattr(endpoint_kwargs.get("project"), "organization", None)
+    # before convert_args runs, i.e on an invalid origin, the kwargs still hold the slug
+    if isinstance(organization, (Organization, RpcOrganization)):
+        return organization
+    return None
+
+
+def _without(item: Any, names: set[str]) -> tuple[Any, set[str]]:
+    """A copy of a response item without some top-level fields
+    `item` one response body, or one item of a list body
+    `names` the fields to leave out
+    Returns the copy and the fields it actually had. Anything that isn't a dict comes back as is
+    """
+    if not isinstance(item, dict):
+        return item, set()
+    # a copy, since the body may be a cached or shared object another request reads too
+    stripped: dict[Any, Any] = {}
+    removed: set[str] = set()
+    for key, value in item.items():
+        if key in names:
+            removed.add(key)
+        else:
+            stripped[key] = value
+    return stripped, removed
+
+
+def brown_out_deprecated_fields(
+    view_cls: type, request: Request, response: HttpResponseBase, endpoint_kwargs: Mapping[str, Any]
+) -> None:
+    """Leaves dated deprecated fields out of a successful response while a brownout is on
+    `view_cls` the endpoint class that handled the request
+    `request` the request
+    `response` the response, whose data is replaced with a copy without those fields
+    `endpoint_kwargs` the endpoint method's keyword arguments, for the organization
+    Applies to every caller, the Sentry UI included, in organizations with
+    DEPRECATED_FIELDS_BROWNOUT_FEATURE. Only top-level fields are left out, of a dict body or of
+    each dict in a list body
+    """
+    if not has_api_deprecations() or not isinstance(response, Response):
+        return
+    if not 200 <= response.status_code < 300:
+        return
+    now = timezone.now()
+    due: dict[str, datetime] = {}
+    for name, field in deprecated_response_fields(view_cls, request.method).items():
+        if field.date is None:
+            continue
+        starts = datetime(field.date.year, field.date.month, field.date.day, tzinfo=UTC)
+        if now > starts and _should_be_blocked(starts, now, ""):
+            due[name] = starts
+    # the flag check only runs during a brownout window, which is a minute a day by default
+    if not due:
+        return
+    organization = _organization_of(endpoint_kwargs)
+    if organization is None:
+        return
+    if not features.has(DEPRECATED_FIELDS_BROWNOUT_FEATURE, organization, actor=request.user):
+        return
+
+    removed: set[str] = set()
+    if isinstance(response.data, list):
+        items = []
+        for item in response.data:
+            stripped, item_removed = _without(item, set(due))
+            items.append(stripped)
+            removed |= item_removed
+        data: Any = items
+    else:
+        data, removed = _without(response.data, set(due))
+    if not removed:
+        return
+    response.data = data
+
+    url_name = request.resolver_match.url_name if request.resolver_match else "unknown"
+    for name in sorted(removed):
+        _record_caller_in_sentry(
+            request,
+            {**endpoint_kwargs, "organization": organization},
+            {
+                "api.deprecated.url_name": url_name or "unknown",
+                "api.deprecated.action": "stripped",
+                "api.deprecated.field": name,
+                "api.deprecated.deprecation_date": due[name].isoformat(),
+                "api.deprecated.brownout_key": "api.deprecation.brownout",
+            },
+        )
+        metrics.incr("api.deprecated.request", tags={"url_name": url_name, "action": "stripped"})
 
 
 def _resolve_route_name(route_name: str, request: Request) -> str | None:

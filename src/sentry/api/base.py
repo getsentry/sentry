@@ -42,7 +42,7 @@ from sentry.api.exceptions import (
     SuperuserRequired,
     UserRequired,
 )
-from sentry.api.helpers.deprecation import add_deprecated_fields_header
+from sentry.api.helpers.deprecation import add_deprecated_fields_header, brown_out_deprecated_fields
 from sentry.apidocs.hooks import HTTP_METHOD_NAME
 from sentry.auth import access
 from sentry.auth.principal import RequestPrincipal, acting_user_id, has_user, set_request_principal
@@ -521,12 +521,16 @@ class Endpoint(APIView):
         self, request: Request, response: Response, *args: Any, **kwargs: Any
     ) -> Response:
         response = super().finalize_response(request, response, *args, **kwargs)
+        # these run after dispatch's error handling, so a raise here would 500 the request.
+        # a deprecation must never fail the request it's attached to
         try:
             add_deprecated_fields_header(type(self), request, response)
         except Exception:
-            # this runs after dispatch's error handling, so a raise here would 500 the request.
-            # a deprecation must never fail the request it's attached to
             logger.exception("api.deprecated_fields.failed")
+        try:
+            brown_out_deprecated_fields(type(self), request, response, kwargs)
+        except Exception:
+            logger.exception("api.deprecated_fields.brownout_failed")
         return response
 
     def has_pagination(self, response: Response) -> bool:
