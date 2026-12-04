@@ -198,6 +198,8 @@ export function AnnotationsPanel({
             multiple
             size="sm"
             {...typeSelect.compactSelectProps}
+            search={false}
+            menuWidth="max-content"
             menuHeaderTrailingItems={
               typeSelect.value.length > 0 ? (
                 <MenuComponents.ResetButton
