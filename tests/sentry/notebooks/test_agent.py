@@ -8,23 +8,15 @@ from django.utils import timezone
 from sentry.api.serializers import serialize
 from sentry.notebooks.agent import (
     InvestigationAgentCompletionHook,
-    _parse_completion_metadata,
     sanitize_state,
     start_execution_run,
     synchronize_execution,
-    synchronize_title,
-    title_generation_preview,
 )
 from sentry.notebooks.endpoints.serializers.notebook import NotebookDetailsSerializer
 from sentry.notebooks.models import NotebookBlockExecutionStatus
-from sentry.notebooks.services.notebooks import (
-    DEFAULT_NOTEBOOK_TITLE,
-    default_notebook_title,
-)
 from sentry.notebooks.services.workflow import content_revision
 from sentry.notebooks.telemetry import (
     record_execution_completed,
-    record_notebook_completed,
 )
 from sentry.seer.agent.client_models import (
     MemoryBlock,
@@ -45,58 +37,6 @@ def state(*, blocks: list[MemoryBlock], status: str = "completed") -> SeerRunSta
         blocks=blocks,
         status=status,
         updated_at="2026-08-03T00:00:00Z",
-    )
-
-
-def completion_metadata(
-    *,
-    title: str = "Daily error volume spike",
-    summary: str = "Error volume crossed threshold",
-    description: str = "One endpoint drove most errors.\nRoll back the latest endpoint change.",
-) -> str:
-    return json.dumps(
-        {
-            "title": title,
-            "summary": summary,
-            "summary_description": description,
-        }
-    )
-
-
-def test_completion_metadata_accepts_concise_variable_summary_lengths() -> None:
-    assert (
-        _parse_completion_metadata(completion_metadata(summary="Error threshold exceeded"))
-        is not None
-    )
-
-
-def test_completion_metadata_accepts_single_line_description() -> None:
-    assert (
-        _parse_completion_metadata(
-            completion_metadata(description="Checkout errors came from one endpoint.")
-        )
-        is not None
-    )
-
-
-def test_completion_metadata_ignores_extra_keys() -> None:
-    payload = json.loads(completion_metadata())
-    payload["confidence"] = 0.9
-
-    metadata = _parse_completion_metadata(json.dumps(payload))
-
-    assert metadata == {
-        "title": "Daily error volume spike",
-        "summary": "Error volume crossed threshold",
-        "summary_description": (
-            "One endpoint drove most errors.\nRoll back the latest endpoint change."
-        ),
-    }
-    assert (
-        _parse_completion_metadata(
-            completion_metadata(summary="Error volume crossed the configured alert threshold")
-        )
-        is not None
     )
 
 
@@ -236,6 +176,36 @@ class NotebookAgentTest(TestCase):
         assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
         assert list(self.execution.data_projects.all()) == [self.project]
 
+    def test_completion_does_not_start_other_blocks(self) -> None:
+        self.create_notebook_project(notebook=self.notebook, project=self.project)
+        other = self.create_notebook_block(
+            notebook=self.notebook,
+            position=1,
+            kind="query",
+            prompt="Count releases",
+            config={"autoRun": True},
+        )
+        self.block.update(kind="text")
+        self.execution.update(triggered_by_id=self.user.id)
+
+        synchronize_execution(
+            self.execution,
+            state(
+                blocks=[
+                    MemoryBlock(
+                        id="result",
+                        timestamp="2026-08-03T00:00:00Z",
+                        message=Message(role="assistant", content="Checkout errors increased."),
+                    )
+                ]
+            ),
+        )
+
+        self.execution.refresh_from_db()
+        other.refresh_from_db()
+        assert self.execution.status == NotebookBlockExecutionStatus.COMPLETED
+        assert other.current_execution is None
+
     def test_completed_query_keeps_reused_result_projects(self) -> None:
         original_links = [
             {
@@ -288,7 +258,7 @@ class NotebookAgentTest(TestCase):
             }
         }
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         options = client.start_run.call_args.kwargs
@@ -333,7 +303,7 @@ class NotebookAgentTest(TestCase):
         self.execution.save(update_fields=["input_snapshot"])
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -353,7 +323,7 @@ class NotebookAgentTest(TestCase):
     def test_start_run_categorizes_the_run_as_an_notebook(self) -> None:
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         assert client.category_key == "investigation"
         assert client.category_value == str(self.notebook.id)
@@ -375,7 +345,7 @@ class NotebookAgentTest(TestCase):
         )
         client = MagicMock()
 
-        start_execution_run(self.execution, self.organization, self.user, client)
+        start_execution_run(self.execution, self.organization, client)
 
         prompt = client.start_run.call_args.args[0]
         serialized_context = prompt.split("<investigation_context>\n", 1)[1].split(
@@ -402,7 +372,7 @@ class NotebookAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         record_started.assert_called_once_with(pending_execution)
 
@@ -427,7 +397,7 @@ class NotebookAgentTest(TestCase):
 
         client.start_run.side_effect = start_run
 
-        start_execution_run(pending_execution, self.organization, self.user, client)
+        start_execution_run(pending_execution, self.organization, client)
 
         pending_execution.refresh_from_db()
         assert pending_execution.status == NotebookBlockExecutionStatus.CANCELLED
@@ -1206,180 +1176,3 @@ class NotebookAgentTest(TestCase):
         assert set(link) == {"kind", "params"}
         assert set(link["params"]) == {"dataset", "query", "project_slugs"}
         assert len(link["params"]["query"]) == 2000
-
-    @patch("sentry.notebooks.agent.record_notebook_completed")
-    @patch("sentry.notebooks.agent.record_title_generation_completed")
-    def test_title_uses_the_final_assistant_message(
-        self, record_title_completed: MagicMock, record_notebook_completed: MagicMock
-    ) -> None:
-        self.notebook.title = "Untitled investigation"
-        self.notebook.title_generation_status = "running"
-        self.notebook.save(update_fields=["title", "title_generation_status"])
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.notebook, run_state)
-
-        self.notebook.refresh_from_db()
-        assert self.notebook.title == "Daily error volume spike"
-        assert self.notebook.summary == "Error volume crossed threshold"
-        assert self.notebook.summary_description == (
-            "One endpoint drove most errors.\nRoll back the latest endpoint change."
-        )
-        assert self.notebook.title_generation_status == "completed"
-        record_title_completed.assert_called_once_with(self.notebook)
-        record_notebook_completed.assert_called_once_with(self.notebook)
-
-    def test_title_replaces_a_derived_default_title(self) -> None:
-        self.notebook.title = default_notebook_title(self.notebook.source_type)
-        self.notebook.title_generation_status = "running"
-        self.notebook.save(update_fields=["title", "title_generation_status"])
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.notebook, run_state)
-
-        self.notebook.refresh_from_db()
-        assert self.notebook.title == "Daily error volume spike"
-
-    def test_title_keeps_a_user_chosen_title(self) -> None:
-        self.notebook.title_generation_status = "running"
-        self.notebook.save(update_fields=["title_generation_status"])
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.notebook, run_state)
-
-        self.notebook.refresh_from_db()
-        assert self.notebook.title == "Already titled"
-        assert self.notebook.summary == "Error volume crossed threshold"
-
-    @patch("sentry.notebooks.telemetry.metrics.distribution")
-    @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.distribution")
-    def test_completed_notebook_records_duration_metrics(
-        self, sdk_distribution: MagicMock, metrics_distribution: MagicMock
-    ) -> None:
-        completed_at = timezone.now()
-        self.notebook.date_added = completed_at - timedelta(seconds=90)
-
-        with patch("sentry.notebooks.telemetry.timezone.now", return_value=completed_at):
-            record_notebook_completed(self.notebook)
-
-        attributes = {"source_type": "manual", "template": "manual"}
-        sdk_distribution.assert_called_once_with(
-            "investigations.duration",
-            90.0,
-            unit="second",
-            attributes=attributes,
-        )
-        metrics_distribution.assert_called_once_with(
-            "investigations.duration",
-            90.0,
-            unit="second",
-            tags=attributes,
-            sample_rate=1.0,
-        )
-
-    def test_title_accepts_metadata_in_a_json_code_fence(self) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE, title_generation_status="running")
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(
-                        role="assistant",
-                        content=f"```json\n{completion_metadata()}\n```",
-                    ),
-                )
-            ]
-        )
-
-        synchronize_title(self.notebook, run_state)
-
-        self.notebook.refresh_from_db()
-        assert self.notebook.title == "Daily error volume spike"
-        assert self.notebook.summary == "Error volume crossed threshold"
-        assert self.notebook.title_generation_status == "completed"
-
-    @patch("sentry.notebooks.telemetry.metrics.incr")
-    @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")
-    def test_invalid_title_records_failure_metrics(
-        self, metrics_count: MagicMock, metrics_incr: MagicMock
-    ) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE, title_generation_status="running")
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content="not json"),
-                )
-            ]
-        )
-
-        synchronize_title(self.notebook, run_state)
-
-        attributes = {
-            "source_type": "manual",
-            "template": "manual",
-            "reason": "invalid_result",
-        }
-        assert metrics_count.call_args_list == [
-            (("investigations.title_generation.failed", 1), {"attributes": attributes}),
-            (("investigations.failed", 1), {"attributes": attributes}),
-        ]
-        assert metrics_incr.call_args_list == [
-            (
-                ("investigations.title_generation.failed",),
-                {"tags": attributes, "sample_rate": 1.0},
-            ),
-            (("investigations.failed",), {"tags": attributes, "sample_rate": 1.0}),
-        ]
-
-    def test_title_increments_the_notebook_version(self) -> None:
-        self.notebook.update(title=DEFAULT_NOTEBOOK_TITLE, title_generation_status="running")
-        version = self.notebook.version
-        run_state = state(
-            blocks=[
-                MemoryBlock(
-                    id="title",
-                    timestamp="2026-08-03T00:00:00Z",
-                    message=Message(role="assistant", content=completion_metadata()),
-                )
-            ]
-        )
-
-        synchronize_title(self.notebook, run_state)
-        assert self.notebook.version == version + 1
-        self.notebook.refresh_from_db()
-        assert self.notebook.version == version + 1
-
-    def test_title_preview_streams_partial_metadata(self) -> None:
-        assert title_generation_preview('{"title":"Checkout errors above') == (
-            "Checkout errors above"
-        )
-        assert title_generation_preview(
-            '{"title":"Checkout errors above threshold today extra'
-        ) == ("Checkout errors above threshold today")

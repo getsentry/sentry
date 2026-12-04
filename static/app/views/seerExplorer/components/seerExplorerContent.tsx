@@ -19,13 +19,13 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {toast} from '@sentry/scraps/toast';
 
+import {useAutofixCreditCheck} from 'sentry/components/events/autofix/autofixCredits';
 import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {
   AutofixChatProvider,
   useAutofixOutOfCreditsEmbeds,
   type SendMessageOptions,
 } from 'sentry/components/seer/autofixChatContext';
-import {SeerCreditUsageMeter} from 'sentry/components/seer/outOfCredits/seerCreditUsageMeter';
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {OrganizationIntegration} from 'sentry/types/integrations';
@@ -360,10 +360,15 @@ export function SeerExplorerContent({
   // Chat state does not expose attribution. The send endpoint checks replies
   // against the single run's saved feature.
   const isSingleRunReply = featureId === SINGLE_RUN_FEATURE_ID && !pendingRestart;
-  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = useSeerCreditCheck(
-    'agent_chat_message',
-    {enabled: isComposerShown && !isSingleRunReply}
-  );
+  const chatCreditCheck = useSeerCreditCheck('agent_chat_message', {
+    enabled: isComposerShown && !isSingleRunReply && !pendingRestart,
+  });
+  const restartCreditCheck = useAutofixCreditCheck('root_cause', {
+    enabled: isComposerShown && !!pendingRestart,
+  });
+  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = pendingRestart
+    ? restartCreditCheck
+    : chatCreditCheck;
   const isOutOfCredits = !hasEnoughCredits;
   // Each forward remounts the panel, so an answer cached by an earlier panel can
   // be out of date: a billing member may have topped up since. Only this
@@ -984,11 +989,6 @@ export function SeerExplorerContent({
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}
-          toolbarItems={
-            <SeerCreditUsageMeter
-              hasEnoughCredits={hasEnoughCredits && !showSingleRunCreditError}
-            />
-          }
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}

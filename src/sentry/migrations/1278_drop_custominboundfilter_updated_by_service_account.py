@@ -22,7 +22,7 @@ class Migration(CheckedMigration):
     is_post_deployment = False
 
     dependencies = [
-        ("sentry", "1275_remove_custominboundfilter_updated_by_service_account"),
+        ("sentry", "1277_fold_issue_operation_step_into_status"),
     ]
 
     operations = [
