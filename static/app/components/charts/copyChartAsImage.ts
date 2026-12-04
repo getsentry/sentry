@@ -71,7 +71,11 @@ async function renderChartImage(
 
   let chartCanvas: HTMLCanvasElement;
   try {
+    // Large series, such as heat maps, draw in chunks across frames, so wait
+    // until every chunk is drawn
+    const finished = new Promise<void>(resolve => offscreen.on('finished', resolve));
     offscreen.setOption({...chart.getOption(), animation: false});
+    await finished;
     chartCanvas = offscreen.renderToCanvas({backgroundColor, pixelRatio: PIXEL_RATIO});
   } finally {
     offscreen.dispose();

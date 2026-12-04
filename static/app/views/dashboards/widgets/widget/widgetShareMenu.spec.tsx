@@ -6,9 +6,16 @@ import type {ReactEchartsRef} from 'sentry/types/echarts';
 
 import {WidgetShareMenu} from './widgetShareMenu';
 
-// Jest stubs out ECharts, so the offscreen canvas chart is faked too
+// Jest stubs out ECharts, so the offscreen canvas chart is faked too. It
+// finishes drawing as soon as it gets an option.
+let mockFinishedHandler: (() => void) | undefined;
 const mockOffscreenChart = {
-  setOption: jest.fn(),
+  on: jest.fn((event: string, handler: () => void) => {
+    if (event === 'finished') {
+      mockFinishedHandler = handler;
+    }
+  }),
+  setOption: jest.fn(() => mockFinishedHandler?.()),
   renderToCanvas: jest.fn(() => document.createElement('canvas')),
   dispose: jest.fn(),
 };
