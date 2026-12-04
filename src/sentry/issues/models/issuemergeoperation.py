@@ -112,9 +112,10 @@ class BaseIssueOperation(DefaultFieldsModel):
         )
 
     def update_if_waiting_for_snuba(self, **fields: Any) -> bool:
-        """Update the operation only if it is still waiting for Snuba.
+        """Return True if this worker moved the operation out of WAITING_FOR_SNUBA.
 
-        Return True if the row was updated, or False if it is no longer waiting.
+        Another poll can finish while this worker is querying Snuba. Only the worker
+        that updates the row should record completion or queue an unmerge source refresh.
         """
         return (
             type(self)
@@ -194,7 +195,8 @@ class IssueMergeOperation(BaseIssueOperation):
         )
 
     def on_snuba_completion(self) -> bool:
-        return self.update_if_waiting_for_snuba(status=OperationStatus.COMPLETE)
+        # Complete the merge and clear the batch cursor holding the end_merge inputs.
+        return self.update_if_waiting_for_snuba(status=OperationStatus.COMPLETE, batch_cursor={})
 
 
 @cell_silo_model
@@ -221,7 +223,29 @@ class IssueUnmergeOperation(BaseIssueOperation):
         )
 
     def on_snuba_completion(self) -> bool:
-        return self.update_if_waiting_for_snuba(status=OperationStatus.REFRESHING_SOURCE)
+        return self.update_if_waiting_for_snuba(
+            status=OperationStatus.REFRESHING_SOURCE, batch_cursor={}
+        )
+
+
+def release_claim(
+    operation: IssueMergeOperation | IssueUnmergeOperation, token: UUID, status: OperationStatus
+) -> bool:
+    """Return whether the worker still owned this batch and released its claim."""
+    updated = (
+        type(operation)
+        .objects.filter(
+            project_id=operation.project_id,
+            id=operation.id,
+            status=OperationStatus.MOVING,
+            worker_token=token,
+            lease_expires_at__gt=Now(),
+            batch_cursor=operation.batch_cursor,
+            destination_group_id=operation.destination_group_id,
+        )
+        .update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
+    )
+    return updated == 1
 
 
 class UnfinishedIssueOperations(NamedTuple):

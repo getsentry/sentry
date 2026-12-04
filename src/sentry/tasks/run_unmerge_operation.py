@@ -5,7 +5,6 @@ from typing import Any
 from uuid import UUID
 
 from django.db.models import F
-from django.db.models.functions import Now
 from django.utils import timezone
 from taskbroker_client.state import current_task
 
@@ -15,6 +14,7 @@ from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
     OperationStatus,
     StaleOperationBatch,
+    release_claim,
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
@@ -136,7 +136,7 @@ def run_unmerge_operation(
             return
     if paused:
         # Keep the hashes locked and the cursor intact for the next worker.
-        release_unmerge_claim(operation, token, OperationStatus.QUEUED)
+        release_claim(operation, token, OperationStatus.QUEUED)
         return
     with action_context_scope(ActionSource.SYSTEM):
         try:
@@ -144,26 +144,12 @@ def run_unmerge_operation(
         except StaleOperationBatch:
             return
         except (Group.DoesNotExist, UnmergeHashesUnavailable):
-            release_unmerge_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return
     if more:
         run_unmerge_operation.delay(project_id, operation_id, str(token))
         if task:
             mark_spawned(_TASK_KEY, task.id)
-
-
-def release_unmerge_claim(
-    operation: IssueUnmergeOperation, token: UUID, status: OperationStatus
-) -> None:
-    IssueUnmergeOperation.objects.filter(
-        project_id=operation.project_id,
-        id=operation.id,
-        status=OperationStatus.MOVING,
-        worker_token=token,
-        lease_expires_at__gt=Now(),
-        batch_cursor=operation.batch_cursor,
-        destination_group_id=operation.destination_group_id,
-    ).update(status=status, worker_token=None, lease_expires_at=None, date_updated=Now())
 
 
 def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
@@ -221,7 +207,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     caches = get_caches()
     if creating_destination:
         if not events:
-            release_unmerge_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return False
         if not events[0].data:
             logger.warning(
@@ -233,7 +219,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                     "event_id": events[0].event_id,
                 },
             )
-            release_unmerge_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return False
         fields = get_group_creation_attributes(caches, source, events)
         # The first batch will count this event after the destination commits.

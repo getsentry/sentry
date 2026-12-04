@@ -1,0 +1,154 @@
+from datetime import timedelta
+from functools import partial
+from uuid import UUID
+
+from django.utils import timezone
+
+from sentry import eventstream
+from sentry.db.models.fields.bounded import I32_MAX
+from sentry.issues.derived.processing import invalidate_group_derived_data
+from sentry.issues.merge_tracking import get_merge_samples
+from sentry.issues.models.issuemergeoperation import (
+    IssueMergeOperation,
+    OperationStatus,
+    StaleOperationBatch,
+    release_claim,
+)
+from sentry.killswitches import killswitch_matches_context
+from sentry.models.group import Group
+from sentry.models.grouphash import GroupHash
+from sentry.models.groupredirect import GroupRedirect
+from sentry.silo.base import SiloMode
+from sentry.tasks.base import instrumented_task, track_group_async_operation
+from sentry.tasks.merge import delete_logger, next_merge_object_batch
+from sentry.tasks.post_process import fetch_buffered_group_stats
+from sentry.taskworker.namespaces import issues_merge_tasks
+from sentry.utils import metrics
+
+LEASE = timedelta(minutes=10)
+
+
+@instrumented_task(
+    name="sentry.tasks.run_merge_operation",
+    namespace=issues_merge_tasks,
+    processing_deadline_duration=300,
+    silo_mode=SiloMode.CELL,
+)
+@track_group_async_operation
+def run_merge_operation(
+    project_id: int, operation_id: int, worker_token: str | None = None
+) -> bool:
+    """Return False when this task marks the merge as needing attention."""
+    operation = IssueMergeOperation.objects.get_or_none(
+        project_id=project_id,
+        id=operation_id,
+        status__in=(OperationStatus.QUEUED, OperationStatus.MOVING),
+        # The legacy worker's tracking rows don't carry the input to end_merge.
+        batch_cursor__has_key="eventstream_state",
+    )
+    if operation is None:
+        return True
+    paused = killswitch_matches_context("merge.killswitch-projects", {"project_id": project_id})
+    if worker_token is None:
+        if paused:
+            return True
+        token = operation.claim(lease_duration=LEASE)
+        if token is None:
+            return True
+        operation.refresh_from_db()
+        if operation.status != OperationStatus.MOVING:
+            return True
+    else:
+        token = UUID(worker_token)
+        if not operation.renew_move_lease(token, LEASE):
+            return True
+    if paused:
+        release_claim(operation, token, OperationStatus.QUEUED)
+        return True
+    try:
+        if operation.batch_cursor.get("source_index") == len(operation.source_group_ids):
+            return send_end_merge(operation, token)
+        apply_merge_batch(operation, token)
+    except StaleOperationBatch:
+        return True
+    except Group.DoesNotExist:
+        marked_failed = release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+        return not marked_failed
+    run_merge_operation.delay(project_id, operation_id, str(token))
+    return True
+
+
+def send_end_merge(operation: IssueMergeOperation, token: UUID) -> bool:
+    state = operation.batch_cursor["eventstream_state"]
+    invalidate_group_derived_data(operation.destination_group_id)
+    # Save the cutoff before sending so the poller can check the same move even if
+    # the worker dies before it learns whether the send succeeded.
+    with operation.apply_batch(
+        worker_token=token, next_cursor={"eventstream_state": state}, lease_duration=LEASE
+    ) as locked:
+        cutoff = timezone.now()
+        locked.update(
+            status=OperationStatus.WAITING_FOR_SNUBA,
+            historical_cutoff=cutoff,
+            worker_token=None,
+            lease_expires_at=None,
+        )
+    if eventstream.backend.end_merge(state, cutoff=cutoff) is None:
+        # This backend does not issue a historical move.
+        marked_failed = operation.update_if_waiting_for_snuba(
+            status=OperationStatus.NEEDS_ATTENTION
+        )
+        return not marked_failed
+    return True
+
+
+def apply_merge_batch(operation: IssueMergeOperation, token: UUID) -> None:
+    cursor = operation.batch_cursor
+    state = cursor["eventstream_state"]
+    advance = partial(operation.apply_batch, worker_token=token, lease_duration=LEASE)
+    project_id = operation.project_id
+    if not operation.sample_event_ids_by_source:
+        samples = get_merge_samples(project_id, operation.source_group_ids)
+        if len(samples) != len(operation.source_group_ids):
+            raise Group.DoesNotExist("A merge source disappeared before sampling")
+        with advance(next_cursor={**cursor, "source_index": 0}) as locked:
+            locked.update(sample_event_ids_by_source=samples)
+        metrics.incr("merge.started")
+        return
+
+    index = cursor["source_index"]
+    groups = Group.objects.filter(project_id=project_id).select_related("project")
+    source = groups.get(id=operation.source_group_ids[index])
+    destination = groups.get(id=operation.destination_group_id)
+    batch = next_merge_object_batch(source, destination)
+    if batch:
+        with advance(next_cursor={**cursor, **batch.position}):
+            batch.move(destination, state.get("transaction_id"))
+        return
+
+    next_cursor = {"eventstream_state": state, "source_index": index + 1}
+    with advance(next_cursor=next_cursor):
+        # Reload both issues under lock so overlapping contributions use the survivor's
+        # latest counts and dates. Deleting the source commits with the cursor advance.
+        locked_groups = groups.select_for_update(of=("self",))
+        source = locked_groups.get(id=source.id)
+        destination = locked_groups.get(id=destination.id)
+        # Ingestion can attach a fingerprint between the last batch scan and this lock.
+        GroupHash.objects.filter(project_id=project_id, group=source).update(group=destination)
+        fetch_buffered_group_stats(source)
+        destination.update(
+            first_seen=min(destination.first_seen, source.first_seen),
+            last_seen=max(destination.last_seen, source.last_seen),
+            times_seen=min(I32_MAX, destination.times_seen + source.times_seen_with_pending),
+            num_comments=min(I32_MAX, (destination.num_comments or 0) + (source.num_comments or 0)),
+        )
+        GroupRedirect.create_for_group(source, destination)
+        source.delete()
+    delete_logger.info(
+        "object.delete.executed",
+        extra={
+            "object_id": operation.source_group_ids[index],
+            "transaction_id": state.get("transaction_id"),
+            "model": Group.__name__,
+        },
+    )
