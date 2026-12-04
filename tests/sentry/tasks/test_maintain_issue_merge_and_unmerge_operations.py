@@ -1,13 +1,21 @@
+from datetime import timedelta
 from unittest.mock import call, patch
+from uuid import uuid4
+
+from django.utils import timezone
 
 from sentry.issues.models.issuemergeoperation import (
     IssueMergeOperation,
     OperationStatus,
 )
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
+    MAX_RECOVERY_ATTEMPTS,
     maintain_issue_merge_and_unmerge_operations,
     poll_issue_merge_operation,
 )
+from sentry.tasks.refresh_unmerge_source import refresh_unmerge_source_group_records
+from sentry.tasks.run_merge_operation import run_merge_operation
+from sentry.tasks.run_unmerge_operation import run_unmerge_operation
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.types.cell import get_local_cell
@@ -151,3 +159,166 @@ class MaintainIssueMergeAndUnmergeOperationsTest(TestCase):
         ):
             maintain_issue_merge_and_unmerge_operations()
         dispatch.assert_not_called()
+
+    def test_recover_missed_dispatch_and_expired_lease(self) -> None:
+        overdue = before_now(minutes=20)
+        merge = self.create_issue_merge_operation([1], 2, batch_cursor={"eventstream_state": {}})
+        unmerge = self.create_issue_unmerge_operation(3, ["a" * 32], destination_group_id=4)
+        merge.update(date_updated=overdue)
+        old_token = uuid4()
+        unmerge.update(
+            status=OperationStatus.MOVING,
+            worker_token=old_token,
+            lease_expires_at=overdue,
+            date_updated=overdue,
+        )
+        with (
+            self.options({"issues.merge-recovery.batch-size": 5}),
+            patch.object(run_merge_operation, "delay") as run_merge,
+            patch.object(run_unmerge_operation, "delay") as run_unmerge,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+            maintain_issue_merge_and_unmerge_operations()
+        run_merge.assert_called_once_with(merge.project_id, merge.id)
+        run_unmerge.assert_called_once_with(unmerge.project_id, unmerge.id)
+        merge.refresh_from_db()
+        unmerge.refresh_from_db()
+        assert merge.retries_without_progress == unmerge.retries_without_progress == 1
+        assert unmerge.destination_group_id == 4
+        lease = timedelta(minutes=10)
+        new_token = unmerge.claim(lease_duration=lease)
+        assert new_token is not None
+        assert not unmerge.renew_move_lease(old_token, lease)
+        with unmerge.apply_batch(
+            worker_token=new_token, next_cursor={"position": None}, lease_duration=lease
+        ):
+            pass
+        unmerge.refresh_from_db()
+        assert unmerge.retries_without_progress == 0
+
+    def test_recovery_skips_tracking_only_active_and_historical_work(self) -> None:
+        overdue = before_now(minutes=20)
+        merge = self.create_issue_merge_operation([1], 2)
+        legacy_unmerge = self.create_issue_unmerge_operation(3, ["a" * 32])
+        legacy_in_flight = self.create_issue_unmerge_operation(
+            4,
+            ["b" * 32],
+            status=OperationStatus.MOVING,
+            destination_group_id=5,
+            batch_cursor={"timestamp": "2020-01-01", "event_id": "e" * 32},
+        )
+        live = self.create_issue_merge_operation(
+            [6],
+            7,
+            status=OperationStatus.MOVING,
+            worker_token=uuid4(),
+            lease_expires_at=timezone.now() + timedelta(minutes=5),
+            batch_cursor={"eventstream_state": {}},
+        )
+        waiting = self.create_merge_for_polling()
+        waiting.update(batch_cursor={"eventstream_state": {}})
+        repair = self.create_issue_unmerge_operation(
+            8,
+            ["d" * 32],
+            status=OperationStatus.NEEDS_ATTENTION,
+            batch_cursor={"position": None},
+        )
+        for operation in (merge, legacy_unmerge, legacy_in_flight, live, waiting, repair):
+            operation.update(date_updated=overdue)
+        with (
+            self.options(
+                {
+                    "issues.merge-recovery.batch-size": 10,
+                    "issues.merge-completion.poll-batch-size": 5,
+                }
+            ),
+            patch.object(run_merge_operation, "delay") as run_merge,
+            patch.object(run_unmerge_operation, "delay") as run_unmerge,
+            patch.object(poll_issue_merge_operation, "delay") as poll,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+        run_merge.assert_not_called()
+        run_unmerge.assert_not_called()
+        poll.assert_called_once_with("merge", waiting.id, waiting.project_id)
+        for operation in (merge, legacy_unmerge, legacy_in_flight, live, waiting, repair):
+            operation.refresh_from_db()
+            assert operation.retries_without_progress == 0
+
+    def test_paused_project_does_not_consume_retries_or_starve_another_project(self) -> None:
+        eligible = self.create_issue_unmerge_operation(1, [], batch_cursor={"position": None})
+        paused = self.create_issue_unmerge_operation(
+            2, [], project=self.create_project(), batch_cursor={"position": None}
+        )
+        for operation in (eligible, paused):
+            operation.update(date_updated=before_now(minutes=20))
+        with (
+            self.options({"issues.merge-recovery.batch-size": 1}),
+            patch.object(run_unmerge_operation, "delay") as run,
+        ):
+            with self.options({"unmerge.killswitch-projects": [{"project_id": paused.project_id}]}):
+                maintain_issue_merge_and_unmerge_operations()
+                run.assert_not_called()
+                maintain_issue_merge_and_unmerge_operations()
+                run.assert_called_once_with(eligible.project_id, eligible.id)
+                paused.refresh_from_db()
+                assert paused.retries_without_progress == 0
+            maintain_issue_merge_and_unmerge_operations()
+            assert run.call_args == call(paused.project_id, paused.id)
+
+    def test_stalled_refresh_has_one_retry_budget_even_when_polling_is_on(self) -> None:
+        refresh = self.create_issue_unmerge_operation(
+            5,
+            [],
+            status=OperationStatus.REFRESHING_SOURCE,
+            historical_cutoff=before_now(),
+        )
+        refresh.update(date_updated=before_now(minutes=20))
+        with (
+            self.options(
+                {
+                    "issues.merge-recovery.batch-size": 2,
+                    "issues.merge-completion.poll-batch-size": 2,
+                }
+            ),
+            patch.object(refresh_unmerge_source_group_records, "delay") as dispatch,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+            maintain_issue_merge_and_unmerge_operations()
+        dispatch.assert_called_once_with(refresh.project_id, refresh.id)
+        refresh.refresh_from_db()
+        assert refresh.retries_without_progress == 1
+        assert refresh.status == OperationStatus.REFRESHING_SOURCE
+
+    def test_live_worker_renewing_during_recovery_keeps_its_last_attempt(self) -> None:
+        operation = self.create_issue_merge_operation(
+            [1],
+            2,
+            batch_cursor={"eventstream_state": {}},
+            status=OperationStatus.MOVING,
+        )
+        token = uuid4()
+        overdue = before_now(minutes=20)
+        operation.update(
+            worker_token=token,
+            lease_expires_at=overdue,
+            date_updated=overdue,
+            retries_without_progress=MAX_RECOVERY_ATTEMPTS,
+        )
+
+        def renew_before_recovery(*args: object) -> bool:
+            assert operation.renew_move_lease(token, timedelta(minutes=10))
+            return False
+
+        with (
+            self.options({"issues.merge-recovery.batch-size": 1}),
+            patch(
+                "sentry.tasks.maintain_issue_merge_and_unmerge_operations.killswitch_matches_context",
+                side_effect=renew_before_recovery,
+            ),
+            patch("sentry.tasks.maintain_issue_merge_and_unmerge_operations.logger.error") as alert,
+        ):
+            maintain_issue_merge_and_unmerge_operations()
+        alert.assert_not_called()
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.MOVING
+        assert operation.worker_token == token
