@@ -638,18 +638,19 @@ describe('replacing tokens with text', () => {
   );
 
   it.each([
-    'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
-    'browser.name:firefox ((custom_tag_name:123)) browser.name:chrome',
+    ['browser.name:firefox (custom_tag_name:123) browser.name:chrome', -1],
+    ['browser.name:firefox ((custom_tag_name:123)) browser.name:chrome', -1],
+    ['browser.name:firefox ((custom_tag_name:123)) browser.name:chrome', 0],
   ])(
-    'removes the matching parens when deleting a selection that ends with parens from %s',
-    initialQuery => {
+    'removes the matching parens when deleting a selection from %s through closing paren %i',
+    (initialQuery, parenIndex) => {
       const {parsedQuery, result, token} = setup(initialQuery);
-      const lastParen = getParens(parsedQuery, Token.R_PAREN).at(-1)!;
+      const closingParen = getParens(parsedQuery, Token.R_PAREN).at(parenIndex)!;
 
       act(() =>
         result.current.dispatch({
           type: 'REPLACE_TOKENS_WITH_TEXT_ON_DELETE',
-          tokens: [token, lastParen],
+          tokens: [token, closingParen],
           text: '',
         })
       );
