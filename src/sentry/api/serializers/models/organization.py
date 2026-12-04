@@ -845,6 +845,10 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
     defaultCodingAgentIntegrationId: Annotated[
         str | None, ApiDescription("Integration ID of the default coding agent, or null")
     ]
+    seerInvestigationSlackChannelId: Annotated[
+        str | None,
+        ApiDescription("ID of the Slack channel Seer announces investigations in, or null"),
+    ]
     defaultAutomatedRunStoppingPoint: Annotated[
         str, ApiDescription("Step where automated Autofix runs on new projects stop by default")
     ]
@@ -1034,6 +1038,9 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 ),
                 "defaultCodingAgentIntegrationId": (
                     str(coding_agent_integration_id) if coding_agent_integration_id else None
+                ),
+                "seerInvestigationSlackChannelId": obj.get_option(
+                    "sentry:first_class_slack_seer_channel"
                 ),
                 "defaultAutomatedRunStoppingPoint": self._get_default_automated_run_stopping_point(
                     obj

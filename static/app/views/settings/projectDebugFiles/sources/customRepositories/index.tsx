@@ -18,7 +18,7 @@ import {CustomRepoType} from 'sentry/types/debugFiles';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 
 import {Repository} from './repository';
 import type {RepositoryConfig} from './updateCustomRepositoriesMutation';

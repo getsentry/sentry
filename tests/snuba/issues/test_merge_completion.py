@@ -6,7 +6,7 @@ import pytest
 from snuba_sdk import Column, Condition, Function, Op
 
 from sentry.issues.merge_completion import complete_if_events_moved
-from sentry.issues.models.issuemergeoperation import OperationStatus, OperationStep
+from sentry.issues.models.issuemergeoperation import OperationStatus
 from sentry.models.grouphash import GroupHash
 from sentry.tasks.maintain_issue_merge_and_unmerge_operations import (
     maintain_issue_merge_and_unmerge_operations,
@@ -33,16 +33,14 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                     "event_day": moved.datetime.date().isoformat(),
                 }
             },
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(hours=26),
         )
         unmerge = self.create_issue_unmerge_operation(
             source.id,
             [moved_hash.hash],
             destination_group_id=moved.group_id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(),
         )
         with (
@@ -51,7 +49,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         ):
             poll_issue_merge_operation("merge", merge.id, merge.project_id)
         merge.refresh_from_db()
-        assert merge.status == OperationStatus.RUNNING
+        assert merge.status == OperationStatus.WAITING_FOR_SNUBA
 
         with self.options({"issues.merge-completion.poll-batch-size": 1}), self.tasks():
             maintain_issue_merge_and_unmerge_operations()
@@ -81,8 +79,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation = self.create_issue_merge_operation(
             [first_source.id, second_source.id, late_event.group_id],
             first.group_id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(),
             sample_event_ids_by_source={
                 str(first_source.id): {
@@ -131,8 +128,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation = self.create_issue_merge_operation(
             [first.id, second.id],
             self.create_group().id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(),
             sample_event_ids_by_source={str(first.id): None, str(second.id): None},
         )
@@ -150,8 +146,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             operation = self.create_issue_merge_operation(
                 [empty.id, unsampled.id],
                 destination.id,
-                status=OperationStatus.RUNNING,
-                step=OperationStep.WAIT_FOR_SNUBA,
+                status=OperationStatus.WAITING_FOR_SNUBA,
                 historical_cutoff=before_now(),
                 sample_event_ids_by_source=samples,
             )
@@ -170,8 +165,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation = self.create_issue_merge_operation(
             [sample.group_id],
             destination.id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=cutoff,
             sample_event_ids_by_source={
                 str(sample.group_id): {
@@ -183,7 +177,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         with freeze_time(cutoff + timedelta(hours=25, seconds=-1)):
             poll_issue_merge_operation("merge", operation.id, operation.project_id)
         operation.refresh_from_db()
-        assert operation.status == OperationStatus.RUNNING
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         with freeze_time(cutoff + timedelta(hours=25)):
             poll_issue_merge_operation("merge", operation.id, operation.project_id)
         operation.refresh_from_db()
@@ -202,8 +196,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation = self.create_issue_merge_operation(
             [source.id],
             moved.group_id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(),
             sample_event_ids_by_source={
                 str(source.id): {
@@ -232,8 +225,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             remaining.group_id,
             [moved_hash.hash, remaining_hash.hash],
             destination_group_id=moved.group_id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=cutoff,
         )
         with patch("sentry.issues.merge_completion.raw_snql_query") as query:
@@ -243,7 +235,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         remaining_hash.update(group_id=moved.group_id)
         assert not complete_if_events_moved(operation)
         operation.refresh_from_db()
-        assert operation.status == OperationStatus.RUNNING
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         with freeze_time(cutoff + timedelta(hours=25)):
             poll_issue_merge_operation("unmerge", operation.id, operation.project_id)
         operation.refresh_from_db()
@@ -268,8 +260,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
             source_event.group_id,
             [selected_hash.hash],
             destination_group_id=moved.group_id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(hours=1),
         )
         assert complete_if_events_moved(operation)
@@ -281,8 +272,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         operation = self.create_issue_merge_operation(
             [source.id],
             self.create_group().id,
-            status=OperationStatus.RUNNING,
-            step=OperationStep.WAIT_FOR_SNUBA,
+            status=OperationStatus.WAITING_FOR_SNUBA,
             historical_cutoff=before_now(),
             sample_event_ids_by_source={
                 str(source.id): {
@@ -297,6 +287,5 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         ):
             complete_if_events_moved(operation)
         operation.refresh_from_db()
-        assert operation.status == OperationStatus.RUNNING
-        assert operation.step == OperationStep.WAIT_FOR_SNUBA
+        assert operation.status == OperationStatus.WAITING_FOR_SNUBA
         assert operation.retries_without_progress == 0
