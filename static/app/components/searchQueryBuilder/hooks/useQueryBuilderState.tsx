@@ -689,13 +689,20 @@ function getQueryAroundTokens(
 
   const start = firstToken.location.start.offset;
   const end = lastToken.location.end.offset;
-  const partners =
-    getParenBalance(tokens) === getParenBalance(parseQuery(text) ?? [])
-      ? []
-      : getOutOfRangeParenPartners(parseQuery(query) ?? [], start, end);
+  const parsedQuery = parseQuery(query) ?? [];
+  const replacedTokens = parsedQuery.filter(token => isTokenInRange(token, start, end));
+  const imbalance =
+    getParenBalance(parseQuery(text) ?? []) - getParenBalance(replacedTokens);
+  const partners = getOutOfRangeParenPartners(parsedQuery, start, end);
+  const openingPartners = partners.filter(token => token.type === Token.L_PAREN);
+  const closingPartners = partners.filter(token => token.type === Token.R_PAREN);
+  const unmatchedPartners =
+    imbalance > 0
+      ? openingPartners.slice(0, imbalance)
+      : closingPartners.slice(closingPartners.length + imbalance);
 
-  let before = sliceQueryWithout(query, 0, start, partners);
-  let after = sliceQueryWithout(query, end, query.length, partners);
+  let before = sliceQueryWithout(query, 0, start, unmatchedPartners);
+  let after = sliceQueryWithout(query, end, query.length, unmatchedPartners);
   if (text === '') {
     while (before.trimEnd().endsWith('(') && after.trimStart().startsWith(')')) {
       before = before.trimEnd().slice(0, -1);

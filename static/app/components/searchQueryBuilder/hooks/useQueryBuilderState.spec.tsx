@@ -696,6 +696,26 @@ describe('replacing tokens with text', () => {
     }
   );
 
+  it.each([
+    [Token.R_PAREN, ')', 'browser.name:firefox (custom_tag_name:123 )'],
+    [Token.L_PAREN, '(', 'browser.name:firefox ( custom_tag_name:123)'],
+  ] as const)(
+    'removes only the matching parens left unmatched when pasting one %s over two',
+    (parenType, text, expectedQuery) => {
+      const {parsedQuery, result} = setup('browser.name:firefox ((custom_tag_name:123))');
+
+      act(() =>
+        result.current.dispatch({
+          type: 'REPLACE_TOKENS_WITH_TEXT_ON_PASTE',
+          tokens: getParens(parsedQuery, parenType),
+          text,
+        })
+      );
+
+      expect(result.current.state.query).toBe(expectedQuery);
+    }
+  );
+
   it('merges two groups when deleting the parens and operator between them', () => {
     const {parsedQuery, result} = setup(
       '(browser.name:firefox OR browser.name:chrome) AND (custom_tag_name:123 OR custom_tag_name:456)'
