@@ -239,43 +239,37 @@ export function StacktraceLinkModal({
           <List symbol="colored-numeric" gap="xl">
             <ListItem>
               <Stack gap="md">
-                <Flex minHeight="24px" align="center">
-                  <Text as="div">
-                    {hasOneSourceCodeIntegration ? (
-                      <ExternalLink href={sourceUrl}>
-                        <Flex as="span" align="center" gap="xs">
-                          {t(
-                            'Open %s on %s',
-                            sourceCodeIntegration!.name,
-                            providerDisplayName
-                          )}
-                          <IconOpen size="xs" />
-                        </Flex>
-                      </ExternalLink>
-                    ) : (
-                      t('Open your source code provider')
-                    )}
-                  </Text>
-                </Flex>
+                <Text as="div">
+                  {hasOneSourceCodeIntegration ? (
+                    <ExternalLink href={sourceUrl}>
+                      <Flex as="span" align="center" gap="xs">
+                        {t(
+                          'Open %s on %s',
+                          sourceCodeIntegration!.name,
+                          providerDisplayName
+                        )}
+                        <IconOpen size="xs" />
+                      </Flex>
+                    </ExternalLink>
+                  ) : (
+                    t('Open your source code provider')
+                  )}
+                </Text>
               </Stack>
             </ListItem>
             <ListItem>
               <Stack gap="md">
-                <Flex minHeight="24px" align="center">
-                  <Text as="div">{t('Find the repository containing this file')}</Text>
-                </Flex>
+                <Text as="div">{t('Find the repository containing this file')}</Text>
                 <TextCopyInput aria-label={t('File path')}>{filename}</TextCopyInput>
               </Stack>
             </ListItem>
             <ListItem>
               <Stack gap="md">
-                <Flex minHeight="24px" align="center">
-                  <Text as="div">
-                    {suggestions.length
-                      ? t('Copy a suggested URL or paste the file URL')
-                      : t('Paste the file URL')}
-                  </Text>
-                </Flex>
+                <Text as="div">
+                  {suggestions.length
+                    ? t('Copy a suggested URL or paste the file URL')
+                    : t('Paste the file URL')}
+                </Text>
                 {suggestions.length ? (
                   <Stack gap="sm">
                     {suggestions.map(suggestion => (
