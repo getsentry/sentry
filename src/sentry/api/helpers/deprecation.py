@@ -107,9 +107,9 @@ def _add_deprecation_headers(
         response[SUGGESTED_API_HEADER] = suggested_api
 
 
-def _deprecations_disabled() -> bool:
+def has_api_deprecations() -> bool:
     # self hosted gets no deprecation headers or brownouts, except while testing them in development
-    return is_self_hosted() and not settings.ENVIRONMENT == "development"
+    return not is_self_hosted() or settings.ENVIRONMENT == "development"
 
 
 def add_deprecated_fields_header(
@@ -119,10 +119,10 @@ def add_deprecated_fields_header(
     `view_cls` the endpoint class that handled the request
     `request` the request
     `response` the response, which gets the header
-    The header looks like "role;date=2027-03-01, teams", without the date when no brownout is
+    The header looks like 'role;date="2027-03-01", teams', without the date when no brownout is
     scheduled
     """
-    if _deprecations_disabled() or not 200 <= response.status_code < 300:
+    if not has_api_deprecations() or not 200 <= response.status_code < 300:
         return
     fields = deprecated_response_fields(view_cls, request.method)
     if not fields:
@@ -130,7 +130,8 @@ def add_deprecated_fields_header(
     entries = []
     for name in sorted(fields):
         date = fields[name].date
-        entries.append(name if date is None else f"{name};date={date.isoformat()}")
+        # quoted, since a structured header (RFC 8941) value can't start with a digit
+        entries.append(name if date is None else f'{name};date="{date.isoformat()}"')
     response[DEPRECATED_FIELDS_HEADER] = ", ".join(entries)
 
 
@@ -270,7 +271,7 @@ def deprecated(
         def endpoint_method(
             self: SelfT, request: Request, *args: P.args, **kwargs: P.kwargs
         ) -> HttpResponseBase:
-            if _deprecations_disabled():
+            if not has_api_deprecations():
                 return func(self, request, *args, **kwargs)
 
             url_name = request.resolver_match.url_name if request.resolver_match else "unknown"

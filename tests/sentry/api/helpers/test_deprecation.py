@@ -524,8 +524,19 @@ class TestDeprecatedFieldsHeader(APITestCase):
         resp = deprecated_fields_endpoint(self.make_request(method="GET"))
 
         assert resp.status_code == HTTP_200_OK
-        assert resp[DEPRECATED_FIELDS_HEADER] == "role;date=2027-03-01, teams"
+        assert resp[DEPRECATED_FIELDS_HEADER] == 'role;date="2027-03-01", teams'
         assert resp.data == {"orgRole": "member", "role": "member"}
+
+    @mock.patch(
+        "sentry.api.helpers.deprecation.deprecated_response_fields",
+        side_effect=RuntimeError("lookup failed"),
+    )
+    def test_a_failing_lookup_still_returns_the_response(self, mock_lookup: mock.MagicMock) -> None:
+        resp = deprecated_fields_endpoint(self.make_request(method="GET"))
+
+        assert resp.status_code == HTTP_200_OK
+        assert resp.data == {"orgRole": "member", "role": "member"}
+        assert DEPRECATED_FIELDS_HEADER not in resp
 
     def test_an_error_response_has_no_header(self) -> None:
         resp = deprecated_fields_endpoint(self.make_request(method="GET", GET={"fail": "1"}))
@@ -549,4 +560,4 @@ class TestDeprecatedFieldsHeader(APITestCase):
         with self.settings(SENTRY_SELF_HOSTED=True, ENVIRONMENT="development"):
             resp = deprecated_fields_endpoint(self.make_request(method="GET"))
 
-        assert resp[DEPRECATED_FIELDS_HEADER] == "role;date=2027-03-01, teams"
+        assert resp[DEPRECATED_FIELDS_HEADER] == 'role;date="2027-03-01", teams'
