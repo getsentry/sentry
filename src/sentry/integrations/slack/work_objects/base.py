@@ -30,6 +30,7 @@ from sentry.identity.services.identity import identity_service
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.models.organization import Organization, OrganizationStatus
+from sentry.notebooks.models import Notebook
 from sentry.users.services.user.service import user_service
 
 WORK_OBJECTS_FEATURE = "organizations:investigations-first-class-slack"
@@ -40,11 +41,11 @@ MAX_USERS = 3
 EntityFields = ContentItemEntityFields | FileEntityFields | IncidentEntityFields | TaskEntityFields
 
 
-class SlackWorkObjectLink(StrEnum):
+class SlackWorkObjectLinkType(StrEnum):
     INVESTIGATION = "investigation"
 
 
-class LabeledCustomField(EntityCustomField):
+class LabelledCustomField(EntityCustomField):
     """
     slack_sdk leaves empty strings out of `to_dict()`, but Slack drops custom fields without a
     label, so this always sends one.
@@ -65,33 +66,26 @@ def _org_link_regexes(path: str) -> list[re.Pattern[str]]:
 
 # The path after the org for each link type, with an `id` group.
 _LINK_REGEXES = {
-    SlackWorkObjectLink.INVESTIGATION: _org_link_regexes(r"seer/investigations/(?P<id>\d+)"),
+    SlackWorkObjectLinkType.INVESTIGATION: _org_link_regexes(r"seer/investigations/(?P<id>\d+)"),
 }
 
 
-class WorkObjectLinkMatch(TypedDict):
-    link_type: SlackWorkObjectLink
-    organization_slug: str
+class SlackWorkObject(TypedDict):
+    """A Work Object whose organization and object have been checked against the integration."""
+
+    link_type: SlackWorkObjectLinkType
+    organization: Organization
     object_id: str
 
 
-def match_work_object_link(*, url: str) -> WorkObjectLinkMatch | None:
-    """The link type, org slug and object id of a Work Object link, or None for other links."""
-    for link_type, regexes in _LINK_REGEXES.items():
-        for regex in regexes:
-            if match := regex.match(url):
-                return WorkObjectLinkMatch(
-                    link_type=link_type, organization_slug=match["org_slug"], object_id=match["id"]
-                )
-    return None
-
-
-def resolve_organization(
-    *, integration: Integration | RpcIntegration, organization_slug: str
+def _validate_organization(
+    *,
+    integration: Integration | RpcIntegration,
+    organization_slug: str | None = None,
+    organization_id: int | None = None,
 ) -> Organization | None:
-    organization = Organization.objects.get_or_none(
-        slug=organization_slug, status=OrganizationStatus.ACTIVE
-    )
+    lookup = {"slug": organization_slug} if organization_id is None else {"id": organization_id}
+    organization = Organization.objects.get_or_none(**lookup, status=OrganizationStatus.ACTIVE)
     if organization is None or not features.has(WORK_OBJECTS_FEATURE, organization):
         return None
     if not integration_service.get_organization_integrations(
@@ -101,8 +95,71 @@ def resolve_organization(
     return organization
 
 
+def _validate_work_object(
+    *,
+    link_type: SlackWorkObjectLinkType,
+    object_id: str,
+    organization: Organization | None,
+) -> SlackWorkObject | None:
+    if organization is None:
+        return None
+
+    if not object_id.isdigit():
+        return None
+
+    belongs_to_organization = False
+    match link_type:
+        case SlackWorkObjectLinkType.INVESTIGATION:
+            belongs_to_organization = Notebook.objects.filter(
+                id=int(object_id), organization_id=organization.id
+            ).exists()
+
+    if not belongs_to_organization:
+        return None
+
+    return SlackWorkObject(link_type=link_type, organization=organization, object_id=object_id)
+
+
+def get_work_object_from_url(
+    *, url: str, integration: Integration | RpcIntegration
+) -> SlackWorkObject | None:
+    for link_type, regexes in _LINK_REGEXES.items():
+        for regex in regexes:
+            if match := regex.match(url):
+                return _validate_work_object(
+                    link_type=link_type,
+                    object_id=match["id"],
+                    organization=_validate_organization(
+                        integration=integration, organization_slug=match["org_slug"]
+                    ),
+                )
+    return None
+
+
+def get_work_object_from_external_ref(
+    *, external_ref: Any, integration: Integration | RpcIntegration
+) -> SlackWorkObject | None:
+    if not isinstance(external_ref, dict):
+        return None
+    organization_id, _, object_id = str(external_ref.get("id", "")).partition(":")
+    try:
+        link_type = SlackWorkObjectLinkType(str(external_ref.get("type")))
+    except ValueError:
+        return None
+    if not organization_id.isdigit() or not object_id:
+        return None
+    return _validate_work_object(
+        link_type=link_type,
+        object_id=object_id,
+        organization=_validate_organization(
+            integration=integration,
+            organization_id=int(organization_id),
+        ),
+    )
+
+
 def create_external_ref(
-    *, organization_id: int, link_type: SlackWorkObjectLink, object_id: str
+    *, organization_id: int, link_type: SlackWorkObjectLinkType, object_id: str
 ) -> ExternalRef:
     """
     Stable reference for Slack's Work Objects, since the "id" needs to be globally unique, and we
@@ -112,13 +169,13 @@ def create_external_ref(
 
 
 def slack_users(
-    *, integration: Integration | RpcIntegration, user_ids: Sequence[int]
+    *, integration: Integration | RpcIntegration, user_ids: Sequence[int], limit: int = MAX_USERS
 ) -> list[EntityArrayItemField]:
     """
-    The first MAX_USERS users as their linked Slack user or their name, then "+N more".
+    The first `limit` users as their linked Slack user or their name, then "+N more".
     """
     total = len(user_ids)
-    user_ids = user_ids[:MAX_USERS]
+    user_ids = user_ids[:limit]
     names = {user.id: user.name for user in user_service.get_many_by_id(ids=list(user_ids))}
     users: list[EntityUserIDField | EntityUserField] = []
     for user_id in user_ids:
@@ -140,11 +197,15 @@ def slack_users(
     return [EntityArrayItemField(type=USER_TYPE, user=user) for user in users]
 
 
-def text_field(*, key: str, label: str, value: str | None) -> EntityCustomField | None:
+def text_field(
+    *, key: str, label: str, value: str | None, long: bool = True, tag_color: str | None = None
+) -> EntityCustomField | None:
     # Plain strings, not markdown: generated text must not be able to mention people or channels.
     if not value:
         return None
-    return LabeledCustomField(key=key, label=label, type="string", long=True, value=value)
+    return LabelledCustomField(
+        key=key, label=label, type="string", long=long or None, tag_color=tag_color, value=value
+    )
 
 
 def users_field(
@@ -152,7 +213,7 @@ def users_field(
 ) -> EntityCustomField | None:
     if not users:
         return None
-    return LabeledCustomField(
+    return LabelledCustomField(
         key=key, label=label, type="array", item_type=USER_TYPE, value=list(users)
     )
 
@@ -161,7 +222,7 @@ def image_field(*, key: str, label: str, image_url: str | None) -> EntityCustomF
     # Slack fetches the image itself, so the URL must be publicly reachable.
     if not image_url:
         return None
-    return LabeledCustomField(
+    return LabelledCustomField(
         key=key, label=label, type="slack#/types/image", image_url=image_url, alt_text=label
     )
 
@@ -170,7 +231,7 @@ def build_entity(
     *,
     organization: Organization,
     object_id: str,
-    link_type: SlackWorkObjectLink,
+    link_type: SlackWorkObjectLinkType,
     entity_type: str,
     display_type: str,
     url: str,
@@ -183,7 +244,8 @@ def build_entity(
 ) -> EntityMetadata:
     """
     A Work Object entity, sent as `metadata=EventAndEntityMetadata(entities=[...])` to
-    `chat.unfurl` or `chat.postMessage`. Only unfurls have an `app_unfurl_url`.
+    `chat.unfurl` or `chat.postMessage`, or as the flexpane's `metadata` to
+    `entity.presentDetails`.
     """
     present_custom_fields = [field for field in custom_fields if field is not None]
     present = {*fields.to_dict(), *(field.key for field in present_custom_fields)}

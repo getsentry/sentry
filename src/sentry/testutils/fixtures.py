@@ -118,6 +118,7 @@ if TYPE_CHECKING:
         InvestigationOrchestrationCommand,
         InvestigationOrchestrationEvent,
         InvestigationOrchestrationRun,
+        WorkflowNodeRun,
         WorkflowRun,
     )
     from sentry.issues.models.issuemergeoperation import IssueMergeOperation, IssueUnmergeOperation
@@ -353,6 +354,9 @@ class Fixtures:
 
     def create_workflow_run(self, *args: Any, **kwargs: Any) -> WorkflowRun:
         return Factories.create_workflow_run(*args, **kwargs)
+
+    def create_workflow_node_run(self, *args: Any, **kwargs: Any) -> WorkflowNodeRun:
+        return Factories.create_workflow_node_run(*args, **kwargs)
 
     def create_notebook_workflow_run(self, *args: Any, **kwargs: Any) -> NotebookWorkflowRun:
         return Factories.create_notebook_workflow_run(*args, **kwargs)

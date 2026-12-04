@@ -47,11 +47,13 @@ class EntityDetailsRequestedEventTest(BaseEventTest):
 
         kwargs = mock_present.call_args.kwargs
         assert kwargs["trigger_id"] == "1234567890123.1234567890123.abcdef"
-        assert kwargs["metadata"]["external_ref"] == {
+        assert kwargs["metadata"].to_dict()["external_ref"] == {
             "id": f"{self.organization.id}:{self.investigation.id}",
             "type": "investigation",
         }
-        assert kwargs["metadata"]["entity_payload"]["attributes"]["title"] == {"text": "Spike"}
+        assert kwargs["metadata"].to_dict()["entity_payload"]["attributes"]["title"] == {
+            "text": "Spike"
+        }
 
     def test_asks_unlinked_user_to_link(self, mock_present: MagicMock) -> None:
         self.request_details()

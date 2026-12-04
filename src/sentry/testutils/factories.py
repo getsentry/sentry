@@ -92,6 +92,7 @@ from sentry.investigations.models import (
     InvestigationOrchestrationCommand,
     InvestigationOrchestrationEvent,
     InvestigationOrchestrationRun,
+    WorkflowNodeRun,
     WorkflowRun,
 )
 from sentry.issue_detection.performance_problem import PerformanceProblem
@@ -589,6 +590,29 @@ class Factories:
             user_id=user.id,
             request_id=uuid4(),
             **kwargs,
+        )
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CELL)
+    def create_workflow_node_run(
+        run: WorkflowRun, node_id: str, state: dict[str, Any], status: str = "succeeded"
+    ) -> WorkflowNodeRun:
+        node_uuid = uuid4()
+        return WorkflowNodeRun.objects.create(
+            uuid=node_uuid,
+            run=run,
+            checkpoint={
+                "id": str(node_uuid),
+                "node_id": node_id,
+                "status": status,
+                "workflow_run_id": str(run.uuid),
+                "organization_id": run.organization_id,
+                "item_index": None,
+                "explorer_run_id": None,
+                "state": state,
+                "attempt": 1,
+                "next_check_at": None,
+            },
         )
 
     @staticmethod

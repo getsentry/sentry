@@ -318,7 +318,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
 
         return results
 
-    def on_link_shared(self, request: Request, slack_request: SlackDMRequest) -> bool:
+    def on_link_shared(self, request: Request, slack_request: SlackEventRequest) -> bool:
         """Returns true on success"""
 
         data = slack_request.data.get("event", {})
@@ -370,7 +370,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
         )
         # Unfurl each link type
         results = self._unfurl_links(slack_request, matches)
-        entities = get_work_object_entities(integration=slack_request.integration, slack_data=data)
+        entities = get_work_object_entities(slack_request=slack_request)
         if not results and not entities:
             return False
 
@@ -436,17 +436,7 @@ class SlackEventEndpoint(SlackDMEndpoint):
                 lifecycle.record_halt(SeerSlackHaltReason.MISSING_EVENT_DATA)
                 return self.respond()
 
-            details = get_work_object_details(
-                integration=slack_request.integration,
-                external_ref=data.get("external_ref"),
-                user=slack_request.get_identity_user(),
-                user_auth_url=build_linking_url(
-                    integration=slack_request.integration,
-                    slack_id=slack_request.user_id,
-                    channel_id=slack_request.channel_id or None,
-                    response_url=None,
-                ),
-            )
+            details = get_work_object_details(slack_request=slack_request)
             client = SlackSdkClient(integration_id=slack_request.integration.id)
             try:
                 client.entity_presentDetails(trigger_id=trigger_id, **details)
