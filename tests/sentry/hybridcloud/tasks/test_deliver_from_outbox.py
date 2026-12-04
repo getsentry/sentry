@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import Mock, patch
 
 import pytest
@@ -53,6 +54,35 @@ class ProcessOutboxBatchTest(TestCase):
         with pytest.raises(OutboxFlushError):
             process_outbox_batch(ALL_IDS, 0, CellOutbox)
         assert mock_drain.call_count == 1
+
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.time")
+    @patch.object(CellOutbox, "drain_shard")
+    def test_stops_starting_shards_after_cutoff(
+        self, mock_drain: Mock, mock_time: Mock, _: Mock
+    ) -> None:
+        # Call start, then the check before each shard.
+        mock_time.monotonic.side_effect = [0.0, 0.0, 61.0]
+
+        assert (
+            process_outbox_batch(ALL_IDS, 0, CellOutbox, stop_starting_after=timedelta(seconds=60))
+            == 1
+        )
+        assert mock_drain.call_count == 1
+        # The unstarted shard was not claimed, so the next batch picks it up.
+        assert len(CellOutbox.find_scheduled_shards()) == 1
+
+    @patch("sentry.hybridcloud.tasks.deliver_from_outbox.time")
+    @patch.object(CellOutbox, "drain_shard")
+    def test_runs_all_shards_before_cutoff(
+        self, mock_drain: Mock, mock_time: Mock, _: Mock
+    ) -> None:
+        mock_time.monotonic.side_effect = [0.0, 0.0, 59.0]
+
+        assert (
+            process_outbox_batch(ALL_IDS, 0, CellOutbox, stop_starting_after=timedelta(seconds=60))
+            == 2
+        )
+        assert mock_drain.call_count == 2
 
     @patch.object(CellOutbox, "drain_shard")
     def test_error_context_identifies_outbox(self, mock_drain: Mock, _: Mock) -> None:
