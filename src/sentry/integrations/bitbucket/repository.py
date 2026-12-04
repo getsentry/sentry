@@ -4,6 +4,12 @@ import logging
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
+from sentry.integrations.bitbucket.webhook_config import (
+    WEBHOOK_SECRET_FINGERPRINT_KEY,
+    build_repository_webhook_data,
+    target_webhook_secret,
+    webhook_secret_fingerprint,
+)
 from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.services.repository.service import repository_service
 from sentry.integrations.source_code_management.repository_reconciliation import RepositoryConfig
@@ -17,7 +23,6 @@ from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers import IntegrationRepositoryProvider
 from sentry.shared_integrations.exceptions import ApiError
 from sentry.utils.email import parse_email, parse_user_name
-from sentry.utils.http import absolute_uri
 
 if TYPE_CHECKING:
     from sentry.integrations.bitbucket.integration import BitbucketIntegration  # NOQA
@@ -79,27 +84,22 @@ class BitbucketRepositoryProvider(IntegrationRepositoryProvider["BitbucketIntegr
             return
         installation = self.get_installation(repo.integration_id, repo.organization_id)
         client = installation.get_client()
-        secret = installation.model.metadata.get("webhook_secret", "")
+        secret = target_webhook_secret(installation.model.metadata)
         try:
             resp = client.create_hook(
                 repo.config["name"],
-                {
-                    "description": "sentry-bitbucket-repo-hook",
-                    "url": absolute_uri(
-                        f"/extensions/bitbucket/organizations/{organization.id}/webhook/"
-                    ),
-                    "active": True,
-                    "secret": secret,
-                    "events": ["repo:push", "pullrequest:fulfilled"],
-                },
+                build_repository_webhook_data(organization.id, secret or ""),
             )
         except Exception as e:
             installation.raise_error(e)
         webhook_id = resp["uuid"]
+        config_updates: dict[str, object] = {"webhook_id": webhook_id}
+        if secret:
+            config_updates[WEBHOOK_SECRET_FINGERPRINT_KEY] = webhook_secret_fingerprint(secret)
         if repository_service.update_repository_config(
             organization_id=organization.id,
             id=repo.id,
-            config_updates={"webhook_id": webhook_id},
+            config_updates=config_updates,
             expected_integration_id=repo.integration_id,
             expected_config={"webhook_id": None},
         ):
