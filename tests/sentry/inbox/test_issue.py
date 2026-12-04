@@ -212,6 +212,27 @@ class IssueProducerRecordingTest(TestCase):
             "assignment_source": None,
         }
 
+    def test_team_reassignment_skips_members_of_the_previous_team(self) -> None:
+        subteam = self.create_team(organization=self.organization)
+        self.project.add_team(subteam)
+        shared_member = self.create_user()
+        self.create_member(
+            organization=self.organization, user=shared_member, teams=[self.team, subteam]
+        )
+        new_member = self.create_user()
+        self.create_member(organization=self.organization, user=new_member, teams=[subteam])
+
+        GroupAssignee.objects.assign(self.group, self.team, acting_user=self.user)
+        GroupAssignee.objects.assign(self.group, subteam, acting_user=self.user)
+
+        reassignment = Activity.objects.filter(
+            group=self.group, type=ActivityType.ASSIGNED.value
+        ).latest("id")
+        assert [
+            event.inbox_item.user_id
+            for event in InboxItemEvent.objects.filter(data__activity_id=reassignment.id)
+        ] == [new_member.id]
+
     def test_reassignment_records_a_new_event(self) -> None:
         assignee = self.create_user()
         self.create_member(organization=self.organization, user=assignee)

@@ -33,13 +33,14 @@ def create_inbox_items[SubjectT, DataT: InboxEventData](
     data: DataT,
     user_ids: Iterable[int] = (),
     team_ids: Iterable[int] = (),
+    exclude_user_ids: Iterable[int] = (),
     actor: InboxActor,
 ) -> None:
     """
-    Records one inbox event for each user and each active member of each team. Recipients outside
-    the subject's organization or not allowed to see the subject are dropped, and a user reached
-    more than once gets one event. Each user with a new event is then notified per their setting
-    for the event type.
+    Records one inbox event for each user and each active member of each team, except the excluded
+    users. Recipients outside the subject's organization or not allowed to see the subject are
+    dropped, and a user reached more than once gets one event. Each user with a new event is then
+    notified per their setting for the event type.
     """
     organization = Organization.objects.get_from_cache(
         id=event_type.item_type.get_organization_id(subject)
@@ -47,11 +48,16 @@ def create_inbox_items[SubjectT, DataT: InboxEventData](
     if not features.has("organizations:universal-inbox-recording", organization):
         return
 
+    excluded_user_ids = set(exclude_user_ids)
     recipient_user_ids = event_type.item_type.filter_recipients(
         subject=subject,
-        user_ids=_get_recipient_user_ids(
-            organization_id=organization.id, user_ids=user_ids, team_ids=team_ids
-        ),
+        user_ids=[
+            user_id
+            for user_id in _get_recipient_user_ids(
+                organization_id=organization.id, user_ids=user_ids, team_ids=team_ids
+            )
+            if user_id not in excluded_user_ids
+        ],
     )
     events = event_type.record(
         subject=subject, data=data, recipient_user_ids=recipient_user_ids, actor=actor

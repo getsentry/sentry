@@ -102,18 +102,18 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             return
 
         if previous_assignee.team:
-            team_members = list(previous_assignee.team.member_set.values_list("user_id", flat=True))
-            if (
-                new_assignee is not None
-                and new_assignee.type == "user"
-                and new_assignee.id in team_members
-            ):
-                team_members.remove(new_assignee.id)
+            unassigned_user_ids = self._get_member_user_ids(previous_assignee.team)
+            if new_assignee is not None and new_assignee.type == "user":
+                unassigned_user_ids.discard(new_assignee.id)
+            elif new_assignee is not None and new_assignee.type == "team":
+                # Members of both teams are still assigned through the new team.
+                new_team = Team.objects.get(id=new_assignee.id)
+                unassigned_user_ids -= self._get_member_user_ids(new_team)
 
             GroupSubscription.objects.filter(
                 group=group,
                 project=group.project,
-                user_id__in=team_members,
+                user_id__in=unassigned_user_ids,
                 reason=GroupSubscriptionReason.assigned,
             ).delete()
             logger.info(
@@ -124,8 +124,7 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
             # if the new assignee is a team that the old assignee (a user) is in, don't remove them
             if new_assignee is not None and new_assignee.type == "team":
                 team = Team.objects.get(id=new_assignee.id)
-                team_members = list(team.member_set.values_list("user_id", flat=True))
-                if previous_assignee.user_id in team_members:
+                if previous_assignee.user_id in self._get_member_user_ids(team):
                     return
 
             GroupSubscription.objects.filter(
@@ -138,6 +137,20 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
                 "groupassignee.remove",
                 extra={"group_id": group.id, "user_id": previous_assignee.user_id},
             )
+
+    def _get_member_user_ids(self, team: Team) -> set[int]:
+        return {
+            user_id
+            for user_id in team.member_set.values_list("user_id", flat=True)
+            if user_id is not None
+        }
+
+    def _get_previous_assignee_user_ids(self, previous_assignee: GroupAssignee) -> set[int]:
+        if previous_assignee.team is not None:
+            return self._get_member_user_ids(previous_assignee.team)
+        if previous_assignee.user_id is not None:
+            return {previous_assignee.user_id}
+        return set()
 
     def assign(
         self,
@@ -243,6 +256,12 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
                 logger.exception("groupassignee.inbox.invalid_integration")
             else:
                 is_team = assignee_type == "team"
+                # Users the previous assignee covered were already notified about the issue.
+                already_assigned_user_ids = (
+                    self._get_previous_assignee_user_ids(assignee)
+                    if is_team and not created
+                    else set()
+                )
                 safe_execute(
                     create_inbox_items,
                     event_type=ISSUE_TEAM_ASSIGNED if is_team else ISSUE_USER_ASSIGNED,
@@ -253,6 +272,7 @@ class GroupAssigneeManager(BaseManager["GroupAssignee"]):
                     ),
                     user_ids=[] if is_team else [assigned_to.id],
                     team_ids=[assigned_to.id] if is_team else [],
+                    exclude_user_ids=already_assigned_user_ids,
                     actor=InboxActor.user(acting_user.id)
                     if acting_user is not None
                     else SYSTEM_ACTOR,
