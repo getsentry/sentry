@@ -28,8 +28,8 @@ function colors() {
     // text token: the danger fill is under 4.5:1 as text on dark surfaces.
     destructive: content.danger,
     'destructive-foreground': button.danger.content,
-    border: border.primary,
-    input: border.primary,
+    border: border.transparent.neutral.muted,
+    input: border.transparent.neutral.muted,
     ring: focus.default,
     ...Object.fromEntries(
       dataviz.categorical[4].map((color, index) => [`chart-${index + 1}`, color])
@@ -40,7 +40,7 @@ function colors() {
     'sidebar-primary-foreground': button.accent.content,
     'sidebar-accent': background.tertiary,
     'sidebar-accent-foreground': content.primary,
-    'sidebar-border': border.primary,
+    'sidebar-border': border.transparent.neutral.muted,
     'sidebar-ring': focus.default,
     success: button.success.background,
     'success-foreground': button.success.content,
