@@ -61,9 +61,14 @@ class AnnounceInvestigationTest(TestCase):
             status=InvestigationOrchestrationStatus.PROCESSING,
             last_event_sequence=7,
         )
+        self.mock_update = self.enterContext(mock_slack_response("chat_update", body={"ok": True}))
         self.mock_post_message = self.enterContext(
             mock_slack_response("chat_postMessage", body={"ok": True, "ts": ANNOUNCEMENT_TS})
         )
+
+    def set_title(self, title: str, status: str = "completed") -> None:
+        self.set_run(projection={"report": {"metadata": {"status": status, "title": title}}})
+        self.orchestration_run.refresh_from_db()
 
     def set_announce_channel(self) -> None:
         self.organization.update_option(
@@ -105,6 +110,13 @@ class AnnounceInvestigationTest(TestCase):
     def replies(self) -> list[Mapping[str, Any]]:
         return [post for post in self.posts() if post.get("thread_ts")]
 
+    def edits(self) -> list[str]:
+        """The message text of each edit of the announcement."""
+        return [
+            edit.kwargs["blocks"][0].to_dict()["text"]["text"]
+            for edit in self.mock_update.call_args_list
+        ]
+
     def test_announcement_is_a_title_and_a_button(self) -> None:
         thread = self.announce()
 
@@ -129,6 +141,106 @@ class AnnounceInvestigationTest(TestCase):
         self.announce()
 
         assert self.posts()[0]["text"] == "Investigating Checkout is slow"
+
+    def test_announcement_carries_a_title_seer_already_wrote(self) -> None:
+        self.set_title("Export Job Starves Checkout Pool")
+
+        self.announce()
+
+        assert self.posts()[0]["text"] == "Export Job Starves Checkout Pool"
+
+    def test_title_is_edited_once_when_seer_finishes_the_title(self) -> None:
+        self.announce()
+        self.set_title("Export Job Starves Checkout Pool")
+
+        self.update()
+        self.update()
+
+        (edit,) = self.mock_update.call_args_list
+        section, actions = [block.to_dict() for block in edit.kwargs["blocks"]]
+        assert (edit.kwargs["channel"], edit.kwargs["ts"]) == (CHANNEL_ID, ANNOUNCEMENT_TS)
+        assert edit.kwargs["text"] == "Export Job Starves Checkout Pool"
+        assert section["text"]["text"] == "*Export Job Starves Checkout Pool*"
+        assert actions["elements"][0]["text"]["text"] == "View investigation"
+
+    def test_title_seer_is_still_writing_is_not_shown(self) -> None:
+        self.announce()
+        self.set_title("Export Job St", status="generating")
+
+        self.update()
+
+        self.mock_update.assert_not_called()
+
+    def test_hypotheses_changing_does_not_edit_the_announcement(self) -> None:
+        self.announce()
+        self.set_run(
+            projection={"hypotheses": [{"statement": "Exports", "effectiveStatus": "supported"}]}
+        )
+
+        self.update()
+
+        self.mock_update.assert_not_called()
+
+    def test_finished_investigation_gets_its_summary_description_under_the_title(self) -> None:
+        self.announce()
+        self.set_title("Export Job Starves Checkout Pool")
+        Notebook.objects.filter(id=self.investigation.id).update(
+            summary="Exports starved the checkout pool",
+            summary_description="A reports export held every <payments-db> connection",
+        )
+        self.set_run(status=InvestigationOrchestrationStatus.COMPLETED)
+
+        self.update()
+        self.update()
+
+        assert self.edits() == [
+            "*Export Job Starves Checkout Pool*\n"
+            "A reports export held every &lt;payments-db&gt; connection"
+        ]
+
+    def test_finished_investigation_without_a_description_gets_its_summary(self) -> None:
+        self.announce()
+        Notebook.objects.filter(id=self.investigation.id).update(
+            summary="Exports starved the checkout pool"
+        )
+        self.set_run(status=InvestigationOrchestrationStatus.COMPLETED)
+
+        self.update()
+
+        assert self.edits() == [
+            "*Investigated Checkout p95 latency*\nExports starved the checkout pool"
+        ]
+
+    def test_run_that_stops_without_finishing_says_so_and_gets_no_summary(self) -> None:
+        self.announce()
+        self.set_title("Export Job Starves Checkout Pool")
+        Notebook.objects.filter(id=self.investigation.id).update(summary="Half a conclusion")
+        self.set_run(status=InvestigationOrchestrationStatus.CANCELLED)
+
+        self.update()
+
+        assert self.edits() == ["*Stopped investigating Checkout p95 latency*"]
+
+    def test_failed_edit_is_tried_again_and_does_not_hold_up_updates(self) -> None:
+        thread = self.announce()
+        announced = thread.provider_data["announced"]
+        self.set_title("Export Job Starves Checkout Pool")
+        self.add_notification(8, "Likely cause: pool exhausted.")
+        self.mock_update.side_effect = IntegrationError("ratelimited")
+
+        self.update()
+
+        thread.refresh_from_db()
+        assert thread.provider_data["announced"] == announced
+        assert [reply["text"] for reply in self.replies()] == ["Likely cause: pool exhausted."]
+        self.mock_update.side_effect = None
+
+        self.update()
+        self.update()
+
+        thread.refresh_from_db()
+        assert thread.provider_data["announced"] == ["Export Job Starves Checkout Pool", None]
+        assert self.mock_update.call_count == 2
 
     def test_running_metric_investigation_is_announced_once_in_the_organizations_channel(
         self,

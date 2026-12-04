@@ -495,9 +495,12 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         from sentry.integrations.slack.utils.escape import escape_slack_text
 
         text = escape_slack_text(data.headline)
+        body = f"*{text}*"
+        if data.summary:
+            body += f"\n{escape_slack_text(data.summary)}"
         return SlackRenderable(
             blocks=[
-                cls._render_section(f"*{text}*"),
+                cls._render_section(body),
                 ActionsBlock(
                     elements=[
                         ButtonElement(

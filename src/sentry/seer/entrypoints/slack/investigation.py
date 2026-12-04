@@ -57,6 +57,7 @@ from sentry.seer.entrypoints.slack.investigation_status import (
     build_investigation_status,
 )
 from sentry.seer.entrypoints.slack.messaging import (
+    edit_thread_message,
     send_thread_update,
     update_investigation_alert_message,
 )
@@ -90,6 +91,7 @@ class SlackInvestigationThreadState(TypedDict, total=False):
     final_sent: bool
     live_updates: bool
     last_update_sequence: int
+    announced: list[str | None]
 
 
 ANNOUNCE_CHANNEL_OPTION = "sentry:seer_investigation_slack_channel"
@@ -558,6 +560,7 @@ class SlackInvestigationEntrypoint(
                 slack_thread = SlackThreadDetails(
                     thread_ts=thread.thread_identifier, channel_id=thread.target_id
                 )
+                _refresh_announcement(run=run, install=install, thread=thread, lifecycle=lifecycle)
                 sent = _send_pending_updates(
                     run=run,
                     install=install,
@@ -649,7 +652,11 @@ def announce_investigation(
             thread_ts=message_ts,
             provider_key=provider_key,
         )
-        thread.update(provider_data=SlackInvestigationThreadState(live_updates=True))
+        thread.update(
+            provider_data=SlackInvestigationThreadState(
+                live_updates=True, announced=[data.headline, data.summary]
+            )
+        )
 
 
 def _get_announced_threads(investigation_id: int) -> list[NotificationThread]:
@@ -671,6 +678,33 @@ def _is_followed_in_slack(investigation_id: int) -> bool:
             object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation_id
         )
     )
+
+
+def _refresh_announcement(
+    *,
+    run: InvestigationOrchestrationRun,
+    install: SlackIntegration,
+    thread: NotificationThread,
+    lifecycle: EventLifecycle,
+) -> None:
+    """Edits the announcement when what it shows of the investigation has changed."""
+    state: SlackInvestigationThreadState = thread.provider_data
+    data = build_investigation_announcement(run)
+    shown = [data.headline, data.summary]
+    if shown == state.get("announced"):
+        return
+    try:
+        edit_thread_message(
+            install=install,
+            channel_id=thread.target_id,
+            message_ts=thread.thread_identifier,
+            data=data,
+        )
+    except (IntegrationError, IntegrationConfigurationError) as e:
+        # The next update tries again, since the saved text still differs.
+        lifecycle.record_halt(halt_reason=e)
+        return
+    thread.update(provider_data={**state, "announced": shown})
 
 
 def _send_pending_updates(
