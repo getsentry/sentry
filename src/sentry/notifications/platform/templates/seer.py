@@ -495,6 +495,36 @@ class SeerInvestigationStatusTemplate(NotificationTemplate[SeerInvestigationStat
         )
 
 
+class SeerInvestigationAnnouncement(NotificationData):
+    """The channel message telling people about an investigation that needs their attention."""
+
+    headline: str
+    summary: str
+    investigation_url: str
+    source: NotificationSource = NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT
+
+
+@template_registry.register(NotificationSource.SEER_INVESTIGATION_ANNOUNCEMENT)
+class SeerInvestigationAnnouncementTemplate(NotificationTemplate[SeerInvestigationAnnouncement]):
+    category = NotificationCategory.SEER
+    example_data = SeerInvestigationAnnouncement(
+        organization_id=1,
+        headline="Investigating Checkout p95 latency",
+        summary="A render-blocking font slowed the login page",
+        investigation_url="https://sentry.io/organizations/example/seer/investigations/1/",
+    )
+    hide_from_debugger = True
+
+    def render(self, data: SeerInvestigationAnnouncement) -> NotificationRenderedTemplate:
+        return NotificationRenderedTemplate(
+            subject=data.headline,
+            body=[ParagraphSection(blocks=[PlainTextBlock(text=data.summary)])],
+            actions=[
+                NotificationRenderedAction(label="View investigation", link=data.investigation_url)
+            ],
+        )
+
+
 class SeerInvestigationConclusion(NotificationData):
     """The summary of a finished Seer investigation, posted in the alert's Slack thread."""
 

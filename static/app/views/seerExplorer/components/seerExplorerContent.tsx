@@ -222,6 +222,7 @@ export function SeerExplorerContent({
     runId,
     sessionData,
     featureId,
+    ownerOnly,
     isPolling,
     isError,
     hasSessionLoadError,
@@ -281,10 +282,11 @@ export function SeerExplorerContent({
     }
   }, [requestError, chatDispatch]);
 
-  const readOnly =
+  const ownedByOther =
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
+  const readOnly = ownedByOther && ownerOnly;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   const canRetry =
@@ -436,11 +438,11 @@ export function SeerExplorerContent({
   // A question can't be answered in a run that won't take a reply (someone else's, or one
   // that failed to load), so it moves to a new chat instead of being lost.
   useEffect(() => {
-    if (chatPrompt && (readOnly || showLoadError)) {
+    if (chatPrompt && (ownedByOther || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, readOnly, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -841,7 +843,7 @@ export function SeerExplorerContent({
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({
     onResume: handleReauthComplete,
-    ready: !readOnly && isReauthPending && !!reauthData,
+    ready: !ownedByOther && isReauthPending && !!reauthData,
   });
 
   // Track when a session times out
@@ -871,6 +873,7 @@ export function SeerExplorerContent({
       : getPendingUserInputPrompt({
           canReauth: isReauthEnabled(organization),
           isAwaitingUserInput,
+          ownedByOther,
           pendingInput,
           pendingUserInputState,
           readOnly,
@@ -973,7 +976,12 @@ export function SeerExplorerContent({
           onCancelRestart={() =>
             chatDispatch({type: 'set pending restart', payload: null})
           }
-          pendingUserInput={{pendingUserInputState, readOnly, respondToUserInput, runId}}
+          pendingUserInput={{
+            ownedByOther,
+            pendingUserInputState,
+            respondToUserInput,
+            runId,
+          }}
           retry={
             retryTarget && !readOnly
               ? {disabled: isSendBlocked, onRetry: handleRetry}

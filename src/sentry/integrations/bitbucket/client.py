@@ -74,6 +74,11 @@ class BitbucketApiClient(ApiClient, RepositoryClient):
             logging_context=None,
         )
 
+    def request(self, *args: Any, **kwargs: Any) -> Any:
+        """The Bitbucket client doesn't use scm-platform's credentials_set, so drop it."""
+        kwargs.pop("credentials_set", None)
+        return super().request(*args, **kwargs)
+
     def finalize_request(self, prepared_request: PreparedRequest) -> PreparedRequest:
         assert prepared_request.url is not None
         assert prepared_request.method is not None

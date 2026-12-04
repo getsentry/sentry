@@ -6,14 +6,20 @@ import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {useTraceState} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
+import type {WebVitalMetricRow} from './useTraceWebVitalMetrics';
 import {isEmptyTrace} from './utils';
 
 type UseTraceTreeParams = {
   replay: HydratedReplayRecord | null;
   trace: Pick<UseQueryResult<TraceTree.EAPTrace | undefined>, 'status' | 'data'>;
+  webVitalMetrics?: {data: WebVitalMetricRow[] | undefined; isPending: boolean};
 };
 
-export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
+export function useTraceTree({
+  trace,
+  replay,
+  webVitalMetrics,
+}: UseTraceTreeParams): TraceTree {
   const organization = useOrganization();
   const traceState = useTraceState();
 
@@ -33,7 +39,7 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
       return;
     }
 
-    if (trace.status === 'pending') {
+    if (trace.status === 'pending' || webVitalMetrics?.isPending) {
       setTree(t => (t.type === 'loading' ? t : TraceTree.Loading(organization)));
       return;
     }
@@ -43,6 +49,7 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
         replay,
         preferences: traceState.preferences,
         organization,
+        webVitalMetrics: webVitalMetrics?.data,
       });
 
       setTree(newTree);
@@ -50,7 +57,14 @@ export function useTraceTree({trace, replay}: UseTraceTreeParams): TraceTree {
       return;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- Preference updates modify the existing tree; rebuilding it would discard expansion, zoom, and selection state.
-  }, [organization, replay, trace.status, trace.data]);
+  }, [
+    organization,
+    replay,
+    trace.status,
+    trace.data,
+    webVitalMetrics?.isPending,
+    webVitalMetrics?.data,
+  ]);
 
   return tree;
 }

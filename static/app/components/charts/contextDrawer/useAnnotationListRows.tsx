@@ -48,32 +48,28 @@ export function useAnnotationListRows(
     setQuery,
   ] = useQueryStates(ANNOTATION_LIST_PARSERS, {history: 'replace'});
 
-  const categoryCounts = annotationCategoriesIn(items).map(category => ({
+  const matchesTypes = (item: AnnotationItem) =>
+    !contextTypes || contextTypes.includes(item.category);
+  const listedItems = isSelected ? items.filter(isSelected) : items;
+
+  const categoryCounts = annotationCategoriesIn(listedItems).map(category => ({
     category,
-    count: items.filter(item => item.category === category).length,
+    count: listedItems.filter(item => item.category === category).length,
   }));
-  const filtered = contextTypes
-    ? items.filter(item => contextTypes.includes(item.category))
-    : items;
+  const filtered = listedItems.filter(matchesTypes);
 
   const sorted = filtered.toSorted(
     (a, b) =>
       Number(b.pinned ?? false) - Number(a.pinned ?? false) ||
       compareAnnotations(a, b, sort, direction)
   );
-  const firstSelectedIndex = isSelected ? sorted.findIndex(isSelected) : -1;
-  const defaultPage =
-    firstSelectedIndex === -1 ? 0 : Math.floor(firstSelectedIndex / PER_PAGE);
 
   const pageCount = Math.ceil(filtered.length / PER_PAGE);
-  const page = Math.min(
-    Math.max(pageParam ?? defaultPage, 0),
-    Math.max(pageCount - 1, 0)
-  );
+  const page = Math.min(Math.max(pageParam ?? 0, 0), Math.max(pageCount - 1, 0));
   const rows = sorted.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
 
   return {
-    filteredItems: filtered,
+    chartItems: items.filter(matchesTypes),
     rows,
     page,
     pageCount,

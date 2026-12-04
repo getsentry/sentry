@@ -357,25 +357,6 @@ const styles = (theme: Theme, darkTheme: Theme) => css`
             }
           }
 
-          .exception {
-            border-color: ${theme.tokens.border.secondary};
-          }
-
-          .traceback {
-            border-color: ${theme.tokens.border.primary};
-
-            .frame {
-              border-top-color: ${theme.tokens.border.primary};
-
-              .context {
-                background: ${theme.tokens.background.primary};
-              }
-            }
-          }
-          .event-details-container {
-            background-color: ${theme.tokens.background.primary};
-          }
-
           /* Global Selection header date picker */
           .rdrCalendarWrapper {
             background: ${theme.tokens.background.primary};
