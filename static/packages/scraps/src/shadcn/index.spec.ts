@@ -23,18 +23,23 @@ describe('generateShadcnRegistry', () => {
       path.join(import.meta.dirname, '../theme/variables.css'),
       'utf8'
     );
+    const buttonStyles =
+      item.css['@layer base'][':where([data-slot="button"][data-variant="destructive"])'];
     const values = [
       ...Object.entries(item.cssVars.theme)
         .filter(([name]) => !name.startsWith('breakpoint-'))
         .map(([, value]) => value),
       ...Object.values(item.cssVars.light),
+      ...Object.values(buttonStyles),
     ];
 
     for (const value of values) {
-      const [, name] = value.match(/^var\((--scraps-[a-z0-9-]+)\)$/) ?? [];
+      const references = [...value.matchAll(/var\((--scraps-[a-z0-9-]+)\)/g)];
 
-      expect(name).toBeDefined();
-      expect(css).toContain(`${name}:`);
+      expect(references.length).toBeGreaterThan(0);
+      for (const [, name] of references) {
+        expect(css).toContain(`${name}:`);
+      }
     }
   });
 

@@ -9,7 +9,12 @@
       "dependencies": ["@sentry/scraps@>=0.9.0"],
       "css": {
         "@import \"@sentry/scraps/fonts.css\" layer(base)": {},
-        "@import \"@sentry/scraps/variables.css\" layer(base)": {}
+        "@import \"@sentry/scraps/variables.css\" layer(base)": {},
+        "@layer base": {
+          ":where([data-slot=\"button\"][data-variant=\"destructive\"])": {
+            "--shadcn-destructive-button-fill": "color-mix(in srgb, var(--scraps-interactive-chonky-embossed-danger-background) 80%, var(--scraps-content-on-vibrant-dark))"
+          }
+        }
       },
       "cssVars": {
         "theme": {
@@ -42,13 +47,13 @@
           "color-muted-foreground": "var(--scraps-content-secondary)",
           "color-accent": "var(--scraps-interactive-transparent-accent-background-hover)",
           "color-accent-foreground": "var(--scraps-content-primary)",
-          "color-destructive": "var(--scraps-content-danger)",
+          "color-destructive": "var(--shadcn-destructive-button-fill, var(--scraps-content-danger))",
           "color-destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
           "color-border": "var(--scraps-border-transparent-neutral-muted)",
           "color-input": "var(--scraps-border-transparent-neutral-muted)",
           "color-ring": "var(--scraps-focus-default)",
           "color-chart-1": "var(--scraps-dataviz-categorical-series5-1)",
-          "color-chart-2": "var(--scraps-dataviz-categorical-series5-2)",
+          "color-chart-2": "var(--scraps-graphics-success-vibrant)",
           "color-chart-3": "var(--scraps-dataviz-categorical-series5-3)",
           "color-chart-4": "var(--scraps-dataviz-categorical-series5-4)",
           "color-chart-5": "var(--scraps-dataviz-categorical-series5-5)",
@@ -83,13 +88,13 @@
           "muted-foreground": "var(--scraps-content-secondary)",
           "accent": "var(--scraps-interactive-transparent-accent-background-hover)",
           "accent-foreground": "var(--scraps-content-primary)",
-          "destructive": "var(--scraps-content-danger)",
+          "destructive": "var(--shadcn-destructive-button-fill, var(--scraps-content-danger))",
           "destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
           "border": "var(--scraps-border-transparent-neutral-muted)",
           "input": "var(--scraps-border-transparent-neutral-muted)",
           "ring": "var(--scraps-focus-default)",
           "chart-1": "var(--scraps-dataviz-categorical-series5-1)",
-          "chart-2": "var(--scraps-dataviz-categorical-series5-2)",
+          "chart-2": "var(--scraps-graphics-success-vibrant)",
           "chart-3": "var(--scraps-dataviz-categorical-series5-3)",
           "chart-4": "var(--scraps-dataviz-categorical-series5-4)",
           "chart-5": "var(--scraps-dataviz-categorical-series5-5)",
@@ -124,13 +129,13 @@
           "muted-foreground": "var(--scraps-content-secondary)",
           "accent": "var(--scraps-interactive-transparent-accent-background-hover)",
           "accent-foreground": "var(--scraps-content-primary)",
-          "destructive": "var(--scraps-content-danger)",
+          "destructive": "var(--shadcn-destructive-button-fill, var(--scraps-content-danger))",
           "destructive-foreground": "var(--scraps-interactive-chonky-embossed-danger-content)",
           "border": "var(--scraps-border-transparent-neutral-muted)",
           "input": "var(--scraps-border-transparent-neutral-muted)",
           "ring": "var(--scraps-focus-default)",
           "chart-1": "var(--scraps-dataviz-categorical-series5-1)",
-          "chart-2": "var(--scraps-dataviz-categorical-series5-2)",
+          "chart-2": "var(--scraps-graphics-success-vibrant)",
           "chart-3": "var(--scraps-dataviz-categorical-series5-3)",
           "chart-4": "var(--scraps-dataviz-categorical-series5-4)",
           "chart-5": "var(--scraps-dataviz-categorical-series5-5)",

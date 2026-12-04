@@ -1,13 +1,16 @@
 import {baseTheme, themeVariables} from '@sentry/scraps/theme';
 
+const DESTRUCTIVE_BUTTON_FILL = '--shadcn-destructive-button-fill';
+
 /**
  * Maps the variables that stock shadcn/ui components read, plus the Scraps
  * status colors that shadcn has no name for, to `--scraps-*` variables.
  */
 function colors() {
-  const {background, border, content, dataviz, focus} = themeVariables.tokens;
+  const {background, border, content, dataviz, focus, graphics} = themeVariables.tokens;
   const button = themeVariables.tokens.interactive.chonky.embossed;
   const accent = themeVariables.tokens.interactive.transparent.accent;
+  const [chart1, , chart3, chart4, chart5] = dataviz.categorical[4];
 
   return {
     background: background.secondary,
@@ -24,17 +27,16 @@ function colors() {
     'muted-foreground': content.secondary,
     accent: accent.background.hover,
     'accent-foreground': content.primary,
-    // shadcn uses `destructive` as text too (`text-destructive`, form errors,
-    // destructive menu items), and dims it for dark buttons, so it needs the
-    // text token: the danger fill is under 4.5:1 as text on dark surfaces.
-    destructive: content.danger,
+    destructive: `var(${DESTRUCTIVE_BUTTON_FILL}, ${content.danger})`,
     'destructive-foreground': button.danger.content,
     border: border.transparent.neutral.muted,
     input: border.transparent.neutral.muted,
     ring: focus.default,
-    ...Object.fromEntries(
-      dataviz.categorical[4].map((color, index) => [`chart-${index + 1}`, color])
-    ),
+    'chart-1': chart1,
+    'chart-2': graphics.success.vibrant,
+    'chart-3': chart3,
+    'chart-4': chart4,
+    'chart-5': chart5,
     sidebar: background.primary,
     'sidebar-foreground': content.primary,
     'sidebar-primary': content.accent,
@@ -60,6 +62,7 @@ function colors() {
  */
 export function generateShadcnRegistry() {
   const shadcnColors = colors();
+  const {content, interactive} = themeVariables.tokens;
   const radii = Object.keys(baseTheme.radius).filter(
     name => name !== '0' && name !== 'full'
   );
@@ -82,6 +85,12 @@ export function generateShadcnRegistry() {
     css: {
       '@import "@sentry/scraps/fonts.css" layer(base)': {},
       '@import "@sentry/scraps/variables.css" layer(base)': {},
+      '@layer base': {
+        // Stock destructive buttons use white labels while error text uses the danger content token.
+        ':where([data-slot="button"][data-variant="destructive"])': {
+          [DESTRUCTIVE_BUTTON_FILL]: `color-mix(in srgb, ${interactive.chonky.embossed.danger.background} 80%, ${content.onVibrant.dark})`,
+        },
+      },
     },
     cssVars: {
       theme: {
