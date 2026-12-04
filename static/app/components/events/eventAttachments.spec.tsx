@@ -172,11 +172,7 @@ describe('EventAttachments', () => {
 
   it('displays message when user lacks permission to preview an attachment', async () => {
     const {organization: orgWithWrongAttachmentRole} = initializeOrg({
-      organization: {
-        features: ['event-attachments'],
-        orgRole: 'member',
-        attachmentsRole: 'admin',
-      },
+      organization: {features: ['event-attachments'], orgRole: 'member', access: []},
     });
     const attachment = EventAttachmentFixture({
       name: 'some_file.txt',

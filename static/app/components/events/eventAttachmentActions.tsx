@@ -6,7 +6,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Grid} from '@sentry/scraps/layout';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {t} from 'sentry/locale';
 import type {IssueAttachment} from 'sentry/types/group';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
@@ -35,7 +35,7 @@ export function EventAttachmentActions({
   onDelete,
 }: Props) {
   const organization = useOrganization();
-  const {hasRole: hasAttachmentRole} = useRole({role: 'attachmentsRole'});
+  const hasAttachmentRole = hasEveryAccess(['attachment:read'], {organization});
   const url = resolveHostname(
     `/api/0/projects/${organization.slug}/${projectSlug}/events/${attachment.event_id}/attachments/${attachment.id}/`
   );
