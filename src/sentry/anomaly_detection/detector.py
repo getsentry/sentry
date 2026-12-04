@@ -125,12 +125,14 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
             self.state_manager.enqueue_state_update(group_key, is_open, priority)
             if is_open:
                 assert group_key is not None, "extract_value always groups by anomaly key"
+                decision = packet.decisions[AnomalyKey(group_key)]
                 evaluations[group_key] = DetectorEvaluation.create_issue(
                     group_key, priority
                 ).with_result(
+                    # The platform's occurrence id for this open: replaying the minute
+                    # yields the same id, so it can't start a second investigation.
                     DetectorInvestigation(
-                        id=self.get_occurrence_id(group_key, str(minute)),
-                        decision=packet.decisions[AnomalyKey(group_key)],
+                        id=self.get_occurrence_id(group_key, str(minute)), decision=decision
                     )
                 )
 
