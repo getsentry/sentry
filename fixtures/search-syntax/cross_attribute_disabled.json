@@ -41,6 +41,26 @@
   },
   {
     "desc": "Without allowCrossAttribute, * is not a key",
+    "query": "*:>5",
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "*:>5",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Without allowCrossAttribute, * is not a key",
     "query": "*:[foo, bar]",
     "result": [
       {

@@ -73,13 +73,6 @@ export const comparisonOperators = [
   TermOperator.EQUAL,
 ] as const;
 
-const crossAttributeRejectedOperators: readonly TermOperator[] = [
-  TermOperator.GREATER_THAN_EQUAL,
-  TermOperator.LESS_THAN_EQUAL,
-  TermOperator.GREATER_THAN,
-  TermOperator.LESS_THAN,
-];
-
 /**
  * Kept in sync with MAX_REGEX_PATTERN_LENGTH and regex_pattern_length in
  * src/sentry/api/event_search.py, which rejects longer patterns outright.
@@ -278,7 +271,6 @@ export enum InvalidReason {
   PARENS_NOT_ALLOWED = 'parens-not-allowed',
   REGEX_PATTERN_TOO_LONG = 'regex-pattern-too-long',
   INVALID_REGEX = 'invalid-regex',
-  CROSS_ATTRIBUTE_COMPARISON_NOT_ALLOWED = 'cross-attribute-comparison-not-allowed',
 }
 
 /**
@@ -426,9 +418,7 @@ export class TokenConverter {
       value,
       negated,
       operator: operatorToUse,
-      invalid:
-        this.checkInvalidCrossAttributeOperator(key, operator) ??
-        this.checkInvalidFilter(filter, key, value, negated, operatorToUse),
+      invalid: this.checkInvalidFilter(filter, key, value, negated, operatorToUse),
       warning: this.checkFilterWarning(key),
     } as FilterResult;
 
@@ -813,10 +803,8 @@ export class TokenConverter {
   /**
    * Predicates weather a text filter have operators for specific keys.
    */
-  predicateTextOperator = (key: TextFilter['key']) => {
-    const keyName = getKeyName(key);
-    return keyName === CROSS_ATTRIBUTE_KEY || this.config.textOperatorKeys.has(keyName);
-  };
+  predicateTextOperator = (key: TextFilter['key']) =>
+    this.config.textOperatorKeys.has(getKeyName(key));
 
   predicateCrossAttributeKey = () => this.config.allowCrossAttribute;
 
@@ -881,28 +869,6 @@ export class TokenConverter {
     return {
       type: InvalidReason.PARENS_NOT_ALLOWED,
       reason: this.config.invalidMessages[InvalidReason.PARENS_NOT_ALLOWED],
-    };
-  };
-
-  checkInvalidCrossAttributeOperator = (
-    key: FilterMap[FilterType]['key'],
-    operator: TermOperator | undefined
-  ) => {
-    if (
-      getKeyName(key) !== CROSS_ATTRIBUTE_KEY ||
-      !operator ||
-      !crossAttributeRejectedOperators.includes(operator)
-    ) {
-      return null;
-    }
-
-    return {
-      type: InvalidReason.CROSS_ATTRIBUTE_COMPARISON_NOT_ALLOWED,
-      reason: t(
-        'Comparison operators aren\'t supported when searching all attributes. To search for a value that starts with %s, quote it: *:"%s..."',
-        operator,
-        operator
-      ),
     };
   };
 

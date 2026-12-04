@@ -8,6 +8,7 @@ import {
   parseSearch,
   TermOperator,
   Token,
+  WildcardOperators,
 } from './parser';
 import {getKeyLabel, getKeyName, stringifyToken} from './utils';
 
@@ -794,13 +795,20 @@ describe('searchSyntax/parser', () => {
       expect(filter.invalid).toBeNull();
     });
 
-    it.each(['*:foo', '!*:foo', '*:!=foo', '!*:[foo,*bar*]', '*://^foo$//'])(
-      'stringifies %s back to its query',
-      query => {
-        const filter = parseCrossAttributeFilter(query, {allowRegex: true});
+    it.each([
+      '*:foo',
+      '!*:foo',
+      '*:!=foo',
+      '*:>5',
+      '!*:>5',
+      `*:${WildcardOperators.CONTAINS}foo`,
+      `*:${WildcardOperators.CONTAINS}>5`,
+      '!*:[foo,*bar*]',
+      '*://^foo$//',
+    ])('stringifies %s back to its query', query => {
+      const filter = parseCrossAttributeFilter(query, {allowRegex: true});
 
-        expect(stringifyToken(filter)).toBe(query);
-      }
-    );
+      expect(stringifyToken(filter)).toBe(query);
+    });
   });
 });

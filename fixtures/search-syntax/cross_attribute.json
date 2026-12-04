@@ -66,7 +66,7 @@
     ]
   },
   {
-    "desc": "An explicit = is an operator",
+    "desc": "An = sign is part of the value",
     "query": "*:=foo",
     "additionalConfig": {
       "allowCrossAttribute": true
@@ -85,10 +85,10 @@
           "value": "*",
           "quoted": false
         },
-        "operator": "=",
+        "operator": "",
         "value": {
           "type": "valueText",
-          "value": "foo",
+          "value": "=foo",
           "quoted": false
         }
       },
@@ -99,7 +99,7 @@
     ]
   },
   {
-    "desc": "An explicit != is an operator",
+    "desc": "A != sign is part of the value",
     "query": "*:!=foo",
     "additionalConfig": {
       "allowCrossAttribute": true
@@ -118,10 +118,10 @@
           "value": "*",
           "quoted": false
         },
-        "operator": "!=",
+        "operator": "",
         "value": {
           "type": "valueText",
-          "value": "foo",
+          "value": "!=foo",
           "quoted": false
         }
       },
@@ -750,7 +750,7 @@
     ]
   },
   {
-    "desc": "A > comparison is invalid when searching all attributes",
+    "desc": "A > sign is part of the value",
     "query": "*:>5",
     "additionalConfig": {
       "allowCrossAttribute": true
@@ -769,15 +769,11 @@
           "value": "*",
           "quoted": false
         },
-        "operator": ">",
+        "operator": "",
         "value": {
           "type": "valueText",
-          "value": "5",
+          "value": ">5",
           "quoted": false
-        },
-        "invalid": {
-          "type": "cross-attribute-comparison-not-allowed",
-          "reason": "Comparison operators aren't supported when searching all attributes. To search for a value that starts with >, quote it: *:\">...\""
         }
       },
       {
@@ -787,7 +783,7 @@
     ]
   },
   {
-    "desc": "A <= comparison is invalid when searching all attributes",
+    "desc": "A <= sign is part of the value",
     "query": "*:<=foo",
     "additionalConfig": {
       "allowCrossAttribute": true
@@ -806,15 +802,11 @@
           "value": "*",
           "quoted": false
         },
-        "operator": "<=",
+        "operator": "",
         "value": {
           "type": "valueText",
-          "value": "foo",
+          "value": "<=foo",
           "quoted": false
-        },
-        "invalid": {
-          "type": "cross-attribute-comparison-not-allowed",
-          "reason": "Comparison operators aren't supported when searching all attributes. To search for a value that starts with <=, quote it: *:\"<=...\""
         }
       },
       {
@@ -824,7 +816,7 @@
     ]
   },
   {
-    "desc": "A >= comparison is invalid when searching all attributes",
+    "desc": "A >= sign is part of the value",
     "query": "*:>=5ms",
     "additionalConfig": {
       "allowCrossAttribute": true
@@ -843,15 +835,11 @@
           "value": "*",
           "quoted": false
         },
-        "operator": ">=",
+        "operator": "",
         "value": {
           "type": "valueText",
-          "value": "5ms",
+          "value": ">=5ms",
           "quoted": false
-        },
-        "invalid": {
-          "type": "cross-attribute-comparison-not-allowed",
-          "reason": "Comparison operators aren't supported when searching all attributes. To search for a value that starts with >=, quote it: *:\">=...\""
         }
       },
       {
@@ -861,7 +849,7 @@
     ]
   },
   {
-    "desc": "A < comparison is invalid when searching all attributes",
+    "desc": "A < sign is part of the value",
     "query": "*:<2024-01-01",
     "additionalConfig": {
       "allowCrossAttribute": true
@@ -880,15 +868,11 @@
           "value": "*",
           "quoted": false
         },
-        "operator": "<",
+        "operator": "",
         "value": {
           "type": "valueText",
-          "value": "2024-01-01",
+          "value": "<2024-01-01",
           "quoted": false
-        },
-        "invalid": {
-          "type": "cross-attribute-comparison-not-allowed",
-          "reason": "Comparison operators aren't supported when searching all attributes. To search for a value that starts with <, quote it: *:\"<...\""
         }
       },
       {
@@ -898,7 +882,7 @@
     ]
   },
   {
-    "desc": "A comparison is invalid even after the internal contains operator",
+    "desc": "An operator sign after the internal contains operator is part of the value",
     "query": "*:Contains>5",
     "additionalConfig": {
       "allowCrossAttribute": true
@@ -920,12 +904,74 @@
         "operator": "Contains",
         "value": {
           "type": "valueText",
-          "value": "5",
+          "value": ">5",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A leading ! negates a value that starts with an operator sign",
+    "query": "!*:>5",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": true,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
           "quoted": false
         },
-        "invalid": {
-          "type": "cross-attribute-comparison-not-allowed",
-          "reason": "Comparison operators aren't supported when searching all attributes. To search for a value that starts with >, quote it: *:\">...\""
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": ">5",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A lone operator sign is the value",
+    "query": "*:>",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": ">",
+          "quoted": false
         }
       },
       {
