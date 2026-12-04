@@ -625,6 +625,10 @@ table {
   border-collapse: collapse;
   border-spacing: 0;
 
+  thead {
+    background-color: var(--scraps-background-overlay, var(--legacy-table-bg));
+  }
+
   col[class*='col-'] {
     position: static; /* Prevent border hiding in Firefox and IE9-11 (see https://github.com/twbs/bootstrap/issues/11623) */
     display: table-column;
