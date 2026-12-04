@@ -25,6 +25,7 @@ import {
 import {useOutOfCreditsRetry} from 'sentry/components/seer/outOfCredits/useOutOfCreditsRetry';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
+import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {isOutOfCreditsPRState} from 'sentry/views/seerExplorer/types';
 
@@ -112,15 +113,7 @@ export function PullRequestsCard({autofix, section}: PullRequestsCardProps) {
                 }
                 actions={
                   <Fragment>
-                    <LinkButton
-                      external
-                      href={link.url}
-                      size="xs"
-                      variant="transparent"
-                      icon={<IconOpen variant="muted" />}
-                      aria-label={t('Open PR')}
-                      tooltipProps={{title: t('Open PR')}}
-                    />
+                    <OpenPullRequestButton url={link.url} />
                     <CopyPullRequestUrlButton url={link.url} />
                   </Fragment>
                 }
@@ -129,10 +122,17 @@ export function PullRequestsCard({autofix, section}: PullRequestsCardProps) {
           }
 
           const isOutOfCredits = isOutOfCreditsPRState(pullRequest);
+          const prUrl =
+            pullRequest.pr_creation_status === 'error' &&
+            pullRequest.pr_url &&
+            isValidUrl(pullRequest.pr_url)
+              ? pullRequest.pr_url
+              : undefined;
           return (
             <PullRequestRow
               key={pullRequest.repo_name}
-              title={pullRequest.repo_name}
+              href={prUrl}
+              title={(prUrl && pullRequest.title) || pullRequest.repo_name}
               details={
                 !isOutOfCredits &&
                 pullRequest.pr_creation_error && (
@@ -142,21 +142,29 @@ export function PullRequestsCard({autofix, section}: PullRequestsCardProps) {
                 )
               }
               actions={
-                <Button
-                  size="xs"
-                  variant="transparent"
-                  icon={<IconRefresh size="xs" />}
-                  aria-label={t('Retry PR in %s', pullRequest.repo_name)}
-                  onClick={() => createPR(runId, pullRequest.repo_name)}
-                  disabled={isOutOfCredits && outOfCreditsRetry.disabled}
-                  tooltipProps={{
-                    title: isOutOfCredits
-                      ? (outOfCreditsRetry.tooltip ?? getStoppedPRMessage(pullRequest))
-                      : pullRequest.pr_creation_error,
-                  }}
-                >
-                  {t('Retry')}
-                </Button>
+                <Fragment>
+                  {prUrl && (
+                    <Fragment>
+                      <OpenPullRequestButton url={prUrl} />
+                      <CopyPullRequestUrlButton url={prUrl} />
+                    </Fragment>
+                  )}
+                  <Button
+                    size="xs"
+                    variant="transparent"
+                    icon={<IconRefresh size="xs" />}
+                    aria-label={t('Retry PR in %s', pullRequest.repo_name)}
+                    onClick={() => createPR(runId, pullRequest.repo_name)}
+                    disabled={isOutOfCredits && outOfCreditsRetry.disabled}
+                    tooltipProps={{
+                      title: isOutOfCredits
+                        ? (outOfCreditsRetry.tooltip ?? getStoppedPRMessage(pullRequest))
+                        : pullRequest.pr_creation_error,
+                    }}
+                  >
+                    {t('Retry')}
+                  </Button>
+                </Fragment>
               }
             />
           );
@@ -198,6 +206,20 @@ function PullRequestRow({
         </Flex>
       )}
     </Flex>
+  );
+}
+
+function OpenPullRequestButton({url}: {url: string}) {
+  return (
+    <LinkButton
+      external
+      href={url}
+      size="xs"
+      variant="transparent"
+      icon={<IconOpen variant="muted" />}
+      aria-label={t('Open PR')}
+      tooltipProps={{title: t('Open PR')}}
+    />
   );
 }
 

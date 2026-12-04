@@ -2539,6 +2539,27 @@ describe('ArtifactCard', () => {
       expect(createPR).toHaveBeenCalledWith(123, 'org/web');
     });
 
+    it('keeps the link to an existing PR when a push to it fails', () => {
+      render(
+        <PullRequestsCard
+          autofix={mockAutofixWithRunState}
+          section={makeSection('pull_request', 'completed', [
+            [makePR({pr_creation_status: 'error', pr_creation_error: 'Push rejected'})],
+          ])}
+        />
+      );
+
+      expect(screen.getByRole('link', {name: /Fix issue/})).toHaveAttribute(
+        'href',
+        'https://github.com/org/repo/pull/42'
+      );
+      expect(screen.getByText('Push rejected')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Copy PR URL'})).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Retry PR in org/repo'})
+      ).toBeInTheDocument();
+    });
+
     it('copies markdown when copy button is clicked', async () => {
       render(
         <PullRequestsCard

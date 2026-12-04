@@ -147,6 +147,19 @@ export default Storybook.story('PullRequestsCard', story => {
             section={makeSection([completedPR(4821)])}
           />
         </DrawerExample>
+
+        <DrawerExample label="5. Update failed — the iteration's push was rejected. The row keeps the existing PR's link and copy-URL button next to Retry.">
+          <PullRequestsCard
+            autofix={makeAutofix()}
+            section={makeSection([
+              {
+                ...updatingPR(4821),
+                pr_creation_status: 'error',
+                pr_creation_error: 'GitHub rejected the push: branch is protected.',
+              },
+            ])}
+          />
+        </DrawerExample>
       </Stack>
     );
   });
