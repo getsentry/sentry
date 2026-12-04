@@ -227,7 +227,11 @@ from sentry.sentry_apps.models.sentry_app_installation_for_provider import (
 from sentry.sentry_apps.models.servicehook import ServiceHook, ServiceHookProject
 from sentry.sentry_apps.services.hook import hook_service
 from sentry.sentry_apps.token_exchange.grant_exchanger import GrantExchanger
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountProject
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountProject,
+    ServiceAccountToken,
+)
 from sentry.services.eventstore.models import Event, GroupEvent
 from sentry.signals import project_created
 from sentry.silo.base import SiloMode
@@ -777,6 +781,11 @@ class Factories:
     @assume_test_silo_mode(SiloMode.CONTROL)
     def create_org_auth_token(*args: Any, **kwargs: Any) -> OrgAuthToken:
         return OrgAuthToken.objects.create(*args, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_service_account_token(*args: Any, **kwargs: Any) -> ServiceAccountToken:
+        return ServiceAccountToken.objects.create(*args, **kwargs)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
@@ -2799,7 +2808,7 @@ class Factories:
             project = Factories.create_project()
         defaults: dict[str, Any] = {
             "name": petname.generate(2, " ", letters=10).title(),
-            "result_attribute": "result",
+            "result_attribute": petname.generate(2, "_", letters=10),
             "dataset": telemetry_classifier_types.Dataset.CONVERSATION,
             "filter_query": "",
             "prebuilt_classifier_key": "conversation_user_frustration",

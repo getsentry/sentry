@@ -489,7 +489,11 @@ describe('TableWidgetVisualization', () => {
 
     it('Uses onTriggerCellAction if supplied on action click', async () => {
       const onTriggerCellActionMock = jest.fn(
-        (_actions: Actions, _value: string | number, _dataRow: TabularRow) => {}
+        (
+          _actions: Actions,
+          _value: string | number | string[] | null | undefined,
+          _dataRow: TabularRow
+        ) => {}
       );
       Object.assign(navigator, {
         clipboard: {writeText: jest.fn(() => Promise.resolve())},

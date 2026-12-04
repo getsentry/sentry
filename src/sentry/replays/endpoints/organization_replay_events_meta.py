@@ -26,6 +26,7 @@ from sentry.apidocs.parameters import (
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.organization import Organization
+from sentry.replays.endpoints.organization_replay_endpoint import OrganizationReplayPermission
 from sentry.replays.permissions import has_replay_permission
 
 ReplayEventsMetaEvent = TypedDict(
@@ -78,6 +79,7 @@ class OrganizationReplayEventsMetaEndpoint(OrganizationEventsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (OrganizationReplayPermission,)
 
     def get_field_list(
         self, organization: Organization, request: Request, param_name: str = "field"

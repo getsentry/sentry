@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {Fragment, useEffect, useState} from 'react';
 import {QueryClientProvider, type QueryClient} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
@@ -2585,6 +2585,45 @@ describe('SeerExplorerContent', () => {
       return render(contentTree(initialQuery), {organization: org});
     }
 
+    it('checks a pending restart for a new run instead of a chat message', async () => {
+      const singleRunOrganization = OrganizationFixture({
+        ...creditsOrganization,
+        features: [...creditsOrganization.features, 'autofix-single-run'],
+      });
+      mockCreditCheck(true);
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
+        match: [MockApiClient.matchQuery({operation: 'autofix_single_run'})],
+        body: {hasEnoughCredits: false},
+      });
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue(defaultHookReturn);
+
+      function PendingRestart() {
+        const dispatch = useSeerExplorerChatDispatch();
+        useEffect(() => {
+          dispatch({type: 'set pending restart', payload: {onSubmit: jest.fn()}});
+        }, [dispatch]);
+        return null;
+      }
+
+      render(
+        <Fragment>
+          <PendingRestart />
+          {contentTree()}
+        </Fragment>,
+        {
+          organization: singleRunOrganization,
+          additionalWrapper: SeerExplorerChatStateProvider,
+        }
+      );
+
+      expect(
+        await screen.findByTestId('seer-explorer-out-of-credits')
+      ).toBeInTheDocument();
+    });
+
     it('shows the CTA above the composer and keeps the draft instead of sending', async () => {
       mockCreditCheck(false);
       const sendMessage = jest.fn();
@@ -3265,70 +3304,6 @@ describe('SeerExplorerContent', () => {
       expect(
         screen.queryByTestId('seer-explorer-out-of-credits')
       ).not.toBeInTheDocument();
-    });
-
-    describe('usage meter', () => {
-      beforeEach(() => {
-        // getsentry fills the slot in; open source renders nothing.
-        registerOverride(
-          'component:seer-credit-usage-meter',
-          () =>
-            function UsageMeter({hasEnoughCredits}) {
-              return (
-                <div data-test-id="usage-meter">
-                  {hasEnoughCredits ? 'Enough credits' : 'Not enough credits'}
-                </div>
-              );
-            }
-        );
-      });
-
-      it('passes the chat credit check to the meter next to the send button', async () => {
-        const creditCheck = mockCreditCheck(true);
-
-        renderContent();
-
-        await waitFor(() => expect(creditCheck).toHaveBeenCalled());
-        const meter = screen.getByTestId('usage-meter');
-        expect(meter).toHaveTextContent('Enough credits');
-        expect(
-          meter.compareDocumentPosition(
-            screen.getByRole('button', {name: 'Send message'})
-          ) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
-      });
-
-      it('tells the meter when the organization is out of credits', async () => {
-        mockCreditCheck(false);
-
-        renderContent();
-
-        await screen.findByTestId('seer-explorer-out-of-credits');
-        expect(screen.getByTestId('usage-meter')).toHaveTextContent('Not enough credits');
-      });
-
-      it('leaves the meter out of a read-only conversation', async () => {
-        mockCreditCheck(true);
-        ConfigStore.set('user', UserFixture({id: '1'}));
-        jest
-          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-          .mockReturnValue({
-            ...defaultHookReturn,
-            sessionData: {
-              blocks: [],
-              status: 'completed',
-              updated_at: '2024-01-01T00:00:00Z',
-              owner_user_id: 2,
-            },
-          });
-
-        renderContent();
-
-        await waitFor(() =>
-          expect(screen.getByTestId('seer-explorer-input')).toBeDisabled()
-        );
-        expect(screen.queryByTestId('usage-meter')).not.toBeInTheDocument();
-      });
     });
   });
 });

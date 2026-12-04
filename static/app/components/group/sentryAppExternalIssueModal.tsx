@@ -76,7 +76,7 @@ function SentryAppExternalIssueModal(props: Props) {
         <Heading as="h4">{tct('[name] Issue', {name})}</Heading>
       </Header>
       <TabsContainer>
-        <Tabs value={action} onChange={setAction}>
+        <Tabs aria-label={t('Issue action')} value={action} onChange={setAction}>
           {({TabList}) => (
             <TabList>
               <TabList.Item key="create">{t('Create')}</TabList.Item>

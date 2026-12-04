@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useState} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 import {
   queryOptions,
   useMutation,
@@ -10,7 +10,6 @@ import {motion} from 'framer-motion';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Input} from '@sentry/scraps/input';
 import {Container, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {Text} from '@sentry/scraps/text';
@@ -151,6 +150,8 @@ function RequestInstallButton({
           providerSlug: SCM_CATEGORY,
           message: requestMessage,
           repoName: repoName ?? undefined,
+          // Links the request to the popup in analytics.
+          seerInputId: pauseId,
         },
       }),
     onSuccess: () => {
@@ -171,46 +172,6 @@ function RequestInstallButton({
     >
       {requested ? t('Installation requested') : t('Request installation')}
     </Button>
-  );
-}
-
-function CorrectRepoForm({
-  repoName,
-  onCancel,
-  onSubmit,
-}: {
-  onCancel: () => void;
-  onSubmit: (repoName: string) => void;
-  repoName: string;
-}) {
-  return (
-    <form
-      onSubmit={event => {
-        event.preventDefault();
-        const name = new FormData(event.currentTarget).get('repo_name');
-        if (typeof name === 'string' && name.trim()) {
-          onSubmit(name.trim());
-        }
-      }}
-    >
-      <Stack gap="sm">
-        <Input
-          aria-label={t('Repository name')}
-          defaultValue={repoName}
-          name="repo_name"
-          required
-          size="sm"
-        />
-        <Stack gap="sm" align="start">
-          <Button size="sm" type="submit" variant="primary">
-            {t('Try again')}
-          </Button>
-          <Button size="sm" onClick={onCancel}>
-            {t('Cancel')}
-          </Button>
-        </Stack>
-      </Stack>
-    </form>
   );
 }
 
@@ -248,9 +209,8 @@ function getTitles(repoName: string | null) {
 /** What the popup says. Every version has the same layout. */
 interface Prompt {
   /**
-   * The buttons before Correct repo name and Continue without code. The first is the way
-   * forward: where to fix the problem (or, for a member, asking the owners to), or Continue when
-   * Sentry can't say what's wrong.
+   * The buttons. The first is the way forward: where to fix the problem (or, for a member,
+   * asking the owners to), or Continue when Sentry can't say what's wrong.
    */
   actions: PromptAction[];
   /** Null while it's checking, when placeholders stand in for the text and the buttons. */
@@ -259,11 +219,6 @@ interface Prompt {
   variant: 'muted' | 'warning';
   /** Under the body: how a member gets the problem fixed. */
   hint?: string;
-  /**
-   * A member has asked the owners to connect this repo, so the popup stops offering to correct
-   * its name.
-   */
-  requested?: boolean;
 }
 
 /** What to say, given this pause's latest answer (if any) and whether the check failed. */
@@ -310,7 +265,7 @@ function getPrompt({
       return {
         title: t("Source control is connected. Getting this organization's repos."),
         variant: 'muted',
-        body: null,
+        body: t('This usually takes a few seconds.'),
         actions: [],
       };
     }
@@ -355,7 +310,6 @@ function getPrompt({
     variant: 'warning',
     body: problem.body,
     hint,
-    requested,
     actions: [fix],
   };
 }
@@ -382,9 +336,6 @@ export function ConnectScmBlock({
   const data = pendingInput.data as ConnectScmData;
   const repoName = data.repo_name;
   const organization = useOrganization();
-  // Whether the field to correct the repo name is open. A later request remounts the block, so
-  // it starts closed.
-  const [isCorrecting, setIsCorrecting] = useState(false);
   // The messages of the member's requests to the owners during this pause.
   const requestedMessages = useMutationState({
     filters: {mutationKey: getRequestInstallKey(pendingInput.id), status: 'success'},
@@ -429,7 +380,7 @@ export function ConnectScmBlock({
   const {pipWindow, closePipWindow} = usePictureInPicture();
 
   function openConnectModal() {
-    openConnectScmModal({inputId: pendingInput.id, repoName});
+    openConnectScmModal({organization, inputId: pendingInput.id, repoName});
   }
 
   if (canAccess && resumeStatus !== 'failed') {
@@ -480,21 +431,18 @@ export function ConnectScmBlock({
                 <Text size="sm">{prompt.body}</Text>
               )}
               {prompt.hint && <Text size="sm">{prompt.hint}</Text>}
+              {!isChecking && (
+                <Text size="sm" variant="muted">
+                  {repoName
+                    ? t(
+                        'Or tell Seer in the chat to use a different repo or to continue without code.'
+                      )
+                    : t('Or tell Seer in the chat to continue without code.')}
+                </Text>
+              )}
             </Stack>
             {isChecking ? (
               <Placeholder height="28px" width="160px" />
-            ) : isCorrecting && repoName ? (
-              <CorrectRepoForm
-                repoName={repoName}
-                onCancel={() => setIsCorrecting(false)}
-                onSubmit={correctedName => {
-                  setIsCorrecting(false);
-                  respondToUserInput(pendingInput.id, {
-                    decision: 'correct_repo',
-                    repo_name: correctedName,
-                  });
-                }}
-              />
             ) : (
               <Stack gap="sm" align="start">
                 {prompt.actions.map((action, index) => {
@@ -531,17 +479,6 @@ export function ConnectScmBlock({
                     </Button>
                   );
                 })}
-                {repoName && !prompt.requested && (
-                  <Button size="sm" onClick={() => setIsCorrecting(true)}>
-                    {t('Correct repo name')}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  onClick={() => respondToUserInput(pendingInput.id, {decision: 'skip'})}
-                >
-                  {t('Continue without code')}
-                </Button>
               </Stack>
             )}
           </Stack>
