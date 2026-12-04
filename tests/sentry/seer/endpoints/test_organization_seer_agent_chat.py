@@ -458,6 +458,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             override_ce_enable=True,
             metadata=None,
             request=ANY,
+            enable_turn_queue=False,
         )
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
@@ -1437,6 +1438,29 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert sent_body["organization_id"] == self.organization.id
         assert "external_idempotency_key" in sent_body
         assert sent_body["external_idempotency_key"] == str(run.uuid)
+        assert sent_body["enable_turn_queue"] is False
+
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.seer.agent.client.collect_user_org_context")
+    def test_new_chat_enables_turn_queue_with_flag(
+        self, mock_collect_context: MagicMock, mock_access: MagicMock, mock_chat_request: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_collect_context.return_value = {}
+        mock_response = MagicMock()
+        mock_response.status = 200
+        mock_response.json.return_value = {"run_id": 123}
+        mock_chat_request.return_value = mock_response
+
+        with self.feature("organizations:seer-explorer-turn-queue"):
+            response = self.client.post(
+                self.url, {"query": "What is this error about?"}, format="json"
+            )
+
+        assert response.status_code == 200
+        body = mock_chat_request.call_args[0][0]
+        assert body["enable_turn_queue"] is True
 
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
