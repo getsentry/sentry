@@ -1,40 +1,40 @@
 import {Container} from '@sentry/scraps/layout';
-import {Table, type TableColumnConfig} from '@sentry/scraps/table';
+import {TableCore, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 function ExampleTable({columns}: {columns: TableColumnConfig[]}) {
   return (
     <Text as="div">
       <Container padding="md" width="100%">
-        <Table columns={columns}>
-          <Table.Head>
-            <Table.Row>
+        <TableCore columns={columns}>
+          <TableCore.Head>
+            <TableCore.Row>
               {columns.map(column => (
-                <Table.HeadCell key={column.key}>
+                <TableCore.HeadCell key={column.key}>
                   <Container padding="md">
                     <Text bold>{column.key}</Text>
                   </Container>
-                </Table.HeadCell>
+                </TableCore.HeadCell>
               ))}
-            </Table.Row>
-          </Table.Head>
-          <Table.Body>
+            </TableCore.Row>
+          </TableCore.Head>
+          <TableCore.Body>
             {[1, 2].map(row => (
-              <Table.Row key={row}>
+              <TableCore.Row key={row}>
                 {columns.map(column => (
-                  <Table.Cell key={column.key}>
+                  <TableCore.Cell key={column.key}>
                     <Container padding="md" borderBottomColor="secondary">
                       {column.key} {row}
                     </Container>
-                  </Table.Cell>
+                  </TableCore.Cell>
                 ))}
-              </Table.Row>
+              </TableCore.Row>
             ))}
-            <Table.Status>
+            <TableCore.Status>
               <Container padding="md">Full-width status row</Container>
-            </Table.Status>
-          </Table.Body>
-        </Table>
+            </TableCore.Status>
+          </TableCore.Body>
+        </TableCore>
       </Container>
     </Text>
   );
