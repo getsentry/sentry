@@ -276,6 +276,7 @@ function InboxContent() {
     <Stack
       as="section"
       aria-label={t('Inbox items')}
+      background="primary"
       flex={1}
       minWidth={0}
       minHeight={0}
@@ -370,7 +371,13 @@ export default function Inbox() {
           trailingActions: {type: 'badge', element: <FeatureBadge type="alpha" />},
         }}
       />
-      <Stack flex={1} minHeight={0} background="primary" overflow="hidden" contain="size">
+      <Stack
+        flex={1}
+        minHeight={0}
+        background="secondary"
+        overflow="hidden"
+        contain="size"
+      >
         <InboxContent />
       </Stack>
     </SentryDocumentTitle>
