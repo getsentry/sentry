@@ -1016,7 +1016,12 @@ function isRenderableTranscriptBlock(
     return true;
   }
 
-  const codeModeFunctions = new Set(['sentry_api_execute', 'sentry_api_search']);
+  const codeModeFunctions = new Set([
+    'sentry_api_execute',
+    'sentry_api_search',
+    'execute',
+    'search',
+  ]);
   if (block.message.tool_calls?.some(call => !codeModeFunctions.has(call.function))) {
     return true;
   }
