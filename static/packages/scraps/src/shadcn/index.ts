@@ -171,6 +171,11 @@ const COMPONENTS = [
   ],
   ['Flex', 'flex', 'a flexbox layout with token-based gaps and responsive props'],
   ['Grid', 'grid', 'a CSS grid layout with token-based gaps and responsive props'],
+  [
+    'Heading',
+    'heading',
+    'a semantic h1 to h6 heading with a default size for each level',
+  ],
   ['Hotkey', 'hotkey', 'platform-aware keyboard shortcut labels'],
   ['Image', 'image', 'an img with aspect ratio, fit, and token-based radius'],
   [

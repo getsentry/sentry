@@ -373,6 +373,27 @@ import {Grid} from '@/components/ui/scraps/grid';
 </Grid>;
 ```
 
+### Heading
+
+```sh
+pnpm dlx shadcn@latest add getsentry/sentry/scraps/heading
+```
+
+`as` sets the heading level, and each level gets a default Scraps size. `size`
+changes the size without changing the level.
+
+```tsx
+import {Heading} from '@/components/ui/scraps/heading';
+
+<Heading as="h1">Issues</Heading>
+<Heading as="h2">Unresolved</Heading>
+<Heading as="h3" size="xl">Assigned to me</Heading>
+```
+
+Heading sets its own margin, color, and font, and those styles win over
+Tailwind utilities in `className`. Space headings from the parent, such as with
+`gap`, and use `variant` for color.
+
 ### Hotkey
 
 ```sh
