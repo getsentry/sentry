@@ -1,28 +1,43 @@
+import threading
+import time
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from datetime import datetime
 from unittest import mock
 
 import orjson
 import pytest
+from arroyo.backends.kafka import KafkaPayload
+from arroyo.processing.strategies.batching import ValuesBatch
+from arroyo.types import BrokerValue, Message, Partition, Topic, Value
+from django.test import override_settings
 
-from sentry.outage_detector import collect
-from sentry.outage_detector.collect import (
+from sentry.dependency_health import collect
+from sentry.dependency_health.classify import SkipReason
+from sentry.dependency_health.collect import (
+    MAX_PENDING_KEYS,
     BatchCounts,
     CollectConfig,
+    CountFlusher,
     collect_config,
     count_span,
     count_spans,
-    write_counts,
 )
-from sentry.spans.consumers.process.factory import OUTAGE_DETECTOR_SPAN_DECODER
+from sentry.spans.buffer import SpansBuffer
+from sentry.spans.buffer_types import Span
+from sentry.spans.consumers.process import factory
+from sentry.spans.consumers.process.factory import DEPENDENCY_HEALTH_SPAN_DECODER
 from sentry.testutils.helpers.options import override_options
 from sentry.utils import redis
+from tests.sentry.spans.test_buffer import DEFAULT_OPTIONS
 
-CONFIG = CollectConfig(window_seconds=30, rollout=1.0)
+CONFIG = CollectConfig(window_seconds=30, rollout=1.0, flush_interval_seconds=1.0)
 COLLECT_OPTIONS = {
-    "outage_detector.collect": True,
-    "outage_detector.collect.rollout": 1.0,
-    "outage_detector.window_seconds": 30,
+    "dependency_health.collect": True,
+    "dependency_health.collect.rollout": 1.0,
+    "dependency_health.collect.flush_interval_seconds": 1.0,
+    "dependency_health.window_seconds": 30,
 }
 END = 1700000000.0
 NOW = END + 1
@@ -74,11 +89,14 @@ def test_collect_config() -> None:
     with override_options(
         {
             **COLLECT_OPTIONS,
-            "outage_detector.collect.rollout": 0.25,
-            "outage_detector.window_seconds": 10,
+            "dependency_health.collect.rollout": 0.25,
+            "dependency_health.window_seconds": 10,
+            "dependency_health.collect.flush_interval_seconds": 2.0,
         }
     ):
-        assert collect_config() == CollectConfig(window_seconds=10, rollout=0.25)
+        assert collect_config() == CollectConfig(
+            window_seconds=10, rollout=0.25, flush_interval_seconds=2.0
+        )
 
 
 @pytest.mark.parametrize(
@@ -171,52 +189,327 @@ def test_count_span_counts_late_spans(age: int, late: int) -> None:
     assert len(counts.fields) == 1
 
 
+def test_merge_drops_whole_batches_when_full() -> None:
+    pending = BatchCounts(fields=Counter({("k", str(i)): 1 for i in range(MAX_PENDING_KEYS)}))
+    pending.merge(
+        BatchCounts(
+            fields=Counter({("k", "0"): 2, ("k", "new"): 3}),
+            volume=Counter({"v": 5}),
+            skipped=Counter({SkipReason.NO_URL: 1}),
+            dropped=1,
+        )
+    )
+    assert pending.fields[("k", "0")] == 1
+    assert ("k", "new") not in pending.fields
+    assert not pending.volume
+    assert pending.dropped == 5 + 1
+    assert pending.skipped == Counter({SkipReason.NO_URL: 1})
+
+
+def test_merge_adds_batches_below_the_cap() -> None:
+    pending = BatchCounts(fields=Counter({("k", "0"): 1}), volume=Counter({"v": 1}))
+    pending.merge(
+        BatchCounts(fields=Counter({("k", "0"): 2, ("k", "1"): 1}), volume=Counter({"v": 3}))
+    )
+    assert pending.fields == Counter({("k", "0"): 3, ("k", "1"): 1})
+    assert pending.volume == Counter({"v": 4})
+    assert pending.dropped == 0
+
+
+def test_flush_logs_dropped_calls(caplog: pytest.LogCaptureFixture) -> None:
+    flusher = CountFlusher(background=False)
+    flusher.add(BatchCounts(dropped=4), CONFIG)
+    with caplog.at_level("ERROR", logger=collect.logger.name):
+        assert flusher.flush()
+    (record,) = [r for r in caplog.records if r.message == "dependency_health.collect.dropped"]
+    assert getattr(record, "dropped") == 4
+
+
+def _flusher_with(counts: BatchCounts, config: CollectConfig = CONFIG) -> CountFlusher:
+    flusher = CountFlusher(background=False)
+    flusher.add(counts, config)
+    return flusher
+
+
 @pytest.mark.parametrize("cluster", ["default", "cluster"])
-def test_write_counts_with_ttl(cluster: str) -> None:
+def test_flush_writes_counts_with_ttl(cluster: str) -> None:
     client = redis.redis_clusters.get(cluster)
     openai_key = "outage-detector:30:backend:openai:1699999980"
     client.delete(STRIPE_KEY, openai_key, BACKEND_VOLUME)
-    try:
-        write_counts(
-            cluster,
-            {
-                (STRIPE_KEY, "1:12:ok:1"): 2,
-                (STRIPE_KEY, "2:13:5xx:10"): 1,
-                (openai_key, "1:12:ok:1"): 1,
-            },
-            {BACKEND_VOLUME: 4},
-        )
-        assert client.hgetall(STRIPE_KEY) == {"1:12:ok:1": "2", "2:13:5xx:10": "1"}
-        assert client.hgetall(openai_key) == {"1:12:ok:1": "1"}
-        assert client.get(BACKEND_VOLUME) == "4"
-        for key in (STRIPE_KEY, openai_key, BACKEND_VOLUME):
-            assert 0 < client.ttl(key) <= 900
 
-        write_counts(cluster, {(STRIPE_KEY, "1:12:ok:1"): 1}, {})
-        assert client.hget(STRIPE_KEY, "1:12:ok:1") == "3"
+    flusher = _flusher_with(
+        BatchCounts(
+            fields=Counter(
+                {
+                    (STRIPE_KEY, "1:12:ok:1"): 2,
+                    (STRIPE_KEY, "2:13:5xx:10"): 1,
+                    (openai_key, "1:12:ok:1"): 1,
+                }
+            ),
+            volume=Counter({BACKEND_VOLUME: 4}),
+        )
+    )
+    try:
+        with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER=cluster):
+            assert flusher.flush()
+            assert client.hgetall(STRIPE_KEY) == {"1:12:ok:1": "2", "2:13:5xx:10": "1"}
+            assert client.hgetall(openai_key) == {"1:12:ok:1": "1"}
+            assert client.get(BACKEND_VOLUME) == "4"
+            for key in (STRIPE_KEY, openai_key, BACKEND_VOLUME):
+                assert 0 < client.ttl(key) <= 900
+
+            flusher.add(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})), CONFIG)
+            assert flusher.flush()
+            assert client.hget(STRIPE_KEY, "1:12:ok:1") == "3"
     finally:
         client.delete(STRIPE_KEY, openai_key, BACKEND_VOLUME)
 
 
-def test_every_write_pushes_the_ttl_out() -> None:
+def test_every_flush_pushes_the_ttl_out() -> None:
     client = redis.redis_clusters.get("default")
     client.delete(STRIPE_KEY, BACKEND_VOLUME)
+    counts = BatchCounts(
+        fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1}), volume=Counter({BACKEND_VOLUME: 1})
+    )
+    flusher = _flusher_with(counts)
     try:
-        write_counts("default", {(STRIPE_KEY, "1:12:ok:1"): 1}, {BACKEND_VOLUME: 1})
+        assert flusher.flush()
         client.expire(STRIPE_KEY, 100)
         client.expire(BACKEND_VOLUME, 100)
 
-        write_counts("default", {(STRIPE_KEY, "1:12:ok:1"): 1}, {BACKEND_VOLUME: 1})
+        flusher.add(counts, CONFIG)
+        assert flusher.flush()
         assert client.ttl(STRIPE_KEY) > 100
         assert client.ttl(BACKEND_VOLUME) > 100
     finally:
         client.delete(STRIPE_KEY, BACKEND_VOLUME)
 
 
+def test_failed_flush_drops_counts() -> None:
+    flusher = _flusher_with(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})))
+    with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"):
+        assert not flusher.flush()
+
+    flusher.add(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:2"): 1})), CONFIG)
+    assert flusher.flush()
+    assert redis.redis_clusters.get("default").hgetall(STRIPE_KEY) == {"1:12:ok:2": "1"}
+
+
+def test_add_returns_while_a_flush_is_stuck() -> None:
+    flusher = _flusher_with(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})))
+    writing, release = threading.Event(), threading.Event()
+    written: list[Mapping[tuple[str, str], int]] = []
+
+    def stuck_write(
+        cluster: str, fields: Mapping[tuple[str, str], int], volume: Mapping[str, int]
+    ) -> None:
+        writing.set()
+        release.wait(5)
+        written.append(dict(fields))
+
+    with mock.patch.object(collect, "write_counts", stuck_write):
+        flush = threading.Thread(target=flusher.flush)
+        flush.start()
+        assert writing.wait(5)
+        started = time.monotonic()
+        flusher.add(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:2"): 1})), CONFIG)
+        assert time.monotonic() - started < 1
+        release.set()
+        flush.join(5)
+        assert flusher.flush()
+
+    assert written == [{(STRIPE_KEY, "1:12:ok:1"): 1}, {(STRIPE_KEY, "1:12:ok:2"): 1}]
+
+
+def test_add_restarts_a_dead_flush_thread() -> None:
+    flusher = CountFlusher()
+    flusher.add(BatchCounts(), CONFIG)
+    dead = threading.Thread(target=lambda: None)
+    dead.start()
+    dead.join()
+    flusher._thread = dead
+
+    flusher.add(BatchCounts(), CONFIG)
+    thread = flusher._thread
+    assert thread is not dead and thread.is_alive()
+    flusher.stop()
+
+
+def test_reset_gives_a_forked_child_a_fresh_flusher() -> None:
+    flusher = CountFlusher()
+    flusher.add(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})), CONFIG)
+    parent_stop, parent_thread = flusher._stop, flusher._thread
+    # As if the parent's flush thread held the lock when the process forked.
+    flusher._lock.acquire()
+
+    flusher._reset()
+    flusher.add(BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:2"): 1})), CONFIG)
+    try:
+        assert flusher._thread is not parent_thread
+        assert flusher._thread is not None and flusher._thread.is_alive()
+        assert flusher._pending.fields == Counter({(STRIPE_KEY, "1:12:ok:2"): 1})
+    finally:
+        parent_stop.set()
+        flusher.stop()
+
+
+class CountingFlusher(CountFlusher):
+    def __init__(self, fail_first: bool = False) -> None:
+        super().__init__()
+        self.fail_first = fail_first
+        self.attempts = 0
+
+    def flush(self) -> bool:
+        self.attempts += 1
+        if self.fail_first and self.attempts == 1:
+            raise RuntimeError("boom")
+        return super().flush()
+
+
+def test_flush_thread_backs_off_after_a_failed_flush() -> None:
+    flusher = CountingFlusher()
+    with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"):
+        flusher.add(
+            BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})),
+            replace(CONFIG, flush_interval_seconds=0.1),
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while flusher.attempts == 0 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            time.sleep(0.5)
+            assert flusher.attempts == 1
+        finally:
+            flusher.stop()
+
+
+def test_flush_thread_survives_an_error() -> None:
+    flusher = CountingFlusher(fail_first=True)
+    with mock.patch.object(collect, "FLUSH_BACKOFF_SECONDS", 0.1):
+        flusher.add(BatchCounts(), replace(CONFIG, flush_interval_seconds=0.1))
+        try:
+            deadline = time.monotonic() + 5
+            while flusher.attempts < 2 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert flusher.attempts >= 2
+            assert flusher._thread is not None and flusher._thread.is_alive()
+        finally:
+            flusher.stop()
+
+
+def test_flush_thread_writes_and_stops() -> None:
+    client = redis.redis_clusters.get("default")
+    client.delete(STRIPE_KEY)
+    flusher = CountFlusher()
+    flusher.add(
+        BatchCounts(fields=Counter({(STRIPE_KEY, "1:12:ok:1"): 1})),
+        replace(CONFIG, flush_interval_seconds=0.1),
+    )
+    thread = flusher._thread
+    assert thread is not None and thread.daemon
+
+    deadline = time.monotonic() + 5
+    while not client.exists(STRIPE_KEY) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert client.hgetall(STRIPE_KEY) == {"1:12:ok:1": "1"}
+
+    flusher.stop()
+    assert not thread.is_alive()
+
+
 def test_count_spans_keeps_counting_after_an_error() -> None:
-    spans = [OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(_span())) for _ in range(3)]
+    flusher = CountFlusher(background=False)
+    spans = [DEPENDENCY_HEALTH_SPAN_DECODER.decode(orjson.dumps(_span())) for _ in range(3)]
     with mock.patch.object(
         collect, "count_span", side_effect=[None, ValueError("boom"), None]
     ) as counted:
-        count_spans(CONFIG, spans, NOW)
+        count_spans(flusher, CONFIG, spans, NOW)
     assert counted.call_count == 3
+
+
+class RecordingBuffer(SpansBuffer):
+    def __init__(self) -> None:
+        super().__init__(assigned_shards=[0])
+        self.spans: list[Span] = []
+
+    def process_spans(self, spans: Sequence[Span], now: int) -> None:
+        self.spans.extend(spans)
+
+
+def _batch(*spans: dict[str, object]) -> Message[ValuesBatch[tuple[int, KafkaPayload]]]:
+    partition = Partition(Topic("test"), 0)
+    values: ValuesBatch[tuple[int, KafkaPayload]] = [
+        BrokerValue(
+            (int(END), KafkaPayload(None, orjson.dumps(span), [])), partition, i, datetime.now()
+        )
+        for i, span in enumerate(spans)
+    ]
+    return Message(Value(values, {partition: len(values)}))
+
+
+def _recent_end() -> float:
+    # Stay clear of a window's edge so the bucket doesn't change mid-test.
+    return float(int(time.time()) // 30 * 30 + 5)
+
+
+def _run_batch(*spans: dict[str, object], **options: object) -> tuple[RecordingBuffer, bool]:
+    """Run spans through process_batch and flush the counts. The bool is the flush result."""
+    buffer = RecordingBuffer()
+    flusher = CountFlusher(background=False)
+    with (
+        mock.patch.object(factory, "count_flusher", flusher),
+        override_options(
+            {**DEFAULT_OPTIONS, **COLLECT_OPTIONS, "spans.drop-in-buffer": [], **options}
+        ),
+    ):
+        factory.process_batch(buffer, _batch(*spans))
+    return buffer, flusher.flush()
+
+
+@pytest.mark.parametrize("collect_on", [True, False])
+def test_process_batch_counts_calls(collect_on: bool) -> None:
+    end = _recent_end()
+    buffer, _ = _run_batch(
+        _span(end=end),
+        _span({"http.response.status_code": 503}, end=end),
+        _span({"sentry.op": "db"}, end=end),
+        **{"dependency_health.collect": collect_on},
+    )
+    assert len(buffer.spans) == 3
+
+    bucket = int(end) // 30 * 30
+    client = redis.redis_clusters.get("default")
+    stored = client.hgetall(f"dep-health:30:backend:stripe:{bucket}")
+    assert stored == ({"1:12:ok:1": "1", "1:12:5xx:1": "1"} if collect_on else {})
+    assert client.get(f"dep-health:30:backend:_volume:{bucket}") == ("2" if collect_on else None)
+
+
+@pytest.mark.parametrize("collect_on", [True, False])
+def test_process_batch_decodes_as_master_when_collect_is_off(collect_on: bool) -> None:
+    # The master decoder ignores our attributes, so a bad type only drops the span when collect
+    # is on.
+    buffer, _ = _run_batch(
+        _span({"url.full": 1}, end=_recent_end()), **{"dependency_health.collect": collect_on}
+    )
+    assert len(buffer.spans) == (0 if collect_on else 1)
+
+
+def test_process_batch_skips_killswitched_spans() -> None:
+    end = _recent_end()
+    buffer, _ = _run_batch(_span(end=end), **{"spans.drop-in-buffer": [{"org_id": "1"}]})
+    assert buffer.spans == []
+    bucket = int(end) // 30 * 30
+    assert redis.redis_clusters.get("default").exists(f"dep-health:30:backend:stripe:{bucket}") == 0
+
+
+def test_process_batch_keeps_spans_when_counting_fails() -> None:
+    with mock.patch.object(factory, "count_spans", side_effect=RuntimeError("boom")):
+        buffer, _ = _run_batch(_span(end=_recent_end()))
+    assert len(buffer.spans) == 1
+
+
+def test_process_batch_keeps_spans_when_redis_is_missing() -> None:
+    with override_settings(SENTRY_DEPENDENCY_HEALTH_REDIS_CLUSTER="missing"):
+        buffer, flushed = _run_batch(_span(end=_recent_end()))
+    assert len(buffer.spans) == 1
+    assert not flushed

@@ -3934,6 +3934,13 @@ register(
     default=0.0,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# How often each process writes its counts to Redis, in seconds.
+register(
+    "dependency_health.collect.flush_interval_seconds",
+    type=Float,
+    default=1.0,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
 register(
     "outage_detector.window_seconds",
