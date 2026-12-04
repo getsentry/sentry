@@ -345,6 +345,36 @@ class TestSeerAgentClient(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    def test_start_run_sends_model_selection(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.start_run("Query", model_selection={"model": "haiku-5.5", "reasoning_effort": "low"})
+
+        body = mock_post.call_args.args[0]
+        assert body["model_selection"] == {"model": "haiku-5.5", "reasoning_effort": "low"}
+        assert body["reasoning_effort"] == "medium"
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    def test_start_run_omits_model_selection_by_default(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.start_run("Query")
+
+        body = mock_post.call_args.args[0]
+        assert "model_selection" not in body
+        assert body["reasoning_effort"] == "medium"
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     def test_start_run_http_error(self, mock_post: MagicMock, mock_access: MagicMock) -> None:
         """Test that HTTP errors are propagated"""
         mock_access.return_value = (True, None)
@@ -763,6 +793,43 @@ class TestSeerAgentClient(TestCase):
         assert "retry_input_revision" not in body
         assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
         assert "enable_frontend_code_search" not in body["agent_run_options"]
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    def test_continue_run_sends_model_selection(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response(run_id=456)
+        self.create_seer_run(organization=self.organization, seer_run_state_id=456)
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.continue_run(
+            456,
+            "Follow up query",
+            model_selection={"model": "opus-5.5", "reasoning_effort": "xhigh"},
+        )
+
+        body = mock_post.call_args[0][0]
+        assert body["model_selection"] == {"model": "opus-5.5", "reasoning_effort": "xhigh"}
+        # The legacy effort only applies when a run starts.
+        assert "reasoning_effort" not in body
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    def test_continue_run_omits_model_selection_by_default(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response(run_id=456)
+        self.create_seer_run(organization=self.organization, seer_run_state_id=456)
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.continue_run(456, "Follow up query")
+
+        body = mock_post.call_args[0][0]
+        assert "model_selection" not in body
+        assert "reasoning_effort" not in body
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
