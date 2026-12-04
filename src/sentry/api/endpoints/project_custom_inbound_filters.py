@@ -41,6 +41,7 @@ from sentry.models.custominboundfilter import (
     ConditionType,
     CustomInboundFilter,
     DataType,
+    LogSeverity,
 )
 from sentry.models.project import Project
 from sentry.tasks.relay import schedule_invalidate_project_config
@@ -67,6 +68,10 @@ _REQUIRED_FEATURE_BY_CONDITION_TYPE: Mapping[ConditionType, tuple[str, str]] = {
     ConditionType.ENVIRONMENT: (
         "organizations:inbound-filters-environment-condition",
         "environment",
+    ),
+    ConditionType.LOG_SEVERITY: (
+        "organizations:inbound-filters-log-severity-condition",
+        "log severity",
     ),
     ConditionType.BROWSER_NAME: ("organizations:inbound-filters-browser-condition", "browser"),
     ConditionType.BROWSER_VERSION: ("organizations:inbound-filters-browser-condition", "browser"),
@@ -147,7 +152,8 @@ _OPERATOR_HELP_TEXT = (
     "field against each value case-insensitively, with every character read "
     "literally; `does_not_start_with`, `does_not_contain` and `does_not_end_with` "
     "match when the field is set and no value does. `cidr` matches `ip_address` against each value as an "
-    "address or a CIDR range, and `not_cidr` matches when no value does. `gt`, `gte`, "
+    "address or a CIDR range, and `not_cidr` matches when no value does. `log_severity` "
+    "only takes `equals`, which matches a log whose level is one of the values. `gt`, `gte`, "
     "`lt` and `lte` compare one value as a version and only apply to `release` and "
     "`browser_version`."
 )
@@ -161,6 +167,9 @@ _CONDITIONS_HELP_TEXT = (
     "can express a range (`gte 2.0` and `lt 4.0`). To broaden matching, widen a "
     "condition's values or add separate filters."
 )
+
+
+_LOG_SEVERITIES_HELP_TEXT = ", ".join(f"`{severity}`" for severity in LogSeverity)
 
 
 def _is_browser_version(version: str) -> bool:
@@ -177,7 +186,7 @@ class CustomInboundFilterConditionSerializer(serializers.Serializer[CustomInboun
         help_text=(
             "The field the condition matches against. Every `dataType` accepts `release`, "
             "`environment`, `ip_address`, `browser_name` and `browser_version`. In addition, `error` accepts `error_type`, `error_message` and "
-            "`geo_country_code`, `log` accepts `log_message`, and `metric` accepts "
+            "`geo_country_code`, `log` accepts `log_message` and `log_severity`, and `metric` accepts "
             "`metric_name`. `span` and `all` accept no other types."
         ),
     )
@@ -199,7 +208,8 @@ class CustomInboundFilterConditionSerializer(serializers.Serializer[CustomInboun
             "does. A version comparison takes one release "
             "with a version such as `1.2.0` or `myapp@1.2.0`. A comparison with a package "
             "only applies to releases of that package. A `browser_version` comparison "
-            "takes a version without a package, such as `120` or `120.0.6099`."
+            "takes a version without a package, such as `120` or `120.0.6099`. A "
+            f"`log_severity` condition takes {_LOG_SEVERITIES_HELP_TEXT}."
         ),
     )
 
@@ -228,6 +238,18 @@ class CustomInboundFilterConditionSerializer(serializers.Serializer[CustomInboun
             if invalid:
                 raise serializers.ValidationError(
                     {"value": f"{', '.join(invalid)} is not an IP address or CIDR range."}
+                )
+        # Relay compares the level exactly, so any other value would silently match nothing.
+        if condition_type is ConditionType.LOG_SEVERITY:
+            invalid = [value for value in attrs["value"] if value not in set(LogSeverity)]
+            if invalid:
+                raise serializers.ValidationError(
+                    {
+                        "value": (
+                            f"{', '.join(invalid)} is not a log severity. "
+                            f"It accepts {', '.join(LogSeverity)}."
+                        )
+                    }
                 )
         return attrs
 

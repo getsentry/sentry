@@ -641,6 +641,14 @@ def _cidr_matcher(name: str) -> _ConditionMatcher:
     )
 
 
+def _one_of_matcher(name: str) -> _ConditionMatcher:
+    """A field that holds one of a fixed set of values, compared for exact equality."""
+    return _ConditionMatcher(
+        frozenset({ConditionOperator.EQUALS}),
+        lambda operator, values: {"op": "eq", "name": name, "value": values},
+    )
+
+
 def _release_matcher(name: str) -> _ConditionMatcher:
     patterns = _field_matcher(name)
 
@@ -701,6 +709,9 @@ _CONDITION_MATCHERS: Mapping[
     },
     ConditionType.LOG_MESSAGE: {
         DataType.LOG: _field_matcher("log.body"),
+    },
+    ConditionType.LOG_SEVERITY: {
+        DataType.LOG: _one_of_matcher("log.level"),
     },
     ConditionType.METRIC_NAME: {
         DataType.METRIC: _field_matcher("trace_metric.name"),

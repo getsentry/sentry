@@ -931,6 +931,21 @@ def release_version_rule_condition(comparator: str, release: str) -> dict[str, o
             id="geo_country_code_reads_the_event_user_geo",
         ),
         pytest.param(
+            "log",
+            [
+                {"type": "log_severity", "operator": "equals", "value": ["trace", "debug"]},
+                {"type": "log_message", "operator": "contains", "value": ["cache"]},
+            ],
+            {
+                "op": "and",
+                "inner": [
+                    {"op": "eq", "name": "log.level", "value": ["trace", "debug"]},
+                    {"op": "glob", "name": "log.body", "value": ["*cache*"]},
+                ],
+            },
+            id="log_severity_reads_the_log_level",
+        ),
+        pytest.param(
             "all",
             [{"type": "ip_address", "value": ["10.0.0.0/8"]}],
             {"op": "cidr", "name": "envelope.client_ip", "value": ["10.0.0.0/8"]},

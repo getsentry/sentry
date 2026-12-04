@@ -532,7 +532,7 @@ class CustomInboundFiltersTest(APITestCase):
                     {"type": "log_message", "operator": "starts_with", "value": ["Rate limit"]},
                 ],
                 "A filter on log data cannot use the error_type condition. "
-                "It accepts log_message, release, environment, ip_address, browser_name, browser_version.",
+                "It accepts log_message, log_severity, release, environment, ip_address, browser_name, browser_version.",
             ),
             (
                 "span",
@@ -647,6 +647,95 @@ class CustomInboundFiltersTest(APITestCase):
         custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
         assert response.data["conditions"] == conditions
         assert custom_filter.conditions == conditions
+
+    log_severity_features = [
+        *features,
+        "organizations:ourlogs-ingestion",
+        "organizations:inbound-filters-log-severity-condition",
+    ]
+
+    def test_post_log_severity(self) -> None:
+        conditions = [{"type": "log_severity", "operator": "equals", "value": ["trace", "debug"]}]
+
+        with self.feature(self.log_severity_features), outbox_runner():
+            response = self.get_success_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                name="Drop verbose logs",
+                dataType="log",
+                conditions=conditions,
+                status_code=201,
+            )
+
+        custom_filter = CustomInboundFilter.objects.get(id=response.data["id"])
+        assert response.data["conditions"] == conditions
+        assert custom_filter.conditions == conditions
+
+    def test_log_severity_requires_feature(self) -> None:
+        with self.feature([*self.features, "organizations:ourlogs-ingestion"]):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                status_code=400,
+                dataType="log",
+                conditions=[{"type": "log_severity", "operator": "equals", "value": ["debug"]}],
+            )
+
+        assert str(response.data["conditions"][0]) == (
+            "The log severity condition is not enabled for this organization."
+        )
+
+    def test_rejects_log_severity_that_is_no_level(self) -> None:
+        with self.feature(self.log_severity_features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="log",
+                conditions=[
+                    {
+                        "type": "log_severity",
+                        "operator": "equals",
+                        "value": ["debug", "warning", "INFO"],
+                    }
+                ],
+            )
+
+        assert str(response.data["conditions"][0]["value"][0]) == (
+            "warning, INFO is not a log severity. "
+            "It accepts trace, debug, info, warn, error, fatal."
+        )
+
+    def test_log_severity_takes_only_equals(self) -> None:
+        with self.feature(self.log_severity_features):
+            response = self.get_error_response(
+                self.organization.slug,
+                self.project.slug,
+                method="post",
+                dataType="log",
+                conditions=[{"type": "log_severity", "operator": "glob", "value": ["deb*"]}],
+            )
+
+        assert str(response.data["conditions"][0]["operator"][0]) == (
+            "The log_severity condition does not take the glob operator. It accepts equals."
+        )
+
+    def test_log_severity_only_applies_to_logs(self) -> None:
+        for data_type in ["all", "error", "span"]:
+            with self.feature(self.log_severity_features):
+                response = self.get_error_response(
+                    self.organization.slug,
+                    self.project.slug,
+                    method="post",
+                    dataType=data_type,
+                    conditions=[{"type": "log_severity", "operator": "equals", "value": ["debug"]}],
+                )
+
+            assert str(response.data["conditions"][0]).startswith(
+                f"A filter on {data_type} data cannot use the log_severity condition."
+            )
 
     def test_rejects_ip_address_that_does_not_parse(self) -> None:
         with self.feature(self.features):

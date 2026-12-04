@@ -13,6 +13,7 @@ class ConditionType(StrEnum):
     ERROR_TYPE = "error_type"
     ERROR_MESSAGE = "error_message"
     LOG_MESSAGE = "log_message"
+    LOG_SEVERITY = "log_severity"
     METRIC_NAME = "metric_name"
     RELEASE = "release"
     ENVIRONMENT = "environment"
@@ -29,7 +30,8 @@ class ConditionOperator(StrEnum):
     value literally and match a field that equals, starts with, contains or ends with
     any value, or one that does none of that, case-insensitively. ``cidr`` matches an IP
     address against each value as an address or a CIDR range, and ``not_cidr`` matches
-    one that no value covers. The ordered operators compare one value as either a release or browser
+    one that no value covers. On ``log_severity``, ``equals`` matches a log whose level is
+    one of the values, see ``LogSeverity``. The ordered operators compare one value as either a release or browser
     version (depending on which one(s) were selected).
 
     A stored condition without an operator holds raw values, as with ``glob`` or ``cidr``:
@@ -70,6 +72,17 @@ IP_OPERATORS = frozenset({ConditionOperator.CIDR, ConditionOperator.NOT_CIDR})
 COMPARISON_OPERATORS = frozenset(
     {ConditionOperator.GT, ConditionOperator.GTE, ConditionOperator.LT, ConditionOperator.LTE}
 )
+
+
+class LogSeverity(StrEnum):
+    """The levels Relay gives a log, which are the values of a ``log_severity`` condition."""
+
+    TRACE = "trace"
+    DEBUG = "debug"
+    INFO = "info"
+    WARN = "warn"
+    ERROR = "error"
+    FATAL = "fatal"
 
 
 class DataType(StrEnum):
