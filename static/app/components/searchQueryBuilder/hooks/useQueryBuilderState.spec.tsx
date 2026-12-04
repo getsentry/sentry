@@ -697,11 +697,11 @@ describe('replacing tokens with text', () => {
   );
 
   it.each([
-    [Token.R_PAREN, ')', 'browser.name:firefox (custom_tag_name:123 )'],
-    [Token.L_PAREN, '(', 'browser.name:firefox ( custom_tag_name:123)'],
+    [Token.R_PAREN, ')'],
+    [Token.L_PAREN, '('],
   ] as const)(
     'removes only the matching parens left unmatched when pasting one %s over two',
-    (parenType, text, expectedQuery) => {
+    (parenType, text) => {
       const {parsedQuery, result} = setup('browser.name:firefox ((custom_tag_name:123))');
 
       act(() =>
@@ -712,9 +712,27 @@ describe('replacing tokens with text', () => {
         })
       );
 
-      expect(result.current.state.query).toBe(expectedQuery);
+      expect(result.current.state.query).toBe(
+        'browser.name:firefox ( custom_tag_name:123 )'
+      );
     }
   );
+
+  it('keeps the outer group when pasting one closing paren over a filter and two', () => {
+    const {parsedQuery, result, token} = setup(
+      'browser.name:firefox (os.name:linux (custom_tag_name:123))'
+    );
+
+    act(() =>
+      result.current.dispatch({
+        type: 'REPLACE_TOKENS_WITH_TEXT_ON_PASTE',
+        tokens: [token, getParens(parsedQuery, Token.R_PAREN)[1]!],
+        text: ')',
+      })
+    );
+
+    expect(result.current.state.query).toBe('browser.name:firefox (os.name:linux )');
+  });
 
   it('merges two groups when deleting the parens and operator between them', () => {
     const {parsedQuery, result} = setup(

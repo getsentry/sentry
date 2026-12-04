@@ -698,8 +698,8 @@ function getQueryAroundTokens(
   const closingPartners = partners.filter(token => token.type === Token.R_PAREN);
   const unmatchedPartners =
     imbalance > 0
-      ? openingPartners.slice(0, imbalance)
-      : closingPartners.slice(closingPartners.length + imbalance);
+      ? openingPartners.slice(-imbalance)
+      : closingPartners.slice(0, -imbalance);
 
   let before = sliceQueryWithout(query, 0, start, unmatchedPartners);
   let after = sliceQueryWithout(query, end, query.length, unmatchedPartners);
