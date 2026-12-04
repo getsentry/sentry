@@ -86,7 +86,20 @@ class OrganizationTimeseriesAnnotationEndpoint(OrganizationEndpoint):
         environment_ids = {e.id for e in environments}
 
         scopes = _parse_labels(request.GET.getlist("scope"), AnnotationScope, "scope")
-        include_releases, types = _annotation_types(request.GET.getlist("annotationType"))
+        annotation_type_labels = request.GET.getlist("annotationType")
+        # The release scan reads sentry_release. With the flag off, this GET is the
+        # stored annotation list and does not call get_releases.
+        if features.has(
+            "organizations:timeseries-annotations-include-releases",
+            organization,
+            actor=request.user,
+        ):
+            include_releases, types = _annotation_types(annotation_type_labels)
+        else:
+            include_releases = False
+            parsed_types = _parse_labels(annotation_type_labels, AnnotationType, "annotationType")
+            # None means every stored type. An empty list skips the annotation read.
+            types = parsed_types or None
         severities = _parse_labels(request.GET.getlist("severity"), Severity, "severity")
 
         annotations: list[TimeseriesAnnotation] = []
