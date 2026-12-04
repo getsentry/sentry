@@ -603,6 +603,9 @@ class Organization(ReplicatedCellModel):
         Whether a role meets the organization's `sentry:attachments_role`. A caller with no
         role, such as a service account, meets it only where every member does.
         """
+        # The top role meets any attachments role, so skip the option read for it.
+        if role_id == roles.get_top_dog().id:
+            return True
         required_role_id = self.get_option("sentry:attachments_role") or ATTACHMENTS_ROLE_DEFAULT
         if role_id is None:
             return required_role_id == roles.get_default().id
