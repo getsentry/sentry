@@ -23,6 +23,42 @@ import {CustomerOverview} from 'admin/components/customers/customerOverview';
 import {AddOnCategory} from 'getsentry/types';
 
 describe('CustomerOverview', () => {
+  beforeEach(() => {
+    MockApiClient.addMockResponse({
+      url: '/_admin/customers/org-slug/pauses/',
+      body: {enabled: true, organizationPause: null, projectPauses: []},
+    });
+  });
+
+  it('shows an organization pause under each paused category', async () => {
+    const organization = OrganizationFixture();
+    const subscription = SubscriptionFixture({organization});
+    MockApiClient.addMockResponse({
+      url: `/_admin/customers/${organization.slug}/pauses/`,
+      body: {
+        enabled: true,
+        organizationPause: {
+          categories: ['error'],
+          dateCreated: '2026-12-01T10:00:00Z',
+          reason: 'organization_pause',
+        },
+        projectPauses: [],
+      },
+    });
+
+    render(
+      <CustomerOverview
+        customer={subscription}
+        onAction={jest.fn()}
+        organization={organization}
+      />
+    );
+
+    expect(
+      await screen.findByText(/Paused for the whole organization since/)
+    ).toBeInTheDocument();
+  });
+
   it('renders DetailLabels for SubscriptionSummary section', () => {
     const organization = OrganizationFixture();
     const subscription = SubscriptionFixture({organization});

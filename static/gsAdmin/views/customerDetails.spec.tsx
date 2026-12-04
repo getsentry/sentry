@@ -471,6 +471,10 @@ function setUpMocks(
   subscription?: Partial<MockSubscription>
 ) {
   MockApiClient.addMockResponse({
+    url: `/_admin/customers/${organization.slug}/pauses/`,
+    body: {enabled: true, organizationPause: null, projectPauses: []},
+  });
+  MockApiClient.addMockResponse({
     url: `/organizations/${organization.slug}/`,
     body: organization,
   });
